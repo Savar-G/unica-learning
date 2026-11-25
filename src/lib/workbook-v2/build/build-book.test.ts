@@ -70,7 +70,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s12", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.1-s12", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -804,8 +804,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(two.pages.map((p) => [p.model.sheetId, p.model.attempt])).toEqual([B, B, C, C, D, D, E, E].map((id, i) => [id, i < 6 ? 2 : 1]));
     expect(two.pages.map((p) => p.model.captures.length)).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
     const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-    expect(footer(two.pages[0].model)).toEqual([`Level 2 · Page ${pagesOf(B)[0]} · #2`]);
-    expect(footer(two.pages[6].model)).toEqual([`Level 2 · Page ${two.pages[6].model.page}`]);
+    expect(footer(two.pages[0].model)).toEqual([`Level 2 (Grade 2 work) · Page ${pagesOf(B)[0]} · #2`]);
+    expect(footer(two.pages[6].model)).toEqual([`Level 2 (Grade 2 work) · Page ${two.pages[6].model.page}`]);
     // The repeat of B prints questions that B did not print, where its rows have them.
     const printed = (book: BuiltBook, sheetId: string) => book.items.filter((i) => i.sheetId === sheetId).map((i) => `${i.shape} ${canonicalJson(i.question)}`);
     expect(printed(two, B).filter((k) => printed(one, B).includes(k)).length).toBeLessThan(printed(two, B).length / 2);

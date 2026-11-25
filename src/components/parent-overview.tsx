@@ -58,6 +58,7 @@ export function ParentOverview({ overview }: { overview: OverviewView }) {
             <section className="pa-card po-book" aria-labelledby="po-book-k">
               <div>
                 <p className="eyebrow" id="po-book-k">Workbook {workbook.number}</p>
+                {workbook.levelLabel && <p className="po-way">{workbook.levelLabel}</p>}
                 <h2 className="po-n">{workbook.doneDays} of {workbook.totalDays}<small> days done</small></h2>
               </div>
               {workbook.today && (

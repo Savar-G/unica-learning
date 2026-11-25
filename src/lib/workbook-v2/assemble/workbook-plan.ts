@@ -2,6 +2,7 @@
 // each sheet, and the facts that the 4 cover pages print. Workbook 1 is the same for every child who starts at the same
 // sheet of a level: the queue, the config and the snapshot decide the sheets, and only the child's id (and so the
 // numbers of the questions and the QR texts) differs. Pure, with no decision on a level: the config is data.
+import { workbookLevelLabel } from "../contract";
 import type { Snapshot } from "../bank/snapshot";
 import { readLevelConfig, type LevelConfig, type ReadLevelConfig } from "./level-config";
 import { COVER_PAGES, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
@@ -37,6 +38,7 @@ export interface DayCoverFact {
 }
 
 export interface CoverFacts {
+  levelLabel: string;
   coverPages: typeof COVER_PAGES;
   /** Two pages for each sheet. */
   interiorPages: number;
@@ -79,7 +81,7 @@ export function coverFactsOf(sheets: readonly WorkbookSheet[], snapshot: Snapsho
     if (!fact.topics.some((t) => t.id === id)) fact.topics.push({ id, code, title });
   });
   const interiorPages = 2 * sheets.length;
-  return { coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
+  return { levelLabel: workbookLevelLabel(snapshot.level.name), coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
 }
 
 /**

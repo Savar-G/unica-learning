@@ -29,8 +29,8 @@ describe("the two pages of a sheet", () => {
     const [front, back] = pages();
     expect(texts(one(front, "heading"))).toEqual(["3-20 · Multiplying 2 digits by 1 digit"]);
     expect(texts(one(front, "instruction"))).toEqual(["Multiply. Start with the ones."]);
-    expect(texts(one(front, "footer"))).toEqual(["Level 3 · Page 381"]);
-    expect(texts(one(back, "footer"))).toEqual(["Level 3 · Page 382"]);
+    expect(texts(one(front, "footer"))).toEqual(["Level 3 (Grade 3 work) · Page 381"]);
+    expect(texts(one(back, "footer"))).toEqual(["Level 3 (Grade 3 work) · Page 382"]);
     expect([front.qr, back.qr]).toEqual(["https://unicalearning.com/tutor/p/example-front-381", "https://unicalearning.com/tutor/p/example-back-382"]);
   });
 
@@ -42,9 +42,9 @@ describe("the two pages of a sheet", () => {
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan.pages.map((page) => texts(one(page, "footer"))[0]);
     };
-    expect(footers(1).slice(0, 2)).toEqual(["Level 2 · Page 121", "Level 2 · Page 122"]);
-    expect(footers(2).slice(0, 2)).toEqual(["Level 2 · Page 121 · #2", "Level 2 · Page 122 · #2"]);
-    expect(footers(12).at(-1)).toMatch(/^Level 2 · Page \d+ · #12$/);
+    expect(footers(1).slice(0, 2)).toEqual(["Level 2 (Grade 2 work) · Page 121", "Level 2 (Grade 2 work) · Page 122"]);
+    expect(footers(2).slice(0, 2)).toEqual(["Level 2 (Grade 2 work) · Page 121 · #2", "Level 2 (Grade 2 work) · Page 122 · #2"]);
+    expect(footers(12).at(-1)).toMatch(/^Level 2 \(Grade 2 work\) · Page \d+ · #12$/);
   });
 
   it("put the fixed rectangles where the template says, mirrored between the sides", () => {
@@ -129,7 +129,21 @@ describe("a question with one answer area", () => {
   // Made with engine 2.0.0-s3, before answers had parts.
   it.each([["the example sheet", goodPages, "e5178d1410a99bedfd236e5646995d0098220db7a76ac3ae041c66ae9634ea40"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "64247e899f4c41149ba0972ab661f5b12af658adeaee253c88187151c931ace5"]])("is laid out as before answers had parts: %s", (_name, made, hash) => {
     // A page that does not start a day has no capture, and nothing else of it changed when captures came.
-    const before = made().map(({ captures, ...page }) => { expect(captures).toEqual([]); return { ...page, regions: page.regions.map(({ part, ...region }) => { expect(part).toBe(region.role === "answer" || region.role === "reach" ? "answer" : null); return region; }) }; });
+    const before = made().map(({ captures, ...page }) => {
+      expect(captures).toEqual([]);
+      const regions = page.regions.map(({ part, ...region }) => {
+        expect(part).toBe(region.role === "answer" || region.role === "reach" ? "answer" : null);
+        if (region.role !== "footer") return region;
+        const ink = region.ink.map((entry) => {
+          if (entry.kind !== "text") return entry;
+          expect(entry.text).toBe(`Level ${page.levelName} (Grade ${page.levelName} work) · Page ${page.page}`);
+          // Compare the rest of the page with the historical geometry and text.
+          return { ...entry, text: `Level ${page.levelName} · Page ${page.page}` };
+        });
+        return { ...region, ink };
+      });
+      return { ...page, regions };
+    });
     expect(sha256(canonicalJson(before))).toBe(hash);
   });
 });

@@ -12,7 +12,9 @@ Workbook generator v2 is under development. It will make workbooks from an appro
 
 For v2 workbooks, the level number names the grade of the work. Level 5 is Grade 5 work. Show the level as `Level 5 (Grade 5 work)` on the dashboard, in emails, on workbook covers, and anywhere else a parent sees that v2 level.
 
-Previously printed v1 workbooks keep their original U-level labels in history. Use the workbook version when choosing the label. The same number can refer to different work in v1 and v2.
+Previously printed v1 workbooks keep their original U-level labels in history. The parent dashboard and Workbooks tab read `workbooks.generator` and `workbooks.levels` for each shipped book. The number alone cannot tell which label to use.
+
+The practice-page footer and the planner's cover facts use the level from the v2 snapshot. The physical cover still needs to print that label in the v2 print flow (UNI-262). The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
 
 ## Where the documents are
 

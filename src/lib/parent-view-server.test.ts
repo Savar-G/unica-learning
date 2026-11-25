@@ -29,6 +29,7 @@ const GRANTED: Record<string, Set<string>> = {
   card_setups: grantedColumns("20261011_add_report_card_waitlist.sql", "card_setups"),
 };
 
+const SHIPPED_BOOK = { id: WORKBOOK, child_id: CHILD, number: 1, generator: "v1", levels: [5], shipped_at: "2026-11-03T04:30:00Z", pdf_path: `${PARENT}/${WORKBOOK}/workbook.pdf` };
 const ROWS: Record<string, unknown> = {
   "rpc/plan_mailing_weeks": 0,
   "rpc/my_family_deletion_state": false,
@@ -37,7 +38,7 @@ const ROWS: Record<string, unknown> = {
   reports: [{ id: "report-1", child_id: CHILD, assessment_id: TEST, assessment: { province: "BC" } }],
   card_setups: [{ child_id: CHILD }],
   workbook_delivery_receipts: [],
-  workbooks: [{ id: WORKBOOK, child_id: CHILD, number: 1, shipped_at: "2026-11-03T04:30:00Z", pdf_path: `${PARENT}/${WORKBOOK}/workbook.pdf` }],
+  workbooks: [SHIPPED_BOOK],
   workbook_delivery_corrections: [],
   workbook_emails: [{ child_id: CHILD, workbook_number: 1, delivery: { method: "mail", carrier: "Canada Post", trackingNumber: "7023", trackingUrl: "https://track.example/7023" } }],
   parents: { time_zone: "America/Toronto", postal: null },
@@ -161,7 +162,7 @@ describe("the Supabase reader of the Workbooks tab (#558)", () => {
     const view = await readWorkbooks(reader().reader, CHILD, NOW);
     expect(view?.current).toEqual({ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null, delivery: { method: "mail", carrier: "Canada Post", trackingNumber: "7023", trackingUrl: "https://track.example/7023" } });
     expect(view?.next).toEqual({ kind: "range", earliest: "2026-11-16", latest: "2026-12-07" });
-    expect(view?.books).toEqual([{ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null }]);
+    expect(view?.books).toEqual([{ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null, historyLevelLabel: "U5" }]);
   });
   it("reads books, deliveries and the family with the parent's session, and only the dispatch details with the secret key, filtered on the parent", async () => {
     const r = reader();
@@ -418,6 +419,16 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(none.admin.map((u) => u.pathname.replace("/rest/v1/", ""))).toEqual(["learning_events"]);
     await expect(reader("learning_events").reader.recentMistakes(CHILD, 0)).rejects.toThrow("recent mistakes read");
   });
+  it("reads each workbook's own generator and levels with the parent's session", async () => {
+    const legacy = SHIPPED_BOOK;
+    const r = overviewReader({ workbooks: [legacy, { ...legacy, id: "v2-book", number: 2, generator: "v2" }] });
+    expect(await r.reader.shippedWorkbooks()).toMatchObject([
+      { id: WORKBOOK, levelData: { generator: "v1", levels: [5] } },
+      { id: "v2-book", levelData: { generator: "v2", levels: [5] } },
+    ]);
+    expect(select(r.session, "workbooks").get("status")).toBe("eq.shipped");
+  });
+
   it("reads a shipped workbook's question standards with the parent's session (#1003)", async () => {
     const r = overviewReader({ workbook_questions: [{ page_id: "p1", standard: "3.1" }, { page_id: "p2", standard: null }] });
     expect(await r.reader.workbookStandards(WORKBOOK)).toEqual(["3.1"]);

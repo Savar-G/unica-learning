@@ -51,12 +51,14 @@ export function BookPanel({ book, days, list, showDay, delivery = null, scanOpen
   book: ShippedBookView; days: BookDays | null; list: ReactNode; showDay: boolean; delivery?: CurrentWorkbookView | null; scanOpen: boolean; below?: ReactNode;
 }) {
   const delivered = book.deliveredOn !== null;
+  const level = showDay ? book.levelLabel : book.historyLevelLabel;
   return (
     <>
       <section className="pa-card wb-cover" aria-label={`Workbook ${book.number}`}>
         <Tile number={book.number} />
         <div className="wb-cover-text">
           <h2>Workbook {book.number}</h2>
+          {level && <p className="wb-sub">{level}</p>}
           <p className="wb-sub">{coverSub(book, days, showDay, delivery)}</p>
           {days && delivered && days.scansUnknown && <p className="wb-unknown" role="status">Scan status unavailable right now.</p>}
           {days && delivered && !days.scansUnknown && <>
@@ -142,7 +144,7 @@ export function ParentWorkbooks({ view, days, list, scanOpen }: { view: Workbook
                     <li key={b.id}>
                       <Link href={workbookPath(child.id, b.id)} prefetch={false}>
                         <Tile number={b.number} small />
-                        <span className="wb-older-t"><b>Workbook {b.number}</b><span>{b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"}</span></span>
+                        <span className="wb-older-t"><b>Workbook {b.number}</b>{b.historyLevelLabel && <span>{b.historyLevelLabel}</span>}<span>{b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"}</span></span>
                         <span className="wb-chev" aria-hidden="true">›</span>
                       </Link>
                     </li>

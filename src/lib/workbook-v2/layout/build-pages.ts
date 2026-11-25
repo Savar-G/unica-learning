@@ -1,6 +1,6 @@
 // Puts the content of a sheet into the rectangles of its templates. It decides no position of its own.
 import type { SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { BRACKET_SIGN, footerText, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 
@@ -221,7 +221,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, INSTRUCTION.size, INSTRUCTION.weight, "left")]),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at)),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
-      region("footer", "footer", footer, [text(footer, `Level ${levelName} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`, FOOTER.size, FOOTER.weight, side === "front" ? "left" : "right")]),
+      region("footer", "footer", footer, [text(footer, footerText({ levelName, page, attempt }), FOOTER.size, FOOTER.weight, side === "front" ? "left" : "right")]),
       region("qr", "qr", frame.qr, squares),
       ...(timeLog ? [timeLog.region] : []),
     ],

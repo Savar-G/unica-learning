@@ -21,6 +21,8 @@ import { firstBatchAt, masteredSince, progressSummary, type ProgressSummary, typ
 import { skillMapView, topicBars, type TopicBarView } from "@/lib/skill-map-view";
 import { confirmedWorkbookDelivery } from "@/lib/workbook-delivery-access";
 import { workbookDelivery } from "@/lib/workbook-email";
+import { bookLevelLabel, type CurrentWorkbookView, type ShippedBookView, type ShippedWorkbook, type WorkbookDeliveryView } from "@/lib/parent-workbook-view";
+export type { CurrentWorkbookView, ShippedBookView, ShippedWorkbook, WorkbookDeliveryView } from "@/lib/parent-workbook-view";
 
 // The parent view module (spec #544): the one server module for the dashboard's data. One seam: the reader, which is
 // always one signed-in parent's and sees only that family's rows:
@@ -46,12 +48,6 @@ export interface ReportRecord {
   childId: string;
   assessmentId: string;
   curriculum: CurriculumId;
-}
-export interface ShippedWorkbook {
-  id: string;
-  childId: string;
-  number: number;
-  shippedAt: string | null;
 }
 /** A confirmed delivery, as first recorded. */
 export interface DeliveryRecord {
@@ -253,27 +249,6 @@ export async function readChild(reader: ParentViewReader, childId: string, now: 
   return (await listChildren(reader, now)).find((c) => c.id === childId) ?? null;
 }
 
-/** How a book travels. Mail always has a carrier and a tracking number; the tracking link is optional. */
-export type WorkbookDeliveryView = { method: "hand" } | { method: "mail"; carrier: string; trackingNumber: string; trackingUrl: string | null };
-
-export interface CurrentWorkbookView {
-  id: string;
-  number: number;
-  /** Calendar days in family time. */
-  shippedOn: string | null;
-  deliveredOn: string | null;
-  /** Null until the dispatch email holds checked details. */
-  delivery: WorkbookDeliveryView | null;
-}
-
-export interface ShippedBookView {
-  id: string;
-  number: number;
-  shippedOn: string | null;
-  /** A confirmed receipt, after its latest correction; null before delivery. */
-  deliveredOn: string | null;
-}
-
 export interface WorkbooksView {
   child: ChildView;
   /** Today in family time (YYYY-MM-DD): the book's calendar day is counted from it (src/lib/parent-week.ts). */
@@ -326,7 +301,10 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
   const next: NextBook = current && current.shippedOn === null && !child.readOnly
     ? { kind: "none" }
     : nextBook({ shippedOn: current?.shippedOn ?? null, deliveredOn: current?.deliveredOn ?? null, today: localDay(now, zone), ended: child.readOnly, pausedWeeks });
-  const shown = books.map((w) => ({ id: w.id, number: w.number, shippedOn: day(w.shippedAt), deliveredOn: day(confirmedWorkbookDelivery(deliveries, corrections, child.id, w.id, now)) }));
+  const shown = books.map((w) => ({
+    id: w.id, number: w.number, levelLabel: bookLevelLabel(w), historyLevelLabel: bookLevelLabel(w, true), shippedOn: day(w.shippedAt),
+    deliveredOn: day(confirmedWorkbookDelivery(deliveries, corrections, child.id, w.id, now)),
+  }));
   // The Workbooks cover counts saved, unexpired scans of day-labeled pages in the newest delivered book.
   const home = shown.find((b) => b.deliveredOn !== null);
   let homeScan: WorkbooksView["homeScan"] = null;
@@ -394,6 +372,7 @@ export interface HomeSkillsView {
 
 /** The workbook card on Home. */
 export interface WorkbookCardView {
+  levelLabel?: string;
   number: number;
   /** Days of this book whose every page has a saved, unexpired scan. */
   doneDays: number;
@@ -431,6 +410,7 @@ export interface OverviewView {
 
 /** The newest delivered book's day pages and scans, for one child. */
 interface BookDays {
+  levelLabel?: string;
   id: string;
   number: number;
   /** The family-time day it was delivered. */
@@ -466,7 +446,7 @@ async function readBookDays(
   }
   const saved = new Set(scans.filter((s) => s.workbookId === book.id && Date.parse(s.expiresAt) > now).map((s) => s.pageId));
   const doneDays = new Set([...pages].filter(([, ids]) => ids.every((id) => saved.has(id))).map(([day]) => day));
-  return { id: book.id, number: book.number, start: localDay(deliveredAt, zone), pages, saved, doneDays };
+  return { id: book.id, levelLabel: bookLevelLabel(book), number: book.number, start: localDay(deliveredAt, zone), pages, saved, doneDays };
 }
 
 // One parent-facing name per standard (src/lib/skill-name.ts): the lists show it with a capital, the Home's sentences say it
@@ -543,6 +523,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
     const plan = row ? await reader.planTopics(child.id, days.id).catch(() => null) : null;
     workbook = {
       number: days.number,
+      ...(days.levelLabel ? { levelLabel: days.levelLabel } : {}),
       doneDays: [...days.doneDays].filter((day) => day >= 1 && day <= WORKBOOK_DAYS).length,
       totalDays: WORKBOOK_DAYS,
       today: row && { ...row, title: planDayTopic(plan, row.day)?.trim() || null },

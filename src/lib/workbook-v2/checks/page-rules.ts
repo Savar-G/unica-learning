@@ -1,5 +1,5 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
-import { isPrintable, PAPER, partRegionName, PRINT_RULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { footerText, isPrintable, PAPER, partRegionName, PRINT_RULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, right } from "./rects";
@@ -106,10 +106,6 @@ function checkPart(page: PageModel, role: RegionRole, wanted: string | null, tel
   if (wanted !== null && printed !== wanted) tell(`the ${role} must be "${wanted}" and it is "${printed}"`);
   return found[0];
 }
-
-/** The footer of a page: its level and page, and on a repeated sheet its attempt (`#2`). The first attempt has no mark. */
-export const footerText = ({ levelName, page, attempt }: Pick<PageModel, "levelName" | "page" | "attempt">): string =>
-  [`Level ${levelName}`, `Page ${page}`, ...(attempt >= 2 ? [`#${attempt}`] : [])].join(" · ");
 
 function checkFrame(page: PageModel, tell: Tell): void {
   const slots = page.regions.filter((r) => r.role === "slot");
