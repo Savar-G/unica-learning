@@ -1,4 +1,4 @@
-import { TOP_LEVEL, UP_ROUTE_TOP, comparedGrade, type Province, type ReportModel } from "@/lib/assessment";
+import { LEGACY_TOP_LEVEL, TOP_LEVEL, UP_ROUTE_TOP, comparedGrade, type Province, type ReportModel } from "@/lib/assessment";
 import type { ReportView } from "@/lib/report-view";
 
 /** "grade 3", or "kindergarten" for level 0. */
@@ -44,13 +44,14 @@ export function howWeHelp(v: ReportView): { title: string; text: string } {
   // tests, never straight from this test.
   const compared = comparedGrade(v.model.level);
   const gradeNine = `grade 9 topics one level at a time, each after ${name} passes the level test on the grade 8 skills it builds on`;
-  // D-158: a Grade 9 child tested at grade 9. Grade 9 is the program's last grade, so the books go deeper, not past it.
-  if (compared === TOP_LEVEL) {
+  // Keep the Grade 9 wording (D-158) and use the same wording at the upper endpoint.
+  if ((grade === LEGACY_TOP_LEVEL && compared === grade) || grade === TOP_LEVEL) {
+    const top = levelName(grade);
     switch (v.model.howWeHelp) {
       case "behind":
-        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on, up to grade 9 work.` };
+        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on, up to ${top} work.` };
       case "on-grade":
-        return { title, text: `${name}'s books keep grade 9 work steady${practice}, and add harder grade 9 problems when ${name} is ready.` };
+        return { title, text: `${name}'s books keep ${top} work steady${practice}, and add harder ${top} problems when ${name} is ready.` };
       case "ahead":
         break;
     }
@@ -69,7 +70,7 @@ export function howWeHelp(v: ReportView): { title: string; text: string } {
     case "behind":
       return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on: to ${levelName(grade)} work, then past it when ${name} is ready.` };
     case "on-grade":
-      return { title, text: `${name}'s books keep ${levelName(grade)} work steady${practice}, and bring in ${levelName(grade + 1)} topics when ${name} is ready, so ${name} sees them before the class does.` };
+      return { title, text: `${name}'s books keep ${levelName(grade)} work steady${practice}, and bring in ${levelName(Math.min(grade + 1, TOP_LEVEL))} topics when ${name} is ready, so ${name} sees them before the class does.` };
     case "ahead":
       return { title, text: `${name} already does ${levelName(working)} work. The books start there${practice}, so ${name} learns new things instead of repeating known work, and the topics from school stay covered.` };
   }
