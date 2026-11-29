@@ -47,6 +47,20 @@ describe("the two pages of a sheet", () => {
     expect(footers(12).at(-1)).toMatch(/^Level 2 · Page \d+ · #12$/);
   });
 
+  it("prints a Level 5 footer from the workbook data on first and repeat attempts", () => {
+    const snapshot = {
+      ...factsSnapshot,
+      level: { ...factsSnapshot.level, name: "5" },
+      topics: factsSnapshot.topics.map(topic => ({ ...topic, code: topic.code.replace(/^2-/, "5-") })),
+    };
+    const book = structuredClone(factsRequest);
+    book.sheets[0].attempt = 2;
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(texts(one(plan.pages[0], "footer"))).toEqual(["Level 5 · Page 121 · #2"]);
+    expect(texts(one(plan.pages[2], "footer"))).toEqual(["Level 5 · Page 123"]);
+  });
+
   it("put the fixed rectangles where the template says, mirrored between the sides", () => {
     const [front, back] = pages();
     expect(one(front, "qr").rect).toEqual(r(496.9, 698.4, 57.6, 57.6));

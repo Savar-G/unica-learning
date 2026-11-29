@@ -346,6 +346,16 @@ describe("the Home (#560, #1003)", () => {
     expect(await readOverview(parent({ tests: [test("t")], reports: [report("t")] }), "child-1", NOW)).toBeNull();
   });
 
+  it("names the delivered v2 book even while a newer book with a different level is in the mail", async () => {
+    const [first] = delivered.workbooks;
+    const view = await read({ workbooks: [
+      { ...first, levelData: { generator: "v2", levels: [5] } },
+      { ...first, id: "wb-2", number: 2, levelData: { generator: "v2", levels: [6] } },
+    ] });
+    expect(view?.workbook?.levelLabel).toBe("Level 5");
+    expect(view?.onTheWay).toBe(2);
+  });
+
   it("before any book is delivered: no week and no card; the mailed book is on its way", async () => {
     const view = await read({ deliveries: [] });
     expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null });

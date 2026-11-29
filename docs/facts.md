@@ -34,6 +34,7 @@ Checked date for every row: 2026-11-14.
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:19`, `src/lib/faq.ts:20` | 2026-11-14 |
 | The curriculum has 30 levels built from the BC curriculum, Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
 | Province-specific alignment is expanding, so the books may not yet cover every topic in a local curriculum. | `src/app/(site)/pricing/page.tsx:52`, `src/lib/faq.ts:20` | 2026-11-14 |
+| A workbook made by the new generator uses its level number as the name, for example Level 5. Previously printed books keep their original U-level names in history. | [UNI-222 label decision](https://github.com/Savar-G/unica-learning/pull/1275), `docs/workbook-v2.md` | 2026-11-29 |
 
 ## The free assessment and the report
 

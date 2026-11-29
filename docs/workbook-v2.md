@@ -8,6 +8,14 @@ Workbook generator v2 is under development. It will make workbooks from an appro
 - The switch to v2 is not done. After the switch, v2 will make every new workbook, and the v1 generator and its tests will be removed (architecture spec 10.6). Existing v1 books must still scan. v2 imports no v1 generator code.
 - For v1 books, read [rendering](workbook-rendering.md), [rounds](workbook-rounds.md) and [the fast loop](workbook-fast-loop.md).
 
+## Level names families see
+
+Use the level number from the workbook when naming a v2 level, for example `Level 5`.
+
+Previously printed v1 workbooks keep their original U-level labels in history. The parent dashboard and Workbooks tab read `workbooks.generator` and `workbooks.levels` for each shipped book. The number alone cannot tell which label to use.
+
+The practice-page footer uses the level from the v2 snapshot. The physical cover and shipping emails belong to the v2 print flow (UNI-262). The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
+
 ## Where the documents are
 
 - The product spec and the architecture spec are in Linear (parent issue UNI-130). They are the source of truth.
