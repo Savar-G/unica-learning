@@ -522,6 +522,69 @@ export type Database = {
           },
         ]
       }
+      bank_curriculum_missing_sheets: {
+        Row: {
+          level: string
+          sheet_code: string
+          status: string
+          updated_at: string
+          updated_by: string
+          updated_by_email: string
+        }
+        Insert: {
+          level: string
+          sheet_code: string
+          status?: string
+          updated_at?: string
+          updated_by: string
+          updated_by_email?: string
+        }
+        Update: {
+          level?: string
+          sheet_code?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string
+          updated_by_email?: string
+        }
+        Relationships: []
+      }
+      bank_curriculum_signoffs: {
+        Row: {
+          approved: boolean
+          founder: string
+          level: string
+          note: string
+          scope: string
+          topic_number: number
+          updated_at: string
+          updated_by: string
+          updated_by_email: string
+        }
+        Insert: {
+          approved?: boolean
+          founder: string
+          level: string
+          note?: string
+          scope: string
+          topic_number: number
+          updated_at?: string
+          updated_by: string
+          updated_by_email?: string
+        }
+        Update: {
+          approved?: boolean
+          founder?: string
+          level?: string
+          note?: string
+          scope?: string
+          topic_number?: number
+          updated_at?: string
+          updated_by?: string
+          updated_by_email?: string
+        }
+        Relationships: []
+      }
       bank_levels: {
         Row: {
           basis: Json | null

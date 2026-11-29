@@ -9,7 +9,7 @@ describe("the admin sidebar", () => {
       "Home",
       "What to fix",
       ["Families", ["Families", "Customer activity", "Tests", "Feedback"]],
-      ["Workbooks", ["Production", "Plans and delivery", "Marking"]],
+      ["Workbooks", ["Production", "Curriculum", "Plans and delivery", "Marking"]],
       ["Maya", ["Calls"]],
       ["Marketing", ["Traffic", "Flyers", "Emails"]],
       ["Quality", ["Templates", "Skill map", "AI reviews", "AI usage"]],
@@ -19,7 +19,7 @@ describe("the admin sidebar", () => {
 
   it("keeps every old address", () => {
     expect(ADMIN_NAV_ITEMS.map((i) => i.href)).toEqual([
-      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/tests", "/admin/feedback", "/admin/workbooks", "/admin/next-steps", "/admin/scans",
+      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/tests", "/admin/feedback", "/admin/workbooks", "/admin/curriculum", "/admin/next-steps", "/admin/scans",
       "/admin/maya", "/admin/traffic", "/admin/flyers", "/admin/emails", "/admin/templates", "/admin/skill-map", "/admin/reviews", "/admin/ai", "/admin/dashboard", "/admin/budget", "/admin/export",
     ]);
   });
@@ -59,6 +59,7 @@ describe("the admin sidebar", () => {
   it("names the folder of an item", () => {
     expect(adminFolderOf("home")).toBeNull();
     expect(adminFolderOf("marking")).toBe("Workbooks");
+    expect(adminFolderOf("curriculum")).toBe("Workbooks");
     expect(adminFolderOf("preview")).toBe("Team tools");
   });
 });

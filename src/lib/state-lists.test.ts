@@ -28,6 +28,7 @@ import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECIS
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/types";
+import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
 
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
   { name: "CUSTOMER_ACTIVITY_KINDS", list: CUSTOMER_ACTIVITY_KINDS, table: "customer_activity", column: "event" },
@@ -85,6 +86,10 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
   { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },
   { name: "QUEUE_REASONS", list: QUEUE_REASONS, table: "workbook_sheets", column: "queue_reason" },
+  // UNI-284: founder sign-off and missing opening sheets of a level (migration 20261129204500_bank_curriculum_signoffs).
+  { name: "CURRICULUM_SIGNOFF_SCOPES", list: CURRICULUM_SIGNOFF_SCOPES, table: "bank_curriculum_signoffs", column: "scope" },
+  { name: "CURRICULUM_FOUNDERS", list: CURRICULUM_FOUNDERS, table: "bank_curriculum_signoffs", column: "founder" },
+  { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.
