@@ -4,7 +4,7 @@ Unica Level 3: 20 topics (`3-1` to `3-20`), Unica pages 1 to 400. Tool and rules
 
 ## What git tracks here
 
-These files hold only Unica's own words: topic codes and working titles, page and sheet codes, plain descriptions of each step, Unica's ladder lines, and counts.
+These files hold only Unica's own words: topic codes and working titles, page and sheet codes, plain descriptions of each step, Unica's ladder lines, and counts. The ladder describes each step in words: it repeats no printed item, worked-example number or printed number chain of the photographed pages.
 
 | File | What it holds | Made by |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ These files hold only Unica's own words: topic codes and working titles, page an
 
 ## What stays private
 
-The page records (`--records`) and the method records (`--methods`) stay outside every git checkout. They hold the printed text of the photographed pages and the method sentences. Never copy them, or text from them, into this folder. `check-private` reads every file of this folder in full and stops on any such text.
+The page records (`--records`) and the method records (`--methods`) stay outside every git checkout. They hold the printed text and the printed math of the photographed pages and the method sentences. Never copy them, or text or math from them, into this folder. `check-private` reads every file of this folder in full (working tree, git index and HEAD) and stops on any such text or math.
 
 ## What to decide
 

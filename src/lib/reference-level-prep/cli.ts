@@ -1,13 +1,13 @@
-import { existsSync, realpathSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { loadLevelRecords, messageOf, stopped, type CommandResult } from "@/lib/reference-method/files";
-import { readMethodsFolder } from "@/lib/reference-method/import";
+import { messageOf, stopped, type CommandResult } from "@/lib/reference-method/files";
 import { deepEqualJson } from "@/lib/reference-record";
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
-import { CHECKOUT_LEVELS_DIR, checkOutputApart, checkPrivatePaths, checkReportPaths, isInCheckout, jsonText, readJsonFile, readTextFile, writeReportFiles } from "./files";
+import { checkPrivate } from "./check-private";
+import { CHECKOUT_LEVELS_DIR, checkOutputApart, checkPrivatePaths, checkReportPaths, jsonText, readJsonFile, readTextFile, writeReportFiles } from "./files";
 import { checkLadder } from "./ladder";
-import { findLeaks, isPathUnder, markersOf, openModes, scanCheckout, scanFolder, type LeakHit, type ScannedLine } from "./leak";
+import type { ScannedLine } from "./leak";
 import { makeLevelKey, readLevel, type LevelInputs } from "./level";
 import { ladderMarkdown, missingReportMarkdown, shapeMapMarkdown, topicMapMarkdown } from "./markdown";
 import { buildMissingReport, checkMissingReport } from "./missing-report";
@@ -20,14 +20,14 @@ export const USAGE = `Usage: npm run reference:prep -- <build-reports|validate|c
 
 The page records (--records), the method records (--methods) and --reviewed must be private: outside every git checkout,
 with no symlink on the way. The reports folder (--out) and the ladder file (--ladders) may be private too, or in a
-folder of this checkout inside ${CHECKOUT_LEVELS_DIR}/<level> (no symlink on the way), so that git tracks them.
+folder ${CHECKOUT_LEVELS_DIR}/level-<unica level> of this checkout (no symlink on the way), so that git tracks them.
 
 build-reports  Build the topic map, the list of missing pages and methods, and the map of question forms against the
                B2 shapes, from the page records and the method records. Writes JSON and Markdown into --out. When the
                ladder file is there and valid, also writes its Markdown.
   --records <folder>        final page records with status.json and the contents record
   --methods <folder>        the method records of every topic (reference:method draft)
-  --out <folder>            folder of the reports (private, or in ${CHECKOUT_LEVELS_DIR}/<level>)
+  --out <folder>            folder of the reports (private, or ${CHECKOUT_LEVELS_DIR}/level-<unica level>)
   --source <key> --level <level> --unica-level <number>
   --review-topics <list>    topics that review an earlier level, for example 1,2,3,4,5
   --ladders <file>          the ladder file (default: ladders.json in --out)
@@ -40,8 +40,9 @@ validate       Check the reports in --out against the records of now, and every 
   --reviewed-topics <list>  expected topic numbers that --reviewed must contain, for example 6,11
 
 check-private  Check that the private folders are private and that the checkout holds none of their text. When --out is
-               in this checkout, every file in it is read in full and must hold no raw text of the page and method
-               records, and the rest of the checkout must hold none of the titles, page refs and ladder text.
+               in this checkout, every file in it (working tree, git index and HEAD) is read in full and must hold no raw
+               text or printed math of the page and method records, which must cover the level of the topic map. The
+               rest of the checkout must hold none of the titles, page refs, ladder text and raw text.
   --out <folder> --source <key>
   --records <folder>        also scan printed text from source page records (required when --out is in the checkout)
   --methods <folder>        also look for the sentences of the method records (required when --out is in the checkout)
@@ -105,7 +106,7 @@ async function openLevel(values: Values, deps: PrepCommandDeps) {
   const inputs = [["--records", records], ["--methods", methods]] as const;
   const problems = [
     ...checkPrivatePaths(deps.repoRoot, [...inputs, ["--reviewed", values.reviewed]]),
-    ...checkReportPaths(deps.repoRoot, [["--out", out], ["--ladders", ladders]]),
+    ...checkReportPaths(deps.repoRoot, [["--out", out], ["--ladders", ladders]], values["unica-level"]),
     ...checkOutputApart(out, [...inputs, ["--ladders", ladders]]),
   ];
   if (problems.length > 0) return { ok: false as const, problems };
@@ -151,7 +152,7 @@ async function buildCommand(values: Values, deps: PrepCommandDeps): Promise<Comm
     ["--records", opened.records],
     ["--methods", opened.methods],
   ];
-  const written = writeReportFiles(opened.out, files, deps.repoRoot, forbidden);
+  const written = writeReportFiles(opened.out, files, deps.repoRoot, forbidden, values["unica-level"]);
   const { counts } = missing;
   return {
     ok: true,
@@ -228,121 +229,21 @@ async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<C
   };
 }
 
-interface PrivateTexts {
-  // Topic titles and page refs: private unless the reports are tracked.
-  always: string[];
-  // The ladder text: private unless the ladder file is tracked.
-  ladder: string[];
-  // Raw text of the page records and the method records: always private.
-  raw: string[];
-}
-
-async function readPrivateTexts(values: Values, out: string, ladders: string, problems: string[]): Promise<PrivateTexts | string[]> {
-  const texts: PrivateTexts = { always: [], ladder: [], raw: [] };
-  const map = await readJsonFile(join(out, FILES.topicMap), FILES.topicMap);
-  if (!map.ok) return [...map.problems, "Run build-reports first"];
-  if (!isPlainObject(map.value) || !Array.isArray(map.value.topics)) {
-    return [`${FILES.topicMap}: must be a valid topic map object with a topics list`];
-  }
-  for (const t of map.value.topics as TopicMap["topics"]) {
-    texts.always.push(t.title, ...t.photographed, ...t.notVerified, t.method.ref);
-  }
-  if (values.ladders !== undefined || existsSync(ladders)) {
-    const ladder = await readJsonFile(ladders, "the ladder file");
-    if (!ladder.ok) problems.push(...ladder.problems);
-    else if (!isPlainObject(ladder.value) || !Array.isArray(ladder.value.lines)) {
-      problems.push("the ladder file: must be a valid ladder object with a lines list");
-    } else {
-      for (const l of ladder.value.lines as Ladder["lines"]) {
-        if (isPlainObject(l)) texts.ladder.push(String(l.step ?? ""), String(l.reason ?? ""), ...(Array.isArray(l.cites) ? l.cites.map(String) : []));
-      }
-    }
-  }
-  if (values.methods !== undefined) {
-    const read = await readMethodsFolder(values.methods);
-    problems.push(...read.problems);
-    for (const record of read.records) texts.raw.push(...record.summary.map((s) => s.text));
-  }
-  if (values.records !== undefined) {
-    const loaded = await loadLevelRecords(values.records);
-    if (!loaded.ok) problems.push(...loaded.problems);
-    else {
-      for (const rec of loaded.level.records) {
-        if (rec.kind !== "page") continue;
-        texts.always.push(rec.source_ref);
-        for (const section of Array.isArray(rec.sections) ? rec.sections : []) {
-          if (isPlainObject(section) && typeof section.instruction === "string") texts.raw.push(section.instruction);
-          for (const item of Array.isArray(section.items) ? section.items : []) {
-            if (!isPlainObject(item)) continue;
-            if (typeof item.printed === "string") texts.raw.push(item.printed);
-            if (isPlainObject(item.expr) && typeof item.expr.text === "string") texts.raw.push(item.expr.text);
-          }
-        }
-      }
-    }
-  }
-  return texts;
-}
-
-// Never print raw private marker text or raw source lines in diagnostics.
-const leakLine = (h: LeakHit, where: string): string => `confirmed leak (${h.category}, sha256:${h.fingerprint}, len=${h.markerLength}) ${where}`;
-
-async function checkPrivateCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
+function checkPrivateCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
   const { out = "", source = "" } = values;
-  const ladders = values.ladders ?? join(out, FILES.ladders);
-  const problems = [
-    ...checkPrivatePaths(deps.repoRoot, [["--records", values.records], ["--methods", values.methods]]),
-    ...checkReportPaths(deps.repoRoot, [["--out", out], ["--ladders", ladders]]),
-  ];
-  if (problems.length > 0) return stopped(...problems);
-  const tracked = isInCheckout(out, deps.repoRoot);
-  const ladderTracked = isInCheckout(ladders, deps.repoRoot);
-  if (tracked && (values.records === undefined || values.methods === undefined)) {
-    return stopped(`--out ${out} is in this checkout: give --records and --methods, so that the check compares the tracked reports with the raw page and method text`);
-  }
-  for (const dir of [tracked ? undefined : out, values.records, values.methods]) {
-    if (dir !== undefined && existsSync(dir)) problems.push(...openModes(dir));
-  }
-  const texts = await readPrivateTexts(values, out, ladders, problems);
-  if (Array.isArray(texts)) return stopped(...texts);
-  if (problems.length > 0) return stopped(...problems);
-
-  const privateDirs = [values.records, values.methods, tracked ? undefined : out, ladderTracked ? undefined : ladders].filter((d): d is string => d !== undefined);
-  // The checkout outside a tracked --out holds none of the private text, and none of the titles, refs and ladder text.
-  const markers = markersOf(privateDirs, source, texts.always, [...texts.ladder, ...texts.raw]);
-  // A tracked --out holds the titles, refs and ladder text by design, but never raw text of the page and method records.
-  const rawMarkers = markersOf(privateDirs, source, [], [...texts.raw, ...(ladderTracked ? [] : texts.ladder)])
-    .filter((m) => m.category === "private_dir" || m.category === "private_text");
-
-  let lines: ScannedLine[];
-  if (deps.addedLines) {
-    lines = deps.addedLines(deps.repoRoot, values.base ?? "origin/main");
-  } else {
-    const scanned = scanCheckout(deps.repoRoot, values.base ?? "origin/main");
-    problems.push(...scanned.problems);
-    lines = scanned.lines;
-  }
-  const root = realpathSync.native(deps.repoRoot);
-  const outRel = tracked ? relative(root, realpathSync.native(out)).split(sep).join("/") : null;
-  const rest = outRel === null ? lines : lines.filter((l) => !isPathUnder(l.path, outRel));
-  const hits = findLeaks(rest.map((l) => l.text), markers);
-  const confirmed = hits.filter((h) => h.confidence === "confirmed");
-  const heuristic = hits.filter((h) => h.confidence === "heuristic");
-  for (const h of confirmed) problems.push(leakLine(h, `at scanned ${h.isPath ? "path" : "line"} #${h.lineIndex + 1}`));
-  const summary = [`${markers.length} private markers, ${rest.length} scanned paths/lines, ${confirmed.length} confirmed leaks, ${heuristic.length} heuristic matches`];
-
-  if (outRel !== null) {
-    const report = scanFolder(root, outRel);
-    problems.push(...report.problems);
-    const reportHits = findLeaks(report.lines.map((l) => l.text), rawMarkers).filter((h) => h.confidence === "confirmed");
-    for (const h of reportHits) {
-      const at = report.lines[h.lineIndex];
-      problems.push(leakLine(h, `in ${at.path ?? outRel}${at.line ? ` line ${at.line}` : ""}`));
-    }
-    const files = report.lines.filter((l) => l.line === 0).length;
-    summary.push(`${outRel}: ${rawMarkers.length} raw page and method markers, ${files} files and ${report.lines.length - files} lines read in full, ${reportHits.length} confirmed leaks`);
-  }
-  return { ok: problems.length === 0, lines: summary, problems };
+  return checkPrivate(
+    {
+      out,
+      source,
+      records: values.records,
+      methods: values.methods,
+      ladders: values.ladders ?? join(out, FILES.ladders),
+      laddersGiven: values.ladders !== undefined,
+      base: values.base ?? "origin/main",
+      topicMapFile: FILES.topicMap,
+    },
+    deps,
+  );
 }
 
 function parseSingletons(rawValues: Record<string, string[] | undefined>): { ok: true; values: Values } | { ok: false; problem: string } {

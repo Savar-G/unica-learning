@@ -53,26 +53,35 @@ describe("checkPrivatePaths", () => {
 
 describe("checkReportPaths", () => {
   const levels = () => join(repo, CHECKOUT_LEVELS_DIR);
+  const WANT = /in this checkout, give (the folder|a file inside) docs\/workbook-v2-levels\/level-/;
 
-  it("passes a level folder and a ladder file in the checkout, and private paths outside every checkout", () => {
-    expect(checkReportPaths(repo, [["--out", join(levels(), "level-9")], ["--ladders", join(levels(), "level-9", "ladders.json")]])).toEqual([]);
-    expect(checkReportPaths(repo, [["--out", join(root, "private", "out")], ["--ladders", undefined]])).toEqual([]);
+  it("passes the level folder and a ladder file inside it, and private paths outside every checkout", () => {
+    expect(checkReportPaths(repo, [["--out", join(levels(), "level-9")], ["--ladders", join(levels(), "level-9", "ladders.json")]], "9")).toEqual([]);
+    expect(checkReportPaths(repo, [["--out", join(levels(), "level-9")]])).toEqual([]);
+    expect(checkReportPaths(repo, [["--out", join(root, "private", "out")], ["--ladders", undefined]], "9")).toEqual([]);
   });
 
   it.each([
-    ["a folder of the checkout outside the levels folder", () => join(repo, "src", "out"), /inside docs\/workbook-v2-levels\/<level>/],
-    ["the levels folder itself", () => levels(), /inside docs\/workbook-v2-levels\/<level>/],
-    ["the checkout itself", () => repo, /inside docs\/workbook-v2-levels\/<level>/],
-    ["a git checkout nested in this one", () => (mkdirSync(join(levels(), "nested", ".git"), { recursive: true }), join(levels(), "nested", "out")), /inside another git checkout/],
-    ["a link on the way into the checkout", () => (mkdirSync(levels(), { recursive: true }), symlinkSync(levels(), join(root, "levels-link")), join(root, "levels-link", "level-9")), /is a symlink/],
-    ["a link inside the checkout", () => (mkdirSync(join(levels(), "real"), { recursive: true }), symlinkSync(join(levels(), "real"), join(levels(), "level-9")), join(levels(), "level-9")), /is a symlink/],
-    ["another git checkout", () => (mkdirSync(join(root, "other", ".git"), { recursive: true }), join(root, "other", "out")), /outside every git checkout/],
-    ["an empty path", () => " ", /give a path/],
-  ])("refuses %s", (_name, path, problem) => {
-    expect(checkReportPaths(repo, [["--out", path()]])).toEqual([expect.stringMatching(problem)]);
+    ["the folder of another Unica level", "--out", () => join(levels(), "level-8"), WANT],
+    ["a folder inside the level folder", "--out", () => join(levels(), "level-9", "reports"), WANT],
+    ["a folder that is not named level-<n>", "--out", () => join(levels(), "lv3a"), WANT],
+    ["a folder of the checkout outside the levels folder", "--out", () => join(repo, "src", "out"), WANT],
+    ["the levels folder itself", "--out", () => levels(), WANT],
+    ["the checkout itself", "--out", () => repo, WANT],
+    ["a ladder file directly in the levels folder", "--ladders", () => join(levels(), "ladders.json"), WANT],
+    ["the level folder given as the ladder file", "--ladders", () => join(levels(), "level-9"), WANT],
+    ["a git checkout nested in this one", "--out", () => (mkdirSync(join(levels(), "level-9", ".git"), { recursive: true }), join(levels(), "level-9")), /inside another git checkout/],
+    ["a link at the levels folder", "--out", () => (mkdirSync(join(repo, "docs", "real"), { recursive: true }), symlinkSync(join(repo, "docs", "real"), levels()), join(levels(), "level-9")), /is a symlink/],
+    ["a link above the levels folder", "--out", () => (mkdirSync(join(repo, "real-docs"), { recursive: true }), symlinkSync(join(repo, "real-docs"), join(repo, "docs")), join(levels(), "level-9")), /is a symlink/],
+    ["a link on the way into the checkout", "--out", () => (mkdirSync(levels(), { recursive: true }), symlinkSync(levels(), join(root, "levels-link")), join(root, "levels-link", "level-9")), /is a symlink/],
+    ["a link at the level folder", "--out", () => (mkdirSync(join(levels(), "real"), { recursive: true }), symlinkSync(join(levels(), "real"), join(levels(), "level-9")), join(levels(), "level-9")), /is a symlink/],
+    ["another git checkout", "--out", () => (mkdirSync(join(root, "other", ".git"), { recursive: true }), join(root, "other", "out")), /outside every git checkout/],
+    ["an empty path", "--out", () => " ", /give a path/],
+  ])("refuses %s", (_name, option, path, problem) => {
+    expect(checkReportPaths(repo, [[option, path()]], "9")).toEqual([expect.stringMatching(problem)]);
   });
 
-  it("keeps the page and method records private: checkPrivatePaths still refuses the levels folder", () => {
+  it("keeps the page and method records private: checkPrivatePaths still refuses the level folder", () => {
     expect(checkPrivatePaths(repo, [["--records", join(levels(), "level-9")], ["--methods", join(levels(), "level-9", "methods")]])).toEqual([
       expect.stringMatching(/^Refusing --records .*outside every git checkout/),
       expect.stringMatching(/^Refusing --methods .*outside every git checkout/),
@@ -96,7 +105,9 @@ describe("writeReportFiles and readJsonFile", () => {
 
   it("writes tracked files with ordinary modes in a level folder of the checkout", () => {
     const out = join(repo, CHECKOUT_LEVELS_DIR, "level-9");
-    const [path] = writeReportFiles(out, [["a.json", '{"x":1}\n']], repo);
+    expect(() => writeReportFiles(out, [["a.json", "{}"]], repo, [], "8")).toThrow(/give the folder docs\/workbook-v2-levels\/level-8/);
+    expect(existsSync(out)).toBe(false);
+    const [path] = writeReportFiles(out, [["a.json", '{"x":1}\n']], repo, [], "9");
     expect(path).toBe(join(realpathSync(out), "a.json"));
     expect(statSync(path).mode & 0o777).toBe(0o644 & ~process.umask());
     expect(readdirSync(out)).toEqual(["a.json"]);

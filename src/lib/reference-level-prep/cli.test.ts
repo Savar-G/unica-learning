@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,7 +123,8 @@ describe("npm run reference:prep", () => {
   });
 
   it.each([
-    ["an --out folder in the checkout outside the levels folder", () => ({ out: join(dir("repo"), "out") }), /Refusing --out .*inside docs\/workbook-v2-levels\/<level>/],
+    ["an --out folder in the checkout outside the levels folder", () => ({ out: join(dir("repo"), "out") }), /Refusing --out .*give the folder docs\/workbook-v2-levels\/level-9/],
+    ["the level folder of another Unica level", () => ({ out: join(dir("repo"), "docs", "workbook-v2-levels", "level-8") }), /Refusing --out .*give the folder docs\/workbook-v2-levels\/level-9/],
     ["an --out folder through a link into the levels folder", () => {
       mkdirSync(join(dir("repo"), "docs", "workbook-v2-levels"), { recursive: true });
       symlinkSync(join(dir("repo"), "docs", "workbook-v2-levels"), dir("levels-link"));
@@ -254,7 +256,7 @@ describe("npm run reference:prep", () => {
       expect(await checkIn(...raw())).toBe(0);
       expect(out).toEqual([
         expect.stringMatching(/ private markers, 1 scanned paths\/lines, 0 confirmed leaks, 0 heuristic matches$/),
-        expect.stringMatching(/^docs\/workbook-v2-levels\/level-9: \d+ raw page and method markers, 8 files and \d+ lines read in full, 0 confirmed leaks$/),
+        expect.stringMatching(/^docs\/workbook-v2-levels\/level-9: \d+ raw page and method markers and [1-9]\d* printed expressions, 8 files and 0 index\/HEAD blobs \(\d+ lines\) read in full, 0 confirmed leaks$/),
       ]);
       expect(err).toEqual([]);
     });
@@ -307,6 +309,96 @@ describe("npm run reference:prep", () => {
       symlinkSync(join(dir("final"), "status.json"), levelDir("status.json"));
       expect(await checkIn(...raw())).toBe(1);
       expect(err.join("\n")).toMatch(/report folder symlink refused \(sha256:[0-9a-f]{12}\)/);
+    });
+
+    const editPage = (sheet: string, edit: (page: Record<string, unknown> & { sections: Array<Record<string, unknown> & { items: Array<Record<string, unknown>> }>; examples: Array<Record<string, unknown>> }) => void): void => {
+      const path = join(dir("final"), `demo-Z-${sheet}.json`);
+      const page = JSON.parse(readFileSync(path, "utf8"));
+      edit(page);
+      writeFileSync(path, JSON.stringify(page));
+    };
+
+    it.each([
+      ["a short printed item", () => editPage("5a", (p) => void (p.sections[0].items[0].printed = "41 + 7")), "Practise sums such as 41+7 here."],
+      ["the solved form of a missing-number item", () => editPage("5a", (p) => {
+        p.sections[0].items[0].printed = "16 × □ = 272";
+        p.sections[0].items[0].responses = [{ cue: null, answer: "17", position: "box", answer_source: "printed" }];
+      }), "Think 16 x 17 to fill the box."],
+      ["a worked-example step", () => editPage("1a", (p) => void (((p.examples[0].steps as Array<{ printed: string }>)[0]).printed = "21 + 3 = 24")), "The opener shows 21 + 3."],
+      ["a worked-example caption", () => editPage("1a", (p) => void (((p.examples[0].parts as Array<{ caption?: string }>)[0]).caption = "Pebble one two")), "Read pebble one two aloud."],
+    ])("check-private finds %s of a page in a tracked report", async (_name, edit, leak) => {
+      await buildTracked();
+      edit();
+      writeFileSync(levelDir("README.md"), `# Level 9\n\n${leak}\n`);
+      added = [];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \((printed_math|private_phrase), sha256:[0-9a-f]{12}, len=\d+\) in docs\/workbook-v2-levels\/level-9\/README\.md line 3/);
+      expect(err.join("\n")).not.toMatch(/41|pebble one/i);
+    });
+
+    it("check-private prints a fingerprint, not the name, of a tracked file whose name holds printed math", async () => {
+      await buildTracked();
+      editPage("5a", (p) => void (p.sections[0].items[0].printed = "41 + 7"));
+      writeFileSync(levelDir("sums 41 + 7.md"), "own words\n");
+      added = [];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(printed_math, sha256:[0-9a-f]{12}, len=4\) in file sha256:[0-9a-f]{12}$/m);
+      expect(err.join("\n")).not.toContain("sums");
+    });
+
+    it("check-private keeps printed math in the rest of the checkout heuristic, and confirmed in a file that cites the page", async () => {
+      await buildTracked();
+      editPage("5a", (p) => void (p.sections[0].items[0].printed = "41 + 7"));
+      added = [{ path: "src/sums.test.ts", text: "+expect(add(41 + 7)).toBe(48);" }];
+      expect(await checkIn(...raw())).toBe(0);
+      expect(out[0]).toMatch(/0 confirmed leaks, 1 heuristic matches$/);
+      added = [{ path: "docs/notes.md", text: "+Page 5a of the book." }, { path: "docs/notes.md", text: "+It has 41 + 7." }, { path: "docs/notes.md", text: "+see demo:Z:5a" }];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(printed_math, sha256:[0-9a-f]{12}, len=4\) at scanned line #2/);
+    });
+
+    it.each([
+      ["no method record of a topic", () => rmSync(join(dir("methods"), "demo-Z-topic-7.json")), /--methods does not cover the topic map: 1 of 20 topics have no method record/],
+      ["no page record of a photographed page", () => {
+        rmSync(join(dir("final"), "demo-Z-5a.json"));
+        const statuses = JSON.parse(readFileSync(join(dir("final"), "status.json"), "utf8")) as Record<string, string>;
+        delete statuses["demo:Z:5a"];
+        writeFileSync(join(dir("final"), "status.json"), JSON.stringify(statuses));
+      }, /--records does not cover the topic map: 1 of \d+ pages are missing/],
+      ["an empty methods folder", () => { for (const name of readdirSync(dir("methods"))) rmSync(join(dir("methods"), name)); }, /no method record/],
+    ])("check-private refuses records or methods with %s", async (_name, edit, problem) => {
+      await buildTracked();
+      edit();
+      added = [];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(problem);
+    });
+
+    it("check-private refuses a tracked folder of another Unica level than its topic map", async () => {
+      await buildTracked();
+      const map = JSON.parse(readFileSync(levelDir(FILES.topicMap), "utf8")) as TopicMap;
+      writeFileSync(levelDir(FILES.topicMap), JSON.stringify({ ...map, unicaLevel: "8" }));
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/holds the reports of Unica level 8: its folder must be level-8/);
+    });
+
+    it("check-private reads a staged blob that the clean working tree hides, in a real git checkout", async () => {
+      const git = (...args: string[]) => execFileSync("git", ["-C", dir("repo"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8" });
+      rmSync(join(dir("repo"), ".git"), { recursive: true });
+      git("init", "-q", "-b", "main");
+      git("commit", "-q", "--allow-empty", "-m", "first");
+      await buildTracked();
+      git("add", "-A");
+      git("commit", "-q", "-m", "reports");
+      deps = { ...deps, addedLines: undefined };
+      expect(await checkIn(...raw(), "--base", "main")).toBe(0);
+      expect(out.at(-1)).toMatch(/8 files and 8 index\/HEAD blobs/);
+      writeFileSync(levelDir("README.md"), "[1a] adds a small number to a number with tens.\n");
+      git("add", "-A");
+      writeFileSync(levelDir("README.md"), "own words\n");
+      out.length = 0;
+      expect(await checkIn(...raw(), "--base", "main")).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(private_text, sha256:[0-9a-f]{12}, len=\d+\) in docs\/workbook-v2-levels\/level-9\/README\.md line 1 \(index\)/);
     });
   });
 });

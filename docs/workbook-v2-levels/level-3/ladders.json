@@ -319,13 +319,13 @@
       "side": "a",
       "unicaPage": 21,
       "role": "example",
-      "step": "Link repeated addition to multiplication: 2 + 2 + 2 is the same as 2 × 3. Use a number strip.",
+      "step": "Link repeated addition of twos to multiplying by two. Use a number strip.",
       "kind": "observed",
       "cites": [
         "kumon:C:11a"
       ],
       "sameTopicOnly": true,
-      "reason": "11a pairs 2 + 2 + 2 with 2 × 3 and 2 + 2 + 2 + 2 + 2 with 2 × 5, under a number strip and with answer boxes. The worked opener is a Unica choice."
+      "reason": "11a pairs sums of equal twos with the matching ×2 facts, under a number strip and with answer boxes. The worked opener is a Unica choice."
     },
     {
       "topic": 2,
@@ -381,13 +381,13 @@
       "side": "a",
       "unicaPage": 25,
       "role": "practice",
-      "step": "Warm up with repeated addition of twos. Then answer the ×2 facts in mixed order, with 2 × 0 and 2 × 1.",
+      "step": "Warm up with repeated addition of twos. Then answer the ×2 facts in mixed order, including zero and one as the second factor.",
       "kind": "observed",
       "cites": [
         "kumon:C:15a"
       ],
       "sameTopicOnly": true,
-      "reason": "15a opens with 2 + 2 to 2 + 2 + 2 + 2 + 2 and then gives the ×2 facts in mixed order, with 2 × 0 and 2 × 1."
+      "reason": "15a opens with sums of two to five equal twos and then gives the ×2 facts in mixed order, including zero and one as the second factor."
     },
     {
       "topic": 2,
@@ -450,7 +450,7 @@
         "kumon:C:16a"
       ],
       "sameTopicOnly": true,
-      "reason": "16a prints the table from 3 × 1 to 3 × 9 to read aloud, and the questions follow the table order."
+      "reason": "16a prints the full ×3 table to read aloud, and the questions follow the table order."
     },
     {
       "topic": 2,
@@ -631,7 +631,7 @@
         "kumon:C:21a"
       ],
       "sameTopicOnly": true,
-      "reason": "21a prints the table from 4 × 1 to 4 × 9 with number words to read aloud. The questions follow the table order."
+      "reason": "21a prints the full ×4 table with number words to read aloud. The questions follow the table order."
     },
     {
       "topic": 3,
@@ -656,13 +656,13 @@
       "side": "a",
       "unicaPage": 43,
       "role": "practice",
-      "step": "Warm up with repeated addition of fours. Then answer the ×4 facts in mixed order, with 4 × 0.",
+      "step": "Warm up with repeated addition of fours. Then answer the ×4 facts in mixed order, including zero as the second factor.",
       "kind": "observed",
       "cites": [
         "kumon:C:24a"
       ],
       "sameTopicOnly": true,
-      "reason": "24a opens with 4 + 4 to 4 + 4 + 4 + 4 + 4 and then mixes the second number, with 4 × 0."
+      "reason": "24a opens with sums of two to five equal fours and then mixes the second factor, including zero."
     },
     {
       "topic": 3,
@@ -725,7 +725,7 @@
         "kumon:C:25a"
       ],
       "sameTopicOnly": true,
-      "reason": "25a gives the ×2, ×3 and ×4 tables in turn, from 2 × 2 to 4 × 8, with no addition."
+      "reason": "25a gives the ×2, ×3 and ×4 tables in turn, with no addition."
     },
     {
       "topic": 3,
@@ -785,7 +785,7 @@
         "kumon:C:29a"
       ],
       "sameTopicOnly": true,
-      "reason": "29a opens with 5 + 5 to 5 + 5 + 5 + 5 + 5 and then mixes the ×5 facts."
+      "reason": "29a opens with sums of two to five equal fives and then mixes the ×5 facts."
     },
     {
       "topic": 3,
@@ -848,7 +848,7 @@
         "kumon:C:30a"
       ],
       "sameTopicOnly": true,
-      "reason": "30a gives the ×3, ×4 and ×5 tables in turn, from 3 × 2 to 5 × 8."
+      "reason": "30a gives the ×3, ×4 and ×5 tables in turn."
     },
     {
       "topic": 3,
@@ -937,7 +937,7 @@
         "kumon:C:31a"
       ],
       "sameTopicOnly": true,
-      "reason": "31a prints the table from 6 × 1 to 6 × 9 to read aloud, and the questions follow it."
+      "reason": "31a prints the full ×6 table to read aloud, and the questions follow it."
     },
     {
       "topic": 4,
@@ -994,13 +994,13 @@
       "side": "a",
       "unicaPage": 65,
       "role": "practice",
-      "step": "Count on by six in a number chain and fill the boxes. Then answer the ×6 facts in mixed order, with 6 × 0.",
+      "step": "Count on by six in a number chain and fill the boxes. Then answer the ×6 facts in mixed order, including zero as the second factor.",
       "kind": "observed",
       "cites": [
         "kumon:C:33a"
       ],
       "sameTopicOnly": true,
-      "reason": "33a has three chains that count on by six with answer boxes, and then the ×6 facts in mixed order with 6 × 0."
+      "reason": "33a has three chains that count on by six with answer boxes, and then the ×6 facts in mixed order, including zero as the second factor."
     },
     {
       "topic": 4,
@@ -1062,7 +1062,7 @@
         "kumon:C:36a"
       ],
       "sameTopicOnly": true,
-      "reason": "36a prints the table from 7 × 1 to 7 × 9 to read aloud, and the questions follow it."
+      "reason": "36a prints the full ×7 table to read aloud, and the questions follow it."
     },
     {
       "topic": 4,
@@ -1154,7 +1154,7 @@
         "kumon:C:40a"
       ],
       "sameTopicOnly": true,
-      "reason": "40a gives the ×4 to ×7 tables in turn, from 4 × 3 to 7 × 8, with no support."
+      "reason": "40a gives the ×4 to ×7 tables in turn, with no support."
     },
     {
       "topic": 4,
@@ -1243,7 +1243,7 @@
         "kumon:C:41a"
       ],
       "sameTopicOnly": true,
-      "reason": "41a prints the table from 8 × 1 to 8 × 9 to read aloud, and the questions follow it."
+      "reason": "41a prints the full ×8 table to read aloud, and the questions follow it."
     },
     {
       "topic": 5,
@@ -1335,7 +1335,7 @@
         "kumon:C:45a"
       ],
       "sameTopicOnly": true,
-      "reason": "45a gives the ×5, ×6, ×7 and ×8 tables in turn, from 5 × 4 to 8 × 7, with no support."
+      "reason": "45a gives the ×5, ×6, ×7 and ×8 tables in turn, with no support."
     },
     {
       "topic": 5,
@@ -1424,7 +1424,7 @@
         "kumon:C:50a"
       ],
       "sameTopicOnly": true,
-      "reason": "50a gives three facts of each table from 2 × 2 to 9 × 6."
+      "reason": "50a gives three facts of each table, from the ×2 table to the ×9 table."
     },
     {
       "topic": 5,
@@ -1853,7 +1853,7 @@
         "kumon:C:61a"
       ],
       "sameTopicOnly": true,
-      "reason": "61a opens with 32 × 2 and 43 × 2 with no carry. The page prints no worked example; the recall example is a Unica choice."
+      "reason": "61a opens with two-digit numbers times two with no carry. The page prints no worked example; the recall example is a Unica choice."
     },
     {
       "topic": 7,
@@ -1916,7 +1916,7 @@
         "kumon:C:65a"
       ],
       "sameTopicOnly": true,
-      "reason": "61a has no item that carries out of the ones only; 65a has one (12 × 6). A side for that case is a proposed bridge."
+      "reason": "61a has no item that carries out of the ones only; 65a has one. A side for that case is a proposed bridge."
     },
     {
       "topic": 7,
@@ -2010,7 +2010,7 @@
         "kumon:C:70a"
       ],
       "sameTopicOnly": true,
-      "reason": "70a has one item with a carry out of the tens only and nine with both carries, from 32 × 4 to 98 × 5."
+      "reason": "70a has one item with a carry out of the tens only and nine with both carries."
     },
     {
       "topic": 7,
@@ -2157,7 +2157,7 @@
         "kumon:C:71a"
       ],
       "sameTopicOnly": true,
-      "reason": "71a opens with 43 × 2 and no carry. The page prints no worked example; the recall example is a Unica choice."
+      "reason": "71a opens with a two-digit number times two and no carry. The page prints no worked example; the recall example is a Unica choice."
     },
     {
       "topic": 8,
@@ -2188,7 +2188,7 @@
         "kumon:C:71a"
       ],
       "sameTopicOnly": true,
-      "reason": "71a has eight items with both carries and two with a carry out of the tens only, such as 54 × 2."
+      "reason": "71a has eight items with both carries and two with a carry out of the tens only."
     },
     {
       "topic": 8,
@@ -2251,7 +2251,7 @@
         "kumon:C:75a"
       ],
       "sameTopicOnly": true,
-      "reason": "75a has eleven items with both carries and one with a carry out of the tens only (31 × 6)."
+      "reason": "75a has eleven items with both carries and one with a carry out of the tens only."
     },
     {
       "topic": 8,
@@ -2308,13 +2308,13 @@
       "side": "a",
       "unicaPage": 151,
       "role": "practice",
-      "step": "Multiply by 6 and 7 with both carries. Include a product that carries out of the ones only, such as 13 × 7.",
+      "step": "Multiply by 6 and 7 with both carries. Include a product that carries out of the ones only.",
       "kind": "observed",
       "cites": [
         "kumon:C:80a"
       ],
       "sameTopicOnly": true,
-      "reason": "80a has eleven items with both carries and 13 × 7, which carries out of the ones only."
+      "reason": "80a has eleven items with both carries and one that carries out of the ones only."
     },
     {
       "topic": 8,
@@ -2455,13 +2455,13 @@
       "side": "a",
       "unicaPage": 161,
       "role": "example",
-      "step": "Multiply a number of whole tens by one digit, such as 30 × 2. The only carry comes out of the tens.",
+      "step": "Multiply a number of whole tens by one digit. The only carry comes out of the tens.",
       "kind": "observed",
       "cites": [
         "kumon:C:81a"
       ],
       "sameTopicOnly": true,
-      "reason": "81a opens with 30 × 2 and 40 × 3. Eleven items carry out of the tens only. The page prints no worked example; the opening example is a Unica choice."
+      "reason": "81a opens with whole tens times one digit. Eleven items carry out of the tens only. The page prints no worked example; the opening example is a Unica choice."
     },
     {
       "topic": 9,
@@ -2555,7 +2555,7 @@
         "kumon:C:85a"
       ],
       "sameTopicOnly": true,
-      "reason": "85a has eleven items with both carries, from 29 × 2 to 87 × 9."
+      "reason": "85a has eleven items with both carries, with the factor going from 2 to 9."
     },
     {
       "topic": 9,
@@ -2618,7 +2618,7 @@
         "kumon:C:90a"
       ],
       "sameTopicOnly": true,
-      "reason": "90a has twelve items with both carries, from 67 × 2 to 58 × 9."
+      "reason": "90a has twelve items with both carries, with the factor going from 2 to 9."
     },
     {
       "topic": 9,
@@ -2761,13 +2761,13 @@
       "side": "a",
       "unicaPage": 181,
       "role": "example",
-      "step": "Recall column multiplication. Then multiply a two-digit number on one line, such as 41 × 2 =, with no carry.",
+      "step": "Recall column multiplication. Then multiply a two-digit number by one digit on one line, with no carry.",
       "kind": "observed",
       "cites": [
         "kumon:C:91a"
       ],
       "sameTopicOnly": true,
-      "reason": "91a mixes vertical items with items on one line such as 41 × 2 =. The page prints no worked example; the opening example is a Unica choice."
+      "reason": "91a mixes vertical items with items on one line. The page prints no worked example; the opening example is a Unica choice."
     },
     {
       "topic": 10,
@@ -2924,7 +2924,7 @@
         "kumon:C:100a"
       ],
       "sameTopicOnly": true,
-      "reason": "100a has twelve column items with both carries, ending with 79 × 9."
+      "reason": "100a has twelve column items with both carries, ending with a two-digit number times 9."
     },
     {
       "topic": 10,
@@ -3368,7 +3368,7 @@
       "side": "a",
       "unicaPage": 221,
       "role": "example",
-      "step": "Find the missing factor in a times fact, such as 2 × □ = 4. Think of the table.",
+      "step": "Find the missing factor in a times fact. Think of the table.",
       "kind": "observed",
       "cites": [
         "kumon:C:111a"
@@ -3430,7 +3430,7 @@
       "side": "a",
       "unicaPage": 225,
       "role": "practice",
-      "step": "Link each missing-factor fact to a division: 2 × □ = 6, so 6 ÷ 2 = □. The first item is worked.",
+      "step": "Link each missing-factor fact to a division: the missing factor is also the answer of the division. The first item is worked.",
       "kind": "observed",
       "cites": [
         "kumon:C:112a"
@@ -3562,7 +3562,7 @@
         "kumon:C:120a"
       ],
       "sameTopicOnly": true,
-      "reason": "120a has twenty items, every dividend with tens, such as 18 ÷ 2."
+      "reason": "120a has twenty items, every dividend with tens."
     },
     {
       "topic": 12,
@@ -3674,7 +3674,7 @@
       "side": "a",
       "unicaPage": 241,
       "role": "example",
-      "step": "Show that some divisions leave something: 9 ÷ 2 = 4 R1. Use the largest times fact that fits, then say what is left.",
+      "step": "Show that some divisions leave something. Use the largest times fact that fits, then say what is left.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -3857,7 +3857,7 @@
       "side": "a",
       "unicaPage": 253,
       "role": "practice",
-      "step": "Divide larger dividends, such as 19 ÷ 2 and 24 ÷ 3, with remainders up to one less than the divisor.",
+      "step": "Divide larger dividends, with remainders up to one less than the divisor.",
       "kind": "observed",
       "cites": [
         "kumon:C:130a"
@@ -3975,7 +3975,7 @@
       "side": "a",
       "unicaPage": 261,
       "role": "example",
-      "step": "Divide one dividend by each divisor in turn, such as 17 ÷ 2 and 17 ÷ 3. Find the times fact that fits, then the remainder.",
+      "step": "Divide one dividend by each divisor in turn. Find the times fact that fits, then the remainder.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -4101,7 +4101,7 @@
         "kumon:C:135a"
       ],
       "sameTopicOnly": true,
-      "reason": "135a goes from 17 ÷ 2 and 17 ÷ 3 to 18 ÷ 2 near the end, with the exact items last."
+      "reason": "135a keeps one dividend while the divisor changes, moves to the next dividend near the end, and puts the exact items last."
     },
     {
       "topic": 14,
@@ -4190,7 +4190,7 @@
       "side": "a",
       "unicaPage": 275,
       "role": "practice",
-      "step": "The dividend rises from 11 to 20 while the divisor steps up in two runs: 11 ÷ 3 to 16 ÷ 8, then resets at 17 ÷ 2 to 20 ÷ 5.",
+      "step": "The dividend rises from 11 to 20 while the divisor steps up in two runs, then starts again from the smallest divisor.",
       "kind": "observed",
       "cites": [
         "kumon:C:140a"
@@ -4405,7 +4405,7 @@
         "kumon:C:145a"
       ],
       "sameTopicOnly": true,
-      "reason": "145a goes from 37 ÷ 4 to 37 ÷ 9 and then 38 ÷ 4, with a remainder in every item."
+      "reason": "145a keeps one dividend in the thirties while the divisor grows, then moves to the next dividend, with a remainder in every item."
     },
     {
       "topic": 15,
@@ -4500,7 +4500,7 @@
         "kumon:C:150a"
       ],
       "sameTopicOnly": true,
-      "reason": "150a keeps the pattern with larger dividends such as 56 ÷ 6 and 57 ÷ 6, and mixes in 56 ÷ 7 and 56 ÷ 8."
+      "reason": "150a keeps the pattern with dividends in the fifties, and mixes in some exact divisions."
     },
     {
       "topic": 15,
@@ -4703,13 +4703,13 @@
       "side": "a",
       "unicaPage": 309,
       "role": "practice",
-      "step": "Divide dividends in the fifties by large divisors. End with a quotient of two digits, such as 55 ÷ 5.",
+      "step": "Divide dividends in the fifties by large divisors. End with a quotient of two digits.",
       "kind": "observed",
       "cites": [
         "kumon:C:155a"
       ],
       "sameTopicOnly": true,
-      "reason": "155a opens with 51 ÷ 6, uses divisors near the top of the tables, and ends with 55 ÷ 5."
+      "reason": "155a opens with a large divisor, uses divisors near the top of the tables, and ends with a quotient of two digits."
     },
     {
       "topic": 16,
@@ -4741,7 +4741,7 @@
         "kumon:C:160a"
       ],
       "sameTopicOnly": true,
-      "reason": "155a uses the fifties; 160a starts at 71 ÷ 9. A side in the sixties is a proposed bridge."
+      "reason": "155a uses the fifties; 160a starts in the seventies. A side in the sixties is a proposed bridge."
     },
     {
       "topic": 16,
@@ -4798,13 +4798,13 @@
       "side": "a",
       "unicaPage": 315,
       "role": "practice",
-      "step": "Divide dividends from 71 to 99 by the largest divisors, with quotients of two digits such as 80 ÷ 4 and 88 ÷ 8.",
+      "step": "Divide dividends from 71 to 99 by the largest divisors, with some quotients of two digits.",
       "kind": "observed",
       "cites": [
         "kumon:C:160a"
       ],
       "sameTopicOnly": true,
-      "reason": "160a opens with 71 ÷ 9 and has 80 ÷ 4 and 88 ÷ 8 with a quotient of two digits."
+      "reason": "160a opens in the seventies and has some items with a quotient of two digits."
     },
     {
       "topic": 16,
@@ -4887,7 +4887,7 @@
       "side": "a",
       "unicaPage": 321,
       "role": "example",
-      "step": "Write a division in a bracket, such as 3)24. Think 3 × 8 = 24 and write 8 above the ones.",
+      "step": "Write a division in a bracket. Think of the times fact that gives the dividend, and write its factor above the ones.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -4982,7 +4982,7 @@
         "kumon:C:165a"
       ],
       "sameTopicOnly": true,
-      "reason": "165a has items such as 3)42 and 4)76 where the tens leave something. A side for that case is a proposed bridge."
+      "reason": "165a has items where the tens leave something. A side for that case is a proposed bridge."
     },
     {
       "topic": 17,
@@ -5007,7 +5007,7 @@
       "side": "a",
       "unicaPage": 329,
       "role": "practice",
-      "step": "Keep one divisor for a run of questions, such as 3)24 then 3)42, with no remainder.",
+      "step": "Keep one divisor for a run of questions, with no remainder.",
       "kind": "observed",
       "cites": [
         "kumon:C:165a"
@@ -5102,7 +5102,7 @@
       "side": "a",
       "unicaPage": 335,
       "role": "practice",
-      "step": "Divide larger dividends, such as 2)90 and 2)94, while the divisor changes. No remainder.",
+      "step": "Divide larger dividends while the divisor changes. No remainder.",
       "kind": "observed",
       "cites": [
         "kumon:C:170a"
@@ -5191,7 +5191,7 @@
       "side": "a",
       "unicaPage": 341,
       "role": "example",
-      "step": "Divide in the bracket and write the remainder above it, such as 3)80 → 26 R2.",
+      "step": "Divide in the bracket and write the quotient and the remainder above it.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -5286,7 +5286,7 @@
         "kumon:C:175a"
       ],
       "sameTopicOnly": true,
-      "reason": "175a goes on to 9)80. A side for the large divisors is a proposed bridge."
+      "reason": "175a goes on to the largest divisors. A side for the large divisors is a proposed bridge."
     },
     {
       "topic": 18,
@@ -5311,7 +5311,7 @@
       "side": "a",
       "unicaPage": 349,
       "role": "practice",
-      "step": "Keep the dividend while the divisor grows from 2)80 to 9)80, then move to 2)81. Mix exact divisions and remainders.",
+      "step": "Keep the dividend while the divisor grows from 2 to 9, then move to the next dividend. Mix exact divisions and remainders.",
       "kind": "observed",
       "cites": [
         "kumon:C:175a"
@@ -5406,13 +5406,13 @@
       "side": "a",
       "unicaPage": 355,
       "role": "practice",
-      "step": "Divide dividends in the nineties, such as 6)92 to 9)92 and 2)93. Most leave a remainder.",
+      "step": "Divide dividends in the nineties while the divisor grows. Most leave a remainder.",
       "kind": "observed",
       "cites": [
         "kumon:C:180a"
       ],
       "sameTopicOnly": true,
-      "reason": "180a follows the pattern of 175a with larger dividends; only 3)93 is exact."
+      "reason": "180a follows the pattern of 175a with larger dividends; only one item is exact."
     },
     {
       "topic": 18,
@@ -5495,7 +5495,7 @@
       "side": "a",
       "unicaPage": 361,
       "role": "example",
-      "step": "Divide a three-digit number in the bracket, such as 2)642. Divide the hundreds, the tens and the ones in turn, in your head.",
+      "step": "Divide a three-digit number in the bracket. Divide the hundreds, the tens and the ones in turn, in your head.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -5621,7 +5621,7 @@
         "kumon:C:185a"
       ],
       "sameTopicOnly": true,
-      "reason": "185a goes from 2)642 to 9)612; items such as 7)616 have a divisor larger than the hundreds digit. Every item is exact."
+      "reason": "185a keeps three-digit dividends while the divisor grows; some items have a divisor larger than the hundreds digit. Every item is exact."
     },
     {
       "topic": 19,
@@ -5653,7 +5653,7 @@
         "kumon:C:190a"
       ],
       "sameTopicOnly": true,
-      "reason": "185a ends with that case; 190a opens with it (2)176). A side for it is a proposed bridge."
+      "reason": "185a ends with that case; 190a opens with it. A side for it is a proposed bridge."
     },
     {
       "topic": 19,
@@ -5710,7 +5710,7 @@
       "side": "a",
       "unicaPage": 375,
       "role": "practice",
-      "step": "Change the divisor and the dividend each question, and mix both starts, such as 2)176 and 3)531.",
+      "step": "Change the divisor and the dividend each question, and mix both starts.",
       "kind": "observed",
       "cites": [
         "kumon:C:190a"
@@ -5799,7 +5799,7 @@
       "side": "a",
       "unicaPage": 381,
       "role": "example",
-      "step": "Divide a three-digit number in the bracket, such as 2)812, one place at a time, in your head.",
+      "step": "Divide a three-digit number in the bracket, one place at a time, in your head.",
       "kind": "own",
       "cites": [],
       "sameTopicOnly": true,
@@ -5919,7 +5919,7 @@
       "side": "a",
       "unicaPage": 389,
       "role": "practice",
-      "step": "Divide three-digit numbers exactly, such as 3)822.",
+      "step": "Divide three-digit numbers exactly.",
       "kind": "observed",
       "cites": [
         "kumon:C:195a"
@@ -5989,7 +5989,7 @@
         "kumon:C:200a"
       ],
       "sameTopicOnly": true,
-      "reason": "200a has items such as 6)220. A side for that case is a proposed bridge."
+      "reason": "200a has items where the hundreds digit is smaller than the divisor. A side for that case is a proposed bridge."
     },
     {
       "topic": 20,
@@ -6014,7 +6014,7 @@
       "side": "a",
       "unicaPage": 395,
       "role": "practice",
-      "step": "Divide three-digit numbers with remainders, such as 6)220 and 7)724. A few are exact, such as 3)852.",
+      "step": "Divide three-digit numbers with remainders. A few are exact.",
       "kind": "observed",
       "cites": [
         "kumon:C:200a"
