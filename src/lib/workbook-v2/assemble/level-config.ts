@@ -6,6 +6,7 @@ import type { ResultConfig } from "../results/sheet-results";
 
 /** The days of a book when a config gives none: Monday to Friday, two weeks. */
 export const DEFAULT_DAYS = 10;
+export const DEFAULT_ITEMS_PER_BOOK = 2000;
 
 export interface LevelConfig extends ResultConfig {
   /** Pages a day: an even whole number, 2 or more, so that a day is whole sheets. */
@@ -14,6 +15,7 @@ export interface LevelConfig extends ResultConfig {
   minutesPerPage: number;
   /** The days of the book, DEFAULT_DAYS when not given. */
   days?: number;
+  maxItemsPerBook?: number;
 }
 
 /** A config that was read: every field is there and good. */
@@ -53,17 +55,19 @@ export function readLevelConfig(raw: unknown): { ok: true; config: ReadLevelConf
   const plain = plainCopy("The pace config", raw);
   if (!plain.ok) return plain;
   const r = new FieldReader();
-  const fields = r.object("The pace config", plain.value, ["pagesPerDay", "minutesPerPage", "masteryPercent"], ["days"]);
+  const fields = r.object("The pace config", plain.value, ["pagesPerDay", "minutesPerPage", "masteryPercent"], ["days", "maxItemsPerBook"]);
   if (!fields) return { ok: false, problems: r.problems };
   const pagesPerDay = fields.pagesPerDay;
   const minutesPerPage = fields.minutesPerPage;
   const masteryPercent = fields.masteryPercent;
   const days = Object.hasOwn(fields, "days") ? fields.days : DEFAULT_DAYS;
+  const maxItemsPerBook = Object.hasOwn(fields, "maxItemsPerBook") ? fields.maxItemsPerBook : DEFAULT_ITEMS_PER_BOOK;
   const problems = [...r.problems];
   if (!isWhole(pagesPerDay, 2) || pagesPerDay % 2 !== 0) problems.push(`Pages a day must be an even whole number, 2 or more, not ${show(pagesPerDay)}.`);
   if (typeof minutesPerPage !== "number" || !Number.isFinite(minutesPerPage) || minutesPerPage <= 0) problems.push(`Minutes a page must be a number more than 0, not ${show(minutesPerPage)}.`);
   if (!isWhole(masteryPercent, 1, 100)) problems.push(`The mastery percent must be a whole number from 1 to 100, not ${show(masteryPercent)}.`);
   if (!isWhole(days, 1)) problems.push(`Days must be a whole number, 1 or more, not ${show(days)}.`);
+  if (!isWhole(maxItemsPerBook, 1, 4000)) problems.push("Items per book must be a whole number from 1 to 4000.");
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, config: { pagesPerDay, minutesPerPage, masteryPercent, days } as ReadLevelConfig };
+  return { ok: true, config: { pagesPerDay, minutesPerPage, masteryPercent, days, maxItemsPerBook } as ReadLevelConfig };
 }

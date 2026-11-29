@@ -72,7 +72,7 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
         }
         return { status: "existing", ...ref(existing) };
       }
-      const problem = payloadProblem(payload, parentId);
+      const problem = payloadProblem(payload, parentId, a.allocation);
       if (problem) return { status: "refused", reason: `the book does not pass the database check (${problem})` };
       if (a.allocation.qrTokens.length !== payload.pages.length || payload.pages.some((p) => a.allocation.qrTokens[p.number - 1] !== p.qrToken)) {
         return { status: "refused", reason: "the book does not pass the database check (a page QR token does not match the allocation)" };

@@ -104,6 +104,22 @@ runBookStoreContract("memory", () => { const store = memoryBookStore(); return {
 runBookStoreContract("Supabase (fake PostgREST)", () => { const fake = fakeBookSupabase(); return { store: supabaseBookStore(fake.db), seeder: fake.seeder }; });
 
 describe("the Supabase book store over PostgREST", () => {
+  it("reads items of every book when the server limits both books and items to two rows", async () => {
+    const fake = fakeBookSupabase();
+    const family = emptyFamily();
+    family.books = Array.from({ length: 3 }, (_, i) => ({
+      workbookId: crypto.randomUUID(), number: i + 1, printedRevision: REV, levels: [3],
+      sheets: [{ sheetId: `synth-sheet-${i + 1}`, attempt: 1, items: i + 2 }],
+    }));
+    await fake.seeder.seed(family);
+    fake.onRequest = (_method, path, params) => {
+      if (path.endsWith("/workbooks") || path.endsWith("/workbook_item_answers")) params.set("limit", "2");
+    };
+    const items = await supabaseBookStore(fake.db).bookItems(family.childId);
+    expect(items).toHaveLength(9);
+    expect(family.books.map(book => items.filter(item => item.workbookId === book.workbookId).length)).toEqual([2, 3, 4]);
+  });
+
   it("reads the questions with keyset pagination of 1,000 rows and writes the results in one call", async () => {
     const fake = fakeBookSupabase();
     const store = supabaseBookStore(fake.db);
@@ -138,6 +154,20 @@ describe("the Supabase book store over PostgREST", () => {
     const items = await store.bookItems(family.childId);
     expect(items).toHaveLength(1020);
     expect(new Set(items.map((i) => i.itemId)).size).toBe(1020);
+  });
+
+  it("refuses a missing or failed later item page instead of returning the first 1,000 rows", async () => {
+    for (const fail of [false, true]) {
+      const fake = fakeBookSupabase();
+      const family = bigFamily();
+      await fake.seeder.seed(family);
+      fake.onRequest = (_method, path, params) => {
+        if (!path.endsWith("/workbook_item_answers") || !params.has("id")) return;
+        if (fail) throw new Error("later page unavailable");
+        fake.memory.tables.items.set(family.childId, []);
+      };
+      await expect(supabaseBookStore(fake.db).bookItems(family.childId)).rejects.toThrow(/incomplete rows|later page unavailable/);
+    }
   });
 
   it.each([

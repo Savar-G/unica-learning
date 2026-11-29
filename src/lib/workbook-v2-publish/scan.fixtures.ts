@@ -1,0 +1,85 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
+import type { ScanCalibrationResult } from "@/lib/scan-crops";
+import { markingAiClient } from "@/lib/scan-marking-ai";
+import { runScanMarking } from "@/lib/scan-marking";
+import { scanMarkingStore } from "@/lib/scan-marking-store";
+import type { ExpectedItem, Observation } from "@/lib/scan-observation";
+import { rowsOf, PARENT } from "./publish.fixtures";
+import type { PublishPayload } from "./types";
+
+type MarkRow = { id: string; expected: ExpectedItem; observation: Observation; original_event: null; event_id: null; evidence_at: string; model: null; prompt: null };
+type Alias = { item: string; region: string; kind: string; box: unknown; reach: unknown };
+
+export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult) {
+  const published = rowsOf(payload, PARENT);
+  const page = published.workbook_pages[number - 1];
+  const questions = published.workbook_questions.filter(q => q.page_id === page.id);
+  const { id, childId, printedRevision } = payload.workbook;
+  const items = payload.itemAnswers.filter(a => a.pageNumber === number);
+  const now = "2026-11-28T20:00:00Z", photo = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const calls: string[] = [], requests: { metadata: Alias[]; content: unknown[]; auth: string | null; serialized: string }[] = [];
+  let rows: MarkRow[] = [], extraction: Observation[] = [], timeLog: unknown, events: unknown;
+  const db = createClient<Database>("https://scan-conformance.invalid", "synthetic-database-key", {
+    auth: { persistSession: false },
+    global: { fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname.includes("/storage/v1/") && url.pathname.endsWith("-straight.jpg")) return new Response(new Uint8Array(bytes));
+      if (url.pathname.endsWith("/workbook_item_answers")) {
+        const scope = { parent_id: PARENT, child_id: childId, workbook_id: id, page_id: page.id, page_number: number, printed_revision: printedRevision };
+        if (Object.entries(scope).some(([key, value]) => url.searchParams.get(key) !== `eq.${value}`)) throw Error("unscoped item read");
+        return Response.json(items.map(a => ({
+          ...scope, item_id: a.itemId, question_number: a.questionNumber, sheet_id: a.sheetId, attempt: a.attempt, snapshot_id: a.snapshotId,
+          parts: a.parts, unit: a.unit, answer_kind: a.answerKind, answer_value: a.answerValue, accepted_forms: a.acceptedForms,
+        })), { headers: { "Content-Range": `*/${items.length}` } });
+      }
+      if (!url.pathname.endsWith("/rpc/scan_marking_command")) throw Error(url.pathname);
+      const { p_action: action, p_parent: parent, p_photo: photoId, p_token: token, p_data: data } = JSON.parse(String(init?.body));
+      calls.push(action);
+      if (["frame", "claim", "admit", "extract", "apply"].includes(action) && (parent !== PARENT || photoId !== photo || data.v2 !== true))
+        throw Error("unscoped v2 worker");
+      switch (action) {
+        case "frame": return Response.json({
+          generator: "v2", questions, page: { ...page, printed_revision: printedRevision },
+          photo: { workbook_id: id, page_id: page.id, child_id: childId, printed_revision: printedRevision },
+          calibration: { state: "ready", lease_token: "lease", result: calibration },
+        });
+        case "claim":
+          rows = data.items.map(({ expected, observation }: Pick<MarkRow, "expected" | "observation">, i: number) => ({
+            id: String(i + 1), expected, observation, original_event: null, event_id: null, model: null, prompt: null, evidence_at: now,
+          }));
+          return Response.json({ token, items: rows, extraction: null });
+        case "admit": return Response.json({ dispatch: "dispatch" });
+        case "extract":
+          extraction = data.observations;
+          timeLog = data.timeLog;
+          return Response.json(true);
+        case "apply":
+          events = data.events;
+          rows = rows.map(row => ({ ...row, observation: { ...extraction.find(o => o.identity.itemId === row.expected.identity.itemId)!, resultVersion: 2 } }));
+          return Response.json(true);
+        case "outbox": return Response.json([]);
+        case "effective": return Response.json(data.after == null ? rows : []);
+        case "finish": case "settle": case "pause": return Response.json(true);
+        default: throw Error(action);
+      }
+    } },
+  });
+
+  const ai = markingAiClient({ SCAN_MARKING_OPENROUTER_API_KEY: "synthetic-scan-key", MAYA_OPENROUTER_API_KEY: "synthetic-maya-key" }, async (_input, init) => {
+    const serialized = String(init?.body);
+    const request = JSON.parse(serialized);
+    const content = request.messages.find((m: { role: string }) => m.role === "user").content;
+    const metadata: Alias[] = JSON.parse(content[0].text).items;
+    requests.push({ metadata, content, auth: new Headers(init?.headers).get("authorization"), serialized });
+    const readings = metadata.map(({ item, region }) => {
+      const index = Number(item.slice(1)) - 1;
+      const part = Number(region.split("-")[1] ?? "1") - 1;
+      const text = item === "c1" ? (region === "c1-1" ? "9:05" : "9:23") : items[index].parts[part].value;
+      return { item, region, text, state: "written", issue: null, verdict: null, reason: null };
+    });
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ readings }) } }], usage: { cost: 0.01 } });
+  });
+  const status = await runScanMarking(scanMarkingStore(db), { parent: PARENT, photo }, "lease", ai, () => now);
+  return { status, rows, requests, timeLog, events, calls };
+}

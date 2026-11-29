@@ -42,6 +42,9 @@ export interface AllocationRecord {
   levels: number[];
   pagesPerDay: number;
   book: BookInputJson;
+  /** Absent on allocations saved before the level limit. */
+  maxItems?: number;
+  itemCount?: number;
   /** The day of each sheet, in book order. */
   days: number[];
   /** One queue reason per sheet, in book order. Absent on allocations saved before queue reasons. */

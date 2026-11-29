@@ -15,6 +15,9 @@ import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
 import { BC_SKILL_MAP } from "@/lib/assessment";
 import { skillStates } from "@/lib/assessment/skill-state";
 import { cropPlan } from "@/lib/scan-calibration";
+import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { V2_SCAN_LAYOUT_VERSION } from "@/lib/workbook-v2/contract";
+import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";
 const STEP = { unit: "U1", skill: "add-within-20", step: 2 };
@@ -1835,4 +1838,77 @@ it("reports an unexpected provider failure that becomes pending without a false 
   expect(await run(s, "photo-a", client(async () => { throw Error("PRIVATE CHILD WORDS"); }))).toBe("pending");
   expect(events.map((e) => e.code)).toEqual(["scan.marking_failed"]);
   expect(JSON.stringify(events)).not.toContain("PRIVATE");
+});
+
+it("reads the two time fields in the answer request and leaves answer effects independent", async () => {
+  const box = { x: 30, y: 300, width: 40, height: 25 };
+  const first = { ...box, x: 10 }, last = { ...box, x: 80 };
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "private-capture-id", kind: "time-log", box, fields: [
+      { name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last },
+    ] }],
+  } as PagePrintContract;
+  const time = (region: string, text: string | null) => ({ ...reading(region, text, text === null ? "blurry" : null), item: "c1" });
+  const cases: { fields: (string | null)[]; result: TimeLogReading | undefined; absent?: boolean; cutOff?: (typeof box)[]; fail?: boolean }[] = [
+    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", minutes: 18 } },
+    { fields: ["", ""], result: { state: "blank", start: null, finish: null, minutes: null } },
+    { fields: [null, "9:23"], result: { state: "unclear", start: null, finish: "9:23", minutes: null } },
+    { fields: ["09:23", "09:05"], result: { state: "unclear", start: "09:23", finish: "09:05", minutes: null } },
+    { fields: ["09:05"], result: { state: "unclear", start: "09:05", finish: null, minutes: null } },
+    { fields: ["09:05", "09:23"], result: undefined, absent: true },
+    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: { state: "unclear" as const, start: null, finish: null, minutes: null } })),
+    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", minutes: 18 }, fail: true },
+  ];
+  for (const row of cases) {
+    const f = Object.assign(frame("photo-time", [12]), {
+      timeLogFields: timeLogFields(row.absent ? { ...contract, captures: [] } : contract, candidate => !row.cutOff?.includes(candidate)),
+    });
+    const store = new Store(f), requests: AiJsonRequest[] = [];
+    const prior = store.extract.bind(store);
+    const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
+    const writeCapture = vi.fn(() => { if (row.fail) throw Error("time log write failed"); });
+    extract.mockImplementation(async (ref, token, observations, model, escalation, timeLog) => {
+      try { if (timeLog) writeCapture(); } catch { /* database savepoint */ }
+      return prior(ref, token, observations, model, escalation);
+    });
+    const readings = [reading("r1", "12"), ...row.fields.map((text, n) => time(`c1-${n + 1}`, text))];
+    expect(await run(store, f.photo, client({ readings }, requests))).toBe("finished");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].content.filter(part => part.type === "image")).toHaveLength(1);
+    const metadata = requests[0].content[0];
+    expect(metadata.type).toBe("text");
+    if (metadata.type !== "text") throw Error("request metadata");
+    const { items } = JSON.parse(metadata.text);
+    expect(items.filter((item: { item: string }) => item.item === "c1")).toEqual(row.absent || row.cutOff ? [] : [
+      { item: "c1", region: "c1-1", box: first, reach: first, kind: "time" },
+      { item: "c1", region: "c1-2", box: last, reach: last, kind: "time" },
+    ]);
+    for (const secret of [P, C, W, "private-capture-id", "private-item-0", "SECRET EXAMPLE"]) expect(metadata.text).not.toContain(secret);
+    expect(extract.mock.calls[0][2]).toHaveLength(1);
+    expect((extract.mock.calls[0] as unknown[])[5]).toEqual(row.result);
+    expect(writeCapture).toHaveBeenCalledTimes(row.absent ? 0 : 1);
+    expect([...store.items.values()][0].observation.result).toBe("right");
+    expect(store.events).toHaveLength(1);
+  }
+});
+
+it("uses the v2 registry for each supported kind and keeps undecidable readings pending", () => {
+  const examples = [
+    { kind: "whole-number", value: "1200", right: "1,200", wrong: "1201", unclear: "1,20" },
+    { kind: "digit", value: "7", right: "7", wrong: "8", unclear: "07" },
+    { kind: "quantity", value: "12", unit: "litres", right: "12 litres", wrong: "13", unclear: "12 grams" },
+  ] as const;
+  for (const sample of examples) {
+    const f = frame("registry-photo", [999]);
+    const question = f.questions[0];
+    question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1,
+      parts: [{ name: "answer", kind: sample.kind, value: sample.value, ...("unit" in sample ? { unit: sample.unit } : {}) }] };
+    question.regions = [{ ...question.regions![0], id: "answer" }];
+    for (const [text, value] of [[sample.right, "right"], [sample.wrong, "wrong"], [sample.unclear, null], ["", "blank"]] as const) {
+      const [marked] = readMarkingOutput(f, { readings: [reading("r1", text)] });
+      expect(marked).toMatchObject({ result: value, identity: { itemId: question.v2.itemId } });
+    }
+    const [uncertain] = readMarkingOutput(f, { readings: [reading("r1", sample.right, "blurry")] });
+    expect(uncertain).toMatchObject({ result: null, certainty: "uncertain" });
+  }
 });

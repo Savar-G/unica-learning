@@ -19,7 +19,7 @@ export interface BookRow { workbookId: string; parentId: string; number: number;
 export interface IssuedSheetRow { workbookId: string; sheetId: string; attempt: number; frontPage: number; backPage: number; reason: QueueReason | null }
 
 /** One printed question (workbook_item_answers): the engine's item id and the sheet attempt it is on. */
-export interface BookItemRow { workbookId: string; printedRevision: string; itemId: string; sheetId: string; attempt: number }
+export interface BookItemRow { workbookId: string; printedRevision: string; pageId: string; itemId: string; sheetId: string; attempt: number }
 
 /** An accepted scan of a page (workbook_scan_receipts). The same page scanned again is one more row. */
 export interface ReceiptRow { workbookId: string; pageNumber: number }
@@ -70,7 +70,7 @@ export interface BookStore {
 }
 
 /** The effective first try of a printed v2 question, from marking (a team mark change replaces it; a correction never does). */
-export interface ChildMark { workbookId: string; printedRevision: string; itemId: string; firstTry: FirstTry }
+export interface ChildMark { workbookId: string; printedRevision: string; itemId: string; firstTry: FirstTry; pageId?: string; teaching?: { sheetId: string; attempt: number } }
 
 /** The child's marks and their version. The version only goes up; it is read before the marks. */
 export interface MarkSource {

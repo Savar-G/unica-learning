@@ -50,3 +50,59 @@ it("defer passes on the database's answer and throws (and logs) on any other ans
   // Counts only: no family, photo or token in the log.
   expect(JSON.stringify(log.mock.calls)).not.toContain(ref.photo);
 });
+
+it("scores the exact published v2 item instead of a conflicting compatibility answer", async () => {
+  const { deps, memory, request, rowsOf, CHILD } = await import("./workbook-v2-publish/publish.fixtures");
+  const { publishV2Book } = await import("./workbook-v2-publish/job");
+  const { readMarkingOutput } = await import("./scan-marking");
+  const { store, files } = memory();
+  await publishV2Book(deps(store, files), request());
+  const { payload } = store.tables.books[0];
+  const { workbook_pages, workbook_questions } = rowsOf(payload, ref.parent);
+  const page = workbook_pages[0];
+  const question = workbook_questions[0];
+  const answer = payload.itemAnswers[0];
+  const copied = payload.questions[0].package;
+  question.package = { ...copied, item: { ...copied.item, regions: [{ id: "answer", kind: "box", label: null, answer: { type: "number", value: 9999 } }] } };
+  const authority = {
+    parent_id: ref.parent, child_id: CHILD, workbook_id: page.workbook_id, page_id: page.id, page_number: page.page_number,
+    printed_revision: payload.workbook.printedRevision, item_id: answer.itemId, question_number: answer.questionNumber,
+    answer_kind: answer.answerKind, answer_value: answer.answerValue, accepted_forms: answer.acceptedForms,
+    parts: answer.parts, unit: answer.unit, sheet_id: answer.sheetId, attempt: answer.attempt, snapshot_id: answer.snapshotId,
+  };
+  const frame = {
+    generator: "v2", photo: { workbook_id: page.workbook_id, page_id: page.id, child_id: CHILD, printed_revision: payload.workbook.printedRevision },
+    page: { ...page, printed_revision: payload.workbook.printedRevision },
+    calibration: { state: "ready", lease_token: "lease", result: { sheetCheck: 1, review: "test", parts: ["straight"] } },
+    questions: [question],
+  };
+  let records = [authority];
+  const checks = new Set<string>();
+  const api = createClient<Database>("https://marking-v2.example.test", "synthetic-key", {
+    auth: { persistSession: false },
+    global: { fetch: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/rpc/scan_marking_command")) return Response.json(frame);
+      if (!url.pathname.endsWith("/workbook_item_answers")) throw new Error(url.pathname);
+      for (const key of ["workbook_id", "page_id", "parent_id", "child_id", "printed_revision", "page_number"] as const) {
+        expect(url.searchParams.get(key)).toBe(`eq.${authority[key]}`);
+        checks.add(key);
+      }
+      return Response.json(records, { headers: { "Content-Range": `0-0/${records.length}` } });
+    } },
+  });
+  const reader = scanMarkingStore(api);
+  async function read(text: string) {
+    const current = await reader.frame(ref);
+    if (!current) return [];
+    current.review = undefined;
+    return readMarkingOutput(current, { readings: [{ item: "i1", region: "r1", state: "written", issue: null, text }] });
+  }
+  expect((await read(answer.answerValue))[0]).toMatchObject({ result: "right", teaching: { version: 2, sheetId: answer.sheetId, attempt: answer.attempt } });
+  expect((await read("9999"))[0]).toMatchObject({ result: "wrong" });
+  expect(checks.size).toBe(6);
+  for (const invalid of [[], [authority, authority], [{ ...authority, page_id: "other" }], [{ ...authority, printed_revision: "stale" }], [{ ...authority, item_id: "foreign" }]]) {
+    records = invalid;
+    expect((await read("9999")).some(o => o.result !== null)).toBe(false);
+  }
+});

@@ -95,6 +95,11 @@ export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
   const next = planNextBook({ ...input, pagesPerDay: pace.pagesPerDay, days: pace.days, sheetsCount: undefined });
   if (!next.ok) return next;
   const sheets = workbookSheets(next.sheets, input.snapshot, pace);
+  const items = sheets.reduce((sum, { sheetId }) => {
+    const sheet = input.snapshot.sheets.get(sheetId)!;
+    return sum + [...sheet.front.rows, ...sheet.back.rows].reduce((count, row) => count + row.items, 0);
+  }, 0);
+  if (items > pace.maxItemsPerBook) return { ok: false, problems: [`This level allows ${pace.maxItemsPerBook} items per book. This book has ${items}.`] };
   return {
     ok: true, request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace),
     mayaNudges: input.position.mayaNudges, teamNotices: input.position.teamNotices,

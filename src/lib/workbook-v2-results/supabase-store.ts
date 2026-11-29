@@ -11,18 +11,23 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookStore, type ChildBankState,
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
 export const BOOK_PAGE_ROWS = 1000;
 
-type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+type Page<T> = PromiseLike<{ data: T[] | null; count?: number | null; error: { message: string } | null }>;
 
 /** Keyset pagination over a strictly ascending cursor key so concurrent inserts cannot shift page offsets. */
-async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K): Promise<T[]> {
+async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false): Promise<T[]> {
   const rows: T[] = [];
   let after: K | null = null;
+  let remaining: number | null = null;
   for (;;) {
-    const { data, error } = await page(after);
+    const { data, error, count } = await page(after);
     if (error) throw new Error(`book store read ${what}: ${error.message}`);
     const chunk = data ?? [];
     rows.push(...chunk);
-    if (chunk.length < BOOK_PAGE_ROWS) return rows;
+    if (counted) {
+      if (!data || count == null || !Number.isSafeInteger(count) || remaining !== null && count !== remaining || chunk.length > count || !chunk.length && count > 0) throw new Error(`book store read ${what}: incomplete rows`);
+      remaining = count - chunk.length;
+      if (remaining === 0) return rows;
+    } else if (chunk.length < BOOK_PAGE_ROWS) return rows;
     after = keyOf(chunk[chunk.length - 1]);
   }
 }
@@ -45,10 +50,10 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
 
 export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
   const books = async (childId: string) => (await allKeysetPages("books", (after: number | null) => {
-    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels")
+    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
     return after === null ? q : q.gt("number", after);
-  }, (r) => r.number)).map((b) => ({ workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels }));
+  }, (r) => r.number, true)).map((b) => ({ workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels }));
 
   return {
     books,
@@ -73,14 +78,17 @@ export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
       if (own.length === 0) return [];
       const revisionOf = new Map(own.map((b) => [b.workbookId, b.printedRevision]));
       const ids = [...revisionOf.keys()];
-      return (await allKeysetPages("items", (after: string | null) => {
-        const q = db.from("workbook_item_answers")
-          .select("id, workbook_id, printed_revision, item_id, sheet_id, attempt")
-          .eq("child_id", childId).in("workbook_id", ids).order("id", { ascending: true }).limit(BOOK_PAGE_ROWS);
-        return after === null ? q : q.gt("id", after);
-      }, (r) => r.id)).flatMap((i) => (revisionOf.get(i.workbook_id) === i.printed_revision
-        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt }]
-        : []));
+      const parent = own[0].parentId;
+      if (own.some(book => book.parentId !== parent)) throw new Error("book store read items: conflicting parents");
+      const rows = await allKeysetPages("items", (after: string | null) => {
+        const query = db.from("workbook_item_answers")
+          .select("id, workbook_id, page_id, printed_revision, item_id, sheet_id, attempt", { count: "exact" })
+          .eq("parent_id", parent).eq("child_id", childId).in("workbook_id", ids).order("id").limit(BOOK_PAGE_ROWS);
+        return after === null ? query : query.gt("id", after);
+      }, row => row.id, true);
+      return rows.flatMap(i => revisionOf.get(i.workbook_id) === i.printed_revision
+        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, pageId: i.page_id, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt }]
+        : []);
     },
 
     async receipts(childId) {

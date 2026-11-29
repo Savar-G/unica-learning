@@ -1,13 +1,21 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
+import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
+import { fakeBookSupabase } from "@/lib/workbook-v2-results/book-store.fixtures";
+import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
+import { childMarksFrom } from "@/lib/workbook-v2-results/marks";
+import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import { workbookStore } from "@/lib/workbook-store";
 import { publishV2Book } from "./job";
+import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
-import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, fullRequest, request } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
 import { allocateAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
 import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } from "./types";
+
+vi.mock("server-only", () => ({}));
 
 // The v2 publish store (P3): the memory store and the Supabase store pass the same tests. The Supabase store talks to a
 // fake PostgREST and Storage whose two functions keep the rules of the memory store (publish.fixtures.ts).
@@ -150,25 +158,25 @@ describe("a full-size book in today's tables (F1, C1)", () => {
   let workbookId: string;
   beforeAll(async () => {
     fake = fakeSupabase();
-    const result = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), fullRequest());
+    const result = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), scanConformanceRequest());
     if (result.status !== "published") throw new Error(JSON.stringify(result));
-    expect(result.record.counts).toEqual({ pages: 108, questions: 1378, itemAnswers: 1378, sheets: 54, timeLogs: 9 });
+    expect(result.record.counts).toEqual({ pages: 108, questions: 1382, itemAnswers: 1382, sheets: 54, timeLogs: 9 });
     workbookId = result.record.workbookId;
   }, 60_000);
 
-  it("reads back every one of its 1,378 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
+  it("reads back every one of its 1,382 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
     const book = await workbookStore(fake.db).workbook(workbookId);
     const questions = book?.pages.flatMap((p) => p.questions) ?? [];
     expect(book?.pages).toHaveLength(108);
-    expect(questions).toHaveLength(1378);
+    expect(questions).toHaveLength(1382);
     expect(questions.every((q) => q.content.status === "found" && q.regions !== null)).toBe(true);
     expect(book?.pages.every((p) => p.printContract !== null)).toBe(true);
     expect(book?.printedRevision).toMatch(/^[0-9a-f]{28}$/);
-    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1378);
+    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1382);
     // Maya can teach the supported arithmetic and story items across the whole book.
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
-    expect(teachable).toBeGreaterThan(1300);
+    expect(teachable).toBe(1351);
     // Parent answer keys preserve units on all 42 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();
@@ -180,9 +188,60 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     }
   });
 
-  it("finds a page by its QR token", async () => {
+  it("marks every answer kind from a published full-size book, including a multipart digit answer and a quantity", async () => {
+    const { payload } = fake.memory.store.tables.books[0];
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+    const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
+    const savedPages: number[] = [];
+    for (const kind of ["whole-number", "digit", "quantity"] as const) {
+      const item = payload.itemAnswers.find(item => item.answerKind === kind)!;
+      const page = payload.pages[item.pageNumber - 1];
+      const image = await fake.memory.files.get(page.image.path);
+      if (!image) throw new Error("missing published file");
+      const result = await markPublishedPage(payload, page.number, image, {
+        parts: ["straight"], sheetCheck: 1, calibration: {
+          version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
+          marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+        },
+      });
+      expect(result.status).toBe("finished");
+      effective.push(...result.rows);
+      savedPages.push(page.number);
+      const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
+      expect(saved?.observation).toMatchObject({
+        result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
+        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.value })),
+      });
+    }
+    const resultsDatabase = fakeBookSupabase(), results = supabaseBookStore(resultsDatabase.db);
+    const family = { parentId: PARENT, childId: CHILD, books: [{ workbookId, printedRevision: payload.workbook.printedRevision,
+      number: payload.workbook.number, levels: payload.workbook.levels, sheets: payload.sheets.map(s => ({
+        sheetId: s.sheetId, attempt: s.attempt, reason: s.reason,
+        items: payload.itemAnswers.filter(item => item.sheetId === s.sheetId && item.attempt === s.attempt).length,
+      })),
+    }] };
+    await resultsDatabase.seeder.seed(family);
+    const pages = rowsOf(payload, PARENT).workbook_pages;
+    // Use the publisher's exact item ids and page identities in the result store.
+    resultsDatabase.memory.tables.items.set(CHILD, payload.itemAnswers.map(a => ({
+      workbookId, printedRevision: payload.workbook.printedRevision, pageId: String(pages[a.pageNumber - 1].id),
+      itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt,
+    })));
+    for (const page of savedPages) await resultsDatabase.seeder.scan(family, workbookId, page);
+    expect((await results.receipts(CHILD)).map(r => r.pageNumber).sort((a, b) => a - b)).toEqual([...savedPages].sort((a, b) => a - b));
+    const marks = childMarksFrom(effective);
+    expect(await rebuildSheetResults({ books: results, marks: { async version() { return 3; }, async marks() { return marks; } } }, CHILD))
+      .toMatchObject({ status: "written", written: 54, problems: [] });
+    const fromResults = await results.sheetResults(CHILD);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1382);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(29);
+    expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
+  });
+
+  it("finds every issued page by its printed QR token", async () => {
     const payload = fake.memory.store.tables.books[0].payload;
-    const found = await workbookStore(fake.db).pageByToken(payload.pages[57].qrToken);
-    expect(found).toMatchObject({ workbook: { id: workbookId, childId: CHILD }, page: 58 });
+    const store = workbookStore(fake.db);
+    const found = await Promise.all(payload.pages.map(page => store.pageByToken(page.qrToken)));
+    expect(found).toEqual(payload.pages.map(page => expect.objectContaining({ workbook: expect.objectContaining({ id: workbookId, childId: CHILD }), page: page.number })));
   });
 });

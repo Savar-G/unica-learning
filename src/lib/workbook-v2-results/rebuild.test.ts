@@ -336,9 +336,30 @@ describe("the marks of a child's v2 questions", () => {
       mark("v2:s/1/front/4", null, "pending"), mark("v2:s/1/front/5", "wrong", "pending"), mark("v2:s/1/front/6", "right", "parent-pending"),
       mark("question-1", "right", "scored"),
     ])).toEqual([
-      { workbookId: "book", printedRevision: REV, itemId: "s/1/front/1", firstTry: "right" },
-      { workbookId: "book", printedRevision: REV, itemId: "s/1/front/2", firstTry: "blank" },
-      { workbookId: "book", printedRevision: REV, itemId: "s/1/front/3", firstTry: "wrong" },
+      { workbookId: "book", printedRevision: REV, pageId: "page", itemId: "s/1/front/1", firstTry: "right" },
+      { workbookId: "book", printedRevision: REV, pageId: "page", itemId: "s/1/front/2", firstTry: "blank" },
+      { workbookId: "book", printedRevision: REV, pageId: "page", itemId: "s/1/front/3", firstTry: "wrong" },
     ]);
   });
+});
+
+it("rebuilds the issued attempt from the exact page and matching teaching context", async () => {
+  const fake = fakeBookSupabase(), store = supabaseBookStore(fake.db);
+  const family = { parentId: crypto.randomUUID(), childId: crypto.randomUUID(), books: [{
+    workbookId: crypto.randomUUID(), number: 1, printedRevision: REV, levels: [3],
+    sheets: [{ sheetId: A, attempt: 1, items: 2 }, { sheetId: A, attempt: 2, items: 2, reason: "repeat" as const }],
+  }] };
+  await fake.seeder.seed(family);
+  const items = await store.bookItems(family.childId);
+  const observed = items.map((item, i) => {
+    const teaching = { version: 2, sheetId: A, attempt: i === 1 ? 2 : item.attempt };
+    const identity = { workbookId: item.workbookId, printedRevision: REV, pageId: i === 2 ? "foreign-page" : `${item.workbookId}-page-${i + 1}`, itemId: `v2:${item.itemId}` };
+    return { expected: { identity, teaching }, observation: {
+      identity, teaching, result: i === 3 ? "wrong" : "right", state: i === 3 ? "parent-checked" : "scored", actor: i === 3 ? "admin" : "system",
+    } } as unknown as EffectiveMark;
+  });
+  const marks = { async version() { return 7; }, async marks() { return childMarksFrom(observed); } };
+  expect(await rebuildSheetResults({ books: store, marks }, family.childId)).toMatchObject({ status: "written", written: 2 });
+  const result = await store.sheetResults(family.childId);
+  expect(result.map(r => [r.attempt, r.itemsScored, r.mistakes]).sort()).toEqual([[1, 1, 0], [2, 1, 1]]);
 });

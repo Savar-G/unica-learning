@@ -8,7 +8,7 @@ import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { TEMPLATES } from "../layout/templates";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
-import { DEFAULT_DAYS, readLevelConfig, WORKBOOK_1_PACES, type LevelConfig } from "./level-config";
+import { DEFAULT_DAYS, DEFAULT_ITEMS_PER_BOOK, readLevelConfig, WORKBOOK_1_PACES, type LevelConfig } from "./level-config";
 import { COVER_PAGES, historyFromBooks, MAX_SHEETS, MAX_TOTAL_PAGES, nextBookSheets, planNextBook } from "./plan-book";
 import { position, type ChildPosition, type IssuedSheet, type QueueEntry, type ScanReceipt, type SheetResultRecord } from "./position";
 import { coverFactsOf, planWorkbook, workbookSheets, type WorkbookPlan } from "./workbook-plan";
@@ -143,7 +143,7 @@ describe("W1-1: a level config is data", () => {
       "7: 8p 3m 80%", "8: 8p 3m 80%", "9: 8p 3m 80%", "10: 6p 4m 80%", "11: 4p 6m 80%", "12: 4p 6m 80%",
     ]);
     expect(WORKBOOK_1_PACES.flatMap((p) => p.names)).toHaveLength(11);
-    for (const { config } of WORKBOOK_1_PACES) expect(readLevelConfig(config)).toEqual({ ok: true, config: { ...config, days: DEFAULT_DAYS } });
+    for (const { config } of WORKBOOK_1_PACES) expect(readLevelConfig(config)).toEqual({ ok: true, config: { ...config, days: DEFAULT_DAYS, maxItemsPerBook: DEFAULT_ITEMS_PER_BOOK } });
   });
 
   it.each<[string, unknown, RegExp]>([
@@ -239,13 +239,13 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
   it(`has ${COVER_PAGES} cover pages and at most ${MAX_SHEETS} sheets, so at most ${MAX_TOTAL_PAGES} pages`, () => {
     expect([COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS]).toEqual([4, 120, 58]);
     const fresh = placed("child-1", empty());
-    const full = planned(fresh, { pagesPerDay: 2, minutesPerPage: 2, masteryPercent: 90, days: 58 }, "book-1");
+    const full = planned(fresh, { pagesPerDay: 2, minutesPerPage: 2, masteryPercent: 90, days: 58, maxItemsPerBook: 2320 }, "book-1");
     expect([full.sheets.length, full.coverFacts.totalPages]).toEqual([58, 120]);
   });
 
   it("takes one more sheet of the queue for an odd count, on the last day, with its pages counted", () => {
     const fresh = placed("child-1", empty());
-    const rounded = planned(fresh, { pagesPerDay: 2, minutesPerPage: 2, masteryPercent: 90, days: 57 }, "book-1");
+    const rounded = planned(fresh, { pagesPerDay: 2, minutesPerPage: 2, masteryPercent: 90, days: 57, maxItemsPerBook: 2320 }, "book-1");
     expect([rounded.sheets.length, rounded.coverFacts.totalPages, rounded.coverFacts.days.length]).toEqual([58, 120, 57]);
     expect(rounded.coverFacts.days.at(-1)).toMatchObject({ day: 57, sheets: 2, startPage: 113, endPage: 116 });
     const small = planned(fresh, { pagesPerDay: 6, minutesPerPage: 2, masteryPercent: 90, days: 3 }, "book-2");
@@ -265,7 +265,7 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
 
   it("is always a multiple of 4 pages, at most 120, with every sheet of the queue's start on a day, and no empty day", () => {
     fc.assert(fc.property(fc.integer({ min: 1, max: 12 }), fc.integer({ min: 1, max: 15 }), fc.integer({ min: 0, max: ORDER.length - 1 }), (perDay, days, start) => {
-      const pace = { pagesPerDay: 2 * perDay, minutesPerPage: 2, masteryPercent: 90, days };
+      const pace = { maxItemsPerBook: DEFAULT_ITEMS_PER_BOOK, pagesPerDay: 2 * perDay, minutesPerPage: 2, masteryPercent: 90, days };
       const where = placed("child-1", empty(), ORDER[start]);
       const chosen = nextBookSheets(where, pace);
       if (typeof chosen[0] === "string") {
