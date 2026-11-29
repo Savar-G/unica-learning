@@ -5,7 +5,7 @@ import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";
 import { resourcePath, RESOURCES } from "@/lib/resources";
 import { blogPath, BLOG_POSTS } from "@/lib/blog";
-import { ADDITIONAL_CHILD_PRICE, BRAND, OFFER_ENDS, PLANS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, cad } from "@/lib/site";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 
 const url = (path: string) => `${SITE_URL}${path}`;
@@ -18,7 +18,6 @@ Prices are in Canadian dollars. Delivery across Canada is included. There is one
 ## ${PLANS.one.name} (${PLANS.one.note})
 - Price: CAD ${cad(PLANS.one.price)} per month
 - First month: free
-- Offer ends: ${OFFER_ENDS}
 - Each additional child: CAD ${cad(ADDITIONAL_CHILD_PRICE)} per month
 - Includes: 2 personalized math workbooks a month, one every two weeks; the Unica website, where parents scan finished pages with a phone and see progress, and where children in Grade 3 and up can call Maya, the Teaching Assistant; delivery
 

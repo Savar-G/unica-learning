@@ -16,9 +16,9 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| Unica Learning is a personalized math learning program for children aged 5 to 14, Kindergarten to Grade 9, in Canada. | `src/lib/site.ts:48` (HERO), `src/lib/ai-summary.ts:41` | 2026-11-14 |
+| Unica Learning is a personalized math learning program for children aged 5 to 14, Kindergarten to Grade 9, in Canada. | `src/lib/site.ts:42` (HERO), `src/lib/ai-summary.ts:41` | 2026-11-14 |
 | In headlines, kickers, ads and social posts, call it "a personalized math learning program". In a blog body, "workbook" may name the paper book that arrives in the mail. | `AGENTS.md` (marketing copy rule), `docs/blog-style.md` | 2026-11-14 |
-| Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:48` (HERO.lead) | 2026-11-14 |
+| Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:42` (HERO.lead) | 2026-11-14 |
 | The program is for math. Reading is planned for later. | `src/lib/faq.ts:17`, `src/lib/site.ts:11` | 2026-11-14 |
 | Unica is made in Vancouver, BC. | `src/lib/ai-summary.ts:43` | 2026-11-14 |
 | Unica works alongside school. It does not replace school. | `DESIGN.md` (compare page note, D-114) | 2026-11-14 |
@@ -71,7 +71,7 @@ Do not promise a delivery date or a delivery time. No source gives one.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| The parent takes a photo of each finished page with a phone, on the Unica website. Unica marks the work, shows the gaps, and gives the solutions. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`). The home page already publishes this claim. | `src/lib/site.ts:54` (HERO.lead), `src/lib/faq.ts:6` | 2026-11-14 |
+| The parent takes a photo of each finished page with a phone, on the Unica website. Unica marks the work, shows the gaps, and gives the solutions. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`). The home page already publishes this claim. | `src/lib/site.ts:48` (HERO.lead), `src/lib/faq.ts:6` | 2026-11-14 |
 | Answers and solutions appear only after the pages are marked. | `src/lib/faq.ts:7` | 2026-11-14 |
 | Steps are written on paper, so Unica sees how the child got there, not only the answer. | `src/lib/faq.ts:7` | 2026-11-14 |
 | Marking uses AI to read the handwritten answers, and code checks the numeric answers. The AI marks the pages. A parent does not mark any question. | `src/app/(site)/privacy/page.tsx:38`, `src/lib/ai-summary.ts:49` | 2026-11-14 |
@@ -102,7 +102,6 @@ Voice calls with Maya are not released to families. See "Never say" below. Do no
 | Each additional child is CAD 59.99 a month. | `src/lib/site.ts:19`, D-306, D-324 | 2026-11-14 |
 | Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:20`, `src/app/(site)/terms/page.tsx:20` | 2026-11-14 |
 | The first month is free for 30 days. The 30 days start when the first workbook arrives at the family's home. This is the family's one free window: a sibling who starts inside it shares its end date (fewer than 30 days), and a sibling who starts after it pays at once. | `src/lib/site.ts:28` (TRIAL_DAYS), `src/app/(site)/pricing/page.tsx:45`, D-144 | 2026-11-14 |
-| The free first month is a limited-time offer that ends Nov 30. After that date, do not write "first month free" unless `OFFER_ENDS` in `src/lib/site.ts` has moved and this file has moved with it. | `src/lib/site.ts:34` (OFFER_ENDS) | 2026-11-14 |
 | On day 30 of the family's free window, Unica charges the monthly price for each child on a plan (a sibling who joined after the window is charged at once). Charges then repeat each month until the parent cancels. | `src/app/(site)/pricing/page.tsx:46`, `src/app/(site)/terms/page.tsx:37` | 2026-11-14 |
 | Unica emails the parent 7 days before the first charge, with a link to manage or cancel the plan, when the plan starts with at least 7 days of free time left. | `src/app/(site)/terms/page.tsx:37`, `src/lib/plan-reminder.ts:6`, D-222 | 2026-11-14 |
 | Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:45`, `src/lib/faq.ts:25` | 2026-11-14 |
@@ -189,8 +188,7 @@ These are places where the code, the site copy and the decision records disagree
 
 1. Voice: settled 2026-11-14. Savar keeps the existing voice copy on the FAQ, the home parent note, `/llms.txt` and `/terms`; do not remove it. Family voice is still not released (#992), so do not add voice to new copy until it is.
 2. "One sitting": settled 2026-11-14. Savar says the assessment is done in one sitting. The assessment page line "They can pause and return to their saved answers" describes what happens after an interruption.
-3. The free month ends Nov 30 (`OFFER_ENDS`). After that, the FAQ, the terms and every "first month free" line must change together with this file.
-4. The legal entity: Unica Learning Inc. exists, but the site still says "Unica Learning". Safer reading: use "Unica Learning".
+3. The legal entity: Unica Learning Inc. exists, but the site still says "Unica Learning". Safer reading: use "Unica Learning".
 
 ## Private customer activity (pending hosted setup)
 
