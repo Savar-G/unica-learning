@@ -2,6 +2,8 @@
 
 One record for each topic of a reference level: how the topic is taught. Code computes the facts from the page records (`docs/reference-records.md`). A model writes a short summary from those records only. Two people approve the exact content. The tool does not invent a method. Code: `src/lib/reference-method/`.
 
+When every topic of a level has a record, `docs/reference-level-prep.md` builds the topic map, the ladders check, the list of missing pages and methods, and the map of question forms against the B2 shapes.
+
 All folders are private and outside every git checkout (`assertOutsideRepo`, folders `0700`, files `0600`). The `--methods` folder must not be a symlink, pass through one, be the `--records` folder, or be inside it or around it. Never copy a real record into this repository.
 
 ## Commands

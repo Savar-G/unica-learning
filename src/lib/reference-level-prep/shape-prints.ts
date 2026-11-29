@@ -1,0 +1,264 @@
+import { computeExprAnswer, type Expr, type ItemForm } from "@/lib/reference-record";
+import { isPlainObject } from "@/lib/reference-record/validate-parts";
+import { type Face } from "@/lib/workbook-v2/contract";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { STORY_SHAPE_ID, storyItem, storyShape, type BoundQuestion } from "@/lib/workbook-v2/shapes/story";
+import { readExpr, solve } from "@/lib/workbook-v2/themes/solver";
+import type { ShapeTry } from "./types";
+
+// What each B2 shape prints, in the words of its own code (src/lib/workbook-v2/shapes). A reason names these bounds.
+export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
+  "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
+  "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
+  "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
+  "fact.add": "a + b = □ on one line, each number and the sum up to 20",
+  "fact.sub": "a - b = □ on one line, numbers up to 20",
+  "fact.mul": "a × b = □ on one line, each number up to 10",
+  "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
+  "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",
+  "missing.factor": "□ × b = c or a × □ = c, the known factor 1 to 10, the missing one 0 to 10 and the product up to 100",
+  "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
+  "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",
+  "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
+  "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
+  "place.value": "the digit of each place of a number of 2 to 4 digits",
+  "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
+  [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
+};
+
+const SIGN = { add: "+", sub: "-", mul: "×", div: "÷" } as const;
+type Op = keyof typeof SIGN;
+
+export interface SourceResponseInfo {
+  parts: 1 | 2;
+  hasWorkArea: boolean;
+  nonWorkResponses: number;
+  responseUnit: string | null;
+}
+
+// Inspects the source item's own responses rather than inferring across a section.
+export function responseInfoOf(expr: Expr, responses: unknown): SourceResponseInfo {
+  const list = Array.isArray(responses) ? responses.filter(isPlainObject) : [];
+  const answer = computeExprAnswer(expr);
+  const answerHasR = list.some((r) => typeof r.answer === "string" && /\bR\s*\d+/i.test(r.answer));
+  const computedHasR = answer?.kind === "single" && (answer.remainder ?? 0) > 0;
+  const parts: 1 | 2 = answerHasR || computedHasR ? 2 : 1;
+  const hasWorkArea = list.some((r) => r.position === "work_area");
+  const nonWork = list.filter((r) => r.position !== "work_area");
+  const withUnit = nonWork.find((r) => typeof r.unit === "string" && r.unit.trim() !== "");
+  return {
+    parts,
+    hasWorkArea,
+    nonWorkResponses: nonWork.length,
+    responseUnit: withUnit ? String(withUnit.unit).trim() : null,
+  };
+}
+
+interface Print { shape: string; rows: string[] }
+
+const isWhole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isOp = (v: unknown): v is Op => typeof v === "string" && Object.hasOwn(SIGN, v);
+
+function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Print[] {
+  const [a, b] = nums;
+  const sign = SIGN[op];
+  const line = (shape: string): Print => ({ shape, rows: [`${nums.join(sign)}=□`] });
+  const column = (shape: string): Print => ({ shape, rows: [String(a), `${sign}${b}`] });
+  if (op === "div") {
+    if (nums.length !== 2) return [];
+    const blanks = parts === 2 ? "□R□" : "□";
+    const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder"] : ["div.fact", "div.remainder", "div.long"];
+    return order.map((shape) => ({ shape, rows }));
+  }
+  const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
+  const factShape = { add: "fact.add", sub: "fact.sub", mul: "fact.mul" }[op];
+  if (nums.length > 2) return op === "add" && form === "horizontal" ? [line("add.repeated")] : [];
+  if (form === "vertical") return [column(columnShape), line(factShape)];
+  if (form === "horizontal") return [line(factShape), ...(op === "add" ? [line("add.repeated")] : []), column(columnShape)];
+  return [];
+}
+
+// The prints of one question that some shape could read. None: no shape prints questions of this kind.
+export function printsOf(expr: Expr, form: ItemForm, parts: 1 | 2): Print[] {
+  switch (expr.kind) {
+    case "arith":
+      return isOp(expr.op) && expr.operands.every(isWhole) ? arithPrints(expr.op, expr.operands as number[], form, parts) : [];
+    case "missing": {
+      if (!isOp(expr.op) || (expr.op !== "mul" && expr.op !== "add") || form !== "horizontal") return [];
+      const cells = expr.operands.map((v) => (v === null ? "□" : isWhole(v) ? String(v) : "?"));
+      const shape = expr.op === "mul" ? "missing.factor" : "missing.addend";
+      return cells.length === 2 && isWhole(expr.result) ? [{ shape, rows: [`${cells.join(SIGN[expr.op])}=${expr.result}`] }] : [];
+    }
+    case "chain":
+      return expr.terms.every((t) => t === null || isWhole(t)) ? [{ shape: "count.skip", rows: expr.terms.map((t) => (t === null ? "□" : String(t))) }] : [];
+    default:
+      return [];
+  }
+}
+
+// The answer parts that a shape must give back for the reference question to be the same question.
+export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
+  const answer = computeExprAnswer(expr);
+  if (!answer) return null;
+  if (answer.kind === "multi") return answer.values.every((v) => v !== null) ? (answer.values as string[]) : null;
+  if (answer.quotient !== undefined) return parts === 2 ? [String(answer.quotient), String(answer.remainder ?? 0)] : answer.remainder ? null : [String(answer.quotient)];
+  return [answer.value];
+}
+
+// Compares the real face returned by `shape.face(question)` against the reference layout, response parts, and work lines.
+// Answer-area contract: single-box combined remainder responses (e.g. "4 R1", nonWorkResponses=1, wantParts=2) and
+// separate quotient/remainder boxes (nonWorkResponses=2, wantParts=2) both map cleanly to a 2-blank face; any item
+// with more non-work answer areas than expected answer parts (e.g. two boxes for a 1-part sum) is a face gap.
+function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceResponseInfo, wantParts: number): string | null {
+  if (expr.kind === "chain") {
+    if (face.kind !== "sequence") return `its face is ${face.kind}, not sequence`;
+    const blanks = face.tokens.filter((t) => "blank" in t).length;
+    if (blanks !== wantParts) return `its face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its sequence face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    // `templates.ts` renders SequenceFace vertically down the page, not horizontally or in a bracket.
+    if (form === "horizontal") return "its sequence face prints vertically down the page, while the reference prints a horizontal chain";
+    if (form !== "vertical") return `its sequence face prints vertically down the page, while the reference prints in ${form} layout`;
+    return null;
+  }
+  if (form === "vertical") {
+    if (face.kind !== "column") return `its face is ${face.kind}, while the reference prints in columns`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its column face prints ${wantParts} answer area(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    return null;
+  }
+  if (form === "horizontal") {
+    if (face.kind !== "equation") return `its face is ${face.kind}, while the reference prints on one line`;
+    const blanks = face.tokens.filter((t) => "blank" in t).length;
+    if (blanks !== wantParts) return `its equation face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its equation face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    return null;
+  }
+  if (form === "bracket") {
+    if (face.kind !== "bracket") return `its face is ${face.kind}, while the reference prints in a bracket`;
+    const blanks = face.above.filter((t) => "blank" in t).length;
+    if (blanks !== wantParts) return `its bracket face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its bracket face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    if (face.workLines > 0 && !info.hasWorkArea) {
+      return `its bracket face reserves ${face.workLines} written subtraction work lines, while the reference uses mental steps with no written work area`;
+    }
+    return null;
+  }
+  return `unsupported reference layout "${form}"`;
+}
+
+export interface Tried {
+  shape: string | null;
+  faceGap: string | null;
+  tries: ShapeTry[];
+}
+
+// Asks each shape to read the print (`solveAgain`) and compares its real `face(question)` with the source layout & responses.
+export function tryShapes(expr: Expr, form: ItemForm, info: SourceResponseInfo): Tried {
+  const want = expectedParts(expr, info.parts);
+  const tries: ShapeTry[] = [];
+  let exact: string | null = null;
+  let fallback: { shape: string; faceGap: string } | null = null;
+  for (const print of printsOf(expr, form, info.parts)) {
+    const shape = SHAPES.get(print.shape);
+    if (!shape) throw new Error(`there is no B2 shape "${print.shape}"`);
+    const read = shape.solveAgain(print.rows);
+    const got = read?.answer.parts.map((p) => p.value) ?? null;
+    const result = got === null ? "refuses" : want !== null && got.join() === want.join() ? "prints" : "wrong_answer";
+    tries.push({ shape: print.shape, result });
+    if (result === "prints" && read && want) {
+      const face = shape.face(read.question as never);
+      const mismatch = faceMismatch(face, expr, form, info, want.length);
+      if (mismatch === null && exact === null) exact = print.shape;
+      else if (mismatch !== null && fallback === null) fallback = { shape: print.shape, faceGap: mismatch };
+    }
+  }
+  if (exact !== null) return { shape: exact, faceGap: null, tries };
+  return { shape: fallback?.shape ?? null, faceGap: fallback?.faceGap ?? null, tries };
+}
+
+export interface StoryVerdict {
+  try: ShapeTry;
+  faceGap: string | null;
+}
+
+// Proves a word problem end-to-end through the real story solver, bound StoryQuestion, unit check, and StoryFace.
+export function tryStory(expr: Expr, info: SourceResponseInfo): StoryVerdict {
+  if (expr.kind !== "word" || typeof expr.expr !== "object" || expr.expr === null || expr.expr.kind !== "arith") {
+    return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
+  }
+  const inner = expr.expr;
+  if (!isOp(inner.op) || inner.operands.length < 2 || !inner.operands.every(isWhole)) {
+    return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
+  }
+  const sign = SIGN[inner.op];
+  const [first, ...rest] = inner.operands as number[];
+  const raw = rest.reduce<unknown>((left, n) => ({ op: sign, left, right: { number: n } }), { number: first });
+  const formula = readExpr(raw, []);
+  if (!formula.ok) return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
+  const solved = solve(formula.expr, {});
+  const want = computeExprAnswer(inner);
+  if (!solved.ok) return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
+  if (want?.kind !== "single" || want.value !== String(solved.value)) {
+    return { try: { shape: STORY_SHAPE_ID, result: "wrong_answer" }, faceGap: null };
+  }
+  const unit = (typeof expr.unit === "string" && expr.unit.trim() !== "" ? expr.unit.trim() : info.responseUnit) ?? "";
+  if (unit === "") {
+    return {
+      try: { shape: STORY_SHAPE_ID, result: "prints" },
+      faceGap: "story requires a non-empty quantity unit on its face, and this source item has no unit",
+    };
+  }
+  if (info.responseUnit !== null && info.responseUnit !== unit) {
+    return {
+      try: { shape: STORY_SHAPE_ID, result: "prints" },
+      faceGap: `the source expression unit "${unit}" differs from its printed response unit "${info.responseUnit}"`,
+    };
+  }
+  // Bind a minimal synthetic question through the real `storyItem` + `storyShape.face` + `storyShape.answer`.
+  const bound: BoundQuestion = {
+    question: {
+      id: "probe",
+      scenarioKind: "equal-groups",
+      regions: null,
+      difficulty: 1,
+      unit: "[unit]",
+      slots: {},
+      solver: formula.expr,
+      phrasings: [{ id: "p1", tokens: [{ kind: "word", text: "Solve" }] }],
+    },
+    scenario: {
+      id: "s1",
+      interest: "default",
+      kind: "equal-groups",
+      place: "room",
+      container: { one: "box", many: "boxes" },
+      thing: { one: unit, many: unit },
+      verb: "holds",
+      unit: { one: unit, many: unit },
+      quantityLimits: {},
+    },
+    pack: { id: "r1", units: {}, coins: { rounding: "nearest", list: [] }, spelling: {} },
+    ranges: {},
+  };
+  const rendered = storyItem(bound, 0, {});
+  const face = storyShape.face(rendered.question);
+  const part = rendered.answer.parts[0];
+  if (face.kind !== "story" || face.unit !== unit || part?.value !== want.value || part?.unit !== unit) {
+    return { try: { shape: STORY_SHAPE_ID, result: "wrong_answer" }, faceGap: "rendered story face or quantity answer did not match" };
+  }
+  if (info.nonWorkResponses > 1) {
+    return {
+      try: { shape: STORY_SHAPE_ID, result: "prints" },
+      faceGap: `story prints one unit answer blank and a work area, while this source item asks for ${info.nonWorkResponses} separate answer areas (for example an equation frame plus the final unit line)`,
+    };
+  }
+  return { try: { shape: STORY_SHAPE_ID, result: "prints" }, faceGap: null };
+}

@@ -37,7 +37,8 @@ export interface Folders {
   methodsDir?: string;
 }
 
-function symlinkIn(path: string): string | null {
+// The first folder or file on the path that is a symlink, or null.
+export function symlinkIn(path: string): string | null {
   for (let at = resolve(path); ; at = dirname(at)) {
     if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return at;
     if (dirname(at) === at) return null;
