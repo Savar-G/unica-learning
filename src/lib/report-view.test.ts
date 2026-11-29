@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAdaptiveSession, finish, lockAdaptiveBlock, MISCONCEPTIONS, nextQuestion, reportModel, submitAnswer, testStep, UNKNOWN_RESPONSE, type Grade, type Placement, type Province, type ReportFacts, type ReportFindings } from "@/lib/assessment";
+import { createAdaptiveSession, finish, lockAdaptiveBlock, MISCONCEPTIONS, nextQuestion, reportModel, storedReportModel, submitAnswer, testStep, UNKNOWN_RESPONSE, type Grade, type Placement, type Province, type ReportFacts, type ReportFindings } from "@/lib/assessment";
 import { allRight, knowsUpTo, takeTest, type Script } from "@/lib/assessment/scripted-child";
 import {
   comparisonView,
@@ -344,6 +344,7 @@ describe("how we help, by verdict (D-084)", () => {
     const placement = finish(session);
     const report = placementView(placement, "BC", "Maya");
     expect(report.model.level).toMatchObject({ grade, working: level });
+    expect(storedReportModel(report.model).level.certainty).toBe(level === 12 ? "clear" : "early-sign");
     const help = howWeHelp(report);
     expect(help.title).toBe(title);
     for (const phrase of phrases) expect(help.text).toContain(phrase);
