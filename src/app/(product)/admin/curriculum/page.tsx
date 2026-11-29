@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { adminClient } from "@/lib/supabase-auth";
 import { AdminFrame } from "@/components/admin-frame";
 import { CurriculumBoard } from "@/components/admin-curriculum";
-import { CurriculumHeadActions } from "@/components/admin-curriculum-controls";
+import { CurriculumHeadActions, CurriculumSaveProvider } from "@/components/admin-curriculum-controls";
 
 export const metadata = pageMetadata({ path: "/admin/curriculum", title: "Admin: curriculum", description: "Admin area.", index: false });
 
@@ -32,9 +32,13 @@ export default async function CurriculumPage() {
     }
   }
   const you = founderFromAdminName(name);
-  return <AdminFrame email={admin.email} title="Curriculum" lead={lead}
-    actions={view ? <CurriculumHeadActions levels={CURRICULUM_LEVELS} level={data.level} you={you} signedByYou={you ? view.counts[you] : 0} topics={view.counts.topics} /> : undefined}>
-    {view ? <CurriculumBoard view={view} you={you} />
-      : <p className="adm-empty" role="status">The curriculum could not be loaded right now. Reload the page in a minute.</p>}
-  </AdminFrame>;
+  // One save controller around the frame: the head's "Approve all" and every control below share its lock.
+  return <CurriculumSaveProvider>
+    <AdminFrame email={admin.email} title="Curriculum" lead={lead}
+      actions={view ? <CurriculumHeadActions levels={CURRICULUM_LEVELS} level={data.level} you={you} signedByYou={you ? view.counts[you] : 0}
+        topics={view.counts.topics} expectedUpdatedAt={you ? view.topicStamps[you] : null} /> : undefined}>
+      {view ? <CurriculumBoard view={view} you={you} />
+        : <p className="adm-empty" role="status">The curriculum could not be loaded right now. Reload the page in a minute.</p>}
+    </AdminFrame>
+  </CurriculumSaveProvider>;
 }

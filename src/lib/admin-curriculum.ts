@@ -122,12 +122,16 @@ export interface Signed {
   by: string;
 }
 export type FounderMarks = Record<CurriculumFounder, Signed | null>;
+/** Each founder's stored updated_at (null: no row yet), approved or withdrawn: sent back to catch a stale page. */
+export type FounderStamps = Record<CurriculumFounder, string | null>;
 
 export interface MethodSentence {
   kind: string;
   text: string;
   /** Sheet codes, for example "1a". */
   cites: string[];
+  /** A guess the method record could not check against a photographed page. */
+  guess: boolean;
 }
 
 export interface TopicStep extends MissingStep {
@@ -146,6 +150,7 @@ export interface TopicView {
   gapText: string;
   priorReview: boolean;
   signed: FounderMarks;
+  stamps: FounderStamps;
   method: { status: "drafted" | "approved" | "missing"; sentences: MethodSentence[] };
   ladder: readonly LadderSide[];
   steps: TopicStep[];
@@ -178,7 +183,11 @@ export interface CurriculumView {
   unicaPages: readonly [number, number];
   counts: CurriculumCounts;
   levelSignoff: FounderMarks;
+  levelStamps: FounderStamps;
   priorSkip: FounderMarks;
+  priorStamps: FounderStamps;
+  /** The latest of each founder's topic rows: what "Approve all" sends back. */
+  topicStamps: FounderStamps;
   /** True when both founders confirmed the skip. */
   priorSkipped: boolean;
   priorReview: { first: string; last: string; steps: number } | null;
@@ -204,7 +213,7 @@ export function methodSentences(record: unknown): MethodSentence[] {
     if (!s || typeof s !== "object") return [];
     const { kind, text, cites } = s as Record<string, unknown>;
     if (!str(text) || !text.trim()) return [];
-    return [{ kind: str(kind) ? kind : "note", text, cites: Array.isArray(cites) ? cites.filter(str).map(sheetCode) : [] }];
+    return [{ kind: str(kind) ? kind : "note", text, cites: Array.isArray(cites) ? cites.filter(str).map(sheetCode) : [], guess: (s as { guess?: unknown }).guess === true }];
   });
 }
 
@@ -212,6 +221,11 @@ function marks(rows: readonly SignoffRow[], scope: CurriculumSignoffScope, topic
   const out: FounderMarks = { savar: null, cedric: null };
   for (const r of rows) if (r.scope === scope && r.topic_number === topic && r.approved) out[r.founder] = { at: r.updated_at, by: r.updated_by_email };
   return out;
+}
+
+function stamps(rows: readonly SignoffRow[], scope: CurriculumSignoffScope, topic: number | null): FounderStamps {
+  const of = (f: CurriculumFounder) => latestStamp(rows.filter((r) => r.founder === f && r.scope === scope && (topic === null || r.topic_number === topic)).map((r) => r.updated_at));
+  return { savar: of("savar"), cedric: of("cedric") };
 }
 
 const both = (m: FounderMarks) => CURRICULUM_FOUNDERS.every((f) => m[f] !== null);
@@ -242,6 +256,7 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
       gapText: gapText(gaps),
       priorReview: review.has(t.number),
       signed: marks(signoffs, "topic", t.number),
+      stamps: stamps(signoffs, "topic", t.number),
       method: stored
         ? { status: stored.status === "approved" ? "approved" : "drafted", sentences: methodSentences(stored.record) }
         : { status: "missing", sentences: [] },
@@ -274,6 +289,9 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
       topics: topics.length,
     },
     levelSignoff: marks(signoffs, "level", 0),
+    levelStamps: stamps(signoffs, "level", 0),
+    priorStamps: stamps(signoffs, "prior_review_skip", 0),
+    topicStamps: stamps(signoffs, "topic", null),
     priorSkip,
     priorSkipped,
     priorReview: reviewTopics.length ? { first: reviewTopics[0].code, last: reviewTopics[reviewTopics.length - 1].code, steps: reviewSteps } : null,
@@ -282,9 +300,9 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
   };
 }
 
-/** The opening sheets still needed: the sidebar badge's count. */
-export function remainingOpeners(data: Pick<CurriculumLevelData, "level" | "openers">, sheets: readonly Pick<MissingSheetRow, "level" | "sheet_code" | "status">[]): number {
-  const sent = new Set(sheets.filter((s) => s.level === data.level && s.status === "sent").map((s) => s.sheet_code));
+/** The opening sheets still needed: the sidebar badge's count. `sheets`: the level's own rows. */
+export function remainingOpeners(data: Pick<CurriculumLevelData, "openers">, sheets: readonly Pick<MissingSheetRow, "sheet_code" | "status">[]): number {
+  const sent = new Set(sheets.filter((s) => s.status === "sent").map((s) => s.sheet_code));
   return data.openers.filter((o) => !sent.has(o.sheet)).length;
 }
 
@@ -345,67 +363,138 @@ export function sentenceParts(text: string): SentencePart[] {
 
 // ---------- the API's actions ----------
 
-export type CurriculumAction =
-  | { action: "toggle-topic"; level: string; topic: number; approved: boolean; founder?: CurriculumFounder }
-  | { action: "approve-all-topics"; level: string; founder?: CurriculumFounder }
-  | { action: "toggle-level"; level: string; approved: boolean; founder?: CurriculumFounder }
-  | { action: "toggle-prior-skip"; level: string; approved: boolean; founder?: CurriculumFounder }
-  | { action: "toggle-missing-sheet"; level: string; sheetCode: string; sent: boolean };
-
-export const FOUNDER_ACTIONS = ["toggle-topic", "approve-all-topics", "toggle-level", "toggle-prior-skip"] as const;
-export const isFounderAction = (a: CurriculumAction): a is Exclude<CurriculumAction, { action: "toggle-missing-sheet" }> =>
-  (FOUNDER_ACTIONS as readonly string[]).includes(a.action);
-
-type Parsed = { ok: true; action: CurriculumAction } | { ok: false; error: string };
+/** The longest note a founder can add to an approval (the check on bank_curriculum_signoffs.note). */
+export const NOTE_MAX = 500;
 
 /**
- * A request body as an action on a level that is ready, or the reason it is refused. `levelOf`: the level's files,
- * or null for a level that is not ready. The founder in a body only names who the browser thinks is signed in; the
- * route checks it against the admin's own name.
+ * `expectedUpdatedAt`: the updated_at the page last saw (null: no row yet). On a single sign-off, of that founder's row;
+ * on "Approve all", the latest of that founder's topic rows. The route refuses the write when the stored one differs,
+ * so a page open in another tab never writes over a later approval or withdrawal.
+ */
+type Expected = { expectedUpdatedAt?: string | null };
+export type CurriculumAction =
+  | ({ action: "toggle-topic"; level: string; topic: number; approved: boolean; founder?: CurriculumFounder; note?: string } & Expected)
+  | { action: "approve-all-topics"; level: string; founder?: CurriculumFounder; expectedUpdatedAt: string | null }
+  | ({ action: "toggle-level" | "toggle-prior-skip"; level: string; approved: boolean; founder?: CurriculumFounder; note?: string } & Expected)
+  | { action: "toggle-missing-sheet"; level: string; sheetCode: string; sent: boolean };
+export type FounderAction = Exclude<CurriculumAction, { action: "toggle-missing-sheet" }>;
+
+export const FOUNDER_ACTIONS = ["toggle-topic", "approve-all-topics", "toggle-level", "toggle-prior-skip"] as const;
+export const isFounderAction = (a: CurriculumAction): a is FounderAction => (FOUNDER_ACTIONS as readonly string[]).includes(a.action);
+
+/** Every key each action may send; any other key is refused. */
+const KEYS: Record<CurriculumAction["action"], readonly string[]> = {
+  "toggle-topic": ["action", "level", "topic", "approved", "founder", "note", "expectedUpdatedAt"],
+  "approve-all-topics": ["action", "level", "founder", "expectedUpdatedAt"],
+  "toggle-level": ["action", "level", "approved", "founder", "note", "expectedUpdatedAt"],
+  "toggle-prior-skip": ["action", "level", "approved", "founder", "note", "expectedUpdatedAt"],
+  "toggle-missing-sheet": ["action", "level", "sheetCode", "sent"],
+};
+/** Keys an action must send. */
+const REQUIRED: Record<CurriculumAction["action"], readonly string[]> = {
+  "toggle-topic": ["topic", "approved"],
+  "approve-all-topics": ["expectedUpdatedAt"],
+  "toggle-level": ["approved"],
+  "toggle-prior-skip": ["approved"],
+  "toggle-missing-sheet": ["sheetCode", "sent"],
+};
+
+type Parsed = { ok: true; action: CurriculumAction } | { ok: false; error: string };
+const INVALID: Parsed = { ok: false, error: "The request is not valid." };
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+const isStamp = (v: unknown): v is string | null => v === null || (str(v) && v.length <= 64 && !Number.isNaN(Date.parse(v)));
+
+/**
+ * A request body as an action on a level that is ready, or the reason it is refused. Each action takes only its own
+ * keys. `levelOf`: the level's files, or null for a level that is not ready. The founder in a body only names who the
+ * browser thinks is signed in; the route checks it against the admin's own name.
  */
 export function parseCurriculumAction(body: unknown, levelOf: (level: string) => CurriculumLevelData | null): Parsed {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "The request is not valid." };
-  const b = body as Record<string, unknown>;
-  const data = str(b.level) ? levelOf(b.level) : null;
+  if (!isPlain(body) || !str(body.action) || !Object.hasOwn(KEYS, body.action)) return INVALID;
+  const kind = body.action as CurriculumAction["action"];
+  if (Object.keys(body).some((k) => !KEYS[kind].includes(k)) || REQUIRED[kind].some((k) => !Object.hasOwn(body, k))) return INVALID;
+  const data = str(body.level) ? levelOf(body.level) : null;
   if (!data) return { ok: false, error: "This level is not ready for review." };
   const level = data.level;
   let founder: CurriculumFounder | undefined;
-  if (b.founder !== undefined) {
-    founder = CURRICULUM_FOUNDERS.find((f) => f === b.founder);
+  if (Object.hasOwn(body, "founder")) {
+    founder = CURRICULUM_FOUNDERS.find((f) => f === body.founder);
     if (!founder) return { ok: false, error: "The founder is not valid." };
   }
-  const approved = b.approved;
-  switch (b.action) {
+  if (Object.hasOwn(body, "note") && (!str(body.note) || body.note.length > NOTE_MAX)) return { ok: false, error: `A note is text of at most ${NOTE_MAX} characters.` };
+  if (Object.hasOwn(body, "expectedUpdatedAt") && !isStamp(body.expectedUpdatedAt)) return INVALID;
+  const extra = {
+    ...(founder ? { founder } : {}),
+    ...(str(body.note) ? { note: body.note } : {}),
+    ...(Object.hasOwn(body, "expectedUpdatedAt") ? { expectedUpdatedAt: body.expectedUpdatedAt as string | null } : {}),
+  };
+  switch (kind) {
     case "toggle-topic": {
-      const topic = b.topic;
+      const topic = body.topic;
       if (typeof topic !== "number" || !data.topics.some((t) => t.number === topic)) return { ok: false, error: "This topic is not in the level." };
-      if (typeof approved !== "boolean") return { ok: false, error: "The request is not valid." };
-      return { ok: true, action: { action: "toggle-topic", level, topic, approved, founder } };
+      if (typeof body.approved !== "boolean") return INVALID;
+      return { ok: true, action: { action: kind, level, topic, approved: body.approved, ...extra } };
     }
     case "approve-all-topics":
-      return { ok: true, action: { action: "approve-all-topics", level, founder } };
+      return { ok: true, action: { action: kind, level, ...extra, expectedUpdatedAt: body.expectedUpdatedAt as string | null } };
     case "toggle-level":
     case "toggle-prior-skip":
-      if (typeof approved !== "boolean") return { ok: false, error: "The request is not valid." };
-      return { ok: true, action: { action: b.action, level, approved, founder } };
+      if (typeof body.approved !== "boolean") return INVALID;
+      return { ok: true, action: { action: kind, level, approved: body.approved, ...extra } };
     case "toggle-missing-sheet": {
-      const sheet = b.sheetCode;
+      const sheet = body.sheetCode;
       if (!str(sheet) || !data.openers.some((o) => o.sheet === sheet)) return { ok: false, error: "This sheet is not a missing opening sheet of the level." };
-      if (typeof b.sent !== "boolean") return { ok: false, error: "The request is not valid." };
-      return { ok: true, action: { action: "toggle-missing-sheet", level, sheetCode: sheet, sent: b.sent } };
+      if (typeof body.sent !== "boolean") return INVALID;
+      return { ok: true, action: { action: kind, level, sheetCode: sheet, sent: body.sent } };
     }
-    default:
-      return { ok: false, error: "The request is not valid." };
   }
 }
 
-/** The sign-off rows a founder action writes. */
-export function signoffWrites(action: Exclude<CurriculumAction, { action: "toggle-missing-sheet" }>, founder: CurriculumFounder, data: CurriculumLevelData):
-  { scope: CurriculumSignoffScope; topic_number: number; founder: CurriculumFounder; approved: boolean }[] {
+export interface SignoffWriteRow {
+  scope: CurriculumSignoffScope;
+  topic_number: number;
+  founder: CurriculumFounder;
+  approved: boolean;
+  note: string;
+}
+
+/** The sign-off rows a founder action writes. A single sign-off keeps its note (empty when none was sent). */
+export function signoffWrites(action: FounderAction, founder: CurriculumFounder, data: CurriculumLevelData): SignoffWriteRow[] {
   switch (action.action) {
-    case "toggle-topic": return [{ scope: "topic", topic_number: action.topic, founder, approved: action.approved }];
-    case "approve-all-topics": return data.topics.map((t) => ({ scope: "topic" as const, topic_number: t.number, founder, approved: true }));
-    case "toggle-level": return [{ scope: "level", topic_number: 0, founder, approved: action.approved }];
-    case "toggle-prior-skip": return [{ scope: "prior_review_skip", topic_number: 0, founder, approved: action.approved }];
+    case "toggle-topic": return [{ scope: "topic", topic_number: action.topic, founder, approved: action.approved, note: action.note ?? "" }];
+    case "approve-all-topics": return data.topics.map((t) => ({ scope: "topic" as const, topic_number: t.number, founder, approved: true, note: "" }));
+    case "toggle-level": return [{ scope: "level", topic_number: 0, founder, approved: action.approved, note: action.note ?? "" }];
+    case "toggle-prior-skip": return [{ scope: "prior_review_skip", topic_number: 0, founder, approved: action.approved, note: action.note ?? "" }];
   }
+}
+
+export const STALE_REASON = "Approvals changed in another tab. Refresh the page and try again.";
+
+/** One stored sign-off's key and time, as the route reads it before a write. */
+export type SignoffStamp = Pick<SignoffRow, "scope" | "topic_number" | "updated_at">;
+
+/** The latest of some moments, or null for none. */
+export function latestStamp(times: readonly string[]): string | null {
+  let best: string | null = null;
+  for (const t of times) if (best === null || Date.parse(t) > Date.parse(best)) best = t;
+  return best;
+}
+
+const sameMoment = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Date.parse(a) === Date.parse(b));
+
+/**
+ * True when the founder's stored rows changed since the page read them: the action's expectedUpdatedAt is not the
+ * stored time (the latest topic row for "Approve all"). An action without expectedUpdatedAt is never stale.
+ */
+export function isStale(action: FounderAction, stamps: readonly SignoffStamp[]): boolean {
+  if (action.expectedUpdatedAt === undefined) return false;
+  const stored = action.action === "approve-all-topics"
+    ? latestStamp(stamps.filter((s) => s.scope === "topic").map((s) => s.updated_at))
+    : stamps.find((s) => {
+      const [scope, topic] = action.action === "toggle-topic" ? ["topic", action.topic] : [action.action === "toggle-level" ? "level" : "prior_review_skip", 0];
+      return s.scope === scope && s.topic_number === topic;
+    })?.updated_at ?? null;
+  return !sameMoment(stored, action.expectedUpdatedAt);
 }

@@ -28,7 +28,7 @@ export function topicChip(t: TopicView): { tone: "bad" | "warn" | "ok"; text: st
 function Marks({ topic, c }: { topic: TopicView; c: TopicControls }) {
   return <div className="adm-cu-marks">
     {CURRICULUM_FOUNDERS.map((f) => <FounderMark key={f} founder={f} you={c.you} signed={topic.signed[f]} what={`topic ${topic.code}`} disabled={c.waiting}
-      onToggle={(approved) => c.save(`topic:${topic.number}`, { action: "toggle-topic", level: c.level, topic: topic.number, approved, founder: f })} />)}
+      onToggle={(approved) => c.save(`topic:${topic.number}`, { action: "toggle-topic", level: c.level, topic: topic.number, approved, founder: f, expectedUpdatedAt: topic.stamps[f] })} />)}
   </div>;
 }
 
@@ -52,7 +52,10 @@ export function TopicCard({ topic, open, onInspect, c }: { topic: TopicView; ope
 function Sentence({ s }: { s: MethodSentence }) {
   return <li>
     <div className="adm-cu-sentence-top">
-      <span className={`adm-chip ${s.kind === "procedure" ? "is-info" : "is-muted"}`}>{s.kind}</span>
+      <span className="adm-cu-chips">
+        <span className={`adm-chip ${s.kind === "procedure" ? "is-info" : "is-muted"}`}>{s.kind}</span>
+        {s.guess && <span className="adm-chip is-warn" title="Not checked against a photographed page">Unverified guess · needs photo</span>}
+      </span>
       <span className="adm-cu-meta">{s.cites.length ? `${s.cites.length === 1 ? "Page" : "Pages"} ${s.cites.join(", ")}` : "No page cited"}</span>
     </div>
     <p>{sentenceParts(s.text).map((p, i) => p.kind === "math" ? <code key={i} className="adm-cu-math">{p.text}</code>

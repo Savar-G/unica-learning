@@ -2,8 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
-  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, buildCurriculumView, filterTopics, founderFromAdminName, gapText, methodSentences, parseCurriculumAction,
-  photoList, remainingOpeners, sentenceParts, signoffWrites, topicRuns, type CurriculumFounder, type CurriculumRows, type SignoffRow,
+  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, NOTE_MAX, buildCurriculumView, filterTopics, founderFromAdminName, gapText, isStale, latestStamp, methodSentences,
+  parseCurriculumAction, photoList, remainingOpeners, sentenceParts, signoffWrites, topicRuns, type CurriculumFounder, type CurriculumRows, type SignoffRow,
 } from "@/lib/admin-curriculum";
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { memoryCurriculumStore } from "@/lib/admin-curriculum-store";
@@ -94,7 +94,7 @@ describe("the view", () => {
     const v = buildCurriculumView(L3, { ...EMPTY, sheets });
     expect(v.counts.openers).toBe(8);
     expect(remainingOpeners(L3, sheets)).toBe(8);
-    expect(remainingOpeners(L3, [{ ...sheets[0], level: "4" }])).toBe(9);
+    expect(remainingOpeners(L3, [{ sheet_code: "999a", status: "sent" }])).toBe(9);
     expect(v.topics.find((t) => t.number === 11)?.opener).toEqual({ sheet: "101a", status: "sent" });
     expect(photoList(v.openers).split("\n")).toHaveLength(8);
     expect(photoList(v.openers)).toContain("Topic 3-13 (");
@@ -102,9 +102,18 @@ describe("the view", () => {
   });
 
   it("reads the method record's sentences and its status", () => {
-    const record = { summary: [{ kind: "procedure", text: "Multiply `43 x 2` as on [6a].", cites: ["kumon:C:6a"] }, { kind: "x" }, "bad", { text: "  " }] };
+    const record = { summary: [
+      { kind: "procedure", text: "Multiply `43 x 2` as on [6a].", cites: ["kumon:C:6a"] },
+      { kind: "progression", text: "Then larger numbers.", cites: [], guess: true },
+      { kind: "introduces", text: "Not a guess.", cites: [], guess: "yes" },
+      { kind: "x" }, "bad", { text: "  " },
+    ] };
     const v = buildCurriculumView(L3, { ...EMPTY, methods: [{ topic_number: 6, status: "approved", record }] });
-    expect(v.topics[5].method).toEqual({ status: "approved", sentences: [{ kind: "procedure", text: "Multiply `43 x 2` as on [6a].", cites: ["6a"] }] });
+    expect(v.topics[5].method).toEqual({ status: "approved", sentences: [
+      { kind: "procedure", text: "Multiply `43 x 2` as on [6a].", cites: ["6a"], guess: false },
+      { kind: "progression", text: "Then larger numbers.", cites: [], guess: true },
+      { kind: "introduces", text: "Not a guess.", cites: [], guess: false },
+    ] });
     expect(methodSentences(null)).toEqual([]);
     expect(methodSentences({ summary: "x" })).toEqual([]);
   });
@@ -158,24 +167,82 @@ describe("the API's actions", () => {
   it("accepts each action on Level 3", () => {
     expect(parse({ action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric" }))
       .toEqual({ ok: true, action: { action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric" } });
-    expect(parse({ action: "approve-all-topics", level: "3" })).toMatchObject({ ok: true });
+    expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-level", level: "3", approved: false })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-prior-skip", level: "3", approved: true })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true }))
       .toEqual({ ok: true, action: { action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true } });
   });
 
+  it("keeps a note on a single sign-off and the time the page saw", () => {
+    expect(parse({ action: "toggle-level", level: "3", approved: true, note: "Checked on paper.", expectedUpdatedAt: null }))
+      .toEqual({ ok: true, action: { action: "toggle-level", level: "3", approved: true, note: "Checked on paper.", expectedUpdatedAt: null } });
+    expect(parse({ action: "toggle-topic", level: "3", topic: 2, approved: true, note: "x".repeat(NOTE_MAX) }).ok).toBe(true);
+    expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: AT }))
+      .toEqual({ ok: true, action: { action: "approve-all-topics", level: "3", expectedUpdatedAt: AT } });
+  });
+
+  it.each([
+    // Extra or contradictory keys, a note of the wrong type or length, a note where none is taken.
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, approved: false },
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, topicNumber: 4 },
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, sheetCode: "101a" },
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, note: "all" },
+    { action: "approve-all-topics", level: "3" },
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: "yesterday" },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: { text: "x" } },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: "x".repeat(NOTE_MAX + 1) },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, sheetCode: "101a" },
+    { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, note: "sent" },
+    { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, founder: "savar" },
+    { action: "toggle-level", level: "3", approved: true, __proto__: { x: 1 } },
+    Object.assign(Object.create({ inherited: true }), { action: "toggle-level", level: "3", approved: true }),
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: 5 },
+  ])("refuses the strict body %j", (body) => expect(parse(body).ok).toBe(false));
+
   it.each([
     null, [], "x", {}, { action: "toggle-topic", level: "4", topic: 1, approved: true }, { action: "toggle-topic", level: "3", topic: 21, approved: true },
     { action: "toggle-topic", level: "3", topic: "1", approved: true }, { action: "toggle-topic", level: "3", topic: 1 },
     { action: "toggle-level", level: "3", approved: "yes" }, { action: "toggle-missing-sheet", level: "3", sheetCode: "111a", sent: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a" }, { action: "delete", level: "3" },
-    { action: "approve-all-topics", level: "3", founder: "luis" },
+    { action: "approve-all-topics", level: "3", founder: "luis", expectedUpdatedAt: null },
   ])("refuses %j", (body) => expect(parse(body).ok).toBe(false));
 
+  it("finds a stale page: approve all against the latest topic row, a single sign-off against its own row", () => {
+    const later = "2026-11-30T09:00:00.000Z";
+    const stamps = [{ scope: "topic" as const, topic_number: 3, updated_at: AT }, { scope: "topic" as const, topic_number: 7, updated_at: later },
+      { scope: "level" as const, topic_number: 0, updated_at: later }];
+    expect(latestStamp(stamps.map((s) => s.updated_at))).toBe(later);
+    expect(latestStamp([])).toBeNull();
+    const all = (expectedUpdatedAt: string | null) => ({ action: "approve-all-topics" as const, level: "3", expectedUpdatedAt });
+    expect(isStale(all(later), stamps)).toBe(false);
+    // The same moment in Postgres' own spelling is not stale.
+    expect(isStale(all("2026-11-30T09:00:00+00:00"), stamps)).toBe(false);
+    expect(isStale(all(AT), stamps)).toBe(true);
+    expect(isStale(all(null), stamps)).toBe(true);
+    expect(isStale(all(null), [])).toBe(false);
+    const topic = (n: number, expectedUpdatedAt?: string | null) => ({ action: "toggle-topic" as const, level: "3", topic: n, approved: false, expectedUpdatedAt });
+    expect(isStale(topic(3, AT), stamps)).toBe(false);
+    expect(isStale(topic(3, null), stamps)).toBe(true);
+    expect(isStale(topic(4, null), stamps)).toBe(false);
+    expect(isStale(topic(4), stamps)).toBe(false);
+    expect(isStale({ action: "toggle-prior-skip", level: "3", approved: true, expectedUpdatedAt: null }, stamps)).toBe(false);
+    expect(isStale({ action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: AT }, stamps)).toBe(true);
+  });
+
+  it("gives the view each founder's stored times, withdrawn rows too", () => {
+    const later = "2026-11-30T09:00:00.000Z";
+    const v = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "topic", 2), { ...sign("savar", "topic", 5, false), updated_at: later }, sign("cedric", "level")] });
+    expect(v.topicStamps).toEqual({ savar: later, cedric: null });
+    expect(v.topics[4].stamps).toEqual({ savar: later, cedric: null });
+    expect(v.topics[4].signed.savar).toBeNull();
+    expect(v.levelStamps).toEqual({ savar: null, cedric: AT });
+    expect(v.priorStamps).toEqual({ savar: null, cedric: null });
+  });
+
   it("writes one row for a toggle and 20 for approve all", () => {
-    expect(signoffWrites({ action: "toggle-level", level: "3", approved: true }, "savar", L3)).toEqual([{ scope: "level", topic_number: 0, founder: "savar", approved: true }]);
-    const all = signoffWrites({ action: "approve-all-topics", level: "3" }, "cedric", L3);
+    expect(signoffWrites({ action: "toggle-level", level: "3", approved: true, note: "ok" }, "savar", L3)).toEqual([{ scope: "level", topic_number: 0, founder: "savar", approved: true, note: "ok" }]);
+    const all = signoffWrites({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }, "cedric", L3);
     expect(all.map((r) => r.topic_number)).toEqual(L3.topics.map((t) => t.number));
     expect(all.every((r) => r.scope === "topic" && r.founder === "cedric" && r.approved)).toBe(true);
   });
@@ -185,15 +252,18 @@ describe("the memory store", () => {
   it("upserts sign-offs and sheets by their keys, and reads admin names", async () => {
     const { store } = memoryCurriculumStore({ names: { u1: "Savar" } });
     const actor = { id: "u1", email: "savar@example.invalid" };
-    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: true }], actor, AT);
-    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: false }], actor, "2026-11-30T00:00:00.000Z");
+    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: true, note: "" }], actor, AT);
+    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: false, note: "Withdrawn" }], actor, "2026-11-30T00:00:00.000Z");
     await store.saveSheet("3", "101a", "sent", actor, AT);
     await store.saveSheet("3", "101a", "needed", actor, AT);
     const rows = await store.read({ level: "3", source: "kumon", sourceLevel: "C" });
-    expect(rows.signoffs).toEqual([{ level: "3", scope: "topic", topic_number: 2, founder: "savar", approved: false, updated_at: "2026-11-30T00:00:00.000Z", updated_by_email: "savar@example.invalid" }]);
+    expect(rows.signoffs).toEqual([{ level: "3", scope: "topic", topic_number: 2, founder: "savar", approved: false, note: "Withdrawn", updated_at: "2026-11-30T00:00:00.000Z", updated_by_email: "savar@example.invalid" }]);
+    expect(await store.signoffStamps("3", "savar")).toEqual([{ scope: "topic", topic_number: 2, updated_at: "2026-11-30T00:00:00.000Z" }]);
+    expect(await store.signoffStamps("3", "cedric")).toEqual([]);
+    expect(await store.openerSheets("3", ["101a", "121a"])).toEqual([{ sheet_code: "101a", status: "needed" }]);
     expect(rows.sheets).toHaveLength(1);
     expect(rows.sheets[0].status).toBe("needed");
-    expect(await store.sheets("4")).toEqual([]);
+    expect(await store.openerSheets("4", ["101a"])).toEqual([]);
     expect(await store.adminName("u1")).toBe("Savar");
     expect(await store.adminName("toString")).toBeNull();
   });

@@ -72,10 +72,19 @@ export async function loadAdminBadges(now = Date.now()): Promise<AdminBadges> {
   }
 }
 
-/** The opening sheets of the default level still to photograph. Throws when the service key or the read fails. */
+/** How long the curriculum count may take before the sidebar shows no curriculum badge. */
+const CURRICULUM_BADGE_MS = 2500;
+
+/**
+ * The opening sheets of the default level still to photograph: one read of only those sheets' status, cut off after
+ * CURRICULUM_BADGE_MS so a slow read never holds the other badges. Throws when the service key or the read fails.
+ */
 async function curriculumOpeners(): Promise<number> {
   const level = curriculumLevel(DEFAULT_CURRICULUM_LEVEL);
-  const db = adminClient();
+  const signal = AbortSignal.timeout(CURRICULUM_BADGE_MS);
+  // No retries: the deadline is the whole read.
+  const db = adminClient(signal, { retry: false });
   if (!level || !db) throw new Error("curriculum badge unavailable");
-  return remainingOpeners(level, await supabaseCurriculumStore(db).sheets(level.level));
+  const codes = level.openers.map((o) => o.sheet);
+  return remainingOpeners(level, await supabaseCurriculumStore(db).openerSheets(level.level, codes, signal));
 }

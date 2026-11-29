@@ -1,38 +1,78 @@
 "use client";
-// The Curriculum page's controls (UNI-284): the save call, a founder's mark, a missing sheet's toggle, and the head's
-// level tabs and "Approve all" button. A founder's own mark is a button; the other founder's mark is a status only,
-// since the server records approval only for the signed-in founder. After a save the page reads again.
+// The Curriculum page's controls (UNI-284): the save controller, a founder's mark, a missing sheet's toggle, and the
+// head's level tabs and "Approve all" button. One controller (CurriculumSaveProvider, around the whole frame) holds the
+// tab's one save at a time, so while any write is in flight every control on the page waits, the head's bulk button
+// too. A founder's own mark is a button; the other founder's mark is a status only, since the server records approval
+// only for the signed-in founder. After a save the page reads again.
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { FOUNDER_NAME, type CurriculumAction, type CurriculumFounder, type Signed } from "@/lib/admin-curriculum";
 import "./admin-curriculum.css";
 
 export const CURRICULUM_API = "/api/admin/curriculum";
 
-/** One save at a time: `busy` names the control that saves, and every control waits while one saves or the page reads again. */
-export function useCurriculumSave() {
+/** The tab's lock: one save at a time. A second save before the first ends is refused at once, before any request. */
+export function createSaveGate() {
+  let held: string | null = null;
+  return {
+    take(key: string) {
+      if (held !== null) return false;
+      held = key;
+      return true;
+    },
+    release() { held = null; },
+    get held() { return held; },
+  };
+}
+
+export interface CurriculumSave {
+  save: (key: string, body: CurriculumAction) => void;
+  /** The control that saves now, or null. */
+  busy: string | null;
+  /** A save is in flight or the page reads again: every control waits. */
+  waiting: boolean;
+  error: string | null;
+}
+
+export const CurriculumSaveContext = createContext<CurriculumSave | null>(null);
+
+export function CurriculumSaveProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [refreshing, start] = useTransition();
+  const [gate] = useState(createSaveGate);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function save(key: string, body: CurriculumAction) {
+  async function run(key: string, body: CurriculumAction) {
     setBusy(key);
     setError(null);
     try {
       const r = await fetch(CURRICULUM_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await r.json().catch(() => null)) as { error?: unknown } | null;
+      const data = (await r.json().catch(() => null)) as { reason?: unknown; error?: unknown } | null;
       if (!r.ok) {
-        setError(typeof data?.error === "string" ? data.error : "Could not save. Try again.");
+        const text = typeof data?.reason === "string" ? data.reason : typeof data?.error === "string" ? data.error : null;
+        setError(text ?? "Could not save. Try again.");
         return;
       }
       start(() => router.refresh());
     } catch {
       setError("Could not reach the server. Check the connection and try again.");
     } finally {
+      gate.release();
       setBusy(null);
     }
   }
-  return { save, busy, waiting: busy !== null || refreshing, error };
+  const save = (key: string, body: CurriculumAction) => {
+    if (refreshing || !gate.take(key)) return;
+    void run(key, body);
+  };
+  return <CurriculumSaveContext value={{ save, busy, waiting: busy !== null || refreshing, error }}>{children}</CurriculumSaveContext>;
+}
+
+/** The page's save controller. Every control of the page is inside CurriculumSaveProvider. */
+export function useCurriculumSave(): CurriculumSave {
+  const save = useContext(CurriculumSaveContext);
+  if (!save) throw new Error("useCurriculumSave needs CurriculumSaveProvider");
+  return save;
 }
 
 const CHECK = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
@@ -79,12 +119,15 @@ export function SheetToggle({ sheet, code, sent, label, disabled, onToggle }: {
 
 export interface LevelTab { id: string; label: string; ready: boolean }
 
-/** The head of the page: the level tabs, who is signed in, and "Approve all" for the signed-in founder. */
-export function CurriculumHeadActions({ levels, level, you, signedByYou, topics }: {
+/** The head of the page: the level tabs, who is signed in, and "Approve all" (with a confirmation) for the signed-in founder. */
+export function CurriculumHeadActions({ levels, level, you, signedByYou, topics, expectedUpdatedAt }: {
   levels: readonly LevelTab[]; level: string; you: CurriculumFounder | null; signedByYou: number; topics: number;
+  /** The latest of your topic rows the page saw: the server refuses "Approve all" when it changed since. */
+  expectedUpdatedAt: string | null;
 }) {
-  const { save, busy, waiting, error } = useCurriculumSave();
-  const allSigned = signedByYou >= topics;
+  const { save, busy, waiting } = useCurriculumSave();
+  const [confirming, setConfirming] = useState(false);
+  const remaining = Math.max(0, topics - signedByYou);
   return <div className="adm-cu-head">
     <div className="adm-cu-tabs" role="group" aria-label="Level">
       {levels.map((l) => l.ready
@@ -94,10 +137,17 @@ export function CurriculumHeadActions({ levels, level, you, signedByYou, topics 
         </button>)}
     </div>
     <span className="adm-cu-you">{you ? <>Signed in as <b>{FOUNDER_NAME[you]}</b></> : "Signed in as a team member: founders sign off"}</span>
-    {you && <button type="button" className="btn adm-btn" disabled={waiting || allSigned}
-      onClick={() => save("all", { action: "approve-all-topics", level, founder: you })}>
-      {busy === "all" ? "Approving…" : allSigned ? `All ${topics} approved as ${FOUNDER_NAME[you]}` : `Approve all as ${FOUNDER_NAME[you]}`}
-    </button>}
-    {error && <p className="adm-cu-error" role="alert">{error}</p>}
+    {you && (remaining === 0
+      ? <span className="adm-chip is-ok">All {topics} approved as {FOUNDER_NAME[you]}</span>
+      : confirming
+        ? <span className="adm-cu-confirm" role="group" aria-label={`Approve all as ${FOUNDER_NAME[you]}`}>
+          <span>Sign {remaining} remaining {remaining === 1 ? "topic" : "topics"}?</span>
+          <button type="button" className="btn adm-btn" disabled={waiting}
+            onClick={() => { setConfirming(false); save("all", { action: "approve-all-topics", level, founder: you, expectedUpdatedAt }); }}>Confirm</button>
+          <button type="button" className="btn ghost adm-btn" onClick={() => setConfirming(false)}>Cancel</button>
+        </span>
+        : <button type="button" className="btn adm-btn" disabled={waiting} onClick={() => setConfirming(true)}>
+          {busy === "all" ? "Approving…" : `Approve all as ${FOUNDER_NAME[you]}`}
+        </button>)}
   </div>;
 }

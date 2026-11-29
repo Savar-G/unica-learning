@@ -23,15 +23,17 @@ beforeEach(() => {
 describe("POST /api/admin/curriculum", () => {
   it("answers 404 to a non-admin and 403 to another origin, before any write", async () => {
     fake.admin = false;
-    expect((await POST(post({ action: "approve-all-topics", level: "3" }))).status).toBe(404);
+    expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }))).status).toBe(404);
     fake.admin = true;
-    expect((await POST(post({ action: "approve-all-topics", level: "3" }, "https://other.invalid"))).status).toBe(403);
+    expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }, "https://other.invalid"))).status).toBe(403);
     expect(fake.state.signoffs).toEqual([]);
   });
 
   it.each([
     "not json", { action: "toggle-topic", level: "4", topic: 1, approved: true }, { action: "toggle-topic", level: "3", topic: 0, approved: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "102a", sent: true }, { action: "toggle-level", level: "3" }, "x".repeat(3000),
+    { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, approved: false }, { action: "approve-all-topics", level: "3" },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: { x: 1 } }, { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, note: "n" },
   ])("answers 400 to %j", async (body) => {
     const r = await POST(post(body));
     expect(r.status).toBe(400);
@@ -53,13 +55,13 @@ describe("POST /api/admin/curriculum", () => {
     fake.userId = "u-cedric";
     expect((await POST(post({ action: "toggle-topic", level: "3", topic: 1, approved: true, founder: "savar" }))).status).toBe(403);
     fake.userId = "u-unknown";
-    expect((await POST(post({ action: "approve-all-topics", level: "3" }))).status).toBe(403);
+    expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }))).status).toBe(403);
     expect(fake.state.signoffs).toEqual([]);
   });
 
   it("approves all 20 topics, and records the level sign-off and the prior-review skip, as the signed-in founder", async () => {
     fake.userId = "u-cedric";
-    expect(await (await POST(post({ action: "approve-all-topics", level: "3" }))).json()).toMatchObject({ ok: true, founder: "cedric", saved: 20 });
+    expect(await (await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }))).json()).toMatchObject({ ok: true, founder: "cedric", saved: 20 });
     expect((await POST(post({ action: "toggle-level", level: "3", approved: true }))).status).toBe(200);
     expect((await POST(post({ action: "toggle-prior-skip", level: "3", approved: true }))).status).toBe(200);
     const rows = fake.state.signoffs as { scope: string; founder: string }[];
@@ -75,9 +77,34 @@ describe("POST /api/admin/curriculum", () => {
     expect(fake.state.sheets).toEqual([expect.objectContaining({ level: "3", sheet_code: "101a", status: "needed", updated_by_email: "u-luis@example.invalid" })]);
   });
 
+  it("answers 409 to Approve all from a tab that has not seen a later withdrawal, and writes nothing", async () => {
+    const seen = (await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: true, expectedUpdatedAt: null })));
+    expect(seen.status).toBe(200);
+    const stamp = (fake.state.signoffs as { updated_at: string }[])[0].updated_at;
+    // Another tab withdraws topic 4 a moment later.
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: false, expectedUpdatedAt: stamp }))).status).toBe(200);
+    const before = JSON.stringify(fake.state.signoffs);
+    const stale = await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: stamp }));
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ ok: false, reason: "Approvals changed in another tab. Refresh the page and try again." });
+    // A single toggle from the old page is refused the same way.
+    expect((await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: true, expectedUpdatedAt: stamp }))).status).toBe(409);
+    expect(JSON.stringify(fake.state.signoffs)).toBe(before);
+    // With the time it now sees, the page approves all.
+    const latest = (fake.state.signoffs as { updated_at: string }[])[0].updated_at;
+    expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: latest }))).status).toBe(200);
+    expect(fake.state.signoffs).toHaveLength(20);
+  });
+
+  it("keeps a founder's note on a single sign-off", async () => {
+    expect((await POST(post({ action: "toggle-prior-skip", level: "3", approved: true, note: "Topics 1 to 5 are review." }))).status).toBe(200);
+    expect(fake.state.signoffs).toEqual([expect.objectContaining({ scope: "prior_review_skip", note: "Topics 1 to 5 are review." })]);
+  });
+
   it("answers 503 without the service key or when the save fails", async () => {
     fake.service = false;
-    expect((await POST(post({ action: "approve-all-topics", level: "3" }))).status).toBe(503);
+    expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }))).status).toBe(503);
     fake.service = true;
     fake.fail = true;
     expect((await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true }))).status).toBe(503);

@@ -528,7 +528,7 @@ export type Database = {
           sheet_code: string
           status: string
           updated_at: string
-          updated_by: string
+          updated_by: string | null
           updated_by_email: string
         }
         Insert: {
@@ -536,7 +536,7 @@ export type Database = {
           sheet_code: string
           status?: string
           updated_at?: string
-          updated_by: string
+          updated_by?: string | null
           updated_by_email?: string
         }
         Update: {
@@ -544,7 +544,7 @@ export type Database = {
           sheet_code?: string
           status?: string
           updated_at?: string
-          updated_by?: string
+          updated_by?: string | null
           updated_by_email?: string
         }
         Relationships: []
@@ -558,7 +558,7 @@ export type Database = {
           scope: string
           topic_number: number
           updated_at: string
-          updated_by: string
+          updated_by: string | null
           updated_by_email: string
         }
         Insert: {
@@ -569,7 +569,7 @@ export type Database = {
           scope: string
           topic_number: number
           updated_at?: string
-          updated_by: string
+          updated_by?: string | null
           updated_by_email?: string
         }
         Update: {
@@ -580,7 +580,7 @@ export type Database = {
           scope?: string
           topic_number?: number
           updated_at?: string
-          updated_by?: string
+          updated_by?: string | null
           updated_by_email?: string
         }
         Relationships: []
