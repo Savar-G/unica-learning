@@ -548,16 +548,29 @@ export const STALE_REASON = "Approvals changed in another tab. Refresh the page 
 /** One stored sign-off's key and time. */
 export type SignoffStamp = Pick<SignoffRow, "scope" | "topic_number" | "updated_at">;
 
+const PG_STAMP = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|([+-])(\d{2})(?::?(\d{2}))?)$/i;
+
 /**
  * A stored moment in microseconds since 1970, from the database's own text ("2026-11-29 20:00:00.123456+00", or ISO
- * with Z): Date keeps only milliseconds, and the save compares microseconds. NaN for text that is not a moment.
+ * with Z): Date keeps only milliseconds, and the save compares microseconds. Refuses values PostgreSQL would reject or
+ * round (offsets >= 16 hours, > 6 fractional digits, missing time zone, or invalid calendar dates).
  */
 export function stampMicros(stamp: string): number {
-  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(stamp.trim());
+  const m = PG_STAMP.exec(stamp);
   if (!m) return Number.NaN;
-  const zone = !m[4] || m[4].toUpperCase() === "Z" ? "Z" : m[4].length === 3 ? `${m[4]}:00` : m[4].includes(":") ? m[4] : `${m[4].slice(0, 3)}:${m[4].slice(3)}`;
-  const seconds = Date.parse(`${m[1]}T${m[2]}${zone}`);
-  return seconds * 1000 + Number((m[3] ?? "").padEnd(6, "0").slice(0, 6));
+  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+  const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN;
+  const wall = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (wall.getUTCFullYear() !== year || wall.getUTCMonth() !== month - 1 || wall.getUTCDate() !== day) return Number.NaN;
+  let offsetMinutes = 0;
+  if (m[8].toUpperCase() !== "Z") {
+    const tzH = Number(m[10]), tzM = m[11] ? Number(m[11]) : 0;
+    if (tzH > 15 || tzM > 59) return Number.NaN;
+    offsetMinutes = (m[9] === "+" ? 1 : -1) * (tzH * 60 + tzM);
+  }
+  const secondsMs = wall.getTime() - offsetMinutes * 60_000;
+  return secondsMs * 1000 + Number((m[7] ?? "").padEnd(6, "0"));
 }
 
 /** The latest of some moments (to the microsecond), kept exactly as stored, or null for none. */
