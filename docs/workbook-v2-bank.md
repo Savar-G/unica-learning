@@ -36,7 +36,7 @@ All nine tables are service-role only: RLS is on, `PUBLIC`, `anon`, and `authent
 - **The draft file's own fields.** `config.draft` holds the draft `id` and `format`. The level name is `display_name`, and `position` is the level name as a number.
 - **Sheet kind.** A sheet with a story row is `word`; any other sheet is `practice`. The draft format has no kind field yet.
 - **Order.** `position` keeps the order of the topics, of the sheets in each topic, and of the questions, scenarios and region packs. The draft must list its sheets topic by topic, in the order of each topic, so the rows give the same list back.
-- **Fields the draft does not hold.** `child_title`, `standards_tags`, `level_band`, `clock_format`, `date_format`, `grade_names` and the other keys of `config` belong to the admin tool. A new row starts empty; an import never changes them on a row that exists.
+- **Fields the draft does not hold.** `child_title`, `standards_tags`, `level_band` and the other keys of `config` belong to the admin tool. A new row starts empty; an import never changes them on a row that exists. Region conventions are optional draft fields. See [Region pack drafts](#region-pack-drafts).
 
 ## Rules of an import
 
