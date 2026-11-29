@@ -2,8 +2,8 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
-  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, NOTE_MAX, boardView, buildCurriculumView, curriculumHref, parseCurriculumQuery, replacingTimer, filterTopics, founderFromAdminName, gapText, isStale, latestStamp, methodSentences,
-  parseCurriculumAction, photoList, remainingOpeners, sentenceParts, signoffWrites, topicRuns, type CurriculumFounder, type CurriculumRows, type SignoffRow,
+  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, NOTE_MAX, boardView, buildCurriculumView, curriculumHref, parseCurriculumQuery, replacingTimer, filterTopics, founderFromAdminName, gapText, latestStamp, methodSentences, sameStamp, stampMicros, storedStampFor,
+  parseCurriculumAction, photoList, remainingOpeners, sentenceParts, signoffSave, topicRuns, type CurriculumFounder, type CurriculumRows, type SignoffRow,
 } from "@/lib/admin-curriculum";
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { memoryCurriculumStore } from "@/lib/admin-curriculum-store";
@@ -165,21 +165,22 @@ describe("the API's actions", () => {
   const parse = (body: unknown) => parseCurriculumAction(body, curriculumLevel);
 
   it("accepts each action on Level 3", () => {
-    expect(parse({ action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric" }))
-      .toEqual({ ok: true, action: { action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric" } });
+    expect(parse({ action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric", expectedUpdatedAt: null }))
+      .toEqual({ ok: true, action: { action: "toggle-topic", level: "3", topic: 6, approved: true, founder: "cedric", expectedUpdatedAt: null } });
     expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null })).toMatchObject({ ok: true });
-    expect(parse({ action: "toggle-level", level: "3", approved: false })).toMatchObject({ ok: true });
-    expect(parse({ action: "toggle-prior-skip", level: "3", approved: true })).toMatchObject({ ok: true });
+    expect(parse({ action: "toggle-level", level: "3", approved: false, expectedUpdatedAt: null })).toMatchObject({ ok: true });
+    expect(parse({ action: "toggle-prior-skip", level: "3", approved: true, expectedUpdatedAt: null })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true }))
       .toEqual({ ok: true, action: { action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true } });
   });
 
-  it("keeps a note on a single sign-off and the time the page saw", () => {
+  it("keeps a note on a single sign-off and the time the page saw, microseconds and all", () => {
     expect(parse({ action: "toggle-level", level: "3", approved: true, note: "Checked on paper.", expectedUpdatedAt: null }))
       .toEqual({ ok: true, action: { action: "toggle-level", level: "3", approved: true, note: "Checked on paper.", expectedUpdatedAt: null } });
-    expect(parse({ action: "toggle-topic", level: "3", topic: 2, approved: true, note: "x".repeat(NOTE_MAX) }).ok).toBe(true);
-    expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: AT }))
-      .toEqual({ ok: true, action: { action: "approve-all-topics", level: "3", expectedUpdatedAt: AT } });
+    expect(parse({ action: "toggle-topic", level: "3", topic: 2, approved: true, note: "x".repeat(NOTE_MAX), expectedUpdatedAt: null }).ok).toBe(true);
+    const pg = "2026-11-29T20:00:00.123456+00:00";
+    expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: pg }))
+      .toEqual({ ok: true, action: { action: "approve-all-topics", level: "3", expectedUpdatedAt: pg } });
   });
 
   it.each([
@@ -190,44 +191,52 @@ describe("the API's actions", () => {
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, note: "all" },
     { action: "approve-all-topics", level: "3" },
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: "yesterday" },
-    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: { text: "x" } },
-    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: "x".repeat(NOTE_MAX + 1) },
-    { action: "toggle-topic", level: "3", topic: 1, approved: true, sheetCode: "101a" },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, note: { text: "x" } },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, note: "x".repeat(NOTE_MAX + 1) },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, sheetCode: "101a" },
+    // Every sign-off sends the time it saw.
+    { action: "toggle-topic", level: "3", topic: 1, approved: true },
+    { action: "toggle-level", level: "3", approved: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, note: "sent" },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, founder: "savar" },
-    { action: "toggle-level", level: "3", approved: true, __proto__: { x: 1 } },
-    Object.assign(Object.create({ inherited: true }), { action: "toggle-level", level: "3", approved: true }),
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: null, __proto__: { x: 1 } },
+    Object.assign(Object.create({ inherited: true }), { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: null }),
     { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: 5 },
   ])("refuses the strict body %j", (body) => expect(parse(body).ok).toBe(false));
 
   it.each([
-    null, [], "x", {}, { action: "toggle-topic", level: "4", topic: 1, approved: true }, { action: "toggle-topic", level: "3", topic: 21, approved: true },
-    { action: "toggle-topic", level: "3", topic: "1", approved: true }, { action: "toggle-topic", level: "3", topic: 1 },
-    { action: "toggle-level", level: "3", approved: "yes" }, { action: "toggle-missing-sheet", level: "3", sheetCode: "111a", sent: true },
+    null, [], "x", {}, { action: "toggle-topic", level: "4", topic: 1, approved: true, expectedUpdatedAt: null },
+    { action: "toggle-topic", level: "3", topic: 21, approved: true, expectedUpdatedAt: null },
+    { action: "toggle-topic", level: "3", topic: "1", approved: true, expectedUpdatedAt: null }, { action: "toggle-topic", level: "3", topic: 1, expectedUpdatedAt: null },
+    { action: "toggle-level", level: "3", approved: "yes", expectedUpdatedAt: null }, { action: "toggle-missing-sheet", level: "3", sheetCode: "111a", sent: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a" }, { action: "delete", level: "3" },
     { action: "approve-all-topics", level: "3", founder: "luis", expectedUpdatedAt: null },
   ])("refuses %j", (body) => expect(parse(body).ok).toBe(false));
 
-  it("finds a stale page: approve all against the latest topic row, a single sign-off against its own row", () => {
+  it("compares stored times to the microsecond, in either spelling", () => {
+    expect(stampMicros("2026-11-29T20:00:00.123456+00:00") - stampMicros("2026-11-29T20:00:00.123455+00:00")).toBe(1);
+    expect(stampMicros("2026-11-29 20:00:00.5+00")).toBe(stampMicros("2026-11-29T20:00:00.500000Z"));
+    expect(stampMicros("2026-11-29T12:00:00-08:00")).toBe(stampMicros("2026-11-29T20:00:00Z"));
+    expect(stampMicros("2026-11-29T20:00:00.000Z")).toBe(Date.parse("2026-11-29T20:00:00.000Z") * 1000);
+    expect(stampMicros("yesterday")).toBeNaN();
+    // Two times in one millisecond: Date would call them the same.
+    expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29T20:00:00.123457+00:00")).toBe(false);
+    expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29 20:00:00.123456+00")).toBe(true);
+    expect(sameStamp(null, null)).toBe(true);
+    expect(sameStamp(null, AT)).toBe(false);
+    expect(latestStamp(["2026-11-29T20:00:00.123456+00:00", "2026-11-29T20:00:00.123457+00:00", "2026-11-29T20:00:00.1234+00:00"])).toBe("2026-11-29T20:00:00.123457+00:00");
+    expect(latestStamp([])).toBeNull();
+  });
+
+  it("compares Approve all with the latest topic row, and a single sign-off with its own row", () => {
     const later = "2026-11-30T09:00:00.000Z";
     const stamps = [{ scope: "topic" as const, topic_number: 3, updated_at: AT }, { scope: "topic" as const, topic_number: 7, updated_at: later },
-      { scope: "level" as const, topic_number: 0, updated_at: later }];
-    expect(latestStamp(stamps.map((s) => s.updated_at))).toBe(later);
-    expect(latestStamp([])).toBeNull();
-    const all = (expectedUpdatedAt: string | null) => ({ action: "approve-all-topics" as const, level: "3", expectedUpdatedAt });
-    expect(isStale(all(later), stamps)).toBe(false);
-    // The same moment in Postgres' own spelling is not stale.
-    expect(isStale(all("2026-11-30T09:00:00+00:00"), stamps)).toBe(false);
-    expect(isStale(all(AT), stamps)).toBe(true);
-    expect(isStale(all(null), stamps)).toBe(true);
-    expect(isStale(all(null), [])).toBe(false);
-    const topic = (n: number, expectedUpdatedAt?: string | null) => ({ action: "toggle-topic" as const, level: "3", topic: n, approved: false, expectedUpdatedAt });
-    expect(isStale(topic(3, AT), stamps)).toBe(false);
-    expect(isStale(topic(3, null), stamps)).toBe(true);
-    expect(isStale(topic(4, null), stamps)).toBe(false);
-    expect(isStale(topic(4), stamps)).toBe(false);
-    expect(isStale({ action: "toggle-prior-skip", level: "3", approved: true, expectedUpdatedAt: null }, stamps)).toBe(false);
-    expect(isStale({ action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: AT }, stamps)).toBe(true);
+      { scope: "level" as const, topic_number: 0, updated_at: "2026-12-01T00:00:00.000Z" }];
+    expect(storedStampFor({ scope: "topic", topics: [1, 2, 3] }, stamps)).toBe(later);
+    expect(storedStampFor({ scope: "topic", topics: [3] }, stamps)).toBe(AT);
+    expect(storedStampFor({ scope: "topic", topics: [4] }, stamps)).toBeNull();
+    expect(storedStampFor({ scope: "level", topics: [0] }, stamps)).toBe("2026-12-01T00:00:00.000Z");
+    expect(storedStampFor({ scope: "prior_review_skip", topics: [0] }, stamps)).toBeNull();
   });
 
   it("gives the view each founder's stored times, withdrawn rows too", () => {
@@ -240,32 +249,59 @@ describe("the API's actions", () => {
     expect(v.priorStamps).toEqual({ savar: null, cedric: null });
   });
 
-  it("writes one row for a toggle and 20 for approve all", () => {
-    expect(signoffWrites({ action: "toggle-level", level: "3", approved: true, note: "ok" }, "savar", L3)).toEqual([{ scope: "level", topic_number: 0, founder: "savar", approved: true, note: "ok" }]);
-    const all = signoffWrites({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }, "cedric", L3);
-    expect(all.map((r) => r.topic_number)).toEqual(L3.topics.map((t) => t.number));
-    expect(all.every((r) => r.scope === "topic" && r.founder === "cedric" && r.approved)).toBe(true);
+  it("plans one row for a toggle and 20 for approve all", () => {
+    expect(signoffSave({ action: "toggle-level", level: "3", approved: true, note: "ok", expectedUpdatedAt: AT }, "savar", L3))
+      .toEqual({ scope: "level", founder: "savar", topics: [0], approved: true, note: "ok", expectedUpdatedAt: AT });
+    expect(signoffSave({ action: "toggle-topic", level: "3", topic: 4, approved: false, expectedUpdatedAt: null }, "savar", L3))
+      .toEqual({ scope: "topic", founder: "savar", topics: [4], approved: false, note: "", expectedUpdatedAt: null });
+    const all = signoffSave({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }, "cedric", L3);
+    expect(all).toMatchObject({ scope: "topic", founder: "cedric", approved: true, note: "" });
+    expect(all.topics).toEqual(L3.topics.map((t) => t.number));
   });
 });
 
 describe("the memory store", () => {
-  it("upserts sign-offs and sheets by their keys, and reads admin names", async () => {
+  const actor = { id: "u1", email: "savar@example.invalid" };
+  const save = (topics: number[], approved: boolean, expectedUpdatedAt: string | null, note = "") =>
+    ({ scope: "topic" as const, founder: "savar" as const, topics, approved, note, expectedUpdatedAt });
+
+  it("compares and saves in one step, keeps notes, and reads sheets and admin names", async () => {
     const { store } = memoryCurriculumStore({ names: { u1: "Savar" } });
-    const actor = { id: "u1", email: "savar@example.invalid" };
-    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: true, note: "" }], actor, AT);
-    await store.saveSignoffs("3", [{ scope: "topic", topic_number: 2, founder: "savar", approved: false, note: "Withdrawn" }], actor, "2026-11-30T00:00:00.000Z");
+    const first = await store.saveSignoffs("3", save([2], true, null), actor, AT);
+    expect(first).toEqual({ status: "saved", updatedAt: AT });
+    expect(await store.saveSignoffs("3", save([2], false, null, "Withdrawn"), actor, "2026-11-30T00:00:00.000Z")).toEqual({ status: "stale" });
+    expect(await store.saveSignoffs("3", save([2], false, AT, "Withdrawn"), actor, "2026-11-30T00:00:00.000Z")).toEqual({ status: "saved", updatedAt: "2026-11-30T00:00:00.000Z" });
+    // Approve all keeps each row's note.
+    expect(await store.saveSignoffs("3", save([1, 2], true, "2026-11-30T00:00:00.000Z"), actor, "2026-11-30T01:00:00.000Z")).toMatchObject({ status: "saved" });
     await store.saveSheet("3", "101a", "sent", actor, AT);
     await store.saveSheet("3", "101a", "needed", actor, AT);
     const rows = await store.read({ level: "3", source: "kumon", sourceLevel: "C" });
-    expect(rows.signoffs).toEqual([{ level: "3", scope: "topic", topic_number: 2, founder: "savar", approved: false, note: "Withdrawn", updated_at: "2026-11-30T00:00:00.000Z", updated_by_email: "savar@example.invalid" }]);
-    expect(await store.signoffStamps("3", "savar")).toEqual([{ scope: "topic", topic_number: 2, updated_at: "2026-11-30T00:00:00.000Z" }]);
-    expect(await store.signoffStamps("3", "cedric")).toEqual([]);
+    expect(rows.signoffs.find((s) => s.topic_number === 2)).toMatchObject({ approved: true, note: "Withdrawn", updated_at: "2026-11-30T01:00:00.000Z" });
+    expect(rows.signoffs).toHaveLength(2);
     expect(await store.openerSheets("3", ["101a", "121a"])).toEqual([{ sheet_code: "101a", status: "needed" }]);
     expect(rows.sheets).toHaveLength(1);
-    expect(rows.sheets[0].status).toBe("needed");
     expect(await store.openerSheets("4", ["101a"])).toEqual([]);
     expect(await store.adminName("u1")).toBe("Savar");
     expect(await store.adminName("toString")).toBeNull();
+  });
+
+  it("a delayed write with an older clock still gets the latest time, so a stale Approve all is refused", async () => {
+    const { store, state } = memoryCurriculumStore();
+    // Tab A withdraws topic 3 at 10:00 and approves topic 4 at 10:20; the page shows 10:20 as the latest.
+    await store.saveSignoffs("3", save([3], false, null), actor, "2026-11-30T10:00:00.000Z");
+    const seen = await store.saveSignoffs("3", save([4], true, null), actor, "2026-11-30T10:20:00.000Z");
+    expect(seen).toEqual({ status: "saved", updatedAt: "2026-11-30T10:20:00.000Z" });
+    // A slow request from tab B (its clock read 10:15) lands after: it withdraws topic 5.
+    const late = await store.saveSignoffs("3", save([5], false, null), actor, "2026-11-30T10:15:00.000Z");
+    expect(late.status).toBe("saved");
+    const lateAt = late.status === "saved" ? late.updatedAt : "";
+    expect(stampMicros(lateAt)).toBeGreaterThan(stampMicros("2026-11-30T10:20:00.000Z"));
+    // Tab A, which last saw 10:20, presses Approve all: refused, and topic 5 stays withdrawn.
+    expect(await store.saveSignoffs("3", save(L3.topics.map((t) => t.number), true, "2026-11-30T10:20:00.000Z"), actor, "2026-11-30T10:30:00.000Z"))
+      .toEqual({ status: "stale" });
+    expect(state.signoffs.find((s) => s.topic_number === 5)?.approved).toBe(false);
+    // With the time it sees after a refresh, it saves.
+    expect(await store.saveSignoffs("3", save(L3.topics.map((t) => t.number), true, lateAt), actor, "2026-11-30T10:31:00.000Z")).toMatchObject({ status: "saved" });
   });
 });
 

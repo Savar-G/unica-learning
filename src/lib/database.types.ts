@@ -12580,6 +12580,20 @@ export type Database = {
         }
         Returns: Json
       }
+      save_curriculum_signoffs: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_approved: boolean
+          p_expected_updated_at: string
+          p_founder: string
+          p_level: string
+          p_note: string
+          p_scope: string
+          p_topic_numbers: number[]
+        }
+        Returns: string
+      }
       save_family_payment_progress: {
         Args: {
           after_id: string

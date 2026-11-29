@@ -188,6 +188,8 @@ type NullArgs = KnownArgs<{
   // A plan with no charge or end date; a row filled from Stripe has no event.
   save_child_plan_state: "p_next_charge_at" | "p_ends_at" | "p_monthly_cents" | "p_event_at" | "p_event_id";
   save_family_payment_progress: "head_id" | "after_id";
+  // UNI-284: a founder's first sign-off of a row (or of a level's topics) expects no stored time.
+  save_curriculum_signoffs: "p_expected_updated_at";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }

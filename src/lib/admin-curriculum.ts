@@ -342,6 +342,15 @@ export function topicSummary(t: TopicView): TopicSummary {
   };
 }
 
+/** "Pages 101 to 120". */
+export const topicPages = (t: Pick<TopicSummary, "unicaPages">) => `Pages ${t.unicaPages[0]} to ${t.unicaPages[1]}`;
+
+/** A topic card's chip: a missing opener first, then the gaps. */
+export function topicChip(t: Pick<TopicSummary, "opener" | "gaps" | "gapText">): { tone: "bad" | "warn" | "ok"; text: string } {
+  if (t.opener?.status === "needed") return { tone: "bad", text: `Needs ${t.opener.sheet}` };
+  return t.gaps ? { tone: "warn", text: t.gapText } : { tone: "ok", text: t.gapText };
+}
+
 /** What the browser gets: every topic as a card. The page renders the open topic's detail on the server. */
 export const boardView = ({ topics, ...rest }: CurriculumView): CurriculumBoardView => ({ ...rest, topics: topics.map(topicSummary) });
 
@@ -420,14 +429,15 @@ export function sentenceParts(text: string): SentencePart[] {
 export const NOTE_MAX = 500;
 
 /**
- * `expectedUpdatedAt`: the updated_at the page last saw (null: no row yet). On a single sign-off, of that founder's row;
- * on "Approve all", the latest of that founder's topic rows. The route refuses the write when the stored one differs,
- * so a page open in another tab never writes over a later approval or withdrawal.
+ * `expectedUpdatedAt`: the updated_at the page last saw, exactly as the database gave it (null: no row yet). On a single
+ * sign-off, of that founder's row; on "Approve all", the latest of that founder's topic rows. The save compares it in
+ * the same transaction as the write (save_curriculum_signoffs), so a page open in another tab never writes over a later
+ * approval or withdrawal. Every sign-off sends it.
  */
-type Expected = { expectedUpdatedAt?: string | null };
+type Expected = { expectedUpdatedAt: string | null };
 export type CurriculumAction =
   | ({ action: "toggle-topic"; level: string; topic: number; approved: boolean; founder?: CurriculumFounder; note?: string } & Expected)
-  | { action: "approve-all-topics"; level: string; founder?: CurriculumFounder; expectedUpdatedAt: string | null }
+  | ({ action: "approve-all-topics"; level: string; founder?: CurriculumFounder } & Expected)
   | ({ action: "toggle-level" | "toggle-prior-skip"; level: string; approved: boolean; founder?: CurriculumFounder; note?: string } & Expected)
   | { action: "toggle-missing-sheet"; level: string; sheetCode: string; sent: boolean };
 export type FounderAction = Exclude<CurriculumAction, { action: "toggle-missing-sheet" }>;
@@ -445,10 +455,10 @@ const KEYS: Record<CurriculumAction["action"], readonly string[]> = {
 };
 /** Keys an action must send. */
 const REQUIRED: Record<CurriculumAction["action"], readonly string[]> = {
-  "toggle-topic": ["topic", "approved"],
+  "toggle-topic": ["topic", "approved", "expectedUpdatedAt"],
   "approve-all-topics": ["expectedUpdatedAt"],
-  "toggle-level": ["approved"],
-  "toggle-prior-skip": ["approved"],
+  "toggle-level": ["approved", "expectedUpdatedAt"],
+  "toggle-prior-skip": ["approved", "expectedUpdatedAt"],
   "toggle-missing-sheet": ["sheetCode", "sent"],
 };
 
@@ -457,7 +467,7 @@ const INVALID: Parsed = { ok: false, error: "The request is not valid." };
 
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
-const isStamp = (v: unknown): v is string | null => v === null || (str(v) && v.length <= 64 && !Number.isNaN(Date.parse(v)));
+const isStamp = (v: unknown): v is string | null => v === null || (str(v) && v.length <= 64 && !Number.isNaN(stampMicros(v)));
 
 /**
  * A request body as an action on a level that is ready, or the reason it is refused. Each action takes only its own
@@ -481,7 +491,7 @@ export function parseCurriculumAction(body: unknown, levelOf: (level: string) =>
   const extra = {
     ...(founder ? { founder } : {}),
     ...(str(body.note) ? { note: body.note } : {}),
-    ...(Object.hasOwn(body, "expectedUpdatedAt") ? { expectedUpdatedAt: body.expectedUpdatedAt as string | null } : {}),
+    expectedUpdatedAt: (body.expectedUpdatedAt ?? null) as string | null,
   };
   switch (kind) {
     case "toggle-topic": {
@@ -491,7 +501,7 @@ export function parseCurriculumAction(body: unknown, levelOf: (level: string) =>
       return { ok: true, action: { action: kind, level, topic, approved: body.approved, ...extra } };
     }
     case "approve-all-topics":
-      return { ok: true, action: { action: kind, level, ...extra, expectedUpdatedAt: body.expectedUpdatedAt as string | null } };
+      return { ok: true, action: { action: kind, level, ...extra } };
     case "toggle-level":
     case "toggle-prior-skip":
       if (typeof body.approved !== "boolean") return INVALID;
@@ -505,49 +515,66 @@ export function parseCurriculumAction(body: unknown, levelOf: (level: string) =>
   }
 }
 
-export interface SignoffWriteRow {
+/**
+ * One sign-off save, as save_curriculum_signoffs takes it: the rows of one scope for one founder, all set to `approved`.
+ * More than one topic is "Approve all": it compares the latest of the founder's topic rows and keeps each row's note.
+ */
+export interface SignoffSave {
   scope: CurriculumSignoffScope;
-  topic_number: number;
   founder: CurriculumFounder;
+  topics: number[];
   approved: boolean;
   note: string;
+  expectedUpdatedAt: string | null;
 }
 
-/** The sign-off rows a founder action writes. A single sign-off keeps its note (empty when none was sent). */
-export function signoffWrites(action: FounderAction, founder: CurriculumFounder, data: CurriculumLevelData): SignoffWriteRow[] {
+export type SaveResult = { status: "saved"; updatedAt: string } | { status: "stale" };
+
+/** The save a founder action makes. A single sign-off keeps its note (empty when none was sent). */
+export function signoffSave(action: FounderAction, founder: CurriculumFounder, data: CurriculumLevelData): SignoffSave {
+  const expectedUpdatedAt = action.expectedUpdatedAt;
   switch (action.action) {
-    case "toggle-topic": return [{ scope: "topic", topic_number: action.topic, founder, approved: action.approved, note: action.note ?? "" }];
-    case "approve-all-topics": return data.topics.map((t) => ({ scope: "topic" as const, topic_number: t.number, founder, approved: true, note: "" }));
-    case "toggle-level": return [{ scope: "level", topic_number: 0, founder, approved: action.approved, note: action.note ?? "" }];
-    case "toggle-prior-skip": return [{ scope: "prior_review_skip", topic_number: 0, founder, approved: action.approved, note: action.note ?? "" }];
+    case "toggle-topic": return { scope: "topic", founder, topics: [action.topic], approved: action.approved, note: action.note ?? "", expectedUpdatedAt };
+    case "approve-all-topics": return { scope: "topic", founder, topics: data.topics.map((t) => t.number), approved: true, note: "", expectedUpdatedAt };
+    case "toggle-level": return { scope: "level", founder, topics: [0], approved: action.approved, note: action.note ?? "", expectedUpdatedAt };
+    case "toggle-prior-skip": return { scope: "prior_review_skip", founder, topics: [0], approved: action.approved, note: action.note ?? "", expectedUpdatedAt };
   }
 }
 
+export const isBulkSave = (save: Pick<SignoffSave, "scope" | "topics">) => save.scope === "topic" && save.topics.length > 1;
+
 export const STALE_REASON = "Approvals changed in another tab. Refresh the page and try again.";
 
-/** One stored sign-off's key and time, as the route reads it before a write. */
+/** One stored sign-off's key and time. */
 export type SignoffStamp = Pick<SignoffRow, "scope" | "topic_number" | "updated_at">;
 
-/** The latest of some moments, or null for none. */
+/**
+ * A stored moment in microseconds since 1970, from the database's own text ("2026-11-29 20:00:00.123456+00", or ISO
+ * with Z): Date keeps only milliseconds, and the save compares microseconds. NaN for text that is not a moment.
+ */
+export function stampMicros(stamp: string): number {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(stamp.trim());
+  if (!m) return Number.NaN;
+  const zone = !m[4] || m[4].toUpperCase() === "Z" ? "Z" : m[4].length === 3 ? `${m[4]}:00` : m[4].includes(":") ? m[4] : `${m[4].slice(0, 3)}:${m[4].slice(3)}`;
+  const seconds = Date.parse(`${m[1]}T${m[2]}${zone}`);
+  return seconds * 1000 + Number((m[3] ?? "").padEnd(6, "0").slice(0, 6));
+}
+
+/** The latest of some moments (to the microsecond), kept exactly as stored, or null for none. */
 export function latestStamp(times: readonly string[]): string | null {
   let best: string | null = null;
-  for (const t of times) if (best === null || Date.parse(t) > Date.parse(best)) best = t;
+  for (const t of times) if (best === null || stampMicros(t) > stampMicros(best)) best = t;
   return best;
 }
 
-const sameMoment = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Date.parse(a) === Date.parse(b));
+/** True when two stored moments are the same microsecond, or both are none. */
+export const sameStamp = (a: string | null, b: string | null) => (a === null || b === null ? a === b : stampMicros(a) === stampMicros(b));
 
 /**
- * True when the founder's stored rows changed since the page read them: the action's expectedUpdatedAt is not the
- * stored time (the latest topic row for "Approve all"). An action without expectedUpdatedAt is never stale.
+ * The stored time a save compares, as save_curriculum_signoffs does: the latest of the founder's topic rows for
+ * "Approve all", else the one row's time (null: no row).
  */
-export function isStale(action: FounderAction, stamps: readonly SignoffStamp[]): boolean {
-  if (action.expectedUpdatedAt === undefined) return false;
-  const stored = action.action === "approve-all-topics"
-    ? latestStamp(stamps.filter((s) => s.scope === "topic").map((s) => s.updated_at))
-    : stamps.find((s) => {
-      const [scope, topic] = action.action === "toggle-topic" ? ["topic", action.topic] : [action.action === "toggle-level" ? "level" : "prior_review_skip", 0];
-      return s.scope === scope && s.topic_number === topic;
-    })?.updated_at ?? null;
-  return !sameMoment(stored, action.expectedUpdatedAt);
+export function storedStampFor(save: Pick<SignoffSave, "scope" | "topics">, stamps: readonly SignoffStamp[]): string | null {
+  if (isBulkSave(save)) return latestStamp(stamps.filter((s) => s.scope === "topic").map((s) => s.updated_at));
+  return stamps.find((s) => s.scope === save.scope && s.topic_number === save.topics[0])?.updated_at ?? null;
 }

@@ -126,8 +126,20 @@ describe("the open topic in the address", () => {
     expect(html).toContain(">Inspect</a>");
     const methods = board("savar", IDLE, { stage: "methods" });
     expect(links(methods, 'href="/admin/curriculum?stage=methods&amp;topic=7"')).toHaveLength(1);
-    // A stage link drops the open topic.
-    expect(links(board("savar", IDLE, { stage: "methods", topic: 7 }), 'href="/admin/curriculum"', 'aria-current="true"', 'aria-label="Methods to fill')).toHaveLength(1);
+    // With no topic open, the stage links are the plain addresses.
+    expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-label="Methods to fill')).toHaveLength(1);
+  });
+
+  it("keeps the open topic when the stage changes, in the stage links and in Show all", () => {
+    const html = board("savar", IDLE, { stage: "methods", topic: 6 });
+    // Methods is on: pressing it again shows all stages, topic 6 still open.
+    expect(links(html, 'href="/admin/curriculum?topic=6"', 'aria-current="true"', 'aria-label="Methods to fill')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=openers&amp;topic=6"', 'aria-label="Missing openers')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=ready&amp;topic=6"', 'aria-label="Ready for bank')).toHaveLength(1);
+    expect(html).toMatch(/<a class="adm-cu-clear"[^>]*href="\/admin\/curriculum\?topic=6"[^>]*>Show all<\/a>/);
+    // The open card's Close keeps the stage and drops only the topic.
+    expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-expanded="true"')).toHaveLength(1);
+    expect(board("savar", IDLE, { stage: "ready", topic: 6 })).toMatch(/<a class="adm-cu-link"[^>]*href="\/admin\/curriculum\?topic=6"[^>]*>Show all<\/a>/);
   });
 
   it("renders the open topic's detail right under its card, and Close takes the topic out of the address", () => {

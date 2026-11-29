@@ -2,8 +2,9 @@
 // browser never gets the other topics' ladders, steps and sentences: how we teach it (the method record's sentences,
 // math in code, page tokens and guesses marked), the 20-side ladder, and closed sections for the missing worked methods
 // and the shapes that do not print yet. The marks, the opener toggle and the ladder's "Show all" are client parts.
-import { sentenceParts, type CurriculumFounder, type MethodSentence, type TopicView } from "@/lib/admin-curriculum";
-import { Ladder, OpenerSent, TopicMarks, topicPages } from "@/components/admin-curriculum-topic";
+import { sentenceParts, topicPages, type CurriculumFounder, type MethodSentence, type TopicView } from "@/lib/admin-curriculum";
+// Only components come from the client module: a server component cannot call a client module's plain functions.
+import { Ladder, OpenerSent, TopicMarks } from "@/components/admin-curriculum-topic";
 
 function Sentence({ s }: { s: MethodSentence }) {
   return <li>

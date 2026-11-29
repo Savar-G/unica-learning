@@ -24,7 +24,8 @@ const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : man
 
 interface StageItem { stage: Exclude<CurriculumStage, "all">; count: number; tone: "hot" | "ok" | ""; sub: string }
 
-function Tracker({ view, stage }: { view: CurriculumBoardView; stage: CurriculumStage }) {
+/** The stage tracker. Its links keep the open topic (?topic=), so a shared topic stays open while the filter changes. */
+function Tracker({ view, stage, openTopic }: { view: CurriculumBoardView; stage: CurriculumStage; openTopic: number | null }) {
   const c = view.counts;
   const items: StageItem[] = [
     { stage: "openers", count: c.openers, tone: c.openers ? "hot" : "", sub: c.openers ? "Needs you" : "All sent" },
@@ -37,14 +38,14 @@ function Tracker({ view, stage }: { view: CurriculumBoardView; stage: Curriculum
     <div className="adm-cu-lead-head">
       <h2 className="eyebrow" id="cu-stages">Level {view.level} by stage</h2>
       <span className="adm-cu-hint">Pick a stage to show only its topics.</span>
-      {stage !== "all" && <Link className="adm-cu-clear" href={curriculumHref({})} scroll={false} prefetch={false}>Show all</Link>}
+      {stage !== "all" && <Link className="adm-cu-clear" href={curriculumHref({ topic: openTopic })} scroll={false} prefetch={false}>Show all</Link>}
     </div>
     <ol className="adm-cu-stages">
       {items.map((s) => {
         const on = stage === s.stage;
         const unit = s.stage === "methods" ? pl(s.count, "step", "steps") : s.stage === "openers" ? pl(s.count, "sheet", "sheets") : pl(s.count, "topic", "topics");
         return <li key={s.stage} className={`adm-cu-stage${s.tone ? ` is-${s.tone}` : ""}${s.count ? "" : " is-zero"}${on ? " is-on" : ""}`}>
-          <Link href={curriculumHref({ stage: on ? "all" : s.stage })} scroll={false} prefetch={false} aria-current={on ? "true" : undefined}
+          <Link href={curriculumHref({ stage: on ? "all" : s.stage, topic: openTopic })} scroll={false} prefetch={false} aria-current={on ? "true" : undefined}
             aria-label={`${STAGE_LABEL[s.stage]}: ${unit}. ${on ? "Show all topics." : "Show only these topics."}`}>
             <span className="adm-cu-node">{s.count}</span>
             <span className="adm-cu-stage-text"><b>{STAGE_LABEL[s.stage]}</b><span className={s.tone === "hot" ? "adm-cu-you" : "adm-cu-of"}>{s.sub}</span></span>
@@ -141,7 +142,7 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
   const detailShown = openAt >= 0 && openAt < shown.length;
   return <div className="adm-cu">
     {error && <p className="adm-cu-error" role="alert">{error}</p>}
-    <Tracker view={view} stage={stage} />
+    <Tracker view={view} stage={stage} openTopic={openTopic} />
     <section aria-labelledby="cu-needs">
       <div className="adm-cu-group-head">
         <h2 id="cu-needs">Needs you</h2>
@@ -163,7 +164,7 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
           <TopicCard topic={t} open={openTopic === t.number} stage={stage} level={view.level} you={you} />
           {openTopic === t.number && detail}
         </Fragment>)}</div>
-        : <p className="adm-cu-empty">No topics at this stage right now. <Link className="adm-cu-link" href={curriculumHref({})} scroll={false} prefetch={false}>Show all</Link></p>}
+        : <p className="adm-cu-empty">No topics at this stage right now. <Link className="adm-cu-link" href={curriculumHref({ topic: openTopic })} scroll={false} prefetch={false}>Show all</Link></p>}
       {openTopic !== null && !detailShown && detail && <div className="adm-cu-topics">{detail}</div>}
       {stage === "all" && matching.length > COMPACT_TOPICS && openAt < COMPACT_TOPICS && <p className="adm-cu-more-row">
         <button type="button" className="btn ghost adm-btn" onClick={() => setShowAll(!showAll)}>
