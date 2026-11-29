@@ -1,5 +1,5 @@
 -- Rollback probe for UNI-143. It uses an invented family, no image files, no model and no spend admission.
-begin;
+begin isolation level repeatable read;
 set local statement_timeout = '15s';
 do $$
 declare
@@ -118,6 +118,9 @@ begin
     if n<5 then
       update public.workbook_time_logs set reading_state='pending',start_time=null,end_time=null,minutes=null where workbook_id=w;
       delete from public.scan_marking_items where workbook_id=w;
+    end if;
+    if n<6 then
+      update public.scan_photos set state='deleted',terminal_at=now() where id=ph and parent_id=p;
     end if;
   end loop;
   if (select count(*) from public.scan_marking_dispatches where parent_id=p)<>0
