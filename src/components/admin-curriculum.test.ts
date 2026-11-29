@@ -3,14 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-import { buildCurriculumView, type CurriculumFounder, type CurriculumRows } from "@/lib/admin-curriculum";
+import { boardView, buildCurriculumView, type CurriculumFounder, type CurriculumRows, type CurriculumStage } from "@/lib/admin-curriculum";
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { CurriculumBoard } from "./admin-curriculum";
 import { CurriculumHeadActions, CurriculumSaveContext, CurriculumSaveProvider, createSaveGate, type CurriculumSave } from "./admin-curriculum-controls";
-import { TopicDetail } from "./admin-curriculum-topic";
+import { TopicDetail } from "./admin-curriculum-detail";
 
 // Workbooks > Curriculum (UNI-284), rendered on the server as the first paint: Variant A's sections, the founder rules
-// for each control, and a topic's detail with its method sentences and all 20 ladder sides.
+// for each control, and the open topic's detail (rendered on the server, from ?topic=) with its method sentences and
+// all 20 ladder sides.
 
 const L3 = curriculumLevel("3")!;
 const AT = "2026-11-29T20:00:00.000Z";
@@ -24,13 +25,17 @@ const ROWS: CurriculumRows = {
   sheets: [{ level: "3", sheet_code: "101a", status: "sent", updated_at: AT, updated_by_email: "luis@example.invalid" }],
 };
 const view = buildCurriculumView(L3, ROWS);
+const cards = boardView(view);
 const IDLE: CurriculumSave = { save: () => {}, busy: null, waiting: false, error: null };
 /** Renders inside the page's save controller, idle unless `state` says a save is in flight. */
 const render = (el: ReactElement, state: CurriculumSave = IDLE) => renderToStaticMarkup(createElement(CurriculumSaveContext, { value: state }, el));
-const board = (you: CurriculumFounder | null, state?: CurriculumSave) => render(createElement(CurriculumBoard, { view, you }), state);
+/** The opening tags of the links whose tag has every one of `parts`, in any attribute order. */
+const links = (html: string, ...parts: string[]) => (html.match(/<a [^>]*>/g) ?? []).filter((t) => parts.every((p) => t.includes(p)));
+const detailOf = (n: number, you: CurriculumFounder | null) => createElement(TopicDetail, { topic: view.topics.find((t) => t.number === n)!, level: "3", you });
+const board = (you: CurriculumFounder | null, state?: CurriculumSave, open: { stage?: CurriculumStage; topic?: number } = {}) =>
+  render(createElement(CurriculumBoard, { view: cards, you, stage: open.stage, openTopic: open.topic ?? null, detail: open.topic ? detailOf(open.topic, you) : null }), state);
 const head = (props: { you: CurriculumFounder | null; signedByYou: number }, state?: CurriculumSave) =>
   render(createElement(CurriculumHeadActions, { levels: CURRICULUM_LEVELS, level: "3", topics: 20, expectedUpdatedAt: null, ...props }), state);
-const noop = { level: "3", waiting: false, save: () => {} };
 
 describe("the Curriculum board", () => {
   it("shows the stage tracker, Needs you and the topics, compact at first", () => {
@@ -89,7 +94,7 @@ describe("one save at a time in a tab", () => {
     for (const b of own) expect(b).toContain('disabled=""');
     expect(board("savar").match(/<button[^>]*aria-label="Savar[^"]*: not approved[^"]*"[^>]*disabled=""/g)).toBeNull();
     // The stage filters only show topics: they stay usable during a save.
-    expect(html).toMatch(/<button type="button" aria-pressed="false" aria-label="Savar signed: 0 topics/);
+    expect(links(html, 'href="/admin/curriculum?stage=savar"', 'aria-label="Savar signed: 0 topics')).toHaveLength(1);
   });
 
   it("shows a refused save's words once, as an alert", () => {
@@ -108,15 +113,55 @@ describe("one save at a time in a tab", () => {
   });
 
   it("a control outside the controller is a mistake that shows at once", () => {
-    expect(() => renderToStaticMarkup(createElement(CurriculumBoard, { view, you: "savar" }))).toThrow(/CurriculumSaveProvider/);
-    expect(renderToStaticMarkup(createElement(CurriculumSaveProvider, null, createElement(CurriculumBoard, { view, you: "savar" })))).toContain("Needs you");
+    expect(() => renderToStaticMarkup(createElement(CurriculumBoard, { view: cards, you: "savar" }))).toThrow(/CurriculumSaveProvider/);
+    expect(renderToStaticMarkup(createElement(CurriculumSaveProvider, null, createElement(CurriculumBoard, { view: cards, you: "savar" })))).toContain("Needs you");
+  });
+});
+
+describe("the open topic in the address", () => {
+  it("shows no detail until a topic is open, and each card's Inspect link opens it, keeping the stage", () => {
+    const html = board("savar");
+    expect(html).not.toContain("in detail");
+    expect(links(html, 'href="/admin/curriculum?topic=6"', 'aria-expanded="false"')).toHaveLength(1);
+    expect(html).toContain(">Inspect</a>");
+    const methods = board("savar", IDLE, { stage: "methods" });
+    expect(links(methods, 'href="/admin/curriculum?stage=methods&amp;topic=7"')).toHaveLength(1);
+    // A stage link drops the open topic.
+    expect(links(board("savar", IDLE, { stage: "methods", topic: 7 }), 'href="/admin/curriculum"', 'aria-current="true"', 'aria-label="Methods to fill')).toHaveLength(1);
+  });
+
+  it("renders the open topic's detail right under its card, and Close takes the topic out of the address", () => {
+    const html = board("savar", IDLE, { topic: 6 });
+    expect(html.match(/in detail"/g)).toHaveLength(1);
+    const card = html.indexOf('aria-label="Topic 3-6: ');
+    const detail = html.indexOf('aria-label="Topic 3-6 in detail"');
+    expect(card).toBeGreaterThan(-1);
+    expect(detail).toBeGreaterThan(card);
+    expect(links(html, 'href="/admin/curriculum"', 'aria-expanded="true"', 'aria-controls="cu-topic-6"')).toHaveLength(1);
+    expect(html).toContain(">Close</a>");
+    // The detail's own founder mark saves through the same controller.
+    expect(html.slice(detail)).toMatch(/<button[^>]*aria-label="Savar: not approved\. Approve topic 3-6"/);
+  });
+
+  it("an open topic past the first six shows every card, with the detail between its card and the next", () => {
+    const html = board("cedric", IDLE, { topic: 15 });
+    expect(html.match(/class="adm-cu-topic[ "]/g)).toHaveLength(20);
+    expect(html).not.toContain("Show all 20 topics");
+    const detail = html.indexOf('aria-label="Topic 3-15 in detail"');
+    expect(html.indexOf('aria-label="Topic 3-15: ')).toBeLessThan(detail);
+    expect(html.indexOf('aria-label="Topic 3-16: ')).toBeGreaterThan(detail);
+  });
+
+  it("shows the detail after the cards when the stage hides the open card", () => {
+    const html = board("savar", IDLE, { stage: "ready", topic: 6 });
+    expect(html).toContain("No topics at this stage right now.");
+    expect(html).toContain('aria-label="Topic 3-6 in detail"');
   });
 });
 
 describe("a topic's detail", () => {
   it("shows the method with math in code and page tokens, escapes the text, and lists every ladder side behind Show all", () => {
-    const topic = view.topics.find((t) => t.number === 6)!;
-    const html = renderToStaticMarkup(createElement(TopicDetail, { topic, c: { ...noop, you: "savar" } }));
+    const html = render(detailOf(6, "savar"));
     expect(html).toContain("How we teach this topic (draft)");
     // Only the guess carries the amber badge.
     expect(html.match(/Unverified guess · needs photo/g)).toHaveLength(1);
@@ -131,8 +176,7 @@ describe("a topic's detail", () => {
   });
 
   it("warns of a missing opener with a Mark sent toggle, and says when no method is stored", () => {
-    const topic = view.topics.find((t) => t.number === 13)!;
-    const html = renderToStaticMarkup(createElement(TopicDetail, { topic, c: { ...noop, you: null } }));
+    const html = render(detailOf(13, null));
     expect(html).toContain("Opening sheet 121a is missing.");
     expect(html).toMatch(/<button[^>]*aria-label="Sheet 121a, topic 3-13: still needed/);
     expect(html).toContain("No method record is stored for this topic yet.");

@@ -316,7 +316,7 @@ export const STAGE_LABEL: Record<CurriculumStage, string> = {
 };
 
 /** The topics a stage shows. Each stage's topics are the ones its count counts (openers and methods: those still to do). */
-export function filterTopics(topics: readonly TopicView[], stage: CurriculumStage): TopicView[] {
+export function filterTopics<T extends Pick<TopicView, "opener" | "gaps" | "signed">>(topics: readonly T[], stage: CurriculumStage): T[] {
   switch (stage) {
     case "all": return [...topics];
     case "openers": return topics.filter((t) => t.opener?.status === "needed");
@@ -325,6 +325,59 @@ export function filterTopics(topics: readonly TopicView[], stage: CurriculumStag
     case "cedric": return topics.filter((t) => t.signed.cedric);
     case "ready": return topics.filter((t) => both(t.signed));
   }
+}
+
+// ---------- the page's address and the browser's share ----------
+
+export const CURRICULUM_PATH = "/admin/curriculum";
+
+/** A topic card's facts, without the ladder, steps, gaps and sentences: only the open topic's detail has those. */
+export type TopicSummary = Omit<TopicView, "ladder" | "steps" | "shapeGaps" | "method"> & { methodStatus: TopicView["method"]["status"] };
+export type CurriculumBoardView = Omit<CurriculumView, "topics"> & { topics: TopicSummary[] };
+
+export function topicSummary(t: TopicView): TopicSummary {
+  return {
+    number: t.number, code: t.code, title: t.title, unicaPages: t.unicaPages, opener: t.opener, gaps: t.gaps, gapText: t.gapText,
+    priorReview: t.priorReview, signed: t.signed, stamps: t.stamps, methodStatus: t.method.status,
+  };
+}
+
+/** What the browser gets: every topic as a card. The page renders the open topic's detail on the server. */
+export const boardView = ({ topics, ...rest }: CurriculumView): CurriculumBoardView => ({ ...rest, topics: topics.map(topicSummary) });
+
+type Query = Record<string, string | string[] | undefined>;
+
+/** ?stage= and ?topic= of the page; anything else is the default (all stages, no topic open). */
+export function parseCurriculumQuery(query: Query, topics: readonly number[]): { stage: CurriculumStage; topic: number | null } {
+  const stage = CURRICULUM_STAGES.find((s) => s === query.stage) ?? "all";
+  const raw = typeof query.topic === "string" && /^[0-9]{1,2}$/.test(query.topic) ? Number(query.topic) : null;
+  return { stage, topic: raw !== null && topics.includes(raw) ? raw : null };
+}
+
+/** The page's address for a stage and an open topic, so a topic can be shared. */
+export function curriculumHref({ stage = "all", topic = null }: { stage?: CurriculumStage; topic?: number | null }): string {
+  const q = new URLSearchParams();
+  if (stage !== "all") q.set("stage", stage);
+  if (topic !== null) q.set("topic", String(topic));
+  const s = q.toString();
+  return s ? `${CURRICULUM_PATH}?${s}` : CURRICULUM_PATH;
+}
+
+/** A timer whose new schedule cancels the one before, so a late timer never clears a newer message. */
+export function replacingTimer(set: (fn: () => void, ms: number) => unknown = setTimeout, clear: (handle: never) => void = clearTimeout) {
+  let handle: unknown = null;
+  const cancel = () => {
+    if (handle !== null) clear(handle as never);
+    handle = null;
+  };
+  return {
+    schedule(fn: () => void, ms: number) {
+      cancel();
+      handle = set(() => { handle = null; fn(); }, ms);
+    },
+    cancel,
+    get pending() { return handle !== null; },
+  };
 }
 
 /** Topic numbers of a level as runs: [11, 13, 14, 15] in level 3 is "3-11 and 3-13 to 3-15". */
