@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type {
-  CurriculumFounder, CurriculumRows, CurriculumSheetStatus, CurriculumSignoffScope, MethodRow, MissingSheetRow, SignoffRow,
+  CurriculumFounder, CurriculumRows, CurriculumSheetStatus, MethodRow, MissingSheetRow, SignoffRow, SignoffStamp, SignoffWriteRow,
 } from "@/lib/admin-curriculum";
 
 // The Curriculum page's reads and writes (UNI-284). The tables are service-role only (migration
@@ -20,17 +20,14 @@ export interface Actor {
   email: string;
 }
 
-export interface SignoffWrite {
-  scope: CurriculumSignoffScope;
-  topic_number: number;
-  founder: CurriculumFounder;
-  approved: boolean;
-}
+export type SignoffWrite = SignoffWriteRow;
 
 export interface CurriculumStore {
   read(key: CurriculumLevelKey): Promise<CurriculumRows>;
-  /** The missing-sheet rows of a level only: the sidebar badge's read. */
-  sheets(level: string): Promise<MissingSheetRow[]>;
+  /** The status of these sheets of a level only: the sidebar badge's read, cut off at `signal`. */
+  openerSheets(level: string, codes: readonly string[], signal?: AbortSignal): Promise<Pick<MissingSheetRow, "sheet_code" | "status">[]>;
+  /** One founder's stored sign-off times in a level (approved or withdrawn): the route's check for a stale page. */
+  signoffStamps(level: string, founder: CurriculumFounder): Promise<SignoffStamp[]>;
   /** The admin_users name of a signed-in admin, or null. */
   adminName(userId: string): Promise<string | null>;
   saveSignoffs(level: string, rows: readonly SignoffWrite[], actor: Actor, at: string): Promise<void>;
@@ -41,17 +38,21 @@ export interface CurriculumStore {
 export function memoryCurriculumStore(seed: Partial<CurriculumRows> & { names?: Record<string, string> } = {}) {
   const state = {
     methods: [...(seed.methods ?? [])] as MethodRow[],
-    signoffs: [...(seed.signoffs ?? [])] as SignoffRow[],
+    // The memory store keeps each row's note too, so a test can read it back.
+    signoffs: [...(seed.signoffs ?? [])] as (SignoffRow & { note?: string })[],
     sheets: [...(seed.sheets ?? [])] as MissingSheetRow[],
     names: { ...(seed.names ?? {}) },
   };
   const store: CurriculumStore = {
     async read() { return { methods: [...state.methods], signoffs: [...state.signoffs], sheets: [...state.sheets] }; },
-    async sheets(level) { return state.sheets.filter((s) => s.level === level); },
+    async openerSheets(level, codes) { return state.sheets.filter((s) => s.level === level && codes.includes(s.sheet_code)).map(({ sheet_code, status }) => ({ sheet_code, status })); },
+    async signoffStamps(level, founder) {
+      return state.signoffs.filter((s) => s.level === level && s.founder === founder).map(({ scope, topic_number, updated_at }) => ({ scope, topic_number, updated_at }));
+    },
     async adminName(userId) { return Object.hasOwn(state.names, userId) ? state.names[userId] : null; },
     async saveSignoffs(level, rows, actor, at) {
       for (const r of rows) {
-        const same = (s: SignoffRow) => s.level === level && s.scope === r.scope && s.topic_number === r.topic_number && s.founder === r.founder;
+        const same = (s: SignoffRow & { note?: string }) => s.level === level && s.scope === r.scope && s.topic_number === r.topic_number && s.founder === r.founder;
         state.signoffs = [...state.signoffs.filter((s) => !same(s)), { level, ...r, updated_at: at, updated_by_email: actor.email }];
       }
     },
@@ -77,9 +78,16 @@ export function supabaseCurriculumStore(db: SupabaseClient<Database>): Curriculu
       if (sheets.error) throw fail("missing sheets", sheets.error);
       return { methods: methods.data, signoffs: signoffs.data, sheets: sheets.data };
     },
-    async sheets(level) {
-      const { data, error } = await db.from("bank_curriculum_missing_sheets").select("level, sheet_code, status, updated_at, updated_by_email").eq("level", level);
+    async openerSheets(level, codes, signal) {
+      let read = db.from("bank_curriculum_missing_sheets").select("sheet_code, status").eq("level", level).in("sheet_code", [...codes]);
+      if (signal) read = read.abortSignal(signal);
+      const { data, error } = await read;
       if (error) throw fail("missing sheets", error);
+      return data;
+    },
+    async signoffStamps(level, founder) {
+      const { data, error } = await db.from("bank_curriculum_signoffs").select("scope, topic_number, updated_at").eq("level", level).eq("founder", founder);
+      if (error) throw fail("sign-off times", error);
       return data;
     },
     async adminName(userId) {

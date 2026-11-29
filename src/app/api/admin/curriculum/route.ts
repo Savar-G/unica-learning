@@ -1,4 +1,4 @@
-import { FOUNDER_NAME, founderFromAdminName, isFounderAction, parseCurriculumAction, signoffWrites } from "@/lib/admin-curriculum";
+import { FOUNDER_NAME, STALE_REASON, founderFromAdminName, isFounderAction, isStale, parseCurriculumAction, signoffWrites } from "@/lib/admin-curriculum";
 import { curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { supabaseCurriculumStore } from "@/lib/admin-curriculum-store";
 import { adminSession } from "@/lib/admin-store";
@@ -6,8 +6,10 @@ import { adminClient } from "@/lib/supabase-auth";
 
 // UNI-284: a change on the Curriculum page. Body { action, level, ... } (parseCurriculumAction). A founder's sign-off is
 // recorded only for the founder whose admin_users name the signed-in admin has: the browser's word is never trusted.
-// Any admin marks a missing opening sheet sent. Answers { ok: true } or { ok: false, error } (400, 403, 503); 404 for
-// everyone who is not an admin.
+// Any admin marks a missing opening sheet sent. A sign-off sends the updated_at the page saw (expectedUpdatedAt); when
+// the founder's stored rows changed since (another tab), the write is refused with 409, so "Approve all" never writes
+// over a later withdrawal. Answers { ok: true } or { ok: false, error } (400, 403, 503), { ok: false, reason } (409);
+// 404 for everyone who is not an admin.
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
@@ -32,6 +34,9 @@ export async function POST(request: Request) {
     const founder = founderFromAdminName(await store.adminName(admin.userId));
     if (!founder || (action.founder && action.founder !== founder)) {
       return Response.json({ ok: false, error: "Only Savar or Cedric can record founder approval." }, { status: 403 });
+    }
+    if (isStale(action, await store.signoffStamps(action.level, founder))) {
+      return Response.json({ ok: false, reason: STALE_REASON, error: STALE_REASON }, { status: 409 });
     }
     const rows = signoffWrites(action, founder, data);
     await store.saveSignoffs(action.level, rows, actor, at);

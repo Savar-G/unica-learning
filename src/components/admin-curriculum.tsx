@@ -88,7 +88,7 @@ function FoundersCard({ view, c }: { view: CurriculumView; c: TopicControls }) {
   const mark = (f: CurriculumFounder, kind: "toggle-prior-skip" | "toggle-level", label: string, what: string) =>
     <FounderMark key={`${kind}-${f}`} founder={f} you={c.you} label={label} what={what} disabled={c.waiting}
       signed={kind === "toggle-level" ? view.levelSignoff[f] : view.priorSkip[f]}
-      onToggle={(approved) => c.save(`${kind}:${f}`, { action: kind, level: c.level, approved, founder: f })} />;
+      onToggle={(approved) => c.save(`${kind}:${f}`, { action: kind, level: c.level, approved, founder: f, expectedUpdatedAt: (kind === "toggle-level" ? view.levelStamps : view.priorStamps)[f] })} />;
   const levelDone = CURRICULUM_FOUNDERS.every((f) => view.levelSignoff[f]);
   return <article className={`adm-cu-card${levelDone ? "" : " is-you"}`} aria-labelledby="cu-founders">
     <div className="adm-cu-card-top">
