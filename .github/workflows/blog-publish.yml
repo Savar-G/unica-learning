@@ -88,6 +88,10 @@ jobs:
         if: ${{ steps.merged.outputs.already_merged != 'true' }}
         run: npm run build
         timeout-minutes: 10
+        # The step "App type check" above already type checks the app; the build's own tsc check needs more than the
+        # runner's 4 GB heap (next.config.ts).
+        env:
+          NEXT_BUILD_SKIP_TYPECHECK: '1'
 
   publish:
     needs: [validate]
