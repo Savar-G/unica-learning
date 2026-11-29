@@ -35,6 +35,7 @@ import type { GateOutcome } from "@/lib/workbook-run-gates";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { AllocationRecord, TimeLogReadingState, WorkbookGenerator } from "@/lib/workbook-v2-publish/types";
 import type { BankItemStatus, BankLevelStatus, BankSheetKind, JsonObject, SheetBasis } from "@/lib/workbook-v2-bank/types";
+import type { CurriculumFounder, CurriculumSheetStatus, CurriculumSignoffScope } from "@/lib/admin-curriculum";
 
 export type { Json };
 
@@ -56,6 +57,8 @@ type ColumnTypes = KnownColumns<{
   bank_sheets: { status: BankItemStatus; kind: BankSheetKind; content: JsonObject; basis: SheetBasis };
   bank_questions: { status: BankItemStatus; slots: JsonObject; phrasings: Json[]; basis: JsonObject | null };
   bank_scenarios: { status: BankItemStatus; content: JsonObject; basis: JsonObject | null };
+  bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
+  bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
   card_setups: { plan: PlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
@@ -185,6 +188,8 @@ type NullArgs = KnownArgs<{
   // A plan with no charge or end date; a row filled from Stripe has no event.
   save_child_plan_state: "p_next_charge_at" | "p_ends_at" | "p_monthly_cents" | "p_event_at" | "p_event_id";
   save_family_payment_progress: "head_id" | "after_id";
+  // UNI-284: a founder's first sign-off of a row (or of a level's topics) expects no stored time.
+  save_curriculum_signoffs: "p_expected_updated_at";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }

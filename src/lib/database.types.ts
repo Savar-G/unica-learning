@@ -522,6 +522,69 @@ export type Database = {
           },
         ]
       }
+      bank_curriculum_missing_sheets: {
+        Row: {
+          level: string
+          sheet_code: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+          updated_by_email: string
+        }
+        Insert: {
+          level: string
+          sheet_code: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          updated_by_email?: string
+        }
+        Update: {
+          level?: string
+          sheet_code?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          updated_by_email?: string
+        }
+        Relationships: []
+      }
+      bank_curriculum_signoffs: {
+        Row: {
+          approved: boolean
+          founder: string
+          level: string
+          note: string
+          scope: string
+          topic_number: number
+          updated_at: string
+          updated_by: string | null
+          updated_by_email: string
+        }
+        Insert: {
+          approved?: boolean
+          founder: string
+          level: string
+          note?: string
+          scope: string
+          topic_number: number
+          updated_at?: string
+          updated_by?: string | null
+          updated_by_email?: string
+        }
+        Update: {
+          approved?: boolean
+          founder?: string
+          level?: string
+          note?: string
+          scope?: string
+          topic_number?: number
+          updated_at?: string
+          updated_by?: string | null
+          updated_by_email?: string
+        }
+        Relationships: []
+      }
       bank_levels: {
         Row: {
           basis: Json | null
@@ -12516,6 +12579,20 @@ export type Database = {
           p_tests: string[]
         }
         Returns: Json
+      }
+      save_curriculum_signoffs: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_approved: boolean
+          p_expected_updated_at: string
+          p_founder: string
+          p_level: string
+          p_note: string
+          p_scope: string
+          p_topic_numbers: number[]
+        }
+        Returns: string
       }
       save_family_payment_progress: {
         Args: {

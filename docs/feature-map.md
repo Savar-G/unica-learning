@@ -109,6 +109,7 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Workbooks List | `/admin/workbooks` | All workbooks & fulfillment |
 | Workbook Detail | `/admin/workbooks/[id]` | Comments, edits, print & ship |
 | Workbook Run Detail | `/admin/workbooks/runs/[id]` | Live/completed generation run (`docs/workbook-worker.md`) |
+| Curriculum Review | `/admin/curriculum` | Level topics, missing opening sheets & founder sign-off (UNI-284) |
 | Templates List | `/admin/templates` | Curriculum templates |
 | Template Detail | `/admin/templates/[id]` | Template stats & QA |
 | Skill Map | `/admin/skill-map` | Curriculum skill graph |
