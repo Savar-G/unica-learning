@@ -3,15 +3,20 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "@/lib/database";
 import { storedQuestion } from "@/lib/workbook-content";
-import { printContractForPhoto, storedPrintContract } from "@/lib/workbook-print-contract";
-import { calibrationForPhoto } from "@/lib/scan-calibration";
+import { printContractForPhoto, storedScanPrintContract } from "@/lib/workbook-print-contract";
+import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
+import { limitReachToPhoto } from "@/lib/scan-answer-crops";
+import { placedRegions, scanContentBounds } from "@/lib/scan-answer-reach";
+import { calibrationForPhoto, cropInPhoto } from "@/lib/scan-calibration";
 import { scanPartPath } from "@/lib/scan-crops";
-import { firstObservation, type Observation } from "@/lib/scan-observation";
+import type { Observation } from "@/lib/scan-observation";
 import { learningEvents } from "@/lib/learning-events";
 import { learningEventStore } from "@/lib/learning-events-store";
-import { currentSheetCheck, MARKING_PROMPT_VERSION, type EffectiveMark, type MarkingFrame, type MarkingRef, type MarkingStore } from "@/lib/scan-marking";
+import { currentSheetCheck, initialMarkingObservation, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, type EffectiveMark, type MarkingFrame, type MarkingRef, type MarkingStore } from "@/lib/scan-marking";
 import { markingCommand, scanMarkingReader, mark, observation, type MarkingCommand } from "@/lib/scan-marking-reader";
 export { markingCommand, type MarkingCommand } from "@/lib/scan-marking-reader";
+import { timeLogFields } from "@/lib/scan-marking-time-log";
+import { v2MarkingQuestions } from "@/lib/scan-marking-v2";
 import { digestOf } from "@/lib/workbook-digest";
 
 const record = (v: unknown): Record<string, unknown> => {
@@ -24,37 +29,62 @@ const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFin
 export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
   const command = markingCommand(db), frames = new Map<string, { frame: MarkingFrame; path: string; hash: string }>();
   const refKey = (ref: MarkingRef) => `${ref.parent}:${ref.photo}`;
+  const isV2 = (ref: MarkingRef) => frames.get(refKey(ref))?.frame.questions.some(q => q.v2) === true;
+  const v2Args = (ref: MarkingRef) => isV2(ref) ? { v2: true as const } : {};
   const events = learningEvents(learningEventStore(db));
   const reader = scanMarkingReader(db);
   return {
+    cropReach: zoomScanAnswerReach,
     async frame(ref) {
-      const raw = await command("frame", ref.parent, ref.photo, null);
+      const raw = await command("frame", ref.parent, ref.photo, null, { v2: true });
       if (typeof raw === "string" || raw === null) return null;
       const r = record(raw), p = record(r.photo), pg = record(r.page), c = record(r.calibration), result = record(c.result);
       if (c.state !== "ready" || !currentSheetCheck(result)) return null;
       const workbookId = str(p.workbook_id), pageNumber = num(pg.page_number), printedRevision = str(p.printed_revision);
       const image = { width: num(pg.image_width), height: num(pg.image_height) };
-      const contract = storedPrintContract(pg.print_contract, { workbookId, page: pageNumber, image });
+      const generator = r.generator === "v2" || r.generator === "v1" ? r.generator : undefined;
+      const contract = storedScanPrintContract(pg.print_contract, { workbookId, page: pageNumber, image }, generator);
+      if (contract === "unsupported" || (contract?.layout && generator !== "v2")) return null;
       const usable = printContractForPhoto({ printedRevision: str(pg.printed_revision) }, { printContract: contract }, { printedRevision });
-      if (usable.status !== "available" || !result.calibration || !calibrationForPhoto(result.calibration as Parameters<typeof calibrationForPhoto>[0], { printedRevision })) return null;
+      const review = typeof result.review === "string";
+      if (usable.status !== "available") return null;
+      const calibration = result.calibration ? calibrationForPhoto(result.calibration as Parameters<typeof calibrationForPhoto>[0], { printedRevision }) : null;
+      if (!review && !calibration) return null;
+      const snaps = (Array.isArray(result.snaps) ? result.snaps : []).map((value: unknown) => {
+        const s = record(value), box = record(s.box);
+        return { number: num(s.number), regionId: str(s.regionId), box: { x: num(box.x), y: num(box.y), width: num(box.width), height: num(box.height) } };
+      });
       if (!list(result.parts).includes("straight")) return null;
-      const questions = list(r.questions).map((value) => {
+      const compatibility = list(r.questions).map((value) => {
         const q = record(value);
         const read = storedQuestion({ number: num(q.question_number), schemaVersion: num(q.schema_version), package: q.package,
           box: { x: num(q.box_x), y: num(q.box_y), width: num(q.box_width), height: num(q.box_height) },
           regions: q.regions, teaching: q.teaching }, { source: "workbook", workbookId, page: pageNumber, question: num(q.question_number) }, image);
-        return { number: read.number, package: read.content.status === "found" ? read.content.package : null, regions: read.regions, teaching: read.teaching };
+        const regions = placedRegions(read, snaps);
+        return { number: read.number, package: read.content.status === "found" ? read.content.package : null, regions, teaching: read.teaching, printedItemId: q.question_key };
       });
+      const childId = str(p.child_id), pageId = str(p.page_id);
+      const v2 = generator === "v2";
+      if (!generator && compatibility.some(q => typeof q.printedItemId === "string" && q.printedItemId.startsWith("v2:"))) return null;
+      const questions = v2 ? await v2MarkingQuestions(db, { parent: ref.parent, child: childId, workbook: workbookId, page: pageId, revision: printedRevision, number: pageNumber }, compatibility)
+        : compatibility.map(({ printedItemId: _, ...q }) => q);
+      if (!questions) return null;
       // Questions the photo's edge cut off (#912): read as cut off, never from the photo.
       const cutOff = Array.isArray(result.cutOff) ? result.cutOff.map(num) : [];
-      const frame: MarkingFrame = { parentId: ref.parent, childId: str(p.child_id), photo: ref.photo, workbookId, printedRevision, pageId: str(p.page_id), pageNumber, ready: true, questions, ...(cutOff.length ? { cutOff } : {}) };
-      frames.set(refKey(ref), { frame, path: scanPartPath(ref.parent, ref.photo, str(c.lease_token), "straight"), hash: digestOf(JSON.stringify({ contract, questions })) });
+      const held = new Map<number, "covered" | "alignment">();
+      if (Array.isArray(result.held)) for (const value of result.held) {
+        const { number, issue } = record(value);
+        if (issue === "covered" || issue === "alignment") held.set(num(number), issue);
+      }
+      const capture = v2 && !review && calibration ? timeLogFields(usable.contract, box => cropInPhoto(calibration, usable.contract, box, true)) : undefined;
+      const frame: MarkingFrame = { parentId: ref.parent, childId, photo: ref.photo, workbookId, printedRevision, pageId, pageNumber, ready: true, questions, contentBounds: scanContentBounds(usable.contract), limitReach: calibration ? (box, reach) => limitReachToPhoto(calibration, usable.contract, box, reach) : undefined, ...(capture ? { timeLogFields: capture } : {}), ...(cutOff.length ? { cutOff } : {}), ...(held.size ? { held } : {}), ...(review ? { review: true } : {}) };
+      frames.set(refKey(ref), { frame, path: scanPartPath(ref.parent, ref.photo, str(c.lease_token), "straight"), hash: digestOf(JSON.stringify({ contract, questions, ...(held.size ? { held: [...held] } : {}), ...(review ? { review } : {}) })) });
       return frame;
     },
     async claim(ref, token, frame, items) {
       const held = frames.get(refKey(ref));
       if (!held || held.frame !== frame) return "unavailable";
-      const result = await command("claim", ref.parent, ref.photo, token, toJson({ hash: held.hash, items: items.map((e) => ({ expected: e, observation: firstObservation(e, ref.photo) })) }));
+      const result = await command("claim", ref.parent, ref.photo, token, toJson({ hash: held.hash, ...v2Args(ref), items: items.map((e) => ({ expected: e, observation: initialMarkingObservation(frame, e) })) }));
       if (result === "busy" || result === "terminal" || result === "unavailable") return result;
       const r = record(result);
       return { token: str(r.token), items: list(r.items).map(mark), extraction: r.extraction === null ? null : list(r.extraction).map(observation) };
@@ -69,7 +99,7 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       return new Uint8Array(await sharp(bytes, { limitInputPixels: 48_000_000, failOn: "warning" }).jpeg({ quality: 85 }).toBuffer());
     },
     async admit(ref, token, model, role) {
-      const r = await command("admit", ref.parent, ref.photo, token, role ? { model, role } : { model });
+      const r = await command("admit", ref.parent, ref.photo, token, { model, ...v2Args(ref), ...(role ? { role } : {}) });
       if (r === "terminal" || r === "budget" || r === "price-unverified" || r === "attempts") return r;
       return { dispatch: str(record(r).dispatch) };
     },
@@ -89,8 +119,12 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       console.error("[scan-marking] unexpected defer answer", JSON.stringify({ type: r === null ? "null" : typeof r }));
       throw new Error("marking_defer");
     },
-    async extract(ref, token, observations, model, escalation) { return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt: MARKING_PROMPT_VERSION, ...(escalation ? { escalation } : {}) })) === true; },
-    async apply(ref, token, _observations, pendingEvents, at) { return await command("apply", ref.parent, ref.photo, token, toJson({ events: pendingEvents, at })) === true; },
+    async extract(ref, token, observations, model, escalation, timeLog) {
+      const prompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt, ...v2Args(ref),
+        ...(escalation ? { escalation } : {}), ...(timeLog ? { timeLog } : {}) })) === true;
+    },
+    async apply(ref, token, _observations, pendingEvents, at) { return await command("apply", ref.parent, ref.photo, token, toJson({ events: pendingEvents, at, ...v2Args(ref) })) === true; },
     async pause(ref, token, status) { await command("pause", ref.parent, ref.photo, token, { status }); },
     async finish(ref, token) { return await command("finish", ref.parent, ref.photo, token) === true; },
     async publish(parent, child) {

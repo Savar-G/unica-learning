@@ -130,3 +130,33 @@ Migrations: `20261107204619_scan_team_marks.sql` (additive: `admin_id`, the team
 ## Route (#900, D-337)
 
 Production marking sends a page photo to Claude only on `anthropic` or `azure/global`, in that order, with no fallback to other endpoints and both Google endpoints ignored (`MARKING_CLAUDE_ENDPOINTS` in `src/lib/scan-marking-ai.ts`). Google Cloud's terms do not allow its generative AI in a service likely to be used by people under 18. On 2026-11-13 both endpoints listed the same price as `google-vertex/global`, the endpoint the 2026-11-07 price proof was made for, so the enabled `scan_marking_prices` maximum still bounds a request; `azure/us` costs 10% more and is left out. A model that runs only on Google has no production client. The evaluation tools keep the pinned endpoints of `data/scan-marking-models.json` and pass their own route.
+
+## Workbook v2 marking (UNI-143)
+
+The marking worker reads the exact item's answer and parts from `workbook_item_answers`. It binds each record to the family, child, workbook, page, printed revision and question before claim. The compatibility package supplies the existing Maya and parent answer views. The v2 teaching reference records the issued sheet and attempt. Its first-try marks feed the sheet-result rebuild.
+
+On the first page of a day, the first look can read two time boxes in the same request. The capture has local aliases and produces no observation or learning event. A readable pair uses two clear times in the same format and in order on the same day. A blank needs two visibly empty boxes. A missing response yields an unclear reading. If either box is cut off, the worker records an unclear reading without sending time-box aliases. Pages without a printed time log produce no capture.
+
+The worker commits the answer extraction and the normalized capture under the same lease. The scan recovery run calls `recover_scan_time_logs` in a separate transaction after it finishes answer work. The sweep tries up to four due captures. Its cursor moves past busy families or rows and wraps to the oldest due capture. A failed time-log write sets a one-minute retry. The same family, child and print checks apply. Recovery clears the pending data after the write succeeds or the capture becomes ineligible. A saved readable time log takes priority over later attempts.
+
+Apply the UNI-143 migrations before deploying the worker. An older worker can still mark v1. Run `supabase/tests/workbook_v2_scan_marking_hosted.sql` as the database owner through the Supabase Management API SQL endpoint, or with `psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workbook_v2_scan_marking_hosted.sql`. The probe calls recovery only for the photos that it creates. The exact `WORKBOOK_V2_SCAN_MARKING_PROBE_OK` exception confirms success and rolls back the probe. Treat every other result as a failure.
+
+Run the global queue probe only on a fresh disposable PostgreSQL database. Use a Unix socket under `/tmp/pd457-pg-uni143-*` and a database named `pd457_uni143_*`. Run these commands from the repository root.
+
+```sh
+export SCAN_MARKING_SOCKET=/tmp/pd457-pg-uni143-EXAMPLE
+export SCAN_MARKING_DATABASE=pd457_uni143_final
+node supabase/tests/scan_marking.cjs --bootstrap
+fixture="$HOME/Library/Application Support/Unica Learning/UNI-143/reduced-fixture.sql"
+psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
+  -f "$fixture" \
+  -c 'alter table public.scan_marking_jobs add column escalation jsonb' \
+  -c 'alter table public.scan_marking_dispatches add column clean_failure text' \
+  -f supabase/migrations/20261127222236_workbook_v2_publish_keep_contract_checks.sql \
+  -f supabase/migrations/20261129020826_workbook_v2_scan_marking.sql \
+  -f supabase/migrations/20261129024811_workbook_v2_scan_time_log_recovery.sql
+node supabase/tests/workbook_v2_scan_time_log_queue.cjs --prior
+psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
+  -f supabase/migrations/20261129033302_workbook_v2_scan_time_log_queue.sql
+node supabase/tests/workbook_v2_scan_time_log_queue.cjs
+```

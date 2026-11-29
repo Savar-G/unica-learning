@@ -1,8 +1,8 @@
 import { reviewMasteryStep } from "./workbook-review-level";
 import { questionWorkSpace } from "./workbook-work-space";
-import { answerInstruction, isWarmUpPage } from "./workbook-page-instructions";
+import { answerInstruction, isWarmUpPage, practiceInstruction } from "./workbook-page-instructions";
 import type { EditCall } from "@/lib/workbook-edit-calls";
-import { choiceInstruction } from "@/lib/workbook-layout-check";
+import { choiceInstruction, choicePageInstruction, choiceAddOn } from "@/lib/workbook-layout-check";
 // The workbook generator (#311, spec #296): a two-week plan (#308, src/lib/workbook-plan.ts) in, one coherent draft
 // workbook out, stored as one unit through the draft store. The plan fixes every page and part; the AI fills the
 // question slots of each page with content only (src/lib/workbook-generator-items.ts), one call per page; code
@@ -74,13 +74,14 @@ import {
   bookPageContent, dayPageContent, layoutDayPage, mistakesFor, rangeProblem, samAnswer, skillSigns, levelSigns, samFix, samProblem, skillRange, slotRanges, templateMethod, PANEL_SLOTS, SLOT_FORMATS, STRICT_SLOTS,
   type DayLayout, type NumberRange,
 } from "@/lib/workbook-book";
+import { floorOmission, leaveOffFailed, pageFitOf } from "@/lib/workbook-print-rules";
 import { pageId, type Omission, type PageContent, type SlotName } from "@/lib/workbook-page";
+import { planIntros, withIntros, withPlanned, writtenTwoWaysProblem } from "@/lib/workbook-taught";
 import { dayDifficulty, type PageType, type PlannedPage, type PlannedPart, type WorkbookPlan } from "@/lib/workbook-plan";
 import { estimatedDayMinutes, generatedDayTime, scheduledItemProblem } from "@/lib/workbook-feedback-check";
 import { workbookEditItem } from "@/lib/workbook-edit-item";
 import type { DraftPage } from "@/lib/workbook-render";
 import { textRoom, slotMax, pagePlan } from "@/lib/workbook-template";
-
 import { checkWholeBook, workbookQuality, pageMinimum, questionMinutes, typeKey, type BookQuality } from "@/lib/workbook-quality";
 import { extraPracticeRepeats, twoWaysCountsAsStory } from "@/lib/workbook-early-levels";
 import { approvedQuestionTypes, buildPlannedItem, planItem, itemExamples, itemNumber, ITEM_EXAMPLES, STORY_EXPLAIN, type ItemPlan } from "@/lib/workbook-item-plan";
@@ -665,7 +666,8 @@ export interface GeneratedQuestion {
   gate?: QuestionGateMark;
 }
 
-export type PageFit = { status: "fits" } | { status: "failed"; problems: FitProblem[] } | { status: "not-needed" };
+/** A page's fit (#1248, src/lib/workbook-print-rules.ts): room left on a page with a question is a warning. */
+export type PageFit = { status: "fits"; warnings?: FitProblem[] } | { status: "failed"; problems: FitProblem[] } | { status: "not-needed" };
 
 export interface GeneratedPage {
   /** From 1 at the cover; runs through the whole book. */
@@ -1817,7 +1819,7 @@ async function writeSlots(input: GenerateInput, deps: GenerateDeps, w: PageWork,
     }
     // Every number fits the level and slot: the range of the item's skill (an earlier skill's under review).
     if (slot.place && b.check.status !== "failed" && b.package) {
-      const problem = levelRange(b.package, input) ?? (input.itemPolicy === "approved-v1" ? dayProblem(input, b.package, w.day, slot.place ?? "") : null);
+      const problem = levelRange(b.package, input) ?? (input.itemPolicy === "approved-v1" ? dayProblem(input, b.package, w.day, slot.place ?? "") : null) ?? writtenTwoWaysProblem(input.plan.level, slot.place, b.package);
       if (problem) b.check = { status: "failed", reason: problem };
     }
     return b;
@@ -2301,14 +2303,14 @@ function contentOf(input: GenerateInput, w: PageWork, questions: GeneratedQuesti
   if (!input.book || !w.layout) return null;
   const layoutSlot = (q: GeneratedQuestion) => w.slots.find((x) => x.id === q.slot)!.layoutSlot;
   const keep = w.layout.slots.flatMap((x, k) => (PANEL_SLOTS.includes(x.slot) || questions.some((q) => layoutSlot(q) === k) ? [k] : []));
-  const content = dayPageContent({
+  const content = withPlanned(dayPageContent({
     curriculum: input.curriculum, plan: input.plan, day: w.day, page: w.page, layout: { ...w.layout, slots: keep.map((k) => w.layout!.slots[k]) },
     child: input.book.child, workbook: input.number,
     questions: questions.map((q) => ({
       number: q.number, slot: keep.indexOf(layoutSlot(q)), package: q.package, ...(q.check.status === "failed" ? { failed: q.check.reason } : {}),
     })),
     examples: w.panels.flatMap((x, k) => (examples[k] ? [{ slot: keep.indexOf(x.layoutSlot), package: examples[k]! }] : [])),
-  });
+  }), w, keep);
   if (input.itemPolicy === "approved-v1" && content.kind === "day") {
     content.blocks.forEach((block, index) => {
       const part = w.page.parts[w.layout!.slots[keep[index]]?.part];
@@ -2354,20 +2356,16 @@ function contentOf(input: GenerateInput, w: PageWork, questions: GeneratedQuesti
     // (A new idea page's chip says "Read how it works, then try it.": its instruction line says what to write and circle,
     // never the same words twice, Savar 2026-11-04.)
     if (["practice", "practice-2", "remember-these", "remember-these-mixed-set", "new-idea"].includes(w.page.type)) {
-      const formats = new Set(questions.filter(q => q.package && q.place !== "warm-up").map(q => q.package!.item?.format ?? "write-number"));
-      const circle = !!circleLine, boxes = formats.has("boxes"), write = [...formats].some(f => !["circle", "boxes"].includes(f));
-      const writes = questions.some(q => q.package && q.place !== "warm-up" && (q.package.item?.regions ?? []).some(r => r.kind === "box"));
-      const boxLine = writes && write ? (input.plan.level === 4 ? "Fill in the boxes." : "Fill in the missing numbers and write the answers in the boxes.") : "Fill in the missing numbers.";
-      const parts = [boxes ? boxLine : writes ? "Write the answer in the box." : null, circle ? circleLine : null].filter(Boolean);
+      const parts = practiceInstruction(questions, input.plan.level, circleLine);
       if (parts.length) content.subtitle = parts.join(" ");
     // (A warm-up page names no choice: its choice questions print their own cue, isWarmUpPage.)
-    } else if (circleLine && !isWarmUpPage(content) && !/\bcircle\b/i.test(content.subtitle ?? "")) content.subtitle = `${content.subtitle ? `${content.subtitle.replace(/\s*$/, "")} ` : ""}${circleLine}`;
-    if (w.page.extraPractice) Object.assign(content, { extraPractice: true, title: "Extra practice", subtitle: `Answer questions from this workbook.${circleLine ? ` ${circleLine}` : ""}` });
+    } else if (choiceAddOn(questions) && !isWarmUpPage(content) && !/\bcircle\b/i.test(content.subtitle ?? "")) content.subtitle = `${content.subtitle ? `${content.subtitle.replace(/\s*$/, "")} ` : ""}${choiceAddOn(questions)}`;
+    if (w.page.extraPractice) Object.assign(content, { extraPractice: true, title: "Extra practice", subtitle: `Answer questions from this workbook.${choiceAddOn(questions) ? ` ${choiceAddOn(questions)}` : ""}` });
   }
   if (content.kind === "day" && !isWarmUpPage(content) && questions.some(q => q.package && (questionWorkSpace(q.package, q.place) > 0 || q.package.item?.regions.some(r => r.kind === "work")))) {
     // The work line under the instruction names the questions to work (workbookWorkLine): the instruction says only
     // what to circle, or else where to write (Savar, 2026-11-09).
-    content.subtitle = choiceInstruction(questions) ?? answerInstruction(questions);
+    content.subtitle = choicePageInstruction(questions) ?? answerInstruction(questions);
   }
   return content;
 }
@@ -3250,7 +3248,7 @@ async function restoreOwnPractice(input: GenerateInput, w: PageWork, work: PageW
 
 /** A measured capacity is saved before any writer call or run fingerprint. */
 async function fitWorkBudget(input: GenerateInput, fitCheck: FitCheck, work: PageWork[], filling = true, reserved = false): Promise<string | null> {
-  if (input.itemPolicy === "approved-v1" && input.book && input.plan.level >= 4 && filling && !reserved && work.some(w => !w.page.capacityChecked)) {
+  planIntros(work, input.plan.level, (w, s) => (s.contract ? contractPackage(input, w, s.contract) : null)); if (input.itemPolicy === "approved-v1" && input.book && input.plan.level >= 4 && filling && !reserved && work.some(w => !w.page.capacityChecked)) {
     // Reserve complete required rows across the small task pool before optional fill consumes the spare tasks.
     const required = await fitWorkBudget(input, fitCheck, work, false, true);
     if (required) return required;
@@ -3730,12 +3728,14 @@ async function fitWorkBudget(input: GenerateInput, fitCheck: FitCheck, work: Pag
           w.page.extraGap = extra;
           checked = await check();
         }
-        if (!checked.ok) return `Page ${w.number}: its last complete grid does not fit: ${checked.problems.map(p => p.reason).join(" ")}`;
+        if (!checked.ok && !(w.slots.length > 0 && checked.problems.every(p => p.kind === "fullness"))) return /* #1248: room left warns */ `Page ${w.number}: its last complete grid does not fit: ${checked.problems.map(p => p.reason).join(" ")}`;
       }
       if (!w.page.extraPractice && ["practice", "practice-2", "remember-these", "show-what-you-know"].includes(w.page.type)) {
         const count = w.slots.filter(s => !["spot-the-error", "solve-it-two-ways", "warm-up", "how-do-you-know"].includes(s.place ?? "")).length;
         const floor = minimumFor(w, input.plan.level);
-        if (count < floor) return `Page ${w.number}: capacity could not restore ${floor} planned practice questions; ${count} remain (${w.page.type}, day ${w.day})`;
+        // #1248: below the floor is a warning (an omission on the page), not a failed plan.
+        if (count < floor && w.layout) floorOmission(w.layout, w.page.parts, floor, count);
+        else if (count < floor) return `Page ${w.number}: capacity could not restore ${floor} planned practice questions; ${count} remain (${w.page.type}, day ${w.day})`;
       }
       const oldSlots = w.slots;
       w.page = { ...w.page, parts: w.page.parts.map((p, i) => ({ ...p, items: (w.layout?.slots ?? []).filter(s => s.part === i && s.slot !== "how-do-you-know").reduce((n,s)=>n+s.items,0) + (p.kind === "practice" ? p.faded?.watch ?? 0 : 0) })), capacity: w.layout?.slots, capacityChecked: true };
@@ -4054,7 +4054,7 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
       const content = contentOf(input, w, questions, examples);
       const omissions = omissionsWith(w, leftOut);
       result = {
-        ...page, fit: fit.ok ? { status: "fits" } : { status: "failed", problems: fit.problems }, attempts, questions,
+        ...page, fit: pageFitOf(fit, questions), attempts, questions,
         panelExamples: examples,
         ...(input.itemPolicy === "approved-v1" ? { expected: w.slots.map(s => ({ slot: s.id, part: s.part.kind, place: s.place, ...slotSteps(input, s, w.day) })) } : {}),
         ...(content ? { content } : {}), ...(omissions.length ? { omissions } : {}),
@@ -4159,7 +4159,7 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
         // Issues that each name their question change only those questions (a repeat, a Challenge card, a story too easy).
         // (A day's time estimate names no question, and a new question does not fix it.)
         const named=(i:{reason:string})=>/\bquestion \d+ /.test(i.reason);
-        const fixable=issues.filter(i=>i.kind!=="time");
+        const fixable=issues.filter(i=>i.kind!=="time" && i.kind!=="intro");
         if (fixable.every(i=>i.kind === "repeat" || named(i)) && !fixable.some(i=>i.reason.includes(`question ${q.number} `))) return q;
         const slot=w.slots.find(s=>s.id===q.slot);
         if(!slot || q.existing) return q;
@@ -4206,7 +4206,7 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
         return q;
       });
       const finalQuestions = await repairFinalRows(input, w, work, questions, examples, deps.fit, book);
-      const content = contentOf(input, w, finalQuestions, examples);
+      const content = withIntros(contentOf(input, w, finalQuestions, examples), issues);
       // Older checkpoints keep the checked teaching blocks, even if their
       // separate example packages predate panelExamples. (Not a panel whose example was just swapped: it prints the new one.)
       const swappedPlaces = new Set([...swapped].map((k) => w.page.compactPanel && w.panels[k].place === "watch-one" ? "reminder" : w.panels[k].place));
@@ -4218,16 +4218,16 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
         }
       }
       const fit = await deps.fit.fits(fitPage(w, page.qrToken, finalQuestions, content), book);
-      return { ...page, questions: finalQuestions, ...(swapped.size ? { panelExamples: examples } : {}), ...(content ? { content } : {}), fit: fit.ok ? { status: "fits" } : { status: "failed", problems: fit.problems } };
+      return { ...page, questions: finalQuestions, ...(swapped.size ? { panelExamples: examples } : {}), ...(content ? { content } : {}), fit: pageFitOf(fit, finalQuestions) };
     });
     quality = reviewed.quality;
     // G1: the personal book checks read the printed book: the warm-up's fact families (item 4) and the interest share
     // (item 5). A failure is a whole-book issue on its page; with no signals there are none.
     quality = withPersonalIssues(input, reviewed.pages, quality);
-    pages = reviewed.pages.map(p => {
-      const issues = quality!.issues.filter(i => i.page === p.number);
-      return issues.length ? { ...p, fit: { status: "failed" as const, problems: [...(p.fit.status === "failed" ? p.fit.problems : []), ...issues.map(i => ({ question: null, reason: `whole-book check: ${i.reason}` }))] } } : p;
-    });
+    // #1248: whole-book issues are warnings (in the quality, never in a page's fit); a failed question is left off its page.
+    const printed = await leaveOffFailed(reviewed.pages, (p) => { const w = byNumber.get(p.number); return w ? deps.fit.fits(fitPage(w, p.qrToken, p.questions, p.content ?? null), book) : null; });
+    pages = printed.pages;
+    if (printed.changed) quality = withPersonalIssues(input, pages, workbookQuality(pages));
     // Checkpoints keep pre-review pages. These code-only repairs are deterministic
     // and repeat after a resume without spending another provider call.
     // The plan page says "about N minutes" from the book's own day estimates, their mean to the nearest five (D-229: a
@@ -4356,7 +4356,7 @@ export async function reviseWorkbookPage(input: GenerateInput, deps: GenerateDep
     const format = b.package.item?.format;
     if (slot.place && STRICT_SLOTS.includes(slot.place) && format && !SLOT_FORMATS[slot.place]?.includes(format)) throw new Error("The question does not fit this part of the page.");
     const problem = levelRange(b.package, input)
-      ?? (input.itemPolicy === "approved-v1" ? dayProblem(input, b.package, w.day, slot.place ?? "") : null)
+      ?? (input.itemPolicy === "approved-v1" ? dayProblem(input, b.package, w.day, slot.place ?? "") : null) ?? writtenTwoWaysProblem(input.plan.level, slot.place, b.package)
       ?? (slot.place === "spot-the-error" && !isStepItem(b.package) ? samProblem(b.package, input.plan.level) : null);
     if (problem) throw new Error(problem);
   }
@@ -4379,7 +4379,7 @@ export async function reviseWorkbookPage(input: GenerateInput, deps: GenerateDep
   if (change.question === null) {
     const made = contentOf(input, w, questions, examples);
     if (!made || made.kind !== "day") throw new Error("The page could not be laid out.");
-    content.blocks = made.blocks;
+    content.blocks = made.blocks.map((b, k) => (content.blocks[k]?.intro ? { ...b, intro: content.blocks[k].intro } : b)); // (teaching strips stay: workbook-taught.ts)
   } else {
     const { pageFigure } = await import("@/lib/workbook-book");
     for (const block of content.blocks) {
@@ -4408,6 +4408,7 @@ export async function reviseWorkbookPage(input: GenerateInput, deps: GenerateDep
   const fit = await deps.fit.fits(fitPage(w, page.qrToken, questions, content), {
     id: input.workbookId, childId: input.childId, number: input.number, levels: [input.plan.level], profileBuild: input.profileBuild,
   });
-  if (!fit.ok) throw new Error(`The page does not fit: ${fit.problems.map((p) => p.reason).join(" ")}`);
-  return next;
+  const pageFit = pageFitOf(fit, questions);
+  if (pageFit.status === "failed") throw new Error(`The page does not fit: ${pageFit.problems.map((p) => p.reason).join(" ")}`);
+  return { ...next, fit: pageFit };
 }

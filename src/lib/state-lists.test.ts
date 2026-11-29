@@ -16,9 +16,18 @@ import { AI_FEATURES } from "@/lib/ai-usage";
 import { AI_USAGE_CONTEXTS, AI_KEY_ALIASES } from "@/lib/ai-usage-context";
 import { ASSISTANCE } from "@/lib/maya/session";
 import { DELIVERY_TYPES } from "@/lib/resend-webhook";
-import { SCAN_BLOCKED_REASONS, SCAN_CALIBRATION_STATES, SCAN_CLEAN_FAILURES, SCAN_JOB_STATES, SCAN_PHOTO_STATES } from "@/lib/scan-states";
+import { SCAN_BLOCKED_REASONS, SCAN_CALIBRATION_STATES, SCAN_CLEAN_FAILURES, SCAN_JOB_STATES, SCAN_PHOTO_STATES, SCAN_REJECT_REASONS } from "@/lib/scan-states";
 import { REFERRAL_RISKS, REFERRAL_OPERATION_STATES, REFERRAL_REWARD_KINDS, REFERRAL_EMAIL_STATES } from "@/lib/referrals";
 import { GATE_OUTCOMES } from "@/lib/workbook-run-gates";
+import { REFERENCE_RECORD_KINDS, TRANSCRIPT_STATUSES } from "@/lib/reference-record/import";
+import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
+import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
+import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
+import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
+import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
+import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
+import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
+import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/types";
 
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
   { name: "CUSTOMER_ACTIVITY_KINDS", list: CUSTOMER_ACTIVITY_KINDS, table: "customer_activity", column: "event" },
@@ -40,6 +49,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "SEND_OUTCOMES", list: SEND_OUTCOMES, table: "email_sends", column: "outcome" },
   { name: "ATTEMPT_STATUSES", list: ATTEMPT_STATUSES, table: "assessments", column: "status" },
   { name: "SCAN_PHOTO_STATES", list: SCAN_PHOTO_STATES, table: "scan_photos", column: "state" },
+  { name: "SCAN_REJECT_REASONS", list: SCAN_REJECT_REASONS, table: "scan_photos", column: "reject_reason" },
   { name: "SCAN_JOB_STATES", list: SCAN_JOB_STATES, table: "scan_marking_jobs", column: "state" },
   { name: "SCAN_BLOCKED_REASONS", list: SCAN_BLOCKED_REASONS, table: "scan_marking_jobs", column: "blocked_reason" },
   { name: "SCAN_CALIBRATION_STATES", list: SCAN_CALIBRATION_STATES, table: "scan_calibrations", column: "state" },
@@ -50,10 +60,31 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "MATH_FEELINGS", list: MATH_FEELINGS.map((f) => f.id), table: "children", column: "math_feeling" },
   { name: "MATH_HELPS", list: MATH_HELPS.map((h) => h.id), table: "children", column: "math_help" },
   { name: "GATE_OUTCOMES", list: GATE_OUTCOMES, table: "workbook_run_gates", column: "outcome" },
+  { name: "REFERENCE_RECORD_KINDS", list: REFERENCE_RECORD_KINDS, table: "bank_reference_images", column: "kind" },
+  { name: "TRANSCRIPT_STATUSES", list: TRANSCRIPT_STATUSES, table: "bank_reference_images", column: "transcript_status" },
+  { name: "TOPIC_METHOD_STATUSES", list: TOPIC_METHOD_STATUSES, table: "bank_reference_topic_methods", column: "status" },
   { name: "AI_USAGE_CONTEXTS", list: AI_USAGE_CONTEXTS, table: "ai_usage_events", column: "usage_context" },
   { name: "AI_KEY_ALIASES", list: AI_KEY_ALIASES, table: "ai_usage_events", column: "key_alias" },
   // D-330: what made an AI call.
   { name: "AI_FEATURES", list: AI_FEATURES, table: "ai_usage_events", column: "feature" },
+  // UNI-141: v2 books in today's workbook tables (migration 20261127023500_workbook_v2_publish).
+  { name: "WORKBOOK_GENERATORS", list: WORKBOOK_GENERATORS, table: "workbooks", column: "generator" },
+  { name: "TIME_LOG_READING_STATES", list: TIME_LOG_READING_STATES, table: "workbook_time_logs", column: "reading_state" },
+  { name: "ANSWER_KINDS", list: ANSWER_KINDS, table: "workbook_item_answers", column: "answer_kind" },
+  { name: "LEARNING_EVENT_ASSISTANCE", list: LEARNING_EVENT_ASSISTANCE, table: "learning_events", column: "assistance" },
+  // UNI-241: the working copy of the bank (migration 20261127191913_bank_working_copy).
+  { name: "BANK_LEVEL_STATUSES", list: BANK_LEVEL_STATUSES, table: "bank_levels", column: "status" },
+  ...(["bank_topics", "bank_sheets", "bank_questions", "bank_scenarios", "bank_region_packs"] as const).map((table) => ({ name: "BANK_ITEM_STATUSES", list: BANK_ITEM_STATUSES, table, column: "status" })),
+  { name: "BANK_SHEET_KINDS", list: BANK_SHEET_KINDS, table: "bank_sheets", column: "kind" },
+  // UNI-242: reviews and snapshots of the bank (migration 20261127205833_bank_freeze_snapshots).
+  { name: "REVIEW_KINDS", list: REVIEW_KINDS, table: "bank_reviews", column: "item_kind" },
+  { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
+  { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
+  // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
+  { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },
+  { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
+  { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },
+  { name: "QUEUE_REASONS", list: QUEUE_REASONS, table: "workbook_sheets", column: "queue_reason" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

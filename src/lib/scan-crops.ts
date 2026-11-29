@@ -2,13 +2,16 @@
 // The store's `put` and `finish` carry the terminal-state rules: each needs an active, unexpired photo revision and this
 // job's current lease (fence_scan_object and finish_scan_calibration on the database). A job that lost either stops, and it
 // cannot bring a photo back. No AI runs here, and no mark or learning event is written.
+import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
 import {
+  answerPlacement,
+  boxDistance,
   calibratePhoto,
   calibrationForPhoto,
-  cropBox,
   cropInPhoto,
+  cropMargin,
   cropPlan,
   sheetChecker,
   straightenedPage,
@@ -18,7 +21,10 @@ import {
   type Raster,
   type SheetRefusal,
 } from "@/lib/scan-calibration";
-import { printContractForPhoto, sha256Hex, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
+import { printContractForPhoto, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
+import { enclosingBox, limitReachToPhoto, renderAnswerCrop } from "@/lib/scan-answer-crops";
+import { answerReach, boundedAnswerArea, placedRegions, scanContentBounds } from "@/lib/scan-answer-reach";
+import { cropRegions } from "@/lib/scan-crop-regions";
 import { pageUrl } from "@/lib/workbook-render";
 
 /** How long one job holds a photo's lease. A call inside it starts nothing. */
@@ -49,13 +55,27 @@ export interface ScanCrop {
   regionId: string;
   regionIds?: string[];
   box: Box;
+  displayBox?: Box;
   width: number;
   height: number;
 }
 
+/** The measured offset is in native photo pixels. The adjusted box is in straightened page pixels. */
+export interface AnswerSnap {
+  number: number;
+  regionId: string;
+  box: Box;
+  offset: Point;
+}
+export type QuestionHold = "covered" | "alignment";
+
 /** What a finished calibration stores: geometry and identities, never image bytes or answer text. */
 export interface ScanCalibrationResult {
   calibration?: Calibration;
+  /** A readable page code filed the photo. Review uses the saved photo without automatic marking. */
+  review?: CalibrationRefusal | SheetRefusal;
+  held?: { number: number; issue: QuestionHold }[];
+  snaps?: AnswerSnap[];
   /** Every file this calibration made, by part name. */
   parts?: string[];
   straight?: { width: number; height: number };
@@ -63,10 +83,12 @@ export interface ScanCalibrationResult {
   notSupported?: number[];
   /**
    * Questions whose answer the photo's edge cuts off (#912), on a page placed by its QR code: no crop is made, and marking
-   * leaves them to our team as cut off (scan-marking.ts), never read from what is left. Absent when none is cut off.
+   * leaves them to our team. This list also carries held questions for older marking workers during rollout.
+   * Current readers use the more specific reason from `held` and exclude it from retake guidance.
    */
   cutOff?: number[];
   reason?: ScanRefusal;
+  details?: ScanCalibrationDetails;
   /**
    * The sheet check a ready result passed (SHEET_CHECK_VERSION). A ready result with an older or no version was made before
    * that check: it is not taken as ready anywhere, and is checked again (#456).
@@ -82,7 +104,7 @@ export const checkedReady = (result: { sheetCheck?: unknown } | null | undefined
   typeof result?.sheetCheck === "number" && result.sheetCheck >= SHEET_CHECK_VERSION;
 
 export type ScanPreview =
-  | { status: "ready"; straight: { part: string; width: number; height: number }; crops: { part: string; number: number; width: number; height: number }[]; notSupported: number[]; cutOff?: number[] }
+  | { status: "ready"; straight: { part: string; width: number; height: number }; crops: { part: string; number: number; width: number; height: number }[]; notSupported: number[]; cutOff?: number[]; original?: true }
   /** `retryInMs`, only for check-timeout: how long until the job's lease is over and another call can check again. */
   | { status: "refused"; reason: ScanRefusal; retryInMs?: number }
   /** Checking is not available: a legacy book, an older revision, or a photo that is no longer active. The photo keeps its place unless it ended. */
@@ -97,8 +119,8 @@ export interface ScanFrame {
     printContract: PagePrintContract | null; imagePath: string | null; qrToken: string | null; questions: CropQuestion[];
     /**
      * The page images of the child's other printed pages of the same kind, in any of the child's printed books: the pages
-     * this photo could show instead, such as a page that differs by a few digits (#456). The job refuses a photo that does
-     * not hold this page's print wherever a near twin among them prints differently.
+     * this photo could show instead, such as a page that differs by a few digits (#456). Mismatched print holds the
+     * affected questions for team review.
      */
     others: string[];
   };
@@ -195,11 +217,10 @@ function fetchOthers(store: ScanCropStore, paths: readonly string[], from: numbe
 
 /**
  * Speed (#915): each batch's download overlaps the work before it. The first batch is fetched while the photo is
- * calibrated (`first`), and each next batch while the one before is compared. The comparisons, their order and the
- * verdict are unchanged.
+ * calibrated (`first`), and each next batch while the one before is compared. Suspect print is localized per batch.
  */
-async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, first?: OtherBatch): Promise<"this-page" | SheetRefusal | "timeout"> {
-  let faint = false;
+async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box) => void, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
+  let reason: SheetRefusal | undefined;
   let pending: OtherBatch | null = paths.length ? first ?? fetchOthers(store, paths, 0) : null;
   for (let i = 0; i < paths.length; i += OTHERS_AT_ONCE) {
     const current = pending!;
@@ -208,15 +229,16 @@ async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetCh
     pending = i + OTHERS_AT_ONCE < paths.length ? fetchOthers(store, paths, i + OTHERS_AT_ONCE) : null;
     for (const other of batch) {
       if (Date.now() >= deadline) return "timeout";
-      const { verdict } = ask([other]);
+      const check = ask([other]);
       // A synchronous comparison runs to its end. Its late answer is not used, and the next page does not start.
       if (Date.now() >= deadline) return "timeout";
-      if (verdict === "another-page") return verdict;
-      if (verdict === "faint") faint = true;
+      if (check.verdict === "this-page") continue;
+      check.suspect?.forEach(localize);
+      if (check.verdict === "another-page" || !reason) reason = check.verdict;
     }
   }
   if (Date.now() >= deadline) return "timeout";
-  return faint ? "faint" : "this-page";
+  return reason ?? "this-page";
 }
 
 const encode = (r: Raster, quality: number) => sharp(Buffer.from(r.data), { raw: { width: r.width, height: r.height, channels: r.channels } }).jpeg({ quality }).toBuffer();
@@ -235,11 +257,13 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
   // Made before today's sheet check: not checked, until a job checks it again.
   if (!checkedReady(stored.result)) return { status: "not-started" };
   const r = stored.result;
-  if (!r?.calibration || !r.straight || !r.crops || !calibrationForPhoto(r.calibration, frame.photo)) return { status: "refused", reason: "failed" };
+  if (!r?.straight || !r.crops || (!r.review && (!r.calibration || !calibrationForPhoto(r.calibration, frame.photo)))) return { status: "refused", reason: "failed" };
+  const cutOff = r.cutOff?.filter((n) => !r.held?.some((h) => h.number === n));
   return {
     status: "ready", straight: { part: STRAIGHT_PART, ...r.straight },
     crops: r.crops.map((c) => ({ part: c.part, number: c.number, width: c.width, height: c.height })), notSupported: r.notSupported ?? [],
-    ...(r.cutOff?.length ? { cutOff: r.cutOff } : {}),
+    ...(cutOff?.length ? { cutOff } : {}),
+    ...(r.review ? { original: true } : {}),
   };
 }
 
@@ -293,32 +317,98 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (input === CHECK_TIMEOUT) return timedOut();
   if (!input) return finished("refused", { reason: "printed-page-changed" }, 0);
   const [photo, printed] = input;
-  if (!frame.page.qrToken) return finished("refused", { reason: "qr-mismatch" }, 0);
+  if (!frame.page.qrToken) return finished("refused", { reason: "qr-mismatch", details: { qrRead: 0 } }, 0);
+  const { layout, captures } = contract.contract;
+  const v2 = layout !== undefined;
   const writing = frame.page.questions.flatMap((q) => (q.regions ?? []).flatMap((r) => (r.box ? [r.box] : [])));
+  for (const capture of captures ?? []) for (const field of capture.fields) writing.push(field.box);
   const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing });
   if (Date.now() >= deadline) return timedOut();
   if (result.status === "unavailable") return { status: "unavailable", reason: result.reason };
-  if (result.status === "refused") return finished("refused", { reason: result.reason }, 0);
-  const { calibration } = result;
+  if (result.status === "refused") return finished("refused", { reason: result.reason, details: result.details }, 0);
+  const calibration = result.status === "calibrated" ? result.calibration : null;
+  let review: ScanCalibrationResult["review"] = result.status === "review" ? result.reason : undefined;
+  const planned = cropPlan(frame.page.questions, v2);
+  const cutOff: number[] = [];
+  const held = new Map<number, QuestionHold>();
+  const covered: CoveredRegionDetails[] = [];
+  const snaps: AnswerSnap[] = [];
+  const crops: (typeof planned.crops[number] & { display?: { box: Box; areas: Box[] } })[] = [];
+  if (calibration) {
+    // Compare distinctive print wherever another page of this book differs (#456, #975).
+    const ask = sheetChecker({ photo, printed, transform: calibration.transform, writing, sheet: calibration, layout });
+    const boxes = frame.page.questions.flatMap((q) => {
+      const box = q.box ?? planned.crops.find((c) => c.number === q.number)?.box;
+      return box ? [{ number: q.number, box }] : [];
+    });
+    let unclaimed = false;
+    const localize = (spot: Box) => {
+      const near = boxes.map(({ number, box }) => ({ number, distance: boxDistance(box, spot) }));
+      const nearest = Math.min(...near.map((q) => q.distance));
+      if (nearest > 96) { unclaimed = true; return; }
+      for (const q of near) if (q.distance === nearest) held.set(q.number, "covered");
+    };
+    const sheet = await sheetVerdict(store, ask, frame.page.others, deadline, localize, firstOthers);
+    if (sheet === "timeout") return timedOut();
+    if (sheet !== "this-page" && (unclaimed || !held.size)) review = sheet;
 
-  // The code and the marks are this page's: the print between them must be too, wherever a near twin prints otherwise.
-  const ask = sheetChecker({ photo, printed, transform: calibration.transform, writing, sheet: calibration });
+    if (!review) {
+      const place = answerPlacement({ photo, printed, calibration, writing, layout });
+      const page = contract.contract.coordinates.image;
+      const hidden = calibration.hiddenMarks?.map((m) => contract.contract.marks.points[m]) ?? [];
+      for (const crop of planned.crops) {
+        if (held.has(crop.number)) continue;
+        if (!cropInPhoto(calibration, contract.contract, crop.box)) { cutOff.push(crop.number); continue; }
+        const question = frame.page.questions.find((q) => q.number === crop.number)!;
+        const regions = cropRegions(question, v2).map((region) => {
+          const x = region.box.x + region.box.width / 2, y = region.box.y + region.box.height / 2;
+          const check = hidden.some((m) => (m.x < page.width / 2) === (x < page.width / 2) && (m.y < page.height / 2) === (y < page.height / 2));
+          return { regionId: region.id, ...place(region.box, check) };
+        });
+        for (const region of regions) {
+          if (region.issue === "covered") {
+            const index = question.regions?.findIndex(r => r.id === region.regionId) ?? -1;
+            if (index >= 0) covered.push({ question: crop.number, region: index + 1, ...region.ring });
+          }
+        }
+        snaps.push(...regions.map(({ regionId, box, offset }) => ({ number: crop.number, regionId, box, offset })));
+        const issue = regions.find((r) => r.issue === "covered")?.issue ?? regions.find((r) => r.issue)?.issue;
+        if (issue) { held.set(crop.number, issue); continue; }
+        const box = enclosingBox(regions.map(r => r.box));
+        if (cropInPhoto(calibration, contract.contract, box)) crops.push({ ...crop, box });
+        else cutOff.push(crop.number);
+      }
+    }
+  }
+
+  const content = scanContentBounds(contract.contract);
+  const questions = frame.page.questions.map(q => ({ ...q, regions: placedRegions(q, snaps) }));
+  if (calibration) for (const crop of crops) {
+    const question = questions.find(q => q.number === crop.number)!;
+    const regions = cropRegions(question, v2);
+    const reaches = regions.map(region => {
+      const reach = region.kind === "box" ? region.reach : answerReach(region, question.number, questions, content);
+      return reach && limitReachToPhoto(calibration, contract.contract, region.box, reach);
+    });
+    if (!reaches.some(Boolean)) continue;
+    const margin = cropMargin(crop.box);
+    const page = { x: 0, y: 0, ...contract.contract.coordinates.image };
+    const areas = regions.map((region, index) => {
+      const reach = reaches[index];
+      if (reach) return reach;
+      if (region.kind !== "choice") return region.box;
+      const padded = boundedAnswerArea(region, question.number, questions, page, margin, margin);
+      return limitReachToPhoto(calibration, contract.contract, region.box, padded);
+    });
+    crop.display = { box: enclosingBox(areas), areas };
+  }
   if (Date.now() >= deadline) return timedOut();
-  const sheet = await sheetVerdict(store, ask, frame.page.others, deadline, firstOthers);
-  if (sheet === "timeout") return timedOut();
-  if (sheet !== "this-page") return finished("refused", { reason: sheet }, 0);
-
-  // The files of the attempt this one replaced go first. A file of an older attempt stays until the photo's cleanup.
   if (previous) await store.clearLease({ ...ref, token: previous });
-  const planned = cropPlan(frame.page.questions);
-  // A question the photo's edge cuts is not cropped: a crop would show white paper where its answer was (#912).
-  const cutOff = planned.crops.filter((c) => !cropInPhoto(calibration, contract.contract, c.box)).map((c) => c.number);
-  const plan = { ...planned, crops: planned.crops.filter((c) => !cutOff.includes(c.number)) };
-  const straight = straightenedPage(photo, calibration, contract.contract);
+  const straight = calibration && !review ? straightenedPage(photo, calibration, contract.contract) : photo;
   const uploads = [
     { part: STRAIGHT_PART, raster: straight, quality: 78 },
-    ...plan.crops.map((c) => ({ part: cropPart(c.number), raster: cropBox(photo, calibration, contract.contract, c.box), quality: 85 })),
+    ...(calibration ? crops.map((c) => ({ part: cropPart(c.number), raster: renderAnswerCrop(photo, calibration, contract.contract, c.box, c.display), quality: 85 })) : []),
   ];
   let bytes = 0;
   for (let i = 0; i < uploads.length; i += UPLOADS_AT_ONCE) {
@@ -332,11 +422,15 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   }
   const rasters = new Map(uploads.map((u) => [u.part, u.raster]));
   return finished("ready", {
-    sheetCheck: SHEET_CHECK_VERSION, calibration, parts: uploads.map((u) => u.part), straight: { width: straight.width, height: straight.height }, notSupported: plan.notSupported,
-    ...(cutOff.length ? { cutOff } : {}),
-    crops: plan.crops.map((c) => {
+    sheetCheck: SHEET_CHECK_VERSION, ...(calibration && !review ? { calibration } : {}), ...(review ? { review } : {}),
+    parts: uploads.map((u) => u.part), straight: { width: straight.width, height: straight.height }, notSupported: planned.notSupported,
+    ...(review || held.size ? { details: { ...result.details, ...(covered.length ? { covered } : {}) } } : {}),
+    ...(held.size ? { held: Array.from(held, ([number, issue]) => ({ number, issue })).sort((a, b) => a.number - b.number) } : {}),
+    ...(snaps.length ? { snaps } : {}),
+    ...(cutOff.length || held.size ? { cutOff: [...cutOff, ...held.keys()] } : {}),
+    crops: crops.map((c) => {
       const part = cropPart(c.number), r = rasters.get(part)!;
-      return { part, number: c.number, itemId: c.itemId, regionId: c.regionId, ...(c.regionIds ? { regionIds: c.regionIds } : {}), box: c.box, width: r.width, height: r.height };
+      return { part, number: c.number, itemId: c.itemId, regionId: c.regionId, ...(c.regionIds ? { regionIds: c.regionIds } : {}), box: c.box, ...(c.display ? { displayBox: c.display.box } : {}), width: r.width, height: r.height };
     }),
   }, bytes);
 }

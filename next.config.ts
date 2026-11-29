@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { workbookV2TraceFiles } from "./src/lib/workbook-v2/render/vercel";
 
 const POSTHOG = process.env.NEXT_PUBLIC_POSTHOG_INGEST ?? "https://us.i.posthog.com";
 const POSTHOG_ASSETS = POSTHOG.replace(".i.posthog.com", "-assets.i.posthog.com");
@@ -10,14 +11,23 @@ const nextConfig: NextConfig = {
     // 90 is for photos of people (the founders photo on /our-story), where 75 looks soft.
     qualities: [75, 90],
   },
-  // First-party proxy so ad blockers do not drop funnel events.
+  // First-party proxies so ad blockers do not drop funnel events or Sentry reports.
+  // /monitoring goes through our own Next.js rewrite to /sentry-tunnel (src/app/sentry-tunnel/route.ts) instead of
+  // withSentryConfig's deprecated tunnelRoute: in @sentry/nextjs 11.14+, tunnelRoute enables Node http.Server emit
+  // interception that swallows POST /monitoring before Next.js/Vercel sees it, bypassing bareRequest() privacy
+  // scrubbing and hanging Vercel Fluid Compute functions until their 300 s timeout after returning HTTP 200.
   async rewrites() {
     return [
       { source: "/ingest/static/:path*", destination: `${POSTHOG_ASSETS}/static/:path*` },
       { source: "/ingest/:path*", destination: `${POSTHOG}/:path*` },
+      { source: "/monitoring", destination: "/sentry-tunnel" },
     ];
   },
   skipTrailingSlashRedirect: true,
+  // The blog publish check (.github/workflows/blog-publish.yml) type checks the app with `npm run typecheck` (tsgo) in
+  // the step before its build, and the build's own tsc check runs out of the runner's 4 GB heap (2026-11-29, also on
+  // main with no post). Only that job sets NEXT_BUILD_SKIP_TYPECHECK=1; Vercel never does and keeps the check.
+  typescript: { ignoreBuildErrors: process.env.NEXT_BUILD_SKIP_TYPECHECK === "1" },
   // The workbook renderer (#309; the render check and the workbook job, #312) and the monthly summary PDF (#562) run the
   // serverless Chromium build, whose compressed browser files the trace does not find, embed the template's fonts, and
   // carry the licence notices of what they run and embed. Turbopack matches the keys as globs, where "[id]" unescaped is a
@@ -32,7 +42,13 @@ const nextConfig: NextConfig = {
     "./node_modules/@sparticuz/chromium/bin/**", "./src/ds/fonts/Geist.woff2", "./src/ds/fonts/GeistMono.woff2",
     "./THIRD_PARTY_NOTICES.md", "./node_modules/@sparticuz/chromium/LICENSE", "./node_modules/qrcode/license",
     "./node_modules/jsqr/LICENSE", "./node_modules/sharp/LICENSE",
-  ]])),
+  ]]).concat([
+    // The v2 book job (UNI-141) draws with the pinned Typst that `npm run typst:stage` puts in .workbook-v2/ at build
+    // time (vercel.json buildCommand), with its drawing file and fonts, and so does the timing check of the three checks
+    // of each book (UNI-259). No other route gets Typst.
+    ["/api/workbook-v2-publish", [...workbookV2TraceFiles()]],
+    ["/api/workbook-v2-book-checks", [...workbookV2TraceFiles()]],
+  ])),
   // Pages whose address can hold an id or a token (a Stripe session, a report id, a sign-in or unsubscribe token) send
   // only the origin as the referrer, so the next page, and any tag on it, never sees the full address (D-126).
   async headers() {
@@ -46,8 +62,8 @@ const nextConfig: NextConfig = {
 
 // Sentry (docs/sentry.md): source maps go up during the Vercel build, with SENTRY_AUTH_TOKEN (Production only; without
 // it the build skips the upload and still passes), and are deleted from the deployment after. The browser sends to
-// Sentry through /monitoring on our own site (src/app/sentry-tunnel/route.ts), so ad blockers keep error reports and
-// Sentry never sees a visitor's address.
+// Sentry through /monitoring (tunnel in src/instrumentation-client.ts, rewritten above to src/app/sentry-tunnel/route.ts),
+// so ad blockers keep error reports and Sentry never sees a visitor's IP, Referer, or unscrubbed replay URLs.
 export default withSentryConfig(nextConfig, {
   org: "unica-learning",
   project: "unica-web",
@@ -55,5 +71,4 @@ export default withSentryConfig(nextConfig, {
   silent: !process.env.CI,
   telemetry: false,
   widenClientFileUpload: true,
-  tunnelRoute: "/monitoring",
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
 import { fakePrintEngine } from "@/lib/print-engine-fake";
 import { packageItem } from "@/lib/question-package";
 import { workbookProblem } from "@/lib/workbook-content";
-import { renderWorkbook, type DraftPage, type PrintEngine, type WorkbookDraft } from "@/lib/workbook-render";
+import { IMAGE_SCALE, renderWorkbook, type DraftPage, type PrintEngine, type WorkbookDraft } from "@/lib/workbook-render";
 import { sampleBook } from "@/lib/workbook-sample-book";
 import { bandOf, COVER_FOR_CHARS, coverForLine, comparisonOf, pagePlan, reviewLayout, workbookTemplate } from "@/lib/workbook-template";
 import { ANSWER_LAYOUT_BOOK, answerLayoutPages } from "@/lib/workbook-answer-layout-fixture";
@@ -102,6 +103,39 @@ describe("where answer boxes print (#1212)", () => {
     const { root } = html("mixed-answers");
     expect(root.querySelector(".q .full > .rg .ab")).not.toBeNull();
   });
+
+  it("sizes number boxes for four, five, six and seven written characters, including commas", () => {
+    const { root } = html("long-numbers", 16);
+    const widths = [...root.querySelectorAll(".ab")].map(box => /^width:(\d+px)/.exec(box.getAttribute("style") ?? "")?.[1]);
+    expect(widths).toEqual(["77px", "96px", "116px", "135px"]);
+  });
+
+  it("keeps at least 30 image pixels per signed digit or grouping comma across powers of 1,000", () => {
+    const template = workbookTemplate();
+    const formatter = new Intl.NumberFormat("en-CA", { useGrouping: "always" });
+    fc.assert(fc.property(fc.constantFrom(1, 1_000, 1_000_000, 1_000_000_000), fc.integer({ min: -25, max: 25 }), fc.boolean(), (boundary, delta, negative) => {
+      const value = (boundary + delta) * (negative ? -1 : 1);
+      const page = answerLayoutPages(16, true)["long-numbers"];
+      const q = page.questions[0];
+      q.package.item = { ...packageItem(q.package), regions: [{ kind: "box", id: "answer", label: null, answer: { type: "number", value } }] };
+      const html = template.page(page, { qr: "", qrUrl: "" }, { ...ANSWER_LAYOUT_BOOK, pages: [page] });
+      const width = Number(/data-measure="question-1-answer" style="width:(\d+)px/.exec(html ?? "")?.[1]);
+      expect(width * IMAGE_SCALE).toBeGreaterThanOrEqual(30 * formatter.format(value).length);
+    }));
+  });
+
+  it("counts the trailing zeros of a dollar answer and leaves its currency sign outside", () => {
+    const page = answerLayoutPages(16, true)["long-numbers"];
+    const q = page.questions[0];
+    const value = { type: "quantity", value: 1200, unit: "$" } as const;
+    q.package = { ...q.package, answer: { value, accepted: [], unit: "$" }, item: {
+      ...packageItem(q.package), regions: [{ kind: "box", id: "answer", label: null, answer: value }],
+    } };
+    const root = parsedPage(workbookTemplate().page(page, { qr: "", qrUrl: "" }, { ...ANSWER_LAYOUT_BOOK, pages: [page] })!);
+    const box = root.querySelector('[data-measure="question-1-answer"]');
+    expect(box?.getAttribute("style")).toMatch(/^width:154px/); // 1,200.00
+    expect(box?.previousElementSibling?.textContent).toBe("$");
+  });
 });
 
 describe("the workbook templates", () => {
@@ -171,6 +205,16 @@ describe("the workbook templates", () => {
       expect(reviewLayout(split)).toEqual([{ open: true, pill: false, at: 3 }]);
       expect(grids(split)).toEqual([n.slice(0, 3), n.slice(3)]);
       expect(pagePlan(split)).toMatchObject({ rows: [n.slice(0, 2), n.slice(3, 5)], incomplete: [n[2], n[5]] });
+    });
+    it.each(["friday-5", "mini-test"] as const)("spans the final %s question across its review grid", slot => {
+      const page = answerLayoutPages(16, true)["friday-5"];
+      if (page.content?.kind !== "day") throw new Error("not a day page");
+      page.content.blocks = [{ slot, items: [1, 2, 3, 4, 5], reviewFrom: 3 }];
+      const root = parsedPage(workbookTemplate().page(page, { qr: "", qrUrl: "" }, { ...ANSWER_LAYOUT_BOOK, pages: [page] })!);
+      const grids = [...root.querySelectorAll(".two")];
+      expect(grids.map(grid => grid.getAttribute("style"))).toEqual(["--rows:1", "--rows:2"]);
+      expect(grids.map(grid => [...grid.children].filter(q => q.getAttribute("style") === "grid-column:1/-1").map(q => q.getAttribute("data-measure"))))
+        .toEqual([[], ["question-5"]]);
     });
     it("names the level on the cover unless the line would need a third line (U18, the longest level name)", () => {
       const name = (n: number) => "Alexandra Maximiliano Wilhelmina Bartholomew Montgomery".padEnd(n, "a").slice(0, n);
@@ -587,6 +631,51 @@ describe("a pattern item's choices", () => {
     expect(circ).toContain(`aria-label="circle"`);
     expect(circ).toContain(`aria-label="triangle"`);
     expect(circ).not.toMatch(/<span class="co">(circle|triangle)<\/span>/);
+  });
+});
+
+// #1215: "Which is prime? A) 22 B) 17 Write A or B." printed its options inline with a loose "A B" beside it.
+describe("lettered choices", () => {
+  const lettered = (text: string, answer: "A" | "B") => {
+    const draft = book("U16"), p = first(draft, "practice");
+    if (p.content?.kind !== "day") throw new Error("not a day");
+    const original = p.questions[0];
+    const question = { ...original, package: { ...original.package, text, item: { format: "circle" as const, scorable: true, parentChecked: false, error: null, checks: [],
+      regions: [{ id: "answer", kind: "choice" as const, mark: "circle" as const, label: null, choices: ["A", "B"], answer }] } } };
+    const page = { ...p, questions: [question, ...p.questions.slice(1)] };
+    return { root: parsedPage(workbookTemplate().page(page, { qr: "", qrUrl: "" }, draft)!), n: question.number };
+  };
+
+  it("prints the question once and each option as its own circle target", () => {
+    const { root, n } = lettered("Which is prime? A) 22  B) 17  Write A or B.", "B");
+    const words = root.querySelector(`[data-measure="question-${n}-content"]`)?.textContent;
+    expect(words).toBe("Which is prime?");
+    const targets = [...root.querySelectorAll(`[data-measure="question-${n}-answer"] .co`)].map(x => x.textContent);
+    expect(targets).toEqual(["A)22", "B)17"]);
+    expect(root.querySelector(`[data-measure="question-${n}"]`)?.textContent).not.toMatch(/Write A or B/);
+  });
+
+  // CodeRabbit on #1230: a warm-up fact row has no room for an options row, so it keeps the sentence whole and circles A or B.
+  it.each(["Which is prime? A) 22  B) 17  Write A or B.", "Which is prime? A) 22  B) 17  Circle A or B."])("keeps a lettered warm-up fact whole: %s", (text) => {
+    const draft = book("U8"), p = draft.pages.find((x) => x.content?.kind === "day" && x.content.blocks.some((b) => b.slot === "warm-up"))!;
+    if (p.content?.kind !== "day") throw new Error("not a day");
+    const n = p.content.blocks.find((b) => b.slot === "warm-up")!.items[0];
+    const original = p.questions.find((q) => q.number === n)!;
+    const question = { ...original, package: { ...original.package, text, item: { format: "circle" as const, scorable: true, parentChecked: false, error: null, checks: [],
+      regions: [{ id: "answer", kind: "choice" as const, mark: "circle" as const, label: null, choices: ["A", "B"], answer: "B" }] } } };
+    const page = { ...p, questions: p.questions.map((q) => (q.number === n ? question : q)) };
+    for (const consistentLayout of [false, true]) {
+      const root = parsedPage(workbookTemplate().page({ ...page, content: { ...p.content, consistentLayout } }, { qr: "", qrUrl: "" }, draft)!);
+      const row = root.querySelector(`[data-measure="question-${n}"]`)?.textContent ?? "";
+      expect(row, `consistent: ${consistentLayout}`).toContain(text);
+      expect([...root.querySelectorAll(`[data-measure="question-${n}-answer"] .co`)].map((x) => x.textContent)).toEqual(["A", "B"]);
+      expect(row.includes("Circle one"), `consistent: ${consistentLayout}`).toBe(!/circle/i.test(text));
+    }
+  });
+
+  it("prints a question that names its choices in the sentence as written", () => {
+    const { root, n } = lettered("Pattern A starts at 3. Pattern B starts at 4. Which is greater after 5 steps? Write A or B.", "A");
+    expect(root.querySelector(`[data-measure="question-${n}-content"]`)?.textContent).toContain("Write A or B.");
   });
 });
 

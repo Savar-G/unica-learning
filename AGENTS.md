@@ -17,17 +17,17 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 ## Agent skills
 
 - **Installed skills:** `.agents/skills/` (symlinked in `.claude/skills/`, `skills-lock.json`; `npx skills update`).
-- **Issue tracker:** `Savar-G/unica-learning` via `gh` (`docs/agents/issue-tracker.md`).
+- **Issue tracker:** Linear `unica-learning` (`UNI`, sole source of truth; `docs/agents/issue-tracker.md`).
 - **Triage labels:** `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
 - **Domain docs:** `.design/decisions.md` (ADRs), `DESIGN.md`, `CONTEXT.md` (`docs/agents/domain.md`).
-- **Delegates, routes & verification:** `docs/agents/delegate-brief.md`, `docs/feature-map.md`, `docs/agents/verify-app.md`.
+- **Delegates & routes:** `docs/agents/`: `delegate-brief.md`, `review-rounds.md` (every brief), `verify-app.md`; `docs/feature-map.md`.
 
 ## Code & test discipline
 
 - **Small, modular code:** Prefer minimal edits and focused files; `npm run check:guard` (`scripts/repo-guard.mjs`) enforces monolith ceilings, `useEffect`/suppression ratchets, route mapping, and banned patterns.
 - **Tests (`src/**/*.test.ts`):** Test public interfaces with in-memory seams, injected clocks, and `fast-check` for pure invariants. Clear mocks/storage before each test, restore stubs after, and run changed tests shuffled (`--sequence.shuffle`).
 - **No test sprawl:** Add tests to the module's existing `<name>.test.ts` (never ticket-, fix-, or regression-named files; enforced by `check:guard`). Test behavior and real invariants—no duplicate assertions or prose-grepping.
-- **Concise plans:** Sacrifice grammar for concision; end every plan with unresolved questions.
+- **Concise plans:** Short over grammatical; end each plan with open questions.
 
 ## Git, PRs & Vercel
 
@@ -64,24 +64,26 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 | Service | Key IDs / Gotchas |
 |---|---|
-| Next.js 16 + React 19 | Route groups: `src/app/(site)` (marketing), `src/app/(product)` (app/admin); APIs/auth at top of `src/app`. Never duplicate a URL. Design system: `src/ds` (`npm run build:ds`). |
-| Vercel | Project `unica-learning-landing-page`, team `unica-learning` (`--scope unica-learning`), region `sfo1`. Deployment Check requires CI `test`. Keep `package.json` name `unica-learning-landing-page` for `.design-sync`. |
-| Supabase | Project `pagewise` (`cdjobwsyzndtltzfpyqa`, `us-west-1`), Keychain `supabase-pagewise`. Details: `docs/supabase-ops.md`. |
-| GitHub | `Savar-G/unica-learning` (`gh` account `Savar-G`). Retention workflow: `.github/workflows/retention.yml`. |
-| PostHog | Project `650128` (US). **Gotcha:** MCP defaults to Unify (`250953`)—run `switch-project` to `650128` first. Keep parent PII & child grade out of analytics. |
+| Next.js 16 + React 19 | `src/app/(site)` (marketing), `src/app/(product)` (app/admin); APIs/auth at `src/app` root. No duplicate URLs. DS: `src/ds` (`npm run build:ds`). |
+| Vercel | `unica-learning-landing-page`, `--scope unica-learning`, `sfo1`. Deployment Check requires CI `test`. Keep `package.json` name for `.design-sync`. |
+| Supabase | `pagewise` (`cdjobwsyzndtltzfpyqa`, `us-west-1`), Keychain `supabase-pagewise` (`docs/supabase-ops.md`). |
+| GitHub | `Savar-G/unica-learning` (`gh` `Savar-G`, PRs/CI only). Retention: `.github/workflows/retention.yml`. |
+| Linear | `linear.app/unica-learning`, team `UNI`, Keychain `linear-unica` (`docs/agents/issue-tracker.md`). |
+| PostHog | Project `650128` (US). **Gotcha:** MCP defaults to Unify (`250953`)—`switch-project` to `650128` first. No parent PII or child grade. |
 | Sentry | Org `unica-learning` (US), project `unica-web`. Never remove keys from `DATA_COLLECTION` (`src/lib/sentry-options.ts`). |
 | Google Ads | Account `517-988-8609` (Vancouver time). Plan: `.design/ads/2026-10-bc-launch/ads-plan.md`, `docs/ad-tracking.md`. |
 | Mac Workbook Worker | LaunchAgent `com.unicalearning.workbook-worker`, checkout `~/.unica-workbook-worker`, env `~/.config/unica/workbook-worker.env`. |
 
-## Topic Map (read on demand)
+## Topic Map
 
 | When touching... | Read... |
 |---|---|
 | Supabase auth, `pg_cron`, Vault, storage, email logs | `docs/supabase-ops.md` |
 | Environment variables & feature switches | `docs/environment.md`, `docs/ai-product-keys.md` |
-| Workbook generator loop, rounds & context | `docs/workbook-fast-loop.md`, `docs/workbook-rounds.md`, `.design/workbooks/CONTEXT.md` |
+| Workbook loop, rounds, v2 | `docs/workbook-fast-loop.md`, `docs/workbook-rounds.md`, `docs/workbook-v2.md`, `.design/workbooks/CONTEXT.md` |
 | Workbook rendering & print contract | `docs/workbook-rendering.md` (`src/lib/workbook-print-contract.ts`) |
-| Mac workbook worker & Book 1 previews | `docs/workbook-worker.md`, `docs/first-pages.md` |
+| Workbook worker & Book 1 previews | `docs/workbook-worker.md`, `docs/first-pages.md` |
+| Reference records & converter | `docs/reference-records.md` |
 | Maya tutor, chat, practice & spend | `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-practice.md`, `docs/maya-spend.md` |
 | Maya voice worker (`worker/maya-voice/`) | `worker/maya-voice/AGENTS.md`, `docs/maya-voice.md`, `docs/maya-voice-deploy.md` |
 | Parent dashboard, plan gate & billing | `docs/parent-dashboard.md` (`src/lib/plan-access.ts`), `docs/stripe-webhook.md` |
@@ -90,5 +92,5 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 | Family deletion & retention | `docs/assessment-deletion.md` |
 | State machines & DB checks | `docs/state-machines.md` |
 | Blog posts & weekly publish | `docs/blog-style.md`, `docs/blog-topics.md`, `docs/blog-automation.md` |
-| Design mockups & brand decisions | `/design`, `DESIGN.md`, `.design/decisions.md` (search with `rg`) |
+| Design mockups & brand decisions | `/design`, `DESIGN.md`, `.design/decisions.md` (`rg`) |
 | Sentry, monitoring & web analytics | `docs/sentry.md`, `docs/product-monitoring.md`, `docs/web-analytics.md` |

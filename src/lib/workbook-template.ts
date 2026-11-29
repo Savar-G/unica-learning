@@ -18,6 +18,7 @@ import { isWarmUpPage, printedInstruction, workbookWorkLine, workQuestionNumbers
 import { packageItem, PATTERN_SHAPES, valueText, type AnswerRegion, type AnswerValue, type QuestionPackage } from "@/lib/question-package";
 import { dayLabel, type Block, type DayContent, type Figure, type PageContent, type SlotName, type WorkedLine } from "@/lib/workbook-page";
 import {
+  IMAGE_SCALE,
   mark,
   regionNames,
   type DraftPage,
@@ -32,10 +33,12 @@ import type { TemplateFonts } from "@/lib/workbook-template-fixed";
 import { instructionProblem, feedbackItemProblem, generatedDayTime } from "@/lib/workbook-feedback-check";
 import { titleProblem } from "@/lib/workbook-titles";
 import { printedMinus, singularPlaces } from "@/lib/workbook-wording";
+import { letteredHtml, letteredRegion, letteredStem } from "@/lib/workbook-lettered-choices";
 import { bottomGapLimit, layoutProblems } from "@/lib/workbook-layout-check";
 import { printedWorkbookQuestion } from "@/lib/workbook-maya-operation";
 import { curriculumFor } from "@/lib/workbook-curriculum";
 import { CSS, LINE_FIRST, LINE_NEXT, WORK_MIN } from "@/lib/workbook-template-css";
+import { twoWaysMethods } from "@/lib/workbook-two-ways";
 
 /** A review page's title, as a child reads it: "Remember these?" prints "Review" (Savar, 2026-11-09). */
 export const reviewTitle = (title: string) => title === "Remember these?" ? "Review" : title;
@@ -440,40 +443,30 @@ const worked = (line: WorkedLine) => bcNumbers(escape(printedMinus(singularPlace
 
 // ---------- Questions and their answer regions ----------
 
-/** The digits an answer box must hold, as printed, without its unit. */
+/** The characters an answer box must hold, without its separately printed unit. */
 function answerChars(v: AnswerValue | null): number {
   if (!v) return 3;
   if (v.type === "quantity") return valueText({ type: "number", value: v.value }).length;
   return valueText(v).length;
 }
 
-/**
- * An answer box's width by what goes in it (DESIGN.md section 4): 40 to 48 for 1 or 2 digits, up to 204 for words. A
- * 4-digit answer gets 96, not 64: a young child's four digits did not fit 64 px on a printed page (Cedric, 2026-11-13).
- */
-function boxWidth(v: AnswerValue | null, band: Band): number {
-  const n = answerChars(v);
-  const w = n <= 2 ? 48 : n <= 3 ? 64 : n <= 7 ? 96 : n <= 12 ? 140 : 204;
-  return Math.max(w, band.box);
+/** Minimum width for longer numeric answers, including signs, decimal points and grouping commas (#1241). */
+function longNumberWidth(v: AnswerValue | null): number {
+  if (v?.type !== "number" && v?.type !== "quantity") return 0;
+  const written = v.type === "quantity" && v.unit === "$" ? valueText(v).slice(1) : valueText({ type: "number", value: v.value });
+  const chars = commaNumbers(written).length;
+  return chars >= 4 ? Math.ceil(chars * 30 / IMAGE_SCALE) : 0;
+}
+
+function answerBox(v: AnswerValue | null, band: Band, name: string, minimum = 0): string {
+  const numericWidth = longNumberWidth(v);
+  const chars = answerChars(v);
+  const standard = chars <= 2 ? 48 : chars <= 3 ? 64 : chars <= 7 ? 96 : chars <= 12 ? 140 : 204;
+  const width = Math.max(numericWidth || standard, band.box, minimum);
+  return `<span class="ab${numericWidth ? " long-number" : ""}" ${measureAttr(name)} style="width:${width}px${numericWidth ? `;min-width:${numericWidth}px` : ""}"></span>`;
 }
 
 /** The unit word after an answer box ("tiles", "cm"), or "". */
-/** Two ways to work a question, by what it asks: add, take away, multiply, share, or null. */
-function twoWays(p: QuestionPackage): [string, string] | null {
-  const t = `${p.operation?.kind ?? ""} ${p.text}`.toLowerCase();
-  const small = Math.max(0, ...(p.text.match(/\d+/g) ?? []).map(Number)) < 20;
-  if (small && /subtract|−|\s-\s|left|take|eats|gives|fewer|less|the rest/.test(t)) return ["count back", "count up from the smaller number"];
-  // (Making a ten helps only when the sum passes 10: "6 + 1" counts on, or uses fingers.)
-  const numbers = (p.text.match(/\d+/g) ?? []).map(Number);
-  const pastTen = numbers.length >= 2 && numbers.reduce((a, b) => a + b, 0) > 10;
-  if (small && /add|\+|more|in all|together|gets/.test(t)) return ["count on from the bigger number", pastTen ? "make a ten first" : "use your fingers"];
-  if (/multiply|×|\beach\b|groups? of|packs? of|times/.test(t)) return ["split a number into parts", "use a fact you know, then the zeros"];
-  if (/divide|÷|share|equally/.test(t)) return ["share in groups", "use a times fact"];
-  if (/subtract|−|\s-\s|left|take|eats|gives|fewer|less/.test(t)) return ["take away the tens, then the ones", "count up from the smaller number"];
-  if (/add|\+|more|in all|together|gets/.test(t)) return ["add the tens, then the ones", "make a ten first"];
-  return null;
-}
-
 function unitAfter(p: QuestionPackage): string {
   const v = p.answer?.value;
   if (v?.type === "quantity" && v.unit !== "$") return v.unit;
@@ -485,7 +478,7 @@ export { regionNames };
 const measureAttr = (name: string) => `data-measure="${name}"`;
 
 interface RegionOpts {
-  band: Band;
+  band: Band; fact?: boolean; // fact: a one-line fact row keeps lettered options in its sentence (#1215)
   /** Work box height: a number, or "fill" for the rest of a card. */
   work?: number | "fill";
   /** Calculation space in a practice or review grid. */
@@ -516,7 +509,7 @@ function regionHtml(q: DraftQuestion, r: AnswerRegion, name: string, o: RegionOp
       const label = o.labels && r.label ? `<span class="rl box">${escape(r.label)}</span>` : "";
       const unit = o.noUnits ? "" : unitAfter(q.package);
       const money = q.package.answer?.value.type === "quantity" && q.package.answer.value.unit === "$" ? `<span class="unit">$</span>` : "";
-      return `<span class="rg">${label}${money}<span class="ab" ${at} style="width:${boxWidth(r.answer, o.band)}px"></span>${unit ? `<span class="unit" data-measure="unit-${q.number}-${r.id}">${escape(unit)}</span>` : ""}</span>`;
+      return `<span class="rg">${label}${money}${answerBox(r.answer, o.band, name)}${unit ? `<span class="unit" data-measure="unit-${q.number}-${r.id}">${escape(unit)}</span>` : ""}</span>`;
     }
     case "choice": {
       if (r.mark === "circle") {
@@ -527,9 +520,9 @@ function regionHtml(q: DraftQuestion, r: AnswerRegion, name: string, o: RegionOp
         // Choices in words ("less than 5", "not equal", "cats") stack in the body type: a card has no room for them in
         // a row at the size of a fact.
         const words = !shapes && r.choices.some((c) => /[a-z]{2}/i.test(c));
-        const circled = `<span class="circ${words ? " words" : ""}${likelihood(r) ? " likelihood" : ""}" ${at}>${r.choices.map((c) => `<span class="co">${choice(c)}</span>`).join("")}</span>`;
+        const circled = (o.fact ? null : letteredHtml(q.package.text, r, at, (w) => keepHyphens(bcNumbers(escape(printedMinus(singularPlaces(w))))))) ?? `<span class="circ${words ? " words" : ""}${likelihood(r) ? " likelihood" : ""}" ${at}>${r.choices.map((c) => `<span class="co">${choice(c)}</span>`).join("")}</span>`;
         // (Unless the question says it: "Circle yes or no.")
-        return o.band.cueChoices && !/\bcircle\b/i.test(q.package.text) ? `<span class="rg"><span class="t1" data-measure="cue-${q.number}-${r.id}"><span>Circle one</span></span>${circled}</span>` : circled;
+        return o.band.cueChoices && !/\bcircle\b/i.test((o.fact ? null : letteredRegion(q.package.text, r))?.stem ?? q.package.text) ? `<span class="rg"><span class="t1" data-measure="cue-${q.number}-${r.id}"><span>Circle one</span></span>${circled}</span>` : circled;
       }
       const choices = r.choices.map((c) => `<span class="ch"><i class="tb"></i><span>${escape(c)}</span></span>`).join("");
       const words = (s: string) => ` ${s.toLowerCase().replace(/[?!.:;,]/g, " ").replace(/\s+/g, " ").trim()} `;
@@ -624,7 +617,7 @@ function regionsSplit(q: DraftQuestion, o: RegionOpts): { inline: string; full: 
     if (inSequence.has(region.id) || o.skip === region.id) continue;
     if (o.choices && (o.choices === "only") !== (region.kind === "choice")) continue;
     const html = regionHtml(q, region, name, o);
-    if (inRow(region)) inline += html;
+    if (inRow(region) && (o.fact || !letteredRegion(q.package.text, region))) inline += html;
     else if (o.answerLast && region.kind === "box") answers += html;
     else full += html;
   }
@@ -637,7 +630,7 @@ function regionsSplit(q: DraftQuestion, o: RegionOpts): { inline: string; full: 
 /** The question's text, marked as its content. */
 /** A word with a hyphen ("ten-frame") never breaks at it: the line breaks before the word. */
 const keepHyphens = (html: string) => html.replace(/\b([A-Za-z]+(?:-[A-Za-z]+)+)\b/g, `<span style="white-space:nowrap">$1</span>`);
-const text = (q: DraftQuestion, cls = "qt", more = "") => `<span class="${cls}" ${mark.questionContent(q.number)}>${keepHyphens(bcNumbers(escape(printedMinus(singularPlaces(q.package.text)))))}${more ? ` ${escape(more)}` : ""}</span>`;
+const text = (q: DraftQuestion, cls = "qt", more = "", whole = false) => `<span class="${cls}" ${mark.questionContent(q.number)}>${keepHyphens(bcNumbers(escape(printedMinus(singularPlaces(whole ? q.package.text : letteredStem(q.package.text, packageItem(q.package).regions))))))}${more ? ` ${escape(more)}` : ""}</span>`;
 const isMath = (s: string) => /^[\d\s+−×÷=?.,()/$¢a-z]*$/i.test(s) && /\d/.test(s) && !/[a-z]{3,}/i.test(s);
 const qtext = (q: DraftQuestion) => text(q, isMath(q.package.text) ? "qm" : "qt");
 
@@ -681,10 +674,10 @@ function lineItem(q: DraftQuestion, band: Band, hint?: WorkedLine | null, work =
 
 /** A fact in a grid: small grey number, the fact, the box. */
 function factItem(q: DraftQuestion, band: Band): string {
-  const { inline } = regionsSplit(q, { band });
+  const { inline } = regionsSplit(q, { band, fact: true }); // (a fact row keeps its lettered question whole, #1215)
   // (The measured layout: the number in the page's number style, on the fact's baseline.)
-  if (band.consistentLayout) return `<div class="q" ${mark.question(q.number)}><span class="fl"><span class="n">${questionNumber(q.number)}</span>${text(q, "qm")}</span>${inline}</div>`;
-  return `<div class="q" ${mark.question(q.number)}><span class="gn">${questionNumber(q.number)}</span>${text(q, "qm")}${inline}</div>`;
+  if (band.consistentLayout) return `<div class="q" ${mark.question(q.number)}><span class="fl"><span class="n">${questionNumber(q.number)}</span>${text(q, "qm", "", true)}</span>${inline}</div>`;
+  return `<div class="q" ${mark.question(q.number)}><span class="gn">${questionNumber(q.number)}</span>${text(q, "qm", "", true)}${inline}</div>`;
 }
 
 /** A sum in columns (whole-number add, subtract and multiply), the answer box under the rule. */
@@ -695,8 +688,15 @@ function columnItem(q: DraftQuestion, band: Band): string {
   const sign = op.kind === "add" ? "+" : op.kind === "subtract" ? "−" : "×";
   const names = regionNames(q);
   const answer = names.find((x) => x.region.kind === "box")!;
-  const box = `<span class="ab" ${measureAttr(answer.name)} style="width:${Math.max(boxWidth(answer.region.kind === "box" ? answer.region.answer : null, band), 72)}px"></span>`;
-  return `<div class="col" ${mark.question(q.number)}><span class="n">${questionNumber(q.number)}</span><div class="sum"><div ${mark.questionContent(q.number)}><div class="row"><span>${a}</span></div><div class="row"><span class="op">${sign}</span><span>${b}</span></div></div><div class="rule">${box}</div></div></div>`;
+  const box = answerBox(answer.region.kind === "box" ? answer.region.answer : null, band, answer.name, 72);
+  return `<div class="col${wideColumn(q, band) ? " col-wide" : ""}" ${mark.question(q.number)}><span class="n">${questionNumber(q.number)}</span><div class="sum"><div ${mark.questionContent(q.number)}><div class="row"><span>${a}</span></div><div class="row"><span class="op">${sign}</span><span>${b}</span></div></div><div class="rule">${box}</div></div></div>`;
+}
+
+function wideColumn(q: DraftQuestion, band: Band): boolean {
+  // Two 328px tracks on measured pages, four 160px tracks on legacy pages.
+  // Leave 22px for the question number, 10px for the gap and room for an optional block border.
+  const available = (band.consistentLayout ? 328 : 160) - 34;
+  return packageItem(q.package).regions.some(r => r.kind === "box" && longNumberWidth(r.answer) > available);
 }
 
 /** A question in a card: number badge, text, its boxes, then work or lines. */
@@ -781,6 +781,14 @@ export function reviewLayout(page: DraftPage): ReviewLayout[] {
   });
 }
 
+/** A block's teaching strips (#1214): a method pair worked on one question, or the words a question uses. */
+function introHtml(b: Block, i: number): string {
+  const way = (m: { label: string; lines: string[] }, n: number) => `<div class="in"><div class="lab">Method ${n + 1} · ${escape(m.label)}</div><div class="wk">${m.lines.map((l) => worked(l.replace(/\.$/, ""))).join(" · ")}</div></div>`;
+  return (b.intro ?? []).map((s, k) => `<div class="panel p-ni intro" data-measure="panel-intro-${i}-${k}">${s.kind === "methods"
+    ? `<div class="lab">Use 2 ways · ${escape(s.question ?? "")}</div><div class="ways">${(s.methods ?? []).map(way).join("")}</div>`
+    : `<div class="lab">Words to know</div>${(s.terms ?? []).map((t) => `<div class="wk"><b>${escape(t.term)}:</b> ${escape(t.meaning)}</div>`).join("")}`}</div>`).join("");
+}
+
 function blockHtml(b: Block, i: number, ctx: Ctx): string {
   const { band, c } = ctx;
   const qs = b.items.map(ctx.q);
@@ -788,23 +796,30 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
   const parent = band.name === "parent";
   // A step page's review questions print under their own "Remember these" label (the U16 review: earlier steps mixed into
   // the page's practice read as off-topic).
+  const finalCheckItem = ["friday-5", "mini-test"].includes(b.slot) ? qs.at(-1)?.number : undefined;
   // Each grid carries its row count (--rows): a page that grows its rows to fill it gives every row the same share.
   const grid = (cls: string, part: DraftQuestion[]) => {
-    const wide = (n: number) => /^(?:two|cols)$/.test(cls) && (["friday-5", "mini-test"].includes(b.slot) && n === part.at(-1)?.number || ((s) => s.wide || s.placesWide)(lineShape(ctx.q(n), band)));
+    const wide = (n: number) => cls === "cols" ? wideColumn(ctx.q(n), band)
+      : cls === "two" && (n === finalCheckItem || ((s) => s.wide || s.placesWide)(lineShape(ctx.q(n), band)));
     return `<div class="${cls}" style="--rows:${gridRows(part.map((q) => q.number), cls === "list" ? 1 : 2, wide).length}">`;
   };
   const list = (render: (q: DraftQuestion, k: number) => string, cls = "list") => {
     // (With the page's Review heading already said, the block's review questions continue its grid.)
     const at = ctx.review[i]?.at ?? -1;
-    if (at < 0) return `${grid(cls, qs)}${qs.map((q, k) => {
-      const last = ["friday-5", "mini-test"].includes(b.slot) && k === qs.length - 1;
-      const html = render(q, k);
-      const compact = last && c.consistentLayout && html.startsWith('<div class="q') && isMath(q.package.text)
-        && packageItem(q.package).format === "write-number" && questionWorkSpace(q.package) > 0;
-      return html.replace(/^(<div class=")([^"]+)(")/, `$1$2${compact ? " compact-wide" : ""}$3${last ? ' style="grid-column:1/-1"' : ""}`);
-    }).join("")}</div>`;
-    if (at === 0) return `<div class="lab" data-measure="review-${i}">Review</div>${grid(cls, qs)}${qs.map((q, k) => render(q, k).replace(/^(<div class="[^"]+")/, ["friday-5", "mini-test"].includes(b.slot) && k === qs.length - 1 ? '$1 style="grid-column:1/-1"' : "$1")).join("")}</div>`;
-    return `${grid(cls, qs.slice(0, at))}${qs.slice(0, at).map(render).join("")}</div><div class="lab" data-measure="review-${i}">Review</div>${grid(cls, qs.slice(at))}${qs.slice(at).map((q, k) => render(q, k + at)).join("")}</div>`;
+    const part = (start: number, end?: number) => {
+      const questions = qs.slice(start, end);
+      const rows = questions.map((q, k) => {
+        const html = render(q, start + k);
+        if (q.number !== finalCheckItem) return html;
+        const compact = at < 0 && c.consistentLayout && html.startsWith('<div class="q') && isMath(q.package.text)
+          && packageItem(q.package).format === "write-number" && questionWorkSpace(q.package) > 0;
+        return html.replace(/^(<div class=")([^"]+)(")/, `$1$2${compact ? " compact-wide" : ""}$3 style="grid-column:1/-1"`);
+      }).join("");
+      return `${grid(cls, questions)}${rows}</div>`;
+    };
+    if (at < 0) return part(0);
+    const heading = `<div class="lab" data-measure="review-${i}">Review</div>`;
+    return (at > 0 ? part(0, at) : "") + heading + part(at);
   };
   const line = (q: DraftQuestion, k: number) => (parent ? parentItem(q, band, b.figures?.[k]) : lineItem(q, band, b.hints?.[k], 80, b.figures?.[k]));
   const items = (cls = "list") => (parent ? list(line, "pcards") : list(line, cls));
@@ -906,7 +921,7 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
       return qs.map((q) => {
         const names = regionNames(q);
         // Each work area names a way to do it (#482 review at db3b1a0: two methods asked, none shown).
-        const ways = twoWays(q.package);
+        const ways = twoWaysMethods(q.package);
         const works = names.filter((x) => x.region.kind === "work").map((x, k) => regionHtml(q, ways && x.region.kind === "work" ? { ...x.region, label: `Method ${k + 1}: ${ways[k] ?? ""}`.trim() } : x.region, x.name, { band, work: 110, ...(c.consistentLayout ? { minimumWork: Math.max(102, questionWorkSpace(q.package) + 38) } : {}) })).join("");
         const boxes = names.filter((x) => x.region.kind === "box").map((x) => regionHtml(q, x.region, x.name, { band, labels: true })).join("");
         return `<div class="tw" ${mark.question(q.number)}><div class="q"><span class="n">${questionNumber(q.number)}</span><span class="lab" style="color:#0C0C0E">${c.consistentLayout ? "Use 2 ways" : "Solve it two ways"}</span><span class="qb">${qtext(q)}</span></div><div class="ways2">${works}${boxes}</div></div>`;
@@ -1035,6 +1050,8 @@ function challengeCard(q: DraftQuestion, band: Band, work: number | "fill"): str
 export interface BesideAnswers {
   /** The measured names of the regions, by their role (never by where they printed). */
   regions: string[];
+  /** Longer numeric boxes may wrap below the stem when the line is too narrow. */
+  wrap?: string[];
   /** "top": each box's top at the first line's top, each circle target on its baseline; "centre": a one-line fact's box
    * centred on it. */
   align: "top" | "centre";
@@ -1084,8 +1101,9 @@ export function pagePlan(page: DraftPage): PagePlan | null {
     // (A comparison prints its box between its numbers: it is not beside its first line.)
     if (!q || comparisonOf(q)) return;
     const terms = termRegions(q);
-    const regions = regionNames(q).filter((x) => !terms.has(x.region.id) && inRow(x.region) && (!kind || x.region.kind === kind)).map((x) => x.name);
-    if (regions.length) beside.set(n, { regions, align, inset });
+    const inline = regionNames(q).filter((x) => !terms.has(x.region.id) && inRow(x.region) && !letteredRegion(q.package.text, x.region) && (!kind || x.region.kind === kind));
+    const wrap = inline.filter(({ region }) => region.kind === "box" && longNumberWidth(region.answer) > 0).map(x => x.name);
+    if (inline.length) beside.set(n, { regions: inline.map(x => x.name), align, inset, ...(wrap.length ? { wrap } : {}) });
   };
   const line = (n: number) => {
     const q = byNumber.get(n);
@@ -1125,7 +1143,7 @@ export function pagePlan(page: DraftPage): PagePlan | null {
         const qs = items.map((n) => byNumber.get(n)!);
         const sums = band.name === "mid" && !(six && b.slot === "on-your-own") && qs.length > 0 && !b.figures?.some(Boolean)
           && qs.every((q) => ["add", "subtract", "multiply"].includes(q.package.operation?.kind ?? "") && packageItem(q.package).regions.length === 1 && !questionWorkSpace(q.package));
-        if (parent) cards(); else if (sums) grid(2); else lines();
+        if (parent) cards(); else if (sums) grid(2, n => wideColumn(byNumber.get(n)!, band)); else lines();
         break;
       }
       case "remember-these": case "finish-these": case "friday-5": case "unit-check": case "mini-test": case "already-know-it":
@@ -1169,6 +1187,7 @@ const GROW = new Set<SlotName>(["challenge", "show-what-you-know", "level-test"]
 
 // ---------- Pages ----------
 
+const bindingSide = (page: DraftPage) => page.number % 2 ? "left" : "right";
 const scanMarks = `<i class="scan tl" ${mark.scanMark("tl")}></i><i class="scan tr" ${mark.scanMark("tr")}></i><i class="scan bl" ${mark.scanMark("bl")}></i><i class="scan br" ${mark.scanMark("br")}></i>`;
 const wordmark = `<span class="wm"><span>Unica Learning</span><i></i></span>`;
 
@@ -1215,12 +1234,12 @@ function dayPage(page: DraftPage, parts: PageParts, c: DayContent): string {
     }
     // Teaching panels already enclose their content. Other optional blocks need a visible boundary around all sections.
     const outline = partialExtra && !["worked-example", "watch-one", "reminder"].includes(b.slot);
-    return [b, i, html, outline] as const;
+    return [b, i, introHtml(b, i) + html, outline] as const;
   }).map(([b, i, html, outline]) => `<section class="blk${outline ? " optional-block" : ""}${GROW.has(b.slot) || c.consistentLayout && b.slot === "word-problems" ? " grow" : ""}" style="--rows:${blockRows(html)}${b.slot === "in-your-head" ? `;flex:0 0 auto` : ""}" data-slot="${b.slot}" data-measure="block-${i}">${html.replace(/<div class="chiprow">([\s\S]*?)<\/div>/g, (_row, inner: string, at: number) => `<div class="chiprow" data-measure="chip-${i}-${at}">${inner.replace('<span class="chip ', `<span data-measure="chipbadge-${i}-${at}" class="chip `).replace('<span class="side">', `<span data-measure="chipnote-${i}-${at}" class="side">`)}</div>`).replace(/<div class="lab"([^>]*)>/g, (tag, attrs: string, at: number) => attrs.includes("data-measure") ? tag : `<div class="lab" data-measure="label-${i}-${at}"${attrs}>`).replace(NUMBER_SPAN, (_tag, cls: string, n: string) => `<span class="${cls}" data-measure="number-${n}">${n}.</span>`).replace(FRAME, (_tag, cls: string, at: number) => `<div class="${cls}" data-measure="frame-${i}-${at}"`)}${missingHtml(b)}</section>`).join("");
   // Finished rows share the remaining page space. Two-method pages keep their explicit writing allocation unless
   // their existing plan requires stretching. No new question or answer enters this rendering step.
   const stretch = c.consistentLayout && c.fillingComplete && (c.atMaximum || !c.blocks.some(b => b.slot === "solve-it-two-ways")) ? " stretch" : "";
-  return `<div class="pg ${band.name}${c.consistentLayout ? " consistent" : ""}${c.extraPractice && c.level >= 19 ? " older-extra" : ""}${stretch} f-${familyOf(page, c)}" data-page-type="${page.type}" style="--work-min:${c.consistentLayout ? workMinimum(c.level) : 64}px">${scanMarks}<div class="frame">${header}<main class="ct" style="--extra-gap:${Math.max(0,Math.min(48,c.extraGap ?? 0))}px" ${mark.slot("content")}>${blocks}</main></div>${footer(page, parts, c.id)}</div>`;
+  return `<div data-spine="${bindingSide(page)}" class="pg ${band.name}${c.consistentLayout ? " consistent" : ""}${stretch} f-${familyOf(page, c)}" data-page-type="${page.type}" style="--work-min:${c.consistentLayout ? workMinimum(c.level) : 64}px">${scanMarks}<div class="frame">${header}<main class="ct" style="--extra-gap:${Math.max(0,Math.min(48,c.extraGap ?? 0))}px" ${mark.slot("content")}>${blocks}</main></div>${footer(page, parts, c.id)}</div>`;
 }
 
 /** Each question's printed number ("3."), marked for the layout checks (src/lib/workbook-layout-check.ts). */
@@ -1262,7 +1281,7 @@ function coverPage(page: DraftPage, parts: PageParts, c: Extract<PageContent, { 
   const plan = book.pages.find(p => p.content?.kind === "how-plan")?.content;
   const topics = plan?.kind === "how-plan" ? [...new Set(plan.rows.map(row => row.topic))].slice(0, 3) : [];
   const path = topics.length ? `<section class="card cover-plan" ${mark.slot("cover-plan")}><span class="lab" ${mark.slot("cover-plan-label")}>From ${escape(name)}'s plan</span><ul>${topics.map((topic, i) => `<li ${mark.slot(`cover-topic-${i}`)}><i></i><span>${escape(topic)}</span></li>`).join("")}</ul></section>` : "";
-  return `<div class="pg mid">${scanMarks}<div class="cv" ${mark.slot("page")}><div class="top">${wordmark}<span class="wn">Workbook ${c.workbook} · 10 days</span></div>${UNICA_MARK}`
+  return `<div data-spine="${bindingSide(page)}" class="pg mid">${scanMarks}<div class="cv" ${mark.slot("page")}><div class="top">${wordmark}<span class="wn">Workbook ${c.workbook} · 10 days</span></div>${UNICA_MARK}`
     + `<div class="for" ${mark.slot("made-for")}>${escape(coverForLine(name, c.level))}</div>`
     + `<h1 ${mark.slot("cover-title")}>${escape(c.title[0])}<br><span class="hl">${escape(c.title[1])}</span></h1>`
     + `<div class="card made" ${mark.slot("made-from")}><span class="lab">${escape(label)}</span><p>${escape(c.sentence.replaceAll(c.child, name))}</p></div>${path}`
@@ -1290,14 +1309,14 @@ function howPlanPage(page: DraftPage, parts: PageParts, c: Extract<PageContent, 
     { chip: { label: "Stuck?", cls: "c-ni", icon: ICONS.book }, text: "Ask for help using Maya, the AI Teaching Assistant." },
     { chip: { label: "Fix it", cls: "c-fx", icon: ICONS.wrench }, text: c.workbook === 1 ? "Scan finished pages. Questions your child needs to practise can return in the next workbook." : "Anything your child got wrong in the previous workbook comes back as new questions." },
   ];
-  return `<div class="pg mid">${scanMarks}<div class="hp" ${mark.slot("page")}><div class="top"><span>HOW IT WORKS · ${escape(c.child.toUpperCase())}'S PLAN</span><span>WORKBOOK ${c.workbook}</span></div>`
+  return `<div data-spine="${bindingSide(page)}" class="pg mid">${scanMarks}<div class="hp" ${mark.slot("page")}><div class="top"><span>HOW IT WORKS · ${escape(c.child.toUpperCase())}'S PLAN</span><span>WORKBOOK ${c.workbook}</span></div>`
     + `<table><thead><tr><th style="width:96px">DAY</th><th>TOPIC</th><th style="width:96px">PAGES${times.size ? "<br>REQUIRED TIME" : ""}</th><th style="width:56px;text-align:right">DONE</th></tr></thead><tbody>${rows}</tbody></table>`
     + `<div class="how"><span class="lab">How it works</span><div class="hw">${how.map((h, i) => `<div>${chipHtml(h.chip)}<p ${mark.slot(`how-${i}`)}>${escape(h.text).replace("unicalearning.com/account", `<span class="scan-address" ${mark.slot("scan-address")}>unicalearning.com/account</span>`)}</p></div>`).join("")}</div></div>`
     + `</div>${footer(page, parts, c.id)}</div>`;
 }
 
 function blankPage(page: DraftPage, parts: PageParts, c: Extract<PageContent, { kind: "blank" }>): string {
-  return `<div class="pg mid">${scanMarks}${footer(page, parts, c.id)}</div>`;
+  return `<div data-spine="${bindingSide(page)}" class="pg mid">${scanMarks}${footer(page, parts, c.id)}</div>`;
 }
 
 // ---------- The fit check ----------
@@ -1428,6 +1447,7 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
     const feedback = feedbackItemProblem(q.package);
     if (feedback) problems.push({ question: q.number, slot: slotOf(q.number), reason: `${at}: ${feedback}` });
     const content = measured.get(`question-${q.number}-content`);
+    const question = measured.get(`question-${q.number}`);
     for (const { region, name } of regionNames(q)) {
       const m = measured.get(name);
       if (!m) continue;
@@ -1439,7 +1459,12 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
       if (region.kind === "box") {
         const minimum=c.consistentLayout ? c.level<=3 ? 56 : 48 : band.box;
         if (m.height < minimum - 0.5) small("answer box height", m.height, minimum);
-        if (m.width < (c.consistentLayout ? 48 : ANSWER_MIN) - 0.5) small("answer box width", m.width, c.consistentLayout ? 48 : ANSWER_MIN);
+        // The fake engine supplies placeholder rectangles. Only the real layout measures the answer's ink space.
+        const numericWidth = content?.firstLine ? longNumberWidth(region.answer) : 0;
+        const width = Math.max(numericWidth, c.consistentLayout ? 48 : ANSWER_MIN);
+        if (m.width < width - 0.5) small("answer box width", m.width, width);
+        if (numericWidth && question && (m.x < question.x - .5 || m.x + m.width > question.x + question.width + .5))
+          problems.push({ question: q.number, slot: slotOf(q.number), reason: `${at}: question ${q.number}'s answer box runs past its column` });
       } else if (region.kind === "work") {
         const grid = ["remember-these", "now-you", "finish-these", "on-your-own", "practice-row", "unit-b-practice", "mixed-set", "friday-5"].includes(slotOf(q.number) ?? "");
         const minimum = c.consistentLayout ? slotOf(q.number) === "solve-it-two-ways" ? Math.max(102, questionWorkSpace(q.package) + 38) : grid ? Math.max(32, questionWorkSpace(q.package)) : workMinimum(c.level) : WORK_MIN;

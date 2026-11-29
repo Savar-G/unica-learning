@@ -522,6 +522,517 @@ export type Database = {
           },
         ]
       }
+      bank_levels: {
+        Row: {
+          basis: Json | null
+          config: Json
+          created_at: string
+          default_region: string | null
+          display_name: string
+          id: string
+          position: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json | null
+          config?: Json
+          created_at?: string
+          default_region?: string | null
+          display_name: string
+          id: string
+          position: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json | null
+          config?: Json
+          created_at?: string
+          default_region?: string | null
+          display_name?: string
+          id?: string
+          position?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bank_questions: {
+        Row: {
+          basis: Json | null
+          created_at: string
+          difficulty: number
+          id: string
+          level_id: string
+          phrasings: Json
+          position: number
+          regions: string[] | null
+          revision: number
+          scenario_kind: string
+          slots: Json
+          solver: Json
+          status: string
+          unit: string
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json | null
+          created_at?: string
+          difficulty: number
+          id: string
+          level_id: string
+          phrasings: Json
+          position: number
+          regions?: string[] | null
+          revision?: number
+          scenario_kind: string
+          slots: Json
+          solver: Json
+          status?: string
+          unit: string
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json | null
+          created_at?: string
+          difficulty?: number
+          id?: string
+          level_id?: string
+          phrasings?: Json
+          position?: number
+          regions?: string[] | null
+          revision?: number
+          scenario_kind?: string
+          slots?: Json
+          solver?: Json
+          status?: string
+          unit?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_questions_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_reference_images: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          note: string | null
+          path: string | null
+          source_ref: string
+          transcript: Json | null
+          transcript_status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          note?: string | null
+          path?: string | null
+          source_ref: string
+          transcript?: Json | null
+          transcript_status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          path?: string | null
+          source_ref?: string
+          transcript?: Json | null
+          transcript_status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bank_reference_topic_methods: {
+        Row: {
+          created_at: string
+          digest: string
+          id: string
+          level: string
+          record: Json
+          source: string
+          status: string
+          topic_number: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          digest: string
+          id?: string
+          level: string
+          record: Json
+          source: string
+          status?: string
+          topic_number: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          digest?: string
+          id?: string
+          level?: string
+          record?: Json
+          source?: string
+          status?: string
+          topic_number?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bank_region_packs: {
+        Row: {
+          basis: Json | null
+          clock_format: string | null
+          coins: Json
+          created_at: string
+          date_format: string | null
+          grade_names: Json | null
+          id: string
+          level_id: string
+          position: number
+          revision: number
+          spelling: Json
+          status: string
+          units: Json
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json | null
+          clock_format?: string | null
+          coins: Json
+          created_at?: string
+          date_format?: string | null
+          grade_names?: Json | null
+          id: string
+          level_id: string
+          position: number
+          revision?: number
+          spelling: Json
+          status?: string
+          units: Json
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json | null
+          clock_format?: string | null
+          coins?: Json
+          created_at?: string
+          date_format?: string | null
+          grade_names?: Json | null
+          id?: string
+          level_id?: string
+          position?: number
+          revision?: number
+          spelling?: Json
+          status?: string
+          units?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_region_packs_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_reviews: {
+        Row: {
+          comment: string | null
+          created_at: string
+          decision: string
+          id: number
+          item_key: string
+          item_kind: string
+          level_id: string
+          reviewer: string
+          revision: number
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          decision: string
+          id?: never
+          item_key: string
+          item_kind: string
+          level_id: string
+          reviewer: string
+          revision: number
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          decision?: string
+          id?: never
+          item_key?: string
+          item_kind?: string
+          level_id?: string
+          reviewer?: string
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_reviews_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_scenarios: {
+        Row: {
+          basis: Json | null
+          content: Json
+          created_at: string
+          id: string
+          interest: string
+          kind: string
+          level_band: string | null
+          level_id: string
+          position: number
+          revision: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json | null
+          content: Json
+          created_at?: string
+          id: string
+          interest: string
+          kind: string
+          level_band?: string | null
+          level_id: string
+          position: number
+          revision?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json | null
+          content?: Json
+          created_at?: string
+          id?: string
+          interest?: string
+          kind?: string
+          level_band?: string | null
+          level_id?: string
+          position?: number
+          revision?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_scenarios_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_sheets: {
+        Row: {
+          basis: Json
+          content: Json
+          created_at: string
+          first_page: number
+          kind: string
+          level_id: string
+          position: number
+          revision: number
+          sheet_id: string
+          status: string
+          topic_id: string
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json
+          content: Json
+          created_at?: string
+          first_page: number
+          kind: string
+          level_id: string
+          position: number
+          revision?: number
+          sheet_id: string
+          status?: string
+          topic_id: string
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json
+          content?: Json
+          created_at?: string
+          first_page?: number
+          kind?: string
+          level_id?: string
+          position?: number
+          revision?: number
+          sheet_id?: string
+          status?: string
+          topic_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheets_level_id_topic_id_fkey"
+            columns: ["level_id", "topic_id"]
+            isOneToOne: false
+            referencedRelation: "bank_topics"
+            referencedColumns: ["level_id", "id"]
+          },
+        ]
+      }
+      bank_snapshot_items: {
+        Row: {
+          content: Json
+          hash: string
+          key: string
+          kind: string
+          position: number
+          snapshot_id: string
+        }
+        Insert: {
+          content: Json
+          hash: string
+          key: string
+          kind: string
+          position: number
+          snapshot_id: string
+        }
+        Update: {
+          content?: Json
+          hash?: string
+          key?: string
+          kind?: string
+          position?: number
+          snapshot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_snapshot_items_snapshot_id_fkey"
+            columns: ["snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "bank_snapshots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_snapshots: {
+        Row: {
+          content_hash: string
+          frozen_at: string
+          frozen_by: string
+          id: string
+          item_count: number
+          level_id: string
+          manifest_hash: string
+          min_engine_version: string
+          name: string
+          version: number
+        }
+        Insert: {
+          content_hash: string
+          frozen_at?: string
+          frozen_by: string
+          id?: string
+          item_count: number
+          level_id: string
+          manifest_hash: string
+          min_engine_version: string
+          name: string
+          version: number
+        }
+        Update: {
+          content_hash?: string
+          frozen_at?: string
+          frozen_by?: string
+          id?: string
+          item_count?: number
+          level_id?: string
+          manifest_hash?: string
+          min_engine_version?: string
+          name?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_snapshots_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_topics: {
+        Row: {
+          basis: Json | null
+          child_title: string | null
+          code: string
+          created_at: string
+          id: string
+          level_id: string
+          position: number
+          standards_tags: string[]
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          basis?: Json | null
+          child_title?: string | null
+          code: string
+          created_at?: string
+          id: string
+          level_id: string
+          position: number
+          standards_tags?: string[]
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          basis?: Json | null
+          child_title?: string | null
+          code?: string
+          created_at?: string
+          id?: string
+          level_id?: string
+          position?: number
+          standards_tags?: string[]
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_topics_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       booking_family_links: {
         Row: {
           hold_id: string
@@ -775,6 +1286,54 @@ export type Database = {
             columns: ["report_id"]
             isOneToOne: false
             referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      child_bank_state: {
+        Row: {
+          child_id: string
+          created_at: string
+          level_id: string
+          level_test_state: string
+          pages_request: string
+          parent_id: string
+          start_sheet_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          child_id: string
+          created_at?: string
+          level_id: string
+          level_test_state?: string
+          pages_request?: string
+          parent_id: string
+          start_sheet_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          child_id?: string
+          created_at?: string
+          level_id?: string
+          level_test_state?: string
+          pages_request?: string
+          parent_id?: string
+          start_sheet_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "child_bank_state_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "child_bank_state_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
             referencedColumns: ["id"]
           },
         ]
@@ -1109,6 +1668,93 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "parents"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      child_sheet_results: {
+        Row: {
+          attempt: number
+          child_id: string
+          created_at: string
+          id: string
+          items_scored: number
+          items_total: number
+          marks_version: number
+          mistakes: number
+          parent_id: string
+          printed_revision: string
+          result: string
+          sheet_id: string
+          updated_at: string
+          workbook_id: string
+        }
+        Insert: {
+          attempt: number
+          child_id: string
+          created_at?: string
+          id?: string
+          items_scored: number
+          items_total: number
+          marks_version: number
+          mistakes: number
+          parent_id: string
+          printed_revision: string
+          result: string
+          sheet_id: string
+          updated_at?: string
+          workbook_id: string
+        }
+        Update: {
+          attempt?: number
+          child_id?: string
+          created_at?: string
+          id?: string
+          items_scored?: number
+          items_total?: number
+          marks_version?: number
+          mistakes?: number
+          parent_id?: string
+          printed_revision?: string
+          result?: string
+          sheet_id?: string
+          updated_at?: string
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "child_sheet_results_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "child_sheet_results_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "child_sheet_results_sheet_fkey"
+            columns: ["workbook_id", "sheet_id", "attempt"]
+            isOneToOne: false
+            referencedRelation: "workbook_sheets"
+            referencedColumns: ["workbook_id", "sheet_id", "attempt"]
+          },
+          {
+            foreignKeyName: "child_sheet_results_workbook_child_fkey"
+            columns: ["workbook_id", "child_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "child_id"]
+          },
+          {
+            foreignKeyName: "child_sheet_results_workbook_fkey"
+            columns: ["workbook_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "parent_id"]
           },
         ]
       }
@@ -2005,17 +2651,21 @@ export type Database = {
         Row: {
           assessment_id: string | null
           assessment_question_id: string | null
+          assistance: string | null
           child_id: string
           created_at: string
           evidence_id: string | null
           evidence_kind: string | null
+          generated_question: string | null
           hints: number
           id: string
           idempotency_key: string
           mistake: string | null
+          observations: Json | null
           occurred_at: string
           parent_id: string
           question_source: string
+          related_event_id: string | null
           result: string
           skill_standard: string
           skills: string[]
@@ -2029,17 +2679,21 @@ export type Database = {
         Insert: {
           assessment_id?: string | null
           assessment_question_id?: string | null
+          assistance?: string | null
           child_id: string
           created_at?: string
           evidence_id?: string | null
           evidence_kind?: string | null
+          generated_question?: string | null
           hints?: number
           id?: string
           idempotency_key: string
           mistake?: string | null
+          observations?: Json | null
           occurred_at: string
           parent_id: string
           question_source: string
+          related_event_id?: string | null
           result: string
           skill_standard: string
           skills?: string[]
@@ -2053,17 +2707,21 @@ export type Database = {
         Update: {
           assessment_id?: string | null
           assessment_question_id?: string | null
+          assistance?: string | null
           child_id?: string
           created_at?: string
           evidence_id?: string | null
           evidence_kind?: string | null
+          generated_question?: string | null
           hints?: number
           id?: string
           idempotency_key?: string
           mistake?: string | null
+          observations?: Json | null
           occurred_at?: string
           parent_id?: string
           question_source?: string
+          related_event_id?: string | null
           result?: string
           skill_standard?: string
           skills?: string[]
@@ -2102,6 +2760,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "parents"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_events_related_event_fkey"
+            columns: ["related_event_id", "child_id"]
+            isOneToOne: false
+            referencedRelation: "learning_events"
+            referencedColumns: ["id", "child_id"]
           },
           {
             foreignKeyName: "learning_events_workbook_fkey"
@@ -4948,10 +5613,12 @@ export type Database = {
           model: string | null
           page_id: string
           parent_id: string
+          pending_time_log: Json | null
           photo_id: string
           printed_revision: string
           prompt: string | null
           state: string
+          time_log_retry_at: string | null
           workbook_id: string
         }
         Insert: {
@@ -4969,10 +5636,12 @@ export type Database = {
           model?: string | null
           page_id: string
           parent_id: string
+          pending_time_log?: Json | null
           photo_id: string
           printed_revision: string
           prompt?: string | null
           state?: string
+          time_log_retry_at?: string | null
           workbook_id: string
         }
         Update: {
@@ -4990,10 +5659,12 @@ export type Database = {
           model?: string | null
           page_id?: string
           parent_id?: string
+          pending_time_log?: Json | null
           photo_id?: string
           printed_revision?: string
           prompt?: string | null
           state?: string
+          time_log_retry_at?: string | null
           workbook_id?: string
         }
         Relationships: [
@@ -5081,18 +5752,21 @@ export type Database = {
           parent_id: string
           profile_revision: number
           revision: number
+          sheet_results_revision: number
         }
         Insert: {
           child_id: string
           parent_id: string
           profile_revision?: number
           revision?: number
+          sheet_results_revision?: number
         }
         Update: {
           child_id?: string
           parent_id?: string
           profile_revision?: number
           revision?: number
+          sheet_results_revision?: number
         }
         Relationships: [
           {
@@ -5184,6 +5858,7 @@ export type Database = {
           parent_id: string
           photo_check: Json | null
           printed_revision: string | null
+          reject_reason: string | null
           reserved_bytes: number
           send_after: string | null
           send_undone_at: string | null
@@ -5205,6 +5880,7 @@ export type Database = {
           parent_id: string
           photo_check?: Json | null
           printed_revision?: string | null
+          reject_reason?: string | null
           reserved_bytes: number
           send_after?: string | null
           send_undone_at?: string | null
@@ -5226,6 +5902,7 @@ export type Database = {
           parent_id?: string
           photo_check?: Json | null
           printed_revision?: string | null
+          reject_reason?: string | null
           reserved_bytes?: number
           send_after?: string | null
           send_undone_at?: string | null
@@ -5287,6 +5964,24 @@ export type Database = {
           state?: string
           updated_at?: string
           waiting?: number
+        }
+        Relationships: []
+      }
+      scan_time_log_queue_cursor: {
+        Row: {
+          after_photo_id: string | null
+          after_retry_at: string | null
+          singleton: boolean
+        }
+        Insert: {
+          after_photo_id?: string | null
+          after_retry_at?: string | null
+          singleton?: boolean
+        }
+        Update: {
+          after_photo_id?: string | null
+          after_retry_at?: string | null
+          singleton?: boolean
         }
         Relationships: []
       }
@@ -5522,6 +6217,271 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      social_accounts: {
+        Row: {
+          account_id: string
+          name: string
+          platform: string
+          read_at: string
+        }
+        Insert: {
+          account_id: string
+          name: string
+          platform: string
+          read_at: string
+        }
+        Update: {
+          account_id?: string
+          name?: string
+          platform?: string
+          read_at?: string
+        }
+        Relationships: []
+      }
+      social_audience_snapshots: {
+        Row: {
+          dimension: string
+          label: string
+          platform: string
+          read_at: string
+          unit: string
+          value: number
+        }
+        Insert: {
+          dimension: string
+          label: string
+          platform: string
+          read_at: string
+          unit: string
+          value: number
+        }
+        Update: {
+          dimension?: string
+          label?: string
+          platform?: string
+          read_at?: string
+          unit?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_audience_snapshots_platform_fkey"
+            columns: ["platform"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["platform"]
+          },
+        ]
+      }
+      social_daily_snapshots: {
+        Row: {
+          day: string
+          followers: number | null
+          followers_gained: number | null
+          interactions: number | null
+          link_clicks: number | null
+          platform: string
+          profile_visits: number | null
+          raw: Json
+          reach: number | null
+          read_at: string
+          views: number | null
+        }
+        Insert: {
+          day: string
+          followers?: number | null
+          followers_gained?: number | null
+          interactions?: number | null
+          link_clicks?: number | null
+          platform: string
+          profile_visits?: number | null
+          raw: Json
+          reach?: number | null
+          read_at: string
+          views?: number | null
+        }
+        Update: {
+          day?: string
+          followers?: number | null
+          followers_gained?: number | null
+          interactions?: number | null
+          link_clicks?: number | null
+          platform?: string
+          profile_visits?: number | null
+          raw?: Json
+          reach?: number | null
+          read_at?: string
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_daily_snapshots_platform_fkey"
+            columns: ["platform"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["platform"]
+          },
+        ]
+      }
+      social_post_snapshots: {
+        Row: {
+          comments: number | null
+          follows: number | null
+          likes: number | null
+          platform: string
+          post_id: string
+          raw: Json
+          reach: number | null
+          read_at: string
+          saves: number | null
+          shares: number | null
+          views: number | null
+          watch_percent: number | null
+          watch_seconds: number | null
+        }
+        Insert: {
+          comments?: number | null
+          follows?: number | null
+          likes?: number | null
+          platform: string
+          post_id: string
+          raw: Json
+          reach?: number | null
+          read_at: string
+          saves?: number | null
+          shares?: number | null
+          views?: number | null
+          watch_percent?: number | null
+          watch_seconds?: number | null
+        }
+        Update: {
+          comments?: number | null
+          follows?: number | null
+          likes?: number | null
+          platform?: string
+          post_id?: string
+          raw?: Json
+          reach?: number | null
+          read_at?: string
+          saves?: number | null
+          shares?: number | null
+          views?: number | null
+          watch_percent?: number | null
+          watch_seconds?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_post_snapshots_platform_post_id_fkey"
+            columns: ["platform", "post_id"]
+            isOneToOne: false
+            referencedRelation: "social_posts"
+            referencedColumns: ["platform", "post_id"]
+          },
+        ]
+      }
+      social_posts: {
+        Row: {
+          caption: string
+          format: string
+          permalink: string
+          platform: string
+          post_id: string
+          published_at: string
+          utm_campaign: string | null
+          utm_content: string | null
+        }
+        Insert: {
+          caption: string
+          format: string
+          permalink: string
+          platform: string
+          post_id: string
+          published_at: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+        }
+        Update: {
+          caption?: string
+          format?: string
+          permalink?: string
+          platform?: string
+          post_id?: string
+          published_at?: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_posts_platform_fkey"
+            columns: ["platform"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["platform"]
+          },
+        ]
+      }
+      social_refresh_results: {
+        Row: {
+          message: string | null
+          platform: string
+          started_at: string
+          status: string
+        }
+        Insert: {
+          message?: string | null
+          platform: string
+          started_at: string
+          status: string
+        }
+        Update: {
+          message?: string | null
+          platform?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_refresh_results_started_at_fkey"
+            columns: ["started_at"]
+            isOneToOne: false
+            referencedRelation: "social_refreshes"
+            referencedColumns: ["started_at"]
+          },
+        ]
+      }
+      social_refreshes: {
+        Row: {
+          started_at: string
+        }
+        Insert: {
+          started_at: string
+        }
+        Update: {
+          started_at?: string
+        }
+        Relationships: []
+      }
+      social_tiktok_tokens: {
+        Row: {
+          access_expires_at: string
+          access_token: string
+          business_id: string
+          refresh_token: string
+        }
+        Insert: {
+          access_expires_at: string
+          access_token: string
+          business_id: string
+          refresh_token: string
+        }
+        Update: {
+          access_expires_at?: string
+          access_token?: string
+          business_id?: string
+          refresh_token?: string
+        }
+        Relationships: []
       }
       team_digest_days: {
         Row: {
@@ -6812,6 +7772,134 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "parents"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      workbook_item_answers: {
+        Row: {
+          accepted_forms: Json
+          answer_kind: string
+          answer_value: string
+          attempt: number
+          child_id: string
+          created_at: string
+          difficulty: number
+          engine_version: string
+          id: string
+          item_hash: string
+          item_id: string
+          page_id: string
+          page_number: number
+          params: Json
+          parent_id: string
+          parts: Json
+          phrasing_id: string | null
+          printed_revision: string
+          prompt: string
+          question_id: string | null
+          question_number: number
+          row_id: string
+          scenario_id: string | null
+          shape: string
+          shape_version: number
+          sheet_id: string
+          snapshot_id: string
+          unit: string | null
+          workbook_id: string
+          worked_steps: Json
+        }
+        Insert: {
+          accepted_forms?: Json
+          answer_kind: string
+          answer_value: string
+          attempt: number
+          child_id: string
+          created_at?: string
+          difficulty: number
+          engine_version: string
+          id?: string
+          item_hash: string
+          item_id: string
+          page_id: string
+          page_number: number
+          params: Json
+          parent_id: string
+          parts: Json
+          phrasing_id?: string | null
+          printed_revision: string
+          prompt: string
+          question_id?: string | null
+          question_number: number
+          row_id: string
+          scenario_id?: string | null
+          shape: string
+          shape_version: number
+          sheet_id: string
+          snapshot_id: string
+          unit?: string | null
+          workbook_id: string
+          worked_steps: Json
+        }
+        Update: {
+          accepted_forms?: Json
+          answer_kind?: string
+          answer_value?: string
+          attempt?: number
+          child_id?: string
+          created_at?: string
+          difficulty?: number
+          engine_version?: string
+          id?: string
+          item_hash?: string
+          item_id?: string
+          page_id?: string
+          page_number?: number
+          params?: Json
+          parent_id?: string
+          parts?: Json
+          phrasing_id?: string | null
+          printed_revision?: string
+          prompt?: string
+          question_id?: string | null
+          question_number?: number
+          row_id?: string
+          scenario_id?: string | null
+          shape?: string
+          shape_version?: number
+          sheet_id?: string
+          snapshot_id?: string
+          unit?: string | null
+          workbook_id?: string
+          worked_steps?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_item_answers_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_item_answers_page_fkey"
+            columns: ["page_id", "workbook_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id", "workbook_id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_item_answers_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workbook_item_answers_workbook_child_fkey"
+            columns: ["workbook_id", "child_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "child_id"]
           },
         ]
       }
@@ -8501,6 +9589,214 @@ export type Database = {
           },
         ]
       }
+      workbook_sheets: {
+        Row: {
+          attempt: number
+          back_page_number: number
+          child_id: string
+          created_at: string
+          day: number
+          front_page_number: number
+          id: string
+          parent_id: string
+          queue_reason: string | null
+          sheet_id: string
+          snapshot_id: string
+          starts_day: boolean
+          workbook_id: string
+        }
+        Insert: {
+          attempt: number
+          back_page_number: number
+          child_id: string
+          created_at?: string
+          day: number
+          front_page_number: number
+          id?: string
+          parent_id: string
+          queue_reason?: string | null
+          sheet_id: string
+          snapshot_id: string
+          starts_day: boolean
+          workbook_id: string
+        }
+        Update: {
+          attempt?: number
+          back_page_number?: number
+          child_id?: string
+          created_at?: string
+          day?: number
+          front_page_number?: number
+          id?: string
+          parent_id?: string
+          queue_reason?: string | null
+          sheet_id?: string
+          snapshot_id?: string
+          starts_day?: boolean
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_sheets_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_sheets_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workbook_sheets_workbook_child_fkey"
+            columns: ["workbook_id", "child_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "child_id"]
+          },
+          {
+            foreignKeyName: "workbook_sheets_workbook_fkey"
+            columns: ["workbook_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "parent_id"]
+          },
+        ]
+      }
+      workbook_time_logs: {
+        Row: {
+          child_id: string
+          created_at: string
+          day: number
+          end_time: string | null
+          first_sheet_id: string
+          id: string
+          minutes: number | null
+          page_id: string
+          parent_id: string
+          reading_state: string
+          start_time: string | null
+          workbook_id: string
+        }
+        Insert: {
+          child_id: string
+          created_at?: string
+          day: number
+          end_time?: string | null
+          first_sheet_id: string
+          id?: string
+          minutes?: number | null
+          page_id: string
+          parent_id: string
+          reading_state?: string
+          start_time?: string | null
+          workbook_id: string
+        }
+        Update: {
+          child_id?: string
+          created_at?: string
+          day?: number
+          end_time?: string | null
+          first_sheet_id?: string
+          id?: string
+          minutes?: number | null
+          page_id?: string
+          parent_id?: string
+          reading_state?: string
+          start_time?: string | null
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_time_logs_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_time_logs_page_fkey"
+            columns: ["page_id", "workbook_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id", "workbook_id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_time_logs_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workbook_time_logs_workbook_child_fkey"
+            columns: ["workbook_id", "child_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "child_id"]
+          },
+        ]
+      }
+      workbook_v2_allocations: {
+        Row: {
+          allocated_at: string
+          allocation: Json
+          child_id: string
+          created_at: string
+          id: string
+          input_hash: string
+          input_path: string
+          parent_id: string
+          request_key: string
+          workbook_id: string
+          workbook_number: number
+        }
+        Insert: {
+          allocated_at: string
+          allocation: Json
+          child_id: string
+          created_at?: string
+          id?: string
+          input_hash: string
+          input_path: string
+          parent_id: string
+          request_key: string
+          workbook_id: string
+          workbook_number: number
+        }
+        Update: {
+          allocated_at?: string
+          allocation?: Json
+          child_id?: string
+          created_at?: string
+          id?: string
+          input_hash?: string
+          input_path?: string
+          parent_id?: string
+          request_key?: string
+          workbook_id?: string
+          workbook_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_v2_allocations_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "workbook_v2_allocations_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workbook_workers: {
         Row: {
           build: string | null
@@ -8542,11 +9838,19 @@ export type Database = {
       workbooks: {
         Row: {
           approved_at: string | null
+          bank_snapshot_hash: string | null
+          bank_snapshot_id: string | null
           child_id: string
           created_at: string
+          engine_version: string | null
+          font_hashes: Json | null
+          generator: string
           id: string
+          input_hash: string | null
+          input_path: string | null
           levels: number[]
           number: number
+          pages_per_day: number | null
           parent_id: string
           pdf_path: string | null
           pdf_sha256: string | null
@@ -8554,16 +9858,25 @@ export type Database = {
           printed_at: string | null
           printed_revision: string | null
           profile_build: string | null
+          renderer_version: string | null
           shipped_at: string | null
           status: string
         }
         Insert: {
           approved_at?: string | null
+          bank_snapshot_hash?: string | null
+          bank_snapshot_id?: string | null
           child_id: string
           created_at?: string
+          engine_version?: string | null
+          font_hashes?: Json | null
+          generator?: string
           id: string
+          input_hash?: string | null
+          input_path?: string | null
           levels: number[]
           number: number
+          pages_per_day?: number | null
           parent_id: string
           pdf_path?: string | null
           pdf_sha256?: string | null
@@ -8571,16 +9884,25 @@ export type Database = {
           printed_at?: string | null
           printed_revision?: string | null
           profile_build?: string | null
+          renderer_version?: string | null
           shipped_at?: string | null
           status?: string
         }
         Update: {
           approved_at?: string | null
+          bank_snapshot_hash?: string | null
+          bank_snapshot_id?: string | null
           child_id?: string
           created_at?: string
+          engine_version?: string | null
+          font_hashes?: Json | null
+          generator?: string
           id?: string
+          input_hash?: string | null
+          input_path?: string | null
           levels?: number[]
           number?: number
+          pages_per_day?: number | null
           parent_id?: string
           pdf_path?: string | null
           pdf_sha256?: string | null
@@ -8588,6 +9910,7 @@ export type Database = {
           printed_at?: string | null
           printed_revision?: string | null
           profile_build?: string | null
+          renderer_version?: string | null
           shipped_at?: string | null
           status?: string
         }
@@ -8634,6 +9957,75 @@ export type Database = {
         }
         Relationships: []
       }
+      social_latest_audience: {
+        Row: {
+          dimension: string | null
+          label: string | null
+          platform: string | null
+          read_at: string | null
+          unit: string | null
+          value: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_audience_snapshots_platform_fkey"
+            columns: ["platform"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["platform"]
+          },
+        ]
+      }
+      social_latest_days: {
+        Row: {
+          day: string | null
+          followers: number | null
+          followers_gained: number | null
+          interactions: number | null
+          link_clicks: number | null
+          platform: string | null
+          profile_visits: number | null
+          raw: Json | null
+          reach: number | null
+          read_at: string | null
+          views: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_daily_snapshots_platform_fkey"
+            columns: ["platform"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["platform"]
+          },
+        ]
+      }
+      social_post_milestone_reads: {
+        Row: {
+          comments: number | null
+          follows: number | null
+          likes: number | null
+          platform: string | null
+          post_id: string | null
+          raw: Json | null
+          reach: number | null
+          read_at: string | null
+          saves: number | null
+          shares: number | null
+          views: number | null
+          watch_percent: number | null
+          watch_seconds: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_post_snapshots_platform_post_id_fkey"
+            columns: ["platform", "post_id"]
+            isOneToOne: false
+            referencedRelation: "social_posts"
+            referencedColumns: ["platform", "post_id"]
+          },
+        ]
+      }
     }
     Functions: {
       _admit_workbook_scan_receipt: {
@@ -8648,11 +10040,19 @@ export type Database = {
         Args: { p_book: string }
         Returns: {
           approved_at: string | null
+          bank_snapshot_hash: string | null
+          bank_snapshot_id: string | null
           child_id: string
           created_at: string
+          engine_version: string | null
+          font_hashes: Json | null
+          generator: string
           id: string
+          input_hash: string | null
+          input_path: string | null
           levels: number[]
           number: number
+          pages_per_day: number | null
           parent_id: string
           pdf_path: string | null
           pdf_sha256: string | null
@@ -8660,6 +10060,7 @@ export type Database = {
           printed_at: string | null
           printed_revision: string | null
           profile_build: string | null
+          renderer_version: string | null
           shipped_at: string | null
           status: string
         }
@@ -9000,11 +10401,19 @@ export type Database = {
         Args: never
         Returns: {
           approved_at: string | null
+          bank_snapshot_hash: string | null
+          bank_snapshot_id: string | null
           child_id: string
           created_at: string
+          engine_version: string | null
+          font_hashes: Json | null
+          generator: string
           id: string
+          input_hash: string | null
+          input_path: string | null
           levels: number[]
           number: number
+          pages_per_day: number | null
           parent_id: string
           pdf_path: string | null
           pdf_sha256: string | null
@@ -9012,6 +10421,7 @@ export type Database = {
           printed_at: string | null
           printed_revision: string | null
           profile_build: string | null
+          renderer_version: string | null
           shipped_at: string | null
           status: string
         }[]
@@ -9156,6 +10566,30 @@ export type Database = {
       admin_site_traffic: {
         Args: { p_days?: number; p_with_tests?: boolean }
         Returns: Json
+      }
+      admin_social_attribution: {
+        Args: { p_day: string }
+        Returns: {
+          cards: number
+          checks: number
+          platform: string
+          post_id: string
+          signups: number
+          visits: number
+          week_cards: number
+          week_checks: number
+          week_signups: number
+          week_visits: number
+        }[]
+      }
+      admin_social_email: {
+        Args: { p_day: string }
+        Returns: {
+          clicks: number
+          delivered: number
+          failed: number
+          sent: number
+        }[]
       }
       admin_team_ids: { Args: never; Returns: string[] }
       admin_team_names: {
@@ -9367,6 +10801,7 @@ export type Database = {
       }
       ai_history_row_line: { Args: { j: Json }; Returns: string }
       ai_history_valid_row: { Args: { j: Json }; Returns: boolean }
+      allocate_v2_workbook: { Args: { p_allocation: Json }; Returns: Json }
       append_maya_call_connection: {
         Args: { p_call: string; p_kind: string; p_revision: number }
         Returns: string
@@ -9408,6 +10843,19 @@ export type Database = {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
       }
+      bank_canonical_json: { Args: { p_value: Json }; Returns: string }
+      bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
+      bank_json_key_index: { Args: { p_key: string }; Returns: number }
+      bank_json_utf16_sort_key: { Args: { p_key: string }; Returns: string }
+      bank_live_items: {
+        Args: { p_level_id: string }
+        Returns: {
+          key: string
+          kind: string
+          revision: number
+        }[]
+      }
+      bank_write_level: { Args: { p_write: Json }; Returns: Json }
       beat_workbook_worker: {
         Args: {
           p_build: string
@@ -9794,6 +11242,7 @@ export type Database = {
         }
         Returns: string
       }
+      claim_social_refresh: { Args: { p_started_at: string }; Returns: boolean }
       claim_workbook_edit: {
         Args: { p_id: string; p_lease: string; p_runner: string }
         Returns: boolean
@@ -10391,6 +11840,10 @@ export type Database = {
         }
         Returns: string
       }
+      mark_sheet_results_revision: {
+        Args: { p_child: string; p_marks_version: number }
+        Returns: Json
+      }
       mark_workbook: {
         Args: {
           p_by: string
@@ -10428,6 +11881,7 @@ export type Database = {
         }[]
       }
       my_family_deletion_state: { Args: never; Returns: string }
+      normalized_scan_time_log: { Args: { p_reading: Json }; Returns: Json }
       note_card_checked: { Args: { p_card: string }; Returns: undefined }
       note_plan_cancel_alert: {
         Args: { p_id: string; p_state: string }
@@ -10522,6 +11976,10 @@ export type Database = {
         Args: { p_id: string; p_parent: string }
         Returns: boolean
       }
+      pin_workbook_run_draft_key: {
+        Args: { p_by: string; p_by_email: string; p_key: string; p_run: string }
+        Returns: Json
+      }
       ping: { Args: never; Returns: number }
       plan_control_context: {
         Args: { p_card: string; p_parent: string }
@@ -10569,6 +12027,7 @@ export type Database = {
         }
         Returns: Json
       }
+      publish_v2_workbook: { Args: { p_payload: Json }; Returns: Json }
       purge_customer_activity: { Args: never; Returns: number }
       queue_workbook_edit: {
         Args: {
@@ -10723,6 +12182,11 @@ export type Database = {
         Args: { p_id: string; p_parent: string }
         Returns: string
       }
+      recover_scan_time_log: {
+        Args: { p_parent: string; p_photo: string }
+        Returns: boolean
+      }
+      recover_scan_time_logs: { Args: never; Returns: number }
       redact_child_email_logs: {
         Args: { c: string; p: string }
         Returns: undefined
@@ -10744,6 +12208,10 @@ export type Database = {
           p_previous_evidence: string
         }
         Returns: Json
+      }
+      reject_scan_photo: {
+        Args: { p_id: string; p_parent: string; p_reason: string }
+        Returns: string
       }
       release_card_lock: {
         Args: { p_card: string; p_token: string }
@@ -11103,6 +12571,19 @@ export type Database = {
         Args: { p_data: Json; p_hash: string; p_id: string }
         Returns: Json
       }
+      save_social_pull: {
+        Args: {
+          p_account_id: string
+          p_audience: Json
+          p_days: Json
+          p_name: string
+          p_platform: string
+          p_post_reads: Json
+          p_posts: Json
+          p_read_at: string
+        }
+        Returns: undefined
+      }
       save_workbook_comment: {
         Args: {
           p_by: string
@@ -11414,6 +12895,10 @@ export type Database = {
       workbook_run_held: {
         Args: { p_lease: string; p_run: string }
         Returns: boolean
+      }
+      write_child_sheet_results: {
+        Args: { p_child: string; p_marks_version: number; p_results: Json }
+        Returns: Json
       }
       write_workbook: {
         Args: { p_schema_version: number; p_workbook: Json }

@@ -10,7 +10,7 @@ import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
 import type { PlanId } from "@/lib/site";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
-import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState } from "@/lib/scan-states";
+import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
 import type { TestDevice } from "@/lib/test-context";
 import type { StoredReview } from "@/lib/work-review";
 import type { WorkbookStatus } from "@/lib/workbook-content";
@@ -32,6 +32,9 @@ import type { LayoutEditPlan } from "@/lib/workbook-layout-edit";
 import type { QuestionGate } from "@/lib/workbook-gates";
 import type { PageGate } from "@/lib/workbook-page-gates";
 import type { GateOutcome } from "@/lib/workbook-run-gates";
+import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
+import type { AllocationRecord, TimeLogReadingState, WorkbookGenerator } from "@/lib/workbook-v2-publish/types";
+import type { BankItemStatus, BankLevelStatus, BankSheetKind, JsonObject, SheetBasis } from "@/lib/workbook-v2-bank/types";
 
 export type { Json };
 
@@ -48,6 +51,12 @@ type ColumnTypes = KnownColumns<{
   answers: { answer_changes: AnswerChange[] | null };
   assessment_facts: { test: FactsTest };
   assessments: { status: AttemptStatus; province: Province; route: Route | null; stage3_route: Stage3Route | null; help: HelpAnswer | null; test: StoredTest; placement: Placement | null; device: TestDevice | null };
+  bank_levels: { status: BankLevelStatus; config: JsonObject; basis: JsonObject | null };
+  bank_topics: { status: BankItemStatus; basis: JsonObject | null };
+  bank_sheets: { status: BankItemStatus; kind: BankSheetKind; content: JsonObject; basis: SheetBasis };
+  bank_questions: { status: BankItemStatus; slots: JsonObject; phrasings: Json[]; basis: JsonObject | null };
+  bank_scenarios: { status: BankItemStatus; content: JsonObject; basis: JsonObject | null };
+  bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
   card_setups: { plan: PlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
   children: { province: Province; math_help: MathHelp | null };
@@ -70,9 +79,12 @@ type ColumnTypes = KnownColumns<{
   skill_state_history: { state: SkillState; reason: SkillStateReason; evidence_source: SkillEvidence };
   work_reviews: { kind: StoredReview["kind"]; confidence: StoredReview["confidence"] };
   scan_calibrations: { state: ScanCalibrationState; result: ScanCalibrationResult | null };
-  scan_photos: { state: ScanPhotoState };
+  scan_photos: { state: ScanPhotoState; reject_reason: ScanRejectReason | null };
   scan_marking_jobs: { state: ScanJobState; blocked_reason: ScanBlockedReason | null };
-  workbooks: { status: WorkbookStatus; print_manifest: ScanManifest | null };
+  workbooks: { status: WorkbookStatus; print_manifest: ScanManifest | null; generator: WorkbookGenerator; font_hashes: Record<string, string> | null };
+  workbook_item_answers: { answer_kind: AnswerKind; accepted_forms: string[]; parts: AnswerPart[]; worked_steps: Step[] };
+  workbook_time_logs: { reading_state: TimeLogReadingState };
+  workbook_v2_allocations: { allocation: AllocationRecord };
   workbook_pages: { print_contract: PagePrintContract | null };
   workbook_questions: { regions: PrintedRegion[] | null; teaching: TeachingContext | null };
   workbook_drafts: { draft: GeneratedWorkbook };

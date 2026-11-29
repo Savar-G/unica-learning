@@ -1,0 +1,119 @@
+// The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
+// rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
+import { answerLine, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { canonicalJson } from "../hash";
+import type { Shape, ShapeLibrary } from "../shapes";
+import { STORY_SHAPE_ID, storyShape } from "../shapes/story";
+import { answerProblem } from "./answer-form";
+import { storyAnswerProblem } from "./story-answers";
+import { bottom, EPSILON } from "./rects";
+
+type Text = Extract<Ink, { kind: "text" }>;
+
+/** How a blank reads in a row: a character that no page prints. */
+export const BLANK = "□";
+interface Piece { rect: Rect; text: string }
+
+/** Two pieces stand in one row when they share more than half of the height of the lower one. */
+function sameRow(a: Piece, b: Piece): boolean {
+  const shared = Math.min(bottom(a.rect), bottom(b.rect)) - Math.max(a.rect.y, b.rect.y);
+  return shared > Math.min(a.rect.h, b.rect.h) / 2;
+}
+
+/**
+ * What stands between two pieces of one row. A drawn figure has texts that a child reads apart, such as the parts of its
+ * bars and its prompt: joined with nothing, 15 and 15 would read as 1515. The other faces print each row as one line.
+ */
+export const rowSeparator = (face: Face): string => (face.kind === "figure" ? " | " : "");
+
+/** The text of each printed row: rows from top to bottom, and each row from left to right. `blanks` are answer areas. */
+export function printedRows(ink: readonly Ink[], blanks: readonly Rect[] = [], separator = ""): string[] {
+  const pieces: Piece[] = [...ink.filter((i): i is Text => i.kind === "text"), ...blanks.map((rect) => ({ rect, text: BLANK }))];
+  const mark = separator.trim();
+  if (mark !== "" && pieces.some((p) => p.text.includes(mark))) return [];
+  const rows: Piece[][] = [];
+  for (const piece of pieces.sort((a, b) => a.rect.y - b.rect.y)) {
+    const row = rows.find(([first]) => sameRow(first, piece));
+    if (row) row.push(piece);
+    else rows.push([piece]);
+  }
+  return rows.map((row) => row.sort((a, b) => a.rect.x - b.rect.x).map((t) => t.text).join(separator));
+}
+
+/**
+ * The printed rows of one question with this face. An answer area is a blank of them when it stands beside or inside the
+ * question, and not below it.
+ */
+export function questionRows(regions: readonly Region[], face: Face): string[] {
+  const question = regions.find((r) => r.role === "question");
+  if (!question) return [];
+  const { rect, ink } = question;
+  return printedRows(ink, regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect), rowSeparator(face));
+}
+
+const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));
+
+/** The shape of an item: one of the library, or the shape of word problems, which is not in it. */
+const shapeOf = (shapes: ShapeLibrary, id: string): Shape | undefined => (id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id));
+
+function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undefined, regions: readonly Region[]): string | null {
+  const { answer } = item;
+  const first = shape ? answerProblem(answer, shape.answerKind) : null;
+  if (first) return `the answer ${first}`;
+  if (shape?.id === STORY_SHAPE_ID && item.face.kind === "story") return storyAnswerProblem(item, regions);
+  const printed = shape?.solveAgain(rows);
+  if (!shape || !printed) return `the printed question cannot be read as ${item.shape}`;
+  const second = answerProblem(printed.answer, shape.answerKind);
+  if (second) return `the answer by another computation ${second}`;
+  const differs = (other: string, by: string) => `the answer is "${shown(answer)}" by one computation and "${other}" by ${by}`;
+  if (canonicalJson(printed.answer) !== canonicalJson(answer)) return differs(shown(printed.answer), "another");
+  if (canonicalJson(printed.question) !== canonicalJson(item.question)) return "the page prints another question than the book holds";
+  const last = item.steps.at(-1);
+  if (last?.text !== answerLine(answer)) return differs(last?.text ?? "", "the worked steps");
+  return last.marks.length === 0 ? null : "the last worked step is the answer and must draw nothing";
+}
+
+/** The rectangles of each question of the pages. */
+export function regionsByItem(pages: readonly PageModel[]): Map<string, Region[]> {
+  const found = new Map<string, Region[]>();
+  for (const region of pages.flatMap((p) => p.regions)) {
+    if (region.item === null) continue;
+    const own = found.get(region.item);
+    if (own) own.push(region);
+    else found.set(region.item, [region]);
+  }
+  return found;
+}
+
+const placeOf = (item: BookItem): string => `Sheet "${item.sheetId}", ${item.side} side, question ${item.number}`;
+
+/** What is wrong with the form of the first computation. The layout reads these answers, so the build asks before it. */
+/** What is wrong with the form of an item's answer ("the answer ..."), or null. */
+export function answerFormProblem(item: BookItem, shapes: ShapeLibrary): string | null {
+  const shape = shapeOf(shapes, item.shape);
+  const problem = shape && answerProblem(item.answer, shape.answerKind);
+  return problem ? `the answer ${problem}` : null;
+}
+
+export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrary): string[] {
+  return items.flatMap((item) => {
+    const problem = answerFormProblem(item, shapes);
+    return problem ? [`${placeOf(item)}: ${problem}.`] : [];
+  });
+}
+
+/** Whether the two computations of one item's answer agree: the problem with the printed rows that it read, or null. */
+export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary): { rows: string[]; problem: string } | null {
+  const rows = item.face.kind === "story" ? [] : questionRows(own, item.face);
+  const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
+  return problem ? { rows, problem } : null;
+}
+
+/** What is wrong with the answers of a book, in plain words. */
+export function checkPrintedAnswers(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary): string[] {
+  const regions = regionsByItem(pages);
+  return items.flatMap((item) => {
+    const found = printedAnswerProblem(item, regions.get(item.id) ?? [], shapes);
+    return found ? [`${placeOf(item)} (${found.rows.join(" ")}): ${found.problem}.`] : [];
+  });
+}

@@ -1,3 +1,4 @@
+import { LETTERED_CSS } from "@/lib/workbook-lettered-choices";
 // The workbook templates' style sheet (see src/lib/workbook-template.ts). Split out so the template keeps to its line limit.
 
 /** Writing lines: the first at least 36 px under its prompt, the next at least 34 px under it (DESIGN.md section 4). */
@@ -18,6 +19,8 @@ export const CSS = `
 .scan.tr{right:22px;top:22px;border-right-width:3px;border-top-width:3px}
 .scan.bl{left:22px;bottom:22px;border-left-width:3px;border-bottom-width:3px}
 .scan.br{right:22px;bottom:22px;border-right-width:3px;border-bottom-width:3px}
+[data-spine="left"] :is(.scan.tl,.scan.bl){left:0.5in}
+[data-spine="right"] :is(.scan.tr,.scan.br){right:0.5in}
 .frame{position:absolute;left:64px;top:64px;width:688px;height:866px;display:flex;flex-direction:column;gap:20px}
 .frame>*{flex-shrink:0}
 .hd{display:flex;flex-direction:column;gap:8px}
@@ -113,7 +116,6 @@ export const CSS = `
 /* A comparison: the answer box between its two numbers. */
 .cmp{display:inline-flex;align-items:flex-start;gap:10px;height:1.4em;vertical-align:top;white-space:nowrap}
 .pg{--cmp:var(--box)}
-.pg.consistent.older-extra{--cmp:88px}
 .pg.consistent .q .cmp .ab{height:var(--cmp);min-width:48px;width:48px}
 /* The row reserves the box's height under its one line of text, so the next row starts below the box. */
 .q.cmp-item{padding-bottom:calc(var(--cmp) - 1.4em + 6px)}
@@ -146,6 +148,7 @@ export const CSS = `
 .wk{font-family:"Unica Mono",ui-monospace,Menlo,monospace;font-size:var(--math);line-height:1.5}
 .ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .ways .in{background:#fff;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.intro{display:flex;flex-direction:column;gap:4px;padding:8px 12px;margin-bottom:6px}.intro .wk{font-size:calc(var(--math)*.8);line-height:1.35}.intro .ways{gap:10px}.intro .ways .in{padding:6px 10px;gap:2px}
 .fig2{display:flex;gap:26px;align-items:flex-start}
 .fig2 .why{flex:1 1 0;display:flex;flex-direction:column;gap:6px}
 .inner{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}
@@ -354,7 +357,6 @@ export const CSS = `
 .pg.consistent .chs.side3 .act{flex-direction:column;align-items:stretch;gap:8px}
 .pg.consistent .chs.side3 .act .wb{width:100%;min-width:0}
 .pg.consistent .chs.side3 .act .rg{align-self:flex-end}
-.pg.consistent.older-extra .ab{height:88px}
 /* The shading is the question's only: the work space under it is white paper. A layer behind the question paints it,
    from the card's edge to half the gap under the question, so no box moves: the card and its work space keep their size. */
 .pg.consistent .chc.plain{background:#fff}.pg.consistent .chc.plain>.top{position:relative;z-index:0}
@@ -403,4 +405,17 @@ export const CSS = `
 .pg.consistent.stretch .chs>.chc.nowork{flex:1 0 auto}
 .pg.consistent .story .act{flex:1}
 .pg.consistent .story .act .wb,.pg.consistent .chc .act .wb{height:auto!important;min-height:var(--work-min);align-self:stretch}
-`;
+/* Longer numeric boxes keep their minimum width. Give them another line when the prompt or work area needs the space. */
+.q>.rgs:has(.long-number),:is(.seq,.obx):has(.long-number){max-width:100%;flex-wrap:wrap}
+.q>.rgs:has(.long-number){justify-content:flex-end}
+.q.seq-below>.rgs:has(.long-number){justify-content:flex-start}
+.facts .q:has(.long-number),.tc>.q:has(.long-number),.chc>.top:has(.long-number),
+.pcard .pb:has(.long-number),.act:has(.long-number),.story.nowork .head:has(.long-number),
+.mx .stp:has(.long-number),.ways2:has(.long-number){flex-wrap:wrap}
+.facts .fl:has(+ .rg .long-number){flex-basis:auto;min-width:min-content}
+.facts .rg:has(.long-number){margin-left:auto}
+/* Keep both prompts in a warm-up row on the same baseline even when one box wraps. */
+.pg.consistent .facts:has(.long-number) .q{flex-wrap:wrap;align-content:start}
+.pg.consistent .facts:has(.long-number) .fl{min-height:64px;flex-wrap:wrap;align-content:center}
+.cols>.col-wide{grid-column:1/-1}
+` + LETTERED_CSS;

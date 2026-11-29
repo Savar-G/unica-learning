@@ -1,0 +1,828 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tokenText, type Answer, type Face, type PageModel } from "../contract";
+import rawBook from "../fixtures/book.json";
+import rawSnapshot from "../fixtures/snapshot.json";
+import inventedBookFixture from "../fixtures/book-invented-topic.json";
+import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
+import { canonicalJson, sha256 } from "../hash";
+import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import { validateSnapshot } from "../bank/snapshot";
+import { historyFromBooks, planNextBook } from "../assemble/plan-book";
+import { levelOrder, position, type SheetResultRecord } from "../assemble/position";
+import { sheetResult, type ItemMark } from "../results/sheet-results";
+import { openRenderer } from "../render/typst";
+import { RenderError, type Renderer, type Rendering } from "../renderer";
+import { SHAPES, shapeLibrary, type Shape } from "../shapes";
+import { wholeNumber } from "../shapes/shape";
+import { pagesPdf } from "../testing/fake-pdf";
+import { fakeRenderer } from "../testing/fake-renderer";
+import { drawPage, paint, pagePng, toPng } from "../testing/raster";
+import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
+import { stackOf } from "../testing/sample";
+import type { StoryQuestion } from "../shapes/story";
+import { skipTypstTests, testAssets } from "../testing/typst";
+import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
+
+// A hook between the layout and the checks: the layout of the engine makes no wrong page, and one must still stop a book.
+const layout = vi.hoisted(() => ({ change: (pages: PageModel[]) => pages }));
+vi.mock("../layout/build-pages", async (original) => {
+  const real = await original<typeof import("../layout/build-pages")>();
+  return { ...real, buildPages: (sheets: Parameters<typeof real.buildPages>[0]) => { const r = real.buildPages(sheets); return r.ok ? { ...r, pages: layout.change(r.pages) } : r; } };
+});
+beforeEach(() => { layout.change = (pages) => pages; });
+
+type Input = { snapshot: typeof rawSnapshot; book: typeof rawBook };
+const input = (change: (i: Input) => unknown = () => {}): Input => {
+  const i = structuredClone({ snapshot: rawSnapshot, book: rawBook });
+  change(i);
+  return i;
+};
+const put = (target: object, key: string, value: unknown) => { Reflect.set(target, key, value); };
+
+const IDENTITY = fakeRenderer().identity;
+/** A renderer that draws exactly the model. `drawn` are the books that it drew. */
+function fake(change: Partial<Renderer> = {}): Renderer & { drawn: PageModel[][] } {
+  const fake = fakeRenderer();
+  return { ...fake, ...change, drawn: fake.drawn.render };
+}
+
+async function built(i: Input, renderer: Renderer = fake()): Promise<BuiltBook> {
+  const result = await buildBook(i, renderer, PART_OF_BOOK);
+  if (result.status !== "built") throw new Error(result.problems.join("\n"));
+  return result;
+}
+
+/** The book of the plain input, built one time for all the tests that compare with it. */
+let plainBook: Promise<BuiltBook> | undefined;
+const plain = () => (plainBook ??= built(input()));
+/** A book whose bytes are hashes, because a list of bytes takes long to compare. */
+const hashed = (book: BuiltBook) => ({ ...book, pdf: sha256(book.pdf), pages: book.pages.map((p) => ({ ...p, image: sha256(p.image) })) });
+
+describe("a good input", () => {
+  it("gives the pages, the answers and the record of what made them", async () => {
+    const book = await built(input());
+    expect(book.pages.map((p) => [p.model.page, p.model.side])).toEqual([[381, "front"], [382, "back"]]);
+    expect(book.items).toHaveLength(16);
+    for (const { face, answer, steps, shape, shapeVersion } of book.items) {
+      const { top, bottom } = stackOf({ face });
+      const value = String(Number(top) * Number(bottom));
+      expect(answer).toEqual({ parts: [{ name: "answer", kind: "whole-number", value }] });
+      expect(steps.at(-1)).toEqual({ text: value, marks: [] });
+      expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
+    }
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s12", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("has no notice, and a book with a repeat is built and names its rows", async () => {
+    expect((await plain()).notices).toEqual([]);
+    const limits = { tables: [3], second: { min: 1, max: 2 }, result: { min: 0, max: 100 }, order: "mixed" };
+    const repeats = input((i) => { for (const side of [i.snapshot.sheets[0].front, i.snapshot.sheets[0].back]) { put(side, "template", "facts-2x10"); put(side, "rows", [{ id: side === i.snapshot.sheets[0].front ? "one" : "two", shape: "fact.mul", items: 2, limits }]); } });
+    expect((await built(repeats)).notices).toEqual(['Sheet "column-multiplication-1", back side, row "two": 2 questions are on the front side too.']);
+  });
+
+  it("passes shapeVersion to items without changing layout or solving", async () => {
+    const mul = SHAPES.get("mul.column");
+    if (!mul) throw new Error("no shape");
+    const one = await plain();
+    const result = await buildBook(input(), fake(), PART_OF_BOOK, shapeLibrary([{ ...mul, version: mul.version + 1 }]));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    expect(result.items.every((i) => i.shapeVersion === mul.version + 1)).toBe(true);
+    const [before, after] = [hashed(one), hashed(result)];
+    expect([after.pages, after.positions, after.pdf]).toEqual([before.pages, before.positions, before.pdf]);
+  });
+
+  it("does not change its input, and the same input gives the same book", async () => {
+    const i = input();
+    const before = structuredClone(i);
+    const [one, two] = [await built(i), await plain()];
+    expect(i).toEqual(before);
+    expect(hashed(two)).toEqual(hashed(one));
+  });
+
+  it("records the input that it read, also when the caller changes it during the drawing", async () => {
+    const i = input();
+    const good = fake();
+    const during = await built(i, fake({ render: async (pages) => { put(i.book, "childId", "other-child"); put(i.snapshot, "id", "other"); return good.render(pages); } }));
+    expect(hashed(during)).toEqual(hashed(await plain()));
+  });
+
+  it("is the same book when a sheet says that it does not start a day, and has a time log on its front page when it does", async () => {
+    // The drawing is made from the page models alone, so the same models are the same book.
+    const one = await plain();
+    const [two, three] = [false, true].map((startsDay) => planBook(input((i) => put(i.book.sheets[0], "startsDay", startsDay))));
+    if (!two.ok || !three.ok) throw new Error("no plan");
+    expect(two.pages).toEqual(one.pages.map((p) => p.model));
+    expect(one.pages.map((p) => p.model.captures)).toEqual([[], []]);
+    expect(three.pages.map((p) => p.captures.map((c) => c.kind))).toEqual([["time-log"], []]);
+    expect(three.pages[1]).toEqual(one.pages[1].model);
+    expect(three.items).toEqual(one.items);
+  });
+
+  it("puts a time log on the front of a figure sheet when it starts a day, and ignores inherited startsDay", () => {
+    const book = structuredClone(inventedBookFixture);
+    book.sheets[1].startsDay = true;
+    const planned = planBook({ snapshot: inventedSnapshotFixture, book });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    expect(planned.pages.map((p) => p.captures.map((c) => c.kind))).toEqual([["time-log"], [], ["time-log"], [], ["time-log"], []]);
+
+    Object.defineProperty(Object.prototype, "startsDay", { value: true, configurable: true, writable: true });
+    try {
+      const without = planBook(input());
+      if (!without.ok) throw new Error(without.problems.join("\n"));
+      expect(without.pages.map((p) => p.captures)).toEqual([[], []]);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "startsDay");
+    }
+  });
+
+  it.each<[string, (i: Input) => unknown]>([
+    ["child", (i) => put(i.book, "childId", "other-child")],
+    ["attempt", (i) => put(i.book.sheets[0], "attempt", 2)],
+    ["QR text", (i) => put(i.book.sheets[0].qr, "front", "https://unicalearning.com/tutor/p/other")],
+    ["instruction", (i) => put(i.snapshot.sheets[0].front, "instruction", "Multiply.")],
+  ])("gives another book and another input hash for another %s", async (_name, change) => {
+    const [one, two] = [await plain(), await built(input(change))];
+    expect(two.pdf).not.toEqual(one.pdf);
+    expect(two.record.inputHash).not.toBe(one.record.inputHash);
+  });
+});
+
+describe("a build stops, draws nothing and says why", () => {
+  it.each<[string, (i: Input) => unknown, string]>([
+    ["a bad snapshot", (i) => put(i.snapshot.sheets[0].front, "rows", []), 'Sheet "column-multiplication-1", front side: rows must have at least 1 entry.'],
+    ["no child", (i) => put(i.book, "childId", ""), "The book: childId must use only letters, digits and dashes."],
+    ["a child of the wrong type", (i) => put(i.book, "childId", 7), "The book: childId must use only letters, digits and dashes."],
+    ["no book id", (i) => put(i.book, "bookId", " "), "The book: bookId must use only letters, digits and dashes."],
+    ["no sheet", (i) => put(i.book, "sheets", []), "The book: sheets must have at least 1 entry."],
+    ["a sheet that the snapshot does not hold", (i) => put(i.book.sheets[0], "sheetId", "gone"), 'The book, sheet 1: the snapshot has no sheet "gone".'],
+    ["attempt 0", (i) => put(i.book.sheets[0], "attempt", 0), "The book, sheet 1: attempt must be a whole number, 1 or more."],
+    ["the same sheet and attempt twice", (i) => i.book.sheets.push({ ...structuredClone(i.book.sheets[0]), qr: { front: "a", back: "b" } }), 'The book: the sheet and attempt "column-multiplication-1, attempt 1" is used more than once.'],
+    ["one QR text on both sides", (i) => put(i.book.sheets[0].qr, "back", i.book.sheets[0].qr.front), 'The book: the QR text "https://unicalearning.com/tutor/p/example-front-381" is used more than once.'],
+    ["no QR text", (i) => put(i.book.sheets[0].qr, "back", ""), "The book, sheet 1: the QR text of the back must be printable text with no space."],
+    ["an unknown field", (i) => put(i.book, "made", "today"), 'The book: unknown field "made".'],
+    ["a sheet that starts a day with a word", (i) => put(i.book.sheets[0], "startsDay", "yes"), "The book, sheet 1: startsDay must be true or false."],
+    ["a sheet that starts a day with a number", (i) => put(i.book.sheets[0], "startsDay", 1), "The book, sheet 1: startsDay must be true or false."],
+    ["a sheet that starts a day with nothing", (i) => put(i.book.sheets[0], "startsDay", null), "The book, sheet 1: startsDay must be true or false."],
+    ["an inherited child", (i) => { Reflect.deleteProperty(i.book, "childId"); Object.setPrototypeOf(i.book, { childId: "other-child" }); }, "The book: this must be a plain object."],
+    ["an inherited QR text", (i) => { Reflect.deleteProperty(i.book.sheets[0].qr, "front"); Object.setPrototypeOf(i.book.sheets[0].qr, { front: "x" }); }, "The book, sheets[0].qr: this must be a plain object."],
+    ["a computed child", (i) => { Object.defineProperty(i.book, "childId", { get: () => "child", enumerable: true }); }, "The book, childId: this must be a plain value."],
+  ])("%s", async (_name, change, problem) => {
+    const renderer = fake();
+    const result = await buildBook(input(change), renderer, PART_OF_BOOK);
+    expect(result).toEqual({ status: "failed", problems: expect.arrayContaining([problem]) });
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a QR text that is too long to scan, with the sheet, page and QR slot of the layout check", async () => {
+    const renderer = fake();
+    const result = await buildBook(input((i) => put(i.book.sheets[0].qr, "back", "x".repeat(100))), renderer, PART_OF_BOOK);
+    const message = "the QR code for a text of 100 characters needs squares that are too small to scan.";
+    expect(result).toEqual({
+      status: "failed",
+      problems: [`Layout check, sheet "column-multiplication-1", page 382, slot "qr": ${message}`],
+      findings: [{ check: "layout", rule: "fit", sheet: "column-multiplication-1", page: 382, slot: "qr", message }],
+    });
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a question outside the limits of its frozen row, whose two computations agree (44 × 2 in a row up to 43)", async () => {
+    const mul = SHAPES.get("mul.column");
+    if (!mul) throw new Error("no shape");
+    let calls = 0;
+    const shape: Shape = { ...mul, generate: (l, seed) => (calls++ === 0 ? { question: { a: 44, b: 2 }, answer: wholeNumber(88) } : mul.generate(l, seed)) };
+    const renderer = fake();
+    const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([shape]));
+    if (result.status !== "failed") throw new Error("the book was built");
+    const finding = result.findings?.find((f) => f.rule === "snapshot-item");
+    expect(finding).toMatchObject({ check: "source", sheet: "column-multiplication-1", page: 381, slot: expect.stringMatching(/^slot-\d+$/) });
+    expect(finding?.message).toMatch(/^question \d+ \(\{"a":44,"b":2\}\) is not a question of the snapshot row "column-multiplication-1\/front\/no-carry" \(shape "mul.column" version 2\)$/);
+    expect(result.problems).toContain(`Source check, sheet "column-multiplication-1", page 381, slot "${finding?.slot}": ${finding?.message}.`);
+    expect(renderer.drawn).toHaveLength(1);
+  });
+
+  it("two computations of an answer that disagree", async () => {
+    const mul = SHAPES.get("mul.column");
+    if (!mul) throw new Error("no shape");
+    const renderer = fake();
+    const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([{ ...mul, solveAgain: (rows) => { const r = mul.solveAgain(rows); return r && { ...r, answer: wholeNumber(7) }; } }]));
+    if (result.status !== "failed") throw new Error("the book was built");
+    // Stopped before the drawing, with the place of the question: the source check, its sheet, page and slot.
+    expect(result.findings?.[0]).toMatchObject({ check: "source", rule: "answer-twice", sheet: "column-multiplication-1", page: 381, slot: "slot-1" });
+    expect(result.problems[0]).toMatch(/^Source check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 .* by one computation and "7" by another\.$/);
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ["an empty value", { name: "answer", kind: "whole-number", value: "" }, /the part "answer" has the value "", which is no whole-number\.$/],
+    ["a part that is nothing", null, /has a part that is not a name, a kind and a value\.$/],
+    ["a name that marking does not know", { name: "total", kind: "whole-number", value: "72" }, /the name "total", which is not known\.$/],
+  ])("an answer with %s in both computations, before the layout reads it", async (_name, part, problem) => {
+    const mul = SHAPES.get("mul.column");
+    if (!mul) throw new Error("no shape");
+    const bad = <T extends { answer: Answer }>(item: T): T => ({ ...item, answer: { parts: [part as Answer["parts"][number]] } });
+    const renderer = fake();
+    const shape: Shape = { ...mul, generate: (l, seed) => bad(mul.generate(l, seed)), solveAgain: (rows) => { const r = mul.solveAgain(rows); return r && bad(r); } };
+    const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([shape]));
+    if (result.status !== "failed") throw new Error("the book was built");
+    // Each one names the source check, the sheet, the page and the slot of its question, before a page is made.
+    expect(result.findings).toHaveLength(16);
+    expect(result.findings?.[0]).toMatchObject({ check: "source", rule: "answer-form", sheet: "column-multiplication-1", page: 381, slot: "slot-1" });
+    expect(result.findings?.at(-1)).toMatchObject({ page: 382, slot: "slot-8" });
+    expect(result.problems).toHaveLength(16);
+    expect(result.problems[0]).toMatch(/^Source check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1: the answer /);
+    for (const text of result.problems) expect(text).toMatch(problem);
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a display function that prints another operand", async () => {
+    const mul = SHAPES.get("mul.column");
+    if (!mul) throw new Error("no shape");
+    const renderer = fake();
+    const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([{ ...mul, face: (q) => { const f = stackOf({ face: mul.face(q) }); return { ...f, bottom: f.bottom === "9" ? "8" : String(Number(f.bottom) + 1) }; } }]));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.problems[0]).toMatch(/question 1 .* by one computation and "\d+" by another\.$/);
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a layout that puts two digits in each other's place, in a question and in its rows of ink alike", async () => {
+    layout.change = (pages) => pages.map((page) => ({ ...page, regions: page.regions.map((r) => (r.role === "question" ? { ...r, ink: r.ink.map((ink, i) => (i < 2 ? { ...ink, rect: r.ink[1 - i].rect } : ink)) } : r)) }));
+    const renderer = fake();
+    const result = await buildBook(input(), renderer, PART_OF_BOOK);
+    expect(result.status).toBe("failed");
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a page that breaks a layout rule", async () => {
+    layout.change = (pages) => pages.map((p) => ({ ...p, regions: p.regions.filter((r) => r.role !== "qr") }));
+    const renderer = fake();
+    expect(await buildBook(input(), renderer, PART_OF_BOOK)).toEqual({
+      status: "failed",
+      problems: ['Layout check, sheet "column-multiplication-1", page 381, slot "page": there must be one qr, not 0.', 'Layout check, sheet "column-multiplication-1", page 382, slot "page": there must be one qr, not 0.'],
+      findings: [381, 382].map((page) => ({ check: "layout", rule: "page-rule", sheet: "column-multiplication-1", page, slot: "page", message: "there must be one qr, not 0." })),
+    });
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a front page that starts a day whose time log disappears, or one that does not start a day that gains one", async () => {
+    const goodWithLog = planBook(input((i) => put(i.book.sheets[0], "startsDay", true)));
+    if (!goodWithLog.ok) throw new Error("no plan");
+    const [frontWithLog] = goodWithLog.pages;
+    const captureRegion = frontWithLog.regions.find((r) => r.role === "capture")!;
+
+    layout.change = (pages) => pages.map((p) => ({ ...p, captures: [], regions: p.regions.filter((r) => r.role !== "capture") }));
+    const renderer = fake();
+    expect(await buildBook(input((i) => put(i.book.sheets[0], "startsDay", true)), renderer, PART_OF_BOOK)).toEqual({
+      status: "failed",
+      problems: ['Level check, sheet "column-multiplication-1", page 381, slot "page": the first page of a day has no time log.'],
+      findings: [{ check: "level", rule: "day-start", sheet: "column-multiplication-1", page: 381, slot: "page", message: "the first page of a day has no time log" }],
+    });
+    expect(renderer.drawn).toEqual([]);
+
+    layout.change = (pages) => pages.map((p, i) => (i === 0 ? { ...p, captures: structuredClone(frontWithLog.captures), regions: [...p.regions, structuredClone(captureRegion)] } : p));
+    expect(await buildBook(input(), renderer, PART_OF_BOOK)).toEqual({
+      status: "failed",
+      problems: ['Level check, sheet "column-multiplication-1", page 381, slot "time-log": a page that does not start a day has a time log.'],
+      findings: [{ check: "level", rule: "day-start", sheet: "column-multiplication-1", page: 381, slot: "time-log", message: "a page that does not start a day has a time log" }],
+    });
+    expect(renderer.drawn).toEqual([]);
+  });
+
+  it("a typesetter that puts a rectangle in another place", async () => {
+    const good = fake();
+    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.positions[4] = { ...out.positions[4], rect: { ...out.positions[4].rect, x: 0 } }; return out; } });
+    const result = await buildBook(input(), renderer, PART_OF_BOOK);
+    expect(result).toMatchObject({ status: "failed", problems: [expect.stringMatching(/^Layout check, sheet "column-multiplication-1", page 381, slot "heading": ".*heading" is at \(0, .* and the model puts it at/)] });
+  });
+
+  it("a typesetter that prints another number", async () => {
+    const good = fake();
+    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.texts[3] = { ...out.texts[3], text: "77" }; return out; } });
+    const result = await buildBook(input(), renderer, PART_OF_BOOK);
+    expect(result).toMatchObject({ status: "failed", problems: expect.arrayContaining([expect.stringMatching(/^Layout check, sheet "column-multiplication-1", page 381, slot "[a-z]+-\d+": .*the typesetter drew "77"/)]) });
+  });
+
+  type Change = (out: Rendering, pages: readonly PageModel[]) => unknown;
+  const BOOK = 'Layout check, sheet "none", page none, slot "none": ';
+  const at = (page: number, slot: string) => `Layout check, sheet "column-multiplication-1", page ${page}, slot "${slot}": `;
+  const stops = async (change: Change) => {
+    const good = fake();
+    const result = await buildBook(input(), fake({ render: async (pages) => { const out = await good.render(pages); change(out, pages); return out; } }), PART_OF_BOOK);
+    if (result.status !== "failed") throw new Error("the book was built");
+    return result.problems;
+  };
+  const ONE_EACH = `${BOOK}The typesetter must give one image for each of the 2 pages`;
+  it.each<[string, Change, string]>([
+    ["no PDF", (o) => put(o, "pdf", undefined), `${BOOK}The typesetter gave no PDF.`],
+    ["an empty PDF", (o) => put(o, "pdf", new Uint8Array()), `${BOOK}The typesetter gave no PDF.`],
+    ["another file as the PDF", (o) => put(o, "pdf", o.images[0]), `${BOOK}The typesetter gave no PDF.`],
+    ["no images", (o) => put(o, "images", undefined), `${ONE_EACH}, and it gave 0.`],
+    ["an empty list of images", (o) => put(o, "images", []), `${ONE_EACH}, and it gave 0.`],
+    ["an image too few", (o) => o.images.pop(), `${ONE_EACH}, and it gave 1.`],
+    ["an image too many", (o) => o.images.push(o.images[0]), `${ONE_EACH}, and it gave 3.`],
+    ["an empty image", (o) => put(o.images, "1", new Uint8Array()), `${at(382, "page")}The typesetter gave no image of page 382.`],
+    ["a missing image", (o) => put(o.images, "0", undefined), `${at(381, "page")}The typesetter gave no image of page 381.`],
+    ["an image that is text", (o) => put(o.images, "0", "page"), `${at(381, "page")}The typesetter gave no image of page 381.`],
+    ["no positions", (o) => put(o, "positions", undefined), `${at(381, "page")}The typesetter gave no positions of page 381.`],
+    ["no positions of one page", (o) => put(o, "positions", o.positions.filter((p) => p.sheet === 1)), `${at(382, "page")}The typesetter gave no positions of page 382.`],
+    ["texts with no size", (o) => put(o.texts[0], "natural", undefined), `${BOOK}The typesetter gave a text with no size or place.`],
+    ["texts with no line", (o) => put(o.texts[0], "start", { x: 1 }), `${BOOK}The typesetter gave a text with no size or place.`],
+    ["a text that is nothing", (o) => put(o.texts, "0", null), `${BOOK}The typesetter gave a text with no size or place.`],
+    ["no texts", (o) => put(o, "texts", undefined), `${at(381, "page")}The typesetter gave no texts of page 381.`],
+  ])("a typesetter that gives %s", async (_name, change, problem) => {
+    expect(await stops(change)).toContain(problem);
+  });
+
+  it.each<[string, Change, RegExp]>([
+    ["a blank page", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: [] })), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": the image has no QR code that can be read in its box\.$/m],
+    ["a page with no QR ink", (o, pages) => put(o.images, "1", pagePng({ ...pages[1], regions: pages[1].regions.filter((r) => r.role !== "qr") })), /^Layout check, sheet "column-multiplication-1", page 382, slot "qr": the image has no QR code that can be read in its box\.$/m],
+    ["the images of two pages in each other's place", (o) => o.images.reverse(), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": .*QR code[^]*^Layout check, sheet "column-multiplication-1", page 382, slot "qr": .*QR code/m],
+    ["a page with no printed text", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: pages[0].regions.map((r) => ({ ...r, ink: r.ink.filter((i) => i.kind !== "text") })) })), /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": "heading" must print "3-20 · Multiplying 2 digits by 1 digit" and the image has no ink there\.$/m],
+    ["a page with a black square in an answer area", (o, pages) => { const canvas = drawPage(pages[0]); paint(canvas, { x: 150, y: 190, w: 3, h: 3 }); put(o.images, "0", toPng(canvas)); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "answer-1": the image has ink that the model does not have, at \(150, 190\) in "answer-1"\.$/m],
+    ["bytes that are not an image", (o) => put(o.images, "0", new TextEncoder().encode("page")), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the page image cannot be read\.$/m],
+  ])("a typesetter whose image is %s, with a good report", async (_name, change, problem) => {
+    expect((await stops(change)).join("\n")).toMatch(problem);
+  });
+
+  it.each<[string, Change, RegExp]>([
+    ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20 · Multiplying 2 digits by 1 digit" of "heading" is 500 points wide and its place is 443\.$/m],
+    ["a digit in another place", (o) => { for (const at of [o.texts[6].start, o.texts[6].end]) at.x -= 24; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
+    ["a PDF of other pages", (o, pages) => put(o, "pdf", pagesPdf([...pages].reverse())), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the PDF draws/m],
+    ["a PDF that cannot be read", (o) => put(o, "pdf", new TextEncoder().encode("%PDF-1.7")), /^Layout check, sheet "none", page none, slot "none": The PDF cannot be read\.$/m],
+  ])("a typesetter that gives %s", async (_name, change, problem) => {
+    expect((await stops(change)).join("\n")).toMatch(problem);
+  });
+
+  it("a typesetter that fails", async () => {
+    const renderer = fake({ render: async () => { throw new RenderError("Typst reported: a warning"); } });
+    expect(await buildBook(input(), renderer, PART_OF_BOOK)).toEqual({ status: "failed", problems: ["Typst reported: a warning"] });
+  });
+
+  it("but a fault in the code itself is not hidden as a problem of the book", async () => {
+    const renderer = fake({ render: async () => { throw new TypeError("a fault"); } });
+    await expect(buildBook(input(), renderer, PART_OF_BOOK)).rejects.toThrow("a fault");
+  });
+});
+
+describe("the three checks of each book", () => {
+  const golden = () => goldenInput(SYNTHETIC_LEVELS[0], "weak");
+
+  it("build a whole planned book with its pages a day to the same bytes as with no options", async () => {
+    const [whole, part] = [await buildBook(golden(), fake(), wholeBook(4)), await buildBook(golden(), fake(), PART_OF_BOOK)];
+    if (whole.status !== "built" || part.status !== "built") throw new Error("not built");
+    expect(hashed(whole)).toEqual(hashed(part));
+  });
+
+  it("stop a whole book whose days do not have the pages a day set for it, and never give it as built", async () => {
+    const render = vi.fn(async () => { throw new RenderError("the typesetter stopped"); });
+    const result = await buildBook(golden(), fake({ render }), wholeBook(8));
+    if (result.status !== "failed") throw new Error("the book was built");
+    expect(render).not.toHaveBeenCalled();
+    expect(result.findings).toEqual([expect.objectContaining({ check: "level", rule: "pages-a-day", page: expect.any(Number), slot: "time-log" })]);
+    expect(result.problems).toEqual([expect.stringMatching(/^Level check, sheet "add-and-take-away", page \d+, slot "time-log": day 1 has 4 pages, and this book has 8 pages a day\.$/)]);
+  });
+
+  it("name the question slot when a label rectangle is missing", async () => {
+    layout.change = (pages) => pages.map((page, i) => i === 0
+      ? { ...page, regions: page.regions.filter((region) => !region.id.endsWith("/label-2")) }
+      : page);
+    const result = await buildBook(input(), fake(), PART_OF_BOOK);
+    expect(result).toMatchObject({
+      status: "failed",
+      findings: expect.arrayContaining([expect.objectContaining({ rule: "page-rule", page: 381, slot: "slot-2", message: 'question 2 has no "label" rectangle.' })]),
+    });
+  });
+
+  it("stop a book with ink in an answer area, with a finding that names the check, sheet, page and slot", async () => {
+    const good = fake();
+    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); const canvas = drawPage(pages[0]); paint(canvas, { x: 150, y: 190, w: 3, h: 3 }); put(out.images, "0", toPng(canvas)); return out; } });
+    const result = await buildBook(input(), renderer, PART_OF_BOOK);
+    if (result.status !== "failed") throw new Error("the book was built");
+    expect(result.findings).toContainEqual({ check: "layout", rule: "blank-zone-ink", sheet: "column-multiplication-1", page: 381, slot: "answer-1", message: "the image has ink that the model does not have, at (150, 190) in \"answer-1\"" });
+  });
+});
+
+describe("a book with the history of the child", () => {
+  const empty = { books: [], lastAttempts: [], seenPhrasings: [] };
+
+  it("prints the same questions and pages with an empty history, and the input hash covers the history", () => {
+    const [none, nothing] = [planBook(input()), planBook(input((i) => put(i.book, "history", empty)))];
+    if (!none.ok || !nothing.ok) throw new Error("no plan");
+    expect(nothing.items).toEqual(none.items);
+    expect(nothing.pages).toEqual(none.pages);
+    expect(nothing.inputHash).not.toBe(none.inputHash);
+  });
+
+  it("prints a repeat of a sheet with no question of the attempt before it, when the limits have enough", async () => {
+    const one = await plain();
+    const history = historyFromBooks([one]);
+    const two = planBook(input((i) => { put(i.book.sheets[0], "attempt", 2); put(i.book, "history", history); }));
+    if (!two.ok) throw new Error(two.problems.join("\n"));
+    const seen = new Set(history.books[0].items.map((item) => item.key));
+    expect(two.items.filter((item) => seen.has(canonicalJson(item.question)))).toEqual([]);
+    expect(two.pages.map((p) => p.attempt)).toEqual([2, 2]);
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ["a history that is no object", "all of it", /The history: this must be an object/],
+    ["a history that is null", null, /The history: this must be an object/],
+    ["an unknown field", { ...empty, extra: 1 }, /The history: unknown field "extra"/],
+    ["a missing list", { books: [], lastAttempts: [] }, /seenPhrasings is missing/],
+    ["books that are no list", { ...empty, books: {} }, /books must be a list/],
+    ["an item with no key", { ...empty, books: [{ bookId: "b", items: [{ shape: "fact.mul" }] }] }, /book 1, item 1: key is missing/],
+    ["an empty key", { ...empty, books: [{ bookId: "b", items: [{ shape: "fact.mul", key: "" }] }] }, /key must be canonical JSON of 1 to 4096 characters/],
+    ["a non-JSON key", { ...empty, books: [{ bookId: "b", items: [{ shape: "fact.mul", key: "???" }] }] }, /key must be canonical JSON of 1 to 4096 characters/],
+    ["a non-canonical JSON key", { ...empty, books: [{ bookId: "b", items: [{ shape: "fact.mul", key: "{\"b\":7,\"a\":5}" }] }] }, /key must be canonical JSON of 1 to 4096 characters/],
+    ["a shape that is no id", { ...empty, books: [{ bookId: "b", items: [{ shape: "Fact Mul", key: "{}" }] }] }, /shape must be the id of a shape/],
+    ["a book twice", { ...empty, books: [{ bookId: "b", items: [] }, { bookId: "b", items: [] }] }, /the book "b" is used more than once/],
+    ["a last attempt on no side", { ...empty, lastAttempts: [{ sheetId: "s", attempt: 1, items: [{ shape: "fact.mul", key: "{}", side: "middle", rowId: "r", form: "{}" }] }] }, /side must be front or back/],
+    ["a last attempt with a non-canonical form", { ...empty, lastAttempts: [{ sheetId: "s", attempt: 1, items: [{ shape: "fact.mul", key: "{}", side: "front", rowId: "r", form: "???" }] }] }, /form must be canonical JSON of 1 to 4096 characters/],
+    ["a last attempt of 0", { ...empty, lastAttempts: [{ sheetId: "s", attempt: 0, items: [] }] }, /attempt must be a whole number, 1 or more/],
+    ["two last attempts of one sheet", { ...empty, lastAttempts: [{ sheetId: "s", attempt: 1, items: [] }, { sheetId: "s", attempt: 2, items: [] }] }, /the sheet of a last attempt "s" is used more than once/],
+    ["a phrasing that is no id", { ...empty, seenPhrasings: [{ question: "q", phrasing: "Long One" }] }, /phrasing must use only small letters/],
+    ["too many books", { ...empty, books: Array.from({ length: 201 }, (_, i) => ({ bookId: `b${i}`, items: [] })) }, /books has 201 entries and the limit is 200/],
+  ])("stops a book with %s", (_name, history, problem) => {
+    const plan = planBook(input((i) => put(i.book, "history", history)));
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.problems.join("\n")).toMatch(problem);
+  });
+});
+
+describe("rows in order that choose among the runs of their tables", () => {
+  const mul = (id: string, tables: number[], items: number, order: string, second = { min: 1, max: 9 }) =>
+    ({ id, shape: "fact.mul", items, limits: { tables, second, result: { min: 0, max: 100 }, order } });
+  const ADD_SIDE = { instruction: "Add or take away.", template: "facts-2x10", rows: structuredClone(factsSnapshotFixture.sheets[1].front.rows) };
+  /** Fills a side of 20 places with sums to 10, after the rows of the test. */
+  const side = (rows: ReturnType<typeof mul>[]) => {
+    const left = 20 - rows.reduce((sum, row) => sum + row.items, 0);
+    const fill = { id: `fill-${rows[0].id}`, shape: "fact.add", items: left, limits: { tables: [1, 2, 3, 4, 5, 6, 7, 8, 9], second: { min: 1, max: 9 }, result: { min: 2, max: 10 }, order: "mixed" } };
+    return { instruction: "Multiply.", template: "facts-2x10", rows: [...rows, ...(left > 0 ? [fill] : [])] };
+  };
+  const snapshotOf = (sheets: { id: string; front: ReturnType<typeof side>; back?: ReturnType<typeof side> }[]) => ({
+    ...structuredClone(factsSnapshotFixture),
+    topics: [{ ...factsSnapshotFixture.topics[0], sheets: sheets.map((s) => s.id) }],
+    sheets: sheets.map((s, i) => ({ id: s.id, firstPage: 381 + 2 * i, front: s.front, back: s.back ?? ADD_SIDE })),
+  });
+  const bookOf = (bookId: string, childId: string, sheetId: string, attempt: number, history?: unknown) => ({
+    bookId, childId, sheets: [{ sheetId, attempt, qr: { front: `https://unicalearning.com/tutor/p/${bookId}-front`, back: `https://unicalearning.com/tutor/p/${bookId}-back` } }],
+    ...(history ? { history } : {}),
+  });
+  const run = (book: BuiltBook, rowId: string) => book.items.filter((i) => i.rowId === rowId).map((i) => i.question as { a: number; b: number });
+  const CHILDREN = Array.from({ length: 12 }, (_, i) => `review-${i + 1}`);
+
+  it("give the row that can take another table that table when two rows can take only one table", async () => {
+    // Front: a row of the 3s or the 5s, then two rows of the 3s only. The 3s have 9 questions, so the two rows of the 3s
+    // share some; the first row must print the 5s and share none.
+    const snapshot = snapshotOf([{ id: "column-multiplication-1", front: side([mul("flexible", [3, 5], 6, "up"), mul("threes-a", [3], 6, "up"), mul("threes-b", [3], 6, "up")]) }]);
+    for (const child of CHILDREN) {
+      const result = await buildBook({ snapshot, book: bookOf("ordered-book", child, "column-multiplication-1", 1) } as unknown as Input, fake(), PART_OF_BOOK);
+      if (result.status !== "built") throw new Error(`${child}: ${result.problems.join("\n")}`);
+      expect(run(result, "flexible").map((q) => q.a)).toEqual(Array(6).fill(5));
+    }
+  });
+
+  it("give a repeat of a row in order the run with the fewest seen questions, also when they were seen in a newer book", async () => {
+    // Book 1 prints 5 × 1 and 5 × 2, Book 2 prints 6 × 1. The repeat of a row of the 5s or the 6s must print the 6s: one
+    // seen question, not two that were seen longer ago.
+    const snapshot = snapshotOf([
+      { id: "seen-fives", front: side([mul("two-fives", [5], 2, "mixed", { min: 1, max: 2 })]) },
+      { id: "seen-six", front: side([mul("one-six", [6], 1, "mixed", { min: 1, max: 1 })]) },
+      { id: "repeat-sheet", front: side([mul("fives-or-sixes", [5, 6], 9, "up")]) },
+    ]);
+    for (const child of CHILDREN) {
+      const one = await built({ snapshot, book: bookOf("book-1", child, "seen-fives", 1) } as unknown as Input);
+      const two = await built({ snapshot, book: bookOf("book-2", child, "seen-six", 1) } as unknown as Input);
+      const history = historyFromBooks([one, two]);
+      const result = await buildBook({ snapshot, book: bookOf("book-3", child, "repeat-sheet", 2, history) } as unknown as Input, fake(), PART_OF_BOOK);
+      if (result.status !== "built") throw new Error(`${child}: ${result.problems.join("\n")}`);
+      expect(run(result, "fives-or-sixes").map((q) => q.a)).toEqual(Array(9).fill(6));
+    }
+  });
+
+  it("keep a sheet or a side all different before they avoid a seen question or the front's questions", async () => {
+    // A row of the 3s or the 5s on the front and of the 5s on the back: the repeat keeps the front on its seen 3s, as the
+    // 5s would repeat the back. A back row of the 8s or the 9s beside three 9s of a mixed row takes the front's 8s.
+    const fivesBack = snapshotOf([{ id: "repeat-sheet", front: side([mul("threes-or-fives", [3, 5], 9, "up")]), back: side([mul("fives", [5], 7, "down")]) }]);
+    const ninesBack = snapshotOf([{
+      id: "repeat-sheet", front: side([mul("sevens", [7], 8, "up"), mul("sevens-to-nines", [7, 8, 9], 8, "up")]),
+      back: side([mul("eights-or-nines", [8, 9], 9, "up"), mul("three-nines", [9], 3, "mixed")]),
+    }]);
+    for (const child of CHILDREN.slice(0, 4)) {
+      for (const snapshot of [fivesBack, ninesBack]) {
+        const one = await built({ snapshot, book: bookOf("book-1", child, "repeat-sheet", 1) } as unknown as Input);
+        const two = await built({ snapshot, book: bookOf("book-2", child, "repeat-sheet", 2, historyFromBooks([one])) } as unknown as Input);
+        for (const book of [one, two]) expect(new Set(book.items.filter((i) => i.side === "back").map((i) => `${i.shape} ${canonicalJson(i.question)}`)).size).toBe(20);
+      }
+    }
+  });
+
+  describe("do not take a run with fewer seen questions when the side or the sheet then repeats more", () => {
+    /** How many products a side (or the sheet, with no side) prints more than once. */
+    const copies = (book: BuiltBook, side?: "front" | "back") => {
+      const keys = book.items.filter((i) => i.shape === "fact.mul" && (!side || i.side === side)).map((i) => canonicalJson(i.question));
+      return keys.length - new Set(keys).size;
+    };
+
+    it("allow the back run to take a front fact that still prints swapped", async () => {
+      const pair = (id: string, tables: number[], result: number) => {
+        const row = mul(id, tables, 1, "mixed");
+        row.limits.result = { min: result, max: result };
+        return row;
+      };
+      const fixed = (id: string) => mul(id, [9], 1, "mixed", { min: 9, max: 9 });
+      const snapshot = snapshotOf([{
+        id: "current",
+        front: side([pair("front-two-three", [2, 3], 6), pair("front-five-six", [5, 6], 30), fixed("fixed-a"), fixed("fixed-b")]),
+        back: side([mul("required", [2], 1, "mixed", { min: 3, max: 3 }), mul("fives-or-eights", [5, 8], 2, "up", { min: 6, max: 7 })]),
+      }]);
+      const fact = (a: number, b: number) => ({ shape: "fact.mul", key: canonicalJson({ a, b }) });
+      const first = [fact(3, 2), fact(5, 6)];
+      const history = {
+        books: [{ bookId: "first", items: first }, { bookId: "later", items: [fact(2, 3), fact(6, 5), fact(8, 6), fact(8, 7)] }],
+        lastAttempts: [{ sheetId: "current", attempt: 1, items: first.map((item, i) => ({ ...item, side: "front", rowId: i === 0 ? "front-two-three" : "front-five-six", form: item.key })) }],
+        seenPhrasings: [],
+      };
+      const book = await built({ snapshot, book: bookOf("repeat", CHILDREN[0], "current", 2, history) } as unknown as Input);
+      expect(run(book, "front-two-three")).toEqual([{ a: 3, b: 2 }]);
+      expect(run(book, "front-five-six")).toEqual([{ a: 6, b: 5 }]);
+      expect(run(book, "fives-or-eights")).toEqual([{ a: 5, b: 6 }, { a: 5, b: 7 }]);
+      expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
+    });
+    // The front prints 5 × 1 to 5 × 3 and 7 × 6. An earlier book showed 5 × 1, 3 × 1 and 3 × 2.
+    const FRONT = side([mul("front-fives", [5], 3, "mixed", { min: 1, max: 3 }), mul("front-seven", [7], 1, "mixed", { min: 6, max: 6 })]);
+    const PAST = side([mul("seen-five", [5], 1, "mixed", { min: 1, max: 1 }), mul("seen-three", [3], 2, "mixed", { min: 1, max: 2 })]);
+    const repeatOf = async (snapshot: ReturnType<typeof snapshotOf>, child: string, books: BuiltBook[]) =>
+      built({ snapshot, book: bookOf("replay", child, "current", 2, historyFromBooks(books)) } as unknown as Input);
+
+    it("keep the 3s on a back that can be all different, as the 5s would repeat the front three times more", async () => {
+      // The back's 7s must repeat 7 × 6, so only each side is all different. The 5s have one seen question and the 3s two.
+      const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: side([mul("three-or-five", [3, 5], 9, "up"), mul("back-sevens", [7], 9, "up")]) }]);
+      for (const child of CHILDREN.slice(0, 4)) {
+        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
+        expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(9).fill(3));
+        expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
+      }
+    });
+
+    /** One sum between the 7s and the 5s, so the easier 5s do not follow the 7s. */
+    const separator = { id: "separator", shape: "fact.add", items: 1, limits: { tables: [2], second: { min: 1, max: 1 }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const repeatingBack = (tables: number[]) => side([
+      mul("three-or-five", tables, 8, "up", { min: 1, max: 8 }), mul("sevens-a", [7], 3, "up", { min: 6, max: 8 }),
+      mul("sevens-b", [7], 3, "up", { min: 6, max: 8 }), separator, mul("back-fives", [5], 2, "mixed", { min: 4, max: 5 }),
+    ]);
+
+    it("keep the 3s on a back that must repeat, as the 5s would repeat the back and the sheet more", async () => {
+      // The two rows of 7 × 6 to 7 × 8 repeat three questions; the 5s would also repeat 5 × 4, 5 × 5 and the front's fives.
+      const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: repeatingBack([3, 5]) }]);
+      for (const child of CHILDREN.slice(0, 4)) {
+        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
+        expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(8).fill(3));
+        expect([copies(book, "back"), copies(book)]).toEqual([3, 4]);
+      }
+    });
+
+    it("keep the 3s after a last attempt of the 2s, with the history of real books", async () => {
+      const snapshot = snapshotOf([
+        { id: "past", front: side([mul("seen-three", [3], 6, "mixed", { min: 1, max: 6 })]) },
+        { id: "current", front: FRONT, back: repeatingBack([2, 3, 5]) },
+      ]);
+      const children = Array.from({ length: 18 }, (_, i) => `review-${i + 1}`);
+      let replayed = 0;
+      for (const child of children) {
+        const first = await built({ snapshot, book: bookOf("last-book", child, "current", 1) } as unknown as Input);
+        if (run(first, "three-or-five")[0].a !== 2) continue;
+        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("older", child, "past", 1) } as unknown as Input), first]);
+        expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(8).fill(3));
+        expect([copies(book, "back"), copies(book)]).toEqual([3, 4]);
+        replayed++;
+      }
+      expect(replayed).toBeGreaterThan(0);
+    });
+
+    it("give the back the 5s when the front's 5 × 4 of the last attempt prints as 4 × 5, with the history of real books", async () => {
+      // The front's one product is 4 × 5 or 5 × 4. Both sides print 7 × 6, so only each side is all different. The last
+      // attempt printed 5 × 4 and the 6s; a later book printed 5 × 4, 4 × 5, 3 × 4 and 3 × 5. The front's 5 × 4 prints as
+      // 4 × 5 on the repeat, so the 5s (one seen question) repeat nothing and the 3s (two seen) must not print.
+      const pair = { ...mul("four-or-five", [4, 5], 1, "mixed"), limits: { tables: [4, 5], second: { min: 4, max: 5 }, result: { min: 20, max: 20 }, order: "mixed" } };
+      const seven = (id: string) => mul(id, [7], 1, "mixed", { min: 6, max: 6 });
+      const snapshot = snapshotOf([
+        { id: "current", front: side([pair, seven("front-seven")]), back: side([mul("three-five-or-six", [3, 5, 6], 2, "up", { min: 4, max: 5 }), seven("back-seven")]) },
+        { id: "later", front: side([[3, 5], [5, 4], [4, 5], [3, 4]].map(([a, b]) => mul(`${a}-times-${b}`, [a], 1, "mixed", { min: b, max: b }))) },
+      ]);
+      const children = Array.from({ length: 24 }, (_, i) => `review-${i + 1}`);
+      let replayed = 0;
+      for (const child of children) {
+        const first = await built({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
+        if (canonicalJson(run(first, "four-or-five")) !== canonicalJson([{ a: 5, b: 4 }]) || run(first, "three-five-or-six")[0].a !== 6) continue;
+        const later = await built({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
+        const book = await repeatOf(snapshot, child, [first, later]);
+        expect(run(book, "four-or-five")).toEqual([{ a: 4, b: 5 }]);
+        expect(run(book, "three-five-or-six")).toEqual([{ a: 5, b: 4 }, { a: 5, b: 5 }]);
+        expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
+        replayed++;
+      }
+      expect(replayed).toBeGreaterThan(0);
+    });
+
+    it("avoid duplicating the unswapped front when the back run blocks its swap", async () => {
+      const fixed = (id: string) => mul(id, [7], 1, "mixed", { min: 6, max: 6 });
+      const turnable = mul("turnable-front", [4, 7], 1, "mixed", { min: 4, max: 7 });
+      turnable.limits.result = { min: 28, max: 28 };
+      const snapshot = snapshotOf([
+        { id: "current", front: side([turnable, fixed("front-fixed")]), back: side([
+          mul("back-run", [6, 7], 1, "up", { min: 4, max: 4 }), separator,
+          mul("back-mixed", [4], 1, "mixed", { min: 6, max: 7 }), fixed("back-fixed"),
+        ]) },
+        { id: "later", front: side([mul("seen-four", [4], 1, "mixed", { min: 6, max: 6 }), mul("seen-seven", [7], 1, "mixed", { min: 4, max: 4 })]) },
+      ]);
+      let replayed = 0;
+      for (const child of CHILDREN) {
+        const first = await built({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
+        if (run(first, "turnable-front")[0].a !== 4 || run(first, "back-run")[0].a !== 6) continue;
+        const later = await built({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
+        const book = await repeatOf(snapshot, child, [first, later]);
+        expect(run(book, "back-run")).toEqual([{ a: 7, b: 4 }]);
+        expect(run(book, "turnable-front")).toEqual([{ a: 4, b: 7 }]);
+        expect(run(book, "back-mixed")).toEqual([{ a: 4, b: 6 }]);
+        expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
+        replayed++;
+      }
+      expect(replayed).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe("a book of word problems", () => {
+  type StoryInput = { snapshot: typeof inventedSnapshotFixture; book: typeof inventedBookFixture & Record<string, unknown> };
+  /** The sheet of word problems alone, for a child, with a change of the book. */
+  const storyBook = (change: (book: StoryInput["book"]) => unknown = () => {}, childId = "story-child"): StoryInput => {
+    const book = { ...structuredClone(inventedBookFixture), childId, sheets: [structuredClone(inventedBookFixture.sheets[2])] } as StoryInput["book"];
+    change(book);
+    return { snapshot: inventedSnapshotFixture, book };
+  };
+  const planned = (i: StoryInput) => {
+    const plan = planBook(i);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan;
+  };
+  const storyOf = (item: { question: unknown }) => item.question as StoryQuestion;
+  const textOf = (item: { face: Face }) => (item.face.kind === "story" ? `${item.face.tokens.map(tokenText).join(" ")} [${item.face.unit}]` : "");
+  const children = Array.from({ length: 10 }, (_, i) => `child-${i}`);
+
+  it("fills every story with the default scenario and the default region when the book names none", () => {
+    const plan = planned(storyBook());
+    for (const item of plan.items) expect(storyOf(item).region).toBe("CA");
+    const words = children.flatMap((child) => planned(storyBook(() => {}, child)).items.map(textOf)).join("\n");
+    for (const word of ["muffins", "stickers", "centimetres", "colourful", "litres", "toonies"]) expect(words).toContain(word);
+    for (const word of ["moon rocks", "snack bars", "inches", "color", "quarts", "pennies"]) expect(words).not.toContain(word);
+  });
+
+  it("takes another approved scenario and another region pack when the book names them", () => {
+    const words = (change: (book: StoryInput["book"]) => unknown) => children.flatMap((child) => planned(storyBook(change, child)).items.map(textOf)).join("\n");
+    const space = words((b) => { b.scenario = "space"; });
+    for (const word of ["moon rocks", "space station", "snack bars", "centimetres"]) expect(space).toContain(word);
+    expect(space).not.toMatch(/\bmuffins\b|\bstickers\b/);
+    const us = words((b) => { b.region = "US"; });
+    for (const word of ["inches", "colorful", "quarts", "pennies", "nickels", "muffins"]) expect(us).toContain(word);
+    for (const word of ["centimetres", "colourful", "litres", "toonie"]) expect(us).not.toContain(word);
+  });
+
+  it("prints a question of one region only in that region", () => {
+    const ids = (region: string) => new Set(children.flatMap((child) => planned(storyBook((b) => { b.region = region; }, child)).items.map((i) => storyOf(i).question)));
+    expect([...ids("CA")].sort()).toEqual(["half-of-them", "juice-left", "muffin-boxes", "muffins-left", "ribbon-cut", "toonie-savings"]);
+    expect([...ids("US")].sort()).toEqual(["half-of-them", "juice-left", "muffin-boxes", "muffins-left", "nickels-to-pennies", "ribbon-cut"]);
+  });
+
+  it.each<[string, (book: StoryInput["book"]) => unknown, string]>([
+    ["an unknown region", (b) => { b.region = "UK"; }, 'The book: the snapshot has no region pack "UK".'],
+    ["a region that is no text", (b) => { b.region = 5; }, "The book: the snapshot has no region pack 5."],
+    ["an unknown scenario", (b) => { b.scenario = "jungle"; }, 'The book: the snapshot has no scenario of the interest "jungle".'],
+  ])("stops a book with %s", (_name, change, problem) => {
+    expect(planBook(storyBook(change))).toEqual({ ok: false, problems: [problem] });
+  });
+
+  it("reads no region, scenario or word problems that an object inherits", () => {
+    const names = ["region", "scenario", "questions", "scenarios", "regionPacks", "defaultRegion", "multipleOf", "regions"];
+    const values: Record<string, unknown> = { region: "US", scenario: "space", questions: [], scenarios: [], regionPacks: [], defaultRegion: "US", multipleOf: 7, regions: ["US"] };
+    for (const name of names) Object.defineProperty(Object.prototype, name, { value: values[name], configurable: true, writable: true });
+    try {
+      const plan = planned(storyBook());
+      expect(plan.items.every((i) => storyOf(i).region === "CA" && !storyOf(i).scenario.includes("station") && !storyOf(i).scenario.includes("rocket"))).toBe(true);
+      const plain = planBook(input());
+      expect(plain.ok).toBe(true);
+    } finally {
+      for (const name of names) Reflect.deleteProperty(Object.prototype, name);
+    }
+  });
+
+  it("stops a region or a scenario for a snapshot with no word problems, and refuses null region or scenario", () => {
+    expect(planBook(input((i) => { put(i.book, "region", "CA"); }))).toEqual({ ok: false, problems: ["The book: the snapshot has no word problems, so the book has no region or scenario."] });
+    expect(planBook(storyBook((b) => { put(b, "region", null); put(b, "scenario", null); }))).toEqual({
+      ok: false,
+      problems: [
+        "The book: the snapshot has no region pack null.",
+        "The book: the snapshot has no scenario of the interest null.",
+      ],
+    });
+  });
+
+  it("prints the half as one piece of math, and the answer is the half with its unit and worked steps", () => {
+    const halves = children.flatMap((child) => planned(storyBook(() => {}, child)).items).filter((i) => storyOf(i).question === "half-of-them");
+    expect(halves.length).toBeGreaterThan(5);
+    for (const item of halves) {
+      if (item.face.kind !== "story") throw new Error("not a story");
+      const [{ value: count }] = storyOf(item).slots;
+      expect(item.face.tokens.filter((t) => tokenText(t).includes("½"))).toEqual([{ kind: "math", pieces: ["½"] }]);
+      expect(item.answer).toEqual({ parts: [{ name: "answer", kind: "quantity", value: String(count / 2), unit: item.face.unit }] });
+      expect(item.steps).toEqual([{ text: `½ × ${count} = ${count / 2}`, marks: [] }, { text: `${count / 2} ${item.face.unit}`, marks: [] }]);
+    }
+  });
+
+  it("takes the phrasings and the questions that the child has not read first, and is built when the child has read all", () => {
+    // The back row asks for 2 of its 3 questions of the region, so a repeat can print the one that the child has not seen.
+    const twoOfThree = (i: StoryInput) => { i.snapshot = structuredClone(i.snapshot); i.snapshot.sheets[2].back.rows[0].items = 2; return i; };
+    for (const child of children) {
+      const one = planned(twoOfThree(storyBook(() => {}, child)));
+      const history = historyFromBooks([{ record: { bookId: "book-1" }, items: one.items }]);
+      const two = planned(twoOfThree(storyBook((b) => { b.sheets[0].attempt = 2; b.history = history; }, child)));
+      const read = new Set(history.seenPhrasings.map((p) => `${p.question}/${p.phrasing}`));
+      expect(two.items.map((i) => `${storyOf(i).question}/${storyOf(i).phrasing}`).filter((p) => read.has(p))).toEqual([]);
+      const back = (items: typeof one.items) => items.filter((i) => i.side === "back").map((i) => storyOf(i).question);
+      expect(back(two.items)).toContain(["muffins-left", "juice-left", "toonie-savings"].find((q) => !back(one.items).includes(q)));
+      const everything = { ...history, seenPhrasings: [...history.seenPhrasings, ...two.items.map((i) => ({ question: storyOf(i).question, phrasing: storyOf(i).phrasing }))] };
+      expect(planBook(twoOfThree(storyBook((b) => { b.sheets[0].attempt = 3; b.history = everything; }, child))).ok).toBe(true);
+    }
+  });
+
+  it("chooses the phrasing from the seed: the same for one child and attempt, both for many children", () => {
+    const phrasings = (child: string, attempt = 1) => planned(storyBook((b) => { b.sheets[0].attempt = attempt; }, child)).items.map((i) => `${storyOf(i).question}/${storyOf(i).phrasing}`);
+    expect(phrasings("child-1")).toEqual(phrasings("child-1"));
+    const all = new Set(children.flatMap((child) => phrasings(child)));
+    for (const question of ["muffin-boxes", "half-of-them", "ribbon-cut"]) expect([...all].filter((p) => p.startsWith(`${question}/`))).toHaveLength(2);
+  });
+});
+
+describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
+    const renderer = await openRenderer(testAssets());
+    const bank = validateSnapshot(structuredClone(factsSnapshotFixture));
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    const [A, B, C, D, E] = levelOrder(bank.snapshot).map((s) => s.id);
+    const qr = (book: number, sheet: number) => ({ front: `https://unicalearning.com/tutor/p/repeat-${book}-${sheet}-front`, back: `https://unicalearning.com/tutor/p/repeat-${book}-${sheet}-back` });
+    const firstRequest = { bookId: "repeat-book-1", childId: "repeat-child", sheets: [A, B, C, D].map((sheetId, i) => ({ sheetId, attempt: 1, qr: qr(1, i), ...(i % 2 === 0 ? { startsDay: true } : {}) })) };
+    const saved = canonicalJson({ snapshot: factsSnapshotFixture, book: firstRequest });
+    const one = await built(JSON.parse(saved) as Input, renderer);
+    expect(one.pages.map((p) => p.model.attempt)).toEqual(Array(8).fill(1));
+
+    // Invented marks: A all right, B five wrong (of 40: four are allowed), C and D unmarked. Three of the eight pages are scanned.
+    const itemsOf = (sheetId: string) => one.items.filter((i) => i.sheetId === sheetId);
+    const marks: Record<string, ItemMark[]> = {
+      [A]: itemsOf(A).map((i) => ({ itemId: i.id, firstTry: "right" })),
+      [B]: itemsOf(B).slice(0, 5).map((i) => ({ itemId: i.id, firstTry: "wrong", correction: "right" })),
+    };
+    const results = [A, B].map((sheetId): SheetResultRecord => {
+      const outcome = sheetResult(itemsOf(sheetId), marks[sheetId], { masteryPercent: 90 });
+      if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+      return { bookId: "repeat-book-1", sheetId, attempt: 1, result: outcome.result, itemsScored: outcome.itemsScored, mistakes: outcome.mistakes };
+    });
+    expect(results.map((r) => r.result)).toEqual(["mastered", "repeat"]);
+    const pagesOf = (sheetId: string) => one.pages.filter((p) => p.model.sheetId === sheetId).map((p) => p.model.page) as [number, number];
+    const issued = [A, B, C, D].map((sheetId) => ({ bookId: "repeat-book-1", bookNumber: 1, sheetId, attempt: 1, pages: pagesOf(sheetId) }));
+    const receipts = [...pagesOf(A), pagesOf(B)[0]].map((pageNumber) => ({ bookId: "repeat-book-1", pageNumber }));
+    const where = position({ childId: "repeat-child" }, issued, receipts, results, bank.snapshot);
+    if (!where.ok) throw new Error(where.problems.join("\n"));
+    expect(where.queue.map((q) => `${q.sheetId}#${q.attempt} ${q.reason}`)).toEqual([`${B}#2 repeat`, `${C}#2 unscanned`, `${D}#2 unscanned`, `${E}#1 new`]);
+    expect(where.teamNotices).toHaveLength(2);
+
+    const next = planNextBook({
+      bookId: "repeat-book-2", childId: "repeat-child", snapshot: bank.snapshot, position: where, pagesPerDay: 4, days: 2,
+      qrTokens: [0, 1, 2, 3].flatMap((i) => [qr(2, i).front, qr(2, i).back]), history: historyFromBooks([one]),
+    });
+    if (!next.ok) throw new Error(next.problems.join("\n"));
+    const two = await built({ snapshot: factsSnapshotFixture, book: next.request } as unknown as Input, renderer);
+    expect(two.pages.map((p) => [p.model.sheetId, p.model.attempt])).toEqual([B, B, C, C, D, D, E, E].map((id, i) => [id, i < 6 ? 2 : 1]));
+    expect(two.pages.map((p) => p.model.captures.length)).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
+    const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
+    expect(footer(two.pages[0].model)).toEqual([`Level 2 · Page ${pagesOf(B)[0]} · #2`]);
+    expect(footer(two.pages[6].model)).toEqual([`Level 2 · Page ${two.pages[6].model.page}`]);
+    // The repeat of B prints questions that B did not print, where its rows have them.
+    const printed = (book: BuiltBook, sheetId: string) => book.items.filter((i) => i.sheetId === sheetId).map((i) => `${i.shape} ${canonicalJson(i.question)}`);
+    expect(printed(two, B).filter((k) => printed(one, B).includes(k)).length).toBeLessThan(printed(two, B).length / 2);
+
+    const again = await built(JSON.parse(saved) as Input, renderer);
+    expect(Buffer.compare(again.pdf, one.pdf)).toBe(0);
+    expect(again.pages.map((p, i) => Buffer.compare(p.image, one.pages[i].image))).toEqual(Array(8).fill(0));
+    expect(again.record).toEqual(one.record);
+  });
+
+  it("the same input gives the same bytes, and another child's book has other bytes", async () => {
+    const renderer = await openRenderer(testAssets());
+    const few = (childId: string) => input((i) => { put(i.book, "childId", childId); for (const side of [i.snapshot.sheets[0].front, i.snapshot.sheets[0].back]) put(side, "rows", [{ ...side.rows[0], items: 2 }]); });
+    const [one, two, other] = await Promise.all([built(few("child"), renderer), built(few("child"), renderer), built(few("other-child"), renderer)]);
+    expect(Buffer.compare(one.pdf, two.pdf)).toBe(0);
+    expect(one.pages.map((p, i) => Buffer.compare(p.image, two.pages[i].image))).toEqual([0, 0]);
+    expect(Buffer.compare(one.pdf, other.pdf)).not.toBe(0);
+    expect(one.pages.map((p, i) => Buffer.compare(p.image, other.pages[i].image) === 0)).toEqual([false, false]);
+  });
+});

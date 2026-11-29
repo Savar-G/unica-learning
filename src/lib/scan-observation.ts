@@ -8,6 +8,7 @@
 // Reading uncertainty is pending, never blank. Unscored and parent-checked are explicit states, not guessed scores.
 // Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { packageItem, type ItemFormat, type QuestionPackage } from "@/lib/question-package";
+import type { AnswerPart } from "@/lib/workbook-v2/contract";
 import type { StepReference, TeachingContext } from "@/lib/workbook-print-contract";
 
 export const OBSERVATION_VERSION = 1;
@@ -44,9 +45,11 @@ export type ReadingCertainty = "certain" | "uncertain" | "not-read";
 /** What the marking model may report. */
 export const MODEL_READING_ISSUES = ["unreadable", "crossed-out", "multiple-marks", "missing", "blurry", "cut-off", "incomplete", "answer-form", "method-form"] as const;
 /** The model's reasons, plus the ones only code sets on a two-ways item. */
-export const READING_ISSUES = [...MODEL_READING_ISSUES, "answer-check", "method-wrong", "method-missing", "read-failed"] as const;
+export const READING_ISSUES = [...MODEL_READING_ISSUES, "answer-check", "method-wrong", "method-missing", "read-failed", "covered", "alignment", "page-fit"] as const;
 export type ReadingIssue = (typeof READING_ISSUES)[number];
 const READING_REASONS: Record<ReadingIssue, string> = {
+  covered: "The print around this answer is covered or unclear.", alignment: "The answer box could not be lined up.",
+  "page-fit": "The page print could not be confirmed.",
   "read-failed": "The AI could not read this page.", unreadable: "We cannot read this answer.", "crossed-out": "This answer is crossed out.",
   "multiple-marks": "More than one choice is marked.", missing: "Part of this answer was not read.",
   blurry: "The photo is blurry here.", "cut-off": "Part of this answer is cut off.", incomplete: "Part of this answer is empty.", "answer-form": "We could not mark this answer automatically.",
@@ -94,6 +97,9 @@ export interface TeachingReference {
   slot: string;
   practiceType: string | null;
   itemStep: StepReference | null;
+  version?: 2;
+  sheetId?: string;
+  attempt?: number;
 }
 
 export interface Observation {
@@ -215,11 +221,19 @@ export interface ExpectedItem {
   teaching: TeachingReference | null;
 }
 
+export interface V2MarkingItem {
+  itemId: string;
+  parts: AnswerPart[];
+  snapshotId: string;
+  sheetId: string;
+  attempt: number;
+}
+
 export interface PageForObservation {
   workbookId: string;
   printedRevision: string;
   pageId: string;
-  questions: readonly { number: number; package: QuestionPackage | null; teaching: TeachingContext | null }[];
+  questions: readonly { number: number; package: QuestionPackage | null; teaching: TeachingContext | null; v2?: V2MarkingItem }[];
 }
 
 const scoredRegions = (pkg: QuestionPackage | null) =>
@@ -231,7 +245,15 @@ const reference = (t: TeachingContext | null): TeachingReference | null => t && 
 
 /** The numbered items a page expects, from its stored questions and their frozen teaching context. */
 export function expectedItems(page: PageForObservation): ExpectedItem[] {
-  return [...page.questions].sort((a, b) => a.number - b.number).map((q) => ({
+  return [...page.questions].sort((a, b) => a.number - b.number).map((q) => q.v2 ? {
+    identity: { workbookId: page.workbookId, printedRevision: page.printedRevision, pageId: page.pageId, itemId: q.v2.itemId },
+    number: q.number,
+    method: "code",
+    scoredRegions: q.v2.parts.map(part => part.name),
+    mastery: { eligible: false, reason: "no-item-step" },
+    teaching: { version: 2, sheetId: q.v2.sheetId, attempt: q.v2.attempt,
+      curriculum: { key: "workbook-v2", version: q.v2.snapshotId }, part: q.v2.sheetId, slot: q.v2.itemId, practiceType: null, itemStep: null },
+  } : ({
     identity: { workbookId: page.workbookId, printedRevision: page.printedRevision, pageId: page.pageId, itemId: q.package?.id ?? `question-${q.number}` },
     number: q.number,
     method: checkMethod(q.package),
