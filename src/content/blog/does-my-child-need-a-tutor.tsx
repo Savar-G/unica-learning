@@ -11,8 +11,8 @@ export const meta: BlogMeta = {
     "Does your child need a math tutor? How to read a BC report card, what to ask the teacher, and when a tutor, a centre or home practice fits, with BC prices.",
   category: "Math at home",
   lead: "Not every child who finds math hard needs a tutor. Here is how to tell what kind of help your child needs, and what each option costs in BC.",
-  published: "2026-11-22",
-  updated: "2026-11-22",
+  published: "2026-11-29",
+  updated: "2026-11-29",
   faqs: [
     {
       q: "How do I know if my child needs a math tutor?",
@@ -41,9 +41,9 @@ export const meta: BlogMeta = {
     { label: "BC Curriculum: Mathematics 3", url: "https://curriculum.gov.bc.ca/curriculum/mathematics/3/core", accessed: "2026-11-22" },
     { label: "Nickow, Oreopoulos and Quan: The Impressive Effects of Tutoring on PreK-12 Learning (NBER Working Paper 27476, 2020)", url: "https://www.nber.org/papers/w27476", accessed: "2026-11-22" },
     { label: "Dunlosky: Strengthening the Student Toolbox (American Educator, Fall 2013)", url: "https://www.aft.org/ae/fall2013/dunlosky", accessed: "2026-11-22" },
-    { label: "Math Tutor Network Vancouver: Rates", url: "https://www.mathtutornetwork.com/rates.html", accessed: "2026-11-22" },
-    { label: "Oxford Learning: South Surrey Panorama centre page", url: "https://oxfordlearning.com/locations/south-surrey-tutoring/", accessed: "2026-11-22" },
-    { label: "Sylvan Learning of Surrey & Newton: membership pricing", url: "https://www.sylvanlearning.com/locations/ca/bc/surrey-tutoring/surrey-newton/pricing/", accessed: "2026-11-22" },
+    { label: "Math Tutor Network Vancouver: Rates", url: "https://www.mathtutornetwork.com/rates.html", accessed: "2026-11-29" },
+    { label: "Oxford Learning: South Surrey Panorama centre page", url: "https://oxfordlearning.com/locations/south-surrey-tutoring/", accessed: "2026-11-29" },
+    { label: "Sylvan Learning of Surrey & Newton: membership pricing", url: "https://www.sylvanlearning.com/locations/ca/bc/surrey-tutoring/surrey-newton/pricing/", accessed: "2026-11-29" },
   ],
   related: ["/resources/tutor-cost-bc", "/resources/bc-proficiency-scale", "/blog/emerging-in-math-report-card", "/resources/kumon-alternatives"],
 };
