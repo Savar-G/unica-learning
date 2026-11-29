@@ -88,19 +88,30 @@ describe("the report view (#161)", () => {
 
   it("tells the parent and team where Workbook 1 starts when the v2 cutoff changes the level", async () => {
     const fixture = tables();
-    const v2Model = reportModel({ ...placement, workingLevel: 3, workbookStart: { level: 2, topic: 1 } }, { workReviews: [] });
+    const v2Model = reportModel({
+      ...placement, grade: 3, workingLevel: 3, adaptiveVersion: 2, mastered: true,
+      levelCertainty: "clear", atCeiling: false, workbookStart: { level: 2, topic: 1 },
+    }, { workReviews: [] });
     fixture.reports = fixture.reports?.map(report => ({ ...report, model: v2Model }));
     const loaded = await loadReportView(memoryReportReaders(fixture).parent("parent-1"), "report-1");
     const view = loaded!.view;
     const note = "Workbook starting point: Level 2, topic 1.";
+    const reason = "Level 2 builds the adding and subtracting that Level 3 depends on.";
+    const headline = "Asha has mastered Grade 3 work, which matches their school grade.";
     const url = "https://example.test/report";
     const parent = { name: "Sample Parent", email: "parent@example.test" };
 
     expect(view.model.level.working).toBe(3);
     const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
-    expect(page).toContain(note);
-    expect(page).not.toContain("It is a starting point");
-    expect(reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: "https://example.test/unsubscribe" }).text).toContain(note);
+    const email = reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: "https://example.test/unsubscribe" });
+    for (const html of [page, email.html]) {
+      expect(html).toContain(headline);
+      expect(html).toMatch(/Workbook starting point: Level 2, topic 1\.<\/p>\s*<p[^>]*>Level 2 builds the adding and subtracting that Level 3 depends on\./);
+    }
+    expect(email.text).toContain(`${note}\n${reason}`);
+    for (const surface of [page, email.html, email.text]) {
+      expect(surface).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
+    }
     expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
   });
 
@@ -174,6 +185,18 @@ describe("a stored report reads with the rules of today (#242)", () => {
     expect(view.model.level.certainty).toBe("early-sign");
     for (const place of places) expect(place).not.toMatch(/How sure:(<[^>]*>|\s)*Clear/);
   });
+
+  it.each([[true, "Clear"], [false, "Early sign"]] as const)(
+    "for a stored Grade 8 ceiling result with mastery %s, shows %s",
+    async (mastered, label) => {
+      const level = {
+        ...model.level, working: 8, testedTo: 8, adaptiveVersion: 2, mastered, atCeiling: true,
+        certainty: "early-sign",
+      } as const;
+      const { places } = await shown({ ...model, level });
+      for (const place of places) expect(place).toMatch(new RegExp(`How sure:(?:<[^>]*>|\\s)*${label}`));
+    },
+  );
 });
 
 describe("the parent's part of the learner profile on the report view (#198)", () => {

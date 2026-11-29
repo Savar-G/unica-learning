@@ -110,11 +110,12 @@ export function verdictSentence(v: ReportView): string {
   if (working === null) return retakeSentence(v.childName);
   if (adaptiveVersion === 2) {
     if (!mastered) return `The test suggests ${v.childName} is starting with kindergarten math.`;
+    const mastery = `${v.childName} has mastered ${gradeLabel(working)} work`;
+    if (working === grade) return `${mastery}, which matches their school grade.`;
     const zone = v.timeZone ?? zoneForProvince(v.province);
     const at = Date.parse(v.completedAt);
     const month = formatInZone(at, zone, { month: "long" });
     const { gradesBehind, aboveSchoolGrade } = schoolYearPlacement(grade, working, Number(localMonth(at, zone).slice(-2)));
-    const mastery = `${v.childName} has mastered ${gradeLabel(working)} work`;
     if (aboveSchoolGrade) return `${mastery}, which is above their school grade.`;
     if (!gradesBehind) return `${mastery} and is on track for ${gradeLabel(grade)} in ${month}.`;
     const gap = gradesBehind === 1 ? "one grade" : `${COUNT[gradesBehind]} grades`;
@@ -176,6 +177,9 @@ export function levelNotes(v: ReportView): string[] {
   const name = v.childName;
   if (working === null) return [];
   const notes = workbookStartNotes(v.model.workbookStart);
+  if (v.model.workbookStart?.level === 2 && working >= 3) {
+    notes.push("Level 2 builds the adding and subtracting that Level 3 depends on.");
+  }
   if (v.model.level.adaptiveVersion === 2) {
     if (atCeiling) notes.push(`The test went up to ${levelName(working)}, and ${name} may be ready for harder work.`);
     return notes;

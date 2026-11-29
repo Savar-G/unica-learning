@@ -505,6 +505,19 @@ describe("the version 2 placement sentence", () => {
     expect(levelSentence(mastery("2026-02-01T08:00:00Z"))).toBe("Maya has mastered Grade 3 work, which is one grade below where we would expect them to be in February.");
   });
 
+  it("says when mastered work matches the school grade", () => {
+    expect(levelSentence(mastery("2026-11-19T20:00:00Z", 4))).toBe("Maya has mastered Grade 4 work, which matches their school grade.");
+  });
+
+  it("explains a Level 2 start only for working levels of Grade 3 or higher", () => {
+    const v = mastery("2026-11-19T20:00:00Z", 2);
+    v.model.workbookStart = { level: 2, topic: 1 };
+    expect(levelNotes(v)).toEqual(["Workbook starting point: Level 2, topic 1."]);
+    v.model.level.working = 5;
+    v.model.workbookStart = { level: 5, topic: 1 };
+    expect(levelNotes(v)).toEqual(["Workbook starting point: Level 5, topic 1."]);
+  });
+
   it("counts the gap against the previous grade in the fall and recognizes work above grade", () => {
     expect(levelSentence(mastery("2026-11-19T20:00:00Z", 2))).toBe("Maya has mastered Grade 2 work, which is one grade below where we would expect them to be in November.");
     expect(levelSentence(mastery("2026-11-19T20:00:00Z", 5))).toBe("Maya has mastered Grade 5 work, which is above their school grade.");

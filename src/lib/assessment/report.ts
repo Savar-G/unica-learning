@@ -176,14 +176,16 @@ export function reportModel(placement: Placement, context: ReportContext): Repor
 }
 
 /**
- * A stored report model (public.reports.model) as a report shows it today (#242): an estimated working level is an
- * early sign, also when it was stored as clear, and an AI summary that breaks a rule of today (parentTextProblem) is
- * left out, so the plain sentences stand alone. The stored row is not changed. Every report is read through it
- * (loadReportView): the parent's report, the admin's report view and the report email.
+ * Apply current display rules to stored reports. Estimates are early signs (#242), and adaptive v2 results are clear
+ * only after a pass at the test ceiling. The page, admin view and email use this model through loadReportView.
+ * Summaries that fail the current copy rules are omitted.
  */
 export function storedReportModel(model: ReportModel): ReportModel {
   const { summary, ...rest } = model;
-  const certainty = storedLevelCertainty(model.level);
-  const keep = summary !== undefined && !parentTextProblem(summary, model.level.grade, "summary");
-  return { ...rest, level: { ...model.level, ...(certainty ? { certainty } : {}) }, ...(keep ? { summary } : {}) };
+  const { level } = model;
+  const certainty = level.adaptiveVersion === 2 && level.certainty
+    ? (level.mastered && level.atCeiling && level.confidence === "normal" ? "clear" : "early-sign")
+    : storedLevelCertainty(level);
+  const keep = summary !== undefined && !parentTextProblem(summary, level.grade, "summary");
+  return { ...rest, level: { ...level, ...(certainty ? { certainty } : {}) }, ...(keep ? { summary } : {}) };
 }

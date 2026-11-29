@@ -56,6 +56,7 @@ The child takes the assessment alone, in one sitting (Savar, 2026-11-14). If the
 |---|---|---|
 | Each child gets paper workbooks made for them. Each new book is built from how the child did in the last one. | `src/lib/faq.ts:7`, `src/lib/ai-summary.ts:41` | 2026-11-14 |
 | The first book starts at the level and gaps the assessment finds. | `src/lib/faq.ts:19`, `src/app/(site)/pricing/page.tsx:32` | 2026-11-14 |
+| Level 2 builds the adding and subtracting that Level 3 depends on. | `src/lib/workbook-v2-placement.ts` (Level 2/3 cutoff) | 2026-11-29 |
 | Two paper workbooks arrive each month. | `src/app/(site)/pricing/page.tsx:33` | 2026-11-14 |
 | The books are mailed home. Delivery is included, across Canada. | `src/lib/faq.ts:16`, `src/lib/faq.ts:27` | 2026-11-14 |
 | The next book arrives before the current one runs out. | `src/lib/faq.ts:16` | 2026-11-14 |
