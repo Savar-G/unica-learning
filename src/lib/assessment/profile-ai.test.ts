@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checked } from "@/lib/assessment/scripted-child";
 import {
+  ASSESSMENT_SKILL_MAP,
   BANKS,
   BC_SKILL_MAP,
   FACTS_BY_GRADE,
@@ -439,6 +440,22 @@ describe("the AI output's checks", () => {
     expect(check.ok && check.ai.workbookPlan?.value.review.standards).toEqual([untested[0]]);
     expect(check.ok && check.ai.workbookPlan?.value.practise.standards).toEqual(untested);
     expect(check.ok && check.dropped.filter((d) => d.part === "workbookPlan")).toEqual([]);
+  });
+
+  it("includes upper-grade objectives for practice and preserves the next-challenge ceiling", () => {
+    const upper: LearnerProfile = { ...onGrade, test: { ...onGrade.test, grade: 10, testedTo: 10 } };
+    const facts = profileAiFacts(upper);
+    const objectives = ASSESSMENT_SKILL_MAP.standards.filter(s => s.grade === 10).map(({ code, text }) => ({ code, text }));
+    expect(facts.school_grade_standards).toEqual(objectives);
+    const untested = "10.2";
+    expect(facts.next_challenge_candidates.every(candidate => candidate.grade <= 8)).toBe(true);
+    const output = goodOutput(upper);
+    const check = checkProfileAi(upper, {
+      ...output, next_challenge: [untested],
+      workbook_plan: { ...output.workbook_plan, practise: { percent: 60, standards: [untested] } },
+    }, "m");
+    expect(check.ok && check.ai.workbookPlan?.value.practise.standards).toEqual([untested]);
+    expect(check.ok && check.dropped).toContainEqual({ part: "nextChallenge", code: untested, problem: "unknown-standard" });
   });
 
   it("sends a schema the structured output accepts: every object closed, every property required", () => {

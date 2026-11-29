@@ -40,7 +40,10 @@ function server() {
     }
     if (url.endsWith("/answers")) {
       posts += 1;
-      return json({ ok: true, step: { ...step, question: { ...question(16), level: 12 }, number: 16, answered: [] } });
+      return json({ ok: true, step: {
+        ...step, question: { ...question(16), level: 12 }, number: 16,
+        answered: [...step.answered, { number: 15, question: step.question, response: "9" }],
+      } });
     }
     if (url.endsWith("/context")) return json({ ok: true });
     if (init?.method === "POST") return json({ ok: true, id: "test-1", resumed: true });
@@ -207,4 +210,18 @@ it("enters and submits a negative answer on an upper-grade question", async () =
   await pressNext();
   const requests = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST");
   expect(JSON.parse(String(requests.at(-1)?.[1]?.body))).toMatchObject({ response: "-17" });
+});
+
+it("leaves a lone minus unanswered when the child goes back", async () => {
+  await pad("9");
+  await pressNext();
+  expect(onScreen()).toBe("Question text 16");
+
+  await pad("−");
+  expect(answerShown()).toBe("-");
+  await click(".test-back");
+
+  expect(onScreen()).toBe("Question text 15");
+  expect(answerShown()).toBe("9");
+  expect(posts).toBe(1);
 });

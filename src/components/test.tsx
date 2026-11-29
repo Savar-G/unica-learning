@@ -890,7 +890,7 @@ function Question({ testId, typing, question, initial, initialBoard, storedWork,
     // #249: on a question the child went back to, the work changed when the child edited the board or the typed working
     // in this visit (a cleared board is changed work with no drawing), or when it holds new work whose save failed.
     const workChanged = !revisit || edited.current || initialBoard !== undefined;
-    const left = await onLeave({ questionId: question.id, response: value, timeMs, events: recorder.events(timeMs), work, workChanged, ...(revisit && { board }) }, to);
+    const left = await onLeave({ questionId: question.id, response: hasAnswer ? value : "", timeMs, events: recorder.events(timeMs), work, workChanged, ...(revisit && { board }) }, to);
     // On success this question unmounts; on failure the child keeps the answer and the work, and can press Next again.
     if (!left) {
       busy.current = false;
