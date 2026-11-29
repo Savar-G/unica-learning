@@ -14,6 +14,7 @@ import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
+import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
 /** The field of a note about a source. It never travels with the content. */
 export const BASIS = "basis";
@@ -57,12 +58,16 @@ const SIDES: readonly Side[] = ["front", "back"];
 const withoutBasis = (value: unknown): unknown => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== BASIS)) : value);
 const each = (value: unknown, change: (one: unknown) => unknown): unknown => (Array.isArray(value) ? value.map(change) : value);
 
+const packContent = (value: unknown): unknown => isRecord(value)
+  ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== BASIS && !PACK_CONVENTIONS.some((field) => field === key)))
+  : value;
+
 const own = (value: Record<string, unknown>, key: string): boolean => Object.hasOwn(value, key);
 
 /** The lists of word problems at the top of a draft, whose entries may each hold a note. */
 const NOTED_LISTS = ["topics", "questions", "scenarios", "regionPacks"];
 
-/** The content of a draft: the same data with no note at the level, a topic, a sheet, a side, a row, a question, a scenario or a region pack. */
+/** The frozen content of a draft omits source notes and working-copy region conventions. */
 export function contentOf(draft: Record<string, unknown>): Record<string, unknown> {
   const side = (raw: unknown) => {
     const one = withoutBasis(raw);
@@ -73,7 +78,7 @@ export function contentOf(draft: Record<string, unknown>): Record<string, unknow
     return isRecord(one) ? { ...one, ...(own(one, "front") ? { front: side(one.front) } : {}), ...(own(one, "back") ? { back: side(one.back) } : {}) } : one;
   };
   const root = withoutBasis(draft) as Record<string, unknown>;
-  const lists = Object.fromEntries(NOTED_LISTS.filter((key) => own(root, key)).map((key) => [key, each(root[key], withoutBasis)]));
+  const lists = Object.fromEntries(NOTED_LISTS.filter((key) => own(root, key)).map((key) => [key, each(root[key], key === "regionPacks" ? packContent : withoutBasis)]));
   return { ...root, ...lists, ...(own(root, "sheets") ? { sheets: each(root.sheets, sheet) } : {}) };
 }
 
@@ -385,15 +390,20 @@ export async function freezeBank(draft: unknown, renderer: Renderer, options: Fr
   if (!isRecord(draft)) return { ok: false, problems: ["The draft must be an object."] };
   const plain = plainCopy("The draft", draft);
   if (!plain.ok) return plain;
-  const content = contentOf(plain.value as Record<string, unknown>);
-  const left = misplacedNotes(content);
+  const copied = plain.value as Record<string, unknown>;
+  const content = contentOf(copied);
+  const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
   if (left.length > 0) return { ok: false, problems: left };
   const bank = validateSnapshot(content, shapes, templates);
   if (!bank.ok) return bank;
-  const { sheets } = bank.snapshot;
+  const { sheets, stories } = bank.snapshot;
   // The drawings take most of the time of a freeze, so they wait until the content is whole.
   const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
   if (problems.length > 0) return { ok: false, problems };
+  if (requireFullLevel) {
+    const missing = launchPackProblems(stories, copied.regionPacks);
+    if (missing.length > 0) return { ok: false, problems: missing };
+  }
   const report = await checkBank(content, renderer, options);
   if (report.problems.length > 0) return { ok: false, problems: report.problems };
   return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(sheets, bank.snapshot.stories), checked: report.checked };

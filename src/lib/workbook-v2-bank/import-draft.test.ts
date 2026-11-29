@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkDraft } from "./draft";
+import { checkDraft, draftFromRows } from "./draft";
 import { assertOutsideGitRepo, importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
 import { synthDraft } from "./store.fixtures";
@@ -94,5 +94,36 @@ describe("planImport", () => {
     expect((await importDraft(edited, store)).ok).toBe(true);
     const topic = [...store.tables.topics.values()][0];
     expect([topic.status, topic.child_title]).toEqual(["approved", "Kept title"]);
+  });
+});
+
+describe("region pack conventions", () => {
+  it("imports a profile, keeps it on an older draft import, and revises the pack when it changes", async () => {
+    const store = memoryBankStore();
+    const older = synthDraft("profiles");
+    const draft = structuredClone(older);
+    const [pack] = draft.regionPacks as Rec[];
+    const profile = { clockFormat: "Test clock", dateFormat: "Test date", gradeNames: { K: "Test kindergarten" } };
+    Object.assign(pack, profile);
+
+    const imported = await importDraft(draft, store);
+    if (!imported.ok) throw new Error(imported.problems.join("\n"));
+    const { levelId } = imported;
+    expect(draftFromRows(await store.readLevel(levelId))?.regionPacks).toEqual(draft.regionPacks);
+    expect(await importDraft(older, store)).toMatchObject({ ok: true, counts: { changed: 0 } });
+
+    pack.dateFormat = "New date format";
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true, counts: { changed: 1 } });
+    expect((await store.readLevel(levelId)).regionPacks[0]).toMatchObject({ date_format: "New date format", revision: 2 });
+  });
+
+  it("rejects a malformed convention before writing the draft", async () => {
+    const store = memoryBankStore();
+    const draft = synthDraft("bad-profile");
+    Object.assign((draft.regionPacks as Rec[])[0], { gradeNames: { K: 0 } });
+    expect(await importDraft(draft, store)).toEqual({
+      ok: false, problems: ['Region pack "CA": gradeNames must map grade keys to non-empty names.'],
+    });
+    expect(store.tables.levels.size).toBe(0);
   });
 });

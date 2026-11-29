@@ -7,6 +7,7 @@ import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
+import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
 import type { BankSheetKind, JsonObject, LevelRow, LevelRows, QuestionRow, RegionPackRow, ScenarioRow, SheetBasis, SheetRow, TopicRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -30,7 +31,7 @@ export interface DraftRows {
   sheets: Fresh<SheetRow>[];
   questions: Fresh<QuestionRow>[];
   scenarios: Kept<Fresh<ScenarioRow>, "scenarios">[];
-  regionPacks: Kept<Fresh<RegionPackRow>, "regionPacks">[];
+  regionPacks: (Kept<Fresh<RegionPackRow>, "regionPacks"> & Partial<Pick<RegionPackRow, keyof (typeof KEPT_FIELDS)["regionPacks"]>>)[];
 }
 
 export type DraftCheck = { ok: true; draft: Rec; rows: DraftRows } | { ok: false; problems: string[] };
@@ -200,6 +201,9 @@ function rowsOf(draft: Rec): DraftRows {
     })),
     regionPacks: recs(draft.regionPacks).map((p, position) => ({
       level_id: levelId, id: String(p.id), position, units: object(p.units), coins: object(p.coins), spelling: object(p.spelling), basis: noteOf(p),
+      ...(typeof p.clockFormat === "string" ? { clock_format: p.clockFormat } : {}),
+      ...(typeof p.dateFormat === "string" ? { date_format: p.dateFormat } : {}),
+      ...(isRec(p.gradeNames) ? { grade_names: object(p.gradeNames) } : {}),
     })),
   };
 }
@@ -216,7 +220,7 @@ export function checkDraft(given: unknown): DraftCheck {
   if (encoding.length > 0) return { ok: false, problems: encoding };
   const draft = plain.value as Rec;
   const content = contentOf(draft);
-  const misplaced = misplacedNotes(content);
+  const misplaced = [...packConventionProblems(draft.regionPacks), ...misplacedNotes(content)];
   if (misplaced.length > 0) return { ok: false, problems: misplaced };
   const snapshot = validateSnapshot(content);
   if (!snapshot.ok) return snapshot;
@@ -247,7 +251,12 @@ export function draftFromRows(rows: LevelRows): Rec | null {
   const draft = level.config.draft as Rec | undefined;
   const stories = level.default_region === null ? {} : {
     defaultRegion: level.default_region,
-    regionPacks: byPosition(live(rows.regionPacks)).map((p) => withNote({ id: p.id, units: p.units, coins: p.coins, spelling: p.spelling }, p.basis)),
+    regionPacks: byPosition(live(rows.regionPacks)).map((p) => withNote({
+      id: p.id, units: p.units, coins: p.coins, spelling: p.spelling,
+      ...(p.clock_format !== null ? { clockFormat: p.clock_format } : {}),
+      ...(p.date_format !== null ? { dateFormat: p.date_format } : {}),
+      ...(p.grade_names !== null ? { gradeNames: p.grade_names } : {}),
+    }, p.basis)),
     scenarios: byPosition(live(rows.scenarios)).map((s) => withNote({ id: s.id, interest: s.interest, kind: s.kind, ...s.content }, s.basis)),
     questions: byPosition(live(rows.questions)).map((q) => withNote({
       id: q.id, scenarioKind: q.scenario_kind, ...(q.regions === null ? {} : { regions: q.regions }), slots: q.slots, unit: q.unit, solver: q.solver,

@@ -36,7 +36,7 @@ All nine tables are service-role only: RLS is on, `PUBLIC`, `anon`, and `authent
 - **The draft file's own fields.** `config.draft` holds the draft `id` and `format`. The level name is `display_name`, and `position` is the level name as a number.
 - **Sheet kind.** A sheet with a story row is `word`; any other sheet is `practice`. The draft format has no kind field yet.
 - **Order.** `position` keeps the order of the topics, of the sheets in each topic, and of the questions, scenarios and region packs. The draft must list its sheets topic by topic, in the order of each topic, so the rows give the same list back.
-- **Fields the draft does not hold.** `child_title`, `standards_tags`, `level_band`, `clock_format`, `date_format`, `grade_names` and the other keys of `config` belong to the admin tool. A new row starts empty; an import never changes them on a row that exists.
+- **Fields the draft does not hold.** `child_title`, `standards_tags`, `level_band` and the other keys of `config` belong to the admin tool. A new row starts empty; an import never changes them on a row that exists. Region conventions are optional draft fields. See [Region pack drafts](#region-pack-drafts).
 
 ## Rules of an import
 
@@ -52,6 +52,14 @@ All nine tables are service-role only: RLS is on, `PUBLIC`, `anon`, and `authent
 
 - a write whose `expected` is not the level's `updated_at` as it was read (another import came first), with SQLSTATE `PT409` (HTTP 409). Do not use `40001`: PostgREST retries that code without end;
 - a sheet id that another level owns (`23505`).
+
+## Region pack drafts
+
+Copy the reviewed Canadian (`CA`) and US (`US`) packs into each private level draft with word problems. Use `defaultRegion: "CA"` for the Canadian default. Keep the sources with each pack in its `basis`. The print fields are `id`, `units`, `coins` and `spelling`.
+
+A draft pack can also hold `clockFormat`, `dateFormat` and `gradeNames`. The bank stores these in the existing working-copy columns. A full level with word problems needs both launch packs, each with the length, mass, volume, money and cent units and the school conventions. Grade names use the keys `K` and `1` through `12`. Older drafts can omit the conventions on import. An omitted field keeps the working-copy value. An import that changes a convention revises the pack.
+
+The current story filler reads unit, coin and spelling words. When authoring a clock or date lesson, use the working-copy conventions to write the phrasing. Put the calculation and any cash-rounding instruction in the question. If the question depends on a regional coin, rule or conversion factor, set its `regions` to the eligible pack ids. The freeze checks each region's eligible questions and refuses a row that has too few.
 
 ## Reviews
 
