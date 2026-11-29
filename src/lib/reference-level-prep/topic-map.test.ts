@@ -34,18 +34,18 @@ describe("buildTopicMap", () => {
     expect(map.topics[1].method.ref).toBe("demo:Z:topic-2");
   });
 
-  it("keeps machine_read pages in notVerified even when a method record sets include_machine_read: true", () => {
-    const level = demoLevel({ statuses: { "demo:Z:5a": "machine_read" } });
-    const methods = demoMethods(level);
-    const withMachine = buildEvidence({ key: { source: DEMO.source, level: DEMO.level, topic: 1 }, ...level, includeMachineRead: true });
+  it("keeps machine_read pages and machine_read-provenance pages in notVerified even when include_machine_read is true", () => {
+    const methods = demoMethods(demoLevel());
+    const machineLevel = demoLevel({ statuses: { "demo:Z:5a": "machine_read", "demo:Z:contents": "machine_read" } });
+    const withMachine = buildEvidence({ key: { source: DEMO.source, level: DEMO.level, topic: 1 }, ...machineLevel, includeMachineRead: true });
     if (!withMachine.ok) throw new Error(withMachine.problems.join("\n"));
     methods[0] = { ...methods[0], evidence: withMachine.evidence };
     const built = buildTopicMap(DEMO, methods);
     expect(built.ok).toBe(true);
     if (!built.ok) return;
-    expect(built.map.topics[0].photographed).toEqual(["demo:Z:1a"]);
-    expect(built.map.topics[0].notVerified).toEqual(["demo:Z:5a"]);
-    expect(built.map.topics[0].unphotographedA).toBe(9);
+    expect(built.map.topics[0].photographed).toEqual([]);
+    expect(built.map.topics[0].notVerified).toEqual(["demo:Z:1a", "demo:Z:5a"]);
+    expect(built.map.topics[0].unphotographedA).toBe(10);
     const ladder = validLadder(built.map);
     const line = ladder.lines.find((l) => l.topic === 1 && l.sheet === 5 && l.side === "a");
     if (!line) throw new Error("expected 5a");
