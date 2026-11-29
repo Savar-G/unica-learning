@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addedLinesOf, findLeaks, markersOf, openModes, scanCheckout } from "./leak";
+import { addedLinesOf, findLeaks, isPathUnder, markersOf, openModes, scanCheckout, scanFolder } from "./leak";
 
 let dir: string;
 
@@ -41,6 +41,11 @@ describe("markersOf and findLeaks", () => {
     expect(hits[0]).toMatchObject({ category, confidence, lineIndex: 0 });
     expect("marker" in hits[0]).toBe(false);
     expect("line" in hits[0]).toBe(false);
+  });
+
+  it("takes several private folders", () => {
+    const records = join(dir, "records");
+    expect(markersOf([records, join(dir, "methods")], "demo", [], []).filter((m) => m.category === "private_dir").map((m) => m.text)).toEqual([records, join(dir, "methods")]);
   });
 
   it("splits multi-line private texts into per-line markers", () => {
@@ -99,7 +104,7 @@ describe("scanCheckout and addedLinesOf", () => {
     git("add", "a.txt");
     writeFileSync(join(dir, "a.txt"), "first\n");
     const staged = scanCheckout(dir, "main");
-    expect(staged.lines).toContain("+staged private line");
+    expect(staged.lines).toContainEqual({ path: "a.txt", text: "+staged private line" });
 
     const outside = realpathSync(mkdtempSync(join(tmpdir(), "unica-level-prep-outside-")));
     try {
@@ -109,9 +114,51 @@ describe("scanCheckout and addedLinesOf", () => {
       const scanned = scanCheckout(dir, "main");
       expect(scanned.problems).toEqual([expect.stringMatching(/^untracked symlink refused \(sha256:[0-9a-f]{12}\)$/)]);
       expect(scanned.problems.join("\n")).not.toContain("demo:Z:11a.txt");
-      expect(scanned.lines.join("\n")).not.toContain("private text that must not be read");
+      expect(scanned.lines.map((l) => l.text).join("\n")).not.toContain("private text that must not be read");
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it("names the file of each added line, also of a line that starts with +++", () => {
+    const git = initRepo();
+    mkdirSync(join(dir, "docs", "level-9"), { recursive: true });
+    writeFileSync(join(dir, "docs", "level-9", "ladders.md"), "own ladder line\n");
+    writeFileSync(join(dir, "a.txt"), "first\n++ counted twice\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "reports");
+    const lines = scanCheckout(dir, "main").lines;
+    expect(lines).toContainEqual({ path: "docs/level-9/ladders.md", text: "+own ladder line" });
+    expect(lines).toContainEqual({ path: "a.txt", text: "+++ counted twice" });
+    // The staged and the working-tree diff both hold each committed line.
+    expect(new Set(lines.filter((l) => isPathUnder(l.path, "docs/level-9")).map((l) => l.text))).toEqual(new Set(["[path] docs/level-9/ladders.md", "+own ladder line"]));
+  });
+});
+
+describe("scanFolder", () => {
+  it("reads every file of a folder in full, with line numbers, whatever git holds", () => {
+    mkdirSync(join(dir, "docs", "level-9", "more"), { recursive: true });
+    writeFileSync(join(dir, "docs", "level-9", "a.md"), "one\ntwo\n");
+    writeFileSync(join(dir, "docs", "level-9", "more", "b.json"), "{}");
+    expect(scanFolder(dir, "docs/level-9")).toEqual({
+      lines: [
+        { path: "docs/level-9/a.md", text: "[path] docs/level-9/a.md", line: 0 },
+        { path: "docs/level-9/a.md", text: "one", line: 1 },
+        { path: "docs/level-9/a.md", text: "two", line: 2 },
+        { path: "docs/level-9/a.md", text: "", line: 3 },
+        { path: "docs/level-9/more/b.json", text: "[path] docs/level-9/more/b.json", line: 0 },
+        { path: "docs/level-9/more/b.json", text: "{}", line: 1 },
+      ],
+      problems: [],
+    });
+  });
+
+  it("refuses a link without reading what it points to", () => {
+    mkdirSync(join(dir, "docs", "level-9"), { recursive: true });
+    writeFileSync(join(dir, "secret.txt"), "private text behind a link\n");
+    symlinkSync(join(dir, "secret.txt"), join(dir, "docs", "level-9", "link.md"));
+    const scanned = scanFolder(dir, "docs/level-9");
+    expect(scanned.problems).toEqual([expect.stringMatching(/^report folder symlink refused \(sha256:[0-9a-f]{12}\)$/)]);
+    expect(scanned.lines.map((l) => l.text).join("\n")).not.toContain("private text behind a link");
   });
 });

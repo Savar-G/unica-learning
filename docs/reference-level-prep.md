@@ -1,6 +1,11 @@
 # Reference Level Prep
 
-Prepares one reference level for Unica, after its method records exist (`docs/reference-methods.md`). Code: `src/lib/reference-level-prep/`. Every real file is private: outside every git checkout, folders `0700`, files `0600`. Never copy a real record, ladder or report into this repository; the tests use an invented level (`demo:Z`, Unica level 9).
+Prepares one reference level for Unica, after its method records exist (`docs/reference-methods.md`). Code: `src/lib/reference-level-prep/`. The tests use an invented level (`demo:Z`, Unica level 9).
+
+## What is private and what git may track
+
+- **Always private:** the page records (`--records`), the method records (`--methods`) and the reviewed pilot ladder (`--reviewed`). They hold printed text and worked examples of the reference pages. They stay outside every git checkout, folders `0700`, files `0600`. Never copy them, or text from them, into this repository.
+- **May be tracked:** the reports folder (`--out`) and the ladder file (`--ladders`). They hold only Unica's own words: topic codes and working titles, page and sheet codes, plain step descriptions, Unica's ladder lines, and counts. Keep them private (same rules as above), or put them in one folder for each level inside `docs/workbook-v2-levels/` (for example `docs/workbook-v2-levels/level-3/`, with a `README.md` that says what is tracked and what stays private).
 
 ## Commands
 
@@ -10,7 +15,7 @@ npm run reference:prep -- validate      --records <final> --methods <folder> --o
 npm run reference:prep -- check-private --out <folder> --source <key> [--records <folder>] [--methods <folder>] [--ladders <file>] [--base origin/main]
 ```
 
-Each command checks every path before it reads or writes: no path in the checkout (also through a link or in another letter case), none in another git checkout, no symlink on the way, and `--out` not inside `--records` or `--methods`. `build-reports` checks every destination and input collision before staging files atomically with `O_CREAT | O_EXCL | O_NOFOLLOW` and refuses before the first write on any error. Duplicate singleton flags and invalid commands with `--help` are refused. Each command exits with 1 and a `problem:` line when it stops.
+Each command checks every path before it reads or writes. `--records`, `--methods` and `--reviewed`: no path in the checkout (also through a link or in another letter case), none in another git checkout, and no symlink on the way. `--out` and `--ladders`: no symlink on the way, and either private by the same rules or inside `docs/workbook-v2-levels/<level>` of this checkout (not in a git checkout nested in it). `--out` is never `--records`, `--methods` or `--ladders`, or inside one. `build-reports` checks every destination and input collision before staging files atomically with `O_CREAT | O_EXCL | O_NOFOLLOW` and refuses before the first write on any error. A private `--out` gets folder mode `0700` and file mode `0600`; a tracked `--out` gets ordinary modes (`0644`). Duplicate singleton flags and invalid commands with `--help` are refused. Each command exits with 1 and a `problem:` line when it stops.
 
 ## Files in `--out`
 
@@ -50,4 +55,9 @@ Every source item (including non-arithmetic items with `expr: null`) is counted.
 
 ## Leak check
 
-`check-private` checks folder/file modes, stops on any unreadable supplied input (reports, ladders, methods, or records), scans added paths, added diff lines, and untracked paths/files (refusing untracked symlinks without following them), distinguishes confirmed leaks from heuristic matches, and emits only redacted category/fingerprint diagnostics with no raw private text.
+`check-private` checks the modes of `--records`, `--methods` and a private `--out`, stops on any unreadable supplied input (reports, ladders, methods, or records), scans added paths, added diff lines (each with its file path), and untracked paths/files (refusing untracked symlinks without following them), distinguishes confirmed leaks from heuristic matches, and emits only redacted category/fingerprint diagnostics with no raw private text.
+
+When `--out` is tracked, `check-private` requires both `--records` and `--methods`, and checks in two parts:
+
+- **The tracked folder:** it reads every file of `--out` in full (also when git holds no change to it, so the check stays true after the merge) and stops on any raw text of the page and method records, or a private folder path. Titles, page refs and the text of a tracked ladder are allowed there by design; the text of a private ladder is not. A symlink in the folder is refused.
+- **The rest of the checkout:** the added lines outside `--out` must hold none of the private markers of before: titles, page refs, the source key, ladder text, and raw page and method text.

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,20 +6,22 @@ import { methodFileName } from "@/lib/reference-method/identity";
 import { add, makeItem, makePage } from "@/lib/reference-method/test-records";
 import type { ReferenceRecord } from "@/lib/reference-record";
 import { FILES, runPrepCommand, type PrepCommandDeps } from "./cli";
+import type { ScannedLine } from "./leak";
 import { demoLevel, demoMethods, titleOf, validLadder } from "./test-level";
 import type { Ladder, TopicMap } from "./types";
 
 let root: string;
 let out: string[];
 let err: string[];
-let added: string[];
+// Added lines of the checkout; a plain string is a line of src/example.ts.
+let added: Array<string | ScannedLine>;
 let deps: PrepCommandDeps;
 const dir = (name: string): string => join(root, name);
 
 function writeRecords(records: ReferenceRecord[], statuses: Map<string, string>): void {
-  mkdirSync(dir("final"), { recursive: true });
-  for (const r of records) writeFileSync(join(dir("final"), `${r.source_ref.replaceAll(":", "-")}.json`), JSON.stringify(r));
-  writeFileSync(join(dir("final"), "status.json"), JSON.stringify(Object.fromEntries(statuses)));
+  mkdirSync(dir("final"), { recursive: true, mode: 0o700 });
+  for (const r of records) writeFileSync(join(dir("final"), `${r.source_ref.replaceAll(":", "-")}.json`), JSON.stringify(r), { mode: 0o600 });
+  writeFileSync(join(dir("final"), "status.json"), JSON.stringify(Object.fromEntries(statuses)), { mode: 0o600 });
 }
 
 beforeEach(() => {
@@ -32,7 +34,7 @@ beforeEach(() => {
   out = [];
   err = [];
   added = [];
-  deps = { repoRoot: dir("repo"), out: (l) => out.push(l), err: (l) => err.push(l), addedLines: () => added };
+  deps = { repoRoot: dir("repo"), out: (l) => out.push(l), err: (l) => err.push(l), addedLines: () => added.map((l) => (typeof l === "string" ? { path: "src/example.ts", text: l } : l)) };
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -120,15 +122,23 @@ describe("npm run reference:prep", () => {
   });
 
   it.each([
-    ["an --out folder in the checkout", () => ({ out: join(dir("repo"), "out") }), /Refusing --out .*outside every git checkout/],
+    ["an --out folder in the checkout outside the levels folder", () => ({ out: join(dir("repo"), "out") }), /Refusing --out .*inside docs\/workbook-v2-levels\/<level>/],
+    ["an --out folder through a link into the levels folder", () => {
+      mkdirSync(join(dir("repo"), "docs", "workbook-v2-levels"), { recursive: true });
+      symlinkSync(join(dir("repo"), "docs", "workbook-v2-levels"), dir("levels-link"));
+      return { out: join(dir("levels-link"), "level-9") };
+    }, /Refusing --out .*is a symlink/],
     ["an --out folder inside --records", () => ({ out: join(dir("final"), "out") }), /Refusing --out .*must not be the --records folder/],
     ["a --ladders file in the checkout", () => ({ ladders: join(dir("repo"), "ladders.json") }), /Refusing --ladders/],
     ["--records in the checkout", () => ({ records: join(dir("repo"), "final") }), /Refusing --records/],
+    ["--records in the levels folder", () => ({ records: join(dir("repo"), "docs", "workbook-v2-levels", "level-9", "final") }), /Refusing --records .*outside every git checkout/],
+    ["--methods in the levels folder", () => ({ methods: join(dir("repo"), "docs", "workbook-v2-levels", "level-9", "methods") }), /Refusing --methods .*outside every git checkout/],
   ])("refuses %s before it reads or writes anything", async (_name, over, problem) => {
     const options = { records: dir("final"), methods: dir("methods"), source: "demo", level: "z", "unica-level": "9", out: dir("out"), ...over() };
     expect(await run("build-reports", ...Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]))).toBe(1);
     expect(err.join("\n")).toMatch(problem);
-    expect(readdirSync(dir("repo"))).toEqual([".git"]);
+    expect(existsSync(join(dir("repo"), "out"))).toBe(false);
+    expect(existsSync(join(dir("repo"), "docs", "workbook-v2-levels", "level-9"))).toBe(false);
     expect(existsSync(dir("out"))).toBe(false);
     expect(readdirSync(dir("final")).some((name) => name === "out")).toBe(false);
   });
@@ -212,6 +222,91 @@ describe("npm run reference:prep", () => {
       chmodSync(join(dir("out"), FILES.topicMap), 0o644);
       expect(await check()).toBe(1);
       expect(err.join("\n")).toMatch(/topic-map\.json has mode 644; it must be 600/);
+    });
+  });
+
+  describe("reports tracked in the checkout", () => {
+    const rel = "docs/workbook-v2-levels/level-9";
+    const levelDir = (...names: string[]): string => join(dir("repo"), rel, ...names);
+    const buildIn = (...more: string[]) => run("build-reports", ...level(), "--out", levelDir(), "--review-topics", "1,2", ...more);
+    const checkIn = (...more: string[]) => run("check-private", "--out", levelDir(), "--source", "demo", ...more);
+    const raw = (): string[] => ["--records", dir("final"), "--methods", dir("methods")];
+
+    async function buildTracked(): Promise<void> {
+      expect(await buildIn()).toBe(0);
+      writeFileSync(levelDir(FILES.ladders), JSON.stringify(validLadder(JSON.parse(readFileSync(levelDir(FILES.topicMap), "utf8")) as TopicMap)));
+      expect(await buildIn()).toBe(0);
+      out.length = 0;
+    }
+
+    it("builds and validates the reports in a level folder of the checkout, with ordinary file modes", async () => {
+      await buildTracked();
+      expect(readdirSync(levelDir()).sort()).toEqual(["ladders.json", "ladders.md", "missing-pages.json", "missing-pages.md", "shape-map.json", "shape-map.md", "topic-map.json", "topic-map.md"]);
+      for (const name of readdirSync(levelDir()).filter((n) => n !== FILES.ladders)) expect(statSync(levelDir(name)).mode & 0o777).toBe(0o644 & ~process.umask());
+      expect(await run("validate", ...level(), "--out", levelDir(), "--review-topics", "1,2")).toBe(0);
+      expect(out.at(-1)).toMatch(/0 errors$/);
+    });
+
+    it("check-private reads every tracked report in full and passes when none holds raw page or method text", async () => {
+      await buildTracked();
+      // The tracked pages hold titles, page refs and ladder text by design: in the diff they are not leaks.
+      added = [...readFileSync(levelDir("ladders.md"), "utf8").split("\n").map((t) => ({ path: `${rel}/ladders.md`, text: `+${t}` })), "+const total = rows.length;"];
+      expect(await checkIn(...raw())).toBe(0);
+      expect(out).toEqual([
+        expect.stringMatching(/ private markers, 1 scanned paths\/lines, 0 confirmed leaks, 0 heuristic matches$/),
+        expect.stringMatching(/^docs\/workbook-v2-levels\/level-9: \d+ raw page and method markers, 8 files and \d+ lines read in full, 0 confirmed leaks$/),
+      ]);
+      expect(err).toEqual([]);
+    });
+
+    it.each([
+      ["a method sentence", () => "[1a] adds a small number to a number with tens."],
+      ["a printed page instruction", () => {
+        const pagePath = join(dir("final"), "demo-Z-1a.json");
+        const page = JSON.parse(readFileSync(pagePath, "utf8")) as { sections: Array<{ instruction?: string }> };
+        page.sections[0].instruction = "Solve every pebble row quietly from left to right.";
+        writeFileSync(pagePath, JSON.stringify(page));
+        return "Solve every pebble row quietly from left to right.";
+      }],
+    ])("check-private finds %s in a tracked report, also when git holds no change to it", async (_name, leak) => {
+      await buildTracked();
+      writeFileSync(levelDir("README.md"), `# Level 9\n\n${leak()}\n`);
+      added = [];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(private_text, sha256:[0-9a-f]{12}, len=\d+\) in docs\/workbook-v2-levels\/level-9\/README\.md line 3/);
+      expect(err.join("\n")).not.toContain("pebble row quietly");
+      expect(err.join("\n")).not.toContain("adds a small number");
+    });
+
+    it.each([
+      ["a page ref", '+const ref = "demo:Z:41a";', "source_ref"],
+      ["a title", `+title: "${titleOf(3)}"`, "title"],
+      ["a teaching step", "+// Invented step 4b of 9-6.", "private_text"],
+    ])("check-private still finds %s elsewhere in the checkout", async (_name, line, category) => {
+      await buildTracked();
+      added = [line];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(new RegExp(`confirmed leak \\(${category}, sha256:[0-9a-f]{12}, len=\\d+\\) at scanned line #1`));
+    });
+
+    it("check-private refuses a tracked --out without both --records and --methods", async () => {
+      await buildTracked();
+      expect(await checkIn("--methods", dir("methods"))).toBe(1);
+      expect(err.join("\n")).toMatch(/is in this checkout: give --records and --methods/);
+    });
+
+    it("check-private finds raw records that other users can read", async () => {
+      await buildTracked();
+      chmodSync(join(dir("final"), "status.json"), 0o644);
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/status\.json has mode 644; it must be 600/);
+    });
+
+    it("check-private refuses a link inside the tracked level folder", async () => {
+      await buildTracked();
+      symlinkSync(join(dir("final"), "status.json"), levelDir("status.json"));
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/report folder symlink refused \(sha256:[0-9a-f]{12}\)/);
     });
   });
 });

@@ -1,7 +1,7 @@
-import { constants as fsConstants, lstatSync, openSync, realpathSync, renameSync, unlinkSync, writeFileSync, closeSync } from "node:fs";
+import { constants as fsConstants, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, unlinkSync, writeFileSync, closeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
-import { assertOutsideRepo, isPathInsideDir, prepareSafeOutputDir } from "@/lib/reference-record";
+import { assertOutsideRepo, findGitAncestor, isPathInsideDir, prepareSafeOutputDir } from "@/lib/reference-record";
 import { readRegularFileNoFollow } from "@/lib/reference-record/import-photos";
 import { messageOf, symlinkIn } from "@/lib/reference-method/files";
 
@@ -26,6 +26,50 @@ export function checkPrivatePaths(repoRoot: string, paths: ReadonlyArray<readonl
     } catch (err) {
       const why = messageOf(err).includes("Too many levels") ? messageOf(err) : "it must be a private folder outside every git checkout";
       problems.push(`Refusing ${option} ${path}: ${why}`);
+    }
+  }
+  return problems;
+}
+
+// True when both paths name the same folder on disk (in any letter case).
+function sameFolder(a: string | null, b: string): boolean {
+  if (a === null) return false;
+  const [x, y] = [statSync(a), statSync(b)];
+  return x.dev === y.dev && x.ino === y.ino;
+}
+
+// True when the path is in this checkout (also through another letter case on a case-insensitive volume).
+export const isInCheckout = (path: string, repoRoot: string): boolean => isPathInsideDir(resolve(path), repoRoot);
+
+// The one folder of this checkout that may hold the reports and ladders of a level, one folder for each level.
+export const CHECKOUT_LEVELS_DIR = "docs/workbook-v2-levels";
+
+// The reports folder (--out) and the ladder file (--ladders) hold only Unica's own words, so they may be tracked in this
+// checkout, in a folder inside CHECKOUT_LEVELS_DIR. They may also stay private. They take no symlink on the way, and no
+// path in a git checkout nested inside this one or in any other git checkout. The page and method records stay private
+// (checkPrivatePaths).
+export function checkReportPaths(repoRoot: string, paths: ReadonlyArray<readonly [option: string, path: string | undefined]>): string[] {
+  const problems: string[] = [];
+  for (const [option, path] of paths) {
+    if (path === undefined) continue;
+    if (path.trim() === "" || !isInCheckout(path, repoRoot)) {
+      problems.push(...checkPrivatePaths(repoRoot, [[option, path]]));
+      continue;
+    }
+    try {
+      const link = symlinkIn(path);
+      if (link) {
+        problems.push(`Refusing ${option} ${path}: ${link} is a symlink. Give the real path`);
+        continue;
+      }
+      const levels = join(repoRoot, CHECKOUT_LEVELS_DIR);
+      if (!isPathInsideDir(resolve(path), levels) || isPathInsideDir(levels, resolve(path))) {
+        problems.push(`Refusing ${option} ${path}: in this checkout, give a folder or file inside ${CHECKOUT_LEVELS_DIR}/<level>`);
+      } else if (!sameFolder(findGitAncestor(resolve(path)), repoRoot)) {
+        problems.push(`Refusing ${option} ${path}: it is inside another git checkout in this one`);
+      }
+    } catch (err) {
+      problems.push(`Refusing ${option} ${path}: ${messageOf(err)}`);
     }
   }
   return problems;
@@ -132,9 +176,22 @@ export function checkWriteTargets(
   return problems;
 }
 
-// Stages every report file into an exclusive no-follow temp file inside the checked private directory, then renames all
-// into place. Refuses before the first write on any bad target, symlink, or input collision.
-export function writePrivateFiles(
+// Makes a reports folder in this checkout, with no symlink on the way before or after it is made.
+function prepareCheckoutDir(outDir: string, repoRoot: string): string {
+  const problems = checkReportPaths(repoRoot, [["--out", outDir]]);
+  if (problems.length > 0) throw new Error(problems.join("; "));
+  mkdirSync(resolve(outDir), { recursive: true, mode: 0o755 });
+  const real = realpathSync(resolve(outDir));
+  if (symlinkIn(real) !== null || checkReportPaths(repoRoot, [["--out", real]]).length > 0) {
+    throw new Error(`Refusing --out ${outDir}: the folder changed while it was made`);
+  }
+  return real;
+}
+
+// Stages every report file into an exclusive no-follow temp file inside the checked directory, then renames all into
+// place. Refuses before the first write on any bad target, symlink, or input collision. A private folder gets mode
+// 0700 and files 0600; a folder in this checkout keeps ordinary modes, because git tracks its files.
+export function writeReportFiles(
   outDir: string,
   files: ReadonlyArray<readonly [name: string, content: string]>,
   repoRoot: string,
@@ -143,7 +200,9 @@ export function writePrivateFiles(
   const preflight = checkWriteTargets(outDir, files.map(([name]) => name), forbiddenInputs);
   if (preflight.length > 0) throw new Error(preflight.join("; "));
 
-  const dir = prepareSafeOutputDir(outDir, repoRoot);
+  const inCheckout = isInCheckout(outDir, repoRoot);
+  const dir = inCheckout ? prepareCheckoutDir(outDir, repoRoot) : prepareSafeOutputDir(outDir, repoRoot);
+  const fileMode = inCheckout ? 0o644 : 0o600;
   const canonicalDir = realpathSync(dir);
   const postCreate = checkWriteTargets(canonicalDir, files.map(([name]) => name), forbiddenInputs);
   if (postCreate.length > 0) throw new Error(postCreate.join("; "));
@@ -158,7 +217,7 @@ export function writePrivateFiles(
       if (realpathSync(dir) !== canonicalDir || symlinkIn(canonicalDir) !== null) {
         throw new Error(`Refusing to write ${name}: output directory changed`);
       }
-      const fd = openSync(tmp, flags, 0o600);
+      const fd = openSync(tmp, flags, fileMode);
       try {
         writeFileSync(fd, content, "utf8");
       } finally {
