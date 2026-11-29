@@ -211,14 +211,30 @@ describe("the API's actions", () => {
     { action: "toggle-level", level: "3", approved: "yes", expectedUpdatedAt: null }, { action: "toggle-missing-sheet", level: "3", sheetCode: "111a", sent: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a" }, { action: "delete", level: "3" },
     { action: "approve-all-topics", level: "3", founder: "luis", expectedUpdatedAt: null },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-11-29T20:00:00+16:00" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-11-29T20:00:00-16:00" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-11-29T20:00:00+15:60" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-11-29T20:00:00.1234567Z" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-11-29T20:00:00" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: "2026-02-31T20:00:00Z" },
+    { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: " 2026-11-29T20:00:00Z " },
   ])("refuses %j", (body) => expect(parse(body).ok).toBe(false));
 
   it("compares stored times to the microsecond, in either spelling", () => {
     expect(stampMicros("2026-11-29T20:00:00.123456+00:00") - stampMicros("2026-11-29T20:00:00.123455+00:00")).toBe(1);
     expect(stampMicros("2026-11-29 20:00:00.5+00")).toBe(stampMicros("2026-11-29T20:00:00.500000Z"));
     expect(stampMicros("2026-11-29T12:00:00-08:00")).toBe(stampMicros("2026-11-29T20:00:00Z"));
+    expect(stampMicros("2026-11-29T20:00:00+15:59")).toBe(stampMicros("2026-11-29T04:01:00Z"));
+    expect(stampMicros("2026-11-29T20:00:00-15:59")).toBe(stampMicros("2026-11-30T11:59:00Z"));
     expect(stampMicros("2026-11-29T20:00:00.000Z")).toBe(Date.parse("2026-11-29T20:00:00.000Z") * 1000);
     expect(stampMicros("yesterday")).toBeNaN();
+    expect(stampMicros("2026-11-29T20:00:00+16:00")).toBeNaN();
+    expect(stampMicros("2026-11-29T20:00:00.1234567Z")).toBeNaN();
+    expect(stampMicros("2026-02-31T20:00:00Z")).toBeNaN();
+    // Preserves the original PostgreSQL timestamp string verbatim without Date normalization.
+    const pg = "2026-11-29 20:00:00.123456+00";
+    const ok = parse({ action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: pg });
+    expect(ok).toEqual({ ok: true, action: { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: pg } });
     // Two times in one millisecond: Date would call them the same.
     expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29T20:00:00.123457+00:00")).toBe(false);
     expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29 20:00:00.123456+00")).toBe(true);
