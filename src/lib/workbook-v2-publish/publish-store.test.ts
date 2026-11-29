@@ -176,7 +176,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     // Maya can teach the supported arithmetic and story items across the whole book.
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
-    expect(teachable).toBeGreaterThan(1300);
+    expect(teachable).toBe(1351);
     // Parent answer keys preserve units on all 42 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();

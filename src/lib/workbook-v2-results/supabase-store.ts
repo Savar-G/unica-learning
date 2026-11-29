@@ -24,7 +24,7 @@ async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Pag
     const chunk = data ?? [];
     rows.push(...chunk);
     if (counted) {
-      if (count == null || !Number.isSafeInteger(count) || remaining !== null && count !== remaining || chunk.length > count || !chunk.length && count > 0) throw new Error(`book store read ${what}: incomplete rows`);
+      if (!data || count == null || !Number.isSafeInteger(count) || remaining !== null && count !== remaining || chunk.length > count || !chunk.length && count > 0) throw new Error(`book store read ${what}: incomplete rows`);
       remaining = count - chunk.length;
       if (remaining === 0) return rows;
     } else if (chunk.length < BOOK_PAGE_ROWS) return rows;
@@ -50,10 +50,10 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
 
 export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
   const books = async (childId: string) => (await allKeysetPages("books", (after: number | null) => {
-    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels")
+    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
     return after === null ? q : q.gt("number", after);
-  }, (r) => r.number)).map((b) => ({ workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels }));
+  }, (r) => r.number, true)).map((b) => ({ workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels }));
 
   return {
     books,

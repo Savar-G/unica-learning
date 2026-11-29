@@ -1,20 +1,22 @@
 import type { Box, PagePrintContract, PrintedCapture } from "@/lib/workbook-print-contract";
 
 export type TimeLogFields = readonly [PrintedCapture["fields"][number], PrintedCapture["fields"][number]];
+export type TimeLogVisibility = TimeLogFields | "cut-off";
 export type TimeLogAlias = { item: "c1"; region: string; kind: "time"; box: Box; reach: Box };
 export type TimeLogReading = { state: "read" | "blank" | "unclear"; start: string | null; finish: string | null; minutes: number | null };
 
-export function timeLogFields(contract: PagePrintContract, visible: (box: Box) => boolean): TimeLogFields | undefined {
+export function timeLogFields(contract: PagePrintContract, visible: (box: Box) => boolean): TimeLogVisibility | undefined {
   const [capture] = contract.captures ?? [];
   if (contract.pageOfDay !== 1 || contract.layout?.side !== "front" || contract.captures?.length !== 1 ||
       capture.kind !== "time-log" || capture.fields.length !== 2) return undefined;
   const [start, finish] = capture.fields;
-  if (start.name !== "start" || finish.name !== "finish" || !visible(start.box) || !visible(finish.box)) return undefined;
-  return [start, finish];
+  if (start.name !== "start" || finish.name !== "finish") return undefined;
+  return visible(start.box) && visible(finish.box) ? [start, finish] : "cut-off";
 }
 
-export function timeLogAliases(fields: TimeLogFields | undefined, limit?: (box: Box, reach: Box) => Box): TimeLogAlias[] {
-  return fields?.map(({ box, reach }, i) => ({ item: "c1", region: `c1-${i + 1}`, kind: "time", box, reach: limit?.(box, reach) ?? reach })) ?? [];
+export function timeLogAliases(fields: TimeLogVisibility | undefined, limit?: (box: Box, reach: Box) => Box): TimeLogAlias[] {
+  if (!fields || fields === "cut-off") return [];
+  return fields.map(({ box, reach }, i) => ({ item: "c1", region: `c1-${i + 1}`, kind: "time", box, reach: limit?.(box, reach) ?? reach }));
 }
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

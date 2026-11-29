@@ -118,7 +118,7 @@ function saveRendering(tables: Tables, r: WorkbookRendering): unknown {
 const MAX_ROWS = 1000;
 
 /** Applies a GET's eq filters, order, offset and limit to a table, the way PostgREST does, at most MAX_ROWS rows. */
-function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
+function select(rows: Row[], params: URLSearchParams, counted = false, maxRows = MAX_ROWS): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
   const order = params.get("order");
   if (order) {
@@ -128,11 +128,11 @@ function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   }
   if (counted) return out;
   const offset = Number(params.get("offset") ?? 0);
-  const limit = Math.min(Number(params.get("limit") ?? MAX_ROWS), MAX_ROWS);
+  const limit = Math.min(Number(params.get("limit") ?? maxRows), maxRows);
   return out.slice(offset, offset + limit).map((r) => JSON.parse(JSON.stringify(r)));
 }
 
-function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook_questions: [] }) {
+function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook_questions: [] }, maxRows = MAX_ROWS) {
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
@@ -144,7 +144,7 @@ function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook
     }
     const table = url.pathname.replace("/rest/v1/", "") as keyof Tables;
     if (method !== "GET" || !(table in tables)) throw new Error(`unexpected ${method} ${url.pathname}`);
-    const rows = select(tables[table], url.searchParams);
+    const rows = select(tables[table], url.searchParams, false, maxRows);
     // maybeSingle asks for one object.
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length ? Response.json(rows[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
@@ -528,6 +528,14 @@ describe("the Supabase workbook store reading a book of more than 1000 questions
     const index = await (await bigBook()).pageIndex(WORKBOOK);
     expect(index.map((p) => p.questions)).toEqual([671, 671, 670]);
   });
+});
+
+it("reads each page and its questions through a reduced server page size", async () => {
+  const { store } = supabase(undefined, 2);
+  await store.write(sample());
+  expect.soft((await store.workbook(WORKBOOK))?.pages.map(p => p.questions.length)).toEqual([0, 4, 4]);
+  expect.soft((await store.pageIndex(WORKBOOK)).map(p => p.questions)).toEqual([0, 4, 4]);
+  expect.soft((await store.page(WORKBOOK, 3))?.questions.map(q => q.number)).toEqual([1, 2, 3, 4]);
 });
 
 describe("the Supabase workbook store reading stored packages", () => {

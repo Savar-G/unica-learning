@@ -15,6 +15,9 @@ import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
 import { BC_SKILL_MAP } from "@/lib/assessment";
 import { skillStates } from "@/lib/assessment/skill-state";
 import { cropPlan } from "@/lib/scan-calibration";
+import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { V2_SCAN_LAYOUT_VERSION } from "@/lib/workbook-v2/contract";
+import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";
 const STEP = { unit: "U1", skill: "add-within-20", step: 2 };
@@ -1840,19 +1843,26 @@ it("reports an unexpected provider failure that becomes pending without a false 
 it("reads the two time fields in the answer request and leaves answer effects independent", async () => {
   const box = { x: 30, y: 300, width: 40, height: 25 };
   const first = { ...box, x: 10 }, last = { ...box, x: 80 };
-  const fields = [{ name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last }] as const;
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "private-capture-id", kind: "time-log", box, fields: [
+      { name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last },
+    ] }],
+  } as PagePrintContract;
   const time = (region: string, text: string | null) => ({ ...reading(region, text, text === null ? "blurry" : null), item: "c1" });
-  const cases = [
+  const cases: { fields: (string | null)[]; result: TimeLogReading | undefined; absent?: boolean; cutOff?: (typeof box)[]; fail?: boolean }[] = [
     { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", minutes: 18 } },
     { fields: ["", ""], result: { state: "blank", start: null, finish: null, minutes: null } },
     { fields: [null, "9:23"], result: { state: "unclear", start: null, finish: "9:23", minutes: null } },
     { fields: ["09:23", "09:05"], result: { state: "unclear", start: "09:23", finish: "09:05", minutes: null } },
     { fields: ["09:05"], result: { state: "unclear", start: "09:05", finish: null, minutes: null } },
     { fields: ["09:05", "09:23"], result: undefined, absent: true },
+    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: { state: "unclear" as const, start: null, finish: null, minutes: null } })),
     { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", minutes: 18 }, fail: true },
   ];
   for (const row of cases) {
-    const f = Object.assign(frame("photo-time", [12]), { timeLogFields: row.absent ? undefined : fields });
+    const f = Object.assign(frame("photo-time", [12]), {
+      timeLogFields: timeLogFields(row.absent ? { ...contract, captures: [] } : contract, candidate => !row.cutOff?.includes(candidate)),
+    });
     const store = new Store(f), requests: AiJsonRequest[] = [];
     const prior = store.extract.bind(store);
     const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
@@ -1869,7 +1879,7 @@ it("reads the two time fields in the answer request and leaves answer effects in
     expect(metadata.type).toBe("text");
     if (metadata.type !== "text") throw Error("request metadata");
     const { items } = JSON.parse(metadata.text);
-    expect(items.filter((item: { item: string }) => item.item === "c1")).toEqual(row.absent ? [] : [
+    expect(items.filter((item: { item: string }) => item.item === "c1")).toEqual(row.absent || row.cutOff ? [] : [
       { item: "c1", region: "c1-1", box: first, reach: first, kind: "time" },
       { item: "c1", region: "c1-2", box: last, reach: last, kind: "time" },
     ]);

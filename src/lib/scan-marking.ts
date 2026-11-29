@@ -9,7 +9,7 @@ import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, 
 import { markingRegions, v2MarkingRegions, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
-import { readTimeLog, timeLogAliases, type TimeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { readTimeLog, timeLogAliases, type TimeLogVisibility, type TimeLogReading } from "@/lib/scan-marking-time-log";
 import { readV2Region } from "@/lib/scan-marking-v2";
 import { exactNumber } from "@/lib/scan-marking-numbers";
 import { checkWordsReading } from "@/lib/scan-marking-words";
@@ -93,7 +93,7 @@ export interface MarkingFrame extends PageForObservation {
   pageNumber: number;
   contentBounds?: Box;
   limitReach?: (box: Box, reach: Box) => Box;
-  timeLogFields?: TimeLogFields;
+  timeLogFields?: TimeLogVisibility;
   questions: (PageForObservation["questions"][number] & { regions: readonly PrintedRegion[] | null })[];
   /** Questions at the photo edge and questions held for team review. */
   cutOff?: readonly number[];
@@ -302,7 +302,7 @@ function twoWaysText(group: readonly Alias[], regions: readonly RegionReading[])
 export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean } = {}): Observation[] {
   const methodMarks = options.methodMarks ?? TWO_WAYS_METHOD_MARKS;
   const expected = expectedItems(frame), local = aliases(frame, expected);
-  const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= (frame.timeLogFields ? 402 : 400) ? output.readings : [];
+  const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= (Array.isArray(frame.timeLogFields) ? 402 : 400) ? output.readings : [];
   return expected.map(e => {
     const first = initialMarkingObservation(frame, e);
     const group = local.filter(a => itemKey(a.expected.identity) === itemKey(e.identity));
@@ -396,12 +396,13 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   let model = MARKING_MODEL;
   let escalation: MarkingEscalation | null = null;
   let image: Uint8Array | null = null;
-  let timeLog: TimeLogReading | undefined;
   if (!observations) {
     const pending = job.items.filter(toRead);
     const local = aliases(frame, expected).filter((a) => !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
     // A capture shares the answer request and its admission. It never creates another dispatch.
     const captures = frame.review ? [] : timeLogAliases(frame.timeLogFields, frame.limitReach);
+    let timeLog: TimeLogReading | undefined = !frame.review && frame.timeLogFields === "cut-off"
+      ? { state: "unclear", start: null, finish: null, minutes: null } : undefined;
     if (local.length) {
       let dispatch: string | null = null;
       let transport: MarkingTransport | null = null;
@@ -461,7 +462,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         const output = await transport.client.json(prepared, callSignal);
         // Use the complete local alias set when reading: aliases do not change when only pending items were requested.
         observations = readMarkingOutput(frame, output);
-        timeLog = readTimeLog(output, captures);
+        timeLog = readTimeLog(output, captures) ?? timeLog;
       } catch (e) {
         // #868: a refusal right after a clean 429 the store confirmed is still the provider limiting us: the caller hears of
         // it before the refusal pauses the photo.

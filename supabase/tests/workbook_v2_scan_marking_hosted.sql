@@ -1,16 +1,29 @@
 -- Rollback probe for UNI-143. It uses an invented family, no image files, no model and no spend admission.
 begin isolation level repeatable read;
 set local statement_timeout = '15s';
+set local lock_timeout = '2s';
+create function pg_temp.uni143_time_log_write() returns trigger language plpgsql as $$
+begin
+  if new.workbook_id::text=current_setting('uni143.fail_time_log_book',true) then
+    raise exception 'invented time log write failure';
+  end if;
+  return new;
+end $$;
+create trigger uni143_probe_fail_time_log before update on public.workbook_time_logs
+for each row execute function pg_temp.uni143_time_log_write();
 do $$
 declare
   p uuid := gen_random_uuid(); c uuid := gen_random_uuid(); w uuid := gen_random_uuid(); pg uuid := gen_random_uuid();
   cap_book uuid := gen_random_uuid(); cap_path text;
   legacy_book uuid := gen_random_uuid(); legacy_page uuid := gen_random_uuid();
   ph uuid; tok uuid; rev text := repeat('a',28);
+  printed jsonb := '{"day":1,"pageOfDay":1,"layout":{"version":2,"side":"front"},"captures":[{"kind":"time-log","fields":[{"name":"start"},{"name":"finish"}]}]}';
   item text := 'probe-sheet/2/front/1';
   eid jsonb; ctx jsonb := '{"version":2,"sheetId":"probe-sheet","attempt":2}';
   e jsonb; o jsonb; args jsonb; reply jsonb; duration jsonb;
   before_spend bigint; n integer; want_state text; want_minutes integer;
+  repair_installed boolean := to_regprocedure('public.recover_scan_time_log(uuid,uuid)') is not null;
+  retried boolean;
 begin
   if has_function_privilege('anon','public.scan_marking_command(text,uuid,uuid,uuid,jsonb)','EXECUTE')
     or has_function_privilege('authenticated','public.scan_marking_command(text,uuid,uuid,uuid,jsonb)','EXECUTE')
@@ -58,7 +71,7 @@ begin
     values(w,p,c,2,'{3}',rev,'v2','probe-snapshot',repeat('a',64),'probe','probe','{}',
       replace(w::text,'-','')||replace(w::text,'-',''),p||'/'||w||'/input.json',2);
   insert into public.workbook_pages(id,parent_id,workbook_id,page_number,page_type,qr_token,image_path,image_width,image_height,print_contract)
-    values(pg,p,w,1,'practice',replace(gen_random_uuid()::text,'-',''),p||'/'||w||'/probe.png',1000,1400,'{}');
+    values(pg,p,w,1,'practice',replace(gen_random_uuid()::text,'-',''),p||'/'||w||'/probe.png',1000,1400,printed);
   insert into public.workbook_questions(parent_id,workbook_id,page_id,question_number,question_key,schema_version,package,box_x,box_y,box_width,box_height)
     values(p,w,pg,1,'v2:'||item,1,jsonb_build_object('id','v2:'||item,'answer',99),1,1,20,20);
   insert into public.workbook_sheets(workbook_id,parent_id,child_id,sheet_id,attempt,day,front_page_number,back_page_number,snapshot_id,starts_day,queue_reason)
@@ -73,7 +86,12 @@ begin
   e := jsonb_build_object('identity',eid,'number',1,'method','code','scoredRegions',jsonb_build_array('answer'),
     'mastery','{"eligible":false,"reason":"no-item-step"}'::jsonb,'teaching',ctx);
   select count(*) into before_spend from public.scan_marking_spend;
-  for n in 1..6 loop
+  for n in 1..14 loop
+    if n>=7 then
+      update public.workbook_time_logs set reading_state='pending',start_time=null,end_time=null,minutes=null where workbook_id=w;
+      delete from public.scan_marking_items where workbook_id=w;
+      perform set_config('uni143.fail_time_log_book',w::text,true);
+    end if;
     ph := gen_random_uuid(); tok := gen_random_uuid();
     insert into public.scan_photos(id,parent_id,child_id,page_id,workbook_id,printed_revision,state,reserved_bytes,width,height,sent_at)
       values(ph,p,c,pg,w,rev,'saved',0,1000,1400,now());
@@ -99,18 +117,56 @@ begin
       when 2 then '{"state":"unclear","start":"9:05","finish":null,"minutes":null}'::jsonb
       when 3 then '{"state":"read","start":"9:05","finish":"9:23","minutes":9999}'::jsonb
       when 4 then null
-      when 5 then '{"state":"read","start":"9:05","finish":"9:23","minutes":18}'::jsonb
-      else '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb end;
+      when 6 then '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb
+      else '{"state":"read","start":"9:05","finish":"9:23","minutes":18}'::jsonb end;
     o := o||'{"state":"scored","result":"right","readAnswerText":"2","certainty":"certain","regions":[{"regionId":"answer","text":"2","value":"2","certainty":"certain","result":"right"}]}';
     args := jsonb_build_object('v2',true,'observations',jsonb_build_array(o),'model','synthetic','prompt','uni143','timeLog',duration);
     if public.scan_marking_command('extract',p,ph,gen_random_uuid(),args) = 'true'::jsonb then raise exception 'lost_lease_extracted'; end if;
     if public.scan_marking_command('extract',p,ph,tok,args-'v2') = 'true'::jsonb then raise exception 'old_worker_extracted'; end if;
     if public.scan_marking_command('extract',p,ph,tok,args) is distinct from 'true'::jsonb then raise exception 'capture_held_extraction %',n; end if;
+    if n>=7 and public.scan_marking_command('extract',p,ph,tok,jsonb_set(args,'{timeLog,minutes}','55')) is distinct from 'true'::jsonb
+      then raise exception 'extraction_retry_failed'; end if;
     if public.scan_marking_command('apply',p,ph,tok,jsonb_build_object('v2',true,'events','[]'::jsonb,'at',now())) is distinct from 'true'::jsonb
       or public.scan_marking_command('finish',p,ph,tok) is distinct from 'true'::jsonb then raise exception 'answer_apply_failed %',n; end if;
     execute 'reset role';
-    want_state := case n when 1 then 'blank' when 2 then 'unclear' when 3 then 'pending' when 4 then 'pending' else 'read' end;
-    want_minutes := case when n>=5 then 18 else null end;
+    if n>=7 then
+      if not exists(select 1 from public.workbook_time_logs where workbook_id=w and reading_state='pending')
+        or not exists(select 1 from public.scan_marking_jobs where photo_id=ph and state='finished')
+        or (select count(*) from public.scan_marking_items where workbook_id=w and observation->>'result'='right' and result_version=2)<>1
+      then raise exception 'failed_capture_held_answer_%',n; end if;
+      perform set_config('uni143.fail_time_log_book','',true);
+      if n=8 then
+        update public.workbook_time_logs set reading_state='read',start_time='9:02',end_time='9:13',minutes=11 where workbook_id=w;
+      elsif n=9 then
+        update public.scan_marking_jobs set printed_revision=repeat('b',28) where photo_id=ph;
+      elsif n=10 then
+        insert into public.child_deletions(parent_id,child_id) values(p,c);
+      elsif n=11 then
+        update public.workbook_pages set print_contract=jsonb_set(print_contract,'{captures}','[]') where id=pg;
+      elsif n=12 then
+        update public.parents set deletion_requested_at=now() where id=p;
+      elsif n=13 then
+        update public.scan_marking_jobs set extraction=null where photo_id=ph;
+      elsif n=14 then
+        update public.scan_photos set expires_at=clock_timestamp()-interval '1 second' where id=ph;
+      end if;
+      if repair_installed then
+        if (select to_jsonb(j)->'pending_time_log' from public.scan_marking_jobs j where photo_id=ph) is distinct from duration
+          then raise exception 'pending_capture_changed_%',n; end if;
+        execute 'set local role service_role';
+        if public.recover_scan_time_log(gen_random_uuid(),ph) then raise exception 'foreign_capture_recovered'; end if;
+        retried := public.recover_scan_time_log(p,ph);
+        if retried is distinct from (n=7) or public.recover_scan_time_log(p,ph) then raise exception 'recovery_not_idempotent_%',n; end if;
+        execute 'reset role';
+        if n not in (10,12) and exists(select 1 from public.scan_marking_jobs j where photo_id=ph and j.pending_time_log is not null)
+          then raise exception 'completed_capture_kept_%',n; end if;
+      end if;
+      if n=10 then delete from public.child_deletions where child_id=c; end if;
+      if n=11 then update public.workbook_pages set print_contract=printed where id=pg; end if;
+      if n=12 then update public.parents set deletion_requested_at=null where id=p; end if;
+    end if;
+    want_state := case when n=1 then 'blank' when n=2 then 'unclear' when n in (5,6,7,8) then 'read' else 'pending' end;
+    want_minutes := case when n in (5,6,7) then 18 when n=8 then 11 else null end;
     if not exists(select 1 from public.workbook_time_logs where workbook_id=w and reading_state=want_state and minutes is not distinct from want_minutes)
       then raise exception 'wrong_time_state_case_%',n; end if;
     if (select count(*) from public.scan_marking_items where workbook_id=w and observation->>'result'='right' and original_event is null) <> 1
@@ -119,12 +175,30 @@ begin
       update public.workbook_time_logs set reading_state='pending',start_time=null,end_time=null,minutes=null where workbook_id=w;
       delete from public.scan_marking_items where workbook_id=w;
     end if;
-    if n<6 then
+    if n<14 then
       update public.scan_photos set state='deleted',terminal_at=now() where id=ph and parent_id=p;
     end if;
   end loop;
   if (select count(*) from public.scan_marking_dispatches where parent_id=p)<>0
     or (select count(*) from public.scan_marking_spend)<>before_spend then raise exception 'probe_dispatched'; end if;
+  if not repair_installed
+    or not has_function_privilege('service_role','public.recover_scan_time_log(uuid,uuid)','EXECUTE')
+    or not has_function_privilege('service_role','public.recover_scan_marking_oldest(integer)','EXECUTE')
+    or not has_column_privilege('service_role','public.scan_marking_jobs','pending_time_log','SELECT')
+    or has_column_privilege('service_role','public.scan_marking_jobs','pending_time_log','UPDATE')
+    or not has_column_privilege('service_role','public.scan_marking_jobs','time_log_retry_at','SELECT')
+    or has_column_privilege('service_role','public.scan_marking_jobs','time_log_retry_at','UPDATE')
+    or has_function_privilege('service_role','public.normalized_scan_time_log(jsonb)','EXECUTE')
+    or exists(select 1 from pg_proc f cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) a
+      where f.oid in ('public.recover_scan_time_log(uuid,uuid)'::regprocedure,'public.normalized_scan_time_log(jsonb)'::regprocedure,
+        'public.recover_scan_marking_oldest(integer)'::regprocedure) and a.grantee=0 and a.privilege_type='EXECUTE')
+    or exists(select 1 from unnest(array['anon','authenticated']) as roles(role_name)
+      where has_function_privilege(role_name,'public.recover_scan_time_log(uuid,uuid)','EXECUTE')
+        or has_function_privilege(role_name,'public.normalized_scan_time_log(jsonb)','EXECUTE')
+        or has_function_privilege(role_name,'public.recover_scan_marking_oldest(integer)','EXECUTE')
+        or has_column_privilege(role_name,'public.scan_marking_jobs','pending_time_log','SELECT,UPDATE')
+        or has_column_privilege(role_name,'public.scan_marking_jobs','time_log_retry_at','SELECT,UPDATE'))
+  then raise exception 'time_log_grant_regressed'; end if;
 end $$;
 rollback;
 select 'WORKBOOK_V2_SCAN_MARKING_PROBE_OK' as result;
