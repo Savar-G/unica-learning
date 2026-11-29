@@ -13,7 +13,7 @@ export function topicMapMarkdown(map: TopicMap): string {
     title("topic map", map),
     "",
     ...table(
-      ["Code", "Working title", "Unica pages", "Std time (min)", "Reference sheets", "Photographed", "No photo a / b", "Steps with no method"],
+      ["Code", "Working title", "Unica pages", "Std time (min)", "Reference sheets", "Photographed", "No verified photo a / b", "Steps with no method", "Unknown steps"],
       map.topics.map((t) => [
         t.code,
         t.title,
@@ -22,7 +22,8 @@ export function topicMapMarkdown(map: TopicMap): string {
         `${t.referenceSheets.join("-")} (${t.referenceSheetsFrom === "contents" ? "contents" : "ten in order"})`,
         t.photographed.map(short).join(", ") || "none",
         `${t.unphotographedA} / ${t.unphotographedB}`,
-        t.gaps.noMethod + t.gaps.stepNotKnown,
+        t.gaps.noMethod,
+        t.gaps.stepNotKnown,
       ]),
     ),
     "",
@@ -94,13 +95,13 @@ export function shapeMapMarkdown(map: ShapeMap): string {
   const forms = (statuses: string[]) => map.forms.filter((f) => statuses.includes(f.status));
   const formRows = (list: ShapeMap["forms"], withShape: boolean) =>
     table(
-      withShape ? ["Form", "Shape", "Questions", "Pages", "Why"] : ["Form", "Status", "Questions", "Pages", "Why"],
+      withShape ? ["Form", "Shape", "Items", "Pages", "Why"] : ["Form", "Status", "Items", "Pages", "Why"],
       list.map((f) => [f.form, withShape ? f.shape : f.status.replace("_", " "), f.items, f.pages.map(short).join(", "), f.reason]),
     );
   return [
     title("question forms against the B2 shapes", map),
     "",
-    `${map.totalItems} questions: ${map.mappedItems} print with a B2 shape today, ${map.missingItems} need a new shape or a wider one.`,
+    `${map.totalItems} items: ${map.mappedItems} print with a B2 shape today, ${map.missingItems} need a new shape, a wider one, or a layout/method change.`,
     "",
     "## Supported by B2 shapes today",
     "",

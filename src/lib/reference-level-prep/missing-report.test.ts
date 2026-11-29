@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import { makeExample, makeItem, makePage } from "@/lib/reference-method/test-records";
 import type { ArithExpr } from "@/lib/reference-record";
 import { buildMissingReport, checkMissingReport } from "./missing-report";
-import { DEMO, demoLevel, demoMethods, titleOf } from "./test-level";
+import { DEMO, demoLevel, demoMethods, titleOf, validLadder } from "./test-level";
 import { buildTopicMap } from "./topic-map";
 import type { MissingReport, TopicMap } from "./types";
 
 const mul = (a: number, b: number): ArithExpr => ({ kind: "arith", op: "mul", operands: [a, b] });
 
-function build(level = demoLevel(), reviewTopics: number[] = []) {
+function build(level = demoLevel(), reviewTopics: number[] = [], withLadder = false) {
   const methods = demoMethods(level);
   const built = buildTopicMap(DEMO, methods);
   if (!built.ok) throw new Error(built.problems.join("\n"));
-  return { map: built.map, methods, report: buildMissingReport(built.map, methods, reviewTopics) };
+  const ladder = withLadder ? validLadder(built.map) : undefined;
+  return { map: built.map, methods, ladder, report: buildMissingReport(built.map, methods, reviewTopics, ladder) };
 }
 
 describe("buildMissingReport", () => {
@@ -27,8 +28,23 @@ describe("buildMissingReport", () => {
     expect(report.openers.map((o) => o.ref)).toEqual(["demo:Z:61a", "demo:Z:191a"]);
     expect(report.aSides.find((p) => p.ref === "demo:Z:25a")).toMatchObject({ state: "not_verified", neededToFill: expect.stringMatching(/Check the record of 25a/) });
     expect(report.bSides.every((p) => /Photograph \d+b to see the back side/.test(p.neededToFill))).toBe(true);
-    expect(report.openers[0].neededToFill).toMatch(/Photograph 61a, the first page of the topic, or approve the Unica opener/);
-    expect(checkMissingReport(report, map, methods)).toEqual([]);
+    expect(report.openers[0].neededToFill).toMatch(/Photograph 61a, the first page of the topic, or approve a Unica opener/);
+    // Without a ladder, front actions do not guess a ladder kind.
+    expect(report.aSides.find((p) => p.ref === "demo:Z:2a")?.neededToFill).not.toMatch(/interpolated or own/);
+    expect(checkMissingReport(report, map, methods, [1, 2])).toEqual([]);
+  });
+
+  it("reads the actual ladder kind and cites into front actions when a ladder is given", () => {
+    const { map, methods, ladder } = build(demoLevel(), [], true);
+    if (!ladder) throw new Error("expected ladder");
+    const line2a = ladder.lines.find((l) => l.topic === 1 && l.sheet === 2 && l.side === "a");
+    if (!line2a) throw new Error("expected 2a");
+    line2a.kind = "observed";
+    line2a.cites = ["demo:Z:1a"];
+    const report = buildMissingReport(map, methods, [], ladder);
+    expect(report.aSides.find((p) => p.ref === "demo:Z:2a")?.neededToFill).toBe(
+      "Photograph 2a if the book is available. Sheet 2a in the ladder is observed (cites 1a).",
+    );
   });
 
   it("marks the steps of review topics as steps that the founders may skip", () => {
@@ -69,11 +85,12 @@ describe("checkMissingReport", () => {
     ["omitted back sides", (r) => void r.bSides.splice(0, 10), /190 b sides are listed, and the topic map has 200/],
     ["omitted front sides", (r) => void r.aSides.pop(), /a sides are listed/],
     ["an empty action", (r) => void (r.bSides[3].neededToFill = " "), /neededToFill is empty/],
+    ["a changed review-topic policy", (r) => void (r.reviewTopics = [20]), /reviewTopics is \[20\], expected \[\]/],
   ];
   it.each(ROWS)("finds %s", (_name, edit, problem) => {
     const { map, methods, report } = build(demoLevel({ withoutOpener: [7, 20] }));
     const copy = structuredClone(report);
     edit(copy);
-    expect(checkMissingReport(copy, map as TopicMap, methods).join("\n")).toMatch(problem);
+    expect(checkMissingReport(copy, map as TopicMap, methods, []).join("\n")).toMatch(problem);
   });
 });

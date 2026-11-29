@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { messageOf, stopped, type CommandResult } from "@/lib/reference-method/files";
+import { loadLevelRecords, messageOf, stopped, type CommandResult } from "@/lib/reference-method/files";
 import { readMethodsFolder } from "@/lib/reference-method/import";
 import { deepEqualJson } from "@/lib/reference-record";
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import { checkOutputApart, checkPrivatePaths, jsonText, readJsonFile, readTextFile, writePrivateFiles } from "./files";
 import { checkLadder } from "./ladder";
-import { addedLinesOf, findLeaks, markersOf, openModes } from "./leak";
+import { findLeaks, markersOf, openModes, scanCheckout } from "./leak";
 import { makeLevelKey, readLevel, type LevelInputs } from "./level";
 import { ladderMarkdown, missingReportMarkdown, shapeMapMarkdown, topicMapMarkdown } from "./markdown";
 import { buildMissingReport, checkMissingReport } from "./missing-report";
@@ -23,23 +23,26 @@ Every folder and file must be private: outside every git checkout, with no symli
 build-reports  Build the topic map, the list of missing pages and methods, and the map of question forms against the
                B2 shapes, from the page records and the method records. Writes JSON and Markdown into --out. When the
                ladder file is there and valid, also writes its Markdown.
-  --records <folder>     final page records with status.json and the contents record
-  --methods <folder>     the method records of every topic (reference:method draft)
-  --out <folder>         private folder of the reports
+  --records <folder>        final page records with status.json and the contents record
+  --methods <folder>        the method records of every topic (reference:method draft)
+  --out <folder>            private folder of the reports
   --source <key> --level <level> --unica-level <number>
-  --review-topics <list> topics that review an earlier level, for example 1,2,3,4,5
-  --ladders <file>       the ladder file (default: ladders.json in --out)
+  --review-topics <list>    topics that review an earlier level, for example 1,2,3,4,5
+  --ladders <file>          the ladder file (default: ladders.json in --out)
 
 validate       Check the reports in --out against the records of now, and every rule of the ladders.
   --records <folder> --methods <folder> --out <folder> --source <key> --level <level> --unica-level <number>
-  --ladders <file>       the ladder file (default: ladders.json in --out)
-  --reviewed <file>      a ladder that the founders reviewed: its topics must stay as they are there
+  --review-topics <list>    expected prior-level review topics (default: none)
+  --ladders <file>          the ladder file (default: ladders.json in --out)
+  --reviewed <file>         a ladder that the founders reviewed: its topics must stay as they are there
+  --reviewed-topics <list>  expected topic numbers that --reviewed must contain, for example 6,11
 
 check-private  Check that the private folder is private and that the checkout holds none of its text.
   --out <folder> --source <key>
-  --methods <folder>     also look for the sentences of the method records
-  --ladders <file>       the ladder file (default: ladders.json in --out)
-  --base <ref>           the commit to compare the checkout with (default: origin/main)`;
+  --records <folder>        also scan printed text from source page records
+  --methods <folder>        also look for the sentences of the method records
+  --ladders <file>          the ladder file (default: ladders.json in --out)
+  --base <ref>              the commit to compare the checkout with (default: origin/main)`;
 
 export const FILES = {
   topicMap: "topic-map.json",
@@ -56,35 +59,39 @@ export interface PrepCommandDeps {
   addedLines?: (repoRoot: string, base: string) => string[];
 }
 
-const text = { type: "string" } as const;
+// Parse every string option as multiple so duplicate singleton flags are refused rather than silently overwritten.
+const single = { type: "string", multiple: true } as const;
 const LEVEL = ["records", "methods", "out", "source", "level", "unica-level"];
 const COMMANDS: Record<string, { required: string[]; more: string[] }> = {
   "build-reports": { required: LEVEL, more: ["review-topics", "ladders"] },
-  validate: { required: LEVEL, more: ["ladders", "reviewed"] },
-  "check-private": { required: ["out", "source"], more: ["methods", "ladders", "base"] },
+  validate: { required: LEVEL, more: ["review-topics", "ladders", "reviewed", "reviewed-topics"] },
+  "check-private": { required: ["out", "source"], more: ["records", "methods", "ladders", "base"] },
 };
 const OPTIONS = {
-  records: text, methods: text, out: text, source: text, level: text, "unica-level": text,
-  "review-topics": text, ladders: text, reviewed: text, base: text,
+  records: single, methods: single, out: single, source: single, level: single, "unica-level": single,
+  "review-topics": single, ladders: single, reviewed: single, "reviewed-topics": single, base: single,
 } as const;
-type Values = Partial<Record<keyof typeof OPTIONS, string>>;
+type OptionName = keyof typeof OPTIONS;
+type Values = Partial<Record<OptionName, string>>;
 
-function readTopicList(raw: string | undefined): number[] | string {
+function readTopicList(raw: string | undefined, option: string): number[] | string {
   if (raw === undefined || raw.trim() === "") return [];
   const parts = raw.split(",").map((p) => p.trim());
   const topics = parts.map(Number);
-  if (!topics.every((n, i) => /^[1-9]\d*$/.test(parts[i]) && n <= TOPICS_PER_LEVEL)) return `--review-topics must be topic numbers from 1 to ${TOPICS_PER_LEVEL}, such as 1,2,3`;
+  if (!topics.every((n, i) => /^[1-9]\d*$/.test(parts[i]) && n <= TOPICS_PER_LEVEL)) {
+    return `${option} must be topic numbers from 1 to ${TOPICS_PER_LEVEL}, such as 1,2,3`;
+  }
   return [...new Set(topics)].sort((a, b) => a - b);
 }
 
 interface Reports { map: TopicMap; missing: MissingReport; shapes: ShapeMap }
 
-function buildReports(level: LevelInputs, reviewTopics: number[]): { ok: true; reports: Reports } | { ok: false; problems: string[] } {
+function buildReports(level: LevelInputs, reviewTopics: number[], ladder?: Ladder): { ok: true; reports: Reports } | { ok: false; problems: string[] } {
   const built = buildTopicMap(level.key, level.methods);
   if (!built.ok) return built;
-  const missing = buildMissingReport(built.map, level.methods, reviewTopics);
+  const missing = buildMissingReport(built.map, level.methods, reviewTopics, ladder);
   const shapes = buildShapeMap(level.key, level.pages);
-  const problems = [...checkMissingReport(missing, built.map, level.methods), ...checkShapeMap(shapes)];
+  const problems = [...checkMissingReport(missing, built.map, level.methods, reviewTopics), ...checkShapeMap(shapes)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, reports: { map: built.map, missing, shapes } };
 }
 
@@ -100,7 +107,7 @@ async function openLevel(values: Values, deps: PrepCommandDeps) {
   const made = makeLevelKey(values.source, values.level, values["unica-level"]);
   if (!made.ok) return { ok: false as const, problems: [made.error] };
   const read = await readLevel(made.key, records, methods);
-  return read.ok ? { ok: true as const, level: read.level, out, ladders } : read;
+  return read.ok ? { ok: true as const, level: read.level, out, ladders, records, methods } : read;
 }
 
 async function readLadder(path: string, map: TopicMap): Promise<{ ok: true; ladder: Ladder } | { ok: false; problems: string[] }> {
@@ -110,65 +117,97 @@ async function readLadder(path: string, map: TopicMap): Promise<{ ok: true; ladd
 }
 
 async function buildCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
-  const reviewTopics = readTopicList(values["review-topics"]);
+  const reviewTopics = readTopicList(values["review-topics"], "--review-topics");
   if (typeof reviewTopics === "string") return stopped(reviewTopics);
   const opened = await openLevel(values, deps);
   if (!opened.ok) return stopped(...opened.problems);
-  const built = buildReports(opened.level, reviewTopics);
+
+  const builtMap = buildTopicMap(opened.level.key, opened.level.methods);
+  if (!builtMap.ok) return stopped(...builtMap.problems);
+
+  let validLadder: Ladder | undefined;
+  if (values.ladders !== undefined || existsSync(opened.ladders)) {
+    const ladder = await readLadder(opened.ladders, builtMap.map);
+    if (!ladder.ok) return stopped(...ladder.problems.map((p) => `ladders: ${p}`), "Nothing was written. Correct the ladder file first");
+    validLadder = ladder.ladder;
+  }
+
+  const built = buildReports(opened.level, reviewTopics, validLadder);
   if (!built.ok) return stopped(...built.problems);
   const { map, missing, shapes } = built.reports;
   const files: Array<[string, string]> = [
     [FILES.topicMap, jsonText(map)], [md(FILES.topicMap), topicMapMarkdown(map)],
     [FILES.missing, jsonText(missing)], [md(FILES.missing), missingReportMarkdown(missing)],
     [FILES.shapes, jsonText(shapes)], [md(FILES.shapes), shapeMapMarkdown(shapes)],
+    ...(validLadder ? [[md(FILES.ladders), ladderMarkdown(validLadder, map)] as [string, string]] : []),
   ];
-  if (values.ladders !== undefined || existsSync(opened.ladders)) {
-    const ladder = await readLadder(opened.ladders, map);
-    if (!ladder.ok) return stopped(...ladder.problems.map((p) => `ladders: ${p}`), "Nothing was written. Correct the ladder file first");
-    files.push([md(FILES.ladders), ladderMarkdown(ladder.ladder, map)]);
-  }
-  const written = writePrivateFiles(opened.out, files, deps.repoRoot);
+  const forbidden: Array<readonly [string, string | undefined]> = [
+    ["--ladders", opened.ladders],
+    ["--records", opened.records],
+    ["--methods", opened.methods],
+  ];
+  const written = writePrivateFiles(opened.out, files, deps.repoRoot, forbidden);
   const { counts } = missing;
   return {
     ok: true,
     lines: [
       ...written.map((path) => `Wrote ${path}`),
-      `${map.topics.length} topics; ${counts.noMethod} steps with no method, ${counts.openers} missing openers, ${counts.aSides} fronts and ${counts.bSides} backs with no verified photo; ${shapes.mappedItems} of ${shapes.totalItems} questions print with a B2 shape`,
+      `${map.topics.length} topics; ${counts.noMethod} steps with no method, ${counts.openers} missing openers, ${counts.aSides} fronts and ${counts.bSides} backs with no verified photo; ${shapes.mappedItems} of ${shapes.totalItems} items print with a B2 shape`,
     ],
     problems: [],
   };
 }
 
+type StoredObject = { ok: true; value: Record<string, unknown> } | { ok: false };
+
+async function readStoredObject(outDir: string, name: string, problems: string[]): Promise<StoredObject> {
+  const read = await readJsonFile(join(outDir, name), name);
+  if (!read.ok) {
+    problems.push(...read.problems.map((p) => `${p}. Run build-reports`));
+    return { ok: false };
+  }
+  if (!isPlainObject(read.value)) {
+    problems.push(`${name} must be a JSON object. Run build-reports`);
+    return { ok: false };
+  }
+  return { ok: true, value: read.value };
+}
+
 async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
+  const reviewTopics = readTopicList(values["review-topics"], "--review-topics");
+  if (typeof reviewTopics === "string") return stopped(reviewTopics);
+  const reviewedTopics = readTopicList(values["reviewed-topics"], "--reviewed-topics");
+  if (typeof reviewedTopics === "string") return stopped(reviewedTopics);
+  if (reviewedTopics.length > 0 && values.reviewed === undefined) {
+    return stopped("--reviewed-topics requires --reviewed");
+  }
   const opened = await openLevel(values, deps);
   if (!opened.ok) return stopped(...opened.problems);
   const problems: string[] = [];
-  const stored = async (name: string): Promise<unknown> => {
-    const read = await readJsonFile(join(opened.out, name), name);
-    if (!read.ok) problems.push(...read.problems.map((p) => `${p}. Run build-reports`));
-    return read.ok ? read.value : null;
-  };
-  const storedMap = await stored(FILES.topicMap);
-  const storedMissing = await stored(FILES.missing);
-  const storedShapes = await stored(FILES.shapes);
-  const reviewTopics = isPlainObject(storedMissing) && Array.isArray(storedMissing.reviewTopics) ? readTopicList(storedMissing.reviewTopics.join(",")) : [];
-  if (typeof reviewTopics === "string") return stopped(`${FILES.missing}: reviewTopics: ${reviewTopics}`);
-  const built = buildReports(opened.level, reviewTopics);
-  if (!built.ok) return stopped(...problems, ...built.problems);
-  const { map, missing, shapes } = built.reports;
-  const same = (name: string, value: unknown, want: unknown, rules: string[]): void => {
-    problems.push(...rules.map((p) => `${name}: ${p}`));
-    if (value !== null && !deepEqualJson(value, want)) problems.push(`${name} is not what code builds from the records of now. Run build-reports`);
-  };
-  if (storedMap !== null) same(FILES.topicMap, storedMap, map, checkTopicMap(storedMap as TopicMap));
-  if (storedMissing !== null) same(FILES.missing, storedMissing, missing, checkMissingReport(storedMissing as MissingReport, map, opened.level.methods));
-  if (storedShapes !== null) same(FILES.shapes, storedShapes, shapes, checkShapeMap(storedShapes as ShapeMap));
-  const ladder = await readLadder(opened.ladders, map);
+  const storedMap = await readStoredObject(opened.out, FILES.topicMap, problems);
+  const storedMissing = await readStoredObject(opened.out, FILES.missing, problems);
+  const storedShapes = await readStoredObject(opened.out, FILES.shapes, problems);
+
+  const builtMap = buildTopicMap(opened.level.key, opened.level.methods);
+  if (!builtMap.ok) return stopped(...problems, ...builtMap.problems);
+  const ladder = await readLadder(opened.ladders, builtMap.map);
   if (!ladder.ok) problems.push(...ladder.problems.map((p) => `ladders: ${p}`));
   else if (values.reviewed !== undefined) {
     const reviewed = await readJsonFile(values.reviewed, "the reviewed ladder");
-    problems.push(...(reviewed.ok ? compareToReviewed(ladder.ladder, reviewed.value) : reviewed.problems).map((p) => `reviewed: ${p}`));
+    const expected = reviewedTopics.length > 0 ? reviewedTopics : undefined;
+    problems.push(...(reviewed.ok ? compareToReviewed(ladder.ladder, reviewed.value, expected) : reviewed.problems).map((p) => `reviewed: ${p}`));
   }
+
+  const built = buildReports(opened.level, reviewTopics, ladder.ok ? ladder.ladder : undefined);
+  if (!built.ok) return stopped(...problems, ...built.problems);
+  const { map, missing, shapes } = built.reports;
+  const same = (name: string, value: Record<string, unknown>, want: unknown, rules: string[]): void => {
+    problems.push(...rules.map((p) => `${name}: ${p}`));
+    if (!deepEqualJson(value, want)) problems.push(`${name} is not what code builds from the records of now. Run build-reports`);
+  };
+  if (storedMap.ok) same(FILES.topicMap, storedMap.value, map, checkTopicMap(storedMap.value as unknown as TopicMap));
+  if (storedMissing.ok) same(FILES.missing, storedMissing.value, missing, checkMissingReport(storedMissing.value as unknown as MissingReport, map, opened.level.methods, reviewTopics));
+  if (storedShapes.ok) same(FILES.shapes, storedShapes.value, shapes, checkShapeMap(storedShapes.value as unknown as ShapeMap));
   const pages: Array<[string, string]> = [
     [md(FILES.topicMap), topicMapMarkdown(map)], [md(FILES.missing), missingReportMarkdown(missing)], [md(FILES.shapes), shapeMapMarkdown(shapes)],
     ...(ladder.ok ? [[md(FILES.ladders), ladderMarkdown(ladder.ladder, map)] as [string, string]] : []),
@@ -179,7 +218,7 @@ async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<C
   if (problems.length > 0) return { ok: false, lines: [`${problems.length} errors`], problems };
   return {
     ok: true,
-    lines: [`valid: ${map.topics.length} topics, ${ladder.ok ? ladder.ladder.lines.length : 0} ladder lines, ${missing.steps.length} missing steps, ${shapes.totalItems} questions in ${shapes.forms.length} forms. 0 errors`],
+    lines: [`valid: ${map.topics.length} topics, ${ladder.ok ? ladder.ladder.lines.length : 0} ladder lines, ${missing.steps.length} missing steps, ${shapes.totalItems} items in ${shapes.forms.length} forms. 0 errors`],
     problems: [],
   };
 }
@@ -187,34 +226,94 @@ async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<C
 async function checkPrivateCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
   const { out = "", source = "" } = values;
   const ladders = values.ladders ?? join(out, FILES.ladders);
-  const problems = checkPrivatePaths(deps.repoRoot, [["--out", out], ["--methods", values.methods], ["--ladders", ladders]]);
+  const problems = checkPrivatePaths(deps.repoRoot, [
+    ["--out", out], ["--records", values.records], ["--methods", values.methods], ["--ladders", ladders],
+  ]);
   if (problems.length > 0) return stopped(...problems);
   problems.push(...openModes(out));
   const always: string[] = [];
   const texts: string[] = [];
   const map = await readJsonFile(join(out, FILES.topicMap), FILES.topicMap);
   if (!map.ok) return stopped(...map.problems, "Run build-reports first");
-  for (const t of (map.value as TopicMap).topics ?? []) always.push(t.title, ...t.photographed, ...t.notVerified, t.method.ref);
-  const ladder = await readJsonFile(ladders, "the ladder file");
-  if (ladder.ok) for (const l of (ladder.value as Ladder).lines ?? []) texts.push(l.step, l.reason, ...l.cites);
+  if (!isPlainObject(map.value) || !Array.isArray(map.value.topics)) {
+    return stopped(`${FILES.topicMap}: must be a valid topic map object with a topics list`);
+  }
+  for (const t of map.value.topics as TopicMap["topics"]) {
+    always.push(t.title, ...t.photographed, ...t.notVerified, t.method.ref);
+  }
+  if (values.ladders !== undefined || existsSync(ladders)) {
+    const ladder = await readJsonFile(ladders, "the ladder file");
+    if (!ladder.ok) problems.push(...ladder.problems);
+    else if (!isPlainObject(ladder.value) || !Array.isArray(ladder.value.lines)) {
+      problems.push("the ladder file: must be a valid ladder object with a lines list");
+    } else {
+      for (const l of ladder.value.lines as Ladder["lines"]) {
+        if (isPlainObject(l)) texts.push(String(l.step ?? ""), String(l.reason ?? ""), ...(Array.isArray(l.cites) ? l.cites.map(String) : []));
+      }
+    }
+  }
   if (values.methods !== undefined) {
     const read = await readMethodsFolder(values.methods);
     problems.push(...read.problems);
     for (const record of read.records) texts.push(...record.summary.map((s) => s.text));
   }
+  if (values.records !== undefined) {
+    const loaded = await loadLevelRecords(values.records);
+    if (!loaded.ok) problems.push(...loaded.problems);
+    else {
+      for (const rec of loaded.level.records) {
+        if (rec.kind !== "page") continue;
+        always.push(rec.source_ref);
+        for (const section of Array.isArray(rec.sections) ? rec.sections : []) {
+          for (const item of Array.isArray(section.items) ? section.items : []) {
+            if (!isPlainObject(item)) continue;
+            if (typeof item.printed === "string") texts.push(item.printed);
+            if (isPlainObject(item.expr) && typeof item.expr.text === "string") texts.push(item.expr.text);
+          }
+        }
+      }
+    }
+  }
+  if (problems.length > 0) return stopped(...problems);
+
   const markers = markersOf(out, source, always, texts);
-  const lines = (deps.addedLines ?? addedLinesOf)(deps.repoRoot, values.base ?? "origin/main");
+  let lines: string[];
+  if (deps.addedLines) {
+    lines = deps.addedLines(deps.repoRoot, values.base ?? "origin/main");
+  } else {
+    const scanned = scanCheckout(deps.repoRoot, values.base ?? "origin/main");
+    problems.push(...scanned.problems);
+    lines = scanned.lines;
+  }
   const hits = findLeaks(lines, markers);
-  problems.push(...hits.map((h) => `the checkout holds private text "${h.marker.slice(0, 60)}": ${h.line}`));
-  const summary = `${markers.length} private markers, ${lines.length} added or untracked lines, ${hits.length} leaks`;
+  const confirmed = hits.filter((h) => h.confidence === "confirmed");
+  const heuristic = hits.filter((h) => h.confidence === "heuristic");
+  // Never print raw private marker text or raw source lines in diagnostics.
+  for (const h of confirmed) {
+    problems.push(`confirmed leak (${h.category}, sha256:${h.fingerprint}, len=${h.markerLength}) at scanned ${h.isPath ? "path" : "line"} #${h.lineIndex + 1}`);
+  }
+  const summary = `${markers.length} private markers, ${lines.length} scanned paths/lines, ${confirmed.length} confirmed leaks, ${heuristic.length} heuristic matches`;
   return { ok: problems.length === 0, lines: [summary], problems };
+}
+
+function parseSingletons(rawValues: Record<string, string[] | undefined>): { ok: true; values: Values } | { ok: false; problem: string } {
+  const values: Values = {};
+  for (const [name, list] of Object.entries(rawValues)) {
+    if (!list || list.length === 0) continue;
+    if (list.length > 1) return { ok: false, problem: `option --${name} may only be given once` };
+    values[name as OptionName] = list[0];
+  }
+  return { ok: true, values };
 }
 
 async function runCommand(args: string[], deps: PrepCommandDeps): Promise<CommandResult> {
   const [command, ...rest] = args;
   if (command === undefined || !Object.hasOwn(COMMANDS, command)) return stopped(`${command ? `there is no command "${command}"` : "no command"}. Use --help`);
   const { required, more } = COMMANDS[command];
-  const { values } = parseArgs({ args: rest, options: OPTIONS, strict: true, allowPositionals: false });
+  const { values: rawValues } = parseArgs({ args: rest, options: OPTIONS, strict: true, allowPositionals: false });
+  const parsed = parseSingletons(rawValues as Record<string, string[] | undefined>);
+  if (!parsed.ok) return stopped(parsed.problem);
+  const { values } = parsed;
   const other = Object.keys(values).filter((name) => !required.includes(name) && !more.includes(name));
   if (other.length > 0) return stopped(`${command} has no option ${other.map((n) => `--${n}`).join(", ")}. Use --help`);
   const missing = required.filter((name) => !values[name as keyof Values]);
@@ -226,7 +325,7 @@ async function runCommand(args: string[], deps: PrepCommandDeps): Promise<Comman
 
 // Runs one subcommand and returns the exit code.
 export async function runPrepCommand(args: string[], deps: PrepCommandDeps): Promise<number> {
-  if (args.includes("--help")) {
+  if ((args.length === 1 && args[0] === "--help") || (args.length > 1 && Object.hasOwn(COMMANDS, args[0]) && args.includes("--help"))) {
     deps.out(USAGE);
     return 0;
   }

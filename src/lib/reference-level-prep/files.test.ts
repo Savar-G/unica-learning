@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -65,10 +65,40 @@ describe("writePrivateFiles and readJsonFile", () => {
     expect(readdirSync(repo)).toEqual([".git"]);
   });
 
+  it("refuses before writing any file when a later destination is a directory or symlink", () => {
+    const out = join(root, "private", "atomic");
+    mkdirSync(join(out, "b.json"), { recursive: true });
+    expect(() =>
+      writePrivateFiles(out, [["a.json", '{"first":1}\n'], ["b.json", '{"second":2}\n']], repo),
+    ).toThrow(/b\.json: destination exists and is not a regular file/);
+    expect(existsSync(join(out, "a.json"))).toBe(false);
+
+    const out2 = join(root, "private", "atomic-link");
+    mkdirSync(out2, { mode: 0o700 });
+    writeFileSync(join(root, "private", "target.json"), "{}");
+    symlinkSync(join(root, "private", "target.json"), join(out2, "b.json"));
+    expect(() =>
+      writePrivateFiles(out2, [["a.json", '{"first":1}\n'], ["b.json", '{"second":2}\n']], repo),
+    ).toThrow(/b\.json: destination is a symlink/);
+    expect(existsSync(join(out2, "a.json"))).toBe(false);
+  });
+
+  it("refuses before writing when a destination collides with a forbidden input file", () => {
+    const out = join(root, "private", "collide");
+    mkdirSync(out, { mode: 0o700 });
+    const ladderInput = join(out, "topic-map.json");
+    writeFileSync(ladderInput, '{"keep":true}\n', { mode: 0o600 });
+    expect(() =>
+      writePrivateFiles(out, [["topic-map.json", '{"overwrite":true}\n'], ["other.json", "{}\n"]], repo, [["--ladders", ladderInput]]),
+    ).toThrow(/destination collides with --ladders/);
+    expect(readFileSync(ladderInput, "utf8")).toBe('{"keep":true}\n');
+    expect(existsSync(join(out, "other.json"))).toBe(false);
+  });
+
   it("refuses a link and damaged JSON", async () => {
     writeFileSync(join(root, "private", "bad.json"), "{");
     symlinkSync(join(root, "private", "bad.json"), join(root, "private", "link.json"));
-    expect(await readJsonFile(join(root, "private", "link.json"), "link.json")).toEqual({ ok: false, problems: ["link.json: refusing symlink"] });
+    expect(await readJsonFile(join(root, "private", "link.json"), "link.json")).toMatchObject({ ok: false, problems: [expect.stringMatching(/symlink/)] });
     expect(await readJsonFile(join(root, "private", "bad.json"), "bad.json")).toMatchObject({ ok: false, problems: [expect.stringMatching(/invalid JSON/)] });
   });
 });

@@ -1,43 +1,147 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { constants as fsConstants, lstatSync, openSync, readdirSync, readFileSync, closeSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// Text that the private files hold and that must never be in the checkout.
-const MIN_TEXT = 24;
+// Minimum length for free-text markers (sentences, teaching steps, reasons, source transcripts).
+const MIN_TEXT = 16;
 
-// The lines that this branch adds since it left the base (also when the base has moved on), and the lines of each file
-// that git does not track yet.
-export function addedLinesOf(repoRoot: string, base: string): string[] {
-  const git = (...args: string[]): string => execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  const start = git("merge-base", base, "HEAD").trim();
-  const diff = git("diff", "--no-color", "--unified=0", start, "--").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
-  const untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
-  return [...diff, ...untracked.flatMap((file) => readFileSync(join(repoRoot, file), "utf8").split("\n"))];
+export interface ScannedCheckout {
+  lines: string[];
+  problems: string[];
 }
 
-// The words that only the private files hold: the source name, the folder path, each page ref and each long text that
-// a person or a model wrote (titles, teaching steps, reasons, summaries). Text that code writes into a report is not one.
-// `always`: words that are markers at any length, such as the topic titles.
-export function markersOf(privateDir: string, source: string, always: Iterable<string>, texts: Iterable<string>): string[] {
-  const markers = new Set<string>([resolve(privateDir), source, ...[...always].map((t) => t.trim())]);
-  for (const text of texts) if (text.startsWith(`${source}:`) || text.trim().length >= MIN_TEXT) markers.add(text.trim());
-  return [...markers].filter((m) => m.trim() !== "");
+// Reads an untracked regular file without following symlinks.
+function readUntrackedFileNoFollow(filePath: string): { ok: true; text: string } | { ok: false; problem: string } {
+  const stat = lstatSync(filePath);
+  if (stat.isSymbolicLink()) return { ok: false, problem: `untracked symlink refused: ${filePath}` };
+  if (!stat.isFile()) return { ok: false, problem: `untracked non-regular file refused: ${filePath}` };
+  const noFollow = fsConstants.O_NOFOLLOW ?? 0;
+  const fd = openSync(filePath, fsConstants.O_RDONLY | noFollow);
+  try {
+    return { ok: true, text: readFileSync(fd, "utf8") };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Scans added lines, added/renamed file paths since `base`, and untracked file paths + contents (without following symlinks).
+export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
+  const git = (...args: string[]): string => execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const start = git("merge-base", base, "HEAD").trim();
+  const changedPaths = git("diff", "--name-only", "--diff-filter=AMR", start, "--").split("\n").filter(Boolean);
+  const diffLines = git("diff", "--no-color", "--unified=0", start, "--").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+  const untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
+  const problems: string[] = [];
+  const untrackedLines: string[] = [];
+  for (const rel of untracked) {
+    untrackedLines.push(`[path] ${rel}`);
+    const read = readUntrackedFileNoFollow(join(repoRoot, rel));
+    if (!read.ok) problems.push(read.problem);
+    else untrackedLines.push(...read.text.split("\n"));
+  }
+  return {
+    lines: [...changedPaths.map((p) => `[path] ${p}`), ...diffLines, ...untrackedLines],
+    problems,
+  };
+}
+
+// Convenience wrapper returning just the scanned lines (throws on untracked symlinks so callers never treat them as clean).
+export function addedLinesOf(repoRoot: string, base: string): string[] {
+  const scanned = scanCheckout(repoRoot, base);
+  if (scanned.problems.length > 0) throw new Error(scanned.problems.join("; "));
+  return scanned.lines;
+}
+
+export interface LeakMarker {
+  text: string;
+  category: "private_dir" | "source_key" | "source_ref" | "title" | "private_text";
+}
+
+export function markersOf(privateDir: string, source: string, always: Iterable<string>, texts: Iterable<string>): LeakMarker[] {
+  const seen = new Map<string, LeakMarker>();
+  const add = (raw: string, category: LeakMarker["category"]): void => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) seen.set(key, { text: trimmed, category });
+  };
+  add(resolve(privateDir), "private_dir");
+  add(source, "source_key");
+  for (const item of always) {
+    const trimmed = item.trim();
+    if (trimmed === "") continue;
+    add(trimmed, trimmed.startsWith(`${source}:`) ? "source_ref" : "title");
+  }
+  for (const item of texts) {
+    const trimmed = item.trim();
+    if (trimmed.startsWith(`${source}:`)) add(trimmed, "source_ref");
+    else if (trimmed.length >= MIN_TEXT) add(trimmed, "private_text");
+  }
+  return [...seen.values()];
 }
 
 export interface LeakHit {
-  marker: string;
-  line: string;
+  confidence: "confirmed" | "heuristic";
+  category: LeakMarker["category"];
+  fingerprint: string;
+  markerLength: number;
+  lineIndex: number;
+  isPath: boolean;
 }
 
-export function findLeaks(lines: readonly string[], markers: readonly string[]): LeakHit[] {
-  const lower = markers.map((m) => m.toLowerCase());
-  const hits: LeakHit[] = [];
-  for (const line of lines) {
-    const text = line.toLowerCase();
-    // The longest marker that the line holds says the most about what leaked.
-    const found = lower.map((m, i) => (text.includes(m) ? i : -1)).filter((i) => i >= 0).sort((a, b) => markers[b].length - markers[a].length);
-    if (found.length > 0) hits.push({ marker: markers[found[0]], line: line.slice(0, 120) });
+const isWordChar = (ch: string | undefined): boolean => ch !== undefined && /[a-z0-9_]/i.test(ch);
+
+function hasWholeWordMatch(haystack: string, needle: string): boolean {
+  let at = haystack.indexOf(needle);
+  while (at >= 0) {
+    const before = at > 0 ? haystack[at - 1] : undefined;
+    const after = at + needle.length < haystack.length ? haystack[at + needle.length] : undefined;
+    if (!isWordChar(before) && !isWordChar(after)) return true;
+    at = haystack.indexOf(needle, at + 1);
   }
+  return false;
+}
+
+const sha12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+// Distinguishes confirmed matches (private paths, refs, exact source tokens, long private sentences, or whole-word titles)
+// from heuristic matches (short titles appearing only inside another identifier), without exposing raw private text.
+export function findLeaks(lines: readonly string[], markers: readonly LeakMarker[]): LeakHit[] {
+  const lower = markers.map((m) => m.text.toLowerCase());
+  const hits: LeakHit[] = [];
+  lines.forEach((line, lineIndex) => {
+    const text = line.toLowerCase();
+    const isPath = line.startsWith("[path] ");
+    const matches: Array<{ index: number; confidence: "confirmed" | "heuristic" }> = [];
+    for (let i = 0; i < markers.length; i += 1) {
+      const needle = lower[i];
+      if (!text.includes(needle)) continue;
+      const { category } = markers[i];
+      const confirmed =
+        category === "private_dir" ||
+        category === "source_ref" ||
+        category === "private_text" ||
+        (category === "source_key" && (isPath || hasWholeWordMatch(text, needle))) ||
+        (category === "title" && (needle.length >= MIN_TEXT || hasWholeWordMatch(text, needle)));
+      matches.push({ index: i, confidence: confirmed ? "confirmed" : "heuristic" });
+    }
+    if (matches.length === 0) return;
+    matches.sort((a, b) => {
+      if (a.confidence !== b.confidence) return a.confidence === "confirmed" ? -1 : 1;
+      return markers[b.index].text.length - markers[a.index].text.length;
+    });
+    const best = matches[0];
+    const marker = markers[best.index];
+    hits.push({
+      confidence: best.confidence,
+      category: marker.category,
+      fingerprint: sha12(marker.text),
+      markerLength: marker.text.length,
+      lineIndex,
+      isPath,
+    });
+  });
   return hits;
 }
 

@@ -11,11 +11,15 @@ import type { ShapeMap } from "./types";
 
 const arith = (op: ArithOp, ...operands: number[]): ArithExpr => ({ kind: "arith", op, operands });
 const mapOf = (items: PageItem[], extra: Parameters<typeof makePage>[1] = {}): ShapeMap => buildShapeMap(DEMO, [makePage("1a", { items, ...extra })]);
-const one = (expr: Expr, form: ItemForm = "horizontal") => mapOf([makeItem(1, expr, form)]).forms[0];
+const one = (expr: Expr | null, form: ItemForm = "horizontal", responses?: PageItem["responses"]) => {
+  const item = makeItem(1, expr, form);
+  if (responses) item.responses = responses;
+  return mapOf([item]).forms[0];
+};
 
 describe("buildShapeMap", () => {
-  // Each row is one question form and what the real B2 shapes do with it.
-  const ROWS: Array<[string, Expr, ItemForm, string, string | null]> = [
+  // Each row is one question form and what the real B2 shapes + faces do with it.
+  const ROWS: Array<[string, Expr | null, ItemForm, string, string | null, PageItem["responses"]?]> = [
     ["column addition", arith("add", 23, 4), "vertical", "mapped", "add.column"],
     ["an addition fact", arith("add", 3, 4), "horizontal", "mapped", "fact.add"],
     ["repeated addition", arith("add", 3, 3, 3), "horizontal", "mapped", "add.repeated"],
@@ -29,37 +33,78 @@ describe("buildShapeMap", () => {
     ["a multiplier of one in columns", arith("mul", 43, 1), "vertical", "capability_gap", null],
     ["a division fact", arith("div", 35, 5), "horizontal", "mapped", "div.fact"],
     ["a quotient of two digits on one line", arith("div", 96, 4), "horizontal", "mapped", "div.long"],
-    ["a bracket division", arith("div", 76, 4), "bracket", "mapped", "div.long"],
+    ["a mental-steps bracket division (no work area)", arith("div", 76, 4), "bracket", "capability_gap", null],
+    [
+      "a bracket division with written work area",
+      arith("div", 76, 4),
+      "bracket",
+      "mapped",
+      "div.long",
+      [
+        { position: "above_bracket", cue: null, answer: "19", answer_source: "computed" },
+        { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
+      ],
+    ],
     ["a dividend of four digits", arith("div", 1000, 4), "bracket", "capability_gap", null],
-    ["a division by ten in a bracket", arith("div", 70, 10), "bracket", "mapped", "div.fact"],
+    ["a division by ten in a bracket (0 work lines)", arith("div", 70, 10), "bracket", "mapped", "div.fact"],
     ["a missing factor", { kind: "missing", op: "mul", operands: [2, null], result: 6 }, "horizontal", "mapped", "missing.factor"],
     ["a missing factor with a known factor over ten", { kind: "missing", op: "mul", operands: [12, null], result: 36 }, "horizontal", "capability_gap", null],
     ["a missing number in a subtraction", { kind: "missing", op: "sub", operands: [9, null], result: 4 }, "horizontal", "missing_shape", null],
-    ["a chain of six terms", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal", "mapped", "count.skip"],
-    ["a chain of four terms", { kind: "chain", terms: [24, 30, null, null] }, "horizontal", "capability_gap", null],
+    ["a horizontal chain of six terms (B2 sequences print vertically)", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal", "capability_gap", null],
+    ["a vertical chain of six terms", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "vertical", "mapped", "count.skip"],
+    ["a chain of four terms", { kind: "chain", terms: [24, 30, null, null] }, "vertical", "capability_gap", null],
     ["a linked pair", { kind: "linked", pair: [{ kind: "missing", op: "mul", operands: [2, null], result: 6 }, arith("div", 6, 2)] }, "horizontal", "missing_shape", null],
-    ["a word problem", { kind: "word", text: "Each box holds some eggs.", expr: arith("mul", 21, 8) }, "horizontal", "mapped", STORY_SHAPE_ID],
-    ["a word problem over the story bounds", { kind: "word", text: "A big sum.", expr: arith("mul", 2000, 3) }, "horizontal", "capability_gap", null],
+    [
+      "a word problem with unit and single answer line",
+      { kind: "word", text: "Each box holds some eggs.", expr: arith("mul", 21, 8), unit: "eggs" },
+      "horizontal",
+      "mapped",
+      STORY_SHAPE_ID,
+      [
+        { position: "work_area", cue: "(Show your work.)", answer: null, answer_source: "unchecked" },
+        { position: "line_with_unit", cue: "(Ans.)", unit: "eggs", answer: "168", answer_source: "computed" },
+      ],
+    ],
+    [
+      "a word problem with extra equation-frame answer box",
+      { kind: "word", text: "Each box holds some eggs.", expr: arith("mul", 21, 8), unit: "eggs" },
+      "horizontal",
+      "capability_gap",
+      null,
+      [
+        { position: "box", cue: null, answer: "168", answer_source: "computed" },
+        { position: "line_with_unit", cue: "(Ans.)", unit: "eggs", answer: "168", answer_source: "computed" },
+      ],
+    ],
+    ["a word problem without a unit", { kind: "word", text: "Each box holds some eggs.", expr: arith("mul", 21, 8) }, "horizontal", "capability_gap", null],
+    ["a word problem over the story bounds", { kind: "word", text: "A big sum.", expr: arith("mul", 2000, 3), unit: "eggs" }, "horizontal", "capability_gap", null],
     ["a notation", { kind: "notation", latex: "\\frac{1}{2}" }, "horizontal", "missing_shape", null],
+    ["a non-arithmetic read-aloud item (expr: null)", null, "horizontal", "missing_shape", null],
   ];
 
-  it.each(ROWS)("classifies %s", (_name, expr, form, status, shape) => {
-    const form0 = one(expr, form);
+  it.each(ROWS)("classifies %s", (_name, expr, form, status, shape, responses) => {
+    const form0 = one(expr, form, responses);
     expect({ status: form0.status, shape: form0.shape }).toEqual({ status, shape });
     expect(form0.reason.trim()).not.toBe("");
   });
 
-  it("says which shape prints a question in another layout, and why each shape refused", () => {
-    expect(one(arith("mul", 41, 2)).reason).toMatch(/^Only mul\.column prints these numbers, and it prints them in another layout; the reference prints them on one line/);
+  it("reports face mismatches and why each shape refused", () => {
+    expect(one(arith("mul", 41, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
+    expect(one(arith("div", 76, 4), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
+    expect(one({ kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal").reason).toMatch(/sequence face prints vertically down the page/);
     expect(one(arith("mul", 12345, 2), "vertical").reason).toMatch(/mul\.column prints a first number of 2 to 4 digits times 2 to 9/);
     expect(one(arith("mul", 12345, 2), "vertical").tried).toEqual([{ shape: "mul.column", result: "refuses" }, { shape: "fact.mul", result: "refuses" }]);
     expect(one({ kind: "linked", pair: [{ kind: "missing", op: "mul", operands: [2, null], result: 6 }, arith("div", 6, 2)] }).reason).toMatch(/Alone, the parts are: missing\.factor and div\.fact/);
   });
 
-  it("asks for a remainder when another division of the section leaves one", () => {
-    const map = mapOf([makeItem(1, arith("div", 8, 2)), makeItem(2, arith("div", 9, 2))]);
+  it("uses each item's own responses instead of forcing an R field onto exact division items", () => {
+    const exact = makeItem(1, arith("div", 8, 2));
+    exact.responses = [{ position: "after_equals", cue: null, answer: "4", answer_source: "computed" }];
+    const withRem = makeItem(2, arith("div", 9, 2));
+    withRem.responses = [{ position: "after_equals", cue: null, answer: "4 R1", answer_source: "computed" }];
+    const map = mapOf([exact, withRem]);
     expect(map.forms.map((f) => [f.form, f.shape])).toEqual([
-      ["arith div 1x1 horizontal remainder=no", "div.remainder"],
+      ["arith div 1x1 horizontal remainder=no", "div.fact"],
       ["arith div 1x1 horizontal remainder=yes", "div.remainder"],
     ]);
   });
@@ -105,7 +150,7 @@ describe("buildShapeMap", () => {
     );
   });
 
-  it("accounts for every question in one form, whatever the page holds", () => {
+  it("accounts for every source item including expr: null, whatever the page holds", () => {
     const expr = fc.oneof(
       fc.record({ kind: fc.constant("arith" as const), op: fc.constantFrom<ArithOp>("add", "sub", "mul", "div"), operands: fc.array(fc.integer({ min: 0, max: 2000 }), { minLength: 1, maxLength: 4 }) }),
       fc.record({ kind: fc.constant("chain" as const), terms: fc.array(fc.option(fc.integer({ min: 0, max: 120 }), { nil: null }), { minLength: 2, maxLength: 11 }) }),
@@ -116,7 +161,7 @@ describe("buildShapeMap", () => {
       fc.property(fc.array(fc.array(item, { maxLength: 6 }), { minLength: 1, maxLength: 4 }), (pages) => {
         const records = pages.map((items, i) => makePage(`${i + 1}a`, { items: items.map(([e, f], n) => makeItem(n + 1, e as Expr | null, f)) }));
         const map = buildShapeMap(DEMO, records);
-        const total = pages.flat().filter(([e]) => e !== null).length;
+        const total = pages.flat().length;
         expect(map.totalItems).toBe(total);
         expect(map.mappedItems + map.missingItems).toBe(total);
         expect(checkShapeMap(map)).toEqual([]);
@@ -131,7 +176,7 @@ describe("checkShapeMap", () => {
   const gap = (m: ShapeMap) => pick(m, false);
   it.each([
     ["a shape that does not exist", (m: ShapeMap) => void (mapped(m).shape = "mul.magic"), /"mul.magic" is not a B2 shape/],
-    ["a question in no form", (m: ShapeMap) => void (mapped(m).items -= 1), /the forms hold 1 questions, and the pages have 2/],
+    ["an item in no form", (m: ShapeMap) => void (mapped(m).items -= 1), /the forms hold 1 items, and the pages have 2/],
     ["totals that do not add up", (m: ShapeMap) => void (m.missingItems += 1), /do not add up/],
     ["a gap that names a shape", (m: ShapeMap) => void (gap(m).shape = "fact.mul"), /a form that is not mapped names no shape/],
     ["an empty reason", (m: ShapeMap) => void (gap(m).reason = ""), /the reason is empty/],

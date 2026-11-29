@@ -41,7 +41,7 @@ describe("the reviewed pilot ladders", () => {
   it("turn into ladder lines that keep every rule and match the reviewed lines", () => {
     const ladder = withReviewed();
     expect(checkLadder(ladder, map).ok).toBe(true);
-    expect(compareToReviewed(ladder, reviewedTopic3())).toEqual([]);
+    expect(compareToReviewed(ladder, reviewedTopic3(), [3])).toEqual([]);
     expect(ladder.lines.find((l) => l.topic === 3 && l.sheet === 2 && l.side === "b")).toMatchObject({ kind: "own", hasExample: false, dropsScaffold: true, reviewPosition: "top_of_page" });
   });
 
@@ -58,10 +58,29 @@ describe("the reviewed pilot ladders", () => {
     expect(compareToReviewed(ladder, reviewedTopic3())).toEqual([`topic 3 sheet 1a: ${field} is not the reviewed ${field}. Keep the line as the founders reviewed it`]);
   });
 
-  it("find a missing reviewed line and refuse a file with no topics", () => {
+  it("refuses empty topics, duplicate topics, duplicate sides, incomplete topics, and missing expected topics", () => {
+    const ladder = withReviewed();
+    expect(compareToReviewed(ladder, { topics: [] })).toEqual([expect.stringMatching(/has no topics/)]);
+    expect(compareToReviewed(ladder, {})).toEqual(["the reviewed file must have a list of topics"]);
+
+    const dupTopic = reviewedTopic3();
+    dupTopic.topics.push(structuredClone(dupTopic.topics[0]));
+    expect(compareToReviewed(ladder, dupTopic)).toEqual([expect.stringMatching(/topic 3 appears more than once/)]);
+
+    const dupSide = reviewedTopic3();
+    dupSide.topics[0].basis_lines[1] = structuredClone(dupSide.topics[0].basis_lines[0]);
+    expect(compareToReviewed(ladder, dupSide)).toEqual([expect.stringMatching(/duplicate reviewed side 1a/)]);
+
+    const shortTopic = reviewedTopic3();
+    shortTopic.topics[0].basis_lines.pop();
+    expect(compareToReviewed(ladder, shortTopic)).toEqual([expect.stringMatching(/19 unique sides, expected all 20/)]);
+
+    expect(compareToReviewed(ladder, reviewedTopic3(), [3, 6])).toEqual(["expected reviewed topic 6 is missing from the reviewed file"]);
+  });
+
+  it("find a missing reviewed line in the ladder", () => {
     const ladder = withReviewed();
     ladder.lines = ladder.lines.filter((l) => !(l.topic === 3 && l.sheet === 4 && l.side === "b"));
     expect(compareToReviewed(ladder, reviewedTopic3())).toEqual(["topic 3: the ladder has 19 lines, and the reviewed ladder has 20", "topic 3 sheet 4b: the reviewed line is missing"]);
-    expect(compareToReviewed(ladder, {})).toEqual(["the reviewed file must have a list of topics"]);
   });
 });

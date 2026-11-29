@@ -39,6 +39,48 @@ const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= MAX_TEXT && !/[\p{C}\p{Zl}\p{Zp}]/u.test(value);
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
+// Matches an un-negated pattern: skips a match when immediately preceded by a negation word in the same clause.
+function matchesUnnegated(text: string, pattern: RegExp): boolean {
+  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+  const re = new RegExp(pattern.source, flags);
+  for (const match of text.matchAll(re)) {
+    const start = match.index ?? 0;
+    const prefix = text.slice(Math.max(0, start - 28), start);
+    if (/(?:^|[\s,.;:(])(?:no|not|without|never|avoid|drop(?:s|ping)?|remove(?:s|ing)?|skip(?:s|ping)?|omit(?:s|ting)?)\s+(?:\w+\s+){0,2}$/i.test(prefix)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+const CROSS_TOPIC_RE = /\b(?:another|different|other|earlier|previous|mixed)\s+topics?\b|\bcross-topic\b|\bfrom\s+topic\s+\d/i;
+const WORKED_EXAMPLE_RE = /\b(?:worked\s+example|show(?:s|ing)?\s+(?:an?|the)\s+example|give(?:s|ing)?\s+(?:an?|the)\s+example|include(?:s|ing)?\s+(?:an?|the)\s+example|with\s+(?:an?|the)\s+(?:worked\s+)?example|add(?:s|ing)?\s+(?:an?|the)\s+example)\b/i;
+const BOTTOM_REVIEW_RE = /\breview\b[^.]*(?<!\b(?:never|not)\s)\b(?:at\s+the\s+bottom|at\s+the\s+end|in\s+the\s+second\s+half|last)\b|(?<!\b(?:never|not)\s)\b(?:at\s+the\s+bottom|at\s+the\s+end|in\s+the\s+second\s+half)\b[^.]*\breview\b/i;
+const ADD_SCAFFOLD_RE = /\b(?:add|keep|give|show|include)\s+(?:the\s+)?(?:opening\s+)?(?:guides?|scaffolds?|answer\s+boxes|equation\s+frames?)\b/i;
+const EASIER_SIDE_RE = /\b(?:easier\s+than\s+(?:its\s+)?front|easier\s+than\s+(?:sheet\s+)?\d+a|make\s+(?:the\s+)?(?:side|page)\s+easier|only\s+easier|drop(?:s|ping)?\s+to\s+easier|easier\s+problem(?:s)?\b(?![^.]*\b(?:first|at\s+the\s+top|then|before|after)\b))/i;
+
+// Checks that the human-readable instructions agree with the structured page rules.
+function proseProblems(line: LadderLine, photographed: boolean, fail: (message: string) => void): void {
+  if (matchesUnnegated(line.step, CROSS_TOPIC_RE)) {
+    fail("step text calls for another topic, which contradicts sameTopicOnly: true");
+  }
+  if (line.side === "b" && !photographed) {
+    if (matchesUnnegated(line.step, WORKED_EXAMPLE_RE)) {
+      fail("step text calls for a worked example, which contradicts hasExample: false");
+    }
+    if (matchesUnnegated(line.step, BOTTOM_REVIEW_RE) || matchesUnnegated(line.reason, BOTTOM_REVIEW_RE)) {
+      fail('text places review at the bottom or end, which contradicts reviewPosition: "top_of_page"');
+    }
+    if (matchesUnnegated(line.step, ADD_SCAFFOLD_RE)) {
+      fail("step text adds or keeps scaffolding, which contradicts dropsScaffold: true");
+    }
+    if (matchesUnnegated(line.step, EASIER_SIDE_RE)) {
+      fail("step text makes the back side easier instead of placing brief review first and continuing the front");
+    }
+  }
+}
+
 // The form of one line. Rules that need the topic map come after.
 function shapeProblems(value: unknown, at: string): string[] {
   if (!isPlainObject(value)) return [`${at}: must be a ladder line`];
@@ -72,6 +114,7 @@ function lineProblems(line: LadderLine, at: string, map: TopicMap, entry: TopicM
   if (line.sheet === 1 && line.side === "a" && line.role !== "example") fail('the first side of a topic must be its example: role "example"');
   if (line.role === "word" && line.sheet < FIRST_POSSIBLE_WORD_SHEET) fail(`only sheet ${FIRST_POSSIBLE_WORD_SHEET} or ${LAST_SHEET} may be a word sheet`);
   if (line.sheet === LAST_SHEET && line.role !== "word") fail(`sheet ${LAST_SHEET} must be a word sheet: role "word"`);
+  if (line.role === "word" && line.kind !== "own") fail('a reserved word side is a Unica choice: kind must be "own" (a photographed word page may still be cited in cites)');
   if (!line.sameTopicOnly) {
     fail(line.role === "word" ? "a word sheet uses only the skills of its own topic: sameTopicOnly must be true" : "every side uses only its own topic: sameTopicOnly must be true");
   }
@@ -94,6 +137,7 @@ function lineProblems(line: LadderLine, at: string, map: TopicMap, entry: TopicM
     if (line.dropsScaffold !== true) fail("a back side never gets easier than its front: dropsScaffold must be true");
     if (line.reviewPosition !== "top_of_page") fail('the review questions of this topic go at the top of the back side: reviewPosition must be "top_of_page"');
   }
+  proseProblems(line, photographed, fail);
   return out;
 }
 
