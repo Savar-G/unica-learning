@@ -22,13 +22,14 @@ function family() {
   const db = {
     from(table: string) {
       reads.push(table);
-      const filters: Array<[string, unknown]> = []; let order: { column: string; ascending: boolean } | null = null, limit = Infinity, offset = 0;
+      const filters: Array<[string, unknown]> = []; let order: { column: string; ascending: boolean } | null = null, limit = Infinity, offset = 0, count = false;
       const execute = () => {
         const values = (rows[table] ?? []).filter(row => filters.every(([key, value]) => row[key] === value));
         if (order) { const by = order; values.sort((a, b) => ((a[by.column] as number) > (b[by.column] as number) ? 1 : -1) * (by.ascending ? 1 : -1)); }
-        return { data: values.slice(offset, offset + limit), error: null };
+        return { data: values.slice(offset, offset + limit), error: null, count: count ? values.length : null };
       };
-      const query = { select: () => query, eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
+      const query = { select: (_columns: string, options?: { count?: "exact" }) => { count = options?.count === "exact"; return query; },
+        eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
         order: (column: string, options?: { ascending?: boolean }) => { order = { column, ascending: options?.ascending ?? true }; return query; },
         limit: (n: number) => { limit = n; return query; }, range: (from: number, to: number) => { offset = from; limit = to - from + 1; return query; }, maybeSingle: async () => ({ ...execute(), data: execute().data[0] ?? null }),
         then: (resolve: (result: ReturnType<typeof execute>) => unknown) => Promise.resolve(execute()).then(resolve),
