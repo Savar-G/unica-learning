@@ -2,15 +2,15 @@
 // account forms (client) can use it without loading the question bank.
 import type { Grade, Level, Stage3Direction } from "./types";
 
-/** Every school grade a parent can choose, in order. 0 is Kindergarten. */
-export const PUBLIC_GRADES: readonly Grade[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-
 /** The Grade 9 ceiling used by original forms and reports (D-158). */
 export const LEGACY_TOP_LEVEL = 9;
 
-/** Every grade the assessment can support, including grades reserved for internal testing. */
+/** Keep historical grades readable after the signup range changes. */
 export const TOP_LEVEL = 12;
-export const GRADES: readonly Grade[] = [...PUBLIC_GRADES, 10, 11, TOP_LEVEL];
+export const GRADES: readonly Grade[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, TOP_LEVEL];
+
+/** School grades offered when adding a child. */
+export const PUBLIC_GRADES = GRADES.filter(grade => grade >= 3);
 
 /** True for a school grade the assessment takes: a whole number from 0 (Kindergarten) to 12. */
 export const isGrade = (value: unknown): value is Grade => typeof value === "number" && (GRADES as readonly number[]).includes(value);

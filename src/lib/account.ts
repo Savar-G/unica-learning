@@ -5,24 +5,19 @@ import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
 export const PASSWORD_MIN = 8;
 /** Stops a script from adding children without end. No family needs more. */
 export const MAX_CHILDREN = 8;
-/** The grades the picker offers: Kindergarten (0) to Grade 9 (D-156). Labels: gradeLabel, never "Grade 0". */
-export { PUBLIC_GRADES } from "@/lib/assessment/grades";
+export { PUBLIC_GRADES };
 
 /**
- * D-156: what the test is for this grade, where it differs, in plain words; null for grades 1-9. Kindergarten: the voice
- * reads the questions. Since D-158 a Grade 9 test checks grade 9 math like every other grade, so it needs no note.
+ * The test reads questions aloud for existing Kindergarten children.
  */
 export function gradeTestNote(grade: number): string | null {
   if (grade === 0) return "The test reads each question aloud.";
   return null;
 }
 
-/** D-156: what the grade picker says under it. "K" alone is not a label, so it always says what K is, then gradeTestNote. */
-export const gradeHint = (grade: number): string => ["K is Kindergarten.", gradeTestNote(grade)].filter(Boolean).join(" ");
-
 export interface ChildInput {
   firstName: string;
-  /** School grade, 0-9: 0 is Kindergarten (D-156). Children added before D-156 hold 1-7. */
+  /** School grade for a newly added child, from Grade 3 to Grade 12. */
   grade: number;
   /** The curriculum the child is measured against; "other" scores against BC (D-083). */
   province: CurriculumId;
@@ -87,7 +82,6 @@ export type ChildNameResult = { ok: true } | { ok: false; error: ChildNameError 
 export function cleanChild(raw: unknown): ChildInput | null {
   const c = (raw ?? {}) as Partial<Record<keyof ChildInput, unknown>>;
   const firstName = cleanFirstName(c.firstName);
-  // 0 is Kindergarten, so a missing or empty grade must not become 0 the way Number(null) and Number("") do.
   const requestedGrade = typeof c.grade === "number" ? c.grade : typeof c.grade === "string" && c.grade.trim() !== "" ? Number(c.grade) : NaN;
   const grade = PUBLIC_GRADES.find((g) => g === requestedGrade);
   const province = typeof c.province === "string" && Object.hasOwn(CURRICULA, c.province) ? (c.province as CurriculumId) : null;

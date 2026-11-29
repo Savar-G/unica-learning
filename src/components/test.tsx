@@ -650,7 +650,7 @@ function Intro({ name, ready, busy, onStart, failure, mode, afterBreak, checkGri
       <MessageScreen>
         <p className="test-kicker">Math test</p>
         <h1 className="test-title">The test for {name}&apos;s grade is not ready yet.</h1>
-        <p className="test-lead">The test is open for Kindergarten to Grade 9, but this one could not be built. Please try again later.</p>
+        <p className="test-lead">Please try again later.</p>
         <Link className="btn ghost" href="/account">Back to your account</Link>
       </MessageScreen>
     );

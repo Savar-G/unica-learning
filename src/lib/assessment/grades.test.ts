@@ -55,8 +55,8 @@ function routedAfter(grade: Grade, right: (i: number) => boolean, province: Prov
 
 describe("the school grades (D-156)", () => {
   it("are Kindergarten (0) to Grade 12, and Kindergarten is never called Grade 0", () => {
-    expect(PUBLIC_GRADES).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(GRADES).toEqual([...PUBLIC_GRADES, 10, 11, 12]);
+    expect(PUBLIC_GRADES).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(GRADES).toEqual([0, 1, 2, ...PUBLIC_GRADES]);
     expect(gradeLabel(0)).toBe("Kindergarten");
     expect(gradeName(0)).toBe("kindergarten");
     expect(gradeShort(0)).toBe("K");
@@ -84,7 +84,7 @@ describe("the school grades (D-156)", () => {
   });
 
   it("each have a band and a bank: Kindergarten the grades 1-2 band, Grades 8 and 9 the grades 6-7 band", () => {
-    expect(PUBLIC_GRADES.map((g) => bandFor(g).id)).toEqual(["1-2", "1-2", "1-2", "3-5", "3-5", "3-5", "6-7", "6-7", "6-7", "6-7"]);
+    expect(GRADES.map((g) => bandFor(g).id)).toEqual(["1-2", "1-2", "1-2", "3-5", "3-5", "3-5", "6-7", "6-7", "6-7", "6-7", "6-7", "6-7", "6-7"]);
     expect(bankFor(0)).toBe(BANKS["1-2"]);
     expect(bankFor(8)).toBe(BANKS["6-7"]);
     expect(bankFor(9)).toBe(BANKS["6-7"]);
