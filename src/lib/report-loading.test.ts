@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ReportCard } from "@/components/report";
-import { reportEmail } from "@/lib/report-email";
+import { reportAlert, reportEmail } from "@/lib/report-email";
 import { BANKS, BC_SKILL_MAP, createSession, learnerProfile, reportModel, storedProfile, storedTest, type LearnerProfile, type ProfileAi, type ShownWork } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 import { loadReportInputs, loadReportView, type ComparisonRead } from "@/lib/report-loading";
@@ -84,6 +84,24 @@ describe("the report view (#161)", () => {
     }
     // Each reader signs the drawings for itself.
     expect(asParent!.view.workImages![drawing("parent-1", 0)]).not.toBe(asAdmin!.view.workImages![drawing("parent-1", 0)]);
+  });
+
+  it("tells the parent and team where Workbook 1 starts when the v2 cutoff changes the level", async () => {
+    const fixture = tables();
+    const v2Model = reportModel({ ...placement, workingLevel: 3, workbookStart: { level: 2, topic: 1 } }, { workReviews: [] });
+    fixture.reports = fixture.reports?.map(report => ({ ...report, model: v2Model }));
+    const loaded = await loadReportView(memoryReportReaders(fixture).parent("parent-1"), "report-1");
+    const view = loaded!.view;
+    const note = "Workbook starting point: Level 2, topic 1.";
+    const url = "https://example.test/report";
+    const parent = { name: "Sample Parent", email: "parent@example.test" };
+
+    expect(view.model.level.working).toBe(3);
+    const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
+    expect(page).toContain(note);
+    expect(page).not.toContain("It is a starting point");
+    expect(reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: "https://example.test/unsubscribe" }).text).toContain(note);
+    expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
   });
 
   it("is not found through another parent's reader, and nothing is signed for them", async () => {

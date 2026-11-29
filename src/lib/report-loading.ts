@@ -251,7 +251,7 @@ async function findingsOf(reader: ReportReader, row: ReportRecord, model: Report
     if (!profile) return { findings: null, book: null };
     // D-305: workbook 1 from the real planner, only for a family that can start the books (BC, card).
     const grade = model.level.grade;
-    const book = model.callToAction === "card" && row.assessment && isGrade(grade)
+    const book = !model.workbookStart && model.callToAction === "card" && row.assessment && isGrade(grade)
       ? bookOne({ profile, grade, assessmentId, completedAt: row.assessment.completedAt, minutes: row.minutes, howWeHelp: model.howWeHelp })
       : null;
     return { findings: reportFindings(profile), book };

@@ -10,7 +10,6 @@ import {
   STRAND_DEVELOPING_PERCENT,
   TOO_FAST_MS,
   STRAND_SECURE_PERCENT,
-  TOP_LEVEL,
   UP_ROUTE_TOP,
   WORKING_LEVEL_PERCENT,
   comparedGrade,
@@ -26,11 +25,14 @@ import {
 } from "@/lib/assessment";
 import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { ReportSrc } from "@/lib/next-step";
+import { levelName, workbookStartNotes } from "@/lib/report-level-copy";
 import type { BookOne } from "@/lib/report-book-one";
 import { formatInZone, localMonth, zoneForProvince, type FamilyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
 import { PLANS, cad, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
+
+export { howWeHelp, levelName } from "@/lib/report-level-copy";
 
 /** One stored report, ready to show. */
 export interface ReportView {
@@ -68,9 +70,6 @@ export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not
 
 /** The report page in the parent's account. */
 export const reportPath = (id: string) => `/account/report/${id}`;
-
-/** "grade 3", or "kindergarten" for level 0. */
-export const levelName = (level: number | null) => level === null ? "no level" : level === 0 ? "kindergarten" : `grade ${level}`;
 
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
@@ -175,8 +174,8 @@ export function comparisonView(v: ReportView): { title: string; text: string; no
 export function levelNotes(v: ReportView): string[] {
   const { working, atCeiling, confidence } = v.model.level;
   const name = v.childName;
-  const notes: string[] = [];
-  if (working === null) return notes;
+  if (working === null) return [];
+  const notes = workbookStartNotes(v.model.workbookStart);
   if (v.model.level.adaptiveVersion === 2) {
     if (atCeiling) notes.push(`The test went up to ${levelName(working)}, and ${name} may be ready for harder work.`);
     return notes;
@@ -260,7 +259,7 @@ export function resultsCall(v: ReportView): { title: string; text: string; butto
 export function workingLevelNote(v: ReportView): string {
   const name = v.childName;
   const what = `Working level is the grade where ${name}'s answers show secure skills today.`;
-  return books(v)
+  return books(v) && !v.model.workbookStart
     ? `${what} It is a starting point, not the only grade ${name}'s workbooks cover: each book also reviews earlier skills and adds harder problems.`
     : what;
 }
@@ -481,56 +480,6 @@ export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; st
   if (step) query.set("step", step);
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
-}
-
-const HELP_TITLE: Record<ReportModel["howWeHelp"], string> = {
-  behind: "Catch up, then move ahead",
-  "on-grade": "Get ahead",
-  ahead: "Go further",
-};
-
-/**
- * What the books do for this child (D-084): behind = catch up, then move ahead; on grade = get ahead; ahead = go further.
- * Extra practice is named only when an area measured below Secure: never invent a weakness.
- */
-export function howWeHelp(v: ReportView): { title: string; text: string } {
-  const { working, grade } = v.model.level;
-  const name = v.childName;
-  const practice = v.model.strands.some((s) => s.status !== "secure") ? ", with extra practice in the areas marked Developing or Needs attention" : "";
-  const title = HELP_TITLE[v.model.howWeHelp];
-  // D-153, D-156: a Grade 8 child (and a Grade 9 child tested before D-158) gets grade 9 topics only through the level
-  // tests, never straight from this test.
-  const compared = comparedGrade(v.model.level);
-  const gradeNine = `grade 9 topics one level at a time, each after ${name} passes the level test on the grade 8 skills it builds on`;
-  // D-158: a Grade 9 child tested at grade 9. Grade 9 is the program's last grade, so the books go deeper, not past it.
-  if (compared === TOP_LEVEL) {
-    switch (v.model.howWeHelp) {
-      case "behind":
-        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on, up to grade 9 work.` };
-      case "on-grade":
-        return { title, text: `${name}'s books keep grade 9 work steady${practice}, and add harder grade 9 problems when ${name} is ready.` };
-      case "ahead":
-        break;
-    }
-  }
-  if (grade >= UP_ROUTE_TOP && compared === UP_ROUTE_TOP) {
-    switch (v.model.howWeHelp) {
-      case "behind":
-        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on: to grade 8 work, then to ${gradeNine}.` };
-      case "on-grade":
-        return { title, text: `${name}'s books keep grade 8 work steady${practice}, and bring in ${gradeNine}.` };
-      case "ahead":
-        break;
-    }
-  }
-  switch (v.model.howWeHelp) {
-    case "behind":
-      return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on: to ${levelName(grade)} work, then past it when ${name} is ready.` };
-    case "on-grade":
-      return { title, text: `${name}'s books keep ${levelName(grade)} work steady${practice}, and bring in ${levelName(grade + 1)} topics when ${name} is ready, so ${name} sees them before the class does.` };
-    case "ahead":
-      return { title, text: `${name} already does ${levelName(working)} work. The books start there${practice}, so ${name} learns new things instead of repeating known work, and the topics from school stay covered.` };
-  }
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -59,8 +59,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     nextStepStart(db, childId),
     learningStart(db, childId),
     view.model.reliability || shown ? newTestOffer(parent, childId) : null,
-    // The first pages of workbook 1 (docs/first-pages.md), only for a report that offers the plan.
-    offersPlan ? firstPagesForReport(parent, report.assessmentId) : null,
+    // The v1 first-pages preview does not use the v2 starting point.
+    offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
   ]);
   const firstPages = pages ? { pages } : null;
   // Back from the payment page without a card: not a new report open.

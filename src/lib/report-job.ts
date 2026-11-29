@@ -134,6 +134,7 @@ export async function runReportJob(assessmentId: string, origin: string, options
   let profile: ProfileBuild | null = null;
   let childId: string | null = null;
   let placed = false;
+  let usesV2Placement = false;
   let parentId: string | null = null;
   try {
     const inputs = await loadReportInputs(db.reader, assessmentId, db.comparison);
@@ -144,6 +145,7 @@ export async function runReportJob(assessmentId: string, origin: string, options
     const { assessment } = inputs;
     childId = assessment.childId;
     placed = assessment.placement.workingLevel !== null;
+    usesV2Placement = assessment.placement.workbookStart !== undefined;
     parentId = assessment.parentId;
     const { report, ai } = await storeReport(store, inputs, reviewer === undefined ? aiReviewer(process.env, { feature: "report", parentId, childId, source: { kind: "assessment", id: assessmentId } }) : reviewer);
     if (placed) profile = await profileStep(assessmentId, () => storeProfileFacts(db.profiles, inputs));
@@ -183,7 +185,7 @@ export async function runReportJob(assessmentId: string, origin: string, options
   if (placed && childId && rebuildChild) await profileStep(assessmentId, () => rebuildChild(childId!));
   // Step 8: the first pages, queued only; made elsewhere.
   const firstPages = options.firstPages === undefined ? (options.profiles ? null : (id: string, o: string) => queueFirstPagesNow(id, o, "report")) : options.firstPages;
-  if (placed && childId && email && firstPages) await profileStep(assessmentId, () => firstPages(assessmentId, origin));
+  if (placed && !usesV2Placement && childId && email && firstPages) await profileStep(assessmentId, () => firstPages(assessmentId, origin));
 }
 
 /**

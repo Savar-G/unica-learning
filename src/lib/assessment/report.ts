@@ -74,6 +74,8 @@ export interface ReportModel {
   /** Against the school grade; for a Grade 9 test from before D-158, against grade 8, the highest level it checked. */
   howWeHelp: "behind" | "on-grade" | "ahead";
   callToAction: "card" | "waitlist";
+  /** The v2 workbook starting point, when the assessment recorded one. */
+  workbookStart?: Placement["workbookStart"];
   /**
    * Up to REPORT_WORK_MAX pieces of shown work (#67, D-087), in test order: show-your-work questions first, and among
    * them those with a sure comment; optional work fills up. Each shows its work; the comment only when the review is sure.
@@ -160,6 +162,7 @@ export function reportModel(placement: Placement, context: ReportContext): Repor
     howWeHelp: workingLevel === null || workingLevel === tested ? "on-grade" : workingLevel < tested ? "behind" : "ahead",
     // Card for the curricula we make books for today (D-053); every other province joins the waitlist.
     callToAction: statusFor(placement.province) === "reserved" ? "card" : "waitlist",
+    ...(workingLevel !== null && placement.workbookStart && { workbookStart: placement.workbookStart }),
     work: workingLevel === null ? [] : workFor(context),
     // Older placements were stored before the facts section existed and have no facts field.
     facts: workingLevel !== null && placement.facts ? factsReport(placement.facts) : null,
