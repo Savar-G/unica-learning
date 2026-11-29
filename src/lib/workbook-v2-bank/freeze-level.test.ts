@@ -128,6 +128,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
       // No note and no word of a note in any stored item, nor in the snapshot.
       const items = await store.readSnapshotItems(frozen.snapshotId);
+      expect(frozen.snapshot.regionPacks).toEqual(recs(draft.regionPacks).map(({ id, units, coins, spelling }) => ({ id, units, coins, spelling })));
       expect(items).toHaveLength(1 + 20 + 200 + recs(draft.questions).length + recs(draft.scenarios).length + recs(draft.regionPacks).length);
       for (const item of items) {
         expect(JSON.stringify(item)).not.toContain('"basis"');
@@ -468,4 +469,31 @@ describe("snapshot items", () => {
     await expect(store.writeSnapshot({ ...write, items })).rejects.toThrow(/bank_snapshot_items_content_check/);
     expect(store.tables.snapshots.size).toBe(0);
   });
+});
+
+it("refuses an otherwise approved full story level if either launch pack or its school conventions are missing", async () => {
+  const store = memoryBankStore();
+  const tag = freshTag();
+  const draft = fullLevelDraft(tag);
+  const [canada] = recs(draft.regionPacks);
+  Reflect.deleteProperty(canada, "clockFormat");
+  Reflect.deleteProperty(canada.units as Rec, "mass");
+  draft.regionPacks = [canada];
+  // Remove the US-only question too, so an unresolved tag cannot mask the missing launch pack.
+  draft.questions = recs(draft.questions).filter((q) => q.id !== "nickels-to-pennies");
+  const result = await importDraft(draft, store);
+  if (!result.ok) throw new Error(result.problems.join("\n"));
+  await approveAll(store, result.levelId);
+  const renderer = fakeRenderer();
+
+  expect(await freezeLevel(store, result.levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE })).toEqual({
+    ok: false,
+    problems: [
+      'Region pack "CA": a full level needs units.mass.',
+      'Region pack "CA": a full level needs clockFormat.',
+      'A full level with word problems needs region pack "US".',
+    ],
+  });
+  expect(await store.readSnapshots(result.levelId)).toEqual([]);
+  expect(renderer.drawn.render).toEqual([]);
 });

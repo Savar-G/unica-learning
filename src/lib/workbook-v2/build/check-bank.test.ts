@@ -277,6 +277,21 @@ describe("a bank of word problems", () => {
     expect(crates.item.question.slots).toEqual([{ name: "groups", value: 6 }, { name: "each", value: 10 }]);
   });
 
+  it.each([["CA", "toonie-savings"], ["US", "nickels-to-pennies"]])("plans only the eligible coin question for %s", (region, question) => {
+    const coins = ["toonie-savings", "nickels-to-pennies"];
+    const snapshot = storyLevel(coins, coins);
+    const sheetId = snapshot.sheets[0].id;
+    const book = { bookId: "coin-regions", childId: "child", region, sheets: [{
+      sheetId, attempt: 1, qr: { front: "coins-front", back: "coins-back" },
+    }] };
+    const result = planBook({ snapshot, book });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(result.items.map((item) => item.question)).toEqual([
+      expect.objectContaining({ question, region }),
+      expect.objectContaining({ question, region }),
+    ]);
+  });
+
   it("draws each combination at each place of both sides, together and alone, and measures its text with every digit", async () => {
     const renderer = fakeRenderer();
     const report = await checkBank(storyLevel(["muffin-boxes", "ribbon-cut"], ["half-of-them"]), renderer, { seeds: 2, templates: SMALL });

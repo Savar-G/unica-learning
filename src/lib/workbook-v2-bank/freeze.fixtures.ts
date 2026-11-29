@@ -61,7 +61,14 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
     }
     draftTopics.push({ id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, sheets: ids, basis: { note: `Invented topic ${t}.` } });
   }
-  return { ...base, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3" }, topics: draftTopics, sheets };
+  const regionPacks = recs(base.regionPacks).map((pack) => ({
+    ...pack,
+    units: { ...(pack.units as Rec), mass: { one: "gram", many: "grams" } },
+    clockFormat: "Test clock",
+    dateFormat: "Test date",
+    gradeNames: Object.fromEntries(["K", ...Array.from({ length: 12 }, (_, i) => String(i + 1))].map((grade) => [grade, `Test grade ${grade}`])),
+  }));
+  return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3" }, topics: draftTopics, sheets };
 }
 
 /** A made-up source, put in every place a draft may hold a note, so a test can look for it in the snapshot. */

@@ -53,6 +53,14 @@ All nine tables are service-role only: RLS is on, `PUBLIC`, `anon`, and `authent
 - a write whose `expected` is not the level's `updated_at` as it was read (another import came first), with SQLSTATE `PT409` (HTTP 409). Do not use `40001`: PostgREST retries that code without end;
 - a sheet id that another level owns (`23505`).
 
+## Region pack drafts
+
+Copy the reviewed Canadian (`CA`) and US (`US`) packs into each private level draft with word problems. Use `defaultRegion: "CA"` for the Canadian default. Keep the sources with each pack in its `basis`. The print fields are `id`, `units`, `coins` and `spelling`.
+
+A draft pack can also hold `clockFormat`, `dateFormat` and `gradeNames`. The bank stores these in the existing working-copy columns. A full level with word problems needs both launch packs, each with the length, mass, volume, money and cent units and the school conventions. Grade names use the keys `K` and `1` through `12`. Older drafts can omit the conventions on import. An omitted field keeps the working-copy value. An import that changes a convention revises the pack.
+
+The current story filler reads unit, coin and spelling words. When authoring a clock or date lesson, use the working-copy conventions to write the phrasing. Put the calculation and any cash-rounding instruction in the question. If the question depends on a regional coin, rule or conversion factor, set its `regions` to the eligible pack ids. The freeze checks each region's eligible questions and refuses a row that has too few.
+
 ## Reviews
 
 An approval belongs to one exact revision. An edit gives the item the next revision (see the rules of an import), so its old approval no longer counts. The write boundary enforces this: `bank_write_level` and every direct write refuse (`PT409`) a sheet, question, scenario or region pack whose revision goes down, or that changes without a higher revision. Only the status and the admin fields that no snapshot holds (`level_band`, `clock_format`, `date_format`, `grade_names`) change freely. A revised item keeps its key and level for life: an update that renames it or moves it to another level is refused, so it cannot take over the approval of another item. A row that comes back after a delete must take a revision above every review of its key; the insert check locks the row of the same key first, so a delete that another transaction has not committed yet is waited for, and the check then runs. The latest review of a revision decides: a later `rejected` takes back an approval. `reviewItem(store, review)` refuses an unknown or retired item and a revision that is not the current one, and the store checks it again when it inserts the review, under a share lock of the level row that writes and freezes lock for update (`PT409`). Topics have no revision and need no review; a freeze still compares them with the working copy.
