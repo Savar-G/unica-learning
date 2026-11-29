@@ -13,13 +13,15 @@ create trigger uni143_probe_fail_time_log before update on public.workbook_time_
 for each row execute function pg_temp.uni143_time_log_write();
 do $$
 declare
-  p uuid := gen_random_uuid(); c uuid := gen_random_uuid(); w uuid := gen_random_uuid(); pg uuid := gen_random_uuid();
+  p uuid := gen_random_uuid(); c uuid := gen_random_uuid(); w uuid; pg uuid;
+  log_book uuid := gen_random_uuid(); log_page uuid := gen_random_uuid();
+  no_log_book uuid := gen_random_uuid(); no_log_page uuid := gen_random_uuid();
   cap_book uuid := gen_random_uuid(); cap_path text;
   legacy_book uuid := gen_random_uuid(); legacy_page uuid := gen_random_uuid();
   ph uuid; tok uuid; rev text := repeat('a',28);
   printed jsonb := '{"day":1,"pageOfDay":1,"layout":{"version":2,"side":"front"},"captures":[{"kind":"time-log","fields":[{"name":"start"},{"name":"finish"}]}]}';
   item text := 'probe-sheet/2/front/1';
-  eid jsonb; ctx jsonb := '{"version":2,"sheetId":"probe-sheet","attempt":2}';
+  sheet text; eid jsonb; ctx jsonb;
   e jsonb; o jsonb; args jsonb; reply jsonb; duration jsonb;
   before_spend bigint; n integer; want_state text; want_minutes integer;
   repair_installed boolean := to_regprocedure('public.recover_scan_time_log(uuid,uuid)') is not null;
@@ -66,27 +68,38 @@ begin
     or public.scan_marking_command('finish',p,ph,tok) is distinct from 'true'::jsonb then raise exception 'v1_claim_regressed'; end if;
   execute 'reset role';
 
-  insert into public.workbooks(id,parent_id,child_id,number,levels,printed_revision,generator,bank_snapshot_id,bank_snapshot_hash,
-      engine_version,renderer_version,font_hashes,input_hash,input_path,pages_per_day)
-    values(w,p,c,2,'{3}',rev,'v2','probe-snapshot',repeat('a',64),'probe','probe','{}',
-      replace(w::text,'-','')||replace(w::text,'-',''),p||'/'||w||'/input.json',2);
-  insert into public.workbook_pages(id,parent_id,workbook_id,page_number,page_type,qr_token,image_path,image_width,image_height,print_contract)
-    values(pg,p,w,1,'practice',replace(gen_random_uuid()::text,'-',''),p||'/'||w||'/probe.png',1000,1400,printed);
-  insert into public.workbook_questions(parent_id,workbook_id,page_id,question_number,question_key,schema_version,package,box_x,box_y,box_width,box_height)
-    values(p,w,pg,1,'v2:'||item,1,jsonb_build_object('id','v2:'||item,'answer',99),1,1,20,20);
-  insert into public.workbook_sheets(workbook_id,parent_id,child_id,sheet_id,attempt,day,front_page_number,back_page_number,snapshot_id,starts_day,queue_reason)
-    values(w,p,c,'probe-sheet',2,1,1,2,'probe-snapshot',true,'repeat');
-  insert into public.workbook_item_answers(workbook_id,parent_id,child_id,printed_revision,page_id,page_number,item_id,question_number,snapshot_id,
-      sheet_id,row_id,attempt,engine_version,shape,shape_version,params,prompt,answer_kind,answer_value,accepted_forms,parts,worked_steps,difficulty,item_hash)
-    values(w,p,c,rev,pg,1,item,1,'probe-snapshot','probe-sheet','row',2,'probe','fact.add',1,'{}','1 + 1','whole-number','2',
-      '["2"]','[{"kind":"whole-number","name":"answer","value":"2"}]','[{"text":"2","marks":[]}]',1,repeat('a',64));
-  insert into public.workbook_time_logs(workbook_id,parent_id,child_id,day,first_sheet_id,page_id) values(w,p,c,1,'probe-sheet',pg);
-  update public.workbooks set status='shipped',shipped_at=now() where id=w;
-  eid := jsonb_build_object('workbookId',w,'printedRevision',rev,'pageId',pg,'itemId','v2:'||item);
-  e := jsonb_build_object('identity',eid,'number',1,'method','code','scoredRegions',jsonb_build_array('answer'),
-    'mastery','{"eligible":false,"reason":"no-item-step"}'::jsonb,'teaching',ctx);
+  -- Prepare both contracts before shipping. The hosted print lock refuses later edits.
+  for fixture in 1..2 loop
+    w := case fixture when 1 then log_book else no_log_book end;
+    pg := case fixture when 1 then log_page else no_log_page end;
+    sheet := case fixture when 1 then 'probe-sheet' else 'probe-sheet-no-log' end;
+    insert into public.workbooks(id,parent_id,child_id,number,levels,printed_revision,generator,bank_snapshot_id,bank_snapshot_hash,
+        engine_version,renderer_version,font_hashes,input_hash,input_path,pages_per_day)
+      values(w,p,c,2*fixture,'{3}',rev,'v2','probe-snapshot',repeat('a',64),'probe','probe','{}',
+        replace(w::text,'-','')||replace(w::text,'-',''),p||'/'||w||'/input.json',2);
+    insert into public.workbook_pages(id,parent_id,workbook_id,page_number,page_type,qr_token,image_path,image_width,image_height,print_contract)
+      values(pg,p,w,1,'practice',replace(gen_random_uuid()::text,'-',''),p||'/'||w||'/probe.png',1000,1400,
+        case fixture when 1 then printed else jsonb_set(printed,'{captures}','[]') end);
+    insert into public.workbook_questions(parent_id,workbook_id,page_id,question_number,question_key,schema_version,package,box_x,box_y,box_width,box_height)
+      values(p,w,pg,1,'v2:'||item,1,jsonb_build_object('id','v2:'||item,'answer',99),1,1,20,20);
+    insert into public.workbook_sheets(workbook_id,parent_id,child_id,sheet_id,attempt,day,front_page_number,back_page_number,snapshot_id,starts_day,queue_reason)
+      values(w,p,c,sheet,2,1,1,2,'probe-snapshot',true,'repeat');
+    insert into public.workbook_item_answers(workbook_id,parent_id,child_id,printed_revision,page_id,page_number,item_id,question_number,snapshot_id,
+        sheet_id,row_id,attempt,engine_version,shape,shape_version,params,prompt,answer_kind,answer_value,accepted_forms,parts,worked_steps,difficulty,item_hash)
+      values(w,p,c,rev,pg,1,item,1,'probe-snapshot',sheet,'row',2,'probe','fact.add',1,'{}','1 + 1','whole-number','2',
+        '["2"]','[{"kind":"whole-number","name":"answer","value":"2"}]','[{"text":"2","marks":[]}]',1,repeat('a',64));
+    insert into public.workbook_time_logs(workbook_id,parent_id,child_id,day,first_sheet_id,page_id) values(w,p,c,1,sheet,pg);
+    update public.workbooks set status='shipped',shipped_at=now() where id=w;
+  end loop;
   select count(*) into before_spend from public.scan_marking_spend;
   for n in 1..14 loop
+    w := case n when 11 then no_log_book else log_book end;
+    pg := case n when 11 then no_log_page else log_page end;
+    sheet := case n when 11 then 'probe-sheet-no-log' else 'probe-sheet' end;
+    ctx := jsonb_build_object('version',2,'sheetId',sheet,'attempt',2);
+    eid := jsonb_build_object('workbookId',w,'printedRevision',rev,'pageId',pg,'itemId','v2:'||item);
+    e := jsonb_build_object('identity',eid,'number',1,'method','code','scoredRegions',jsonb_build_array('answer'),
+      'mastery','{"eligible":false,"reason":"no-item-step"}'::jsonb,'teaching',ctx);
     if n>=7 then
       update public.workbook_time_logs set reading_state='pending',start_time=null,end_time=null,minutes=null where workbook_id=w;
       delete from public.scan_marking_items where workbook_id=w;
@@ -141,8 +154,6 @@ begin
         update public.scan_marking_jobs set printed_revision=repeat('b',28) where photo_id=ph;
       elsif n=10 then
         insert into public.child_deletions(parent_id,child_id) values(p,c);
-      elsif n=11 then
-        update public.workbook_pages set print_contract=jsonb_set(print_contract,'{captures}','[]') where id=pg;
       elsif n=12 then
         update public.parents set deletion_requested_at=now() where id=p;
       elsif n=13 then
@@ -151,7 +162,8 @@ begin
         update public.scan_photos set expires_at=clock_timestamp()-interval '1 second' where id=ph;
       end if;
       if repair_installed then
-        if (select to_jsonb(j)->'pending_time_log' from public.scan_marking_jobs j where photo_id=ph) is distinct from duration
+        if (select to_jsonb(j)->'pending_time_log' from public.scan_marking_jobs j where photo_id=ph)
+          is distinct from (case when n=11 then 'null'::jsonb else duration end)
           then raise exception 'pending_capture_changed_%',n; end if;
         execute 'set local role service_role';
         if public.recover_scan_time_log(gen_random_uuid(),ph) then raise exception 'foreign_capture_recovered'; end if;
@@ -162,7 +174,6 @@ begin
           then raise exception 'completed_capture_kept_%',n; end if;
       end if;
       if n=10 then delete from public.child_deletions where child_id=c; end if;
-      if n=11 then update public.workbook_pages set print_contract=printed where id=pg; end if;
       if n=12 then update public.parents set deletion_requested_at=null where id=p; end if;
     end if;
     want_state := case when n=1 then 'blank' when n=2 then 'unclear' when n in (5,6,7,8) then 'read' else 'pending' end;

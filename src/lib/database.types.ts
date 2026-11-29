@@ -5613,10 +5613,12 @@ export type Database = {
           model: string | null
           page_id: string
           parent_id: string
+          pending_time_log: Json | null
           photo_id: string
           printed_revision: string
           prompt: string | null
           state: string
+          time_log_retry_at: string | null
           workbook_id: string
         }
         Insert: {
@@ -5634,10 +5636,12 @@ export type Database = {
           model?: string | null
           page_id: string
           parent_id: string
+          pending_time_log?: Json | null
           photo_id: string
           printed_revision: string
           prompt?: string | null
           state?: string
+          time_log_retry_at?: string | null
           workbook_id: string
         }
         Update: {
@@ -5655,10 +5659,12 @@ export type Database = {
           model?: string | null
           page_id?: string
           parent_id?: string
+          pending_time_log?: Json | null
           photo_id?: string
           printed_revision?: string
           prompt?: string | null
           state?: string
+          time_log_retry_at?: string | null
           workbook_id?: string
         }
         Relationships: [
@@ -11857,6 +11863,7 @@ export type Database = {
         }[]
       }
       my_family_deletion_state: { Args: never; Returns: string }
+      normalized_scan_time_log: { Args: { p_reading: Json }; Returns: Json }
       note_card_checked: { Args: { p_card: string }; Returns: undefined }
       note_plan_cancel_alert: {
         Args: { p_id: string; p_state: string }
@@ -12156,6 +12163,10 @@ export type Database = {
       recover_scan_photo: {
         Args: { p_id: string; p_parent: string }
         Returns: string
+      }
+      recover_scan_time_log: {
+        Args: { p_parent: string; p_photo: string }
+        Returns: boolean
       }
       redact_child_email_logs: {
         Args: { c: string; p: string }
