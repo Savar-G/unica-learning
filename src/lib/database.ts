@@ -35,6 +35,7 @@ import type { GateOutcome } from "@/lib/workbook-run-gates";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { AllocationRecord, TimeLogReadingState, WorkbookGenerator } from "@/lib/workbook-v2-publish/types";
 import type { BankItemStatus, BankLevelStatus, BankSheetKind, JsonObject, SheetBasis } from "@/lib/workbook-v2-bank/types";
+import type { CurriculumFounder, CurriculumSheetStatus, CurriculumSignoffScope } from "@/lib/admin-curriculum";
 
 export type { Json };
 
@@ -56,6 +57,8 @@ type ColumnTypes = KnownColumns<{
   bank_sheets: { status: BankItemStatus; kind: BankSheetKind; content: JsonObject; basis: SheetBasis };
   bank_questions: { status: BankItemStatus; slots: JsonObject; phrasings: Json[]; basis: JsonObject | null };
   bank_scenarios: { status: BankItemStatus; content: JsonObject; basis: JsonObject | null };
+  bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
+  bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
   card_setups: { plan: PlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
