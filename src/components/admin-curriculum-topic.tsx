@@ -5,17 +5,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  CURRICULUM_FOUNDERS, curriculumHref, type CurriculumFounder, type CurriculumStage, type LadderKind, type LadderRole, type LadderSide, type TopicSummary,
+  CURRICULUM_FOUNDERS, curriculumHref, topicChip, topicPages, type CurriculumFounder, type CurriculumStage, type LadderKind, type LadderRole, type LadderSide, type TopicSummary,
 } from "@/lib/admin-curriculum";
 import { FounderMark, SheetToggle, useCurriculumSave } from "@/components/admin-curriculum-controls";
-
-export const topicPages = (t: Pick<TopicSummary, "unicaPages">) => `Pages ${t.unicaPages[0]} to ${t.unicaPages[1]}`;
-
-/** The card's chip: a missing opener first, then the gaps. */
-export function topicChip(t: Pick<TopicSummary, "opener" | "gaps" | "gapText">): { tone: "bad" | "warn" | "ok"; text: string } {
-  if (t.opener?.status === "needed") return { tone: "bad", text: `Needs ${t.opener.sheet}` };
-  return t.gaps ? { tone: "warn", text: t.gapText } : { tone: "ok", text: t.gapText };
-}
 
 /** Both founders' marks on a topic: the signed-in founder's is a button. */
 export function TopicMarks({ topic, level, you }: { topic: Pick<TopicSummary, "number" | "code" | "signed" | "stamps">; level: string; you: CurriculumFounder | null }) {
