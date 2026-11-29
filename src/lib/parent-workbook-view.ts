@@ -1,5 +1,3 @@
-import { workbookLevelLabel } from "@/lib/workbook-v2/contract";
-
 export interface ShippedWorkbook {
   levelData?: { generator: string; levels: readonly number[] };
   id: string;
@@ -10,7 +8,7 @@ export interface ShippedWorkbook {
 export function bookLevelLabel(book: ShippedWorkbook, history = false): string | undefined {
   const data = book.levelData;
   if (!data || !data.levels?.length) return;
-  if (data.generator === "v2" && data.levels.length === 1) return workbookLevelLabel(data.levels[0]);
+  if (data.generator === "v2" && data.levels.length === 1) return `Level ${data.levels[0]}`;
   if (data.generator === "v1" && history) return data.levels.map(level => `U${level}`).join(", ");
 }
 

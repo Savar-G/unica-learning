@@ -352,7 +352,7 @@ describe("the Home (#560, #1003)", () => {
       { ...first, levelData: { generator: "v2", levels: [5] } },
       { ...first, id: "wb-2", number: 2, levelData: { generator: "v2", levels: [6] } },
     ] });
-    expect(view?.workbook?.levelLabel).toBe("Level 5 (Grade 5 work)");
+    expect(view?.workbook?.levelLabel).toBe("Level 5");
     expect(view?.onTheWay).toBe(2);
   });
 

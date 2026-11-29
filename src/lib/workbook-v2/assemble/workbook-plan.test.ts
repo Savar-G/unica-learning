@@ -220,7 +220,6 @@ describe("W1-2: Workbook 1 is the same for every child who starts at the same sh
     const sheetsOf = (plan: Planned) => plan.request.sheets.map(({ sheetId, attempt, startsDay }) => ({ sheetId, attempt, startsDay }));
     expect(sheetsOf(a)).toEqual(sheetsOf(b));
     expect(a.sheets).toEqual(b.sheets);
-    expect(a.coverFacts.levelLabel).toBe("Level 3 (Grade 3 work)");
     expect(a.coverFacts).toEqual(b.coverFacts);
     expect(a.sheets.map((s) => s.sheetId)).toEqual(range("3-9", 4, "3-14", 3));
     expect(a.sheets.every((s) => s.attempt === 1 && s.reason === "new")).toBe(true);

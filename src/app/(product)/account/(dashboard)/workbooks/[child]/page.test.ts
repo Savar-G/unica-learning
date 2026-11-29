@@ -158,16 +158,16 @@ const render = async (extra: Partial<MemoryParentViewTables> = {}, child = "chil
 it("uses each shipped book's generator when its level number is shared with another book", async () => {
   const html = await render({
     workbooks: [
-      { ...own, id: "old", number: 1, status: "shipped", levelData: { generator: "v1", levels: [5] } },
+      { ...own, id: "old", number: 1, status: "shipped", levelData: { generator: "v1", levels: [5, 6] } },
       { ...own, id: "new", number: 2, status: "shipped", levelData: { generator: "v2", levels: [5] } },
     ],
     deliveries: [{ ...own, workbookId: "new", deliveredAt: "2026-09-02T12:00:00Z" }],
   });
-  expect(html).toContain('class="wb-sub">Level 5 (Grade 5 work)</p>');
-  expect(html).toContain('<b>Workbook 1</b><span>U5</span>');
+  expect(html).toContain('class="wb-sub">Level 5</p>');
+  expect(html).toContain('<b>Workbook 1</b><span>U5, U6</span>');
   const older = renderToStaticMarkup(await bookPage("child", "old"));
-  expect(older).toContain('class="wb-sub">U5</p>');
-  expect(older).not.toContain("Grade 5 work");
+  expect(older).toContain('class="wb-sub">U5, U6</p>');
+  expect(older).not.toContain("Level 5");
 });
 it("keeps sign-in, dashboard and family checks before the extracted view", async () => {
   fake.parent = null;

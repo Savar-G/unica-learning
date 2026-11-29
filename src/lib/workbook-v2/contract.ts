@@ -2,21 +2,11 @@
 // it, so it imports nothing. All lengths are points (72 to the inch) from the top left corner of the page.
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.1-s12";
+export const ENGINE_VERSION = "2.0.0-s12";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
 export type Side = "front" | "back";
-
-/** The grade-based name of a v2 workbook level. */
-export function workbookLevelLabel(level: string | number): string {
-  return `Level ${level} (Grade ${level} work)`;
-}
-
-/** Repeated sheets print their attempt number after the page. */
-export function footerText({ levelName, page, attempt }: Pick<PageModel, "levelName" | "page" | "attempt">): string {
-  return `${workbookLevelLabel(levelName)} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`;
-}
 
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of

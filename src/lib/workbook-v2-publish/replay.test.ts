@@ -32,7 +32,7 @@ describe("replay", () => {
     delete older.checks;
     const result = await replayBook(older, { ...expected, engineVersion: "2.0.0-s11" }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: "2.0.0-s11", actual: "2.0.1-s12" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: "2.0.0-s11", actual: "2.0.0-s12" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });

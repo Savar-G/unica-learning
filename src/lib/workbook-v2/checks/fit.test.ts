@@ -52,9 +52,9 @@ describe("a text on one line", () => {
   });
 
   it("at the right of its place is looked at too", () => {
-    const back = checkFit(pages, reported("Level 3 (Grade 3 work) · Page 382", (d) => { d.start.x -= 1; d.end.x -= 1; }));
-    expect(back).toEqual([expect.stringMatching(/^Page 382: the text "Level 3 \(Grade 3 work\) · Page 382" of "footer" starts at/)]);
-    expect(checkFit(pages, reported("Level 3 (Grade 3 work) · Page 382", (d) => { d.natural.w = 400; d.start.x = d.end.x - 400; }))).toEqual([expect.stringMatching(/"footer" is 400 points wide and its place is 377\.4\.$/)]);
+    const back = checkFit(pages, reported("Level 3 · Page 382", (d) => { d.start.x -= 1; d.end.x -= 1; }));
+    expect(back).toEqual([expect.stringMatching(/^Page 382: the text "Level 3 · Page 382" of "footer" starts at/)]);
+    expect(checkFit(pages, reported("Level 3 · Page 382", (d) => { d.natural.w = 400; d.start.x = d.end.x - 400; }))).toEqual([expect.stringMatching(/"footer" is 400 points wide and its place is 377\.4\.$/)]);
   });
 
   it.each<[string, (d: DrawnText) => unknown]>([
