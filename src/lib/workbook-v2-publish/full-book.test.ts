@@ -58,3 +58,31 @@ describe("the full-size invented book", () => {
     expect(fullBookPlan(4)).toEqual(fullBookPlan().slice(0, 4));
   });
 });
+
+it("allocates all 2,000 items at the level limit and refuses the next full book above it", async () => {
+  const { allocationOf } = await import("./input");
+  const { PARENT, deps, fakeSupabase } = await import("./publish.fixtures");
+  const { publishV2Book } = await import("./job");
+  const { v2PublishStore, v2Files } = await import("./supabase-store");
+  const { workbookStore } = await import("@/lib/workbook-store");
+  const facts = FULL_BOOK_SNAPSHOT.sheets[0];
+  const sheets = Array.from({ length: 52 }, (_, i) => ({ ...facts, id: `facts-${i + 1}`, firstPage: i * 2 + 1 }));
+  const topic = FULL_BOOK_SNAPSHOT.topics[0];
+  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
+    ...topic, id: `topic-${i + 1}`, code: `3-${i + 1}`, sheets: sheets.slice(i * 4, i * 4 + 4).map(sheet => sheet.id),
+  })) };
+  const makeRequest = (count: number, perDay: number) => request({
+    snapshot, sheets: sheets.slice(0, count).map((sheet, i) => ({
+      sheetId: sheet.id, attempt: 1, startsDay: i % perDay === 0, day: Math.floor(i / perDay) + 1,
+    })),
+  });
+  const allocate = (count: number, perDay: number) => allocationOf(makeRequest(count, perDay), { workbookId: "77777777-7777-4777-8777-777777777777", qrTokens: tokens(count), allocatedAt: "2026-11-29T00:00:00Z", parentId: PARENT });
+  expect(allocate(50, 5)).toMatchObject({ ok: true, candidate: { allocation: { itemCount: 2000, maxItems: 2000 } } });
+  expect(allocate(52, 4)).toEqual({ ok: false, problems: ["Level 3 allows 2000 items per book. This book has 2080."] });
+  const fake = fakeSupabase();
+  const written = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), makeRequest(50, 5));
+  if (written.status !== "published") throw new Error(JSON.stringify(written));
+  expect(written.record.counts).toMatchObject({ pages: 100, questions: 2000, itemAnswers: 2000 });
+  const saved = await workbookStore(fake.db).workbook(written.record.workbookId);
+  expect(saved?.pages.reduce((total, page) => total + page.questions.length, 0)).toBe(2000);
+}, 30_000);

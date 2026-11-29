@@ -5,10 +5,12 @@ import { createHash } from "node:crypto";
 import type { AiClient, AiJsonRequest } from "@/lib/ai-client";
 import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, MODEL_READING_ISSUES, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
 import { answerReach } from "@/lib/scan-answer-reach";
-import { MAX_VERDICT_REASON, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
-import { markingRegions, type MarkingRegion } from "@/lib/scan-marking-regions";
+import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
+import { markingRegions, v2MarkingRegions, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
+import { readTimeLog, timeLogAliases, type TimeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { readV2Region } from "@/lib/scan-marking-v2";
 import { exactNumber } from "@/lib/scan-marking-numbers";
 import { checkWordsReading } from "@/lib/scan-marking-words";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
@@ -18,6 +20,7 @@ import type { HelpMark } from "@/lib/needs-help";
 import type { ScanCleanFailure } from "@/lib/scan-states";
 
 export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v11";
+export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v1";
 export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
 /**
  * The second look (decision 2026-11-13): the answers MARKING_MODEL leaves unsure are read once more by this model, on the
@@ -90,6 +93,7 @@ export interface MarkingFrame extends PageForObservation {
   pageNumber: number;
   contentBounds?: Box;
   limitReach?: (box: Box, reach: Box) => Box;
+  timeLogFields?: TimeLogFields;
   questions: (PageForObservation["questions"][number] & { regions: readonly PrintedRegion[] | null })[];
   /** Questions at the photo edge and questions held for team review. */
   cutOff?: readonly number[];
@@ -140,7 +144,7 @@ export interface MarkingStore {
    */
   defer(ref: MarkingRef, token: string): Promise<"pending" | "attempts" | "terminal">;
   /** `escalation`: the second look's record, when it decided any item (its model, prompt and the item ids it decided). */
-  extract(ref: MarkingRef, token: string, observations: Observation[], model: string, escalation?: MarkingEscalation | null): Promise<boolean>;
+  extract(ref: MarkingRef, token: string, observations: Observation[], model: string, escalation?: MarkingEscalation | null, timeLog?: TimeLogReading): Promise<boolean>;
   /** Apply only still-owned pending versions. Save event intent in the same transaction. */
   apply(ref: MarkingRef, token: string, observations: Observation[], events: NewLearningEvent[], at: string): Promise<boolean>;
   finish(ref: MarkingRef, token: string): Promise<boolean>;
@@ -173,12 +177,12 @@ export interface MarkingTransport {
 /** The factory must bind beforeAttempt to the existing AiClient transport hook. Tests use the same hook. */
 export type MarkingClientFactory = (beforeAttempt: () => Promise<void>) => MarkingTransport | null;
 
-type Alias = MarkingRegion & { item: string; region: string; regionId: string; reach?: Box; expected: ExpectedItem };
+type Alias = (MarkingRegion | V2MarkingRegion) & { item: string; region: string; regionId: string; reach?: Box; expected: ExpectedItem };
 function aliases(frame: MarkingFrame, expected: readonly ExpectedItem[]): Alias[] {
   return expected.flatMap((e, n) => {
-    const q = frame.questions.find(q => q.number === e.number && q.package?.id === e.identity.itemId);
-    return q ? markingRegions(q).map((r, k) => {
-      const reach = frame.contentBounds && answerReach(r, q.number, frame.questions, frame.contentBounds);
+    const q = frame.questions.find(q => q.number === e.number && (q.v2?.itemId ?? q.package?.id) === e.identity.itemId);
+    return q ? (q.v2 ? v2MarkingRegions(q) : markingRegions(q)).map((r, k) => {
+      const reach = r.kind === "v2-answer" ? r.printedReach : frame.contentBounds && answerReach(r, q.number, frame.questions, frame.contentBounds);
       return { ...r, reach: reach && (frame.limitReach?.(r.box, reach) ?? reach), regionId: r.id, item: `i${n + 1}`, region: `r${n + 1}${k === 0 ? "" : `-${k + 1}`}`, expected: e };
     }) : [];
   });
@@ -218,29 +222,13 @@ export function mergeSecondLook(first: readonly Observation[], second: readonly 
   return { observations, decided };
 }
 export function markingRequest(frame: MarkingFrame, image: Uint8Array): AiJsonRequest {
-  return firstLook(image, aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number)));
+  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number));
+  return firstLook(image, [...local, ...timeLogAliases(frame.timeLogFields, frame.limitReach)]);
 }
 /** Strict comparison acceptance. Production recovery can still preserve partial uncertain readings. */
 export function validMarkingOutput(frame: MarkingFrame, output: unknown): boolean {
-  if (!object(output) || Object.keys(output).join() !== "readings" || !Array.isArray(output.readings)) return false;
   const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number));
-  if (output.readings.length !== local.length) return false;
-  const seen = new Set<string>();
-  return output.readings.every(r => {
-    if (!object(r) || Object.keys(r).sort().join() !== "issue,item,reason,region,state,text,verdict") return false;
-    const key = `${r.item}:${r.region}`, alias = local.find(a => a.item === r.item && a.region === r.region);
-    if (seen.has(key) || !alias) return false;
-    seen.add(key);
-    // A verdict belongs only to a method, and written work always has one.
-    if (alias.kind !== "method" && (r.verdict !== null || r.reason !== null)) return false;
-    if (r.verdict !== null && !METHOD_JUDGMENTS.includes(r.verdict as MethodJudgment)) return false;
-    if (alias.kind === "method" && r.state === "written" && r.verdict === null) return false;
-    if (r.reason !== null && (typeof r.reason !== "string" || r.reason.length > MAX_VERDICT_REASON)) return false;
-    return typeof r.state === "string" && ["written", "blank", "uncertain"].includes(r.state) &&
-      (r.text === null || (typeof r.text === "string" && r.text.length <= MAX_READ_TEXT)) &&
-      (r.issue === null || (MODEL_READING_ISSUES as readonly unknown[]).includes(r.issue)) &&
-      (r.state !== "uncertain" || r.issue !== null);
-  });
+  return validMarkingReadings([...local, ...timeLogAliases(frame.timeLogFields, frame.limitReach)], output);
 }
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const normalizedWords = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -258,6 +246,7 @@ function readRegion(a: Alias, readings: unknown[]): RegionReading {
   const issue = r.issue == null ? null : typeof r.issue === "string" && (MODEL_READING_ISSUES as readonly string[]).includes(r.issue) ? r.issue as ReadingIssue : "unreadable";
   const blank = r.state === "blank" && issue === null && (text === "" || (r.text === null && r.issue === null));
   const input = text?.trim() ?? "";
+  if (a.kind === "v2-answer") return readV2Region(a, r, text, issue);
   const numeric = a.kind === "number" ? exactNumber(input, a.wholeOnly) : null;
   const fraction = a.kind === "fraction" && r.state === "written" && issue === null ? checkFractionReading(input, a) : null;
   const judgment = a.kind === "method" && METHOD_JUDGMENTS.includes(r.verdict as MethodJudgment) ? r.verdict as MethodJudgment : null;
@@ -313,7 +302,7 @@ function twoWaysText(group: readonly Alias[], regions: readonly RegionReading[])
 export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean } = {}): Observation[] {
   const methodMarks = options.methodMarks ?? TWO_WAYS_METHOD_MARKS;
   const expected = expectedItems(frame), local = aliases(frame, expected);
-  const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= 400 ? output.readings : [];
+  const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= (frame.timeLogFields ? 402 : 400) ? output.readings : [];
   return expected.map(e => {
     const first = initialMarkingObservation(frame, e);
     const group = local.filter(a => itemKey(a.expected.identity) === itemKey(e.identity));
@@ -323,7 +312,7 @@ export function readMarkingOutput(frame: MarkingFrame, output: unknown, options:
     const twoWays = e.twoWays === true;
     const read = group.map(a => readRegion(a, readings));
     const regions = twoWays ? twoWaysRegions(group, read) : read;
-    const result = twoWays ? (methodMarks ? twoWaysResult(regions) : null) : regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
+    const result = twoWays ? (methodMarks ? twoWaysResult(regions) : null) : (group[0].kind !== "v2-answer" || regions.every(r => r.certainty === "certain")) && regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
       : regions.every(r => r.result === "blank") ? "blank" : null;
     const readAnswerText = group.length === 1 ? regions[0].text : regions.every(r => r.result === "blank") ? "" : twoWays ? twoWaysText(group, regions)
       : regions.map((r, n) => `${group[n].kind === "choice" ? "Choice" : group[n].kind === "text" ? "Words" : "Number"}: ${r.text ?? "Not read"}`).join("; ").slice(0, MAX_READ_TEXT);
@@ -335,7 +324,7 @@ function originalEvents(frame: MarkingFrame, observations: Observation[], at: st
   return expectedItems(frame).flatMap((e) => {
     const o = observations.find((o) => itemKey(o.identity) === itemKey(e.identity));
     if (!o) return [];
-    const d = markingEvent(e, o), pkg = frame.questions.find((q) => q.package?.id === e.identity.itemId)?.package;
+    const d = markingEvent(e, o), pkg = frame.questions.find((q) => (q.v2?.itemId ?? q.package?.id) === e.identity.itemId)?.package;
     if (!d.publish || !pkg) return [];
     return [{ key: markingOriginalKey(e), parentId: frame.parentId, childId: frame.childId, source: "marking", question: { source: "workbook", workbookId: frame.workbookId, page: frame.pageNumber, question: e.number }, skill: pkg.skill,
       result: d.result, stuckStep: null, mistake: null, hints: 0, timeMs: null, occurredAt: at, evidence: { kind: "scan", id: frame.photo } }];
@@ -407,9 +396,12 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   let model = MARKING_MODEL;
   let escalation: MarkingEscalation | null = null;
   let image: Uint8Array | null = null;
+  let timeLog: TimeLogReading | undefined;
   if (!observations) {
     const pending = job.items.filter(toRead);
     const local = aliases(frame, expected).filter((a) => !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
+    // A capture shares the answer request and its admission. It never creates another dispatch.
+    const captures = frame.review ? [] : timeLogAliases(frame.timeLogFields, frame.limitReach);
     if (local.length) {
       let dispatch: string | null = null;
       let transport: MarkingTransport | null = null;
@@ -461,7 +453,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         const timeout = markingAiTimeout(options.aiTimeLeftMs ? options.aiTimeLeftMs() : null);
         if (timeout === null) { await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + timeout;
-        const prepared = await firstLookRequest(image, local, store.cropReach);
+        const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach);
         const remaining = markingAiTimeout(Math.min(deadline - clockMs(), options.aiTimeLeftMs?.() ?? Infinity));
         if (remaining === null) { await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + remaining;
@@ -469,6 +461,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         const output = await transport.client.json(prepared, callSignal);
         // Use the complete local alias set when reading: aliases do not change when only pending items were requested.
         observations = readMarkingOutput(frame, output);
+        timeLog = readTimeLog(output, captures);
       } catch (e) {
         // #868: a refusal right after a clean 429 the store confirmed is still the provider limiting us: the caller hears of
         // it before the refusal pauses the photo.
@@ -513,7 +506,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         escalation = second.escalation;
       }
     } else observations = readMarkingOutput(frame, null);
-    if (!await store.extract(ref, token, observations, model, escalation)) return "terminal";
+    if (!await store.extract(ref, token, observations, model, escalation, timeLog)) return "terminal";
   }
   // Every answer blank (a page photographed before it was done, or the facing page of a spread): no marks, no events.
   // The reading stays in the job for the admin; the job ends as `unfinished`, and a new photo of the page replaces it.

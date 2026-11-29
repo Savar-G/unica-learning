@@ -20,7 +20,7 @@ export const itemIdOf = (sheetId: string, attempt: number, i: number, items: num
 export const pagesOf = (k: number): [number, number] => [2 * k + 1, 2 * k + 2];
 
 /** A seeded question as the BookStore reads it: without its page and number. */
-export const bookItemOf = ({ workbookId, printedRevision, itemId, sheetId, attempt }: BookItemRow): BookItemRow => ({ workbookId, printedRevision, itemId, sheetId, attempt });
+export const bookItemOf = ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt }: BookItemRow): BookItemRow => ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt });
 
 export interface SeedRows { book: BookRow; sheets: IssuedSheetRow[]; items: (BookItemRow & { pageNumber: number; questionNumber: number })[] }
 
@@ -36,7 +36,7 @@ export function seedRows(family: SeedFamily, book: SeedBook): SeedRows {
       const front = i <= Math.ceil(s.items / 2);
       items.push({
         workbookId: book.workbookId, printedRevision: book.printedRevision, itemId: itemIdOf(s.sheetId, s.attempt, i, s.items), sheetId: s.sheetId, attempt: s.attempt,
-        pageNumber: front ? frontPage : backPage, questionNumber: front ? i : i - Math.ceil(s.items / 2),
+        pageId: `${book.workbookId}-page-${front ? frontPage : backPage}`, pageNumber: front ? frontPage : backPage, questionNumber: front ? i : i - Math.ceil(s.items / 2),
       });
     }
   });
@@ -74,7 +74,7 @@ export function memorySeeder(store: MemoryBookStore): BookSeeder {
 type Row = Record<string, unknown>;
 
 /** PostgREST's answer to a read: eq, gt and in filters, order by one column, offset and limit, at most 1,000 rows. */
-function select(rows: Row[], params: URLSearchParams): Row[] {
+function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   const keep = (r: Row) => [...params].every(([k, v]) => {
     if (["select", "order", "limit", "offset", "on_conflict"].includes(k)) return true;
     if (v.startsWith("eq.")) return String(r[k]) === v.slice(3);
@@ -87,6 +87,7 @@ function select(rows: Row[], params: URLSearchParams): Row[] {
   });
   const col = (params.get("order") ?? "").split(".")[0];
   const out = rows.filter(keep).sort((a, b) => (col ? (typeof a[col] === "number" ? Number(a[col]) - Number(b[col]) : String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) : 0));
+  if (counted) return out;
   const offset = Number(params.get("offset") ?? 0);
   return out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000));
 }
@@ -122,7 +123,7 @@ export function fakeBookSupabase(): FakeBookSupabase {
       children: [...t.children.entries()].map(([childId, parentId]) => ({ id: childId, parent_id: parentId })),
       workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2" })),
       workbook_sheets: all(t.sheets).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, workbook_id: s.workbookId, sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPage, back_page_number: s.backPage, queue_reason: s.reason })),
-      workbook_item_answers: all(t.items).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, workbook_id: s.workbookId, printed_revision: s.printedRevision, item_id: s.itemId, sheet_id: s.sheetId, attempt: s.attempt })),
+      workbook_item_answers: all(t.items).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, parent_id: t.children.get(childId), page_id: s.pageId, workbook_id: s.workbookId, printed_revision: s.printedRevision, item_id: s.itemId, sheet_id: s.sheetId, attempt: s.attempt })),
       workbook_pages: all(t.sheets).flatMap(({ row: s }) => [s.frontPage, s.backPage].map((n) => ({ id: pageId(s.workbookId, n), workbook_id: s.workbookId, page_number: n }))),
       workbook_scan_receipts: all(t.receipts).map(({ childId, row: r }) => ({
         id: rowId(r), child_id: childId, workbook_id: r.workbookId, page_id: pageId(r.workbookId, r.pageNumber), status: "accepted",
@@ -170,7 +171,7 @@ export function fakeBookSupabase(): FakeBookSupabase {
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }
-    return json(200, rows);
+    return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
   };
   fake.db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
   return fake;

@@ -18,8 +18,10 @@ import {
   type ScanManifest,
 } from "@/lib/workbook-print-contract";
 import { printedCapture, printedPixels } from "@/lib/workbook-print-layout";
+import { itemsPerBookFor } from "./input";
 import type { BuiltBook } from "@/lib/workbook-v2/build/build-book";
-import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, answerLine, type AnswerPart, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
+import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
+import { acceptedAnswerForms, ANSWER_RULES, storedAnswerValue } from "@/lib/workbook-v2/answer-kinds";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { answerKindOf, copiedPackage, promptOf } from "./package-copy";
 import type { Allocation, PayloadItemAnswer, PayloadPage, PayloadQuestion, PublishPayload, V2File } from "./types";
@@ -28,8 +30,6 @@ import type { Allocation, PayloadItemAnswer, PayloadPage, PayloadQuestion, Publi
 export const SCALE = IMAGE_PIXELS_PER_INCH / 72;
 /** The size of every page image: the paper at 150 dpi. */
 export const IMAGE = { width: Math.round(PAPER.w * SCALE), height: Math.round(PAPER.h * SCALE) } as const;
-/** The most questions a v2 book may have: about 2,000 a level config allows, with room. */
-export const MAX_V2_QUESTIONS = 4000;
 
 const milli = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -67,7 +67,7 @@ function printedRegions(model: PageModel, item: BookItem, image: { width: number
     const regions = model.regions.filter((r) => r.item === item.id && r.part === part.name);
     const area = regions.find((r) => r.role === "answer"), reach = regions.find((r) => r.role === "reach");
     if (!area || !reach) throw new Error(`question ${item.id} has no answer area or reach for ${part.name}`);
-    return { id: part.name, kind: "box", box: printedPixels(area.rect, model.size, image), reach: printedPixels(reach.rect, model.size, image) };
+    return { id: part.name, kind: ANSWER_RULES[part.kind].region, box: printedPixels(area.rect, model.size, image), reach: printedPixels(reach.rect, model.size, image) };
   });
 }
 
@@ -78,8 +78,7 @@ const storyIds = (question: unknown) => {
 };
 
 /** The answer as one text, with no unit: "32", or "9 R1" for a quotient and a remainder, or "4, 3, 0, 7" for places. */
-export const answerValueOf = (parts: readonly AnswerPart[]): string =>
-  (parts.length === 1 ? parts[0].value : answerLine({ parts: parts.map((p) => ({ ...p, kind: p.kind === "quantity" ? "whole-number" : p.kind })) }));
+export const answerValueOf = storedAnswerValue;
 
 function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: string, engine: string): PayloadItemAnswer {
   const parts = item.answer.parts;
@@ -89,7 +88,7 @@ function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: s
     ...storyIds(item.question), engineVersion: engine, shape: item.shape, shapeVersion: item.shapeVersion, params: item.question as Json,
     prompt: promptOf(item.face), answerKind: answerKindOf(item),
     answerValue: answerValueOf(parts),
-    acceptedForms: [], unit, parts, workedSteps: item.steps, difficulty: item.difficulty,
+    acceptedForms: acceptedAnswerForms(parts), unit, parts, workedSteps: item.steps, difficulty: item.difficulty,
     itemHash: sha256(canonicalJson({ id: item.id, sheetId: item.sheetId, side: item.side, rowId: item.rowId, number: item.number, shape: item.shape, shapeVersion: item.shapeVersion, question: item.question, face: item.face, answer: item.answer, steps: item.steps, difficulty: item.difficulty })),
   };
 }
@@ -180,13 +179,13 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
     pages, questions, itemAnswers, sheets,
     timeLogs: sheets.filter((s) => s.startsDay).map((s) => ({ day: s.day, firstSheetId: s.sheetId, pageNumber: s.frontPageNumber })),
   };
-  const problem = payloadProblem(payload, parentId);
+  const problem = payloadProblem(payload, parentId, allocation);
   if (problem) throw new Error(`the book does not pass the store's check: ${problem}`);
   return { payload, files };
 }
 
 /** What the v1 store's check and v2 relational rules say of the book payload, or null. */
-export function payloadProblem(p: PublishPayload, parentId: string): string | null {
+export function payloadProblem(p: PublishPayload, parentId: string, allocation?: Pick<Allocation["allocation"], "maxItems" | "itemCount">): string | null {
   if (!p.workbook.inputPath.startsWith(`${parentId}/${p.workbook.id}/`)) return "the input file is not in the workbook's folder";
   if (!Array.isArray(p.pages) || !Array.isArray(p.questions) || !Array.isArray(p.itemAnswers) || !Array.isArray(p.sheets) || !Array.isArray(p.timeLogs)) {
     return "the book payload is incomplete";
@@ -226,5 +225,7 @@ export function payloadProblem(p: PublishPayload, parentId: string): string | nu
     pdfSha256: p.workbook.pdfSha256, printManifest: p.workbook.printManifest, printedRevision: p.workbook.printedRevision,
     pages: p.pages.map((page) => ({ ...page, questions: p.questions.filter((q) => q.pageNumber === page.number).map((q) => ({ number: q.number, box: q.box, package: q.package, regions: q.regions })) })),
   };
-  return workbookProblem(input, { maxQuestions: MAX_V2_QUESTIONS });
+  if (p.workbook.levels.length !== 1) return "a v2 book needs one level";
+  if (allocation?.itemCount !== undefined && allocation.itemCount !== p.questions.length) return "the item count does not match the allocation";
+  return workbookProblem(input, { maxQuestions: allocation?.maxItems ?? itemsPerBookFor(p.workbook.levels[0]) });
 }

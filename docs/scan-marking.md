@@ -130,3 +130,11 @@ Migrations: `20261107204619_scan_team_marks.sql` (additive: `admin_id`, the team
 ## Route (#900, D-337)
 
 Production marking sends a page photo to Claude only on `anthropic` or `azure/global`, in that order, with no fallback to other endpoints and both Google endpoints ignored (`MARKING_CLAUDE_ENDPOINTS` in `src/lib/scan-marking-ai.ts`). Google Cloud's terms do not allow its generative AI in a service likely to be used by people under 18. On 2026-11-13 both endpoints listed the same price as `google-vertex/global`, the endpoint the 2026-11-07 price proof was made for, so the enabled `scan_marking_prices` maximum still bounds a request; `azure/us` costs 10% more and is left out. A model that runs only on Google has no production client. The evaluation tools keep the pinned endpoints of `data/scan-marking-models.json` and pass their own route.
+
+## Workbook v2 marking (UNI-143)
+
+The marking worker reads the exact item's answer and parts from `workbook_item_answers`. It binds each record to the family, child, workbook, page, printed revision and question before claim. The compatibility package supplies the existing Maya and parent answer views. The v2 teaching reference records the issued sheet and attempt. Its first-try marks feed the sheet-result rebuild.
+
+On the first page of a day, the first look can read two time boxes in the same request. The capture has local aliases and produces no observation or learning event. A readable pair uses two clear times in the same format and in order on the same day. A blank needs two visibly empty boxes. Missing or undecidable fields yield no elapsed minutes. A capture write error preserves the answer extraction, and a retake cannot replace a saved readable time log.
+
+Apply the UNI-143 migration before deploying the worker. The migration keeps the existing RPC signatures and grants. An older worker can still mark v1. It cannot claim, admit or apply v2 work. The rollback probe is `supabase/tests/workbook_v2_scan_marking_hosted.sql`.

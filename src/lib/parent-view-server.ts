@@ -18,6 +18,7 @@ import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
 import { itemKey, markingEvent } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
+import { workbookStandardsFor } from "@/lib/workbook-store";
 import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
@@ -259,9 +260,8 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       throw new Error("overview progress changed");
     },
     async workbookStandards(workbookId) {
-      const { data, error } = await session.from("workbook_questions").select("standard:package->skill->>standard").eq("workbook_id", workbookId);
-      if (error) throw new Error(`workbook standards read: ${error.message}`);
-      return [...new Set(data.flatMap((q) => q.standard ?? []))];
+      try { return await workbookStandardsFor(session, parent, workbookId); }
+      catch (error) { throw new Error(`workbook standards read: ${error instanceof Error ? error.message : "failed"}`); }
     },
     async planTopics(childId, workbookId) {
       // Share the Workbooks tab's frozen-plan validation, without its scan receipts or marks. One deadline covers

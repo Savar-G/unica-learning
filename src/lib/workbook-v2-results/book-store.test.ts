@@ -140,6 +140,20 @@ describe("the Supabase book store over PostgREST", () => {
     expect(new Set(items.map((i) => i.itemId)).size).toBe(1020);
   });
 
+  it("refuses a missing or failed later item page instead of returning the first 1,000 rows", async () => {
+    for (const fail of [false, true]) {
+      const fake = fakeBookSupabase();
+      const family = bigFamily();
+      await fake.seeder.seed(family);
+      fake.onRequest = (_method, path, params) => {
+        if (!path.endsWith("/workbook_item_answers") || !params.has("id")) return;
+        if (fail) throw new Error("later page unavailable");
+        fake.memory.tables.items.set(family.childId, []);
+      };
+      await expect(supabaseBookStore(fake.db).bookItems(family.childId)).rejects.toThrow(/incomplete rows|later page unavailable/);
+    }
+  });
+
   it.each([
     [{ status: "written", written: 1, stale: 0, marksVersion: 3 }, { status: "written", written: 1, stale: 0, marksVersion: 3 }],
     [{ status: "refused", reason: "no" }, { status: "refused", reason: "no" }],

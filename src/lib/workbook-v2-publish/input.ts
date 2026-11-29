@@ -1,6 +1,7 @@
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
+import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
@@ -62,6 +63,11 @@ const MOST_PAGES_A_DAY = 20;
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
 
+/** Read the configured item limit for the snapshot, including levels that have no pacing policy yet. */
+export function itemsPerBookFor(level: number): number {
+  return WORKBOOK_1_PACES.find(entry => entry.names.includes(String(level)))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
+}
+
 export const reasonsOf = (request: PublishRequest) => request.sheets.map((sheet) => sheet.reason ?? "new");
 
 /** The levels of a snapshot: its level name as a number, U1 to U30. */
@@ -89,11 +95,13 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const levels = levelsOf(snapshot.level.name);
   if (!levels) return { ok: false, problems: ["the level of the snapshot is not U1 to U30"] };
   const pagesPerDay = pagesPerDayOf(request);
+  const maxItems = itemsPerBookFor(levels[0]), itemCount = plan.items.length;
+  if (itemCount > maxItems) return { ok: false, problems: [`Level ${levels[0]} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
   const allocation: AllocationRecord = {
-    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay,
+    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
     book, days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
   };
   return {

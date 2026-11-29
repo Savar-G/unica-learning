@@ -35,6 +35,23 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
+/** The full-size scan book also prints multipart place-value items. */
+export function scanConformanceRequest(): PublishRequest {
+  const limits = (zeros: number, end: string = "allowed") => ({
+    digits: { min: 2, max: 2 }, number: { min: 10, max: 9999 }, zeros: { min: 0, max: zeros },
+    zeroInOnes: end, zeroInTens: "allowed", zeroInHundreds: "allowed",
+  });
+  const side = (rows: { id: string; items: number; limits: ReturnType<typeof limits> }[]) => ({
+    instruction: "Write the digit of each place. A zero is 0.", template: "places-2x3",
+    rows: rows.map(row => ({ ...row, shape: "place.value" })),
+  });
+  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet =>
+    sheet.id === "equal-groups-2" ? { ...sheet, front: side([
+      { id: "two-digits-no-zero", items: 3, limits: limits(0) }, { id: "two-digits-end-zero", items: 3, limits: limits(3, "only") },
+    ]), back: side([{ id: "any-two-digits", items: 6, limits: limits(3) }]) } : sheet) };
+  return fullRequest({ snapshot });
+}
+
 /** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
 export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string } = {}): JobDeps & { opened: () => number } {
   let n = 0;
@@ -81,13 +98,14 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
 }
 
 /** PostgREST's answer to a read: eq filters, order by one column, offset and limit, at most 1000 rows. */
-function select(rows: Row[], params: URLSearchParams): Row[] {
+function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
   const order = params.get("order");
   if (order) {
     const [col, dir] = order.split(".");
     out = [...out].sort((a, b) => (typeof a[col] === "number" ? (a[col] as number) - (b[col] as number) : String(a[col]).localeCompare(String(b[col]))) * (dir === "desc" ? -1 : 1));
   }
+  if (counted) return out;
   const offset = Number(params.get("offset") ?? 0);
   return out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000));
 }
@@ -107,7 +125,10 @@ export function fakeSupabase(): FakeSupabase {
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[] };
+      workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[],
+      workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
+        workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
+        allocated_at: a.allocatedAt, allocation: a.allocation })) };
     for (const book of m.store.tables.books) {
       const r = rowsOf(book.payload, book.parentId);
       rows.workbooks.push(...r.workbooks);
@@ -149,7 +170,7 @@ export function fakeSupabase(): FakeSupabase {
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }
-    return json(200, rows);
+    return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
   return { db, memory: m, calls, loseNext };

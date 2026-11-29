@@ -118,7 +118,7 @@ function saveRendering(tables: Tables, r: WorkbookRendering): unknown {
 const MAX_ROWS = 1000;
 
 /** Applies a GET's eq filters, order, offset and limit to a table, the way PostgREST does, at most MAX_ROWS rows. */
-function select(rows: Row[], params: URLSearchParams): Row[] {
+function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
   const order = params.get("order");
   if (order) {
@@ -126,6 +126,7 @@ function select(rows: Row[], params: URLSearchParams): Row[] {
     const compare = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
     out = [...out].sort((a, b) => keys.reduce((d, [col, dir]) => d || compare(a[col], b[col]) * (dir === "desc" ? -1 : 1), 0));
   }
+  if (counted) return out;
   const offset = Number(params.get("offset") ?? 0);
   const limit = Math.min(Number(params.get("limit") ?? MAX_ROWS), MAX_ROWS);
   return out.slice(offset, offset + limit).map((r) => JSON.parse(JSON.stringify(r)));
@@ -148,7 +149,7 @@ function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length ? Response.json(rows[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
     }
-    return Response.json(rows);
+    return Response.json(rows, { headers: { "Content-Range": `*/${select(tables[table], url.searchParams, true).length}` } });
   } } });
   return { store: workbookStore(db), tables };
 }

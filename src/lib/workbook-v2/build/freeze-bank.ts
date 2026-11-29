@@ -3,7 +3,8 @@
 // content only, runs every check of a level, and gives the snapshot with its capacity, or every problem and no snapshot.
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type SnapshotRow, type SnapshotSheet } from "../bank/snapshot";
-import { ANSWER_KINDS, type Side } from "../contract";
+import { registeredAnswerKind } from "../answer-kinds";
+import type { Side } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -113,7 +114,7 @@ function levelProblems(content: Record<string, unknown>): string[] {
 /** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
 function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
   return [...sheets.values()].flatMap((sheet) => SIDES.flatMap((side) => sheet[side].rows.flatMap(({ id, shape }) =>
-    ((ANSWER_KINDS as readonly string[]).includes(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${side} side, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`]))));
+    (registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${side} side, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`]))));
 }
 
 function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow): RowCapacity {

@@ -52,7 +52,8 @@ function client(requests: URL[], failing?: string) {
     requests.push(url);
     const table = url.pathname.replace("/rest/v1/", "");
     if (table === failing) return Response.json({ message: "boom" }, { status: 500 });
-    return Response.json(ROWS[table] ?? []);
+    const data = ROWS[table] ?? [];
+    return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
   } } }) as never;
 }
 function reader(failing?: string, env: Record<string, string> = {}) {
@@ -140,7 +141,8 @@ describe("the Supabase reader", () => {
       const table = new URL(String(input)).pathname.replace("/rest/v1/", "");
       if (table === "child_plan_states" && failPlan) return Response.json({ message: "boom" }, { status: 500 });
       if (table === "test_accounts") return Response.json(test ? { parent_id: PARENT } : null);
-      return Response.json(rows[table] ?? []);
+      const data = rows[table] ?? [];
+      return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
     } } }) as never;
     const tabs = async (test: boolean, failPlan = false) => {
       const db = makeClient(test, failPlan);
@@ -221,7 +223,9 @@ describe("the Supabase reader of the Overview (#560)", () => {
         return Response.json(body.p_action === "revision" ? 0 : []);
       }
       // A count (HEAD) reads its number from this header; no Maya call in these rows.
-      return Response.json(all[url.pathname.replace("/rest/v1/", "")] ?? [], { headers: { "content-range": "*/0" } });
+      const data = all[url.pathname.replace("/rest/v1/", "")] ?? [];
+      const count = url.pathname.endsWith("/workbook_questions") && Array.isArray(data) ? data.length : 0;
+      return Response.json(data, { headers: { "content-range": `*/${count}` } });
     } } }) as never;
     return { session, admin, signals, reader: parentViewReader(fake(session), PARENT, fake(admin), {}) };
   }
@@ -520,7 +524,8 @@ describe("the Supabase reader of the Progress tab (#561)", () => {
       requests.push(url);
       const table = url.pathname.replace("/rest/v1/", "");
       if (table === failing) return Response.json({ message: "boom" }, { status: 500 });
-      return Response.json(rows[table] ?? []);
+      const data = rows[table] ?? [];
+      return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
     } } }) as never;
   }
   const ADMIN_ROWS = {
@@ -561,6 +566,28 @@ describe("the Supabase reader of the Progress tab (#561)", () => {
     await expect(parentViewReader(progressClient([], {}), PARENT, progressClient([], ADMIN_ROWS, "assessments"), {}).skillTests(CHILD)).rejects.toThrow("skill tests read");
     await expect(parentViewReader(progressClient([], {}), PARENT, progressClient([], ADMIN_ROWS, "reports"), {}).skillTests(CHILD)).rejects.toThrow("skill reports read");
   });
+  it("reads standards from every authorized page of a 2,000-item book or reports a failed page", async () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => ({ standard: i === 1999 ? "3.5" : "3.1" }));
+    const read = (failure: "none" | "missing" | "error") => {
+      const calls: number[] = [];
+      const session = createClient<never>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input) => {
+        const url = new URL(String(input));
+        expect(url.searchParams.get("workbook_id")).toBe(`eq.${WORKBOOK}`);
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        calls.push(offset);
+        if (offset > 0 && failure === "error") return Response.json({ message: "boom" }, { status: 500 });
+        const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
+        const page = offset > 0 && failure === "missing" ? [] : rows.slice(offset, offset + limit);
+        return Response.json(page, { headers: { "Content-Range": page.length ? `${offset}-${offset + page.length - 1}/2000` : "*/2000" } });
+      } } }) as never;
+      return { result: parentViewReader(session, PARENT, null, {}).workbookStandards(WORKBOOK), calls };
+    };
+    const ok = read("none");
+    expect(await ok.result).toEqual(["3.1", "3.5"]);
+    expect(ok.calls).toEqual([0, 1000]);
+    for (const failure of ["missing", "error"] as const) await expect(read(failure).result).rejects.toThrow("workbook standards read");
+  });
+
   it("reads a workbook's standards through the parent's session, each once, and only the code", async () => {
     const session: URL[] = [];
     const admin: URL[] = [];

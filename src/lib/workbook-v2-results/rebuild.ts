@@ -58,9 +58,14 @@ export async function rebuildSheetResults(deps: RebuildDeps, childId: string): P
       problems.push(`Book ${book.number}: no mastery line for its levels (${book.levels.join(", ")}).`);
       continue;
     }
-    const ids = new Set(own.map((i) => i.itemId));
+    const byItem = new Map(own.map(i => [i.itemId, i]));
     const ownMarks = marks
-      .filter((m) => m.workbookId === book.workbookId && m.printedRevision === printedRevision && ids.has(m.itemId))
+      .filter(m => {
+        const item = byItem.get(m.itemId);
+        return item && m.workbookId === book.workbookId && m.printedRevision === printedRevision
+          && (m.pageId === undefined || m.pageId === item.pageId)
+          && (!m.teaching || m.teaching.sheetId === item.sheetId && m.teaching.attempt === item.attempt);
+      })
       .map((m) => ({ itemId: m.itemId, firstTry: m.firstTry }));
     const outcome = sheetResults(ownMarks, own.map((i) => ({ id: i.itemId, sheetId: i.sheetId, attempt: i.attempt })), config);
     if (!outcome.ok) {

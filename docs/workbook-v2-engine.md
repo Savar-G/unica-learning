@@ -377,8 +377,8 @@ The book job (UNI-141) puts a v2 book into today's workbook tables, so that the 
 | Module | What it does |
 |---|---|
 | `job.ts` | `publishV2Book(deps, request)`: the steps below, and the timing record |
-| `input.ts` | checks the request (a request key, whole days of the same size, pages a multiple of 4 and at most 120), plans the book with every check that needs no drawing, and makes the allocation |
-| `contract-writer.ts` | the rows of a built book: a print contract for each page (scan marks in image pixels, 150 dpi), each question's box and regions, a copied question package, the item answers, the sheets, the time logs and the printed revision; `workbookProblem` checks them, with a cap of 4,000 questions |
+| `input.ts` | checks the request (a request key, whole days of the same size, pages a multiple of 4 and at most 120), plans the book with every check that needs no drawing, and makes the allocation with the level item limit and the planned count |
+| `contract-writer.ts` | the rows of a built book: a print contract for each page (scan marks in image pixels, 150 dpi), each question's box and regions, a copied question package, the item answers, the sheets, the time logs and the printed revision; `workbookProblem` checks them, with the item limit from the allocation (2,000 by default) |
 | `package-copy.ts` | the copy of a question as a question package: the printed prompt and a box for each answer part with its exact value (its unit as the label). It has no operation and is not scored by code ("not-checked"), so every reader finds it and none marks from it |
 | `memory-store.ts`, `supabase-store.ts` | the store of allocations and books, and the file store; `publish-store.test.ts` runs the same tests on both |
 | `replay.ts` | rebuilds a book from its saved input and compares the bytes |

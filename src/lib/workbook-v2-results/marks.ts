@@ -10,9 +10,13 @@ export const V2_ITEM_PREFIX = "v2:";
 /** The marked v2 questions of an effective set. A question still waiting for a reading (or a parent check) is unmarked. */
 export function childMarksFrom(effective: readonly Pick<EffectiveMark, "expected" | "observation">[]): ChildMark[] {
   return effective.flatMap(({ expected, observation }) => {
-    const { workbookId, printedRevision, itemId } = expected.identity;
+    const { workbookId, printedRevision, pageId, itemId } = expected.identity;
     const result = observation.result;
     if (!itemId.startsWith(V2_ITEM_PREFIX) || result === null || observation.state === "pending" || observation.state === "parent-pending") return [];
-    return [{ workbookId, printedRevision, itemId: itemId.slice(V2_ITEM_PREFIX.length), firstTry: result }];
+    const teaching = expected.teaching?.version === 2 ? expected.teaching : null;
+    if (teaching && (!teaching.sheetId || !Number.isInteger(teaching.attempt) ||
+      observation.teaching?.version !== 2 || observation.teaching.sheetId !== teaching.sheetId || observation.teaching.attempt !== teaching.attempt)) return [];
+    return [{ workbookId, printedRevision, pageId, itemId: itemId.slice(V2_ITEM_PREFIX.length), firstTry: result,
+      ...(teaching ? { teaching: { sheetId: teaching.sheetId!, attempt: teaching.attempt! } } : {}) }];
   });
 }
