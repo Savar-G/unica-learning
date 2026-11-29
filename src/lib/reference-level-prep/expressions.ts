@@ -9,7 +9,8 @@ const TERM = `(?:\\d+|${BOX})`;
 const EXPRESSION = new RegExp(`(?<!\\d)(?<!\\d[.,])${TERM}(?:\\s*[${OPS}]\\s*${TERM})+(?:\\s*=\\s*${TERM})?(?!\\d|[.,]\\d)`, "g");
 const RUN = /(?<!\d)(?<!\d[.,])\d+(?:\s*[,\-–−→]\s*\d+){2,}(?!\d|[.,]\d)/g;
 
-// One form for each sign: a spaced "x", "*", "/" or "-" is an operator; an unspaced one ("2x1", "1-20") is not. A
+// One form for each sign: "*" and "/" between numbers are operators, also unspaced ("13*17", "13/17"); a spaced "x"
+// or "-" is an operator, an unspaced one ("2x1", "1-20") is not. A
 // bracket division "12) 144" or "12)144" is "144 ÷ 12".
 export function normaliseMath(text: string): string {
   return text
@@ -18,7 +19,9 @@ export function normaliseMath(text: string): string {
     .replace(/(?<![\d)])(\d+)\)\s*(\d+)/g, "$2 ÷ $1")
     .replace(/_{2,}/g, BOX)
     .replace(/\s[xX*]\s/g, " × ")
+    .replace(/(?<=\d)\s*\*\s*(?=\d)/g, " × ")
     .replace(/\s\/\s/g, " ÷ ")
+    .replace(/(?<=\d)\/(?=\d)/g, " ÷ ")
     .replace(/\s[-–]\s/g, " − ")
     .replace(/\?(?=\s*[=×÷+−])/g, BOX)
     .replace(/(?<=[=×÷+−]\s*)\?/g, BOX);

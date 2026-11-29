@@ -12,6 +12,8 @@ describe("expressionKeys", () => {
     ["a bracket division", "12) 144 and 12)156", ["144÷12", "156÷12"]],
     ["a fact at the end of a sentence", "such as 11 × □ = 143. Think", ["11×□=143"]],
     ["a spaced hyphen chain", "105 - 110 - 115 - □", ["105−110−115−□"]],
+    ["a compact star", "13*17", ["13×17"]],
+    ["a compact slash", "221/13", ["221÷13"]],
   ])("finds %s", (_name, text, keys) => {
     expect(expressionKeys(text)).toEqual(keys);
   });
@@ -23,6 +25,8 @@ describe("expressionKeys", () => {
     ["a sign with one number", "the ×2 facts"],
     ["a list", "Topics 1, 2, 3 review"],
     ["a decimal inside", "1.5 × 12"],
+    ["a compact x", "2x1"],
+    ["a compact hyphen", "1-20"],
   ])("finds nothing in %s", (_name, text) => {
     expect(expressionKeys(text)).toEqual([]);
   });

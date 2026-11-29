@@ -76,6 +76,15 @@ async function readTexts(opts: CheckPrivateOptions, map: TopicMapLike, problems:
   return texts;
 }
 
+// A JSON report escapes quotes, backslashes and control characters: each marker is also looked for in that form.
+function withJsonForms(markers: readonly LeakMarker[]): LeakMarker[] {
+  const escaped = markers.flatMap((m) => {
+    const json = JSON.stringify(m.text).slice(1, -1);
+    return json === m.text ? [] : [{ ...m, text: json }];
+  });
+  return [...markers, ...escaped];
+}
+
 const mathHit = (key: string, lineIndex: number, isPath: boolean, confidence: LeakHit["confidence"]): LeakHit => ({
   confidence,
   category: "printed_math",
@@ -156,10 +165,12 @@ export async function checkPrivate(opts: CheckPrivateOptions, deps: CheckPrivate
   const { raw } = texts;
   const privateDirs = [opts.records, opts.methods, tracked ? undefined : out, ladderTracked ? undefined : ladders].filter((d): d is string => d !== undefined);
   // The checkout outside a tracked --out holds none of the private text, and none of the titles, refs and ladder text.
-  const markers = markersOf(privateDirs, source, texts.always, [...texts.ladder, ...raw.texts], raw.phrases);
+  const markers = withJsonForms(markersOf(privateDirs, source, texts.always, [...texts.ladder, ...raw.texts], raw.phrases));
   // A tracked --out holds the titles, refs and ladder text by design, but never raw text of the page and method records.
-  const rawMarkers = markersOf(privateDirs, source, [], [...raw.texts, ...(ladderTracked ? [] : texts.ladder)], raw.phrases)
-    .filter((m) => m.category === "private_dir" || m.category === "private_text" || m.category === "private_phrase");
+  const rawMarkers = withJsonForms(
+    markersOf(privateDirs, source, [], [...raw.texts, ...(ladderTracked ? [] : texts.ladder)], raw.phrases)
+      .filter((m) => m.category === "private_dir" || m.category === "private_text" || m.category === "private_phrase"),
+  );
 
   let lines: ScannedLine[];
   if (deps.addedLines) {

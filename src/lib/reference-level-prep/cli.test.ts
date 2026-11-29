@@ -336,6 +336,19 @@ describe("npm run reference:prep", () => {
       expect(err.join("\n")).not.toMatch(/41|pebble one/i);
     });
 
+    it("check-private finds a quoted private instruction in the escaped form of a tracked JSON report", async () => {
+      await buildTracked();
+      const instruction = 'Write "yes" or "no" under each pebble row, then check.';
+      editPage("5a", (p) => void (p.sections[0].instruction = instruction));
+      const shapes = JSON.parse(readFileSync(levelDir(FILES.shapes), "utf8")) as Record<string, unknown>;
+      writeFileSync(levelDir(FILES.shapes), `${JSON.stringify({ ...shapes, note: instruction }, null, 2)}\n`);
+      expect(readFileSync(levelDir(FILES.shapes), "utf8")).not.toContain(instruction);
+      added = [];
+      expect(await checkIn(...raw())).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(private_text, sha256:[0-9a-f]{12}, len=\d+\) in docs\/workbook-v2-levels\/level-9\/shape-map\.json line \d+/);
+      expect(err.join("\n")).not.toContain("pebble row");
+    });
+
     it("check-private prints a fingerprint, not the name, of a tracked file whose name holds printed math", async () => {
       await buildTracked();
       editPage("5a", (p) => void (p.sections[0].items[0].printed = "41 + 7"));

@@ -107,9 +107,9 @@ export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   const git = gitRunner(repoRoot);
   const start = git("merge-base", base, "HEAD").trim();
   const stagedPaths = nulList(git("diff", "--cached", "--no-renames", "--name-only", "-z", "--diff-filter=AM", start, "--"));
-  const stagedLines = addedDiffLines(git("diff", "--cached", "--no-renames", "--no-color", "--no-ext-diff", "--unified=0", start, "--"));
+  const stagedLines = addedDiffLines(git("diff", "--cached", "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--unified=0", start, "--"));
   const changedPaths = nulList(git("diff", "--no-renames", "--name-only", "-z", "--diff-filter=AM", start, "--"));
-  const diffLines = addedDiffLines(git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--unified=0", start, "--"));
+  const diffLines = addedDiffLines(git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--unified=0", start, "--"));
   const untracked = nulList(git("ls-files", "--others", "--exclude-standard", "-z"));
   const problems: string[] = [];
   const binaryLines: ScannedLine[] = [];
@@ -139,6 +139,12 @@ export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   };
 }
 
+// One `-z` entry of ls-files or ls-tree: the meta before the first tab, the path (which may hold tabs) after it.
+const splitEntry = (entry: string): [string, string] => {
+  const tab = entry.indexOf("\t");
+  return [entry.slice(0, tab), entry.slice(tab + 1)];
+};
+
 // Every blob that the git index and HEAD hold under a folder, so that a clean working tree cannot hide a staged or
 // committed file. Each blob is read once; a symlink blob is refused unread.
 export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout {
@@ -146,7 +152,7 @@ export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout
   const spec = `:(literal)${rel}`;
   const entries: Array<{ mode: string; sha: string; path: string; where: "index" | "HEAD" }> = [];
   for (const entry of nulList(git("ls-files", "-s", "-z", "--", spec))) {
-    const [meta, path] = entry.split("\t");
+    const [meta, path] = splitEntry(entry);
     const [mode, sha] = meta.split(" ");
     entries.push({ mode, sha, path, where: "index" });
   }
@@ -157,7 +163,7 @@ export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout
     // No commit yet.
   }
   for (const entry of nulList(head)) {
-    const [meta, path] = entry.split("\t");
+    const [meta, path] = splitEntry(entry);
     const [mode, , sha] = meta.split(" ");
     entries.push({ mode, sha, path, where: "HEAD" });
   }

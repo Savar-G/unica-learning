@@ -140,6 +140,14 @@ describe("scanCheckout and addedLinesOf", () => {
     expect(new Set(lines.filter((l) => isPathUnder(l.path, "docs/level-9")).map((l) => l.text))).toEqual(new Set(["[path] docs/level-9/ladders.md", "+own ladder line"]));
   });
 
+  it.each([["diff.noprefix"], ["diff.mnemonicPrefix"]])("names the file of each added line when %s is set", (option) => {
+    const git = initRepo();
+    git("config", option, "true");
+    writeFileSync(join(dir, "a.txt"), "first\nprefixed line\n");
+    git("add", "-A");
+    expect(scanCheckout(dir, "main").lines).toContainEqual({ path: "a.txt", text: "+prefixed line" });
+  });
+
   it("names quoted and non-ASCII paths, counts a rename as new lines, and reads binary files in full", () => {
     const git = initRepo();
     mkdirSync(join(dir, "docs", "level-9"), { recursive: true });
@@ -185,6 +193,7 @@ describe("scanTrackedBlobs", () => {
     git("init", "-q", "-b", "main");
     mkdirSync(join(dir, "docs", "level-9"), { recursive: true });
     writeFileSync(join(dir, "docs", "level-9", "a.md"), "committed line\n");
+    writeFileSync(join(dir, "docs", "level-9", "tab\tname.md"), "tab name line\n");
     writeFileSync(join(dir, "docs", "level-90.md"), "other folder\n");
     git("add", "-A");
     git("commit", "-q", "-m", "first");
@@ -196,6 +205,7 @@ describe("scanTrackedBlobs", () => {
     const scanned = scanTrackedBlobs(dir, "docs/level-9");
     expect(scanned.lines).toContainEqual({ path: "docs/level-9/a.md", text: "staged line", line: 1, where: "index" });
     expect(scanned.lines).toContainEqual({ path: "docs/level-9/a.md", text: "committed line", line: 1, where: "HEAD" });
+    expect(scanned.lines).toContainEqual({ path: "docs/level-9/tab\tname.md", text: "tab name line", line: 1, where: "index" });
     expect(scanned.lines.map((l) => l.text)).not.toContain("other folder");
     expect(scanned.problems).toEqual([expect.stringMatching(/^index symlink refused \(sha256:[0-9a-f]{12}\)$/)]);
   });
