@@ -139,4 +139,4 @@ On the first page of a day, the first look can read two time boxes in the same r
 
 The worker saves the normalized capture on the marking job under the extraction lease and tries to write the time log in the same transaction. If the write fails, the answer can still finish. The existing scan recovery run retries the saved capture with the same family, child and print checks. It clears the pending data after the write succeeds or the capture is no longer eligible. A saved readable time log takes priority over later attempts.
 
-Apply the UNI-143 migrations before deploying the worker. An older worker can still mark v1. The rollback probe is `supabase/tests/workbook_v2_scan_marking_hosted.sql`.
+Apply the UNI-143 migrations before deploying the worker. An older worker can still mark v1. Run `supabase/tests/workbook_v2_scan_marking_hosted.sql` as the database owner through the Supabase Management API SQL endpoint, or with `psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workbook_v2_scan_marking_hosted.sql`. The exact `WORKBOOK_V2_SCAN_MARKING_PROBE_OK` exception confirms success and rolls back the probe. Treat every other result as a failure.

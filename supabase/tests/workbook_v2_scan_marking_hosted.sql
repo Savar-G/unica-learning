@@ -210,6 +210,6 @@ begin
         or has_column_privilege(role_name,'public.scan_marking_jobs','pending_time_log','SELECT,UPDATE')
         or has_column_privilege(role_name,'public.scan_marking_jobs','time_log_retry_at','SELECT,UPDATE'))
   then raise exception 'time_log_grant_regressed'; end if;
+  raise exception 'WORKBOOK_V2_SCAN_MARKING_PROBE_OK';
 end $$;
 rollback;
-select 'WORKBOOK_V2_SCAN_MARKING_PROBE_OK' as result;
