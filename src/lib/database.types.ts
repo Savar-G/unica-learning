@@ -5967,6 +5967,24 @@ export type Database = {
         }
         Relationships: []
       }
+      scan_time_log_queue_cursor: {
+        Row: {
+          after_photo_id: string | null
+          after_retry_at: string | null
+          singleton: boolean
+        }
+        Insert: {
+          after_photo_id?: string | null
+          after_retry_at?: string | null
+          singleton?: boolean
+        }
+        Update: {
+          after_photo_id?: string | null
+          after_retry_at?: string | null
+          singleton?: boolean
+        }
+        Relationships: []
+      }
       sign_in_links: {
         Row: {
           child_id: string
@@ -12168,6 +12186,7 @@ export type Database = {
         Args: { p_parent: string; p_photo: string }
         Returns: boolean
       }
+      recover_scan_time_logs: { Args: never; Returns: number }
       redact_child_email_logs: {
         Args: { c: string; p: string }
         Returns: undefined

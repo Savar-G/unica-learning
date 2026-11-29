@@ -1,11 +1,11 @@
--- Rollback probe for UNI-143. It uses an invented family, no image files, no model and no spend admission.
+-- Rollback probe for UNI-143. It calls recovery only for its invented photos.
 begin isolation level repeatable read;
 set local statement_timeout = '15s';
 set local lock_timeout = '2s';
 create function pg_temp.uni143_time_log_write() returns trigger language plpgsql as $$
 begin
   if new.workbook_id::text=current_setting('uni143.fail_time_log_book',true) then
-    raise exception 'invented time log write failure';
+    raise exception using errcode='57014', message='invented time log cancellation';
   end if;
   return new;
 end $$;
@@ -24,7 +24,6 @@ declare
   sheet text; eid jsonb; ctx jsonb;
   e jsonb; o jsonb; args jsonb; reply jsonb; duration jsonb;
   before_spend bigint; n integer; want_state text; want_minutes integer;
-  repair_installed boolean := to_regprocedure('public.recover_scan_time_log(uuid,uuid)') is not null;
   retried boolean;
 begin
   if has_function_privilege('anon','public.scan_marking_command(text,uuid,uuid,uuid,jsonb)','EXECUTE')
@@ -142,11 +141,21 @@ begin
     if public.scan_marking_command('apply',p,ph,tok,jsonb_build_object('v2',true,'events','[]'::jsonb,'at',now())) is distinct from 'true'::jsonb
       or public.scan_marking_command('finish',p,ph,tok) is distinct from 'true'::jsonb then raise exception 'answer_apply_failed %',n; end if;
     execute 'reset role';
+    if (select pending_time_log from public.scan_marking_jobs where photo_id=ph)
+      is distinct from (case when n in (3,4) then null else duration end)
+      then raise exception 'pending_capture_changed_%',n; end if;
     if n>=7 then
       if not exists(select 1 from public.workbook_time_logs where workbook_id=w and reading_state='pending')
         or not exists(select 1 from public.scan_marking_jobs where photo_id=ph and state='finished')
         or (select count(*) from public.scan_marking_items where workbook_id=w and observation->>'result'='right' and result_version=2)<>1
       then raise exception 'failed_capture_held_answer_%',n; end if;
+      if n<>11 then
+        execute 'set local role service_role';
+        if public.recover_scan_time_log(p,ph) then raise exception 'cancelled_capture_saved_%',n; end if;
+        execute 'reset role';
+        if not exists(select 1 from public.scan_marking_jobs where photo_id=ph and pending_time_log=duration
+          and time_log_retry_at>clock_timestamp()+interval '50 seconds') then raise exception 'cancelled_capture_lost_%',n; end if;
+      end if;
       perform set_config('uni143.fail_time_log_book','',true);
       if n=8 then
         update public.workbook_time_logs set reading_state='read',start_time='9:02',end_time='9:13',minutes=11 where workbook_id=w;
@@ -161,21 +170,17 @@ begin
       elsif n=14 then
         update public.scan_photos set expires_at=clock_timestamp()-interval '1 second' where id=ph;
       end if;
-      if repair_installed then
-        if (select to_jsonb(j)->'pending_time_log' from public.scan_marking_jobs j where photo_id=ph)
-          is distinct from (case when n=11 then 'null'::jsonb else duration end)
-          then raise exception 'pending_capture_changed_%',n; end if;
-        execute 'set local role service_role';
-        if public.recover_scan_time_log(gen_random_uuid(),ph) then raise exception 'foreign_capture_recovered'; end if;
-        retried := public.recover_scan_time_log(p,ph);
-        if retried is distinct from (n=7) or public.recover_scan_time_log(p,ph) then raise exception 'recovery_not_idempotent_%',n; end if;
-        execute 'reset role';
-        if n not in (10,12) and exists(select 1 from public.scan_marking_jobs j where photo_id=ph and j.pending_time_log is not null)
-          then raise exception 'completed_capture_kept_%',n; end if;
-      end if;
-      if n=10 then delete from public.child_deletions where child_id=c; end if;
-      if n=12 then update public.parents set deletion_requested_at=null where id=p; end if;
     end if;
+    execute 'set local role service_role';
+    if public.recover_scan_time_log(gen_random_uuid(),ph) then raise exception 'foreign_capture_recovered'; end if;
+    retried := public.recover_scan_time_log(p,ph);
+    if retried is distinct from (n in (1,2,5,7)) or public.recover_scan_time_log(p,ph)
+      then raise exception 'recovery_not_idempotent_%',n; end if;
+    execute 'reset role';
+    if n not in (10,12) and exists(select 1 from public.scan_marking_jobs j where photo_id=ph and j.pending_time_log is not null)
+      then raise exception 'completed_capture_kept_%',n; end if;
+    if n=10 then delete from public.child_deletions where child_id=c; end if;
+    if n=12 then update public.parents set deletion_requested_at=null where id=p; end if;
     want_state := case when n=1 then 'blank' when n=2 then 'unclear' when n in (5,6,7,8) then 'read' else 'pending' end;
     want_minutes := case when n in (5,6,7) then 18 when n=8 then 11 else null end;
     if not exists(select 1 from public.workbook_time_logs where workbook_id=w and reading_state=want_state and minutes is not distinct from want_minutes)
@@ -192,8 +197,8 @@ begin
   end loop;
   if (select count(*) from public.scan_marking_dispatches where parent_id=p)<>0
     or (select count(*) from public.scan_marking_spend)<>before_spend then raise exception 'probe_dispatched'; end if;
-  if not repair_installed
-    or not has_function_privilege('service_role','public.recover_scan_time_log(uuid,uuid)','EXECUTE')
+  if not has_function_privilege('service_role','public.recover_scan_time_log(uuid,uuid)','EXECUTE')
+    or not has_function_privilege('service_role','public.recover_scan_time_logs()','EXECUTE')
     or not has_function_privilege('service_role','public.recover_scan_marking_oldest(integer)','EXECUTE')
     or not has_column_privilege('service_role','public.scan_marking_jobs','pending_time_log','SELECT')
     or has_column_privilege('service_role','public.scan_marking_jobs','pending_time_log','UPDATE')
@@ -202,13 +207,18 @@ begin
     or has_function_privilege('service_role','public.normalized_scan_time_log(jsonb)','EXECUTE')
     or exists(select 1 from pg_proc f cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) a
       where f.oid in ('public.recover_scan_time_log(uuid,uuid)'::regprocedure,'public.normalized_scan_time_log(jsonb)'::regprocedure,
-        'public.recover_scan_marking_oldest(integer)'::regprocedure) and a.grantee=0 and a.privilege_type='EXECUTE')
+        'public.recover_scan_marking_oldest(integer)'::regprocedure,'public.recover_scan_time_logs()'::regprocedure)
+        and a.grantee=0 and a.privilege_type='EXECUTE')
     or exists(select 1 from unnest(array['anon','authenticated']) as roles(role_name)
       where has_function_privilege(role_name,'public.recover_scan_time_log(uuid,uuid)','EXECUTE')
         or has_function_privilege(role_name,'public.normalized_scan_time_log(jsonb)','EXECUTE')
         or has_function_privilege(role_name,'public.recover_scan_marking_oldest(integer)','EXECUTE')
+        or has_function_privilege(role_name,'public.recover_scan_time_logs()','EXECUTE')
         or has_column_privilege(role_name,'public.scan_marking_jobs','pending_time_log','SELECT,UPDATE')
         or has_column_privilege(role_name,'public.scan_marking_jobs','time_log_retry_at','SELECT,UPDATE'))
+    or exists(select 1 from unnest(array['anon','authenticated','service_role']) as roles(role_name)
+      where has_table_privilege(role_name,'public.scan_time_log_queue_cursor','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    or not (select relrowsecurity from pg_class where oid='public.scan_time_log_queue_cursor'::regclass)
   then raise exception 'time_log_grant_regressed'; end if;
   raise exception 'WORKBOOK_V2_SCAN_MARKING_PROBE_OK';
 end $$;

@@ -1,5 +1,6 @@
 import { monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-auth";
 import { scanJson } from "@/lib/scan-photo-server";
 import { RECOVERY_DB_LIMIT_MS, recoverScanMarking, scanMarkingServerReadiness } from "@/lib/scan-marking-server";
@@ -24,8 +25,16 @@ async function run(request: Request) {
   // marks them like any sent page. They are sent whatever the marking switch says, as Send is.
   const dueSent = (await sendDuePhotos(db, { limit: DUE_SENDS_PER_RUN })).reduce((n, d) => n + d.byChild.reduce((m, c) => m + c.sent.length, 0), 0);
   if (scanMarkingServerReadiness().mode === "off") return scanJson({ status: "off", dueSent });
-  try { return scanJson({ ...await recoverScanMarking(db, process.env, undefined, { startedAt }), dueSent }); }
-  catch { return scanJson({ error: "unavailable" }, 503); }
+  try {
+    const recovery = await recoverScanMarking(db, process.env, undefined, { startedAt });
+    try {
+      const sweep = await db.rpc("recover_scan_time_logs");
+      if (sweep.error) throw sweep.error;
+    } catch {
+      monitorProduct("scan.recovery_failed", { step: "recovery" });
+    }
+    return scanJson({ ...recovery, dueSent });
+  } catch { return scanJson({ error: "unavailable" }, 503); }
 }
 export const POST = monitored("scan-marking", run);
 export const GET = POST;
