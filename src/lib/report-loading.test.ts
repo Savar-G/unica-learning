@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ReportCard } from "@/components/report";
-import { reportEmail } from "@/lib/report-email";
+import { reportAlert, reportEmail } from "@/lib/report-email";
 import { BANKS, BC_SKILL_MAP, createSession, learnerProfile, reportModel, storedProfile, storedTest, type LearnerProfile, type ProfileAi, type ShownWork } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 import { loadReportInputs, loadReportView, type ComparisonRead } from "@/lib/report-loading";
@@ -86,6 +86,35 @@ describe("the report view (#161)", () => {
     expect(asParent!.view.workImages![drawing("parent-1", 0)]).not.toBe(asAdmin!.view.workImages![drawing("parent-1", 0)]);
   });
 
+  it("tells the parent and team where Workbook 1 starts when the v2 cutoff changes the level", async () => {
+    const fixture = tables();
+    const v2Model = reportModel({
+      ...placement, grade: 3, workingLevel: 3, adaptiveVersion: 2, mastered: true,
+      levelCertainty: "clear", atCeiling: false, workbookStart: { level: 2, topic: 1 },
+    }, { workReviews: [] });
+    fixture.reports = fixture.reports?.map(report => ({ ...report, model: v2Model }));
+    const loaded = await loadReportView(memoryReportReaders(fixture).parent("parent-1"), "report-1");
+    const view = loaded!.view;
+    const note = "Workbook starting point: Level 2, topic 1.";
+    const reason = "Level 2 builds the adding and subtracting that Level 3 depends on.";
+    const headline = "Asha has mastered Grade 3 work, which matches their school grade.";
+    const url = "https://example.test/report";
+    const parent = { name: "Sample Parent", email: "parent@example.test" };
+
+    expect(view.model.level.working).toBe(3);
+    const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
+    const email = reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: "https://example.test/unsubscribe" });
+    for (const html of [page, email.html]) {
+      expect(html).toContain(headline);
+      expect(html).toMatch(/Workbook starting point: Level 2, topic 1\.<\/p>\s*<p[^>]*>Level 2 builds the adding and subtracting that Level 3 depends on\./);
+    }
+    expect(email.text).toContain(`${note}\n${reason}`);
+    for (const surface of [page, email.html, email.text]) {
+      expect(surface).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
+    }
+    expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
+  });
+
   it("is not found through another parent's reader, and nothing is signed for them", async () => {
     const readers = memoryReportReaders(tables());
     expect(await loadReportView(readers.parent("parent-2"), "report-1")).toBeNull();
@@ -156,6 +185,18 @@ describe("a stored report reads with the rules of today (#242)", () => {
     expect(view.model.level.certainty).toBe("early-sign");
     for (const place of places) expect(place).not.toMatch(/How sure:(<[^>]*>|\s)*Clear/);
   });
+
+  it.each([[true, "Clear"], [false, "Early sign"]] as const)(
+    "for a stored Grade 8 ceiling result with mastery %s, shows %s",
+    async (mastered, label) => {
+      const level = {
+        ...model.level, working: 8, testedTo: 8, adaptiveVersion: 2, mastered, atCeiling: true,
+        certainty: "early-sign",
+      } as const;
+      const { places } = await shown({ ...model, level });
+      for (const place of places) expect(place).toMatch(new RegExp(`How sure:(?:<[^>]*>|\\s)*${label}`));
+    },
+  );
 });
 
 describe("the parent's part of the learner profile on the report view (#198)", () => {
@@ -273,6 +314,46 @@ describe("the report inputs (#162)", () => {
       { questionId: "up-8", prompt: asked[26].prompt, correct: false, required: asked[26].showWork === true, image: drawing("parent-1", 26), text: null },
     ]);
     expect(readers.reads).toEqual({ reports: 0, assessments: 1, answers: 1 });
+  });
+
+  it("counts workbook placement questions without showing their work in the assessment report", async () => {
+    const question = asked[3];
+    const workbookQuestion = { ...question, id: "level-3-check-1-0", level: 2 as const };
+    const assessment: MemoryAssessment = {
+      ...ASSESSMENT,
+      test: {
+        ...test,
+        adaptive: {
+          version: 2,
+          pool: [question],
+          blocks: [
+            { level: 4, purpose: "search", questions: [question] },
+            { level: 2, purpose: "workbook-placement", questions: [workbookQuestion] },
+          ],
+          locked: 2,
+          complete: true,
+          sufficientEvidence: true,
+          workbookPlacement: true,
+        },
+      },
+    };
+    const main = answers().find((answer) => answer.questionId === question.id)!;
+    const workbook = {
+      ...main,
+      questionId: workbookQuestion.id,
+      position: main.position + 1,
+      timeMs: 100_000,
+      workPath: null,
+      workText: "workbook check working",
+    };
+    const readers = memoryReportReaders({ ...tables(), assessments: [assessment], answers: [main, workbook] });
+    const inputs = (await loadReportInputs(readers.key(), assessment.id, noComparison))!;
+
+    const without = (await loadReportInputs(memoryReportReaders({ ...tables(), assessments: [assessment], answers: [main] }).key(), assessment.id, noComparison))!;
+    expect({ questions: inputs.questions, minutes: inputs.minutes }).toEqual({ questions: without.questions, minutes: without.minutes });
+    expect(inputs.shownWork.map((piece) => piece.questionId)).toEqual([question.id]);
+    expect(inputs.reviewPieces().map((piece) => piece.questionId)).toEqual([question.id]);
+    expect(inputs.profileAnswers().map((answer) => answer.question.id)).toEqual([question.id]);
   });
 
   it("builds the review pieces from the same read of the test and the answers, and only when the AI step asks", async () => {
