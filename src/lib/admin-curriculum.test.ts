@@ -1,8 +1,8 @@
 import fc from "fast-check";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
-  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, NOTE_MAX, buildCurriculumView, filterTopics, founderFromAdminName, gapText, isStale, latestStamp, methodSentences,
+  CURRICULUM_FOUNDERS, CURRICULUM_STAGES, NOTE_MAX, boardView, buildCurriculumView, curriculumHref, parseCurriculumQuery, replacingTimer, filterTopics, founderFromAdminName, gapText, isStale, latestStamp, methodSentences,
   parseCurriculumAction, photoList, remainingOpeners, sentenceParts, signoffWrites, topicRuns, type CurriculumFounder, type CurriculumRows, type SignoffRow,
 } from "@/lib/admin-curriculum";
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
@@ -266,5 +266,69 @@ describe("the memory store", () => {
     expect(await store.openerSheets("4", ["101a"])).toEqual([]);
     expect(await store.adminName("u1")).toBe("Savar");
     expect(await store.adminName("toString")).toBeNull();
+  });
+});
+
+describe("the page's address", () => {
+  const numbers = L3.topics.map((t) => t.number);
+
+  it("reads ?stage= and ?topic=, and anything else is the default", () => {
+    expect(parseCurriculumQuery({ stage: "methods", topic: "6" }, numbers)).toEqual({ stage: "methods", topic: 6 });
+    expect(parseCurriculumQuery({}, numbers)).toEqual({ stage: "all", topic: null });
+    for (const topic of ["0", "21", "6.5", "-1", "06x", "", "toString", ["6", "7"]]) expect(parseCurriculumQuery({ topic }, numbers).topic).toBeNull();
+    for (const stage of ["toString", "OPENERS", ["openers"], ""]) expect(parseCurriculumQuery({ stage }, numbers).stage).toBe("all");
+  });
+
+  it("writes the address back, so a parsed address gives the same link", () => {
+    expect(curriculumHref({})).toBe("/admin/curriculum");
+    expect(curriculumHref({ stage: "all", topic: 6 })).toBe("/admin/curriculum?topic=6");
+    expect(curriculumHref({ stage: "openers", topic: 13 })).toBe("/admin/curriculum?stage=openers&topic=13");
+    for (const stage of CURRICULUM_STAGES) for (const topic of [null, 1, 20]) {
+      const q = Object.fromEntries(new URL(curriculumHref({ stage, topic }), "https://x.invalid").searchParams);
+      expect(parseCurriculumQuery(q, numbers)).toEqual({ stage, topic });
+    }
+  });
+
+  it("sends the browser only the cards: no ladder, steps, gaps or sentences", () => {
+    const record = { summary: [{ kind: "procedure", text: "A sentence only the detail shows.", cites: [] }] };
+    const view = buildCurriculumView(L3, { ...EMPTY, methods: [{ topic_number: 6, status: "approved", record }] });
+    const cards = boardView(view);
+    const json = JSON.stringify(cards);
+    for (const word of ['"ladder"', '"steps":[', '"shapeGaps"', '"sentences"', '"method"', "A sentence only the detail shows", L3.steps[0].neededToFill, L3.ladder[0].step]) expect(json).not.toContain(word);
+    for (const t of cards.topics) expect(Object.keys(t).sort()).toEqual(["code", "gapText", "gaps", "methodStatus", "number", "opener", "priorReview", "signed", "stamps", "title", "unicaPages"]);
+    expect(cards.topics[5]).toMatchObject({ number: 6, code: "3-6", methodStatus: "approved", gaps: view.topics[5].gaps });
+    expect(cards.counts).toEqual(view.counts);
+    // The cards are a small part of the whole view.
+    expect(json.length).toBeLessThan(JSON.stringify(view).length / 4);
+  });
+});
+
+describe("the copy message's timer", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("a new schedule cancels the earlier one, so a short timer never clears a later message", () => {
+    vi.useFakeTimers();
+    const timer = replacingTimer();
+    const cleared: string[] = [];
+    timer.schedule(() => cleared.push("copied"), 3000);
+    timer.schedule(() => cleared.push("failed"), 15000);
+    vi.advanceTimersByTime(3000);
+    expect(cleared).toEqual([]);
+    expect(timer.pending).toBe(true);
+    vi.advanceTimersByTime(12000);
+    expect(cleared).toEqual(["failed"]);
+    expect(timer.pending).toBe(false);
+  });
+
+  it("cancel (the card leaving the page) stops the pending timer", () => {
+    vi.useFakeTimers();
+    const timer = replacingTimer();
+    const fn = vi.fn();
+    timer.schedule(fn, 3000);
+    timer.cancel();
+    vi.advanceTimersByTime(20000);
+    expect(fn).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    timer.cancel();
   });
 });

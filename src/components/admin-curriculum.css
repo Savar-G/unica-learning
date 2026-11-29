@@ -21,13 +21,13 @@
 .adm-cu-lead-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
 [data-look="warm"] .adm-main .adm-cu-lead-head h2 { margin: 0; font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); }
 .adm-cu-hint { font-size: 13px; color: var(--ink-2); }
-.adm-cu-clear { min-height: 40px; margin-left: auto; padding: 0 var(--s3); border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; color: var(--ink); font: 400 13.5px/1 var(--sans); cursor: pointer; }
-.adm-cu-clear:hover { border-color: var(--ink); }
+.adm-main .adm-cu-clear { display: inline-flex; align-items: center; text-decoration: none; min-height: 40px; margin-left: auto; padding: 0 var(--s3); border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; color: var(--ink); font: 400 13.5px/1 var(--sans); cursor: pointer; }
+.adm-main .adm-cu-clear:hover { border-color: var(--ink); }
 .adm-cu-stages { position: relative; display: grid; margin: 0; padding: 0; list-style: none; }
 .adm-cu-stages::before { content: ""; position: absolute; left: 19px; top: 24px; bottom: 24px; width: 2px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
-.adm-cu-stage > button { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--s3); width: 100%; min-height: 48px; padding: var(--s1) var(--s2) var(--s1) 0; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.adm-cu-stage > button:hover .adm-cu-node { box-shadow: 0 0 0 4px var(--card); }
-.adm-cu-stage.is-on > button { background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.adm-main .adm-cu-stage > a { text-decoration: none; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--s3); width: 100%; min-height: 48px; padding: var(--s1) var(--s2) var(--s1) 0; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.adm-main .adm-cu-stage > a:hover .adm-cu-node { box-shadow: 0 0 0 4px var(--card); }
+.adm-main .adm-cu-stage.is-on > a { background: #fff; box-shadow: 0 0 0 1px var(--line); }
 .adm-cu-node { position: relative; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: #fff; font: 450 16px/1 var(--sans); font-variant-numeric: tabular-nums; transition: box-shadow 0.15s; }
 .adm-cu-stage.is-zero .adm-cu-node { background: var(--soft); color: var(--ink-2); font-weight: 400; }
 .adm-cu-stage.is-hot .adm-cu-node { border-color: var(--accent); background: var(--accent-soft); color: var(--tang-ink); font-weight: 500; }
@@ -39,7 +39,7 @@
 @container (min-width: 640px) {
   .adm-cu-stages { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .adm-cu-stages::before { left: 10%; right: 10%; top: 38px; bottom: auto; width: auto; height: 2px; }
-  .adm-cu-stage > button { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: var(--s2); height: 100%; padding: var(--s4) var(--s1); text-align: center; }
+  .adm-main .adm-cu-stage > a { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: var(--s2); height: 100%; padding: var(--s4) var(--s1); text-align: center; }
   .adm-cu-node { width: 44px; height: 44px; font-size: 18px; }
   .adm-cu-stage-text { justify-items: center; }
 }
@@ -113,7 +113,7 @@ button.adm-cu-disc:disabled { cursor: progress; opacity: 0.65; }
   .adm-cu-needs, .adm-cu-topics { grid-template-columns: minmax(0, 1fr); }
   .adm-cu-head { justify-content: flex-start; }
   [data-look="warm"] .adm-cu .adm-btn, [data-look="warm"] .adm-cu-head .adm-btn { min-height: 44px; }
-  .adm-cu-disc, .adm-cu-tab, .adm-cu-clear, .adm-cu-stage > button { min-height: 44px; }
+  .adm-cu-disc, .adm-cu-tab, .adm-main .adm-cu-clear, .adm-main .adm-cu-stage > a { min-height: 44px; }
   .adm-cu .adm-tech > summary { display: flex; align-items: center; min-height: 44px; }
   .adm-cu-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
