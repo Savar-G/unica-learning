@@ -46,7 +46,7 @@ export function methodRowOf(record: TopicMethodRecord): TopicMethodRow {
   return { source, level, topic, record: settled, status, digest: contentSha256(settled) };
 }
 
-async function readMethodsFolder(methodsDir: string): Promise<{ records: TopicMethodRecord[]; problems: string[] }> {
+export async function readMethodsFolder(methodsDir: string): Promise<{ records: TopicMethodRecord[]; problems: string[] }> {
   const records: TopicMethodRecord[] = [];
   const problems: string[] = [];
   const dir = resolve(methodsDir);
