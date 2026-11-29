@@ -1,6 +1,12 @@
 # Reference Level Prep
 
-Prepares one reference level for Unica, after its method records exist (`docs/reference-methods.md`). Code: `src/lib/reference-level-prep/`. Every real file is private: outside every git checkout, folders `0700`, files `0600`. Never copy a real record, ladder or report into this repository; the tests use an invented level (`demo:Z`, Unica level 9).
+Prepares one reference level for Unica, after its method records exist (`docs/reference-methods.md`). Code: `src/lib/reference-level-prep/`. The tests use an invented level (`demo:Z`, Unica level 9).
+
+## What is private and what git may track
+
+- **Always private:** the page records (`--records`), the method records (`--methods`) and the reviewed pilot ladder (`--reviewed`). They hold printed text and worked examples of the reference pages. They stay outside every git checkout, folders `0700`, files `0600`. Never copy them, or text from them, into this repository.
+- **May be tracked:** the reports folder (`--out`) and the ladder file (`--ladders`). They hold only Unica's own words: topic codes and working titles, page and sheet codes, plain step descriptions, Unica's ladder lines, and counts. Keep them private (same rules as above), or put them in the folder `docs/workbook-v2-levels/level-<n>/` of the Unica level n (for example `docs/workbook-v2-levels/level-3/`, with a `README.md` that says what is tracked and what stays private).
+- **Ladder text:** write each step and reason in words. Never copy a printed item, a worked-example number or equation, or a printed number chain into a ladder, also not as "such as" examples: `check-private` stops on them in a tracked folder.
 
 ## Commands
 
@@ -10,7 +16,7 @@ npm run reference:prep -- validate      --records <final> --methods <folder> --o
 npm run reference:prep -- check-private --out <folder> --source <key> [--records <folder>] [--methods <folder>] [--ladders <file>] [--base origin/main]
 ```
 
-Each command checks every path before it reads or writes: no path in the checkout (also through a link or in another letter case), none in another git checkout, no symlink on the way, and `--out` not inside `--records` or `--methods`. `build-reports` checks every destination and input collision before staging files atomically with `O_CREAT | O_EXCL | O_NOFOLLOW` and refuses before the first write on any error. Duplicate singleton flags and invalid commands with `--help` are refused. Each command exits with 1 and a `problem:` line when it stops.
+Each command checks every path before it reads or writes. `--records`, `--methods` and `--reviewed`: no path in the checkout (also through a link or in another letter case), none in another git checkout, and no symlink on the way. `--out` and `--ladders`: no symlink on the way (also at `docs/workbook-v2-levels` or above it), and either private by the same rules or in this checkout: `--out` is exactly `docs/workbook-v2-levels/level-<n>` (n is `--unica-level`; for `check-private`, the `unicaLevel` of its topic map), and `--ladders` is a file inside that folder (never in a git checkout nested in it). `--out` is never `--records`, `--methods` or `--ladders`, or inside one. `build-reports` checks every destination and input collision before staging files atomically with `O_CREAT | O_EXCL | O_NOFOLLOW` and refuses before the first write on any error. It holds the checked folder open and checks that the folder is still the same folder (device and inode, no symlink) before and after each write and each rename. A private `--out` gets folder mode `0700` and file mode `0600`; a tracked `--out` gets ordinary modes (`0644`). Duplicate singleton flags and invalid commands with `--help` are refused. Each command exits with 1 and a `problem:` line when it stops.
 
 ## Files in `--out`
 
@@ -50,4 +56,15 @@ Every source item (including non-arithmetic items with `expr: null`) is counted.
 
 ## Leak check
 
-`check-private` checks folder/file modes, stops on any unreadable supplied input (reports, ladders, methods, or records), scans added paths, added diff lines, and untracked paths/files (refusing untracked symlinks without following them), distinguishes confirmed leaks from heuristic matches, and emits only redacted category/fingerprint diagnostics with no raw private text.
+`check-private` checks the modes of `--records`, `--methods` and a private `--out`, stops on any unreadable supplied input (reports, ladders, methods, or records), scans added paths, added diff lines (each with its file path, also a quoted one), and untracked paths/files (refusing untracked symlinks without following them), distinguishes confirmed leaks from heuristic matches, and emits only redacted category/fingerprint diagnostics with no raw private text. A renamed file counts as new (all its lines are scanned). A changed binary file is read in full, from the git index and the working tree.
+
+The private markers come from the page records (section instructions, printed items, item text, worked-example steps, captions and text, scaffold text, templates and number strips) and the method records (summary sentences):
+
+- **Sentences** of 16 characters or more match anywhere. Shorter worked-example captions of three words or more match as whole words.
+- **Printed math** of any length matches as a normalised expression: `a × b`, `a ÷ b`, `a + b + c`, a bracket division `b) a`, a missing-number equation with its box, the solved form of an item (its boxes filled with its answers), and a whole printed number chain or strip. Spacing and sign forms (`x`, `*`, `/`, spaced `-`) do not matter. A lone number, a range such as `1-20` and a form id such as `2x1` are never expressions.
+- **Coverage:** the given `--records` must hold every photographed and unverified page of the topic map, and `--methods` the method record of every topic, all of the topic map's source and level. `--source` must be the topic map's source.
+
+When `--out` is tracked, `check-private` requires both `--records` and `--methods`, and checks in two parts:
+
+- **The tracked folder:** it reads every file of `--out` in full: the working tree, and every blob of the git index and of HEAD under it (so a clean working tree cannot hide a staged or committed file, and the check stays true after the merge). It stops on any raw text or printed math of the page and method records, or a private folder path. Titles, page refs and the text of a tracked ladder are allowed there by design; the text of a private ladder is not. A symlink in the folder or in the index is refused. A file whose name holds private text is named only by a fingerprint.
+- **The rest of the checkout:** the added lines outside `--out` must hold none of the private markers of before: titles, page refs, the source key, ladder text, and raw page and method text. Printed math there is a heuristic match (generator code and its tests use small facts of their own), and a confirmed leak when the same file also names a page or method record that prints it.

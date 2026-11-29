@@ -1,0 +1,3660 @@
+{
+  "kind": "level_missing_report",
+  "source": "kumon",
+  "level": "C",
+  "unicaLevel": "3",
+  "reviewTopics": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "steps": [
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:1a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:1a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 2x1 vertical",
+      "kind": "no_method",
+      "words": "addition of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:6a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:6a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [
+        "borrowing"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [
+        "borrowing"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of three one-digit numbers on one line",
+      "pages": [
+        "kumon:C:11a",
+        "kumon:C:15a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:11a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of three one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[0] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:11a",
+        "kumon:C:15a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:11a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[2] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:15a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of four one-digit numbers on one line",
+      "pages": [
+        "kumon:C:15a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of four one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:24a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 24a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of three one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of three one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of four one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of four one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "step": "chain step 6 horizontal",
+      "kind": "no_method",
+      "words": "a number chain that counts on by six, on one line",
+      "pages": [
+        "kumon:C:33a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "number_strip"
+        },
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "number_strip"
+        },
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [
+        "chain"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-4 with a worked example of a number chain that counts on by six, on one line, or write and approve a Unica worked example for it (questions on 33a). Look first at 33a sections[0].scaffolds[1] (number_strip); 33a sections[0].scaffolds[2] (number_strip); 33a sections[0].scaffolds[3] (number_strip): a hint is not a method. Topic 3-4 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:55a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 55a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:55a",
+        "kumon:C:60a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 55a, 60a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:55a",
+        "kumon:C:60a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 55a, 60a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "step": "arith mul 2x1 vertical",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:61a",
+        "kumon:C:65a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 61a, 65a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:61a",
+        "kumon:C:70a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 61a, 70a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:61a",
+        "kumon:C:65a",
+        "kumon:C:70a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 61a, 65a, 70a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:65a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 65a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "step": "arith mul 2x1 vertical",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:71a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 71a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:71a",
+        "kumon:C:75a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 71a, 75a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:71a",
+        "kumon:C:75a",
+        "kumon:C:80a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 71a, 75a, 80a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:80a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 80a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "arith mul 2x1 vertical",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:81a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 81a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:81a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 81a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:85a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 85a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:85a",
+        "kumon:C:90a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 85a, 90a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "word mul 2x1 horizontal carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:89a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:89a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:C:89a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "carrying",
+        "word_problem"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption); 89a sections[0].scaffolds[1] (equation_frame): a hint is not a method."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "word mul 2x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:89a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:89a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        }
+      ],
+      "highlights": [
+        "carrying",
+        "word_problem"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption): a hint is not a method."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "step": "word mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:89a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:89a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        }
+      ],
+      "highlights": [
+        "carrying",
+        "word_problem"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption): a hint is not a method."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 vertical",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:91a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 91a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:91a",
+        "kumon:C:95a",
+        "kumon:C:100a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 91a, 95a, 100a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 horizontal",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:91a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 91a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:91a",
+        "kumon:C:95a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 91a, 95a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 horizontal carries=tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds",
+      "pages": [
+        "kumon:C:91a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 91a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "step": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:95a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 95a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 3x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:105a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 105a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 3x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:105a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 105a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a three-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:105a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 105a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 4x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a four-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:110a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 4x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a four-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:110a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "step": "arith mul 4x1 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "kind": "no_method",
+      "words": "multiplication of a four-digit number and a one-digit number in columns, with a carry out of the highest place, into the thousands, into the tens and into the hundreds",
+      "pages": [
+        "kumon:C:110a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry out of the highest place, into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "missing mul 1x_=1 horizontal",
+      "kind": "no_method",
+      "words": "multiplication of a one-digit number and a missing number on one line (the printed result has one digit)",
+      "pages": [
+        "kumon:C:111a"
+      ],
+      "hints": [],
+      "highlights": [
+        "missing_number"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of multiplication of a one-digit number and a missing number on one line (the printed result has one digit), or write and approve a Unica worked example for it (questions on 111a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "missing mul 1x_=2 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens",
+      "pages": [
+        "kumon:C:111a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying",
+        "missing_number"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, or write and approve a Unica worked example for it (questions on 111a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "linked horizontal [missing mul 1x_=1 horizontal | arith div 1x1 horizontal remainder=no]",
+      "kind": "no_method",
+      "words": "a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has one digit), then division of a one-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:112a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:112a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "worked_item"
+        },
+        {
+          "page": "kumon:C:112a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:C:112a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        }
+      ],
+      "highlights": [
+        "missing_number",
+        "linked_pair"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has one digit), then division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 112a). Look first at 112a sections[0].scaffolds[1] (worked_item); 112a sections[0].scaffolds[2] (arrow); 112a sections[0].scaffolds[3] (caption): a hint is not a method."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "linked horizontal [missing mul 1x_=2 horizontal carries=ones_to_tens | arith div 2x1 horizontal remainder=no]",
+      "kind": "no_method",
+      "words": "a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, then division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:112a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying",
+        "missing_number",
+        "linked_pair"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, then division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 112a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:115a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 115a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:115a",
+        "kumon:C:120a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-12 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 115a, 120a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "kind": "no_method",
+      "words": "division of a one-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:135a",
+        "kumon:C:140a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 135a, 140a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:135a",
+        "kumon:C:140a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 135a, 140a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:145a",
+        "kumon:C:150a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 145a, 150a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:150a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 150a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:155a",
+        "kumon:C:160a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 155a, 160a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:155a",
+        "kumon:C:160a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 155a, 160a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "step": "arith div 2x1 bracket remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:165a",
+        "kumon:C:170a"
+      ],
+      "hints": [],
+      "highlights": [
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-17 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 165a, 170a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "step": "arith div 2x1 bracket remainder=no",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:175a",
+        "kumon:C:180a"
+      ],
+      "hints": [],
+      "highlights": [
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 175a, 180a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "step": "arith div 2x1 bracket remainder=yes",
+      "kind": "no_method",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with a remainder",
+      "pages": [
+        "kumon:C:175a",
+        "kumon:C:180a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder",
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 175a, 180a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "step": "arith div 3x1 bracket remainder=no",
+      "kind": "no_method",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:185a",
+        "kumon:C:190a"
+      ],
+      "hints": [],
+      "highlights": [
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-19 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 185a, 190a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "step": "arith div 3x1 bracket remainder=no",
+      "kind": "no_method",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:195a",
+        "kumon:C:200a"
+      ],
+      "hints": [],
+      "highlights": [
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 195a, 200a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "step": "arith div 3x1 bracket remainder=yes",
+      "kind": "no_method",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with a remainder",
+      "pages": [
+        "kumon:C:200a"
+      ],
+      "hints": [],
+      "highlights": [
+        "remainder",
+        "long_division"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 200a)."
+    }
+  ],
+  "openers": [
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:101a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 101a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:121a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 121a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:131a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 131a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:141a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:151a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 151a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:161a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 161a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:171a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 171a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:181a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 181a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:191a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 191a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    }
+  ],
+  "aSides": [
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:2a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 2a if the book is available. Sheet 2a in the ladder is observed (cites 1a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:3a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 3a if the book is available. Sheet 3a in the ladder is interpolated (cites 1a, 6a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:4a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 4a if the book is available. Sheet 4a in the ladder is observed (cites 6a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:5a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 5a if the book is available. Sheet 5a in the ladder is observed (cites 6a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:7a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 7a if the book is available. Sheet 7a in the ladder is observed (cites 10a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:8a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 8a if the book is available. Sheet 8a in the ladder is observed (cites 10a)."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:9a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 9a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:12a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 12a if the book is available. Sheet 2a in the ladder is observed (cites 11a)."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:13a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 13a if the book is available. Sheet 3a in the ladder is observed (cites 15a)."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:14a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 14a if the book is available. Sheet 4a in the ladder is interpolated (cites 15a, 16a)."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:17a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 17a if the book is available. Sheet 7a in the ladder is observed (cites 20a)."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:18a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 18a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:19a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 19a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:22a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 22a if the book is available. Sheet 2a in the ladder is observed (cites 24a)."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:23a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 23a if the book is available. Sheet 3a in the ladder is interpolated (cites 24a, 25a)."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:26a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 26a if the book is available. Sheet 6a in the ladder is observed (cites 29a)."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:27a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 27a if the book is available. Sheet 7a in the ladder is interpolated (cites 29a, 30a)."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:28a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 28a if the book is available. Sheet 8a in the ladder is observed (cites 30a)."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:32a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 32a if the book is available. Sheet 2a in the ladder is interpolated (cites 31a, 33a)."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:34a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 34a if the book is available. Sheet 4a in the ladder is observed (cites 35a)."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:37a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 37a if the book is available. Sheet 7a in the ladder is interpolated (cites 36a, 40a)."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:38a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 38a if the book is available. Sheet 8a in the ladder is observed (cites 40a)."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:39a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 39a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:42a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 42a if the book is available. Sheet 2a in the ladder is interpolated (cites 41a, 45a)."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:43a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 43a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:44a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 44a if the book is available. Sheet 4a in the ladder is observed (cites 45a)."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:46a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 46a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:47a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 47a if the book is available. Sheet 7a in the ladder is observed (cites 50a)."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:48a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 48a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:49a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 49a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:52a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 52a if the book is available. Sheet 2a in the ladder is interpolated (cites 51a, 55a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:53a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 53a if the book is available. Sheet 3a in the ladder is interpolated (cites 51a, 55a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:54a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 54a if the book is available. Sheet 4a in the ladder is interpolated (cites 51a, 55a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:56a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 56a if the book is available. Sheet 6a in the ladder is interpolated (cites 55a, 60a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:57a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 57a if the book is available. Sheet 7a in the ladder is interpolated (cites 55a, 60a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:58a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 58a if the book is available. Sheet 8a in the ladder is observed (cites 60a)."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:59a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 59a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:62a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 62a if the book is available. Sheet 2a in the ladder is observed (cites 61a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:63a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 63a if the book is available. Sheet 3a in the ladder is interpolated (cites 61a, 65a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:64a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 64a if the book is available. Sheet 4a in the ladder is observed (cites 65a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:66a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 66a if the book is available. Sheet 6a in the ladder is observed (cites 70a)."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:67a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 67a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:68a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 68a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:69a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 69a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:72a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 72a if the book is available. Sheet 2a in the ladder is observed (cites 71a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:73a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 73a if the book is available. Sheet 3a in the ladder is interpolated (cites 71a, 75a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:74a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 74a if the book is available. Sheet 4a in the ladder is observed (cites 75a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:76a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 76a if the book is available. Sheet 6a in the ladder is observed (cites 80a)."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:77a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 77a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:78a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 78a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:79a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 79a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:82a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 82a if the book is available. Sheet 2a in the ladder is observed (cites 81a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:83a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 83a if the book is available. Sheet 3a in the ladder is interpolated (cites 81a, 85a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:84a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 84a if the book is available. Sheet 4a in the ladder is observed (cites 85a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:86a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 86a if the book is available. Sheet 6a in the ladder is observed (cites 90a)."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:87a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 87a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:88a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 88a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:92a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 92a if the book is available. Sheet 2a in the ladder is observed (cites 91a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:93a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 93a if the book is available. Sheet 3a in the ladder is interpolated (cites 91a, 95a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:94a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 94a if the book is available. Sheet 4a in the ladder is observed (cites 95a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:96a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 96a if the book is available. Sheet 6a in the ladder is observed (cites 100a)."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:97a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 97a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:98a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 98a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:99a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 99a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:101a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 101a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:102a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 102a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:103a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 103a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:104a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 104a if the book is available. Sheet 4a in the ladder is observed (cites 105a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:106a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 106a if the book is available. Sheet 6a in the ladder is interpolated (cites 105a, 110a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:107a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 107a if the book is available. Sheet 7a in the ladder is interpolated (cites 105a, 110a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:108a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 108a if the book is available. Sheet 8a in the ladder is observed (cites 110a)."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:109a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 109a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:113a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 113a if the book is available. Sheet 3a in the ladder is observed (cites 112a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:114a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 114a if the book is available. Sheet 4a in the ladder is interpolated (cites 112a, 115a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:116a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 116a if the book is available. Sheet 6a in the ladder is interpolated (cites 115a, 120a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:117a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 117a if the book is available. Sheet 7a in the ladder is observed (cites 120a)."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:118a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 118a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:119a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 119a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:121a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 121a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:122a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 122a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:123a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 123a if the book is available. Sheet 3a in the ladder is interpolated (cites 125a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:124a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 124a if the book is available. Sheet 4a in the ladder is interpolated (cites 125a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:126a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 126a if the book is available. Sheet 6a in the ladder is interpolated (cites 125a, 130a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:127a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 127a if the book is available. Sheet 7a in the ladder is observed (cites 130a)."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:128a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 128a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:129a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 129a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:131a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 131a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:132a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 132a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:133a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 133a if the book is available. Sheet 3a in the ladder is interpolated (cites 135a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:134a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 134a if the book is available. Sheet 4a in the ladder is interpolated (cites 135a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:136a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 136a if the book is available. Sheet 6a in the ladder is interpolated (cites 135a, 140a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:137a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 137a if the book is available. Sheet 7a in the ladder is interpolated (cites 135a, 140a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:138a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 138a if the book is available. Sheet 8a in the ladder is observed (cites 140a)."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:139a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 139a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:141a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:142a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 142a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:143a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 143a if the book is available. Sheet 3a in the ladder is interpolated (cites 145a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:144a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 144a if the book is available. Sheet 4a in the ladder is interpolated (cites 145a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:146a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 146a if the book is available. Sheet 6a in the ladder is interpolated (cites 145a, 150a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:147a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 147a if the book is available. Sheet 7a in the ladder is interpolated (cites 145a, 150a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:148a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 148a if the book is available. Sheet 8a in the ladder is observed (cites 150a)."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:149a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 149a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:151a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 151a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:152a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 152a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:153a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 153a if the book is available. Sheet 3a in the ladder is interpolated (cites 155a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:154a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 154a if the book is available. Sheet 4a in the ladder is interpolated (cites 155a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:156a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 156a if the book is available. Sheet 6a in the ladder is interpolated (cites 155a, 160a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:157a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 157a if the book is available. Sheet 7a in the ladder is interpolated (cites 155a, 160a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:158a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 158a if the book is available. Sheet 8a in the ladder is observed (cites 160a)."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:159a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 159a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:161a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 161a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:162a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 162a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:163a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 163a if the book is available. Sheet 3a in the ladder is interpolated (cites 165a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:164a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 164a if the book is available. Sheet 4a in the ladder is interpolated (cites 165a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:166a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 166a if the book is available. Sheet 6a in the ladder is interpolated (cites 165a, 170a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:167a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 167a if the book is available. Sheet 7a in the ladder is interpolated (cites 165a, 170a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:168a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 168a if the book is available. Sheet 8a in the ladder is observed (cites 170a)."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:169a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 169a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:171a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 171a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:172a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 172a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:173a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 173a if the book is available. Sheet 3a in the ladder is interpolated (cites 175a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:174a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 174a if the book is available. Sheet 4a in the ladder is interpolated (cites 175a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:176a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 176a if the book is available. Sheet 6a in the ladder is interpolated (cites 175a, 180a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:177a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 177a if the book is available. Sheet 7a in the ladder is interpolated (cites 175a, 180a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:178a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 178a if the book is available. Sheet 8a in the ladder is observed (cites 180a)."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:179a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 179a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:181a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 181a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:182a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 182a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:183a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 183a if the book is available. Sheet 3a in the ladder is interpolated (cites 185a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:184a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 184a if the book is available. Sheet 4a in the ladder is interpolated (cites 185a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:186a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 186a if the book is available. Sheet 6a in the ladder is interpolated (cites 185a, 190a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:187a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 187a if the book is available. Sheet 7a in the ladder is interpolated (cites 185a, 190a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:188a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 188a if the book is available. Sheet 8a in the ladder is observed (cites 190a)."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:189a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 189a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:191a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 191a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:192a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 192a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:193a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 193a if the book is available. Sheet 3a in the ladder is interpolated (cites 195a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:194a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 194a if the book is available. Sheet 4a in the ladder is interpolated (cites 195a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:196a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 196a if the book is available. Sheet 6a in the ladder is interpolated (cites 195a, 200a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:197a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 197a if the book is available. Sheet 7a in the ladder is interpolated (cites 195a, 200a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:198a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 198a if the book is available. Sheet 8a in the ladder is observed (cites 200a)."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:199a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 199a if the book is available. Sheet 9a in the ladder is own."
+    }
+  ],
+  "bSides": [
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:1b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 1b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:2b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 2b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:3b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 3b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:4b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 4b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:5b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 5b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:6b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 6b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:7b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 7b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:8b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 8b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:9b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 9b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "ref": "kumon:C:10b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 10b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:11b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 11b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:12b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 12b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:13b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 13b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:14b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 14b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:15b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 15b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:16b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 16b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:17b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 17b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:18b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 18b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:19b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 19b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "ref": "kumon:C:20b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 20b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:21b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 21b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:22b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 22b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:23b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 23b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:24b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 24b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:25b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 25b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:26b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 26b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:27b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 27b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:28b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 28b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:29b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 29b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "ref": "kumon:C:30b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 30b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:31b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 31b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:32b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 32b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:33b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 33b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:34b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 34b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:35b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 35b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:36b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 36b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:37b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 37b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:38b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 38b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:39b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 39b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "ref": "kumon:C:40b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 40b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:41b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 41b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:42b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 42b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:43b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 43b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:44b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 44b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:45b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 45b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:46b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 46b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:47b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 47b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:48b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 48b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:49b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 49b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "3-5",
+      "ref": "kumon:C:50b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 50b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:51b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 51b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:52b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 52b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:53b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 53b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:54b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 54b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:55b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 55b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:56b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 56b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:57b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 57b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:58b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 58b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:59b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 59b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "3-6",
+      "ref": "kumon:C:60b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 60b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:61b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 61b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:62b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 62b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:63b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 63b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:64b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 64b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:65b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 65b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:66b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 66b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:67b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 67b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:68b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 68b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:69b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 69b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "3-7",
+      "ref": "kumon:C:70b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 70b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:71b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 71b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:72b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 72b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:73b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 73b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:74b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 74b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:75b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 75b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:76b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 76b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:77b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 77b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:78b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 78b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:79b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 79b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "3-8",
+      "ref": "kumon:C:80b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 80b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:81b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 81b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:82b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 82b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:83b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 83b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:84b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 84b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:85b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 85b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:86b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 86b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:87b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 87b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:88b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 88b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:89b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 89b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "3-9",
+      "ref": "kumon:C:90b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 90b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:91b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 91b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:92b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 92b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:93b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 93b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:94b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 94b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:95b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 95b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:96b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 96b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:97b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 97b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:98b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 98b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:99b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 99b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "3-10",
+      "ref": "kumon:C:100b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 100b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:101b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 101b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:102b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 102b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:103b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 103b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:104b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 104b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:105b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 105b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:106b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 106b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:107b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 107b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:108b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 108b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:109b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 109b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
+      "ref": "kumon:C:110b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 110b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:111b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 111b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:112b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 112b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:113b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 113b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:114b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 114b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:115b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 115b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:116b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 116b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:117b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 117b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:118b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 118b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:119b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 119b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "3-12",
+      "ref": "kumon:C:120b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 120b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:121b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 121b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:122b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 122b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:123b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 123b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:124b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 124b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:125b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 125b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:126b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 126b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:127b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 127b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:128b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 128b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:129b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 129b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "ref": "kumon:C:130b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 130b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:131b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 131b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:132b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 132b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:133b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 133b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:134b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 134b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:135b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 135b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:136b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 136b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:137b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 137b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:138b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 138b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:139b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 139b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "ref": "kumon:C:140b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 140b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:141b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:142b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 142b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:143b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 143b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:144b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 144b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:145b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 145b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:146b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 146b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:147b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 147b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:148b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 148b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:149b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 149b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "ref": "kumon:C:150b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 150b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:151b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 151b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:152b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 152b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:153b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 153b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:154b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 154b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:155b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 155b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:156b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 156b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:157b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 157b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:158b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 158b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:159b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 159b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "ref": "kumon:C:160b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 160b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:161b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 161b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:162b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 162b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:163b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 163b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:164b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 164b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:165b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 165b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:166b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 166b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:167b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 167b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:168b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 168b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:169b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 169b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "ref": "kumon:C:170b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 170b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:171b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 171b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:172b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 172b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:173b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 173b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:174b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 174b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:175b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 175b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:176b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 176b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:177b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 177b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:178b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 178b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:179b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 179b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "ref": "kumon:C:180b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 180b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:181b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 181b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:182b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 182b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:183b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 183b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:184b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 184b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:185b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 185b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:186b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 186b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:187b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 187b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:188b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 188b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:189b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 189b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "ref": "kumon:C:190b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 190b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:191b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 191b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:192b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 192b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:193b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 193b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:194b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 194b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:195b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 195b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:196b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 196b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:197b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 197b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:198b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 198b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:199b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 199b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "ref": "kumon:C:200b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 200b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    }
+  ],
+  "counts": {
+    "noMethod": 69,
+    "stepNotKnown": 0,
+    "openers": 9,
+    "aSides": 142,
+    "bSides": 200
+  }
+}
