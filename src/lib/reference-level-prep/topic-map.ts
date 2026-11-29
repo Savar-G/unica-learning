@@ -47,7 +47,7 @@ export function buildTopicMap(key: LevelKey, methods: readonly TopicMethodRecord
         problems.push(`${page.ref} is outside the sheets ${first} to ${last} ${how}. Correct the contents record, or the page`);
       }
     }
-    const used = evidence.pages.filter((p) => p.facts === "used").map((p) => p.ref);
+    const used = evidence.pages.filter((p) => p.facts === "used" && p.status !== "machine_read").map((p) => p.ref);
     const countSide = (side: string): number => SHEETS_PER_TOPIC - used.filter((r) => r.endsWith(side)).length;
     const { title, std_time_min: time } = evidence.topic;
     if (title === NOT_STATED || title.trim() === "") problems.push(`${ref}: the contents chart gives no title`);
@@ -62,7 +62,10 @@ export function buildTopicMap(key: LevelKey, methods: readonly TopicMethodRecord
       referenceSheets: sheets,
       referenceSheetsFrom: from,
       photographed: used,
-      notVerified: [...evidence.pages.filter((p) => p.facts === "withheld").map((p) => p.ref), ...unplacedIn(evidence.unplaced_pages.pages, sheets)],
+      notVerified: [
+        ...evidence.pages.filter((p) => p.facts !== "used" || p.status === "machine_read").map((p) => p.ref),
+        ...unplacedIn(evidence.unplaced_pages.pages, sheets),
+      ],
       unphotographedA: countSide("a"),
       unphotographedB: countSide("b"),
       gaps: {

@@ -195,6 +195,18 @@ describe("npm run reference:prep", () => {
       expect(stderr).not.toContain("Invented step 4b of 9-6");
     });
 
+    it("detects copied private section instructions when --records is given", async () => {
+      await buildAll();
+      const pagePath = join(dir("final"), "demo-Z-1a.json");
+      const page = JSON.parse(readFileSync(pagePath, "utf8")) as { sections: Array<{ instruction?: string }> };
+      page.sections[0].instruction = "Solve every pebble row quietly from left to right.";
+      writeFileSync(pagePath, JSON.stringify(page));
+      added = ["+// Solve every pebble row quietly from left to right."];
+      expect(await check("--records", dir("final"))).toBe(1);
+      expect(err.join("\n")).toMatch(/confirmed leak \(private_text, sha256:[0-9a-f]{12}/);
+      expect(err.join("\n")).not.toContain("pebble row quietly");
+    });
+
     it("finds a file that other users can read", async () => {
       await buildAll();
       chmodSync(join(dir("out"), FILES.topicMap), 0o644);

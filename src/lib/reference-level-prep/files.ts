@@ -1,8 +1,8 @@
-import { constants as fsConstants, lstatSync, openSync, realpathSync, renameSync, unlinkSync, writeSync, closeSync } from "node:fs";
+import { constants as fsConstants, lstatSync, openSync, realpathSync, renameSync, unlinkSync, writeFileSync, closeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { assertOutsideRepo, isPathInsideDir, prepareSafeOutputDir } from "@/lib/reference-record";
-import { parseImportJson, readRegularFileNoFollow } from "@/lib/reference-record/import-photos";
+import { readRegularFileNoFollow } from "@/lib/reference-record/import-photos";
 import { messageOf, symlinkIn } from "@/lib/reference-method/files";
 
 // Every real file of a reference level is private. The command checks each folder and file that it is given before it
@@ -86,13 +86,17 @@ export async function readTextFile(path: string): Promise<string | null> {
 
 export type JsonRead = { ok: true; value: unknown } | { ok: false; problems: string[] };
 
-// One JSON file, read with no link followed.
+// One JSON file, read with no link followed. Never copies parser error text (which can quote private tokens) into diagnostics.
 export async function readJsonFile(path: string, name: string): Promise<JsonRead> {
   const read = await readBoundRegularFile(path);
   if (!read.ok) return { ok: false, problems: [`${name}: ${read.message}`] };
-  const problems: string[] = [];
-  const json = parseImportJson(name, read.bytes, problems);
-  return json.ok ? { ok: true, value: json.value } : { ok: false, problems };
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(read.bytes);
+    return { ok: true, value: JSON.parse(text) as unknown };
+  } catch (err) {
+    const kind = err instanceof SyntaxError ? "invalid JSON" : "invalid UTF-8";
+    return { ok: false, problems: [`${name}: ${kind}`] };
+  }
 }
 
 // Checks every destination and input-file collision before the first write.
@@ -156,7 +160,7 @@ export function writePrivateFiles(
       }
       const fd = openSync(tmp, flags, 0o600);
       try {
-        writeSync(fd, Buffer.from(content, "utf8"));
+        writeFileSync(fd, content, "utf8");
       } finally {
         closeSync(fd);
       }

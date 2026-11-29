@@ -95,10 +95,11 @@ describe("writePrivateFiles and readJsonFile", () => {
     expect(existsSync(join(out, "other.json"))).toBe(false);
   });
 
-  it("refuses a link and damaged JSON", async () => {
-    writeFileSync(join(root, "private", "bad.json"), "{");
+  it("refuses a link and damaged JSON without quoting private JSON tokens", async () => {
+    writeFileSync(join(root, "private", "bad.json"), '{"secret_token": bad');
     symlinkSync(join(root, "private", "bad.json"), join(root, "private", "link.json"));
     expect(await readJsonFile(join(root, "private", "link.json"), "link.json")).toMatchObject({ ok: false, problems: [expect.stringMatching(/symlink/)] });
-    expect(await readJsonFile(join(root, "private", "bad.json"), "bad.json")).toMatchObject({ ok: false, problems: [expect.stringMatching(/invalid JSON/)] });
+    const bad = await readJsonFile(join(root, "private", "bad.json"), "bad.json");
+    expect(bad).toEqual({ ok: false, problems: ["bad.json: invalid JSON"] });
   });
 });

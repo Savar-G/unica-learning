@@ -1,7 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { buildEvidence } from "@/lib/reference-method/evidence";
 import { makeContents, makePage } from "@/lib/reference-method/test-records";
-import { DEMO, demoLevel, demoMethods, firstSheet, titleOf } from "./test-level";
+import { checkLadder } from "./ladder";
+import { DEMO, demoLevel, demoMethods, firstSheet, titleOf, validLadder } from "./test-level";
 import { buildTopicMap, checkTopicMap, unicaPagesOf } from "./topic-map";
 import type { TopicMap } from "./types";
 
@@ -30,6 +32,27 @@ describe("buildTopicMap", () => {
     expect(map.topics[19]).toMatchObject({ unicaPages: [381, 400], referenceSheets: [191, 200], photographed: ["demo:Z:195a"], unphotographedA: 9 });
     expect(map.topics[1].gaps).toEqual({ noMethod: 1, stepNotKnown: 0 });
     expect(map.topics[1].method.ref).toBe("demo:Z:topic-2");
+  });
+
+  it("keeps machine_read pages in notVerified even when a method record sets include_machine_read: true", () => {
+    const level = demoLevel({ statuses: { "demo:Z:5a": "machine_read" } });
+    const methods = demoMethods(level);
+    const withMachine = buildEvidence({ key: { source: DEMO.source, level: DEMO.level, topic: 1 }, ...level, includeMachineRead: true });
+    if (!withMachine.ok) throw new Error(withMachine.problems.join("\n"));
+    methods[0] = { ...methods[0], evidence: withMachine.evidence };
+    const built = buildTopicMap(DEMO, methods);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.map.topics[0].photographed).toEqual(["demo:Z:1a"]);
+    expect(built.map.topics[0].notVerified).toEqual(["demo:Z:5a"]);
+    expect(built.map.topics[0].unphotographedA).toBe(9);
+    const ladder = validLadder(built.map);
+    const line = ladder.lines.find((l) => l.topic === 1 && l.sheet === 5 && l.side === "a");
+    if (!line) throw new Error("expected 5a");
+    Object.assign(line, { kind: "observed", cites: ["demo:Z:5a"] });
+    const checked = checkLadder(ladder, built.map);
+    expect(checked.ok).toBe(false);
+    if (!checked.ok) expect(checked.problems.join("\n")).toMatch(/demo:Z:5a is machine_read, so it is not verified/);
   });
 
   it("takes the sheet ranges of the contents chart when it prints them", () => {

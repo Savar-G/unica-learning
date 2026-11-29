@@ -51,7 +51,19 @@ describe("buildShapeMap", () => {
     ["a missing factor with a known factor over ten", { kind: "missing", op: "mul", operands: [12, null], result: 36 }, "horizontal", "capability_gap", null],
     ["a missing number in a subtraction", { kind: "missing", op: "sub", operands: [9, null], result: 4 }, "horizontal", "missing_shape", null],
     ["a horizontal chain of six terms (B2 sequences print vertically)", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal", "capability_gap", null],
+    ["a bracket chain of six terms (B2 sequences print vertically)", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "bracket", "capability_gap", null],
     ["a vertical chain of six terms", { kind: "chain", terms: [24, 30, 36, null, null, null] }, "vertical", "mapped", "count.skip"],
+    [
+      "a horizontal addition asking for two separate answer areas",
+      arith("add", 3, 4),
+      "horizontal",
+      "capability_gap",
+      null,
+      [
+        { position: "after_equals", cue: null, answer: "7", answer_source: "computed" },
+        { position: "after_equals", cue: null, answer: "7", answer_source: "computed" },
+      ],
+    ],
     ["a chain of four terms", { kind: "chain", terms: [24, 30, null, null] }, "vertical", "capability_gap", null],
     ["a linked pair", { kind: "linked", pair: [{ kind: "missing", op: "mul", operands: [2, null], result: 6 }, arith("div", 6, 2)] }, "horizontal", "missing_shape", null],
     [

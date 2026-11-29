@@ -78,6 +78,18 @@ describe("the reviewed pilot ladders", () => {
     expect(compareToReviewed(ladder, reviewedTopic3(), [3, 6])).toEqual(["expected reviewed topic 6 is missing from the reviewed file"]);
   });
 
+  it("compares citation arrays structurally rather than by comma join", () => {
+    const ladder = withReviewed();
+    const reviewed = reviewedTopic3();
+    const line1a = ladder.lines.find((l) => l.topic === 3 && l.sheet === 1 && l.side === "a");
+    if (!line1a) throw new Error("expected 1a");
+    line1a.cites = ["demo:Z:21a", "demo:Z:25a"];
+    reviewed.topics[0].basis_lines[0].source_refs = ["demo:Z:21a,demo:Z:25a"];
+    expect(compareToReviewed(ladder, reviewed)).toEqual([
+      "topic 3 sheet 1a: cites is not the reviewed cites. Keep the line as the founders reviewed it",
+    ]);
+  });
+
   it("find a missing reviewed line in the ladder", () => {
     const ladder = withReviewed();
     ladder.lines = ladder.lines.filter((l) => !(l.topic === 3 && l.sheet === 4 && l.side === "b"));

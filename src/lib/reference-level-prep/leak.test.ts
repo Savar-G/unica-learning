@@ -43,6 +43,11 @@ describe("markersOf and findLeaks", () => {
     expect("line" in hits[0]).toBe(false);
   });
 
+  it("splits multi-line private texts into per-line markers", () => {
+    const multi = markersOf(dir, "demo", [], ["First private line that is long enough.\nSecond private line that is also long."]);
+    expect(findLeaks(["+Second private line that is also long."], multi)).toHaveLength(1);
+  });
+
   it("finds nothing in lines with no private text", () => {
     expect(findLeaks(["+const total = rows.length;", "+short"], markers())).toEqual([]);
   });
@@ -88,15 +93,22 @@ describe("scanCheckout and addedLinesOf", () => {
     expect(lines.join("\n")).not.toMatch(/later on main/);
   });
 
-  it("refuses untracked symlinks without following them", () => {
-    initRepo();
+  it("scans staged (--cached) content even after working tree is restored, and redacts symlink filenames", () => {
+    const git = initRepo();
+    writeFileSync(join(dir, "a.txt"), "first\nstaged private line\n");
+    git("add", "a.txt");
+    writeFileSync(join(dir, "a.txt"), "first\n");
+    const staged = scanCheckout(dir, "main");
+    expect(staged.lines).toContain("+staged private line");
+
     const outside = realpathSync(mkdtempSync(join(tmpdir(), "unica-level-prep-outside-")));
     try {
       const secret = join(outside, "secret.txt");
       writeFileSync(secret, "private text that must not be read\n");
-      symlinkSync(secret, join(dir, "sneaky-link.txt"));
+      symlinkSync(secret, join(dir, "demo:Z:11a.txt"));
       const scanned = scanCheckout(dir, "main");
-      expect(scanned.problems).toEqual([expect.stringMatching(/untracked symlink refused/)]);
+      expect(scanned.problems).toEqual([expect.stringMatching(/^untracked symlink refused \(sha256:[0-9a-f]{12}\)$/)]);
+      expect(scanned.problems.join("\n")).not.toContain("demo:Z:11a.txt");
       expect(scanned.lines.join("\n")).not.toContain("private text that must not be read");
     } finally {
       rmSync(outside, { recursive: true, force: true });

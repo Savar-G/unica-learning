@@ -97,16 +97,17 @@ export function compareToReviewed(ladder: Ladder, reviewedValue: unknown, expect
         problems.push(`${place}: the reviewed line is missing`);
         continue;
       }
-      const differs: Array<[string, unknown, unknown]> = [
-        ["unicaPage", line.unicaPage, r.page],
-        ["role", line.role, r.role],
-        ["kind", line.kind, r.kind],
-        ["step", line.step, r.step],
-        ["cites", line.cites.join(), r.cites.join()],
-        ["reason", line.reason, r.reason],
+      const sameCites = line.cites.length === r.cites.length && line.cites.every((c, idx) => c === r.cites[idx]);
+      const differs: Array<[string, boolean]> = [
+        ["unicaPage", line.unicaPage !== r.page],
+        ["role", line.role !== r.role],
+        ["kind", line.kind !== r.kind],
+        ["step", line.step !== r.step],
+        ["cites", !sameCites],
+        ["reason", line.reason !== r.reason],
       ];
-      for (const [field, have, want] of differs) {
-        if (have !== want) problems.push(`${place}: ${field} is not the reviewed ${field}. Keep the line as the founders reviewed it`);
+      for (const [field, changed] of differs) {
+        if (changed) problems.push(`${place}: ${field} is not the reviewed ${field}. Keep the line as the founders reviewed it`);
       }
     }
   }

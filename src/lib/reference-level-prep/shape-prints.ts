@@ -107,28 +107,45 @@ export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
 }
 
 // Compares the real face returned by `shape.face(question)` against the reference layout, response parts, and work lines.
+// Answer-area contract: single-box combined remainder responses (e.g. "4 R1", nonWorkResponses=1, wantParts=2) and
+// separate quotient/remainder boxes (nonWorkResponses=2, wantParts=2) both map cleanly to a 2-blank face; any item
+// with more non-work answer areas than expected answer parts (e.g. two boxes for a 1-part sum) is a face gap.
 function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceResponseInfo, wantParts: number): string | null {
   if (expr.kind === "chain") {
     if (face.kind !== "sequence") return `its face is ${face.kind}, not sequence`;
     const blanks = face.tokens.filter((t) => "blank" in t).length;
     if (blanks !== wantParts) return `its face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
-    // `templates.ts` renders SequenceFace vertically down the page, not horizontally.
+    if (info.nonWorkResponses > wantParts) {
+      return `its sequence face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    // `templates.ts` renders SequenceFace vertically down the page, not horizontally or in a bracket.
     if (form === "horizontal") return "its sequence face prints vertically down the page, while the reference prints a horizontal chain";
+    if (form !== "vertical") return `its sequence face prints vertically down the page, while the reference prints in ${form} layout`;
     return null;
   }
   if (form === "vertical") {
-    return face.kind === "column" ? null : `its face is ${face.kind}, while the reference prints in columns`;
+    if (face.kind !== "column") return `its face is ${face.kind}, while the reference prints in columns`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its column face prints ${wantParts} answer area(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
+    return null;
   }
   if (form === "horizontal") {
     if (face.kind !== "equation") return `its face is ${face.kind}, while the reference prints on one line`;
     const blanks = face.tokens.filter((t) => "blank" in t).length;
     if (blanks !== wantParts) return `its equation face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its equation face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
     return null;
   }
   if (form === "bracket") {
     if (face.kind !== "bracket") return `its face is ${face.kind}, while the reference prints in a bracket`;
     const blanks = face.above.filter((t) => "blank" in t).length;
     if (blanks !== wantParts) return `its bracket face prints ${blanks} blank(s), while the reference asks for ${wantParts}`;
+    if (info.nonWorkResponses > wantParts) {
+      return `its bracket face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
+    }
     if (face.workLines > 0 && !info.hasWorkArea) {
       return `its bracket face reserves ${face.workLines} written subtraction work lines, while the reference uses mental steps with no written work area`;
     }

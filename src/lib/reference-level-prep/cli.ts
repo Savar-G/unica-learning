@@ -265,6 +265,7 @@ async function checkPrivateCommand(values: Values, deps: PrepCommandDeps): Promi
         if (rec.kind !== "page") continue;
         always.push(rec.source_ref);
         for (const section of Array.isArray(rec.sections) ? rec.sections : []) {
+          if (isPlainObject(section) && typeof section.instruction === "string") texts.push(section.instruction);
           for (const item of Array.isArray(section.items) ? section.items : []) {
             if (!isPlainObject(item)) continue;
             if (typeof item.printed === "string") texts.push(item.printed);

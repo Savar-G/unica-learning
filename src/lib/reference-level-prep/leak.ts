@@ -11,11 +11,13 @@ export interface ScannedCheckout {
   problems: string[];
 }
 
-// Reads an untracked regular file without following symlinks.
-function readUntrackedFileNoFollow(filePath: string): { ok: true; text: string } | { ok: false; problem: string } {
+const sha12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+// Reads an untracked regular file without following symlinks. Redacts filename in refusal diagnostics.
+function readUntrackedFileNoFollow(filePath: string, rel: string): { ok: true; text: string } | { ok: false; problem: string } {
   const stat = lstatSync(filePath);
-  if (stat.isSymbolicLink()) return { ok: false, problem: `untracked symlink refused: ${filePath}` };
-  if (!stat.isFile()) return { ok: false, problem: `untracked non-regular file refused: ${filePath}` };
+  if (stat.isSymbolicLink()) return { ok: false, problem: `untracked symlink refused (sha256:${sha12(rel)})` };
+  if (!stat.isFile()) return { ok: false, problem: `untracked non-regular file refused (sha256:${sha12(rel)})` };
   const noFollow = fsConstants.O_NOFOLLOW ?? 0;
   const fd = openSync(filePath, fsConstants.O_RDONLY | noFollow);
   try {
@@ -25,10 +27,12 @@ function readUntrackedFileNoFollow(filePath: string): { ok: true; text: string }
   }
 }
 
-// Scans added lines, added/renamed file paths since `base`, and untracked file paths + contents (without following symlinks).
+// Scans staged (--cached) and working-tree added paths/lines since `base`, plus untracked paths/contents (no symlinks).
 export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   const git = (...args: string[]): string => execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   const start = git("merge-base", base, "HEAD").trim();
+  const stagedPaths = git("diff", "--cached", "--name-only", "--diff-filter=AMR", start, "--").split("\n").filter(Boolean);
+  const stagedLines = git("diff", "--cached", "--no-color", "--unified=0", start, "--").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
   const changedPaths = git("diff", "--name-only", "--diff-filter=AMR", start, "--").split("\n").filter(Boolean);
   const diffLines = git("diff", "--no-color", "--unified=0", start, "--").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
   const untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
@@ -36,12 +40,13 @@ export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   const untrackedLines: string[] = [];
   for (const rel of untracked) {
     untrackedLines.push(`[path] ${rel}`);
-    const read = readUntrackedFileNoFollow(join(repoRoot, rel));
+    const read = readUntrackedFileNoFollow(join(repoRoot, rel), rel);
     if (!read.ok) problems.push(read.problem);
     else untrackedLines.push(...read.text.split("\n"));
   }
+  const uniquePaths = [...new Set([...stagedPaths, ...changedPaths])];
   return {
-    lines: [...changedPaths.map((p) => `[path] ${p}`), ...diffLines, ...untrackedLines],
+    lines: [...uniquePaths.map((p) => `[path] ${p}`), ...stagedLines, ...diffLines, ...untrackedLines],
     problems,
   };
 }
@@ -74,9 +79,11 @@ export function markersOf(privateDir: string, source: string, always: Iterable<s
     add(trimmed, trimmed.startsWith(`${source}:`) ? "source_ref" : "title");
   }
   for (const item of texts) {
-    const trimmed = item.trim();
-    if (trimmed.startsWith(`${source}:`)) add(trimmed, "source_ref");
-    else if (trimmed.length >= MIN_TEXT) add(trimmed, "private_text");
+    for (const line of item.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith(`${source}:`)) add(trimmed, "source_ref");
+      else if (trimmed.length >= MIN_TEXT) add(trimmed, "private_text");
+    }
   }
   return [...seen.values()];
 }
@@ -102,8 +109,6 @@ function hasWholeWordMatch(haystack: string, needle: string): boolean {
   }
   return false;
 }
-
-const sha12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 // Distinguishes confirmed matches (private paths, refs, exact source tokens, long private sentences, or whole-word titles)
 // from heuristic matches (short titles appearing only inside another identifier), without exposing raw private text.
