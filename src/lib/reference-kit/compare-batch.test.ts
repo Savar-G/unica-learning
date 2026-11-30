@@ -1063,11 +1063,11 @@ describe("compareWorkFolder", () => {
     const p1a = make100FieldPage("sample:M:1a");
     const p1b = structuredClone(p1a);
 
-    // 2a: 90% agreement (10 printed diffs out of 100 fields) -> agreement_accepted with single_read
+    // 2a: 90% agreement (10 layout differences out of 100 fields) -> agreement_accepted with single_read
     const p2a = make100FieldPage("sample:M:2a");
     const p2b = structuredClone(p2a);
     for (let i = 0; i < 10; i += 1) {
-      p2b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p2b.sections[0].items[i].form = "vertical";
     }
 
     // 3a: 89% agreement (11 diffs out of 100 fields) -> machine_read (sent to a person, below 90%)
@@ -1075,7 +1075,7 @@ describe("compareWorkFolder", () => {
     const p3b = structuredClone(p3a);
     p3b.topic.title = "Other Title";
     for (let i = 0; i < 10; i += 1) {
-      p3b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p3b.sections[0].items[i].form = "vertical";
     }
 
     // 4a: 100% agreement BUT printed answer conflicts with expression (answer_differs) -> machine_read
@@ -1098,7 +1098,7 @@ describe("compareWorkFolder", () => {
     };
     const p5b = structuredClone(p5a);
     for (let i = 1; i <= 5; i += 1) {
-      p5b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p5b.sections[0].items[i].form = "vertical";
     }
 
     const pages = [
@@ -1147,14 +1147,13 @@ describe("compareWorkFolder", () => {
     // Accepted record keeps reader A's values and lists single_read paths that resolve to them.
     const final2a = JSON.parse(readFileSync(join(work, "final", "sample-M-2a.json"), "utf8")) as PageRecord;
     expect(final2a.single_read).toEqual(
-      Array.from({ length: 10 }, (_, i) => `sections[0].items[${i}].printed`),
+      Array.from({ length: 10 }, (_, i) => `sections[0].items[${i}].form`),
     );
     for (let i = 0; i < 10; i += 1) {
-      expect(final2a.sections[0].items[i].printed).toBe(`${i + 1} + 1 =`);
+      expect(final2a.sections[0].items[i].form).toBe("horizontal");
     }
     const view2a = readFileSync(join(work, "final-view", "sample-M-2a.md"), "utf8");
     expect(view2a).toContain("Single-read (not checked)");
-    expect(view2a).toContain("1 + 1 = [not checked]");
 
     // Non-accepted records omit single_read.
     for (const slug of ["sample-M-1a", "sample-M-3a", "sample-M-4a", "sample-M-5a"]) {
@@ -1428,7 +1427,7 @@ describe("compareWorkFolder", () => {
     }
   });
 
-  it("treats worked examples and prose as advisory: accepts >= 90% pages with differing prose in single_read and never says a person must read", () => {
+  it("accepts description differences below the threshold and retains printed working as a scaffold", () => {
     const repo = mkdtempSync(join(tmpdir(), "ref-cmp-prose-repo-"));
     const work = mkdtempSync(join(tmpdir(), "ref-cmp-prose-work-"));
     tempDirs.push(repo, work);
@@ -1464,15 +1463,45 @@ describe("compareWorkFolder", () => {
 
     const fullA = makeProsePage("sample:M:10a");
     const fullB = structuredClone(fullA);
+    fullA.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
+    fullB.sections[0].scaffolds = [{ kind: "partial_working", applies_to: [1], printed: "[Sol] Add the ones to get two." }];
     const gapA = makeProsePage("sample:M:11a");
     const gapB = structuredClone(gapA);
     if (Array.isArray(gapB.examples)) {
       gapB.examples[0].text = "Start with the ones column.";
     }
+    gapA.sections[0].scaffolds = Array.from({ length: 18 }, () => ({ kind: "helper_digit", applies_to: [1], description: "Small faint guide" }));
+    gapB.sections[0].scaffolds = Array.from({ length: 18 }, () => ({ kind: "helper_digit", applies_to: [1] }));
+    const onceA = makeProsePage("sample:M:12a");
+    const onceB = structuredClone(onceA);
+    onceB.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
+    const slotsA = makeProsePage("sample:M:13a");
+    slotsA.sections[0].items[0] = {
+      n: 1, form: "horizontal", printed: "Find the red and blue counters after the changes.",
+      expr: { kind: "linked", pair: [{ kind: "arith", op: "add", operands: [54, 17] }, { kind: "arith", op: "sub", operands: [85, 23] }] },
+      responses: [
+        { position: "box", cue: "Red", place: "red", answer: "71", answer_source: "reader" },
+        { position: "box", cue: "Blue", place: "blue", answer: "62", answer_source: "reader" },
+        { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
+      ],
+    };
+    const slotsB = structuredClone(slotsA);
+    const [red, blue, workArea] = slotsB.sections[0].items[0].responses;
+    red.answer = "41";
+    blue.answer = null;
+    workArea.answer = "133";
+    workArea.answer_source = "reader";
+
+    const sectionA = makeProsePage("sample:M:14a");
+    const sectionB = structuredClone(sectionA);
+    sectionB.sections[0].scaffolds = [{ kind: "partial_working", applies_to: "all", printed: "[Sol] Count on from the first number." }];
 
     const batch = [
       { sha: SHA_1, ref: "sample:M:10a", file: "sample-M-10a.json", a: fullA, b: fullB },
       { sha: SHA_2, ref: "sample:M:11a", file: "sample-M-11a.json", a: gapA, b: gapB },
+      { sha: SHA_3, ref: "sample:M:12a", file: "sample-M-12a.json", a: onceA, b: onceB },
+      { sha: fakePhoto("4").sha256, ref: "sample:M:13a", file: "sample-M-13a.json", a: slotsA, b: slotsB },
+      { sha: fakePhoto("5").sha256, ref: "sample:M:14a", file: "sample-M-14a.json", a: sectionA, b: sectionB },
     ];
     for (const [slot, family] of [["a", "codex"], ["b", "claude"]] as const) {
       const dir = join(work, `reader-${slot}`);
@@ -1493,7 +1522,12 @@ describe("compareWorkFolder", () => {
             status: "ok",
             source_ref: entry.ref,
             record_file: entry.file,
-            notes: [],
+            notes: slot === "b" && entry.b === slotsB
+              ? ['sections[0].items[n=1].responses[0]: reader gave "41", computed "71"'] : [],
+            ...(slot === "b" && entry.b === slotsB ? { note_details: [
+              { kind: "answer_differs", path: "sections[0].items[n=1].responses[0]" },
+              { kind: "unclear_filled", path: "sections[0].items[n=1].responses[1]" },
+            ] } : {}),
           })),
         }),
       );
@@ -1504,13 +1538,44 @@ describe("compareWorkFolder", () => {
     const gapPage = report.pages.find((p) => p.source_ref === "sample:M:11a");
     expect(fullPage?.status).toBe("double_read");
     expect(fullPage?.needs_person_read).toBe(true);
+    expect(fullPage?.once_read).toEqual([]);
+    const savedFull = JSON.parse(readFileSync(join(work, "final", "sample-M-10a.json"), "utf8")) as PageRecord;
+    expect(savedFull.sections[0].items[0].printed).toBe(fullB.sections[0].items[0].printed);
+    expect(savedFull.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
+    expect(savedFull.single_read).toBeUndefined();
     expect(gapPage?.status).toBe("agreement_accepted");
+    expect(gapPage?.agreement?.percent).toBeLessThan(90);
     expect(gapPage?.needs_person_read).toBe(true);
     expect(gapPage?.result_reason).toBeNull();
     expect(report.pages_sent_to_person).toEqual([]);
 
     const savedGap = JSON.parse(readFileSync(join(work, "final", "sample-M-11a.json"), "utf8")) as PageRecord;
-    expect(savedGap.single_read).toEqual(["examples[0].text"]);
+    expect(savedGap.single_read).toContain("examples[0].text");
+    expect(savedGap.single_read).toHaveLength(19);
+    const oncePage = report.pages.find(page => page.source_ref === "sample:M:12a");
+    expect(oncePage?.status).toBe("agreement_accepted");
+    expect(oncePage?.once_read).toMatchObject([{ reader: "b", final_path: "sections[0].scaffolds[0]" }]);
+    const savedOnce = JSON.parse(readFileSync(join(work, "final", "sample-M-12a.json"), "utf8")) as PageRecord;
+    expect(savedOnce.sections[0].items[0].printed).toBe(onceA.sections[0].items[0].printed);
+    expect(savedOnce.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
+    expect(savedOnce.single_read).toEqual(["sections[0].scaffolds[0]"]);
+    const sectionPage = report.pages.find(page => page.source_ref === "sample:M:14a");
+    expect(sectionPage?.status).toBe("agreement_accepted");
+    expect(sectionPage?.once_read).toMatchObject([{ reader: "b", final_path: "sections[0].scaffolds[0]" }]);
+    const savedSection = JSON.parse(readFileSync(join(work, "final", "sample-M-14a.json"), "utf8")) as PageRecord;
+    expect(savedSection.sections[0].scaffolds).toEqual([{ ...sectionB.sections[0].scaffolds[0], applies_to: [1, 2] }]);
+    expect(savedSection.single_read).toEqual(["sections[0].scaffolds[0]"]);
+
+    const slotsPage = report.pages.find(page => page.source_ref === "sample:M:13a");
+    expect(slotsPage?.status).toBe("double_read");
+    expect(slotsPage?.answer_disagreements).toBeUndefined();
+    expect(slotsPage?.reader_answer_conflicts).toBeUndefined();
+    const savedSlots = JSON.parse(readFileSync(join(work, "final", "sample-M-13a.json"), "utf8")) as PageRecord;
+    expect(savedSlots.sections[0].items[0].responses).toMatchObject([
+      { place: "red", answer: "71" },
+      { place: "blue", answer: "62" },
+      { position: "work_area", answer: null, answer_source: "unchecked" },
+    ]);
 
     const md = readFileSync(join(work, "final", "report.md"), "utf8");
     expect(md).not.toContain("A person must read");
@@ -1556,7 +1621,7 @@ describe("compareWorkFolder", () => {
     // 2a: 95% non-answer diffs only -> agreement_accepted
     const p2a = makeBatchPage("sample:M:2a");
     const p2b = structuredClone(p2a);
-    for (let i = 0; i < 4; i += 1) p2b.sections[0].items[i].printed = `Question ${i + 1}`;
+    for (let i = 0; i < 4; i += 1) p2b.sections[0].items[i].form = "vertical";
 
     // 3a: >= 95% with one item answer value diff (42 vs 43) -> machine_read with reason
     const p3a = makeBatchPage("sample:M:3a");
@@ -3293,7 +3358,6 @@ describe("compareWorkFolder", () => {
         ["4: the same as notation", pageOf([sum([place("6", { position: "after_equals" })], { expr: { kind: "notation", latex: "2 \\times 3" } })]), PRINTED, /page prints "2 \+ 3 =", expression is "2 \\times 3"/],
         ["a question with no expression", pageOf([sum([place("6", { position: "after_equals" })], { expr: null, form: null })]), PRINTED, /page prints "2 \+ 3 =", expression is "none"/],
         ["setup step of an example", pageOf([], [solved({ steps: [{ n: 1, shows: "setup", printed: "2 + 3 =" }] }, { expr: { kind: "arith", op: "mul", operands: [2, 3] }, shown_answer: "6" })]), PRINTED, /`examples\[0\]\.steps\[n=1\]\.printed`: page prints "2 \+ 3 =", expression is "2 × 3"/],
-        ["a second answer in the work area", pageOf([sum([place("5", { position: "after_equals" }), place("6", { position: "work_area" })])]), UNPROVED, /`sections\[0\]\.items\[n=1\]\.responses\[1\]`: holds "6", computed "5"/],
       ] as Array<[string, PageRecord, string, RegExp]>
     ).map(([label, page, reason, line]) => [label, page, structuredClone(page), reason, line]);
 
@@ -3492,10 +3556,9 @@ describe("compareWorkFolder", () => {
       ["r9", worked([part(div, "3 R2")], steps(["remainder", "r9"])), /computed remainder "2"/],
       ["two sides", worked([part(arith("add", 2, 3), "5")], steps(["answer", "5 = 99"])), /step prints "5 = 99", computed "5"/],
       // F5
-      ["a wrong number in division work", boxes(div, [place("3 R2"), work("4")]), /holds "4", computed "3 R2"/],
       ["a wrong remainder box", boxes(div, [place("3", { place: "quotient" }), place("4", { place: "remainder" })]), /page|reader gave "4"|holds "3", "4"/],
       // F9
-      ["work area beside unproved places", boxes(arith("add", 2, 3), [place("7"), place("8"), work("9")]), /responses\[2\]`: holds "9", computed "5"/],
+      ["work area beside unproved places", boxes(arith("add", 2, 3), [place("7"), place("8"), work("9")]), /answer places hold "7", "8", computed "5"/],
       ["the left side of a false step", worked([part(arith("add", 2, 3), "5")], steps(["answer", "1 + 2 = 5"])), /step prints "1 \+ 2 = 5", computed "3" for its left side/],
     ];
     for (const [label, page, message] of stops) {
@@ -3523,6 +3586,7 @@ describe("compareWorkFolder", () => {
       ["the remainder in each form", worked([part(div, "3 R2")], steps(["remainder", "R 2"], ["remainder", "r2"], ["remainder", "R = 2"], ["remainder", "2 = 2"]))],
       ["named quotient and remainder", boxes(div, [place("3", { place: "quotient" }), place("2", { place: "remainder" })])],
       ["named remainder first", boxes(div, [place("2", { place: "Remainder" }), place("3", { place: "Quotient" })])],
+      ["a stray number in division work", boxes(div, [place("3 R2"), work("4")])],
       ["the quotient of a linked part in the work area", boxes({ kind: "linked", pair: [div, arith("add", 2, 3)] } as never, [place("3 R2"), place("5"), work("3")])],
       ["linked parts with a remainder box", boxes({ kind: "linked", pair: [div, arith("add", 2, 3)] } as never, [place("3"), place("2"), place("5")])],
       ["equal numbers", boxes(arith("add", 2, 3), [place("5"), work("5.0"), tick("05")])],

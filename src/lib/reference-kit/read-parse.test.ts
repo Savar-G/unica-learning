@@ -1,5 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { assembleCandidateRecord, sameTopicTitle, splitTopicNumber } from "./read-parse";
+import { assembleCandidateRecord, sameTopicTitle, splitTopicNumber, validateModelAnswer } from "./read-parse";
+
+describe("validated reader output", () => {
+  it("stores Unicode powers, inequalities and named equation solutions with separate printed working", () => {
+    const record = validateModelAnswer(JSON.stringify({
+      kind: "page", level: "M", sheet: "9a", topic: { title: "Invented equations" },
+      examples: [], score_bands: [null, null, null, null, null],
+      sections: [{ instruction: "Solve.", scaffolds: [], items: [
+        {
+          n: 1, form: "horizontal",
+          printed: "q^{3} = 343 [Sol] q = □ [handwritten] q = 9",
+          expr: { kind: "notation", latex: "q^3 = 343 [Sol] q = □ [handwritten] q = 9" },
+          responses: [{ position: "work_area", cue: null, answer: "7", answer_source: "reader" }],
+        },
+        {
+          n: 2, form: "horizontal", printed: "m^{-2} \\geqq 17", expr: { kind: "notation", latex: "m^-2 ≧ 17" },
+          responses: [{ position: "work_area", cue: null, answer: "[handwritten] m = 91", answer_source: "reader" }],
+        },
+        {
+          n: 3, form: "horizontal", printed: "44 + 23 = □", expr: { kind: "arith", op: "add", operands: [44, 23] },
+          responses: [{ position: "box", cue: null, answer: "[handwritten] 99", answer_source: "reader" }],
+        },
+        {
+          n: 4, form: "horizontal", printed: "Find r and s when r + s = 213.", expr: { kind: "notation", latex: "r + s = 213" },
+          responses: [
+            { position: "box", cue: "r =", answer: null, answer_source: "unchecked" },
+            { position: "box", cue: "s =", answer: null, answer_source: "unchecked" },
+            { position: "work_area", cue: null, answer: "213", answer_source: "reader" },
+          ],
+        },
+      ] }],
+    }), "sample", "reader-a");
+    if (!record.ok || record.record.kind !== "page") throw new Error("invalid invented reading");
+    const section = record.record.sections[0];
+    expect(section.scaffolds).toEqual([{ kind: "partial_working", applies_to: [1], printed: "[Sol] q = □" }]);
+    expect(section.items[0]).toMatchObject({
+      printed: "q³ = 343", expr: { latex: "q³ = 343" }, responses: [{ answer: "q = 7" }],
+    });
+    expect(section.items[1]).toMatchObject({
+      printed: "m⁻² ≥ 17", expr: { latex: "m⁻² ≥ 17" }, responses: [{ answer: "unclear" }],
+    });
+    expect(section.items[2].responses).toMatchObject([{ answer: "67", answer_source: "computed" }]);
+    expect(section.items[3].responses.map(response => response.answer)).toEqual([null, null, null]);
+    expect(JSON.stringify(record.record)).not.toContain("[handwritten]");
+  });
+});
 
 describe("assembleCandidateRecord", () => {
   it("stores the level in upper case, so that two page ids never differ only in letter case", () => {

@@ -1,5 +1,5 @@
-import type { ReferenceRecord } from "@/lib/reference-record";
-import type { RecordDifference } from "./compare-parts";
+import { NOT_STATED, UNCLEAR, recordPathSteps, type ReferenceRecord } from "@/lib/reference-record";
+import { isPartialWorking, type RecordDifference } from "./compare-parts";
 
 const PATH_TOKEN_RE = /([A-Za-z_]+)|\[(\d+)\]|\[n=(\d+)\]|\[b:(\d+)\]/g;
 const NUMBERED_LIST_ENTRY_RE = /^(sections\[(\d+)\]\.items|topics)\[n=(\d+)\]$/;
@@ -91,7 +91,9 @@ export function locateNumberedDiff(
 // The final record holds reader a's content. A once-read entry says which reader has it and where
 // it belongs in the fresh final record, so that a person can copy it after a look at the photo.
 export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord): RecordDifference {
-  const reader: "a" | "b" = d.a !== null && d.a !== undefined ? "a" : "b";
+  const reader = d.reader ?? (d.a !== null && d.a !== undefined ? "a" : "b");
+  // The extra text is kept in the report. Its shared field is already in the final record.
+  if (d.optional) return { ...d, reader };
   // Reader B's neighbours stand for a place that is not sure.
   if (d.reader_b_after !== undefined || d.reader_b_before !== undefined) return { ...d, reader };
   return {
@@ -99,6 +101,57 @@ export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord
     reader,
     final_path: resolveDiffPath(finalRecord, d.path, d.insert_before).jsonPath,
   };
+}
+
+/** Retain the shared question in the final record. The one-reader suffix stays in the report. */
+export function keepSharedQuestionText(record: ReferenceRecord, diffs: readonly RecordDifference[]): ReferenceRecord {
+  const scopes = diffs.filter(d => d.optional && d.reader === "a" && typeof d.b === "string");
+  if (!scopes.length) return record;
+  const shared = structuredClone(record);
+  for (const scope of scopes) {
+    const { jsonPath, value } = resolveDiffPath(shared, scope.path);
+    const steps = recordPathSteps(jsonPath);
+    if (!steps || value !== scope.a) continue;
+    const key = steps.pop();
+    const parent = steps.reduce<unknown>((node, step) =>
+      node && typeof node === "object" ? (node as Record<string | number, unknown>)[step] : undefined, shared);
+    if (key !== undefined && parent && typeof parent === "object") {
+      (parent as Record<string | number, unknown>)[key] = scope.b;
+    }
+  }
+  return shared;
+}
+
+/** Preserve question-linked working from reader B and track exactly which field is single-read. */
+export function retainOnceReadWorking(record: ReferenceRecord, diffs: readonly RecordDifference[]) {
+  const locations = new Map<string, string>();
+  if (record.kind !== "page") return { record, locations };
+  const additions = diffs.filter(diff => diff.kind === "once_read" && diff.a == null &&
+    /^sections\[\d+\]\.scaffolds(?:\[b:\d+\]|\[\d+\]\.printed)$/.test(diff.path));
+  if (!additions.length) return { record, locations };
+  const page = structuredClone(record);
+  for (const diff of additions) {
+    const path = /^(sections\[(\d+)\]\.scaffolds)(?:\[b:\d+\]|\[(\d+)\]\.printed)$/.exec(diff.path);
+    if (!path) continue;
+    const [, prefix, sectionIndex, scaffoldIndex] = path;
+    const section = page.sections[Number(sectionIndex)];
+    if (!section || !Array.isArray(section.scaffolds)) continue;
+    if (scaffoldIndex !== undefined) {
+      const scaffold = section.scaffolds[Number(scaffoldIndex)];
+      if (isPartialWorking(scaffold) && typeof diff.b === "string" && diff.b !== UNCLEAR && diff.b !== NOT_STATED) {
+        scaffold.printed = diff.b;
+        locations.set(diff.path, diff.path);
+      }
+      continue;
+    }
+    const scaffold = diff.b;
+    if (!isPartialWorking(scaffold) || !scaffold.printed || scaffold.printed === UNCLEAR || scaffold.printed === NOT_STATED) continue;
+    const itemNumbers = scaffold.applies_to === "all" ? section.items.map(item => item.n) : scaffold.applies_to;
+    if (!Array.isArray(itemNumbers) || itemNumbers.length === 0 || !itemNumbers.every(n => section.items.some(item => item.n === n))) continue;
+    locations.set(diff.path, `${prefix}[${section.scaffolds.length}]`);
+    section.scaffolds.push({ ...scaffold, applies_to: itemNumbers });
+  }
+  return { record: page, locations };
 }
 
 // For any kept record on disk (person-edited, human_checked, or invalid), give no location at all
@@ -160,12 +213,13 @@ function resolveExistingRecordPath(record: unknown, path: string): string {
 export function resolveSingleReadPaths(
   finalRecord: ReferenceRecord,
   diffs: readonly RecordDifference[],
+  retainedWorking?: ReadonlyMap<string, string>,
 ): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const d of diffs) {
-    if (d.kind === "wording" || d.kind === "empty_answer") continue;
-    const jsonPath = resolveExistingRecordPath(finalRecord, d.path);
+    if (d.kind === "wording" || d.kind === "empty_answer" || d.optional) continue;
+    const jsonPath = retainedWorking?.get(d.path) ?? resolveExistingRecordPath(finalRecord, d.path);
     if (jsonPath && !seen.has(jsonPath)) {
       seen.add(jsonPath);
       out.push(jsonPath);

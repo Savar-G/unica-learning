@@ -201,6 +201,7 @@ export interface HelperDigitScaffold {
 export interface PartialWorkingScaffold {
   kind: "partial_working";
   applies_to: ScaffoldAppliesTo;
+  printed?: ReaderNullable<string>;
   description?: ReaderNullable<string>;
 }
 

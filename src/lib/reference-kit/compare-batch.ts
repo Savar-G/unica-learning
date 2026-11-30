@@ -47,6 +47,8 @@ import {
   writePlannedManifest,
 } from "./compare-batch-files";
 import { collectRecordFindings, findExampleAnswerConflicts } from "./example-answers";
+import { canonicalizeReferenceRecord } from "./canonical-record";
+import { keepSharedQuestionText, retainOnceReadWorking } from "./compare-locate";
 import {
   loadPrepareReport,
   loadSlot,
@@ -167,7 +169,13 @@ export function compareWorkFolder(opts: {
   const seenFinalRefs = new Set<string>();
   const keptFinalFiles = new Set<string>();
 
-  for (const pair of pairs) {
+  for (const rawPair of pairs) {
+    const repairedA = new Set<string>();
+    const repairedB = new Set<string>();
+    const pair = { ...rawPair,
+      recA: rawPair.recA && canonicalizeReferenceRecord(rawPair.recA, repairedA),
+      recB: rawPair.recB && canonicalizeReferenceRecord(rawPair.recB, repairedB),
+    };
     const chosen = pair.recA ?? pair.recB;
     if (!chosen) continue;
 
@@ -267,11 +275,12 @@ export function compareWorkFolder(opts: {
       strippedEditedSingleRead = true;
     }
 
+    const shared = pair.sameDigest ? keepSharedQuestionText(chosen, allDiffs) : chosen;
     const {
       record: computedRecord,
       notes: computedNotes,
       details: computedDetails,
-    } = applyComputedAnswers(withBothReaders(chosen, pair));
+    } = applyComputedAnswers(withBothReaders(shared, pair));
     const editedDetails = editedRecord ? applyComputedAnswers(editedRecord).details : [];
     const finalIsFreshA = !keepsRecord && pair.recA !== null;
     const finalItemDetails = (keepsRecord ? editedDetails : computedDetails).filter(
@@ -301,8 +310,8 @@ export function compareWorkFolder(opts: {
     const readTimeUnclearAnswers =
       pair.recA && pair.recB
         ? [
-            ...collectReadTimeUnclearAnswers("a", pair.noteDetailsA),
-            ...collectReadTimeUnclearAnswers("b", pair.noteDetailsB),
+            ...collectReadTimeUnclearAnswers("a", pair.noteDetailsA, repairedA),
+            ...collectReadTimeUnclearAnswers("b", pair.noteDetailsB, repairedB),
           ]
         : [];
     const answerDisagreements = [
@@ -318,9 +327,9 @@ export function compareWorkFolder(opts: {
           "a",
           pair.notesA,
           pair.noteDetailsA,
-          finalIsFreshA ? { excludePaths: finalItemConflictPaths } : undefined,
+          { excludePaths: finalIsFreshA ? new Set([...repairedA, ...finalItemConflictPaths]) : repairedA },
         ),
-        ...collectReadTimeAnswerConflicts("b", pair.notesB, pair.noteDetailsB),
+        ...collectReadTimeAnswerConflicts("b", pair.notesB, pair.noteDetailsB, { excludePaths: repairedB }),
         ...exampleConflicts.readerMessages,
       ]),
     ];
@@ -348,10 +357,12 @@ export function compareWorkFolder(opts: {
     statusMap[sourceRef] = pageStatus;
 
     // Strip any stale single_read; attach single_read paths only on agreement_accepted pages.
-    const baseRecord: ReferenceRecord = { ...computedRecord };
+    const retained = pageStatus === "agreement_accepted" && !keepsRecord
+      ? retainOnceReadWorking(computedRecord, allDiffs) : null;
+    const baseRecord: ReferenceRecord = { ...(retained?.record ?? computedRecord) };
     delete baseRecord.single_read;
     const singleReadPaths =
-      pageStatus === "agreement_accepted" ? resolveSingleReadPaths(baseRecord, allDiffs) : [];
+      pageStatus === "agreement_accepted" ? resolveSingleReadPaths(baseRecord, allDiffs, retained?.locations) : [];
     const finalRecord: ReferenceRecord =
       pageStatus === "agreement_accepted" && singleReadPaths.length > 0
         ? { ...baseRecord, single_read: singleReadPaths }
@@ -430,7 +441,10 @@ export function compareWorkFolder(opts: {
       wording: classified.wording,
       once_read: keepsRecord
         ? stripKeptRecordLocations(classified.once_read)
-        : classified.once_read,
+        : classified.once_read.map(diff => {
+          const finalPath = retained?.locations.get(diff.path);
+          return finalPath ? { ...diff, final_path: finalPath } : diff;
+        }),
       both_unclear: classified.both_unclear,
       one_unclear: classified.one_unclear,
       empty_answer: finalEmptyAnswers,

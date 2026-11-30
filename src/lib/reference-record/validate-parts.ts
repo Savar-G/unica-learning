@@ -445,7 +445,10 @@ export function validateScaffold(
     case "helper_digit":
     case "partial_working":
     case "worked_item": {
-      checkAllowedKeys(v, ["kind", "applies_to", "description"], path, errors);
+      checkAllowedKeys(v, v.kind === "partial_working" ? ["kind", "applies_to", "description", "printed"] : ["kind", "applies_to", "description"], path, errors);
+      if (v.kind === "partial_working" && v.printed !== undefined) {
+        checkReaderString(v.printed, joinPath(path, "printed"), errors, true);
+      }
       if ("description" in v && v.description !== undefined) {
         checkReaderString(v.description, joinPath(path, "description"), errors, true);
       }

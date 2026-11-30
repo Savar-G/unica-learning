@@ -4,11 +4,13 @@ import {
   type Scaffold,
 } from "@/lib/reference-record";
 import { isKnownPlaceName } from "./answers";
+import { workingKey } from "./canonical-record";
 import {
   checkSentinels,
   compareField,
   compareListField,
   recordDiff,
+  recordMatch,
   type CompareCounts,
   type RecordDifference,
 } from "./compare-parts";
@@ -120,6 +122,16 @@ function compareSingleScaffold(
     case "worked_item":
     case "other": {
       const bb = b as typeof a;
+      if (a.kind === "partial_working" && b.kind === "partial_working") {
+        const [left, right] = [a.printed, b.printed];
+        if (typeof left === "string" && typeof right === "string" &&
+            left !== UNCLEAR && right !== UNCLEAR && left !== NOT_STATED && right !== NOT_STATED &&
+            workingKey(left) === workingKey(right)) {
+          recordMatch(counts);
+        } else {
+          compareField(`${path}.printed`, left, right, { teaching: true, mode: "notation" }, diffs, counts);
+        }
+      }
       compareField(
         `${path}.description`,
         a.description,
