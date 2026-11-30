@@ -3,7 +3,7 @@ import { ITEM_FORMS, SCAFFOLD_KINDS, type Expr, type ItemForm, type PageRecord }
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
-import { printsOf, responseInfoOf, SHAPE_PRINTS, tryShapes, tryStory } from "./shape-prints";
+import { responseInfoOf, SHAPE_PRINTS, tryShapes, tryStory } from "./shape-prints";
 import type { FormStatus, LevelKey, PageFeatureGap, QuestionForm, ShapeMap, ShapeTry } from "./types";
 
 const MAX_EXAMPLES = 3;
@@ -59,8 +59,7 @@ function verdictOf(expr: unknown, form: unknown, responses: unknown): Verdict {
     };
   }
   if (tried.tries.length === 0) return { status: "missing_shape", shape: null, reason: `No B2 shape prints questions of this kind ${LAYOUT[at]}.`, tries: [] };
-  const sample = printsOf(known, at, info.parts)[0]?.rows.join(" / ") ?? "";
-  return { status: "capability_gap", shape: null, reason: `The reference prints \`${sample}\`, and no shape reads it back with the same answer: ${tried.tries.map((t) => printsLine(t.shape)).join("; ")}.`, tries: tried.tries };
+  return { status: "capability_gap", shape: null, reason: `No candidate shape can reproduce this form and its answer. ${tried.tries.map((t) => printsLine(t.shape)).join(". ")}.`, tries: tried.tries };
 }
 
 function pageFeatures(pages: readonly PageRecord[]): PageFeatureGap[] {

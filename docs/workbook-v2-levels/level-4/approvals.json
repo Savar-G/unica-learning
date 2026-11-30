@@ -1,0 +1,1534 @@
+{
+  "kind": "level-approvals",
+  "level": 4,
+  "approvedOn": "2026-11-29",
+  "topics": {
+    "4-1": {
+      "title": "Adding and multiplying warm-up",
+      "bc": [
+        "3.3",
+        "4.4",
+        "4.5"
+      ],
+      "us": [
+        "3.NBT.2",
+        "4.NBT.4",
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      },
+      "methodPolicy": "Reuse the Level 3 column methods for addition with a carry and for multiplication by one digit. Skip authoring new methods for the eight review steps."
+    },
+    "4-2": {
+      "title": "Multiplying 2 digits by 2 digits",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-3": {
+      "title": "Multiplying 2 digits by 2 digits: carrying in both rows",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-4": {
+      "title": "Multiplying 2 digits by 2 digits: large digits",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-5": {
+      "title": "Multiplying by tens, and 3 digits by 2 digits",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "3.NBT.3",
+        "4.NBT.5",
+        "5.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "example",
+            "sheet": 7,
+            "side": "a",
+            "reason": "A small example introduces the first multiplication of a three-digit number by a two-digit number."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-6": {
+      "title": "Adding and subtracting 3-digit numbers",
+      "bc": [
+        "3.3",
+        "4.4"
+      ],
+      "us": [
+        "3.NBT.2",
+        "4.NBT.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-7": {
+      "title": "Multiplying by 1 or 2 digits, mixed",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.5",
+        "5.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "C",
+            "sheet": 6,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 7,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 8,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-8": {
+      "title": "Multiplying on one line",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "3.NBT.3",
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "C",
+            "sheet": 6,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 7,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 8,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "C",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Recall the Level 3 division method before division by a two-digit number begins. The topic's main skill remains multiplication."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-9": {
+      "title": "Dividing by 2-digit numbers that end in 1",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "D",
+            "sheet": 1,
+            "side": "a",
+            "reason": "The checked opener shows the written work. Use the boxes to show where to write the product and remainder."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-10": {
+      "title": "Dividing by 2-digit numbers: fixing a big estimate",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "E",
+            "sheet": 1,
+            "side": "a",
+            "reason": "Recall the familiar divisor first and introduce the new divisors where the child practises them."
+          },
+          {
+            "change": "E",
+            "sheet": 6,
+            "side": "a",
+            "reason": "Give a small example when the new last digits first appear in practice."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-11": {
+      "title": "Dividing by large 2-digit numbers",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-12": {
+      "title": "Dividing by 2-digit numbers: rounding up",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-13": {
+      "title": "Dividing by any 2-digit number",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "A",
+            "sheet": 9,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "word_sheet",
+            "sheet": 9,
+            "side": "a",
+            "reason": "The checked front confirms a second word sheet. Use our own stories with a written answer area for each part."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-14": {
+      "title": "Long division with 2-digit answers",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "D",
+            "sheet": 1,
+            "side": "a",
+            "reason": "The checked opener shows the bring-down layout for a two-digit quotient."
+          },
+          {
+            "change": "D",
+            "sheet": 5,
+            "side": "a",
+            "reason": "Use the checked page for four-digit dividends. Introduce a zero in the quotient on the previous sheet before combining those two demands."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-15": {
+      "title": "Long division with longer answers",
+      "bc": [
+        "5.6"
+      ],
+      "us": [
+        "5.NBT.6",
+        "6.NS.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Marking reads the number the child writes and the story supplies its unit."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-16": {
+      "title": "Improper fractions and mixed numbers",
+      "bc": [
+        "6.5"
+      ],
+      "us": [
+        "4.NF.3b"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "F",
+            "sheet": 6,
+            "side": "a",
+            "reason": "Introduce the easier case of writing one whole as a fraction before reversing the mixed-number conversion."
+          },
+          {
+            "change": "F",
+            "sheet": 6,
+            "side": "b",
+            "reason": "Keep the back aligned with the new front and recall the earlier conversion first."
+          },
+          {
+            "change": "F",
+            "sheet": 7,
+            "side": "a",
+            "reason": "Use a small example when converting a mixed number to an improper fraction for the first time."
+          },
+          {
+            "change": "F",
+            "sheet": 7,
+            "side": "b",
+            "reason": "Keep the back aligned with the new front and recall the earlier skill first."
+          },
+          {
+            "change": "F",
+            "sheet": 8,
+            "side": "b",
+            "reason": "Recall the latest conversion in the teaching order before practising both directions."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      },
+      "questionDesign": "Choose numbers so expected mixed-number answers are already in lowest terms. Simplifying starts in topic 4-17."
+    },
+    "4-17": {
+      "title": "Simplifying fractions step by step",
+      "bc": [
+        "5.3"
+      ],
+      "us": [
+        "4.NF.1"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-18": {
+      "title": "Simplifying fractions in one step",
+      "bc": [
+        "5.3",
+        "6.4"
+      ],
+      "us": [
+        "4.NF.1",
+        "6.NS.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-19": {
+      "title": "Simplifying in one step: larger numbers",
+      "bc": [
+        "5.3",
+        "6.4"
+      ],
+      "us": [
+        "4.NF.1",
+        "6.NS.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    },
+    "4-20": {
+      "title": "Simplifying review",
+      "bc": [
+        "5.3",
+        "6.4"
+      ],
+      "us": [
+        "4.NF.1",
+        "6.NS.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 1,
+            "side": "a",
+            "reason": "Connect simplifying and mixed numbers and prepare for later fraction work."
+          },
+          {
+            "change": "G",
+            "sheet": 1,
+            "side": "b",
+            "reason": "Practise both steps from the front with less support."
+          },
+          {
+            "change": "G",
+            "sheet": 7,
+            "side": "a",
+            "reason": "Every question has one written fraction for marking."
+          },
+          {
+            "change": "G",
+            "sheet": 7,
+            "side": "b",
+            "reason": "Use the same written response on both sides."
+          },
+          {
+            "change": "B",
+            "sheet": 8,
+            "side": "a",
+            "reason": "A longer set practises fluency. Mastery is based on correct answers."
+          },
+          {
+            "change": "G2",
+            "sheet": 10,
+            "side": "b",
+            "reason": "End with more demanding word problems using only the skill taught in this topic."
+          }
+        ]
+      }
+    }
+  },
+  "methods": {
+    "4-2": {
+      "status": "approved",
+      "method": "Multiply by the ones digit in the first row. In the second row write zero in the ones place, then multiply by the tens digit. Add the two rows."
+    },
+    "4-3": {
+      "status": "approved",
+      "method": "Use the two partial-product rows from the preceding topic. Carry within each row as needed before adding the rows."
+    },
+    "4-4": {
+      "status": "approved",
+      "method": "Use the two partial-product rows. When the top number stays fixed and the bottom number goes up by one, check that the new product is larger by the top number."
+    },
+    "4-5": {
+      "status": "approved",
+      "method": "For a factor ending in zero, write zero in the ones place and multiply by the remaining digit. For a three-digit top number and a two-digit bottom number, add the two partial products."
+    },
+    "4-6": {
+      "status": "approved",
+      "method": "Align the columns and work from the ones. Carry in addition. To subtract across a zero in the tens, trade a hundred for tens before trading a ten for ones, then subtract."
+    },
+    "4-7": {
+      "status": "approved",
+      "method": "Look at the bottom number. A one-digit factor needs one multiplication row. A two-digit factor needs two rows, with zero in the ones place of the tens row."
+    },
+    "4-8": {
+      "status": "approved",
+      "method": "Multiply mentally from the ones and remember each carry. For trailing zeros, multiply the remaining digits and then append one zero for each original trailing zero."
+    },
+    "4-9": {
+      "status": "approved",
+      "method": "Round the divisor down to its tens to estimate a quotient digit. Multiply back and write the product under the dividend. Subtract and check that the remainder is smaller than the divisor."
+    },
+    "4-10": {
+      "status": "approved",
+      "method": "Round the divisor down to estimate. When multiplying back makes a product too large, lower the quotient digit by one and check again before subtracting."
+    },
+    "4-11": {
+      "status": "approved",
+      "method": "Round a large divisor to a nearby ten or to one hundred. Estimate, multiply back, and subtract. Adjust the quotient digit until the remainder is smaller than the divisor."
+    },
+    "4-12": {
+      "status": "approved",
+      "method": "Round a divisor ending in six to nine up for the first estimate. If the remainder is at least the original divisor, raise the quotient digit by one and check again."
+    },
+    "4-13": {
+      "status": "approved",
+      "method": "For a last digit of one to four, round the divisor down. For six to nine, round up. For five, either estimate can be checked. Multiply back, correct the estimate if needed and subtract. In stories, write a number for each part and check what the remainder means."
+    },
+    "4-14": {
+      "status": "approved",
+      "method": "Divide, multiply back and subtract in the written rows. Bring down the next digit and repeat. Once the quotient starts, write zero at any place where the divisor does not fit."
+    },
+    "4-15": {
+      "status": "approved",
+      "method": "Use written long division with more dividend digits. Place each quotient digit above the last dividend digit used. Multiply back, subtract and bring down the next digit. Write the remainder after R."
+    },
+    "4-16": {
+      "status": "approved",
+      "method": "To make a mixed number, divide the top by the bottom. Write the quotient as the whole part and the remainder over the original bottom, or just the whole number if nothing remains. In the reverse direction, multiply the whole part by the bottom, add the top and keep the bottom. One whole is the bottom number over itself.",
+      "responseLayout": "For improper-to-mixed conversion, write the mixed number only. Keep the direction requested by the question in the answer key."
+    },
+    "4-17": {
+      "status": "approved",
+      "method": "Divide the top and bottom by the same common factor at each step. Write each new fraction on one line. Keep going until only one divides both."
+    },
+    "4-18": {
+      "status": "approved",
+      "method": "Check the factors of the smaller number from largest to smallest. Divide the top and bottom once by the greatest common factor."
+    },
+    "4-19": {
+      "status": "approved",
+      "method": "Find the greatest common factor of larger numbers and divide once. If a smaller factor was used first, simplify the new fraction again."
+    },
+    "4-20": {
+      "status": "approved",
+      "method": "Simplify first, then use the quotient and remainder to write an improper result as a mixed number. Copy a fraction already in lowest terms when the question asks for its simplest form.",
+      "basis": "own_choice"
+    }
+  },
+  "missingMethods": [
+    {
+      "topic": "4-1",
+      "step": "arith add 2x2 vertical",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith add 2x2 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 4x1 vertical",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 4x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 4x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-1",
+      "step": "arith mul 4x1 vertical carries=hundreds_to_thousands+ones_to_tens",
+      "status": "closed",
+      "closure": "prior_level_review",
+      "method": "Level 3"
+    },
+    {
+      "topic": "4-2",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-2"
+    },
+    {
+      "topic": "4-2",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-2"
+    },
+    {
+      "topic": "4-2",
+      "step": "arith mul 2x2 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-2"
+    },
+    {
+      "topic": "4-3",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-3"
+    },
+    {
+      "topic": "4-3",
+      "step": "arith mul 2x2 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-3"
+    },
+    {
+      "topic": "4-4",
+      "step": "arith mul 2x2 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-4"
+    },
+    {
+      "topic": "4-4",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-4"
+    },
+    {
+      "topic": "4-4",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-4"
+    },
+    {
+      "topic": "4-4",
+      "step": "arith mul 2x2 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-4"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 2x2 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 3x2 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-5",
+      "step": "arith mul 3x2 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-5"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x3 vertical borrows=hundreds_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x3 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x3 vertical borrows=tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x3 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x2 vertical borrows=borrow_across_zero+hundreds_to_tens+tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x3 vertical borrows=borrow_across_zero+hundreds_to_tens+tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith add 3x3 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith add 3x3 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-6",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-6"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 3x2 vertical carries=higher_place_carry",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 2x2 vertical carries=hundreds_to_thousands",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 3x2 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-7",
+      "step": "arith mul 3x2 vertical carries=higher_place_carry+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-7"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 3x1 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 3x1 horizontal carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 3x1 horizontal carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x1 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x2 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x2 horizontal carries=hundreds_to_thousands",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x2 horizontal carries=hundreds_to_thousands+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 2x2 horizontal carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 3x2 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-8",
+      "step": "arith mul 3x2 horizontal carries=higher_place_carry+hundreds_to_thousands",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-8"
+    },
+    {
+      "topic": "4-9",
+      "step": "arith div 2x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-9"
+    },
+    {
+      "topic": "4-9",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-9"
+    },
+    {
+      "topic": "4-10",
+      "step": "arith div 2x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-10"
+    },
+    {
+      "topic": "4-10",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-10"
+    },
+    {
+      "topic": "4-11",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-11"
+    },
+    {
+      "topic": "4-11",
+      "step": "arith div 3x2 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-11"
+    },
+    {
+      "topic": "4-12",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-12"
+    },
+    {
+      "topic": "4-12",
+      "step": "arith div 3x2 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-12"
+    },
+    {
+      "topic": "4-12",
+      "step": "arith div 2x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-12"
+    },
+    {
+      "topic": "4-13",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-13"
+    },
+    {
+      "topic": "4-13",
+      "step": "word div 2x2 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-13"
+    },
+    {
+      "topic": "4-13",
+      "step": "word div 2x2 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-13"
+    },
+    {
+      "topic": "4-13",
+      "step": "arith div 2x2 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-13"
+    },
+    {
+      "topic": "4-14",
+      "step": "arith div 3x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-14"
+    },
+    {
+      "topic": "4-14",
+      "step": "arith div 4x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-14"
+    },
+    {
+      "topic": "4-15",
+      "step": "arith div 4x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-15"
+    },
+    {
+      "topic": "4-15",
+      "step": "arith div 6x2 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-15"
+    },
+    {
+      "topic": "4-15",
+      "step": "arith div 6x2 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-15"
+    },
+    {
+      "topic": "4-16",
+      "step": "page kumon:D:155a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-16"
+    },
+    {
+      "topic": "4-16",
+      "step": "page kumon:D:160a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-16"
+    },
+    {
+      "topic": "4-17",
+      "step": "page kumon:D:165a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-17"
+    },
+    {
+      "topic": "4-17",
+      "step": "page kumon:D:170a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-17"
+    },
+    {
+      "topic": "4-18",
+      "step": "page kumon:D:175a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-18"
+    },
+    {
+      "topic": "4-18",
+      "step": "page kumon:D:180a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-18"
+    },
+    {
+      "topic": "4-19",
+      "step": "page kumon:D:185a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-19"
+    },
+    {
+      "topic": "4-19",
+      "step": "page kumon:D:190a",
+      "status": "closed",
+      "closure": "method_written",
+      "method": "4-19"
+    }
+  ],
+  "missingOpeners": [
+    {
+      "topic": "4-2",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "4-3",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-4",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-5",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-6",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-7",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "4-8",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "4-9",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "checked_page",
+      "explanation": "Use the written-work layout in the approved ladder."
+    },
+    {
+      "topic": "4-10",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-11",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-12",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-13",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-14",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "checked_page",
+      "explanation": "Use the written-work layout in the approved ladder."
+    },
+    {
+      "topic": "4-15",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-16",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "4-17",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "4-18",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-19",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method."
+    },
+    {
+      "topic": "4-20",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example and method.",
+      "binderPhoto": "optional_open"
+    }
+  ],
+  "otherResolutions": [
+    {
+      "item": "4-20 without photos",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved ladder and written method. Revisit the opener and end-of-topic progression if the optional fronts arrive."
+    },
+    {
+      "item": "Division in 4-7 and 4-8",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Keep multiplication as the main skill. Begin fronts of sheets six through nine with three one-digit division questions to recall Level 3. Keep the word sheets on multiplication."
+    },
+    {
+      "item": "Four checked fronts",
+      "status": "closed",
+      "closure": "reports_rebuilt",
+      "explanation": "Rebuild the reports using the checked fronts in topics 4-9, 4-13 and 4-14, with the written division layout and story evidence cited in the ladder."
+    },
+    {
+      "item": "Second word sheet in 4-13",
+      "status": "closed",
+      "closure": "checked_page",
+      "explanation": "Use sheets nine and ten for original word problems. Give each part its own written answer area."
+    }
+  ],
+  "optionalBinderPhotos": [
+    {
+      "topic": "4-20",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check the approved combined simplifying and mixed-number opener."
+    },
+    {
+      "topic": "4-20",
+      "sheet": 10,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check the final progression of the topic."
+    },
+    {
+      "topic": "4-7",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check whether the multiplication topic also prints division."
+    },
+    {
+      "topic": "4-7",
+      "sheet": 3,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check for division deeper into the topic."
+    },
+    {
+      "topic": "4-8",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check whether the one-line multiplication topic also prints division."
+    },
+    {
+      "topic": "4-8",
+      "sheet": 3,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check for division deeper into the topic."
+    },
+    {
+      "topic": "4-2",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check whether the tens multiplication row shows a zero in the ones place."
+    },
+    {
+      "topic": "4-16",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check whether to print space for conversion work or just the mixed number."
+    },
+    {
+      "topic": "4-17",
+      "sheet": 1,
+      "side": "a",
+      "status": "optional_open",
+      "purpose": "Check whether the child writes the intermediate fractions."
+    }
+  ],
+  "unphotographedFronts": {
+    "count": 138,
+    "status": "approved",
+    "explanation": "Use the approved ladder step for each remaining front."
+  },
+  "unphotographedBacks": {
+    "count": 200,
+    "status": "approved",
+    "explanation": "Continue the front's skill with no example and less help. Begin with earlier steps of the same topic, in teaching order."
+  },
+  "fractionAnswerAcceptance": {
+    "fromLevel": 4,
+    "correctValue": "right",
+    "equivalentUnreduced": {
+      "result": "right",
+      "note": "reduce it"
+    },
+    "equivalentImproperWhenMixedExpected": {
+      "result": "right",
+      "note": "reduce it"
+    },
+    "wrongValue": "wrong",
+    "mixedWhenImproperConversionIsTheSkill": "wrong",
+    "rightWithNoteCountsTowardMastery": true
+  }
+}
