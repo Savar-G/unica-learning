@@ -3,7 +3,12 @@
 import { useState } from "react";
 import { SCAN_MANUAL_REVIEW_COPY as COPY, type ScanReviewOffer } from "@/lib/scan-manual-review-copy";
 
-function ReviewOffer({ offer, refresh }: { offer: ScanReviewOffer; refresh: () => Promise<unknown> }) {
+type ReviewActions = {
+  refresh: () => Promise<unknown>;
+  getViewVersion: () => number;
+};
+
+function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffer } & ReviewActions) {
   const [local, setLocal] = useState<"received" | "deleted" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -12,6 +17,7 @@ function ReviewOffer({ offer, refresh }: { offer: ScanReviewOffer; refresh: () =
   const message = offer.placed ? COPY.placed : received ? COPY.received : COPY.offer;
 
   async function change(action: "request" | "delete") {
+    const version = getViewVersion();
     setBusy(true);
     setError(null);
     try {
@@ -22,6 +28,7 @@ function ReviewOffer({ offer, refresh }: { offer: ScanReviewOffer; refresh: () =
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error("scan_review");
+      if (version !== getViewVersion()) return;
       setLocal(action === "request" ? "received" : "deleted");
       await refresh().catch(() => {});
     } catch {
@@ -41,6 +48,6 @@ function ReviewOffer({ offer, refresh }: { offer: ScanReviewOffer; refresh: () =
   </section>;
 }
 
-export function ScanManualReview({ offers, refresh }: { offers: readonly ScanReviewOffer[]; refresh: () => Promise<unknown> }) {
-  return offers.map((offer) => <ReviewOffer key={offer.photo_id} offer={offer} refresh={refresh} />);
+export function ScanManualReview({ offers, ...actions }: { offers: readonly ScanReviewOffer[] } & ReviewActions) {
+  return offers.map((offer) => <ReviewOffer key={offer.photo_id} offer={offer} {...actions} />);
 }

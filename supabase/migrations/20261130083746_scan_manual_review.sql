@@ -167,12 +167,21 @@ begin
 end
 $$;
 
--- The existing cleanup job still removes every expired, abandoned or explicitly deleted upload.
+-- A cleanup batch can contain an upload that was placed after the batch was read.
+-- Expire an overdue candidate under the same row lock used by placement before deleting its files.
 create function public.retained_scan_manual_reviews(p_ids uuid[])
-returns uuid[] language sql stable security invoker set search_path to '' as $$
-  select coalesce(array_agg(photo_id), '{}'::uuid[]) from public.scan_manual_reviews
-  where photo_id = any(p_ids) and until_at > now() and placed_at is null
-    and exists (select 1 from public.scan_photos s where s.id = photo_id and s.state = 'rejected')
+returns uuid[] language plpgsql security invoker set search_path to '' as $$
+begin
+  update public.scan_photos s set state = 'expired', terminal_at = now()
+  from public.scan_manual_reviews r
+  where s.id = any(p_ids) and s.id = r.photo_id and s.state = 'rejected' and r.until_at <= now();
+
+  return (
+    select coalesce(array_agg(s.id), '{}'::uuid[])
+    from public.scan_photos s join public.scan_manual_reviews r on r.photo_id = s.id
+    where s.id = any(p_ids) and s.state not in ('deleted', 'expired')
+  );
+end
 $$;
 
 revoke all on function public.retain_scan_manual_review(uuid,uuid,uuid,uuid,text,integer,integer,bigint),

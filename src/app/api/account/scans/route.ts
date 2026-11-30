@@ -60,6 +60,7 @@ export async function GET(request: Request) {
       readScanStack(session.admin, session.parent, child, checks),
       scanManualReviewEnabled() ? session.admin.rpc("scan_review_offers", { p_parent: session.parent, p_child: child }) : null,
     ]);
+    if (reviews?.error) throw new Error("scan_review_offers");
     const reviewOffers = reviews?.data ?? [];
     const placed = new Set(reviewOffers.filter((offer) => offer.placed).map((offer) => offer.photo_id));
     const photos = placed.size ? stack.photos.map((photo) => placed.has(photo.id)

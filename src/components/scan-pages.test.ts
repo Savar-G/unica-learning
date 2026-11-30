@@ -514,6 +514,34 @@ const changeChild = async () => {
 };
 const twoChildren = () => { kids = [{ id: "child", first_name: "Leah" }, { id: "other", first_name: "Sam" }]; };
 
+it("keeps the selected child's listing when another child's team-review request finishes late", async () => {
+  twoChildren();
+  const backend = global.fetch;
+  const lateReview = Promise.withResolvers<Response>();
+  const listings: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") return lateReview.promise;
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    const child = new URL(path, "https://example.test").searchParams.get("child");
+    if (child) listings.push(child);
+    if (child !== "child") return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested: false, placed: false }] });
+  });
+  await render();
+  await act(async () => button("Send it to our team")!.click());
+  await changeChild();
+  expect(listings.at(-1)).toBe("other");
+  const oldReads = listings.filter((child) => child === "child").length;
+
+  await act(async () => lateReview.resolve(Response.json({ status: "received" })));
+  await settle();
+
+  expect(listings.filter((child) => child === "child")).toHaveLength(oldReads);
+  expect(button("Send it to our team")).toBeUndefined();
+  expect(text()).not.toContain("We received your photo of page 11.");
+});
+
 it("keeps a saved photo when the child changes after the upload landed and every answer about it was lost", async () => {
   shortWaits(); twoChildren(); losePuts = 1; loseStatus = true;
   await render();

@@ -65,7 +65,7 @@ All switches fail closed unless set to the exact value documented below. Do not 
 | `SCAN_MARKING_ENABLED` | Unset = off; `test-only` or `families` (`docs/scan-marking.md`). |
 | `SCAN_MARKING_TEST_PARENT_IDS` | Optional allow-list for `test-only` marking; malformed list closes marking for everyone. |
 | `SCAN_MARKING_ESCALATION` | Exact `on` sends unsure scan answers once to Claude Opus 5.5 (Anthropic then Azure global, never Google) before team review (`docs/scan-marking-escalation.md`). Requires enabled `anthropic/claude-opus-5.5` row in `scan_marking_prices`. |
-| `SCAN_MANUAL_REVIEW_ENABLED` | Exact `on` enables the opt-in queue for twice-refused QR-matched scans. Leave unset until the migration is applied and the parent wording is approved. |
+| `SCAN_MANUAL_REVIEW_ENABLED` | Exact `on` enables the opt-in queue for twice-refused QR-matched scans. Leave unset until the migration is applied and the parent wording is approved. To pause the feature, unset this flag on a release with queue-aware cleanup. Let existing requests expire or finish before rolling back that cleanup code. |
 | `SCAN_TEAM_EMAIL_ENABLED` | Exact `on` sends one daily 8 a.m. Pacific team email to `SIGNUP_NOTIFY_EMAIL` with waiting real-family scan count (`src/lib/scan-team-email.ts`). |
 | `TEAM_DIGEST_EMAIL_ENABLED` | Exact `on` sends the daily 7 a.m. Pacific team digest to `SIGNUP_NOTIFY_EMAIL` (`docs/team-digest.md`). |
 | `WORKBOOK_SCAN_PROGRESS_ENABLED`, `WORKBOOK_SCAN_REMINDERS_ENABLED`, `WORKBOOK_SCAN_TEST_PARENT_IDS`, `NEXT_BOOK_PREPARE_ENABLED` | Scan progress, inactivity reminders, and next-book prep (`docs/workbook-scan-progress.md`, `docs/next-book-snapshot.md`). Off when unset. Reminders `families` requires progress `families` and reads no plan gate. |
