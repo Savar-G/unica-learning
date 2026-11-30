@@ -1,0 +1,34 @@
+# Level 8 preparation and approvals
+
+Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were recorded on 2026-11-30. The [reference level prep guide](../../reference-level-prep.md) describes how the reports are built.
+
+**The contents chart is still a stand-in.** Its status is `machine_read`. The 89 page records cannot verify placement without the full chart. Every ladder side uses an approved Unica sequence with no verified page citation. The reports count 200 unverified fronts and 200 unverified backs.
+
+| File | What to use |
+| --- | --- |
+| `approvals.json` | Approved titles, standards tags, methods, resolutions for all gaps, and algebra answer acceptance |
+| `ladders.json` / `.md` | The 400 approved sides and teaching order, including changes A through E |
+| `topic-map.json` / `.md` | Provisional inventory and worksheet ranges |
+| `missing-pages.json` / `.md` | Evidence gaps, with the approved resolutions in `approvals.json` |
+| `shape-map.json` / `.md` | Existing print shapes that can represent the recorded item forms |
+| `shape-list.json` / `.md` | The types of problems and answer formats the bank needs |
+
+Use the approved title and tags by topic code. Topics 8-8 and 8-9 have no matching tags in the selected BC and US standards. Keep 8-1 and 8-2 and teach the written methods. The method approvals close the 88 unknown steps and the two division gaps. Use original equation stories and exact division by a one- or two-digit number. Each topic's tenth sheet stays on its own skills.
+
+Use the approved opening examples for 8-1, 8-8 and 8-15 while the binder fronts are unavailable. After the chart is photographed and independently read, rebuild the reports and verify the cited placement against it. Revisit approved steps only where the chart changes a topic boundary.
+
+## Algebra answer acceptance
+
+Accept terms, factors and variable assignments in any order that preserves the answer. Apply the **reduce it** rule to fractions inside answers. An equivalent unreduced fraction earns full credit with the note when reduction is the only issue. Keep the requested answer form mandatory when converting to that form is the skill.
+
+Require finished algebra. An answer with uncollected like terms or incomplete factoring is wrong. Give feedback on the unfinished step. In an answer box that prints `x =`, accept both `5` and `x = 5`. Store powers with superscripts and write both the variable and its value in the answer key.
+
+## Verification
+
+Raw records and method records stay outside the repository. The reports describe problem forms and cite page identifiers.
+
+```sh
+out=docs/workbook-v2-levels/level-8
+npm run reference:prep -- validate --records <records> --methods <methods> --out "$out" --source kumon --level H --unica-level 8 --review-topics 1,2 --ladders "$out/ladders.json"
+npm run reference:prep -- check-private --records <records> --methods <methods> --out "$out" --source kumon --ladders "$out/ladders.json"
+```

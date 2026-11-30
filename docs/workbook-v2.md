@@ -16,6 +16,12 @@ Previously printed v1 workbooks keep their original U-level labels in history. T
 
 The practice-page footer uses the level from the v2 snapshot. The physical cover and shipping emails belong to the v2 print flow (UNI-262). The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
 
+## Algebra answers
+
+Accept correct terms, factors and variable assignments in any order. Apply the Level 4 and up **reduce it** rule to fractions within an answer. An equivalent value with a fraction that needs reduction earns credit and a note. If converting to a named form is the skill, require that form.
+
+Require finished expressions and factorizations. If like terms remain uncollected or factoring remains unfinished, mark the result wrong and identify the missing step. When an answer box prints `x =`, both `5` and `x = 5` earn credit for the same correct value.
+
 ## Where the documents are
 
 - The product spec and the architecture spec are in Linear (parent issue UNI-130). They are the source of truth.
