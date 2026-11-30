@@ -14,7 +14,7 @@
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
 import { WorkbookAiUnavailable } from "@/lib/workbook-ai-unavailable";
 import { valueText, type Figure, type QuestionPackage } from "@/lib/question-package";
-import { isCodeWorded } from "@/lib/workbook-generator-items";
+import { isCodeWorded } from "@/lib/workbook-printed-wording";
 
 /** One answer region as the child sees it: its id and what it asks for. */
 export interface PrintedBox {

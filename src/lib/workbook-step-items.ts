@@ -1,3 +1,5 @@
+import { type StepItemKind, type StepTemplateRef } from "./workbook-item-data";
+export { type StepItemKind, type StepTemplateRef } from "./workbook-item-data";
 // Step template items (#489): a workbook question filled from its step's templates (Cedric's step progressions, #487),
 // with numbers code samples from the step's `numbers` ranges by a seeded random source, never chosen by the AI. The
 // template's answer expression gives the key; the package keeps the template source, so the checker recomputes the
@@ -23,48 +25,7 @@ import { prepareTemplate, seededRandom, slotDomain } from "@/lib/workbook-curric
 import { isChallengeOnly, isTwoStep, templateAtLevel } from "@/lib/workbook-curriculum/house-templates";
 import type { AiItem, BuiltQuestion, SlotPlace } from "@/lib/workbook-generator-items";
 import type { SlotName } from "@/lib/workbook-page";
-import type { StepDeclaration } from "@/lib/workbook-print-contract";
 import { TWO_WAYS_LEVELS, twoWaysMethods } from "@/lib/workbook-two-ways";
-
-/** How the question is answered on the page. */
-export type StepItemKind = "box" | "story" | "choice" | "spot" | "two-ways" | "sequence" | "mixed";
-
-/** The template a question was filled from: its step, its place in the step's templates and what code sampled. */
-export interface StepTemplateRef {
-  /** The template factory was asked to build this exact curriculum step. */
-  declaration?: StepDeclaration;
-  skill: string;
-  step: number;
-  /** 0-based place in the step's `templates`. */
-  index: number;
-  format: StepTemplate["format"];
-  difficulty: TemplateDifficulty;
-  kind: StepItemKind;
-  source: TemplateSource;
-  /** The key as the filler wrote it. */
-  answer: string;
-  /** The choices a circle item offers. */
-  choices?: string[];
-  /** Spot the error: the wrong answer Sam's work shows. */
-  shown?: string;
-  /** A count with blanks (#489, the U4 review): its terms in order, null for each blank, and its step. */
-  terms?: (number | null)[];
-  seqStep?: number;
-  /** The sentence frame: the template's text with its numbers and names taken out, its context words kept. */
-  frame: string;
-  /** A drill (bare numbers, a missing number, a comparison) rather than a sentence frame. */
-  drill: boolean;
-  /** The step's place in the curriculum's progression (stepRank): the progression check compares days by it. */
-  rank: number;
-  /** The least and most number the step's ranges allow (the range check). */
-  bounds: { min: number; max: number } | null;
-  /** Of the step's templates that print here, none is harder. */
-  hardest: boolean;
-  /** How many templates the step keeps for its Challenge (its hardest with a number to work out). */
-  challengeTemplates?: number;
-  /** This template is one the step keeps for its Challenge. */
-  reserved?: boolean;
-}
 
 /** Places whose questions are stories with a work box. */
 export const STEP_STORY_PLACES: ReadonlySet<SlotName> = new Set<SlotName>(["word-problems", "picture-stories", "challenge", "math-in-the-world"]);

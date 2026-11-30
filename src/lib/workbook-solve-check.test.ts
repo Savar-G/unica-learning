@@ -1,25 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fakeAiClient } from "@/lib/ai-client-fake";
-import { buildQuestion } from "@/lib/workbook-generator-items";
+import { frozenSolveQuestion } from "@/lib/printed-book.fixture";
 import { aiSolver, keySolver, keyForms, sameAnswer, solveCheck, toSolve, type Solver } from "@/lib/workbook-solve-check";
 
 // The solve check (round 7, R380-12-1) through its public interface: the printed question it sends, the fake that
 // answers from the key, the live adapter over the AI client seam (a fake client here), and its verdicts.
 
-const num = (value: number) => ({ type: "number", value, numerator: null, denominator: null, whole: null, unit: null, hours: null, minutes: null, period: null, parts: [], text: null });
-const op = (kind: string, a: number, b: number) => ({ kind, operands: [num(a), num(b)], expression: null, unit: null, denominator: null, values: [] });
-const empty = { difficulty: 1, shownWrong: null, figure: null, numbers: [], places: null, direction: null, sequence: null, pattern: null, relation: null, figureShows: null };
-
-/** A U10 story, whose words the AI wrote: the solve check reads them. */
-function story(text: string, operation = op("add", 7, 5), easier = { text: "6 + 5 = ?", operation: op("add", 6, 5) }) {
-  const b = buildQuestion({
-    ...empty, slot: "1.1", skill: "K5-take-away-change", text, format: "write-number", operation,
-    wrongAnswers: [{ value: num(99), cause: "count", description: "x", step: null }], easier,
-  }, { id: "q1", workbookId: "w", page: 3, question: 1, level: 10, skills: ["K5-take-away-change"] });
-  if (!b.package) throw new Error(JSON.stringify(b.check));
-  // (The builder prints code's wording of a story now, Codex at e6d79b6a, B1: the solve check is shown the AI's words
-  // as they would print, to read them on its own.)
-  return { ...b.package, text, textSource: "ai" as const };
+/** A U10 story whose words the AI wrote. The solve check reads that wording against the stored key. */
+function story(text: string) {
+  return { ...frozenSolveQuestion("ai"), text, textSource: "ai" as const };
 }
 
 /** A reader who solves a short story from its words alone: take-away words subtract, else the numbers are added. */
@@ -67,7 +56,7 @@ describe("the solve check", () => {
 
   it("fails an easier example whose text contradicts its key", async () => {
     // The question is sound; its easier example prints 6 - 5 over add [6, 5] (key 11).
-    const built = story("Mia has 7 cups and gets 5. How many in all?", op("add", 7, 5), { text: "6 - 5 = ?", operation: op("add", 6, 5) });
+    const built = story("Mia has 7 cups and gets 5. How many in all?");
     // (Code writes a story's easier example now, B1: the contradicting text is set as it would print.)
     const p = { ...built, easierExample: { ...built.easierExample!, text: "6 - 5 = ?" } };
     expect((await solveCheck(reader, p, 1000))!.verdict).toMatchObject({ status: "disagreed", reason: expect.stringContaining("the easier example") });
@@ -105,11 +94,7 @@ describe("the solve check", () => {
   });
 
   it("checks nothing code wrote: a U3 sum, whose words and easier example are code's", () => {
-    const b = buildQuestion({
-      ...empty, slot: "1.1", skill: "K5-take-away-change", text: "Mia has 7 shells. She gives away 5. How many does she have now?", format: "write-number", operation: op("add", 7, 5),
-      wrongAnswers: [{ value: num(99), cause: "count", description: "x", step: null }], easier: { text: "6 - 5 = ?", operation: op("add", 6, 5) },
-    }, { id: "q1", workbookId: "w", page: 3, question: 1, level: 3, skills: ["K5-take-away-change"] });
-    expect(toSolve(b.package!)).toEqual({ questions: [], key: [] });
+    expect(toSolve(frozenSolveQuestion("code"))).toEqual({ questions: [], key: [] });
   });
 
   it("takes an answer in any written form of the key's number, and a choice exactly", () => {

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import DeskPage from "./page";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 import type { DeliveryReceipt } from "@/lib/workbook-delivery";
 import type { WorkbookStore } from "@/lib/workbook-content";
@@ -26,7 +26,7 @@ const html = async (search?: Record<string, string>) => renderToStaticMarkup(awa
 beforeEach(async () => {
   vi.clearAllMocks(); state.notice = false;
   const store = memoryWorkbookStore({ children: [{ id: CHILD, parentId: PARENT }], now: () => new Date("2026-11-01T20:00:00Z") });
-  expect((await store.write(sampleWorkbook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: [1, 2, 3].map(p => `sample-token-0000000${p}`) }))).status).toBe("written");
+  expect((await store.write(frozenPrintedBook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: [1, 2, 3].map(p => `sample-token-0000000${p}`) }))).status).toBe("written");
   store.setStatus(BOOK, "shipped"); state.store = store;
   vi.spyOn(store, "workbook"); vi.spyOn(store, "page"); state.receipt.mockResolvedValue(receipt);
   state.sign.mockResolvedValue({ data: { signedUrl: "https://example.invalid/page.png" }, error: null });

@@ -11,9 +11,9 @@ import { WorkbookCommentReviewer } from "@/components/workbook-comment-reviewer"
 import type { ReactNode } from "react";
 import type { DraftCounts, RunDetail, RunListRow, WorkerStatus } from "@/lib/admin-store";
 import { adminWorkbookPath, adminWorkbookRunPath, draftPdfPath, when } from "@/lib/admin-view";
-import type { GeneratedPage, GeneratedQuestion, GeneratedWorkbook } from "@/lib/workbook-generator";
-import { isCodeWorded } from "@/lib/workbook-generator-items";
-import { runState, STALE_SECONDS, type DraftRendering, type RunSolve, type RunState, type WorkbookRun } from "@/lib/workbook-job";
+import type { DraftRendering, StoredPage, StoredQuestion, StoredWorkbook } from "@/lib/stored-workbook";
+import { isCodeWorded } from "@/lib/workbook-printed-wording";
+import { runState, STALE_SECONDS, type RunSolve, type RunState, type WorkbookRun } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, type RunActivity } from "@/lib/workbook-run-progress";
 import type { RenderProblem } from "@/lib/workbook-render";
 import { plainProblem, plainReason } from "@/lib/workbook-reason";
@@ -185,7 +185,7 @@ const typeText = (t: string) => PAGE_TYPE[t] ?? t;
 const partText = (p: string) => p.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /** What a page needs from the reviewer: its failed questions, fit problems, render problems and unchecked questions. */
-function pageIssues(page: GeneratedPage, problems: RenderProblem[], quality?: GeneratedWorkbook["quality"]) {
+function pageIssues(page: StoredPage, problems: RenderProblem[], quality?: StoredWorkbook["quality"]) {
   const failed = page.questions.filter((q) => q.check.status === "failed");
   const notChecked = page.questions.filter((q) => q.check.status === "not-checked");
   const fit = blockingFit(page), warnings = pageWarnings(page, quality); // #1248: room left and whole-book checks warn.
@@ -217,14 +217,14 @@ function ProblemList({ problems }: { problems: { question: number | null; reason
 // ---------- The solve check (#380 round 7) ----------
 
 /** Who wrote a question's printed words: code (a relation, or a whole-number operation at U1 to U9) or the AI. */
-export const wordedBy = (q: GeneratedQuestion): "code" | "AI" | null =>
+export const wordedBy = (q: StoredQuestion): "code" | "AI" | null =>
   !q.package ? null : q.package.textSource !== "human" && (isCodeWorded(q.package) || (q.package.item?.checks ?? []).some((c) => c.kind === "relation")) ? "code" : "AI";
 
 /** A question that failed because the solve check read it otherwise than the key, or could not confirm it. */
-const failedSolve = (q: GeneratedQuestion) => failedBySolve(q.check) !== null;
+const failedSolve = (q: StoredQuestion) => failedBySolve(q.check) !== null;
 
 /** The last check of the question as the draft prints it, including its picture, boxes and easier example. */
-function solveOf(q: GeneratedQuestion, solves: Map<string, RunSolve[]>): RunSolve | undefined {
+function solveOf(q: StoredQuestion, solves: Map<string, RunSolve[]>): RunSolve | undefined {
   const all = q.package ? solves.get(q.package.id) ?? [] : [];
   const printed = q.package ? toSolve(q.package).questions : [];
   return all.findLast((x) => x.log.questions.length === printed.length && printed.every((p, i) => {
@@ -235,7 +235,7 @@ function solveOf(q: GeneratedQuestion, solves: Map<string, RunSolve[]>): RunSolv
 }
 
 /** What the reader wrote in each box, and what the key says, as short lines ("Box a: 13"). */
-function solveAnswers(x: RunSolve, q: GeneratedQuestion): { reader: string[]; key: string[] } {
+function solveAnswers(x: RunSolve, q: StoredQuestion): { reader: string[]; key: string[] } {
   let given: { question?: string; box?: string; answer?: unknown }[] = [];
   try {
     const parsed = JSON.parse(x.log.answers) as { answers?: unknown };
@@ -255,10 +255,10 @@ function solveAnswers(x: RunSolve, q: GeneratedQuestion): { reader: string[]; ke
 }
 
 /** A question's solve check state (R379-1): from its own failed check first, else the verdict of its check. */
-const solveStateOf = (q: GeneratedQuestion, solves: Map<string, RunSolve[]>): SolveState => questionSolveState(q.check, solveOf(q, solves)?.verdict);
+const solveStateOf = (q: StoredQuestion, solves: Map<string, RunSolve[]>): SolveState => questionSolveState(q.check, solveOf(q, solves)?.verdict);
 
 /** The draft's solve check result, the one state the top box, the chip, the table and the rows share (R379-1). */
-function draftSolveSummary(questions: GeneratedQuestion[], solves: Map<string, RunSolve[]>): SolveSummary {
+function draftSolveSummary(questions: StoredQuestion[], solves: Map<string, RunSolve[]>): SolveSummary {
   const states = questions.filter((q) => !q.package || failedSolve(q) || toSolve(q.package).questions.length > 0).map((q) => solveStateOf(q, solves));
   return solveSummary(states, solves.size > 0);
 }
@@ -282,7 +282,7 @@ function SolveFact({ solves, summary }: { solves: RunSolve[]; summary: SolveSumm
 }
 
 /** The questions of the draft that failed the solve check, with what the reader answered and the key. */
-function SolveFailures({ pages, solves, summary }: { pages: GeneratedPage[]; solves: Map<string, RunSolve[]>; summary: SolveSummary }) {
+function SolveFailures({ pages, solves, summary }: { pages: StoredPage[]; solves: Map<string, RunSolve[]>; summary: SolveSummary }) {
   const rows = pages.flatMap((p) => p.questions.map((q) => ({ p, q, x: solveOf(q, solves), state: solveStateOf(q, solves) }))
     .filter(({ state }) => state === "disagreed" || state === "errored"));
   const text = solveTableText(summary);
@@ -306,7 +306,7 @@ function SolveFailures({ pages, solves, summary }: { pages: GeneratedPage[]; sol
   </>;
 }
 
-function QuestionCheckCell({ q, solve }: { q: GeneratedQuestion; solve?: RunSolve }) {
+function QuestionCheckCell({ q, solve }: { q: StoredQuestion; solve?: RunSolve }) {
   // The shared state (R379-1): a check that errored or ran out of time is never a disagreement.
   const state = questionSolveState(q.check, solve?.verdict);
   const solveChip = (state === "disagreed" || state === "errored")
@@ -329,7 +329,7 @@ function QuestionCheckCell({ q, solve }: { q: GeneratedQuestion; solve?: RunSolv
   </>;
 }
 
-function DraftQuestionRow({ q, box, solve }: { q: GeneratedQuestion; box: boolean; solve?: RunSolve }) {
+function DraftQuestionRow({ q, box, solve }: { q: StoredQuestion; box: boolean; solve?: RunSolve }) {
   const cls = q.check.status === "failed" ? "is-bad" : q.check.status === "not-checked" ? "is-warn" : undefined;
   const words = wordedBy(q);
   return <tr className={cls}>
@@ -341,7 +341,7 @@ function DraftQuestionRow({ q, box, solve }: { q: GeneratedQuestion; box: boolea
   </tr>;
 }
 
-function DraftPageImage({ page, image, url }: { page: GeneratedPage; image: DraftRendering["pages"][number]; url: string | undefined }) {
+function DraftPageImage({ page, image, url }: { page: StoredPage; image: DraftRendering["pages"][number]; url: string | undefined }) {
   const title = `Page ${page.number} · ${typeText(page.type)}`;
   const { width, height } = image.image;
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
@@ -361,7 +361,7 @@ function DraftPageImage({ page, image, url }: { page: GeneratedPage; image: Draf
   );
 }
 
-function DraftPageSection({ page, detail, solves }: { page: GeneratedPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; solves: Map<string, RunSolve[]> }) {
+function DraftPageSection({ page, detail, solves }: { page: StoredPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; solves: Map<string, RunSolve[]> }) {
   const image = detail.rendering?.pages.find((p) => p.number === page.number);
   const problems = detail.problems.filter((p) => p.page === page.number);
   const issues = pageIssues(page, problems, detail.workbook.quality);
@@ -452,7 +452,7 @@ const ICON_WARN = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 /** A draft page as a thumbnail: its image (or why there is none), its title and its check marks. */
-function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: GeneratedPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; href?: string }) {
+function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: StoredPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; href?: string }) {
   const image = detail.rendering?.pages.find((p) => p.number === page.number);
   const problems = detail.problems.filter((p) => p.page === page.number);
   const i = pageIssues(page, problems, detail.workbook.quality);

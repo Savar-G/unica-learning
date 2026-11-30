@@ -1,35 +1,20 @@
+import type { EditCheckpoint, ReviewComment, WorkbookEdit } from "./workbook-edit-record";
+export { EDIT_LEASE_MS, type EditCheckpoint, type ReviewComment, type WorkbookEdit } from "./workbook-edit-record";
 import { editCalls, EditCallLimitError, type EditCallStore } from "@/lib/workbook-edit-calls";
-import type { Json } from "@/lib/database.types";
 import { workbookQuality } from "@/lib/workbook-quality";
 import type { AiClient } from "@/lib/ai-client";
 import type { GeneratedWorkbook, GenerateInput, GenerateDeps } from "@/lib/workbook-generator";
 import { personalBookIssues, reviseWorkbookPage, withPersonalIssues, WriterPersistenceError } from "@/lib/workbook-generator";
-import type { DraftRendering, RunActor, RunRunner, RunSolve } from "@/lib/workbook-job";
+import type { DraftRendering, RunRunner, RunSolve } from "@/lib/workbook-job";
 import type { RenderProblem } from "@/lib/workbook-render";
-import { LAYOUT_REVIEW_MESSAGE, UNCHANGED_COMMENT_MESSAGE, workbookCommentChanged, workbookCommentRoute, type CommentRoute } from "@/lib/workbook-comment-route";
+import { LAYOUT_REVIEW_MESSAGE, UNCHANGED_COMMENT_MESSAGE, workbookCommentChanged, workbookCommentRoute } from "@/lib/workbook-comment-route";
 import { newIntroGaps } from "@/lib/workbook-taught";
 
-export interface ReviewComment {
-  route?: CommentRoute;
-  resultNote?: string | null;
-  requestKey?: string;
-  id: string; draftId: string; revision: number; page: number; question: number | null;
-  x: number; y: number; note: string; item: unknown; actor: RunActor; createdAt: string;
-  status: "pending" | "sent" | "done" | "failed" | "stale"; error: string | null;
-  batchId: string | null; before: unknown; after: unknown;
-}
 export interface EditFrame { calls?: 1; build: string | null; model: string | null; solveModel: string; layoutPages?: number[]; }
-export const EDIT_LEASE_MS = 6 * 60_000;
-
-export interface WorkbookEdit {
-  id: string; draftId: string; revision: number; runner: RunRunner;
-  status: "queued" | "running" | "done" | "failed"; error: string | null; createdAt: string; lease: string | null; expiresAt?: string | null; stalled?: boolean;
-}
 export type EditResult = { status: "queued"; id: string } | { status: "refused" | "layout-review"; reason: string };
 export interface EditSnapshot {
   draft: GeneratedWorkbook; rendering: DraftRendering | null; problems: RenderProblem[]; revision: number; input: GenerateInput; parentId: string;
 }
-export interface EditCheckpoint { number: number; responses?: Json[]; page?: GeneratedWorkbook["pages"][number]; image?: DraftRendering["pages"][number]; error?: string; pending?: boolean; solves?: RunSolve[] }
 export interface WorkbookEditStore extends EditCallStore {
   frame(id: string, lease: string, frame: EditFrame): Promise<EditFrame | null>;
   checkpoints(id: string): Promise<EditCheckpoint[]>;

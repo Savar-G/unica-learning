@@ -8,6 +8,10 @@ Workbook generator v2 is under development. It will make workbooks from an appro
 - The switch to v2 is not done. After the switch, v2 will make every new workbook, and the v1 generator and its tests will be removed (architecture spec 10.6). Existing v1 books must still scan. v2 imports no v1 generator code.
 - For v1 books, read [rendering](workbook-rendering.md), [rounds](workbook-rounds.md) and [the fast loop](workbook-fast-loop.md).
 
+## Stored books and readers
+
+Schedule and admin readers share the stored revision, page and rendering types. The answer view reads the published book and its question packages. The Book 1 report takes a plan from the current planner through a separate preview adapter. Repository guard checks keep the readers and their fixtures independent of the v1 generator modules. Scan, crop and parent-answer tests use frozen synthetic books captured at `69054bd6`.
+
 ## Level names families see
 
 Use the level number from the workbook when naming a v2 level, for example `Level 5`.

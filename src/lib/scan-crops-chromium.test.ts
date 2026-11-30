@@ -4,7 +4,7 @@ import { calibratePhoto, cropBox, cropPlan, type Calibration, type CropItem, typ
 import { cropCut, drawDigit, greyRaster, photoJpeg, photographed, readDigit, rotatedCorners, uprightCorners } from "@/lib/scan-synthetic";
 import { printContractForPhoto, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { pageUrl, renderWorkbook, type DraftPage } from "@/lib/workbook-render";
-import { sampleBook } from "@/lib/workbook-sample-book";
+import { frozenDraftPageBook } from "@/lib/printed-book.fixture";
 import { workbookTemplate } from "@/lib/workbook-template";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
@@ -16,14 +16,13 @@ const chromium = await findChromium();
 const engine = sharedChromiumPrintEngine();
 afterAll(() => engine.close());
 const PARENT = "11111111-1111-4111-8111-111111111111";
-const CHILD = "22222222-2222-4222-8222-222222222222";
 const REVISION = "c".repeat(28);
 
 const SIZE = { width: 1500, height: 1900 };
 const renderedCache = new Map<string, ReturnType<typeof renderLevelPages>>();
 
 async function renderLevelPages(level: string) {
-  const { draft } = sampleBook({ level, workbookId: "55555555-5555-4555-8555-000000000041", childId: CHILD, child: "Mateo", number: 2 });
+  const draft = frozenDraftPageBook(level === "U4" ? "cropU4" : "cropU16");
   // The first Day 1 pages that hold at least one question.
   const pages = draft.pages.filter((p: DraftPage) => p.dayLabel === "Day 1" && p.questions.length > 0).slice(0, 4);
   const result = await renderWorkbook({ draft: { ...draft, pages }, parentId: PARENT, template: workbookTemplate(await fixedTemplateFonts()), engine });
