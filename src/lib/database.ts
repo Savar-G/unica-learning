@@ -1,3 +1,4 @@
+import type { ScanReviewOffer } from "@/lib/scan-manual-review-copy";
 import type { Database as Generated, Json } from "@/lib/database.types";
 import type { AdStep } from "@/lib/ad-visit-steps";
 import type { MathHelp } from "@/lib/learning-style";
@@ -197,6 +198,19 @@ type WithNullArgs<Fn, K> = Fn extends unknown
   : never;
 type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] } & {
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
+  retain_scan_manual_review: {
+    Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string };
+    Returns: boolean;
+  };
+  scan_review_offers: { Args: { p_parent: string; p_child: string }; Returns: ScanReviewOffer[] };
+  request_scan_manual_review: { Args: { p_parent: string; p_id: string }; Returns: boolean };
+  discard_scan_manual_review: { Args: { p_parent: string; p_id: string }; Returns: boolean };
+  scan_manual_review_queue: {
+    Args: { p_id?: string; p_with_tests?: boolean };
+    Returns: { photo_id: string; parent_id: string; page_number: number; book_number: number; requested_at: string }[];
+  };
+  place_scan_manual_review: { Args: { p_id: string; p_actor: string }; Returns: { parent_id: string; old_photo_id: string }[] };
+  retained_scan_manual_reviews: { Args: { p_ids: string[] }; Returns: string[] };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
     Returns: string;

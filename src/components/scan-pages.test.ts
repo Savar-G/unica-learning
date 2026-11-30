@@ -366,6 +366,28 @@ it("retakes a refused page, keeping the old photo until the server accepts its r
   expect(button("Page 11, ready, not sent yet")).toBeDefined();
 });
 
+it("shows a receipt after a parent chooses to send a twice-refused scan to the team", async () => {
+  const backend = global.fetch;
+  let requested = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") {
+      expect(init?.method).toBe("POST");
+      requested = true;
+      return Response.json({ status: "received" });
+    }
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
+  });
+  await render();
+  expect(requested).toBe(false);
+  await act(async () => button("Send it to our team")!.click());
+  await settle();
+  expect(requested).toBe(true);
+  expect(text()).toContain("We received your photo of page 11.");
+  expect(button("Send it to our team")).toBeUndefined();
+});
+
 it("keeps the earlier saved photo when the retake upload is refused", async () => {
   await render();
   await choose("library", "two-p11.jpg");
@@ -491,6 +513,34 @@ const changeChild = async () => {
   await settle();
 };
 const twoChildren = () => { kids = [{ id: "child", first_name: "Leah" }, { id: "other", first_name: "Sam" }]; };
+
+it("keeps the selected child's listing when another child's team-review request finishes late", async () => {
+  twoChildren();
+  const backend = global.fetch;
+  const lateReview = Promise.withResolvers<Response>();
+  const listings: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") return lateReview.promise;
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    const child = new URL(path, "https://example.test").searchParams.get("child");
+    if (child) listings.push(child);
+    if (child !== "child") return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested: false, placed: false }] });
+  });
+  await render();
+  await act(async () => button("Send it to our team")!.click());
+  await changeChild();
+  expect(listings.at(-1)).toBe("other");
+  const oldReads = listings.filter((child) => child === "child").length;
+
+  await act(async () => lateReview.resolve(Response.json({ status: "received" })));
+  await settle();
+
+  expect(listings.filter((child) => child === "child")).toHaveLength(oldReads);
+  expect(button("Send it to our team")).toBeUndefined();
+  expect(text()).not.toContain("We received your photo of page 11.");
+});
 
 it("keeps a saved photo when the child changes after the upload landed and every answer about it was lost", async () => {
   shortWaits(); twoChildren(); losePuts = 1; loseStatus = true;

@@ -21,7 +21,8 @@ const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", () => ({ after: (task: () => unknown) => { later.push(task); } }));
 vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async (_db: unknown, _parent: string, _child: string, checks: boolean) => { due.order.push("stack"); return { photos: [], pages: [], echoed: checks }; } }));
 // The family's children: only CHILD is this family's.
-const children = { from: (table: string) => ({ select: () => ({ eq: (_c: string, id: string) => ({ eq: (_p: string, owner: string) => ({
+const reviewOffers = vi.hoisted(() => vi.fn());
+const children = { rpc: reviewOffers, from: (table: string) => ({ select: () => ({ eq: (_c: string, id: string) => ({ eq: (_p: string, owner: string) => ({
   maybeSingle: async () => ({ data: table === "children" && owner === "family" && id === "22222222-2222-4222-8222-222222222222" ? { id } : null, error: null }),
 }) }) }) }) };
 vi.mock("@/lib/scan-photo-server", () => ({
@@ -33,7 +34,7 @@ import { GET } from "./route";
 const stack = async (child = CHILD) => (await GET(new Request(`https://unicalearning.com/api/account/scans?child=${child}`))).json();
 
 beforeEach(() => { Object.assign(f, { marked: false, plan: { open: true, reason: "open" }, asked: [] }); Object.assign(due, { asked: [], sent: [], order: [] }); later.length = 0; vi.stubEnv("SCAN_MARKING_ENABLED", "families"); });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { reviewOffers.mockReset(); vi.unstubAllEnvs(); });
 
 it.each(["open", "ending_until_end"])("families mode gives a real family the checks while the child's plan is %s", async (reason) => {
   f.plan = { open: true, reason };
@@ -67,4 +68,21 @@ it("the first load sends the family's pages whose Undo passed while nobody was h
   // The page's polls do not ask again.
   await stack();
   expect(due.asked).toHaveLength(1);
+});
+
+it("returns a retryable response when the manual-review lookup fails", async () => {
+  vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
+  reviewOffers.mockResolvedValue({ data: null, error: { code: "XX000" } });
+
+  const response = await GET(new Request(`https://unicalearning.com/api/account/scans?child=${CHILD}`));
+
+  expect(reviewOffers).toHaveBeenCalledWith("scan_review_offers", { p_parent: "family", p_child: CHILD });
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "unavailable" });
+});
+
+it("loads the stack without querying manual-review offers when the flag is off", async () => {
+  vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "");
+  expect(await stack()).toMatchObject({ photos: [] });
+  expect(reviewOffers).not.toHaveBeenCalled();
 });
