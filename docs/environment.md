@@ -63,7 +63,7 @@ All switches fail closed unless set to the exact value documented below. Do not 
 | `FIRST_PAGES_EMAIL_ENABLED` | Exact `on` lets `/api/reminders` send the first-pages sample PDF email. On in Production since 2026-11-11. |
 | `SCAN_PAGES_ENABLED` | Exact `on` opens page scanning to all signed-in families (`docs/scan-pages.md`); otherwise test families and admins only. |
 | `SCAN_MARKING_ENABLED` | Unset = off; `test-only` or `families` (`docs/scan-marking.md`). |
-| `SHEET_HELP_NOTICES` | Unset = off. Set to `on` after approval of the copy to show and email the notice after a third failed sheet attempt. |
+| `SHEET_HELP_NOTICES` | Unset = off. Founders set to `on` after merge to show and email the notice after a third failed sheet attempt. |
 | `SCAN_MARKING_TEST_PARENT_IDS` | Optional allow-list for `test-only` marking; malformed list closes marking for everyone. |
 | `SCAN_MARKING_ESCALATION` | Exact `on` sends unsure scan answers once to Claude Opus 5.5 (Anthropic then Azure global, never Google) before team review (`docs/scan-marking-escalation.md`). Requires enabled `anthropic/claude-opus-5.5` row in `scan_marking_prices`. |
 | `SCAN_TEAM_EMAIL_ENABLED` | Exact `on` sends one daily 8 a.m. Pacific team email to `SIGNUP_NOTIFY_EMAIL` with waiting real-family scan count (`src/lib/scan-team-email.ts`). |

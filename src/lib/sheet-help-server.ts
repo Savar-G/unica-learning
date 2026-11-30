@@ -10,8 +10,8 @@ import { adminClient } from "@/lib/supabase-auth";
 type DB = SupabaseClient<Database>;
 type Notice = Database["public"]["Tables"]["sheet_help_notices"]["Row"];
 type DeliveryNotice = Pick<Notice, "id" | "email_state" | "email_first_attempt_at" | "email_due_at">;
-const DASHBOARD_COLUMNS = "id, child_id, skill";
-const CALL_COLUMNS = "id, child_id, workbook_id, page_number, question_number, skill";
+const DASHBOARD_COLUMNS = "id, child_id, skill, child:children!inner(first_name)";
+const CALL_COLUMNS = "id, child_id, workbook_id, page_number, question_number, skill, child:children!inner(first_name)";
 const RETRY_MS = 60 * 60 * 1000;
 // Resend retains a request key for 24 hours. The margin covers clock skew and request time.
 const RETRY_WINDOW_MS = 23 * RETRY_MS;
@@ -36,15 +36,20 @@ export async function sheetHelpCall(parent: string, id: string) {
   return error ? null : data;
 }
 
-async function recipient(db: DB, notice: Pick<Notice, "parent_id" | "child_id">) {
+async function recipient(db: DB, notice: Pick<Notice, "id" | "parent_id" | "child_id">) {
   const [parent, test, deleting] = await Promise.all([
     db.from("parents").select("email, deletion_requested_at").eq("id", notice.parent_id).maybeSingle(),
     db.from("test_accounts").select("parent_id").eq("parent_id", notice.parent_id).maybeSingle(),
     db.from("child_deletions").select("child_id").eq("child_id", notice.child_id).maybeSingle(),
   ]);
   if (parent.error || test.error || deleting.error) throw new Error("sheet_help_recipient");
-  return parent.data?.email && !parent.data.deletion_requested_at && !test.data && !deleting.data
-    ? parent.data.email : null;
+  if (!parent.data?.email || parent.data.deletion_requested_at || test.data || deleting.data) return null;
+  // A completed child deletion removes both the deletion marker and the notice.
+  // Read the live notice and its child after reading the markers, including on admission.
+  const { data, error } = await db.from("sheet_help_notices").select("child:children!inner(first_name)")
+    .eq("id", notice.id).eq("parent_id", notice.parent_id).eq("child_id", notice.child_id).maybeSingle();
+  if (error) throw new Error("sheet_help_recipient_notice");
+  return data?.child.first_name ? { to: parent.data.email, child: data.child.first_name } : null;
 }
 
 function updateNotice(db: DB, notice: DeliveryNotice, patch: Database["public"]["Tables"]["sheet_help_notices"]["Update"]) {
@@ -99,16 +104,21 @@ export async function sendSheetHelpNotices(db: DB, options: { child?: string; tr
       if (update.error) throw new Error("sheet_help_expire_claim");
       continue;
     }
-    const to = await recipient(db, notice);
-    if (!to) {
+    const address = await recipient(db, notice);
+    if (!address) {
       const update = await updateNotice(db, notice, { email_state: isRetry ? "unknown" : "skipped" });
       if (update.error) throw new Error("sheet_help_skip");
       continue;
     }
-    const message = { sender: { to: "parent" as const }, to, idempotencyKey: `sheet-help/${notice.id}`, ...sheetHelpEmail(notice, SITE_URL) };
+    const { to, child } = address;
+    const message = { sender: { to: "parent" as const }, to, idempotencyKey: `sheet-help/${notice.id}`, ...sheetHelpEmail({ ...notice, child }, SITE_URL) };
     await sendEmailOnce(sheetHelpLedger(db, notice, started), notice.id, message, {
       transport: options.transport,
-      admit: async () => enabled() && await recipient(db, notice) === to,
+      admit: async () => {
+        if (!enabled()) return false;
+        const latest = await recipient(db, notice);
+        return latest?.to === to && latest.child === child;
+      },
     });
   }
 }

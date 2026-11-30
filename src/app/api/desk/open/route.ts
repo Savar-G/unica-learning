@@ -29,10 +29,12 @@ export async function POST(request: Request) {
   if (!child) return to("/account");
   if (open && open.childId !== child.id) return to(DESK_HOME);
   const sheetHelp = form?.get("sheetHelp");
-  const help = isUuid(sheetHelp) ? await sheetHelpCall(parent, sheetHelp) : null;
+  const [help, pinSet] = await Promise.all([
+    isUuid(sheetHelp) ? sheetHelpCall(parent, sheetHelp) : null,
+    pinIsSet(parent),
+  ]);
   if (sheetHelp != null && help?.child_id !== child.id) return to("/account");
 
-  const pinSet = await pinIsSet(parent);
   if (pinSet === null) return to("/account?desk=error");
   if (!pinSet) return to(help ? `/account/pin?desk=1&sheetHelp=${help.id}` : "/account/pin?desk=1");
 

@@ -4,12 +4,12 @@ import { SHEET_HELP_COPY, sheetHelpPath } from "@/lib/sheet-help-copy";
 const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => entities[character]);
 
-export function sheetHelpEmail(notice: { id: string; skill: string }, origin: string) {
+export function sheetHelpEmail(notice: { id: string; skill: string; child: string }, origin: string) {
   const url = new URL(sheetHelpPath(notice.id), origin).href;
-  const subject = SHEET_HELP_COPY.subject(notice.skill);
-  const paragraph = SHEET_HELP_COPY.body(notice.skill);
+  const subject = SHEET_HELP_COPY.subject(notice.child, notice.skill);
+  const paragraph = SHEET_HELP_COPY.body(notice.child, notice.skill);
   const action = SHEET_HELP_COPY.action;
-  const footer = { why: SHEET_HELP_COPY.emailReason };
+  const footer = { why: SHEET_HELP_COPY.emailReason(notice.child) };
   return {
     subject,
     text: [paragraph, `${action}: ${url}`, emailSignatureText(), emailFooterText(footer)].join("\n\n"),

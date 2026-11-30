@@ -1,10 +1,10 @@
-// Placeholder wording for Cedric to approve. Keep SHEET_HELP_NOTICES off until this copy is approved.
+// Approved on 2026-11-30. The founders own activation of SHEET_HELP_NOTICES.
 export const SHEET_HELP_COPY = {
-  title: "[Placeholder] Help with this skill",
-  subject: (skill: string) => `[Placeholder] Help with ${skill}`,
-  body: (skill: string) => `[Placeholder] This sheet on ${skill} needs more practice. Open a call with Maya, the AI Teaching Assistant.`,
-  action: "[Placeholder] Call Maya",
-  emailReason: "[Placeholder] You received this because your child has worked on this skill in their Unica Learning workbook.",
+  title: (skill: string) => `Extra help with ${skill}`,
+  subject: (child: string, skill: string) => `${child} could use a hand with ${skill}`,
+  body: (child: string, skill: string) => `${child} has worked on the ${skill} sheet three times. A short lesson with Maya, our AI Teaching Assistant, can help it click.`,
+  action: "Start a lesson with Maya",
+  emailReason: (child: string) => `You're receiving this because ${child} is working through their Unica Learning workbook.`,
 } as const;
 
 export const sheetHelpPath = (id: string) => `/account/sheet-help/${id}`;
