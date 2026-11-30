@@ -194,7 +194,13 @@ type NullArgs = KnownArgs<{
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
   : never;
-type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] };
+type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] } & {
+  stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
+  commit_scan_retake: {
+    Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
+    Returns: string;
+  };
+};
 
 export type Database = {
   [S in keyof Generated]: S extends "public"

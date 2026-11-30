@@ -33,7 +33,7 @@ type Mode = "phone" | "desktop";
  * `replaceOf`: "Use this new photo instead" (#4): the page's ready photo this one replaces on the server.
  * `smaller`: the upload timed out once, so it is sent encoded smaller (#5).
  */
-type Local = StackUpload & { file: File; replaces?: string; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
+type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
 export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[] };
 
@@ -299,6 +299,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     urls.current.set(key, url);
     setThumbs((t) => ({ ...t, [key]: url }));
   }, []);
+  const dropUrl = useCallback((key: string) => {
+    const url = urls.current.get(key);
+    if (url) { URL.revokeObjectURL(url); urls.current.delete(key); }
+  }, []);
   /** Ends every wait for room now: the photo asks the server again at once. */
   const wakeAll = useCallback(() => { for (const wake of [...naps.current]) wake(); }, []);
   /** A wait that `wakeAll` can cut short. */
@@ -343,6 +347,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           const resolved = uploadsRef.current.filter((u) => replacementVerdict(u, checkedPhotos, data.checks));
           for (const u of resolved) {
             const photo = replacementVerdict(u, checkedPhotos, data.checks)!;
+            const previous = u.target?.photoId ?? u.replaceOf;
+            if (previous && !data.photos.some((p) => p.id === previous)) dropUrl(previous);
             if (u.target && (photo.pageId !== u.target.pageId || photo.workbookId !== u.target.workbookId)) {
               const day = data.pages.find((p) => p.id === photo.pageId)?.day;
               setMessage({ text: `This photo is page ${photo.pageNumber}${day ? ` · ${day}` : ""}. It did not replace page ${u.target.pageNumber}${u.target.day ? ` · ${u.target.day}` : ""}. Take another photo of page ${u.target.pageNumber}.`, failed: false });
@@ -373,7 +379,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       } finally { if (listFlight.current === flight) listFlight.current = null; }
     })();
     return flight.promise;
-  }, [child, putUploads, unavailable]);
+  }, [child, dropUrl, putUploads, unavailable]);
 
   // Account changes and leaving the page clear every image.
   useEffect(() => {
@@ -418,11 +424,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const found = uploadsRef.current.filter((u) => u.status === "refused" && u.reservation && here.has(u.reservation) && !running.current.has(u.key));
     if (!found.length) return;
     for (const u of found) {
-      const url = urls.current.get(u.key);
-      if (url) { URL.revokeObjectURL(url); urls.current.delete(u.key); }
+      dropUrl(u.key);
     }
     putUploads(uploadsRef.current.filter((u) => !found.includes(u)));
-  }, [listing, putUploads]);
+  }, [listing, dropUrl, putUploads]);
 
   // Thumbnails, two at a time, through the checked image route.
   useEffect(() => {
@@ -500,8 +505,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [live, child, load, automaticNow]);
 
   async function uploadOne(u: Local, version: number): Promise<{ id: string; thumb: Blob } | UploadRefusal> {
-    if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
-    if (u.replaces) await api(`/api/account/scans/${u.replaces}`, { method: "DELETE" }).catch(() => {});
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
     let blob: Blob;
     try { blob = await prepareScanPhoto(u.file, u.smaller ? SMALLER_ENCODING : PHOTO_ENCODING); }
@@ -634,7 +637,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         if (filed?.child_id && filed.child_id !== child) putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
         else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
       }
-      for (const gone of [next.replaces, next.replaceOf]) { const old = gone && urls.current.get(gone); if (gone && old) { URL.revokeObjectURL(old); urls.current.delete(gone); } }
       await load().catch(() => {});
     } finally {
       if (version === epoch.current) { running.current.delete(next.key); pumpRef.current(); }
@@ -665,12 +667,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const oldPhoto = listing?.photos.find((p) => p.id === replaces);
     const oldPage = listing?.pages.find((p) => p.id === oldPhoto?.pageId);
     const target = oldLocal?.target ?? (oldPhoto ? { photoId: oldPhoto.id, pageId: oldPhoto.pageId, workbookId: oldPhoto.workbookId, pageNumber: oldPhoto.pageNumber, day: oldPage?.day ?? null } : undefined);
-    // A retake of a photo that never reached us replaces it here; a retake of a saved photo deletes that photo first.
+    // Retire a local attempt here. The server swaps saved photos after accepting the replacement.
     if (replaces) list = retireUploads(replaces);
     const added: Local[] = [...files].map((file, i) => ({
       key: `local:${crypto.randomUUID()}`, file, status: "waiting" as const, source,
       target: i === 0 ? target : undefined,
-      replaces: i === 0 && replaces && !replaces.startsWith("local:") ? replaces : undefined,
+      replaceOf: i === 0 ? target?.photoId ?? undefined : undefined,
     }));
     // Small thumbnails, made one at a time (#9): a full-size image per photo runs a phone out of memory by about 30.
     const version = epoch.current;
@@ -960,12 +962,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         duplicateTimers.current.delete(u.key);
         if (version !== epoch.current) return;
         if (!uploadsRef.current.some((x) => x.key === u.key && x.status === "refused" && x.reason === "duplicate")) return;
-        const url = urls.current.get(u.key);
-        if (url) { URL.revokeObjectURL(url); urls.current.delete(u.key); }
+        dropUrl(u.key);
         putUploads(uploadsRef.current.filter((x) => x.key !== u.key));
       }, duplicateMs));
     }
-  }, [uploads, capturing, putUploads, duplicateMs]);
+  }, [uploads, capturing, dropUrl, putUploads, duplicateMs]);
   useEffect(() => () => { for (const t of duplicateTimers.current.values()) clearTimeout(t); duplicateTimers.current.clear(); }, []);
   /** "Use this new photo instead" (#4): the new photo goes up again and replaces the page's ready photo, not sent yet. */
   function takeInstead(key: string) {
@@ -1005,8 +1006,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (!sessionCurrent.current) return;
     setSheet(null);
     if (t.uploadKey) {
-      const url = urls.current.get(t.uploadKey);
-      if (url) { URL.revokeObjectURL(url); urls.current.delete(t.uploadKey); }
+      dropUrl(t.uploadKey);
       const reservation = uploadsRef.current.find((u) => u.key === t.uploadKey)?.reservation;
       // The parent asked for this delete, so it may remove a photo that reached the server after a lost answer.
       if (reservation) void api(`/api/account/scans/${reservation}`, { method: "DELETE" }).then(() => load()).catch(() => {});
@@ -1017,8 +1017,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     try {
       await api(`/api/account/scans/${t.photoId}`, { method: "DELETE" });
       if (version !== epoch.current || !sessionCurrent.current) return;
-      const url = urls.current.get(t.photoId);
-      if (url) { URL.revokeObjectURL(url); urls.current.delete(t.photoId); }
+      dropUrl(t.photoId);
       setBatch((b) => b.filter((id) => id !== t.photoId));
       setMessage({ text: "Photo deleted.", failed: false });
       wakeAll();
