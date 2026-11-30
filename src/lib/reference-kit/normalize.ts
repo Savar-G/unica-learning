@@ -46,11 +46,14 @@ const COMMANDS: Readonly<Record<string, string>> = {
 
 /** Display and storage spellings. Leave the rest of the printed text and its spacing alone. */
 export function canonicalNotationText(text: string): string {
+  let previousPowerEnd = -1;
   return text
-    .replace(/[^\S\r\n\u2028\u2029]*\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/gu,
+    .replace(/[^\S\r\n\u2028\u2029]*\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.⁰¹²³⁴⁵⁶⁷⁸⁹])/gu,
       (match: string, grouped: string | undefined, bare: string | undefined, offset: number, input: string) => {
-        // A caret after an existing superscript separates two powers.
-        if (startsTerm(input, offset) || /[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(input[offset - 1])) return match;
+        // Keep a caret separator after a preceding caret or Unicode power.
+        const followsPower = offset === previousPowerEnd || /[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(input[offset - 1]);
+        previousPowerEnd = offset + match.length;
+        if (followsPower || startsTerm(input, offset)) return match;
         return Array.from(grouped ?? bare ?? "", char =>
           char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join("");
       })

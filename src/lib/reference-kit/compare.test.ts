@@ -4670,6 +4670,22 @@ describe("equivalent printed notation and response formatting", () => {
     }
   });
 
+  it("keeps successive caret powers separate when storing their notation", () => {
+    for (const [written, expected] of [
+      ["x^2^3", "x²^3"],
+      ["x^2 ^3", "x² ^3"],
+      ["x^{2}\u00a0^{3}", "x²\u00a0^{3}"],
+      ["x^2 ^3 ^4", "x² ^3 ^4"],
+    ]) {
+      const stored = canonicalNotationText(written);
+      expect(stored).toBe(expected);
+      expect(canonicalNotationText(stored)).toBe(stored);
+      expect(normalizeNotationText(stored)).toBe(normalizeNotationText(written));
+      expect(normalizeNotationText(stored)).not.toBe(normalizeNotationText("x^23"));
+    }
+    expect(canonicalNotationText("x^23 + y^6")).toBe("x²³ + y⁶");
+  });
+
   it.each([["\\times", "×"], ["\\cdot", "·"], ["\\div", "÷"], ["\\le", "≤"]])(
     "recognizes a root index after the operator %s",
     (latex, symbol) => {
