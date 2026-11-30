@@ -16,7 +16,7 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| Unica Learning is a personalized math learning program for children aged 5 to 14, Kindergarten to Grade 9, in Canada. | `src/lib/site.ts:42` (HERO), `src/lib/ai-summary.ts:41` | 2026-11-14 |
+| Unica Learning is a personalized math learning program for children in Grades 3 to 12 in Canada. | UNI-223, `src/lib/site.ts` (HERO) | 2026-11-30 |
 | In headlines, kickers, ads and social posts, call it "a personalized math learning program". In a blog body, "workbook" may name the paper book that arrives in the mail. | `AGENTS.md` (marketing copy rule), `docs/blog-style.md` | 2026-11-14 |
 | Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:42` (HERO.lead) | 2026-11-14 |
 | The program is for math. Reading is planned for later. | `src/lib/faq.ts:17`, `src/lib/site.ts:11` | 2026-11-14 |
@@ -27,12 +27,12 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| The program is for Kindergarten to Grade 9, ages 5 to 14. | `src/lib/site.ts:14` (PLANS.one.note) | 2026-11-14 |
+| The program and signup are for Grades 3 to 12. | UNI-223, `src/lib/assessment/grades.ts` (PUBLIC_GRADES) | 2026-11-30 |
 | The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:20`, `src/app/(site)/terms/page.tsx:22` | 2026-11-14 |
 | The paid program is open to families on the BC curriculum. Families on other curricula can join the workbook waitlist after the report, with no card. | `src/lib/faq.ts:18`, `src/app/(site)/pricing/page.tsx:21` | 2026-11-14 |
 | The free assessment is open to families across Canada. | `src/lib/faq.ts:18`, `src/app/(site)/math-assessment/page.tsx` | 2026-11-14 |
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:19`, `src/lib/faq.ts:20` | 2026-11-14 |
-| The curriculum has 30 levels built from the BC curriculum, Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
+| The curriculum page includes a guide to math skills in the existing 30-level sequence, from Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
 | Province-specific alignment is expanding, so the books may not yet cover every topic in a local curriculum. | `src/app/(site)/pricing/page.tsx:52`, `src/lib/faq.ts:20` | 2026-11-14 |
 | A workbook made by the new generator uses its level number as the name, for example Level 5. Previously printed books keep their original U-level names in history. | [UNI-222 label decision](https://github.com/Savar-G/unica-learning/pull/1275), `docs/workbook-v2.md` | 2026-11-29 |
 

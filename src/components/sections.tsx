@@ -300,7 +300,7 @@ export function Footer({ children }: { children?: ReactNode }) {
         <footer className="foot">
           <div className="foot-brand">
             <a className="logo" href="#top">{BRAND}<b /></a>
-            <p>A personalized math learning program for ages 5 to 14.</p>
+            <p>A personalized math learning program for Grades 3 to 12.</p>
             <ul className="foot-social" aria-label="Social media">
               {SOCIAL_LINKS.map((l) => (
                 <li key={l.id}>
