@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { reportModel, type Grade } from "@/lib/assessment";
 import { allRight, allWrong, knowsUpTo, takeTest, type Script } from "@/lib/assessment/scripted-child";
-import { GRADES, cleanChild, gradeHint } from "@/lib/account";
+import { PUBLIC_GRADES, cleanChild, gradeTestNote } from "@/lib/account";
 import { reportAlert, reportEmail } from "@/lib/report-email";
 import { comparisonView, howWeHelp, levelNotes, levelSentence, rulerLevels, verdictSentence, type ReportView } from "@/lib/report-view";
 
-// D-156, D-158: what a parent reads for a Kindergarten, Grade 8 and Grade 9 child: the picker, the report and the emails.
+// D-156, D-158: what a parent reads for a Kindergarten, Grade 8 and Grade 9 child: the report and the emails.
 function view(grade: Grade, isRight: Script): ReportView {
   const { placement } = takeTest({ grade, province: "BC" }, 7, isRight);
   return { id: "r-1", childName: "Ava", province: "BC", completedAt: "2026-10-28T19:30:00Z", questions: 42, minutes: 40, model: reportModel(placement, { workReviews: [] }) };
@@ -14,24 +14,18 @@ function view(grade: Grade, isRight: Script): ReportView {
 const URL = "https://example.com/account/report/r-1";
 const emailText = (v: ReportView) => reportEmail({ view: v, parentName: "Sam Lee", url: URL, unsubscribeUrl: "https://example.com/u" }).text;
 
-describe("the grade picker (D-156)", () => {
-  it("offers Kindergarten to Grade 9 and says what K is", () => {
-    expect(GRADES).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    for (const g of GRADES) expect(gradeHint(g)).toMatch(/^K is Kindergarten\./);
-    expect(gradeHint(0)).toContain("reads each question aloud");
-  });
-
-  it("adds no note for Grade 9, now that its test checks grade 9 math (D-158)", () => {
-    expect(gradeHint(9)).toBe("K is Kindergarten.");
-    expect(gradeHint(8)).not.toMatch(/Grade 9/);
-  });
-
-  it("keeps stored grades 1-7 valid, takes 0, 8 and 9, and never reads a missing grade as Kindergarten", () => {
+describe("the school grade picker", () => {
+  it("offers and accepts Grades 3 through 12 for a new child", () => {
     const child = (grade: unknown) => cleanChild({ firstName: "Ava", grade, province: "BC" });
-    for (const g of GRADES) expect(child(g)?.grade).toBe(g);
-    expect(child("0")?.grade).toBe(0);
-    expect(child("7")?.grade).toBe(7);
-    for (const bad of [null, undefined, "", " ", 10, -1, 2.5, "K", "nine"]) expect(child(bad), String(bad)).toBeNull();
+    expect(PUBLIC_GRADES).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    for (const grade of PUBLIC_GRADES) expect(child(grade)?.grade).toBe(grade);
+    expect(child("12")?.grade).toBe(12);
+    for (const bad of [null, undefined, "", " ", 0, "0", 1, 2, 13, -1, 3.5, "K", "nine"]) expect(child(bad), String(bad)).toBeNull();
+  });
+
+  it("keeps the read-aloud note available on the start screen for existing Kindergarten children", () => {
+    expect(gradeTestNote(0)).toBe("The test reads each question aloud.");
+    expect(gradeTestNote(9)).toBeNull();
   });
 });
 
@@ -98,4 +92,29 @@ describe("the report for a Grade 9 child (D-158)", () => {
     const alert = reportAlert({ view: v, parent: { name: "Sam Lee", email: "sam@example.com" }, url: URL, flags: [], parentEmail: { sent: true } });
     expect(alert.text).toContain("School grade: 9 (BC), tested up to grade 8");
   });
+});
+
+it("uses the existing endpoint report wording for Grade 12", () => {
+  const existing = view(9, allRight);
+  const v: ReportView = {
+    ...existing,
+    model: { ...existing.model, level: { ...existing.model.level, grade: 12, testedTo: 12, working: 12 } },
+  };
+  expect(rulerLevels(v).at(-1)).toBe(12);
+  expect(rulerLevels({
+    model: { ...v.model, level: { ...v.model.level, grade: 9, testedTo: 9 } },
+  }).at(-1)).toBe(12);
+  expect(howWeHelp(v).text).toBe(`${v.childName}'s books keep grade 12 work steady, and add harder grade 12 problems when ${v.childName} is ready.`);
+});
+
+it("renders a twelve-grade gap in a Grade 12 adaptive report", () => {
+  const existing = view(9, allRight);
+  const v: ReportView = {
+    ...existing, completedAt: "2026-03-15T19:30:00Z",
+    model: {
+      ...existing.model,
+      level: { ...existing.model.level, grade: 12, testedTo: 12, working: 0, adaptiveVersion: 2, mastered: true },
+    },
+  };
+  expect(verdictSentence(v)).toContain("12 grades below");
 });

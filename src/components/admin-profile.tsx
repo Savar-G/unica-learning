@@ -4,7 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  BC_SKILL_MAP,
+  ASSESSMENT_SKILL_MAP,
   LATE_DROP_POINTS,
   LATE_THIRD_MIN,
   MISCONCEPTIONS,
@@ -40,7 +40,7 @@ const AI_PARTS: Record<keyof ProfileAi, string> = {
   workbookPlan: "Workbook 1 plan",
 };
 
-const STANDARD_TEXT = new Map(BC_SKILL_MAP.standards.map((s) => [s.code, s.text]));
+const STANDARD_TEXT = new Map(ASSESSMENT_SKILL_MAP.standards.map((s) => [s.code, s.text]));
 /** A BC standard by its code and its text. */
 const Standard = ({ code }: { code: string }) => <><span className="adm-mono">{code}</span> {STANDARD_TEXT.get(code) ?? ""}</>;
 
