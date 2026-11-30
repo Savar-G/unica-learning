@@ -18,7 +18,7 @@ create function public.retain_scan_manual_review(
   p_parent uuid, p_id uuid, p_old uuid, p_page uuid, p_token text,
   p_width integer, p_height integer, p_bytes bigint
 ) returns boolean language plpgsql security invoker set search_path to '' as $$
-declare previous public.scan_photos;
+declare previous public.scan_photos; deadline timestamptz;
 begin
   perform public.assert_family_writable(p_parent);
   perform pg_advisory_xact_lock(hashtextextended('scan:' || p_parent::text,0));
@@ -42,10 +42,12 @@ begin
     stored_bytes = p_bytes, reserved_bytes = 0
     where id = p_id and parent_id = p_parent and state = 'processing' and page_id is null
       and lease_until > now() and expires_at > now() and retake_of = p_old
-      and p_bytes between 1 and reserved_bytes and p_width > 0 and p_height > 0;
+      and p_bytes between 1 and reserved_bytes and p_width > 0 and p_height > 0
+    returning least(created_at + interval '23 hours', previous.expires_at) into deadline;
   if not found then return false; end if;
   insert into public.scan_manual_reviews(photo_id,parent_id,until_at)
-    values(p_id,p_parent,least(now() + interval '24 hours', previous.expires_at));
+    -- Keep a margin for the cleanup job, which runs every 15 minutes.
+    values(p_id,p_parent,deadline);
   return true;
 end
 $$;
@@ -141,7 +143,7 @@ begin
     if outcome <> 'pending' then raise sqlstate 'U0002'; end if;
     if public.change_scan_photo(family,p_id,'save') <> 'saved' then raise sqlstate 'U0002'; end if;
     insert into public.scan_calibrations (photo_id,parent_id,printed_revision,state,lease_token,lease_until,result,finished_at)
-      values(p_id,family,candidate.printed_revision,'refused',gen_random_uuid(),now(),'{"reason":"page-mismatch"}',now());
+      values(p_id,family,candidate.printed_revision,'refused',gen_random_uuid(),now(),'{"reason":"failed"}',now());
     update public.scan_manual_reviews r set placed_at = now(), placed_by = p_actor where r.photo_id = p_id;
   exception when sqlstate 'U0002' then
     return;
