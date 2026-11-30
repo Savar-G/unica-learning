@@ -1,3 +1,13 @@
+import {
+  type FitProblem, type BookPageType, type StoredQuestion as GeneratedQuestion, type PageFit,
+  type StoredPage as GeneratedPage, type StoredWorkbook as GeneratedWorkbook, type CallAsk,
+  type StoredCall,
+} from "./stored-workbook";
+export {
+  type FitProblem, BOOK_PAGE_TYPES, type BookPageType, type StoredQuestion as GeneratedQuestion,
+  type PageFit, type StoredPage as GeneratedPage, type LeftOut, type StoredWorkbook as GeneratedWorkbook,
+  STORED_DRAFT_VERSION as GENERATED_DRAFT_VERSION, READABLE_DRAFT_VERSIONS, type CallAsk, type StoredCall,
+} from "./stored-workbook";
 import { reviewMasteryStep } from "./workbook-review-level";
 import { questionWorkSpace } from "./workbook-work-space";
 import { answerInstruction, isWarmUpPage, practiceInstruction } from "./workbook-page-instructions";
@@ -77,7 +87,7 @@ import {
 import { floorOmission, leaveOffFailed, pageFitOf } from "@/lib/workbook-print-rules";
 import { pageId, type Omission, type PageContent, type SlotName } from "@/lib/workbook-page";
 import { planIntros, withIntros, withPlanned, writtenTwoWaysProblem } from "@/lib/workbook-taught";
-import { dayDifficulty, type PageType, type PlannedPage, type PlannedPart, type WorkbookPlan } from "@/lib/workbook-plan";
+import { dayDifficulty, type PlannedPage, type PlannedPart, type WorkbookPlan } from "@/lib/workbook-plan";
 import { estimatedDayMinutes, generatedDayTime, scheduledItemProblem } from "@/lib/workbook-feedback-check";
 import { workbookEditItem } from "@/lib/workbook-edit-item";
 import type { DraftPage } from "@/lib/workbook-render";
@@ -93,7 +103,6 @@ import { isTwoStep, routingTemplates } from "@/lib/workbook-curriculum/house-tem
 import { buildStepItem, mixedTemplateSign, NO_TEMPLATE_PLACES, STEP_STORY_PLACES, stepAiItem, stepBounds, stepOf, stepRank, stepTemplateItem, stepTemplateOf, sumTemplate, templateProblem } from "@/lib/workbook-step-items";
 import { easiestWarmUpSlot, warmUpAllowedSteps, warmUpMaxChars, warmUpSlotTarget } from "@/lib/workbook-warm-up";
 import { factItem } from "@/lib/workbook-warm-up-fact";
-import type { StepDeclaration, StepReference } from "@/lib/workbook-print-contract";
 
 /** A replacement must retain the practice page's own-step minimum before it can borrow review work. */
 function needsOwnPractice(input: GenerateInput, w: PageWork, slot: Slot): boolean {
@@ -587,17 +596,6 @@ export type { QuestionCheck } from "@/lib/workbook-generator-items";
 
 // ---------- The fit check seam ----------
 
-/** A fit problem on a page: the question, or null for the page. */
-export interface FitProblem {
-  /**
-   * "fullness": the page has room left; "layout": a layout check of the template (spacing, alignment, clipped text),
-   * which more or fewer questions do not mend: the loops below leave the page as it is and report it.
-   */
-  kind?: "fullness" | "layout";
-  question: number | null;
-  reason: string;
-}
-
 export type FitResult = { ok: true } | { ok: false; problems: FitProblem[] };
 
 /**
@@ -630,116 +628,6 @@ export interface FitCheck {
 }
 
 // ---------- The draft ----------
-
-/** The pages of a book that are not day pages. */
-export const BOOK_PAGE_TYPES = ["cover", "how-plan", "back-cover", "blank"] as const;
-export type BookPageType = (typeof BOOK_PAGE_TYPES)[number];
-
-export interface GeneratedQuestion {
-  /** From 1; restarts on each page. */
-  number: number;
-  /** The plan's slot: "<part index>.<item index>", both from 1. */
-  slot: string;
-  /** The part of the day it fills. */
-  part: PlannedPart["kind"];
-  /** The template slot it sits in ("now-you", "word-problems"), when the book is laid out for the templates (#363). */
-  place?: SlotName;
-  check: QuestionCheck;
-  /**
-   * Its AI attempts: 1, then one more for each reason it was written again: a failed check, and a page that did not
-   * fit. Never more than 3.
-   */
-  attempts: 1 | 2 | 3;
-  /** Its package; null only when code could build none (the AI wrote nothing usable). */
-  package: QuestionPackage | null;
-  /** Saved with the question so an edit keeps its approved type and fixed math. */
-  itemPlan?: ItemPlan;
-  /** Code's tested-step selection, kept with the generated question for the permanent print contract. */
-  itemStep?: StepReference | null;
-  stepDeclaration?: StepDeclaration;
-  itemStepReason?: string | null;
-  /** This skill still uses the existing writer until its approved builder exists. */
-  existing?: boolean;
-  /** The text code wrote for a question with no plan (code's wording of its operation): a story prints it exactly (B1). */
-  codeText?: string;
-  /** A quality gate that flagged this question, or did not answer. Absent when the gate passed or was not asked. */
-  gate?: QuestionGateMark;
-}
-
-/** A page's fit (#1248, src/lib/workbook-print-rules.ts): room left on a page with a question is a warning. */
-export type PageFit = { status: "fits"; warnings?: FitProblem[] } | { status: "failed"; problems: FitProblem[] } | { status: "not-needed" };
-
-export interface GeneratedPage {
-  /** From 1 at the cover; runs through the whole book. */
-  number: number;
-  type: PageType | BookPageType;
-  /** "Day 3" on a day page; else null. */
-  dayLabel: string | null;
-  /** 1 to 10 on a day page; else null. */
-  day: number | null;
-  /** The page of the day, from 1; else null. */
-  pageOfDay: number | null;
-  qrToken: string;
-  fit: PageFit;
-  /**
-   * 1, or 2 when the page was written again after a failed fit check (some question had an attempt left); 0 for a page
-   * with no AI content.
-   */
-  attempts: 0 | 1 | 2;
-  questions: GeneratedQuestion[];
-  /**
-   * What the template lays out (#363): the header, the slots with their question numbers, the panels and pictures.
-   * Set on every page when the book is laid out for the templates (GenerateInput.book); else absent.
-   */
-  content?: PageContent;
-  /** Checked examples stay with the page through whole-book repairs and recovery. */
-  panelExamples?: (QuestionPackage | null)[];
-  /**
-   * Planned items the page has no room for, with why: from the layout (pageSlots), and the questions the fit check left
-   * out (`leftOut`); only on a day page that leaves some out.
-   */
-  omissions?: Omission[];
-  /** Questions left out because the page had no room for them after its shorter rewrite, in the order they went. */
-  leftOut?: LeftOut[];
-  /**
-   * The shared capacity budget, fixed before any writer call; with each slot's steps (#489, "<skill>#<step>"): the
-   * page's step, or the steps its review part draws from. A question filled from a template belongs to one of them.
-   */
-  expected?: { slot: string; part: PlannedPart["kind"]; place: SlotName | null; steps?: string[]; bounds?: { min: number; max: number } }[];
-}
-
-/** A question the page left out to fit: its slot, part, text and the fit problem that named it. */
-export interface LeftOut {
-  slot: string;
-  part: PlannedPart["kind"];
-  text: string | null;
-  reason: string;
-}
-
-export interface GeneratedWorkbook {
-  id: string;
-  childId: string;
-  /** The workbook's place in the child's sequence, from 1. */
-  number: number;
-  levels: number[];
-  profileBuild: string | null;
-  /** The AI model id. */
-  model: string;
-  pages: GeneratedPage[];
-  quality?: BookQuality;
-  counts: { pages: number; questions: number; checked: number; notChecked: number; failed: number; failedPages: number };
-  /** The run stopped asking quality gates after too many errored requests. */
-  gatesUnavailable?: boolean;
-}
-
-/**
- * The shape version of a stored GeneratedWorkbook. Raise it when the shape changes. Version 2 (#380): a question may
- * have 3 attempts, a page may have `leftOut`, and a package may hold the missing-addend kind (count-up steps), which
- * code before it cannot compute. A version 1 draft is a version 2 draft too, so both are read.
- */
-export const GENERATED_DRAFT_VERSION = 2;
-/** The stored shape versions this code reads. */
-export const READABLE_DRAFT_VERSIONS: readonly number[] = [1, 2];
 
 export type DraftSave = { status: "saved"; draftId: string } | { status: "refused"; reason: string };
 
@@ -827,28 +715,6 @@ export interface AttemptLedger {
   readonly max: number;
   load(): Promise<Map<string, number>>;
   use(page: number, slots: string[]): Promise<{ refused: string[] }>;
-}
-
-/** What one AI call of a page asked (R379-8-2): its name, and the slots and panels it covered, in order. */
-export interface CallAsk {
-  name: string;
-  slots: string[];
-  panels: string[];
-}
-
-/**
- * One AI call of a day page as it came back (#312, R379-7-1): what it asked (`ask`), its questions and worked examples
- * built and checked by code, before the solve check (R379-8-1: the solve checks are kept one by one, see CallStore),
- * the slots and panels it did not ask (refused), and the attempts each slot and panel it counted had used once counted.
- * Holds only what the AI wrote and code built from it: the AI is never told the child's name (pageRequest), so no call
- * holds it.
- */
-export interface StoredCall {
-  ask: CallAsk;
-  built: BuiltQuestion[];
-  examples: BuiltQuestion[];
-  refused: string[];
-  tries: Record<string, number>;
 }
 
 /**

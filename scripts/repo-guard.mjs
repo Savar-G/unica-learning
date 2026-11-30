@@ -22,6 +22,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { checkEngine } from "./engine-guard.mjs";
+import { checkPrintedBookImports } from "./printed-book-guard.mjs";
 
 export const DEFAULT_MAX_LINES = 600;
 export const AGENTS_MD_MAX_LINES = 150;
@@ -294,6 +295,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   }
 
   violations.push(...checkEngine(rootDir));
+  violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
 
   return { ok: violations.length === 0, violations, tightenable, scan };
 }

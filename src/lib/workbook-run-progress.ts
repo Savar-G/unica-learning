@@ -7,7 +7,7 @@
 // - The saved rows (workbook_run_pages, workbook_run_calls, workbook_run_solves) prove work. Their created_at is the
 //   time of the first save, and a retry or a resume keeps the row, so a kept page keeps its old time.
 // - The plan, the render and the save write no rows. Only the heartbeat shows they are alive.
-import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-job";
+import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
 
 /** The saved work of a run: the save time of each finished day page, and the newest saved page, AI call or solve check. */
 export interface RunActivity {

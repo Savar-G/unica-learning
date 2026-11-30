@@ -1,15 +1,9 @@
-// "What's in workbook 1" on the parent's report (D-305): the first workbook the generator would plan from this test,
-// in plain words. It runs the real placement and plan (planNextWorkbook, through previewWorkbook), so the report never
-// promises a topic the book does not hold. It replaces the AI's workbook preview (#198), which the generator never read.
-// Pure: no network, database, clock or AI. The learning card answers and later learning events are not read here, so a
-// parent's goal can still move one support unit in the real book; the units and the start level come from the test.
+// Project a Workbook 1 plan into the topics, pacing, and mix shown on the report.
 import type { Grade, LearnerProfile, Level } from "@/lib/assessment";
-import { curriculumFor, type Curriculum } from "@/lib/workbook-curriculum";
-import type { PartKind, WorkbookPlan } from "@/lib/workbook-plan";
-import { planNextWorkbook } from "@/lib/workbook-placement";
+import type { Curriculum } from "@/lib/workbook-curriculum";
+import type { PartKind, WorkbookPlan } from "@/lib/workbook-plan-data";
 import { SKILL_TITLES } from "@/lib/workbook-skill-titles";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
-import { previewWorkbook } from "@/lib/workbook-why";
 
 /** One BC unit in workbook 1: its short title, its grade, and the skills the book uses from it. */
 export interface BookUnit {
@@ -76,22 +70,7 @@ export interface BookOneInput {
 }
 
 /** Workbook 1 from this test, or null when the generator cannot plan one (a curriculum without books, a failed plan). */
-export function bookOne(input: BookOneInput, curriculum: Curriculum | null = curriculumFor("bc")): BookOne | null {
-  if (!curriculum) return null;
-  let preview: ReturnType<typeof previewWorkbook>;
-  try {
-    preview = previewWorkbook({
-      curriculum, grade: input.grade, workbooks: [], report: { minutes: input.minutes, howWeHelp: input.howWeHelp }, device: null, previous: null,
-      facts: { grade: input.grade, learning: null, assessment: { assessmentId: input.assessmentId, completedAt: input.completedAt, buildId: null, profile: input.profile }, events: [] },
-    }, planNextWorkbook);
-  } catch {
-    return null;
-  }
-  if (!preview.ok) return null;
-  return describe(preview.plan, curriculum, input.profile);
-}
-
-function describe(plan: WorkbookPlan, c: Curriculum, profile: LearnerProfile): BookOne | null {
+export function bookOneFromPlan(plan: WorkbookPlan, c: Curriculum, profile: LearnerProfile): BookOne | null {
   const level = c.levels.find((l) => l.number === plan.level);
   if (!level) return null;
   const gradeOf = (code: string): Level => (c.level(c.unit(code)?.level ?? "")?.schoolGrade ?? level.schoolGrade) as Level;

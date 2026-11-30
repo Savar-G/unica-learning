@@ -1,12 +1,14 @@
+import { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
+export { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isGrade } from "@/lib/assessment";
-import { toJson, type Database, type Tables } from "@/lib/database";
+import { toJson, type Database } from "@/lib/database";
 import { draftProblem, GENERATED_DRAFT_VERSION } from "@/lib/workbook-generator";
 import { newGate, type ProviderGate, type AiCallRecord, type AiProvider } from "@/lib/ai-fallback";
 import type { AiCallKind } from "@/lib/workbook-ai";
 import type { FirstPagesResult } from "@/lib/first-pages";
 import { firstPagesCandidates } from "@/lib/first-pages-store";
-import { readPaged, SLOT_ATTEMPTS, STALE_SECONDS, type ReadyFirstPages, type RunFrame, type RunRunner, type WorkbookJobSource, type WorkbookRun, type WorkbookRunStore } from "@/lib/workbook-job";
+import { readPaged, SLOT_ATTEMPTS, STALE_SECONDS, type ReadyFirstPages, type RunFrame, type RunRunner, type WorkbookJobSource, type WorkbookRunStore } from "@/lib/workbook-job";
 import type { WorkerCandidate, WorkerQueue } from "@/lib/workbook-worker";
 import type { SolveVerdict } from "@/lib/workbook-solve-check";
 import { QUESTION_GATES, type QuestionGate } from "@/lib/workbook-gates";
@@ -25,19 +27,6 @@ import { nextBookSnapshotStore } from "@/lib/next-book-snapshot-store";
 // run's plan (migration workbook_run_frames, R379-8-1 and R379-8-2) through save_workbook_run_frame. The functions
 // hold the rules (one active run per child, stale runs stopped, every write held by the lease, the audit entries);
 // tests use src/lib/workbook-job-memory.ts, which keeps the same rules. No Next.js or React.
-
-export const RUN_COLUMNS = "id, created_at, parent_id, child_id, number, status, step, attempts, max_attempts, done_pages, total_pages, heartbeat_at, started_at, finished_at, error, errors, draft_id, draft_key, resumes, started_by, started_by_email, runner, stopped_by_email, snapshot_id";
-
-type RunRow = Pick<Tables<"workbook_runs">, "id" | "created_at" | "parent_id" | "child_id" | "number" | "status" | "step" | "attempts" | "max_attempts"
-  | "done_pages" | "total_pages" | "heartbeat_at" | "started_at" | "finished_at" | "error" | "errors" | "draft_id" | "draft_key" | "resumes" | "started_by" | "started_by_email" | "runner" | "stopped_by_email">
-  & Partial<Pick<Tables<"workbook_runs">, "snapshot_id">>;
-
-export const runFromRow = (r: RunRow): WorkbookRun => ({
-  id: r.id, createdAt: r.created_at, parentId: r.parent_id, childId: r.child_id, number: r.number, status: r.status, step: r.step,
-  attempts: r.attempts, maxAttempts: r.max_attempts, donePages: r.done_pages, totalPages: r.total_pages, heartbeatAt: r.heartbeat_at,
-  startedAt: r.started_at, finishedAt: r.finished_at, error: r.error, errors: r.errors, draftId: r.draft_id, draftKey: r.draft_key, resumes: r.resumes,
-  startedBy: { id: r.started_by, email: r.started_by_email }, runner: r.runner, stoppedBy: r.stopped_by_email, snapshotId: r.snapshot_id ?? null,
-});
 
 /** A stored verdict as the generator reads it, or null when it is of another shape. */
 function solveVerdict(x: unknown): SolveVerdict | null {

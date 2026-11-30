@@ -3,13 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { parentWorkbookAnswerSource } from "@/lib/parent-workbook-answers-server";
 import { readParentWorkbookAnswers } from "@/lib/parent-workbook-answers";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 vi.mock("server-only", () => ({}));
 const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", BOOK = "33333333-3333-4333-8333-333333333333", FOREIGN = "44444444-4444-4444-8444-444444444444";
 const NOW = Date.parse("2026-11-06T20:00:00Z");
 type Row = Record<string, unknown>;
 function family() {
-  const sample = sampleWorkbook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
+  const sample = frozenPrintedBook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
   const rows: Record<string, Row[]> = {
     children: [{ id: CHILD, parent_id: PARENT, first_name: "Leah" }, { id: FOREIGN, parent_id: FOREIGN, first_name: "Another family" }],
     workbooks: [{ id: BOOK, parent_id: PARENT, child_id: CHILD, number: 1, status: "shipped", created_at: "2026-10-01", approved_at: null, printed_at: null, shipped_at: "2026-11-01", levels: [10], pdf_path: "PRIVATE PDF", profile_build: null, printed_revision: null, pdf_sha256: null, print_manifest: null }],

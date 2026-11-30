@@ -25,10 +25,9 @@
 // Pure TypeScript: no Next.js, React, network, database or clock. Adapters: Supabase (src/lib/workbook-ship-store.ts)
 // and in memory (src/lib/workbook-ship-memory.ts).
 import type { WorkbookInput, WorkbookStatus } from "@/lib/workbook-content";
-import type { GeneratedWorkbook } from "@/lib/workbook-generator";
+import type { DraftRendering, StoredWorkbook } from "@/lib/stored-workbook";
 import { blockingFit } from "@/lib/workbook-print-rules";
 export { blockingFit, pageWarnings } from "@/lib/workbook-print-rules";
-import type { DraftRendering } from "@/lib/workbook-job";
 import {
   pageContentFingerprint,
   printedRevision,
@@ -55,7 +54,7 @@ export interface DraftForApproval {
   /** The draft is stored in a shape this code does not read as the current one. */
   oldFormat: boolean;
   /** The content of the current revision. */
-  draft: GeneratedWorkbook;
+  draft: StoredWorkbook;
   rendering: DraftRendering | null;
   renderProblems: RenderProblem[];
   /** The run's stored plan (RunFrame), or null: nothing to freeze a teaching context or a manifest from. */

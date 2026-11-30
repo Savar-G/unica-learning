@@ -6,7 +6,7 @@ import { sheetChecker } from "@/lib/scan-calibration";
 import { normalizeScanPhoto } from "@/lib/scan-photo-image";
 import { greyRaster, photoJpeg, photographed, rotatedCorners, uprightCorners } from "@/lib/scan-synthetic";
 import type { Point } from "@/lib/workbook-print-contract";
-import { calibrateAmong, chromium, createScanBindingContext, FULL, PAGE_SIZE, SIZE, written, type Real } from "@/lib/scan-binding-chromium-harness";
+import { calibrateAmong, chromium, createScanBindingContext, FULL, PAGE_SIZE, SIZE, written, type Real, type ScanBindingLevel } from "@/lib/scan-binding-chromium-harness";
 
 // The page matrix: every page's photo, at each scale and angle, calibrated against every page. The quick form is split by the
 // page in the photo, one part a test file, so the parts run on their own machines (docs/ci/README.md). Each part has every
@@ -23,7 +23,7 @@ export function partOfFile(name: string): number | null {
 }
 
 /** The books of the matrix, and how many of each one's first pages. */
-export const matrixBooks = (full: boolean): [level: string, pages: number][] => [["U4", full ? 6 : 2], ["U16", full ? 12 : 3], ["U26", full ? 6 : 1]];
+export const matrixBooks = (full: boolean): [level: ScanBindingLevel, pages: number][] => [["U4", full ? 6 : 2], ["U16", full ? 12 : 3], ["U26", full ? 6 : 1]];
 
 /** The pages of the matrix a part photographs. The full form is all in part 1. */
 export function shownInPart(part: number, pages: number, full: boolean): number[] {

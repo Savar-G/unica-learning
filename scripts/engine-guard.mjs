@@ -80,7 +80,7 @@ function importAllowed(file, zone, target) {
 }
 
 /** The import targets of a file: a text, or null when the target is not a plain text. */
-function importsOf(source) {
+export function importsOf(source) {
   const found = [];
   const add = (node, names = null) => found.push({ target: node && ts.isStringLiteralLike(node) ? node.text : null, names });
   const visit = (node) => {
