@@ -19,7 +19,7 @@ Use the approved opening examples for 8-1, 8-8 and 8-15 while the binder fronts 
 
 ## Algebra answer acceptance
 
-Accept terms, factors and variable assignments in any order that preserves the answer. Apply the **reduce it** rule to fractions inside answers. An equivalent unreduced fraction earns full credit with the note when reduction is the only issue. Keep the requested answer form mandatory when converting to that form is the skill.
+Accept terms, factors and variable assignments in any order that preserves the answer. Apply the **reduce it** rule to fractions inside answers. An equivalent fraction earns full credit with the note if it is unreduced or has a different mixed or improper form than the key expects. Keep the requested answer form mandatory when converting to that form is the skill.
 
 Require finished algebra. An answer with uncollected like terms or incomplete factoring is wrong. Give feedback on the unfinished step. In an answer box that prints `x =`, accept both `5` and `x = 5`. Store powers with superscripts and write both the variable and its value in the answer key.
 

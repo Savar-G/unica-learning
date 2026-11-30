@@ -16,17 +16,17 @@ Previously printed v1 workbooks keep their original U-level labels in history. T
 
 The practice-page footer uses the level from the v2 snapshot. The physical cover and shipping emails belong to the v2 print flow (UNI-262). The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
 
-## Algebra answers
-
-Accept correct terms, factors and variable assignments in any order. Apply the Level 4 and up **reduce it** rule to fractions within an answer. An equivalent value with a fraction that needs reduction earns credit and a note. If converting to a named form is the skill, require that form.
-
-Require finished expressions and factorizations. If like terms remain uncollected or factoring remains unfinished, mark the result wrong and identify the missing step. When an answer box prints `x =`, both `5` and `x = 5` earn credit for the same correct value.
-
 ## Where the documents are
 
 - The product spec and the architecture spec are in Linear (parent issue UNI-130). They are the source of truth.
 - The architecture spec describes the engine modules, the checks and the build plan. The [engine document](workbook-v2-engine.md) says how to run the engine, what each module does and which rules it keeps.
 - The seven decisions below are in `docs/adr/`. Read them before you change the engine.
+
+## Algebra answers
+
+Accept correct terms, factors and variable assignments in any order. Apply the Level 4 and up **reduce it** rule to fractions within an answer. An equivalent value earns credit with that note if its fraction is unreduced or is in a different mixed or improper form than the answer key expects. If converting to a named form is the skill, require that form.
+
+Require finished expressions and factorizations. If like terms remain uncollected or factoring remains unfinished, mark the result wrong and identify the missing step. When an answer box prints `x =`, both `5` and `x = 5` earn credit for the same correct value.
 
 ## Decisions
 
