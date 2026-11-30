@@ -5,6 +5,7 @@ import { openDesk, sameOrigin } from "@/lib/desk-server";
 import { mayaNoticeDue } from "@/lib/maya-notice-server";
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
+import { sheetHelpCall } from "@/lib/sheet-help-server";
 import { isUuid } from "@/lib/workbook-content";
 
 // Opens the child's desk on this device (#301): a form POST from Parent home (`child`) or from a page QR code (`child`,
@@ -27,18 +28,31 @@ export async function POST(request: Request) {
   const { data: child } = await db.from("children").select("id, grade").eq("id", childId).maybeSingle();
   if (!child) return to("/account");
   if (open && open.childId !== child.id) return to(DESK_HOME);
+  const sheetHelp = form?.get("sheetHelp");
+  const help = isUuid(sheetHelp) ? await sheetHelpCall(parent, sheetHelp) : null;
+  if (sheetHelp != null && help?.child_id !== child.id) return to("/account");
+
   const pinSet = await pinIsSet(parent);
   if (pinSet === null) return to("/account?desk=error");
-  if (!pinSet) return to("/account/pin?desk=1");
+  if (!pinSet) return to(help ? `/account/pin?desk=1&sheetHelp=${help.id}` : "/account/pin?desk=1");
 
   const at = new URLSearchParams();
-  const workbook = form?.get("w");
-  const page = Number(form?.get("p"));
-  if (isUuid(workbook)) at.set("w", workbook);
-  if (Number.isInteger(page) && page > 0) at.set("p", String(page));
-  // A page QR code: the desk opens "Pick from my page" on that page and says how it opened.
-  if (at.has("p") && form?.get("from") === "qr") at.set("from", "qr");
-  if (!open && form?.get("maya") !== "later" && await mayaNoticeDue(parent, child.grade, child.id)) return to(`/account/maya-notice?child=${child.id}${at.size ? `&${at}` : ""}`);
+  if (help) {
+    at.set("w", help.workbook_id);
+    at.set("p", String(help.page_number));
+    at.set("q", String(help.question_number));
+  } else {
+    const workbook = form?.get("w");
+    const page = Number(form?.get("p"));
+    if (isUuid(workbook)) at.set("w", workbook);
+    if (Number.isInteger(page) && page > 0) at.set("p", String(page));
+    // A page QR code: the desk opens "Pick from my page" on that page and says how it opened.
+    if (at.has("p") && form?.get("from") === "qr") at.set("from", "qr");
+  }
+  if (!open && form?.get("maya") !== "later" && await mayaNoticeDue(parent, child.grade, child.id)) {
+    const resume = help ? `&sheetHelp=${help.id}` : at.size ? `&${at}` : "";
+    return to(`/account/maya-notice?child=${child.id}${resume}`);
+  }
   const response = to(at.size ? `${DESK_HOME}?${at}` : DESK_HOME);
   openDesk(response, parent, child.id);
   return response;

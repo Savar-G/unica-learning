@@ -26,6 +26,7 @@ import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
 import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
+import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/types";
 import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
@@ -82,6 +83,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
+  { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
   { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },
   { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
   { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },

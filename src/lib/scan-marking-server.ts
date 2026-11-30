@@ -11,6 +11,7 @@ import { rebuildChildProfile } from "@/lib/child-profile";
 import { childProfileStore } from "@/lib/child-profile-store";
 import { learningEventStore } from "@/lib/learning-events-store";
 import { readPageExplanations } from "@/lib/parent-problem-explanation-page-server";
+import { deliverSheetHelpNotices } from "@/lib/sheet-help-server";
 import { hasV2Books, rebuildV2SheetResults } from "@/lib/workbook-v2-results/server";
 
 export { markingAccess, markingDecision, type ChildPlanAccess, type ChildPlanAccessDeps, type ChildPlanReason, type MarkingDecision, type MarkingScope } from "@/lib/scan-marking-access";
@@ -112,6 +113,7 @@ async function rebuildV2Results(db: SupabaseClient<Database>, child: string): Pr
   try {
     const rebuilt = await rebuildV2SheetResults(db, child);
     if (rebuilt.status === "no-v2-books") return false;
+    if (rebuilt.status === "written" && rebuilt.written > 0) await deliverSheetHelpNotices(db, child);
     if (rebuilt.status === "books-unavailable") {
       monitorProduct("scan.recovery_failed", { step: "sheet_results_lookup" });
       return false;
