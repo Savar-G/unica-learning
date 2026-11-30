@@ -113,7 +113,7 @@ async function rebuildV2Results(db: SupabaseClient<Database>, child: string): Pr
   try {
     const rebuilt = await rebuildV2SheetResults(db, child);
     if (rebuilt.status === "no-v2-books") return false;
-    if (rebuilt.status === "written" && rebuilt.written > 0) await deliverSheetHelpNotices(db, child);
+    if (rebuilt.status === "written" && rebuilt.written > 0) await deliverSheetHelpNotices(child);
     if (rebuilt.status === "books-unavailable") {
       monitorProduct("scan.recovery_failed", { step: "sheet_results_lookup" });
       return false;

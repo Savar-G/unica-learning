@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
+import { admitted, NOT_ADMITTED } from "@/lib/email-admit";
+import type { MailTransport } from "@/lib/email-delivery";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { sendSheetHelpNotices } from "@/lib/sheet-help-server";
 
@@ -8,9 +10,11 @@ vi.mock("server-only", () => ({}));
 
 const notice = { id: "notice", parent_id: "invented-parent", child_id: "invented-child", skill: "Long division" };
 const email = "parent@example.invalid";
+const HOUR = 60 * 60 * 1000;
 
-function fixture({ test = false, markTestOnAdmission = false } = {}) {
-  let state = "pending";
+function fixture({ test = false, markTestOnAdmission = false, failOutcomeWrite = false } = {}) {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  const row = { ...notice, email_state: "pending", email_due_at: new Date(now).toISOString(), email_first_attempt_at: null };
   let testLookups = 0;
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", {
     auth: { persistSession: false },
@@ -25,16 +29,31 @@ function fixture({ test = false, markTestOnAdmission = false } = {}) {
         }
         if (table === "child_deletions") return Response.json([]);
         if (table !== "sheet_help_notices") throw new Error(`Unstubbed table ${table}`);
-        if (init?.method !== "PATCH") return Response.json(state === "pending" ? [notice] : []);
-        const matchesState = url.searchParams.get("email_state") === `eq.${state}`;
+        if (init?.method !== "PATCH") {
+          const due = Date.parse(url.searchParams.get("email_due_at")?.slice(4) ?? "");
+          return Response.json(["pending", "sending"].includes(row.email_state) && Date.parse(row.email_due_at) <= due ? [row] : []);
+        }
+        const matchesClaim = url.searchParams.get("email_state") === `eq.${row.email_state}` &&
+          url.searchParams.get("email_due_at") === `eq.${row.email_due_at}`;
         const patch = JSON.parse(String(init.body));
-        if (matchesState) state = patch.email_state;
-        return Response.json(matchesState ? [{ id: notice.id }] : []);
+        if (matchesClaim && failOutcomeWrite && patch.email_state === "sent") {
+          failOutcomeWrite = false;
+          return Response.json({ code: "fixture_db_timeout" }, { status: 408 });
+        }
+        if (matchesClaim) Object.assign(row, patch);
+        return Response.json(matchesClaim ? [{ id: notice.id }] : []);
       },
     },
   });
   const mail = memoryTransport();
-  return { mail, state: () => state, run: () => sendSheetHelpNotices(db, { transport: mail.transport }) };
+  const transport: MailTransport = {
+    async send(message, options) {
+      if (!(await admitted(options))) return NOT_ADMITTED;
+      const previous = message.idempotencyKey && mail.delivered.find(sent => sent.idempotencyKey === message.idempotencyKey);
+      return previous ? { status: "sent", emailId: previous.emailId } : mail.transport.send(message);
+    },
+  };
+  return { mail, state: () => row.email_state, advance: (ms: number) => { now += ms; }, run: () => sendSheetHelpNotices(db, { transport, now: () => now }) };
 }
 
 describe("sheet help email", () => {
@@ -50,6 +69,7 @@ describe("sheet help email", () => {
       to: email,
       subject: expect.stringContaining(notice.skill),
       html: expect.stringContaining(`/account/sheet-help/${notice.id}`),
+      idempotencyKey: `sheet-help/${notice.id}`,
     });
     expect(f.state()).toBe("sent");
   });
@@ -68,10 +88,43 @@ describe("sheet help email", () => {
     expect(f.state()).toBe("pending");
   });
 
-  it("keeps the send claim when the transport may have delivered the email", async () => {
+  it("recovers a lost provider response without sending another email", async () => {
     const f = fixture();
     f.mail.answerNext("lose_answer");
     await f.run();
+    expect(f.state()).toBe("sending");
+    f.advance(HOUR);
+    await f.run();
+    expect(f.mail.delivered).toHaveLength(1);
+    expect(f.state()).toBe("sent");
+  });
+
+  it("recovers an outcome write that failed after email delivery", async () => {
+    const f = fixture({ failOutcomeWrite: true });
+    await f.run();
+    expect(f.state()).toBe("sending");
+    f.advance(HOUR);
+    await Promise.all([f.run(), f.run()]);
+    expect(f.state()).toBe("sent");
+    expect(f.mail.delivered).toHaveLength(1);
+  });
+
+  it("sends a previously undelivered notice on retry", async () => {
+    const f = fixture();
+    f.mail.answerNext("no_answer");
+    await f.run();
+    expect(f.mail.delivered).toHaveLength(0);
+    f.advance(HOUR);
+    await f.run();
+    expect(f.state()).toBe("sent");
+    expect(f.mail.delivered).toHaveLength(1);
+  });
+
+  it("stops retrying after the provider request key window", async () => {
+    const f = fixture();
+    f.mail.answerNext("lose_answer");
+    await f.run();
+    f.advance(23 * HOUR);
     await f.run();
     expect(f.mail.delivered).toHaveLength(1);
     expect(f.state()).toBe("unknown");

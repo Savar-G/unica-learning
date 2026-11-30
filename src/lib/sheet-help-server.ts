@@ -9,9 +9,12 @@ import { adminClient } from "@/lib/supabase-auth";
 
 type DB = SupabaseClient<Database>;
 type Notice = Database["public"]["Tables"]["sheet_help_notices"]["Row"];
+type DeliveryNotice = Pick<Notice, "id" | "email_state" | "email_first_attempt_at" | "email_due_at">;
 const DASHBOARD_COLUMNS = "id, child_id, skill";
 const CALL_COLUMNS = "id, child_id, workbook_id, page_number, question_number, skill";
 const RETRY_MS = 60 * 60 * 1000;
+// Resend retains a request key for 24 hours. The margin covers clock skew and request time.
+const RETRY_WINDOW_MS = 23 * RETRY_MS;
 
 function enabled() {
   return process.env.SHEET_HELP_NOTICES === "on";
@@ -44,51 +47,77 @@ async function recipient(db: DB, notice: Pick<Notice, "parent_id" | "child_id">)
     ? parent.data.email : null;
 }
 
-function sheetHelpLedger(db: DB): SendLedger<string, string> {
-  const finish = async (id: string, patch: Database["public"]["Tables"]["sheet_help_notices"]["Update"]) => {
-    const { error } = await db.from("sheet_help_notices").update(patch).eq("id", id).eq("email_state", "sending");
+function updateNotice(db: DB, notice: DeliveryNotice, patch: Database["public"]["Tables"]["sheet_help_notices"]["Update"]) {
+  // The due time also identifies the claim, so a stale worker cannot update a later attempt.
+  return db.from("sheet_help_notices").update(patch).eq("id", notice.id)
+    .eq("email_state", notice.email_state).eq("email_due_at", notice.email_due_at);
+}
+
+function sheetHelpLedger(db: DB, notice: DeliveryNotice, now: number): SendLedger<string, DeliveryNotice> {
+  const finish = async (claim: DeliveryNotice, patch: Database["public"]["Tables"]["sheet_help_notices"]["Update"]) => {
+    const { error } = await updateNotice(db, claim, patch);
     if (error) console.error("[sheet help] could not record email outcome", error.code);
   };
   return {
-    async claim(id) {
-      const { data, error } = await db.from("sheet_help_notices").update({ email_state: "sending" })
-        .eq("id", id).eq("email_state", "pending").lte("email_due_at", new Date().toISOString()).select("id").maybeSingle();
+    async claim() {
+      const claim: DeliveryNotice = {
+        id: notice.id,
+        email_state: "sending",
+        email_due_at: new Date(now + RETRY_MS).toISOString(),
+        email_first_attempt_at: notice.email_first_attempt_at ?? new Date(now).toISOString(),
+      };
+      const { data, error } = await updateNotice(db, notice, claim).select("id").maybeSingle();
       if (error) throw new Error("sheet_help_claim");
-      return data?.id ?? null;
+      return data ? claim : null;
     },
-    sent: (id, emailId) => finish(id, { email_state: "sent", provider_email_id: emailId }),
-    refused: (id) => finish(id, { email_state: "pending", email_due_at: new Date(Date.now() + RETRY_MS).toISOString() }),
-    unknown: (id) => finish(id, { email_state: "unknown" }),
+    sent: (claim, emailId) => finish(claim, { email_state: "sent", provider_email_id: emailId }),
+    async refused(claim) {
+      // A refused retry says nothing about the earlier request. Keep its original deadline and key.
+      if (notice.email_state === "pending") await finish(claim, { email_state: "pending", email_first_attempt_at: null });
+    },
+    async unknown() {
+      // A run that loses the provider response or the outcome write leaves the same recoverable claim.
+    },
   };
 }
 
-/** Called after marking and by the scan recovery cron. A durable claim prevents duplicate delivery across both. */
-export async function sendSheetHelpNotices(db: DB, options: { child?: string; transport?: MailTransport } = {}) {
+/** Retry unfinished claims with the same provider key while its guarantee holds. */
+export async function sendSheetHelpNotices(db: DB, options: { child?: string; transport?: MailTransport; now?: () => number } = {}) {
   if (!enabled()) return;
-  const query = db.from("sheet_help_notices").select("id, parent_id, child_id, skill").eq("email_state", "pending")
-    .lte("email_due_at", new Date().toISOString());
+  const now = options.now ?? Date.now;
+  const query = db.from("sheet_help_notices")
+    .select("id, parent_id, child_id, skill, email_state, email_due_at, email_first_attempt_at")
+    .in("email_state", ["pending", "sending"]).lte("email_due_at", new Date(now()).toISOString());
   const { data, error } = await (options.child ? query.eq("child_id", options.child) : query)
     .order("email_due_at").order("id").limit(4);
   if (error) throw new Error("sheet_help_outbox");
-  const ledger = sheetHelpLedger(db);
   for (const notice of data) {
+    const started = now();
+    const isRetry = notice.email_state === "sending";
+    if (isRetry && (!notice.email_first_attempt_at || started - Date.parse(notice.email_first_attempt_at) >= RETRY_WINDOW_MS)) {
+      const update = await updateNotice(db, notice, { email_state: "unknown" });
+      if (update.error) throw new Error("sheet_help_expire_claim");
+      continue;
+    }
     const to = await recipient(db, notice);
     if (!to) {
-      const update = await db.from("sheet_help_notices").update({ email_state: "skipped" })
-        .eq("id", notice.id).eq("email_state", "pending");
+      const update = await updateNotice(db, notice, { email_state: isRetry ? "unknown" : "skipped" });
       if (update.error) throw new Error("sheet_help_skip");
       continue;
     }
-    await sendEmailOnce(ledger, notice.id, { sender: { to: "parent" }, to, ...sheetHelpEmail(notice, SITE_URL) }, {
+    const message = { sender: { to: "parent" as const }, to, idempotencyKey: `sheet-help/${notice.id}`, ...sheetHelpEmail(notice, SITE_URL) };
+    await sendEmailOnce(sheetHelpLedger(db, notice, started), notice.id, message, {
       transport: options.transport,
       admit: async () => enabled() && await recipient(db, notice) === to,
     });
   }
 }
 
-export async function deliverSheetHelpNotices(db: DB, child?: string) {
+export async function deliverSheetHelpNotices(child?: string) {
+  if (!enabled()) return;
   try {
-    await sendSheetHelpNotices(db, { child });
+    const db = adminClient(AbortSignal.timeout(75_000), { retry: false });
+    if (db) await sendSheetHelpNotices(db, { child });
   } catch {
     console.error("[sheet help] outbox delivery failed");
   }

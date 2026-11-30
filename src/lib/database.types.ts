@@ -6053,6 +6053,7 @@ export type Database = {
           child_id: string
           created_at: string
           email_due_at: string
+          email_first_attempt_at: string | null
           email_state: string
           id: string
           page_number: number
@@ -6067,6 +6068,7 @@ export type Database = {
           child_id: string
           created_at?: string
           email_due_at?: string
+          email_first_attempt_at?: string | null
           email_state?: string
           id?: string
           page_number: number
@@ -6081,6 +6083,7 @@ export type Database = {
           child_id?: string
           created_at?: string
           email_due_at?: string
+          email_first_attempt_at?: string | null
           email_state?: string
           id?: string
           page_number?: number

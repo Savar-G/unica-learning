@@ -10,6 +10,7 @@ create table public.sheet_help_notices (
   created_at timestamptz not null default now(),
   email_state text not null default 'pending' check (email_state in ('pending', 'sending', 'sent', 'unknown', 'skipped')),
   email_due_at timestamptz not null default now(),
+  email_first_attempt_at timestamptz,
   provider_email_id text,
   foreign key (child_id, parent_id) references public.children (id, parent_id) on delete cascade,
   foreign key (workbook_id, child_id) references public.workbooks (id, child_id) on delete cascade,
@@ -18,7 +19,7 @@ create table public.sheet_help_notices (
 
 create index sheet_help_notices_parent_idx on public.sheet_help_notices (parent_id, created_at desc);
 create index sheet_help_notices_workbook_idx on public.sheet_help_notices (workbook_id);
-create index sheet_help_notices_due_idx on public.sheet_help_notices (email_due_at, id) where email_state = 'pending';
+create index sheet_help_notices_due_idx on public.sheet_help_notices (email_due_at, id) where email_state in ('pending', 'sending');
 
 alter table public.sheet_help_notices enable row level security;
 revoke all on public.sheet_help_notices from public, anon, authenticated;
