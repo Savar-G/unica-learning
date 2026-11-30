@@ -99,8 +99,11 @@ function formatScaffold(s: Scaffold): string {
       return `\`arrow\` (items ${applies}): ${s.from ?? "?"} → ${s.to ?? "?"}${s.label ? ` (${s.label})` : ""}`;
     case "caption":
       return `\`caption\` (items ${applies}): "${s.text}"${s.target ? ` on \`${s.target}\`` : ""}`;
-    case "helper_digit":
     case "partial_working":
+      return s.printed
+        ? `\`partial_working\` (items ${applies}): ${s.printed}${s.description ? ` (${s.description})` : ""}`
+        : `\`partial_working\` (items ${applies})${s.description ? `: ${s.description}` : ""}`;
+    case "helper_digit":
     case "worked_item":
       return `\`${s.kind}\` (items ${applies})${s.description ? `: ${s.description}` : ""}`;
     case "other":

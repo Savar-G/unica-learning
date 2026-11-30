@@ -47,7 +47,8 @@ import {
   writePlannedManifest,
 } from "./compare-batch-files";
 import { collectRecordFindings, findExampleAnswerConflicts } from "./example-answers";
-import { keepSharedQuestionText } from "./compare-locate";
+import { canonicalizeReferenceRecord } from "./canonical-record";
+import { keepSharedQuestionText, retainOnceReadWorking } from "./compare-locate";
 import {
   loadPrepareReport,
   loadSlot,
@@ -168,7 +169,11 @@ export function compareWorkFolder(opts: {
   const seenFinalRefs = new Set<string>();
   const keptFinalFiles = new Set<string>();
 
-  for (const pair of pairs) {
+  for (const rawPair of pairs) {
+    const pair = { ...rawPair,
+      recA: rawPair.recA && canonicalizeReferenceRecord(rawPair.recA),
+      recB: rawPair.recB && canonicalizeReferenceRecord(rawPair.recB),
+    };
     const chosen = pair.recA ?? pair.recB;
     if (!chosen) continue;
 
@@ -350,10 +355,12 @@ export function compareWorkFolder(opts: {
     statusMap[sourceRef] = pageStatus;
 
     // Strip any stale single_read; attach single_read paths only on agreement_accepted pages.
-    const baseRecord: ReferenceRecord = { ...computedRecord };
+    const retained = pageStatus === "agreement_accepted" && !keepsRecord
+      ? retainOnceReadWorking(computedRecord, allDiffs) : null;
+    const baseRecord: ReferenceRecord = { ...(retained?.record ?? computedRecord) };
     delete baseRecord.single_read;
     const singleReadPaths =
-      pageStatus === "agreement_accepted" ? resolveSingleReadPaths(baseRecord, allDiffs) : [];
+      pageStatus === "agreement_accepted" ? resolveSingleReadPaths(baseRecord, allDiffs, retained?.locations) : [];
     const finalRecord: ReferenceRecord =
       pageStatus === "agreement_accepted" && singleReadPaths.length > 0
         ? { ...baseRecord, single_read: singleReadPaths }
@@ -432,7 +439,10 @@ export function compareWorkFolder(opts: {
       wording: classified.wording,
       once_read: keepsRecord
         ? stripKeptRecordLocations(classified.once_read)
-        : classified.once_read,
+        : classified.once_read.map(diff => {
+          const finalPath = retained?.locations.get(diff.path);
+          return finalPath ? { ...diff, final_path: finalPath } : diff;
+        }),
       both_unclear: classified.both_unclear,
       one_unclear: classified.one_unclear,
       empty_answer: finalEmptyAnswers,

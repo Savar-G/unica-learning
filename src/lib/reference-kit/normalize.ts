@@ -29,9 +29,10 @@ export function normalizeProseText(text: string): string {
 }
 
 
-const SUPER_RUN = /[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g;
+const SUPER_RUN = /[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g;
 const SUB_RUN = /[₀-₉]+/g;
-const superscriptNumber = (digits: string) => Array.from(digits, digit => SUPERSCRIPT_DIGITS[digit].slice(1)).join("");
+const superscriptNumber = (digits: string) => Array.from(digits, digit =>
+  digit === "⁺" ? "+" : digit === "⁻" ? "-" : SUPERSCRIPT_DIGITS[digit].slice(1)).join("");
 const subscriptNumber = (digits: string) => Array.from(digits, digit => digit.charCodeAt(0) - 0x2080).join("");
 const COMMANDS: Readonly<Record<string, string>> = {
   le: "≤", leq: "≤", leqq: "≤", ge: "≥", geq: "≥", geqq: "≥",
@@ -40,6 +41,16 @@ const COMMANDS: Readonly<Record<string, string>> = {
   infty: "∞", alpha: "α", beta: "β", theta: "θ", pi: "π",
   left: "", right: "", displaystyle: "", quad: " ", qquad: " ",
 };
+
+/** Display and storage spellings. Leave the rest of the printed text and its spacing alone. */
+export function canonicalNotationText(text: string): string {
+  return text
+    .replace(/\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/g,
+      (_match, grouped: string | undefined, bare: string | undefined) =>
+        Array.from(grouped ?? bare ?? "", char => char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join(""))
+    .replace(/\\le(?:qq?)?(?![A-Za-z])|<=|≦/g, "≤")
+    .replace(/\\ge(?:qq?)?(?![A-Za-z])|>=|≧/g, "≥");
+}
 
 function wholeGroup(text: string): boolean {
   if (!text.startsWith("(") || !text.endsWith(")")) return false;
@@ -67,7 +78,7 @@ function quotient(text: string): string {
   }
   if (slash < 0) return text;
   const operands = [inner.slice(0, slash), inner.slice(slash + 1)];
-  if (!operands.every(value => /^(?:\p{L}|\d+(?:\.\d+)?)$/u.test(value) || wholeGroup(value))) return text;
+  if (!operands.every(value => /^(?:\p{L}|[+-]?\d+(?:\.\d+)?)$/u.test(value) || wholeGroup(value))) return text;
   return `(${operands.map(value => wholeGroup(value) ? value : `(${value})`).join("/")})`;
 }
 
@@ -94,7 +105,7 @@ export function normalizeNotationText(text: string): string {
     .replace(/√\[2\]/g, "√")
     .replace(/(√(?:\[\d+\])?)\s*(?:\{([^{}]+)\}|([\p{L}]|\d+(?:\.\d+)?))/gu,
       (_match, root: string, group: string | undefined, atom: string | undefined) => `${root}(${group ?? atom})`)
-    .replace(/([_^])\s*\{(\d+|[A-Za-z])\}(?![\p{L}\p{N}.])/gu, "$1$2")
+    .replace(/([_^])\s*\{([+-]?\d+|[A-Za-z])\}(?![\p{L}\p{N}.])/gu, "$1$2")
     .replace(/<=|≦/g, "≤").replace(/>=|≧/g, "≥")
     .replace(/[×·∗]/g, "*")
     .replace(/[÷⁄∕]/g, "/")

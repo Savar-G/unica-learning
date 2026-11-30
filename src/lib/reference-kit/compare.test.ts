@@ -4681,6 +4681,9 @@ describe("equivalent printed notation and response formatting", () => {
 
   it("keeps a trailing blank when it is an operand and keeps questions after working distinct", () => {
     expect(findExpressionDisagreements(compareRecords(notation("19+", ["23"]), notation("19+□", ["23"])))).not.toEqual([]);
+    for (const prefix of ["p≠", "√", "√[3]"]) {
+      expect(findExpressionDisagreements(compareRecords(notation(prefix, ["23"]), notation(`${prefix}□`, ["23"])))).not.toEqual([]);
+    }
     const question = notation("p+19=42", ["23"]);
     const extraQuestion = notation("p+19=42 [Sol] p=23\n2. p+25=42", ["23"]);
     expect(findExpressionDisagreements(compareRecords(question, extraQuestion))).not.toEqual([]);
@@ -4695,5 +4698,15 @@ describe("equivalent printed notation and response formatting", () => {
       .toBe("machine_read");
     expect(decideStatus({ ...input, diffs: [{ path, a: "p × q", b: null, kind: "once_read" }] }))
       .toBe("machine_read");
+  });
+
+  it("requires review for different printed maths in matched working scaffolds", () => {
+    const a = notation("p+19=42", ["23"]);
+    const b = structuredClone(a);
+    a.sections[0].scaffolds = [{ kind: "partial_working", applies_to: [1], printed: "[Sol] p = 42 - 19" }];
+    b.sections[0].scaffolds = [{ kind: "partial_working", applies_to: [1], printed: "[Sol] p = 42 - 17" }];
+    const { diffs, counts } = compareRecordsWithCounts(a, b);
+    expect(decideStatus({ hasA: true, hasB: true, familyA: "claude", familyB: "codex", diffs, counts })).toBe("machine_read");
+    expect(diffs).toMatchObject([{ path: "sections[0].scaffolds[0].printed", kind: "value" }]);
   });
 });

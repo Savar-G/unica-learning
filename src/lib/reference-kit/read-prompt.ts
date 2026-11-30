@@ -29,6 +29,7 @@ export const PROMPT_EXAMPLE_PAGE = {
         { kind: "answer_boxes", applies_to: [1], box_count: 2, places: ["tens", "ones"] },
         { kind: "helper_digit", applies_to: [1], description: "Small carry slot above the tens digit" },
         { kind: "number_strip", applies_to: "all", values: [10, 11, 12, 13, 14, 15], highlighted: [12] },
+        { kind: "partial_working", applies_to: [5], printed: "[Sol] Take the cube root of 343 to find q = □." },
       ],
       items: [
         {
@@ -78,6 +79,13 @@ export const PROMPT_EXAMPLE_PAGE = {
           responses: [
             { position: "work_area", cue: null, answer: "2/3", answer_source: "reader" },
           ],
+        },
+        {
+          n: 5,
+          printed: "Find q when q³ = 343.",
+          form: "horizontal",
+          expr: { kind: "notation", latex: "q³ = 343" },
+          responses: [{ position: "work_area", cue: null, answer: "q = 7", answer_source: "reader" }],
         },
       ],
     },
@@ -138,6 +146,8 @@ export const REFERENCE_READ_PROMPT = [
   "- No unknown keys are allowed on any object.",
   "",
   "Conventions (follow them exactly, so that two readers of one page write the same record):",
+  '- Use Unicode superscripts for powers, such as "q³" or "q⁻²". Use ≤ and ≥ for inequalities. Follow these spellings in questions, expressions, printed working and answers.',
+  '- Write each equation solution with its variable and spaces around the equals sign, such as "q = 7". For multiple solutions, write the variable with each value. Record the correct final answer only.',
   '- `printed` of an item is ONE line of text: the question as an expression with one space around each operator, for example "24 + 5" for a stacked sum, "134 - 13" for a stacked difference and "9) 76" for a division bracket. Never draw the layout with line breaks, spaces or rule lines. The layout goes in `form`.',
   '- A number printed in front of an instruction ("1.", "2.") is not part of the instruction text. Write "Multiply.", not "2. Multiply.".',
   "- A section is the group of questions under one printed instruction. Start a new section only where a new instruction is printed. A dividing line, a new column or a new block alone does not start a section.",
@@ -158,6 +168,7 @@ export const REFERENCE_READ_PROMPT = [
   "- For each worked example, record every printed step in order in `steps`, with its exact written working in `printed` (partial products, carried digits, borrowed digits, brought-down digits, remainders, setup, checks, final answers) and any printed explanation words in `note`.",
   "- For each worked example, record every printed visual mark on the working that teaches in `marks` (arrows, boxes around parts of the working, circles, underlines, small helper digits, crossed-out digits, shading on parts of the working, brackets, or printed labels), linking `step` to the step `n` when it belongs to a specific step. Never record example box borders, tabs, shadows, or background shading.",
   "- For practice questions, record every printed hint in `scaffolds` (including small helper digits or carry slots, partial working, already-worked items, answer boxes, number strips, equation frames, arrows, captions) together with the question numbers in `applies_to`.",
+  '- Copy the publisher\'s printed partial working, including any printed "[Sol]" and blank boxes, into `partial_working.printed`, with `applies_to` naming the question. Keep this working out of `item.printed`, `expr` and `responses`. Leave out all handwritten working and never use it as an answer.',
   '- Nothing printed that teaches may be left out. When no fixed name fits, use "other" with a clear description (`shows_other` on a step, `description` on a mark or scaffold).',
   "- Record printed content only: never record handwritten name, date, time, or handwritten answers.",
   "",
@@ -225,7 +236,7 @@ export const REFERENCE_READ_PROMPT = [
   `- arrow: { "kind": "arrow", "applies_to": ..., "from"?: non-empty string | null | "${UNCLEAR}", "to"?: non-empty string | null | "${UNCLEAR}", "label"?: non-empty string | null | "${UNCLEAR}" }.`,
   `- caption: { "kind": "caption", "applies_to": ..., "text": non-empty string | "${UNCLEAR}", "target"?: non-empty string | null | "${UNCLEAR}" }.`,
   `- helper_digit: { "kind": "helper_digit", "applies_to": ..., "description"?: non-empty string | null | "${UNCLEAR}" } (small digit or slot printed to help, such as a carry slot).`,
-  `- partial_working: { "kind": "partial_working", "applies_to": ..., "description"?: non-empty string | null | "${UNCLEAR}" } (part of the working is printed).`,
+  `- partial_working: { "kind": "partial_working", "applies_to": ..., "printed"?: non-empty string | null | "${UNCLEAR}", "description"?: non-empty string | null | "${UNCLEAR}" } (publisher's printed working, including any printed label and blanks).`,
   `- worked_item: { "kind": "worked_item", "applies_to": ..., "description"?: non-empty string | null | "${UNCLEAR}" } (question is printed already solved).`,
   `- other: { "kind": "other", "applies_to": ..., "description": non-empty string } (description is REQUIRED, must be real descriptive text, and may NEVER be "${UNCLEAR}").`,
   "",

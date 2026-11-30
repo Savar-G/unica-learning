@@ -38,6 +38,7 @@ import {
   singleQuestionUnknown,
   isDescriptionOnly,
   compareScoreBands,
+  PRINTED_WORKING_PATH,
   recordDiff,
   recordMatch,
   type CompareCounts,
@@ -446,7 +447,8 @@ export function decidePageOutcome(input: DecideStatusInput): PageDecision {
   if (input.hasPrintedConflict) stopReasons.push(PRINTED_EXPRESSION_REASON);
   if (input.diffs.some(d => !d.optional && d.kind !== "wording" &&
     (/^sections\[\d+\]\.items\[(?:n=)?\d+\]\.printed$/.test(d.path) ||
-      /^examples\[\d+\]\.parts\[\d+\]\.printed$/.test(d.path)))) {
+      /^examples\[\d+\]\.parts\[\d+\]\.printed$/.test(d.path) ||
+      (d.kind !== "once_read" && PRINTED_WORKING_PATH.test(d.path))))) {
     stopReasons.push(QUESTION_DISAGREEMENT_REASON);
   }
   if (input.diffs.some((d) => d.kind === "empty_answer")) {

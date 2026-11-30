@@ -1,5 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { assembleCandidateRecord, sameTopicTitle, splitTopicNumber } from "./read-parse";
+import { assembleCandidateRecord, sameTopicTitle, splitTopicNumber, validateModelAnswer } from "./read-parse";
+
+describe("validated reader output", () => {
+  it("stores Unicode powers, inequalities and named equation solutions with separate printed working", () => {
+    const record = validateModelAnswer(JSON.stringify({
+      kind: "page", level: "M", sheet: "9a", topic: { title: "Invented equations" },
+      examples: [], score_bands: [null, null, null, null, null],
+      sections: [{ instruction: "Solve.", scaffolds: [], items: [
+        {
+          n: 1, form: "horizontal",
+          printed: "q^{3} = 343 [Sol] q = □ [handwritten] q = 9",
+          expr: { kind: "notation", latex: "q^3 = 343 [Sol] q = □ [handwritten] q = 9" },
+          responses: [{ position: "work_area", cue: null, answer: "7", answer_source: "reader" }],
+        },
+        {
+          n: 2, form: "horizontal", printed: "m^{-2} \\geqq 17", expr: { kind: "notation", latex: "m^-2 ≧ 17" },
+          responses: [{ position: "work_area", cue: null, answer: "[handwritten] m = 91", answer_source: "reader" }],
+        },
+      ] }],
+    }), "sample", "reader-a");
+    if (!record.ok || record.record.kind !== "page") throw new Error("invalid invented reading");
+    const section = record.record.sections[0];
+    expect(section.scaffolds).toEqual([{ kind: "partial_working", applies_to: [1], printed: "[Sol] q = □" }]);
+    expect(section.items[0]).toMatchObject({
+      printed: "q³ = 343", expr: { latex: "q³ = 343" }, responses: [{ answer: "q = 7" }],
+    });
+    expect(section.items[1]).toMatchObject({
+      printed: "m⁻² ≥ 17", expr: { latex: "m⁻² ≥ 17" }, responses: [{ answer: "unclear" }],
+    });
+    expect(JSON.stringify(record.record)).not.toContain("[handwritten]");
+  });
+});
 
 describe("assembleCandidateRecord", () => {
   it("stores the level in upper case, so that two page ids never differ only in letter case", () => {

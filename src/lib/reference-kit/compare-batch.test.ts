@@ -1427,7 +1427,7 @@ describe("compareWorkFolder", () => {
     }
   });
 
-  it("treats worked examples and prose as advisory: accepts >= 90% pages with differing prose in single_read and never says a person must read", () => {
+  it("accepts description differences below the threshold and retains printed working as a scaffold", () => {
     const repo = mkdtempSync(join(tmpdir(), "ref-cmp-prose-repo-"));
     const work = mkdtempSync(join(tmpdir(), "ref-cmp-prose-work-"));
     tempDirs.push(repo, work);
@@ -1464,15 +1464,22 @@ describe("compareWorkFolder", () => {
     const fullA = makeProsePage("sample:M:10a");
     const fullB = structuredClone(fullA);
     fullA.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
+    fullB.sections[0].scaffolds = [{ kind: "partial_working", applies_to: [1], printed: "[Sol] Add the ones to get two." }];
     const gapA = makeProsePage("sample:M:11a");
     const gapB = structuredClone(gapA);
     if (Array.isArray(gapB.examples)) {
       gapB.examples[0].text = "Start with the ones column.";
     }
+    gapA.sections[0].scaffolds = Array.from({ length: 18 }, () => ({ kind: "helper_digit", applies_to: [1], description: "Small faint guide" }));
+    gapB.sections[0].scaffolds = Array.from({ length: 18 }, () => ({ kind: "helper_digit", applies_to: [1] }));
+    const onceA = makeProsePage("sample:M:12a");
+    const onceB = structuredClone(onceA);
+    onceB.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
 
     const batch = [
       { sha: SHA_1, ref: "sample:M:10a", file: "sample-M-10a.json", a: fullA, b: fullB },
       { sha: SHA_2, ref: "sample:M:11a", file: "sample-M-11a.json", a: gapA, b: gapB },
+      { sha: SHA_3, ref: "sample:M:12a", file: "sample-M-12a.json", a: onceA, b: onceB },
     ];
     for (const [slot, family] of [["a", "codex"], ["b", "claude"]] as const) {
       const dir = join(work, `reader-${slot}`);
@@ -1504,17 +1511,27 @@ describe("compareWorkFolder", () => {
     const gapPage = report.pages.find((p) => p.source_ref === "sample:M:11a");
     expect(fullPage?.status).toBe("double_read");
     expect(fullPage?.needs_person_read).toBe(true);
-    expect(fullPage?.once_read).toMatchObject([{ path: "sections[0].items[n=1].printed", reader: "a", optional: true }]);
+    expect(fullPage?.once_read).toEqual([]);
     const savedFull = JSON.parse(readFileSync(join(work, "final", "sample-M-10a.json"), "utf8")) as PageRecord;
     expect(savedFull.sections[0].items[0].printed).toBe(fullB.sections[0].items[0].printed);
+    expect(savedFull.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
     expect(savedFull.single_read).toBeUndefined();
     expect(gapPage?.status).toBe("agreement_accepted");
+    expect(gapPage?.agreement?.percent).toBeLessThan(90);
     expect(gapPage?.needs_person_read).toBe(true);
     expect(gapPage?.result_reason).toBeNull();
     expect(report.pages_sent_to_person).toEqual([]);
 
     const savedGap = JSON.parse(readFileSync(join(work, "final", "sample-M-11a.json"), "utf8")) as PageRecord;
-    expect(savedGap.single_read).toEqual(["examples[0].text"]);
+    expect(savedGap.single_read).toContain("examples[0].text");
+    expect(savedGap.single_read).toHaveLength(19);
+    const oncePage = report.pages.find(page => page.source_ref === "sample:M:12a");
+    expect(oncePage?.status).toBe("agreement_accepted");
+    expect(oncePage?.once_read).toMatchObject([{ reader: "b", final_path: "sections[0].scaffolds[0]" }]);
+    const savedOnce = JSON.parse(readFileSync(join(work, "final", "sample-M-12a.json"), "utf8")) as PageRecord;
+    expect(savedOnce.sections[0].items[0].printed).toBe(onceA.sections[0].items[0].printed);
+    expect(savedOnce.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
+    expect(savedOnce.single_read).toEqual(["sections[0].scaffolds[0]"]);
 
     const md = readFileSync(join(work, "final", "report.md"), "utf8");
     expect(md).not.toContain("A person must read");

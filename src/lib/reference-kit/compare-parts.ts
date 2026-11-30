@@ -4,11 +4,13 @@ import {
   type Expr,
   type ItemResponse,
   type ReaderSentinel,
+  type Scaffold,
   type ScoreBand,
   type ScoreBands,
 } from "@/lib/reference-record";
 import { placeIdentity } from "./answers";
 import { normalizeNotationText, normalizeProseText } from "./normalize";
+import { equationAnswers, equationUnknown, scalarAnswer, splitPrintedWorking } from "./canonical-record";
 
 // empty_answer: an answer place of the final record holds no answer and no "unclear" marker.
 // wording: the readers chose different words to describe something (not printed text); does not block.
@@ -82,13 +84,22 @@ function sameMathTokens(a: string, b: string): boolean {
   return tokensA.length === tokensB.length && tokensA.every((t, idx) => t === tokensB[idx]);
 }
 
-/** A missing prose-only description contributes no conflicting question or answer. */
+export const PRINTED_WORKING_PATH = /^sections\[\d+\]\.scaffolds\[\d+\]\.printed$/;
+
+export function isPartialWorking(value: unknown): value is Extract<Scaffold, { kind: "partial_working" }> {
+  return value !== null && typeof value === "object" && "kind" in value && value.kind === "partial_working";
+}
+
+/** Optional descriptions and one-sided printed scaffolds do not conflict with a second reading. */
 export function isDescriptionOnly(d: RecordDifference): boolean {
   if (d.kind === "wording" || d.optional === true) return true;
-  if (d.kind !== "once_read" || !/\.(?:description|note|shows_other)$/.test(d.path)) return false;
-  const value = d.a ?? d.b;
-  return typeof value === "string" && value !== UNCLEAR && value !== NOT_STATED &&
-    !normalizeNotationText(value).match(MATH_TOKEN_RE);
+  if (d.kind === "once_read" && (PRINTED_WORKING_PATH.test(d.path) || isPartialWorking(d.a ?? d.b))) return true;
+  const describesExample = /^examples\[\d+\]\.text$/.test(d.path);
+  const missingDescription = d.kind !== "value" && /\.(?:description|note|shows_other)$/.test(d.path);
+  if (!describesExample && !missingDescription) return false;
+  const values = [d.a, d.b].filter(value => value != null);
+  return values.length > 0 && values.every(value => typeof value === "string" &&
+    (value === UNCLEAR || value === NOT_STATED || (!normalizeNotationText(value).match(MATH_TOKEN_RE) && !/^\s*\p{L}\s*$/u.test(value))));
 }
 
 function isEmptyField(value: unknown): boolean {
@@ -147,12 +158,11 @@ export function questionScope(a: string, b: string): "a" | "b" | null {
   const matches = (long: string, short: string) => {
     const shared = normalizeNotationText(short);
     if (!shared || /^\s*(?:□|_)+$/.test(shared)) return false;
-    const workings = /\[Sol\]/i.exec(long);
-    if (workings && !/\?|\n\s*(?:\(\d+\)|\d+[.)])\s/.test(long.slice(workings.index)) &&
-        normalizeNotationText(long.slice(0, workings.index)) === shared) return true;
+    const workings = splitPrintedWorking(long);
+    if (workings && normalizeNotationText(workings.question) === shared) return true;
     const boxes = /(?:\s*(?:□|_{2,}|\\(?:square|Box)(?![A-Za-z])))+\s*$/.exec(long);
     // A blank used as a term is part of the question, even at the end of a line.
-    return boxes !== null && !/[+*\-/^_<>≤≥,]$/.test(shared) &&
+    return boxes !== null && !/(?:[+*\-/^_<>≤≥≠√,]|√\[\d+\])$/.test(shared) &&
       normalizeNotationText(long.slice(0, boxes.index)) === shared;
   };
   if (a === UNCLEAR || b === UNCLEAR || a === NOT_STATED || b === NOT_STATED) return null;
@@ -365,26 +375,22 @@ function samePlaceName(a: unknown, b: unknown): boolean {
 
 /** A symbol must be the only variable in each reader's notation before its assignment is optional. */
 export function singleQuestionUnknown(a: Expr | null, b: Expr | null): string | null {
-  const variable = (expr: Expr | null) => {
-    if (expr?.kind !== "notation" || typeof expr.latex !== "string") return null;
-    const math = normalizeNotationText(expr.latex).replace(/(?<![A-Za-z])(?:log|sin|cos|tan|lim)(?![A-Za-z])/g, "");
-    const letters = new Set(math.match(/[A-Za-z]/g));
-    return letters.size === 1 && !/[\\α-ωΑ-Ω]/u.test(math) ? [...letters][0] : null;
-  };
   if (a?.kind === "notation" && b?.kind === "notation" &&
       typeof a.latex === "string" && typeof b.latex === "string") {
     const longer = questionScope(a.latex, b.latex);
-    if (longer) return variable(longer === "a" ? b : a);
+    if (longer) return equationUnknown(longer === "a" ? b : a);
   }
-  const symbol = variable(a);
-  return symbol !== null && symbol === variable(b) ? symbol : null;
+  const symbol = equationUnknown(a);
+  return symbol !== null && symbol === equationUnknown(b) ? symbol : null;
 }
 
 function normalizedAnswer(value: string, unknown: string | null): string {
-  const answer = normalizeNotationText(value);
-  if (!unknown || !answer.startsWith(unknown + "=")) return answer;
-  const assigned = answer.slice(2);
-  return /^-?\d+(?:\.\d+)?$/.test(assigned) ? assigned : answer;
+  if (!unknown) return normalizeNotationText(value);
+  return equationAnswers(value).map(part => {
+    const answer = normalizeNotationText(part.trim());
+    const prefix = unknown + "=";
+    return answer.startsWith(prefix) && scalarAnswer(answer.slice(prefix.length)) ? answer.slice(prefix.length) : answer;
+  }).join(",");
 }
 
 /** Compare answer lists in order. Generic slots can differ in how a delimited list is split. */
