@@ -524,7 +524,7 @@
       "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
       "status": "closed",
       "closure": "method_written",
-      "explanation": "Borrow for the ones first, then borrow for the tens. Cross out each digit you borrow from and write its new value before subtracting."
+      "explanation": "If the tens digit is zero, trade one hundred for ten tens before borrowing for the ones. Otherwise borrow from the tens for the ones first, then borrow from the hundreds for the tens if needed. Cross out each digit you borrow from and write its new value before subtracting."
     },
     {
       "topic": "3-2",
@@ -909,7 +909,7 @@
       "step": "arith div 2x1 horizontal remainder=yes",
       "status": "closed",
       "closure": "method_written",
-      "explanation": "Start from ten times the divisor and reduce the multiplier until the product fits. Write that multiplier and the difference. Check by multiplying and adding the remainder."
+      "explanation": "Estimate the quotient by starting from ten times the divisor. Lower the trial quotient if its product is too large. Raise it if the next multiple still fits. Write the greatest quotient that fits and subtract its product to find the remainder. Check that the remainder is smaller than the divisor and that the product plus the remainder equals the dividend."
     },
     {
       "topic": "3-16",
