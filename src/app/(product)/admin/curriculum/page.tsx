@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/admin-store";
 import { boardView, buildCurriculumView, founderFromAdminName, parseCurriculumQuery, type CurriculumView } from "@/lib/admin-curriculum";
+import { curriculumTopicNav } from "@/lib/admin-curriculum-navigation";
 import { CURRICULUM_LEVELS, DEFAULT_CURRICULUM_LEVEL, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { supabaseCurriculumStore } from "@/lib/admin-curriculum-store";
 import { pageMetadata } from "@/lib/metadata";
@@ -41,7 +42,8 @@ export default async function CurriculumPage({ searchParams }: PageProps<"/admin
       actions={view ? <CurriculumHeadActions levels={CURRICULUM_LEVELS} level={data.level} you={you} signedByYou={you ? view.counts[you] : 0}
         topics={view.counts.topics} expectedUpdatedAt={you ? view.topicStamps[you] : null} /> : undefined}>
       {view ? <CurriculumBoard view={boardView(view)} you={you} stage={stage} openTopic={topic}
-        detail={topic === null ? null : <TopicDetail key={topic} topic={view.topics.find((t) => t.number === topic)!} level={data.level} you={you} />} />
+        detail={topic === null ? null : <TopicDetail key={topic} topic={view.topics.find((t) => t.number === topic)!} level={data.level} you={you}
+          navigation={curriculumTopicNav(view.topics, topic, you)} />} />
         : <p className="adm-empty" role="status">The curriculum could not be loaded right now. Reload the page in a minute.</p>}
     </AdminFrame>
   </CurriculumSaveProvider>;

@@ -1,16 +1,15 @@
 "use client";
-// Workbooks > Curriculum (UNI-284), after the picked prototype (Variant A, stage track and action cards): the stage
-// tracker, which filters the topics; "Needs you" (the missing opening sheets, and the founders' skip of prior-level review
-// and sign-off of the level); then the topic cards. The stage (?stage=) and the open topic (?topic=) are in the address,
+// The stage (?stage=) and the open topic (?topic=) are in the address,
 // so a topic can be shared; the browser gets only the cards, and the page renders the open topic's detail on the server
 // and passes it in (`detail`). The rules are in src/lib/admin-curriculum.ts.
 import Link from "next/link";
 import { Fragment, useCallback, useState, type ReactNode } from "react";
 import {
-  CURRICULUM_FOUNDERS, FOUNDER_NAME, STAGE_LABEL, curriculumHref, filterTopics, photoList, replacingTimer, topicRuns,
+  STAGE_LABEL, curriculumHref, filterTopics, photoList, replacingTimer, topicRuns,
   type CurriculumBoardView, type CurriculumFounder, type CurriculumStage,
 } from "@/lib/admin-curriculum";
-import { FounderMark, SheetToggle, useCurriculumSave } from "@/components/admin-curriculum-controls";
+import { SheetToggle, useCurriculumSave } from "@/components/admin-curriculum-controls";
+import { LevelSignoff, PriorPracticeCard, ReviewSteps } from "@/components/admin-curriculum-steps";
 import { TopicCard } from "@/components/admin-curriculum-topic";
 import "./admin-curriculum.css";
 
@@ -28,8 +27,8 @@ interface StageItem { stage: Exclude<CurriculumStage, "all">; count: number; ton
 function Tracker({ view, stage, openTopic }: { view: CurriculumBoardView; stage: CurriculumStage; openTopic: number | null }) {
   const c = view.counts;
   const items: StageItem[] = [
-    { stage: "openers", count: c.openers, tone: c.openers ? "hot" : "", sub: c.openers ? "Needs you" : "All sent" },
-    { stage: "methods", count: c.methods, tone: c.methods ? "hot" : "", sub: c.methods ? "Needs you" : "All filled" },
+    { stage: "openers", count: c.openers, tone: c.openers ? "hot" : "", sub: c.openers ? "Photos due" : "All sent" },
+    { stage: "methods", count: c.methods, tone: c.methods ? "hot" : "", sub: c.methods ? "Examples to check" : "All checked" },
     { stage: "savar", count: c.savar, tone: "", sub: `of ${c.topics}` },
     { stage: "cedric", count: c.cedric, tone: "", sub: `of ${c.topics}` },
     { stage: "ready", count: c.ready, tone: c.ready ? "ok" : "", sub: `of ${c.topics}` },
@@ -76,52 +75,23 @@ function OpenersCard({ view }: { view: CurriculumBoardView }) {
   return <article ref={cardRef} className={`adm-cu-card${needed.length ? " is-you" : ""}`} aria-labelledby="cu-openers">
     <div className="adm-cu-card-top">
       <div>
-        <h3 id="cu-openers">{needed.length ? `${pl(needed.length, "opening sheet", "opening sheets")} missing` : "Every opening sheet is sent"}</h3>
-        <span className="adm-sub">Topics {topicRuns(view.level, view.openers.map((o) => o.topic))}</span>
+        <h3 id="cu-openers">{needed.length ? `${pl(needed.length, "opening sheet", "opening sheets")} still need photos` : "No opening photos due"}</h3>
+        {needed.length > 0 && <span className="adm-sub">Topics {topicRuns(view.level, needed.map((o) => o.topic))}</span>}
       </div>
       <span className={`adm-chip ${needed.length ? "is-bad" : "is-ok"}`}>{needed.length ? "Needs photo" : "Done"}</span>
     </div>
-    <div className="adm-cu-sheets">
+    {needed.length > 0 && <p className="adm-sub">We need photos of Sheet 1 to check the opening example for each listed topic.
+      Take a photo of the front and back. Send both photos, then mark the sheet as sent.</p>}
+    {view.openers.length > 0 && <div className="adm-cu-sheets">
       {view.openers.map((o) => <SheetToggle key={o.sheet} sheet={o.sheet} code={o.code} sent={o.status === "sent"} disabled={waiting}
         onToggle={(sent) => save(`sheet:${o.sheet}`, { action: "toggle-missing-sheet", level: view.level, sheetCode: o.sheet, sent })} />)}
-    </div>
-    <div className="adm-cu-foot">
-      <span className="adm-cu-meta">Mark a sheet once its photo is sent</span>
-      <button type="button" className="btn adm-btn" onClick={copy} disabled={!needed.length}>Copy photo list</button>
-    </div>
+    </div>}
+    {needed.length > 0 && <div className="adm-cu-foot">
+      <button type="button" className="btn adm-btn" onClick={copy}>Copy photo list</button>
+    </div>}
     {copied && (copied.ok
       ? <p className="adm-cu-ok" role="status">Copied {pl(needed.length, "sheet", "sheets")} to the clipboard.</p>
       : <div role="status"><p className="adm-cu-meta">Could not copy. Select the list:</p><pre className="adm-cu-pre">{copied.text}</pre></div>)}
-  </article>;
-}
-
-function FoundersCard({ view, you }: { view: CurriculumBoardView; you: CurriculumFounder | null }) {
-  const { save, waiting } = useCurriculumSave();
-  const prior = view.priorReview;
-  const mark = (f: CurriculumFounder, kind: "toggle-prior-skip" | "toggle-level", label: string, what: string) =>
-    <FounderMark key={`${kind}-${f}`} founder={f} you={you} label={label} what={what} disabled={waiting}
-      signed={kind === "toggle-level" ? view.levelSignoff[f] : view.priorSkip[f]}
-      onToggle={(approved) => save(`${kind}:${f}`, { action: kind, level: view.level, approved, founder: f, expectedUpdatedAt: (kind === "toggle-level" ? view.levelStamps : view.priorStamps)[f] })} />;
-  const levelDone = CURRICULUM_FOUNDERS.every((f) => view.levelSignoff[f]);
-  return <article className={`adm-cu-card${levelDone ? "" : " is-you"}`} aria-labelledby="cu-founders">
-    <div className="adm-cu-card-top">
-      <div>
-        <h3 id="cu-founders">Level {view.level} sign-off{prior ? " and review skip" : ""}</h3>
-        <span className="adm-sub">Both founders confirm each one</span>
-      </div>
-      <span className={`adm-chip ${levelDone ? "is-ok" : "is-warn"}`}>{levelDone ? "Signed off" : "Founders"}</span>
-    </div>
-    {prior && <div className="adm-cu-row">
-      <p className="adm-sub">
-        Topics {prior.first} to {prior.last} review earlier levels ({pl(prior.steps, "step", "steps")} with no worked method).{" "}
-        {view.priorSkipped ? "Both founders confirmed: these steps are skipped." : "When both founders confirm, these steps are skipped."}
-      </p>
-      <div className="adm-cu-marks">{CURRICULUM_FOUNDERS.map((f) => mark(f, "toggle-prior-skip", `${FOUNDER_NAME[f]} skips ${prior.first} to ${prior.last}`, `skipping prior-level review in topics ${prior.first} to ${prior.last}`))}</div>
-    </div>}
-    <div className="adm-cu-row">
-      <p className="adm-sub">Level {view.level} overall: the founders agree the level is ready for the bank.</p>
-      <div className="adm-cu-marks">{CURRICULUM_FOUNDERS.map((f) => mark(f, "toggle-level", `${FOUNDER_NAME[f]} signs off`, `Level ${view.level}`))}</div>
-    </div>
   </article>;
 }
 
@@ -133,7 +103,7 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
   view: CurriculumBoardView; you: CurriculumFounder | null; stage?: CurriculumStage; openTopic?: number | null; detail?: ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const { error } = useCurriculumSave();
+  const { error, errorKey } = useCurriculumSave();
   const matching = filterTopics(view.topics, stage);
   // An open topic past the first cards shows every card, so its detail sits under it.
   const openAt = matching.findIndex((t) => t.number === openTopic);
@@ -141,24 +111,24 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
   const shown = compact ? matching.slice(0, COMPACT_TOPICS) : matching;
   const detailShown = openAt >= 0 && openAt < shown.length;
   return <div className="adm-cu">
-    {error && <p className="adm-cu-error" role="alert">{error}</p>}
-    <Tracker view={view} stage={stage} openTopic={openTopic} />
-    <section aria-labelledby="cu-needs">
+    {error && (!detail || errorKey !== `advance:${openTopic}`) && <p className="adm-cu-error" role="alert">{error}</p>}
+    <ReviewSteps view={view} you={you} />
+    <section className="adm-cu-anchor" id="cu-photos" aria-labelledby="cu-photos-title">
       <div className="adm-cu-group-head">
-        <h2 id="cu-needs">Needs you</h2>
-        <p>Send the missing binder pages, or confirm the founders&rsquo; sign-off.</p>
+        <h2 id="cu-photos-title">Step 1. {view.priorReview ? "Opening photos and earlier practice" : "Opening photos"}</h2>
       </div>
       <div className="adm-cu-needs">
         <OpenersCard view={view} />
-        <FoundersCard view={view} you={you} />
+        <PriorPracticeCard view={view} you={you} />
       </div>
     </section>
-    <section aria-labelledby="cu-topics">
+    <section className="adm-cu-topic-group adm-cu-anchor" id="cu-topics" aria-labelledby="cu-topics-title">
       <div className="adm-cu-group-head">
-        <h2 id="cu-topics">Topics in Level {view.level}</h2>
+        <h2 id="cu-topics-title">Step 2. Review and approve Level {view.level} topics</h2>
         <span className="adm-cu-count">{stage === "all" ? "" : `${STAGE_LABEL[stage]} · `}Showing {shown.length} of {matching.length}</span>
-        <p>Inspect a topic for how we teach it and its 20-side ladder.</p>
+        <p>Open a topic to see how we teach it and the order in which children do the pages. Approve it if you agree with both.</p>
       </div>
+      <Tracker view={view} stage={stage} openTopic={openTopic} />
       {shown.length
         ? <div className="adm-cu-topics">{shown.map((t) => <Fragment key={t.number}>
           <TopicCard topic={t} open={openTopic === t.number} stage={stage} level={view.level} you={you} />
@@ -172,5 +142,6 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
         </button>
       </p>}
     </section>
+    <LevelSignoff view={view} you={you} />
   </div>;
 }

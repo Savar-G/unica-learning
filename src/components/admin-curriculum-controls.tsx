@@ -26,12 +26,13 @@ export function createSaveGate() {
 }
 
 export interface CurriculumSave {
-  save: (key: string, body: CurriculumAction) => void;
+  save: (key: string, body: CurriculumAction, nextHref?: string) => void;
   /** The control that saves now, or null. */
   busy: string | null;
   /** A save is in flight or the page reads again: every control waits. */
   waiting: boolean;
   error: string | null;
+  errorKey?: string;
 }
 
 export const CurriculumSaveContext = createContext<CurriculumSave | null>(null);
@@ -41,31 +42,35 @@ export function CurriculumSaveProvider({ children }: { children: ReactNode }) {
   const [refreshing, start] = useTransition();
   const [gate] = useState(createSaveGate);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  async function run(key: string, body: CurriculumAction) {
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  async function run(key: string, body: CurriculumAction, nextHref?: string) {
+    const from = window.location.href;
     setBusy(key);
-    setError(null);
+    setFailure(null);
     try {
       const r = await fetch(CURRICULUM_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await r.json().catch(() => null)) as { reason?: unknown; error?: unknown } | null;
-      if (!r.ok) {
+      const data = (await r.json().catch(() => null)) as { ok?: unknown; reason?: unknown; error?: unknown } | null;
+      if (!r.ok || data?.ok !== true) {
         const text = typeof data?.reason === "string" ? data.reason : typeof data?.error === "string" ? data.error : null;
-        setError(text ?? "Could not save. Try again.");
+        setFailure({ key, message: text ?? "Could not save. Try again." });
         return;
       }
-      start(() => router.refresh());
+      start(() => {
+        if (nextHref && window.location.href === from) router.push(nextHref);
+        else router.refresh();
+      });
     } catch {
-      setError("Could not reach the server. Check the connection and try again.");
+      setFailure({ key, message: "Could not reach the server. Check the connection and try again." });
     } finally {
       gate.release();
       setBusy(null);
     }
   }
-  const save = (key: string, body: CurriculumAction) => {
+  const save = (key: string, body: CurriculumAction, nextHref?: string) => {
     if (refreshing || !gate.take(key)) return;
-    void run(key, body);
+    void run(key, body, nextHref);
   };
-  return <CurriculumSaveContext value={{ save, busy, waiting: busy !== null || refreshing, error }}>{children}</CurriculumSaveContext>;
+  return <CurriculumSaveContext value={{ save, busy, waiting: busy !== null || refreshing, error: failure?.message ?? null, errorKey: failure?.key }}>{children}</CurriculumSaveContext>;
 }
 
 /** The page's save controller. Every control of the page is inside CurriculumSaveProvider. */
@@ -141,13 +146,16 @@ export function CurriculumHeadActions({ levels, level, you, signedByYou, topics,
       ? <span className="adm-chip is-ok">All {topics} approved as {FOUNDER_NAME[you]}</span>
       : confirming
         ? <span className="adm-cu-confirm" role="group" aria-label={`Approve all as ${FOUNDER_NAME[you]}`}>
-          <span>Sign {remaining} remaining {remaining === 1 ? "topic" : "topics"}?</span>
+          <span>Confirm the teaching method and page order for all {remaining} remaining {remaining === 1 ? "topic" : "topics"} as {FOUNDER_NAME[you]}. Level sign-off is a separate step.</span>
           <button type="button" className="btn adm-btn" disabled={waiting}
             onClick={() => { setConfirming(false); save("all", { action: "approve-all-topics", level, founder: you, expectedUpdatedAt }); }}>Confirm</button>
           <button type="button" className="btn ghost adm-btn" onClick={() => setConfirming(false)}>Cancel</button>
         </span>
-        : <button type="button" className="btn adm-btn" disabled={waiting} onClick={() => setConfirming(true)}>
-          {busy === "all" ? "Approving…" : `Approve all as ${FOUNDER_NAME[you]}`}
-        </button>)}
+        : <div className="adm-cu-bulk">
+          <button type="button" className="btn adm-btn" aria-describedby="cu-bulk-help" disabled={waiting} onClick={() => setConfirming(true)}>
+            {busy === "all" ? "Approving…" : `Approve all as ${FOUNDER_NAME[you]}`}
+          </button>
+          <span className="adm-sub" id="cu-bulk-help">Use after you review every topic.</span>
+        </div>)}
   </div>;
 }
