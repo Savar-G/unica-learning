@@ -19,6 +19,7 @@ import {
   type Scaffold,
 } from "@/lib/reference-record";
 import { applyComputedAnswers } from "./answers";
+import { canonicalizeReferenceRecord } from "./canonical-record";
 import {
   agreementPercentage,
   ANSWER_DISAGREEMENT_REASON,
@@ -4682,6 +4683,17 @@ describe("equivalent printed notation and response formatting", () => {
       expect(findAnswerDisagreements(compareRecords(notation(question, [answer]), notation(question, ["23"])))).toHaveLength(1);
     }
   });
+
+  it.each(["p₁+19=42", "p_1+p_2=46", "p_{p}+19=42"])(
+    "does not infer a bare assignment from indexed symbols in %s",
+    question => {
+      const bare = notation(question, ["23"]);
+      const assigned = notation(question, ["p=23"]);
+      const stored = canonicalizeReferenceRecord(bare);
+      expect(stored.kind === "page" && stored.sections[0].items[0].responses[0].answer).toBe("23");
+      expect(findAnswerDisagreements(compareRecords(bare, assigned))).toHaveLength(1);
+    },
+  );
 
   it("joins answer lists with separators and keeps reversals and different values distinct", () => {
     const a = notation("p^2=529", ["-23, 23"]);

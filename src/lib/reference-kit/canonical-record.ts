@@ -64,7 +64,8 @@ export function equationUnknown(expr: Expr | null): string | null {
   if (expr?.kind === "word") return equationUnknown(typeof expr.expr === "object" ? expr.expr : null);
   if (expr?.kind !== "notation") return null;
   const math = normalizeNotationText(expr.latex).replace(/(?<![A-Za-z])(?:log|sin|cos|tan|lim)(?![A-Za-z])/g, "");
-  if (!/^[^=<>≤≥≠;□]+=[^=<>≤≥≠;□]+$/u.test(math) || math.includes("\\")) return null;
+  // Indexed symbols need their full identity. Letter counting cannot infer it.
+  if (!/^[^=<>≤≥≠;□]+=[^=<>≤≥≠;□]+$/u.test(math) || /[\\_]/.test(math)) return null;
   const letters = new Set(math.match(/\p{L}/gu));
   return letters.size === 1 && !letters.has("π") ? [...letters][0] : null;
 }
