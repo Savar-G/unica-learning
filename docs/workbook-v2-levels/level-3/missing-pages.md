@@ -100,7 +100,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-1 | 3a | no photo | Photograph 3a if the book is available. Sheet 3a in the ladder is interpolated (cites 1a, 6a). |
 | 3-1 | 4a | no photo | Photograph 4a if the book is available. Sheet 4a in the ladder is observed (cites 6a). |
 | 3-1 | 5a | no photo | Photograph 5a if the book is available. Sheet 5a in the ladder is observed (cites 6a). |
-| 3-1 | 7a | no photo | Photograph 7a if the book is available. Sheet 7a in the ladder is observed (cites 10a). |
+| 3-1 | 7a | no photo | Photograph 7a if the book is available. Sheet 7a in the ladder is own. |
 | 3-1 | 8a | no photo | Photograph 8a if the book is available. Sheet 8a in the ladder is observed (cites 10a). |
 | 3-1 | 9a | no photo | Photograph 9a if the book is available. Sheet 9a in the ladder is own. |
 | 3-2 | 12a | no photo | Photograph 12a if the book is available. Sheet 2a in the ladder is observed (cites 11a). |
