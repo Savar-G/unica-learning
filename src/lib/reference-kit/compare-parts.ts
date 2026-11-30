@@ -162,7 +162,7 @@ export function questionScope(a: string, b: string): "a" | "b" | null {
     if (workings && normalizeNotationText(workings.question) === shared) return true;
     const boxes = /(?:\s*(?:□|_{2,}|\\(?:square|Box)(?![A-Za-z])))+\s*$/.exec(long);
     // A blank used as a term is part of the question, even at the end of a line.
-    return boxes !== null && !/(?:[+*\-/^_<>≤≥≠√,]|√\[\d+\])$/.test(shared) &&
+    return boxes !== null && !/(?:[+*\-/^_=<>≤≥≠√,]|√\[\d+\])$/.test(shared) &&
       normalizeNotationText(long.slice(0, boxes.index)) === shared;
   };
   if (a === UNCLEAR || b === UNCLEAR || a === NOT_STATED || b === NOT_STATED) return null;

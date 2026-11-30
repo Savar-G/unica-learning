@@ -4710,7 +4710,7 @@ describe("equivalent printed notation and response formatting", () => {
 
   it("keeps a trailing blank when it is an operand and keeps questions after working distinct", () => {
     expect(findExpressionDisagreements(compareRecords(notation("19+", ["23"]), notation("19+□", ["23"])))).not.toEqual([]);
-    for (const prefix of ["p≠", "√", "√[3]"]) {
+    for (const prefix of ["p+19=", "p≠", "√", "√[3]"]) {
       expect(findExpressionDisagreements(compareRecords(notation(prefix, ["23"]), notation(`${prefix}□`, ["23"])))).not.toEqual([]);
     }
     const question = notation("p+19=42", ["23"]);
