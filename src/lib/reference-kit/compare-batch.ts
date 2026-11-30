@@ -47,6 +47,7 @@ import {
   writePlannedManifest,
 } from "./compare-batch-files";
 import { collectRecordFindings, findExampleAnswerConflicts } from "./example-answers";
+import { keepSharedQuestionText } from "./compare-locate";
 import {
   loadPrepareReport,
   loadSlot,
@@ -267,11 +268,12 @@ export function compareWorkFolder(opts: {
       strippedEditedSingleRead = true;
     }
 
+    const shared = pair.sameDigest ? keepSharedQuestionText(chosen, allDiffs) : chosen;
     const {
       record: computedRecord,
       notes: computedNotes,
       details: computedDetails,
-    } = applyComputedAnswers(withBothReaders(chosen, pair));
+    } = applyComputedAnswers(withBothReaders(shared, pair));
     const editedDetails = editedRecord ? applyComputedAnswers(editedRecord).details : [];
     const finalIsFreshA = !keepsRecord && pair.recA !== null;
     const finalItemDetails = (keepsRecord ? editedDetails : computedDetails).filter(

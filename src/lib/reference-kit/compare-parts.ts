@@ -67,7 +67,7 @@ export function recordDiff(
   if (diff.kind === "wording") counts.agreed += 1;
 }
 
-const MATH_TOKEN_RE = /\d+(?:\.\d+)?|<=|>=|[+\-\u2212\u00D7\u00F7/=<>\u2264\u2265\u2260%^\u221A]/g;
+const MATH_TOKEN_RE = /\d+(?:\.\d+)?|<=|>=|[+*\-\u2212\u00D7\u00F7/=<>\u2264\u2265\u2260%^\u221A]/g;
 
 function canonicalMathToken(token: string): string {
   if (token === "\u2212") return "-";
@@ -148,10 +148,12 @@ export function questionScope(a: string, b: string): "a" | "b" | null {
     const shared = normalizeNotationText(short);
     if (!shared || /^\s*(?:□|_)+$/.test(shared)) return false;
     const workings = /\[Sol\]/i.exec(long);
-    if (workings && !/\?/.test(long.slice(workings.index)) &&
+    if (workings && !/\?|\n\s*(?:\(\d+\)|\d+[.)])\s/.test(long.slice(workings.index)) &&
         normalizeNotationText(long.slice(0, workings.index)) === shared) return true;
     const boxes = /(?:\s*(?:□|_{2,}|\\(?:square|Box)(?![A-Za-z])))+\s*$/.exec(long);
-    return boxes !== null && normalizeNotationText(long.slice(0, boxes.index)) === shared;
+    // A blank used as a term is part of the question, even at the end of a line.
+    return boxes !== null && !/[+*\-/^_<>≤≥,]$/.test(shared) &&
+      normalizeNotationText(long.slice(0, boxes.index)) === shared;
   };
   if (a === UNCLEAR || b === UNCLEAR || a === NOT_STATED || b === NOT_STATED) return null;
   return matches(a, b) ? "a" : matches(b, a) ? "b" : null;
@@ -394,7 +396,7 @@ export function sameResponseValues(a: readonly ItemResponse[], b: readonly ItemR
   const sameSlot = (x: ItemResponse, y: ItemResponse) => x.position === y.position &&
     (x.place ?? null) === (y.place ?? null) && (x.unit ?? null) === (y.unit ?? null) && (x.cue ?? null) === (y.cue ?? null) &&
     (x.answer_source === "printed") === (y.answer_source === "printed");
-  if (a.length === b.length) return a.every((r, i) => sameSlot(r, b[i]) && value(r) === value(b[i]));
+  if (a.length === b.length && a.every((r, i) => sameSlot(r, b[i]) && value(r) === value(b[i]))) return true;
   if (![...a, ...b].every(r => r.position !== UNCLEAR && r.position !== NOT_STATED && !r.place && !r.unit && !r.cue && sameSlot(r, a[0]))) return false;
   // Preserve separators and grouping. Do not concatenate digits or reorder values.
   return a.map(value).join(",") === b.map(value).join(",");
@@ -409,7 +411,9 @@ export function compareResponses(
   unknown: string | null = null,
 ): void {
   const [aList, bList] = [readerA.list, readerB.list];
-  if (aList.length !== bList.length && [...readerA.scaffoldPlaces, ...readerB.scaffoldPlaces].every(place => place == null) &&
+  const differentGrouping = aList.length !== bList.length || aList.some((a, i) =>
+    a.answer !== bList[i].answer && [a.answer, bList[i].answer].some(answer => typeof answer === "string" && answer.includes(",")));
+  if (differentGrouping && [...readerA.scaffoldPlaces, ...readerB.scaffoldPlaces].every(place => place == null) &&
       sameResponseValues(aList, bList, unknown)) {
     recordMatch(counts);
     return;

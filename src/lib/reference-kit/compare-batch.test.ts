@@ -1463,6 +1463,7 @@ describe("compareWorkFolder", () => {
 
     const fullA = makeProsePage("sample:M:10a");
     const fullB = structuredClone(fullA);
+    fullA.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
     const gapA = makeProsePage("sample:M:11a");
     const gapB = structuredClone(gapA);
     if (Array.isArray(gapB.examples)) {
@@ -1503,6 +1504,10 @@ describe("compareWorkFolder", () => {
     const gapPage = report.pages.find((p) => p.source_ref === "sample:M:11a");
     expect(fullPage?.status).toBe("double_read");
     expect(fullPage?.needs_person_read).toBe(true);
+    expect(fullPage?.once_read).toMatchObject([{ path: "sections[0].items[n=1].printed", reader: "a", optional: true }]);
+    const savedFull = JSON.parse(readFileSync(join(work, "final", "sample-M-10a.json"), "utf8")) as PageRecord;
+    expect(savedFull.sections[0].items[0].printed).toBe(fullB.sections[0].items[0].printed);
+    expect(savedFull.single_read).toBeUndefined();
     expect(gapPage?.status).toBe("agreement_accepted");
     expect(gapPage?.needs_person_read).toBe(true);
     expect(gapPage?.result_reason).toBeNull();

@@ -67,7 +67,7 @@ function quotient(text: string): string {
   }
   if (slash < 0) return text;
   const operands = [inner.slice(0, slash), inner.slice(slash + 1)];
-  if (!operands.every(value => /^[\p{L}\p{N}.]+$/u.test(value) || wholeGroup(value))) return text;
+  if (!operands.every(value => /^(?:\p{L}|\d+(?:\.\d+)?)$/u.test(value) || wholeGroup(value))) return text;
   return `(${operands.map(value => wholeGroup(value) ? value : `(${value})`).join("/")})`;
 }
 
@@ -86,8 +86,8 @@ export function normalizeNotationText(text: string): string {
     .replace(/∛/g, "√[3]").replace(/∜/g, "√[4]")
     .replace(/\\(?:left|right)\./g, "")
     .replace(/\\sqrt(?![A-Za-z])/g, "√")
-    .replace(SUPER_RUN, digits => "^" + superscriptNumber(digits))
-    .replace(SUB_RUN, digits => "_" + subscriptNumber(digits))
+    .replace(SUPER_RUN, digits => `^{${superscriptNumber(digits)}}`)
+    .replace(SUB_RUN, digits => `_{${subscriptNumber(digits)}}`)
     .replace(/\\([A-Za-z]+)/g, (match, command: string) => Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : match)
     .replace(/\\[,;:! ]/g, " ")
     .replace(/\\([{}])/g, "$1")

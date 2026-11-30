@@ -473,11 +473,13 @@ export function decidePageOutcome(input: DecideStatusInput): PageDecision {
 
   const hasCompareBlocking = input.diffs.some(
     (d) =>
-      d.kind === "value" ||
-      d.kind === "order" ||
-      d.kind === "one_unclear" ||
-      d.kind === "both_unclear" ||
-      d.kind === "once_read",
+      !d.optional && (
+        d.kind === "value" ||
+        d.kind === "order" ||
+        d.kind === "one_unclear" ||
+        d.kind === "both_unclear" ||
+        d.kind === "once_read"
+      ),
   );
   if (!hasCompareBlocking) {
     return { status: "double_read", stopReasons: [] };

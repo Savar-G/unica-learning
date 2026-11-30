@@ -126,7 +126,7 @@ A final record that a person changed by hand is never overwritten with reader A'
 
 The comparison normalizes conventional superscripts, subscripts, roots, inequality symbols, fractions and equation-system delimiters. It preserves grouping and the order of equations. An assignment can match a bare numeric answer when both question readings identify the same single variable. Generic answer slots may split a delimited list differently, with the same values in the same order.
 
-The shared question still agrees when one reading appends only a marked `[Sol]` passage or empty answer boxes. The extra material appears as an optional single reading in the comparison report. Description-only differences can be accepted without the agreement threshold. A disagreement in printed question text, an expression or an answer still sends the page to a person.
+The shared question still agrees when one reading appends only a marked `[Sol]` passage or empty answer boxes. The final record keeps the shared question as agreed evidence. The extra material appears as an optional single reading in the comparison report. Description-only differences can be accepted without the agreement threshold. A disagreement in printed question text, an expression or an answer still sends the page to a person.
 
 ### Answers That Both Readers Can Get Wrong
 

@@ -1,4 +1,4 @@
-import type { ReferenceRecord } from "@/lib/reference-record";
+import { recordPathSteps, type ReferenceRecord } from "@/lib/reference-record";
 import type { RecordDifference } from "./compare-parts";
 
 const PATH_TOKEN_RE = /([A-Za-z_]+)|\[(\d+)\]|\[n=(\d+)\]|\[b:(\d+)\]/g;
@@ -92,6 +92,8 @@ export function locateNumberedDiff(
 // it belongs in the fresh final record, so that a person can copy it after a look at the photo.
 export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord): RecordDifference {
   const reader = d.reader ?? (d.a !== null && d.a !== undefined ? "a" : "b");
+  // The extra text is kept in the report. Its shared field is already in the final record.
+  if (d.optional) return { ...d, reader };
   // Reader B's neighbours stand for a place that is not sure.
   if (d.reader_b_after !== undefined || d.reader_b_before !== undefined) return { ...d, reader };
   return {
@@ -99,6 +101,25 @@ export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord
     reader,
     final_path: resolveDiffPath(finalRecord, d.path, d.insert_before).jsonPath,
   };
+}
+
+/** Retain the shared question in the final record. The one-reader suffix stays in the report. */
+export function keepSharedQuestionText(record: ReferenceRecord, diffs: readonly RecordDifference[]): ReferenceRecord {
+  const scopes = diffs.filter(d => d.optional && d.reader === "a" && typeof d.b === "string");
+  if (!scopes.length) return record;
+  const shared = structuredClone(record);
+  for (const scope of scopes) {
+    const { jsonPath, value } = resolveDiffPath(shared, scope.path);
+    const steps = recordPathSteps(jsonPath);
+    if (!steps || value !== scope.a) continue;
+    const key = steps.pop();
+    const parent = steps.reduce<unknown>((node, step) =>
+      node && typeof node === "object" ? (node as Record<string | number, unknown>)[step] : undefined, shared);
+    if (key !== undefined && parent && typeof parent === "object") {
+      (parent as Record<string | number, unknown>)[key] = scope.b;
+    }
+  }
+  return shared;
 }
 
 // For any kept record on disk (person-edited, human_checked, or invalid), give no location at all
@@ -164,7 +185,7 @@ export function resolveSingleReadPaths(
   const out: string[] = [];
   const seen = new Set<string>();
   for (const d of diffs) {
-    if (d.kind === "wording" || d.kind === "empty_answer") continue;
+    if (d.kind === "wording" || d.kind === "empty_answer" || d.optional) continue;
     const jsonPath = resolveExistingRecordPath(finalRecord, d.path);
     if (jsonPath && !seen.has(jsonPath)) {
       seen.add(jsonPath);

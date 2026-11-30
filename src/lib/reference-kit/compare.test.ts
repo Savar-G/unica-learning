@@ -4638,7 +4638,10 @@ describe("equivalent printed notation and response formatting", () => {
     ["p\\le 41", "p<41"],
     ["\\sqrt[3]{19}", "√19"],
     ["13/17+p", "13/(17+p)"],
+    ["13/17p", "13/(17p)"],
     ["p^{7}9", "p^79"],
+    ["p⁷9", "p⁷⁹"],
+    ["log₇29", "log₇₂₉"],
     ["p=37; q=41", "q=37; p=41"],
   ])("keeps %s and %s distinct", (a, b) => {
     expect(normalizeNotationText(a)).not.toBe(normalizeNotationText(b));
@@ -4654,6 +4657,7 @@ describe("equivalent printed notation and response formatting", () => {
   it("joins answer lists with separators and keeps reversals and different values distinct", () => {
     const a = notation("p^2=529", ["-23, 23"]);
     expect(compareRecords(a, notation("p^2=529", ["-23", "23"]))).toEqual([]);
+    expect(compareRecords(notation("p^3=15p", ["-√15, 0", "√15"]), notation("p^3=15p", ["-√15", "0, √15"]))).toEqual([]);
     expect(findAnswerDisagreements(compareRecords(a, notation("p^2=529", ["23", "-23"])))).not.toEqual([]);
     expect(findAnswerDisagreements(compareRecords(a, notation("p^2=529", ["-2", "323"])))).not.toEqual([]);
     const named = notation("p^2=529", ["-23", "23"]);
@@ -4668,11 +4672,18 @@ describe("equivalent printed notation and response formatting", () => {
     const { diffs, counts } = compareRecordsWithCounts(a, b);
     expect(diffs).toHaveLength(2);
     expect(diffs.every(diff => diff.kind === "once_read" && diff.optional && diff.reader === "b")).toBe(true);
-    expect(resolveSingleReadPaths(a, diffs)).toHaveLength(2);
+    expect(resolveSingleReadPaths(a, diffs)).toEqual([]);
     expect(decideStatus({ hasA: true, hasB: true, familyA: "claude", familyB: "codex", diffs, counts }))
-      .toBe("agreement_accepted");
+      .toBe("double_read");
     expect(findExpressionDisagreements(compareRecords(a, notation("p+19=42+1", ["23"])))).not.toEqual([]);
     expect(findAnswerDisagreements(compareRecords(a, notation(`${question} ${suffix}`, ["24"])))).not.toEqual([]);
+  });
+
+  it("keeps a trailing blank when it is an operand and keeps questions after working distinct", () => {
+    expect(findExpressionDisagreements(compareRecords(notation("19+", ["23"]), notation("19+□", ["23"])))).not.toEqual([]);
+    const question = notation("p+19=42", ["23"]);
+    const extraQuestion = notation("p+19=42 [Sol] p=23\n2. p+25=42", ["23"]);
+    expect(findExpressionDisagreements(compareRecords(question, extraQuestion))).not.toEqual([]);
   });
 
   it("accepts a description-only difference while retaining the single-read field", () => {
@@ -4681,6 +4692,8 @@ describe("equivalent printed notation and response formatting", () => {
     expect(decideStatus({ ...input, diffs: [{ path, a: "A small diagram", b: null, kind: "once_read" }] }))
       .toBe("agreement_accepted");
     expect(decideStatus({ ...input, diffs: [{ path, a: "p > q", b: null, kind: "once_read" }] }))
+      .toBe("machine_read");
+    expect(decideStatus({ ...input, diffs: [{ path, a: "p × q", b: null, kind: "once_read" }] }))
       .toBe("machine_read");
   });
 });
