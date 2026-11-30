@@ -170,9 +170,11 @@ export function compareWorkFolder(opts: {
   const keptFinalFiles = new Set<string>();
 
   for (const rawPair of pairs) {
+    const repairedA = new Set<string>();
+    const repairedB = new Set<string>();
     const pair = { ...rawPair,
-      recA: rawPair.recA && canonicalizeReferenceRecord(rawPair.recA),
-      recB: rawPair.recB && canonicalizeReferenceRecord(rawPair.recB),
+      recA: rawPair.recA && canonicalizeReferenceRecord(rawPair.recA, repairedA),
+      recB: rawPair.recB && canonicalizeReferenceRecord(rawPair.recB, repairedB),
     };
     const chosen = pair.recA ?? pair.recB;
     if (!chosen) continue;
@@ -308,8 +310,8 @@ export function compareWorkFolder(opts: {
     const readTimeUnclearAnswers =
       pair.recA && pair.recB
         ? [
-            ...collectReadTimeUnclearAnswers("a", pair.noteDetailsA),
-            ...collectReadTimeUnclearAnswers("b", pair.noteDetailsB),
+            ...collectReadTimeUnclearAnswers("a", pair.noteDetailsA, repairedA),
+            ...collectReadTimeUnclearAnswers("b", pair.noteDetailsB, repairedB),
           ]
         : [];
     const answerDisagreements = [
@@ -325,9 +327,9 @@ export function compareWorkFolder(opts: {
           "a",
           pair.notesA,
           pair.noteDetailsA,
-          finalIsFreshA ? { excludePaths: finalItemConflictPaths } : undefined,
+          { excludePaths: finalIsFreshA ? new Set([...repairedA, ...finalItemConflictPaths]) : repairedA },
         ),
-        ...collectReadTimeAnswerConflicts("b", pair.notesB, pair.noteDetailsB),
+        ...collectReadTimeAnswerConflicts("b", pair.notesB, pair.noteDetailsB, { excludePaths: repairedB }),
         ...exampleConflicts.readerMessages,
       ]),
     ];

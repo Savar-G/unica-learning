@@ -1,4 +1,5 @@
 import {
+  computeExprAnswer,
   NOT_STATED,
   UNCLEAR,
   type Expr,
@@ -8,6 +9,8 @@ import {
   type ReferenceRecord,
   type SimpleExpr,
 } from "@/lib/reference-record";
+import { isAnswerBearingResponse, itemPathOf, planItemAnswers } from "./answers";
+import { isConcreteAnswer } from "./answer-text";
 import { canonicalNotationText, normalizeNotationText } from "./normalize";
 
 const HANDWRITING_MARKER = /\[(?:handwritten|handwriting)\b[^\]]*\]/i;
@@ -87,12 +90,31 @@ function displayAnswer(answer: string, unknown: string | null): string {
   return assignments.every(value => value !== null) ? assignments.join(", ") : text;
 }
 
-function canonicalAnswer(item: PageItem, expr: Expr | null): PageItem["responses"] {
-  const unknown = equationUnknown(expr);
-  return item.responses.map(response => {
-    if (typeof response.answer !== "string") return response;
+function canonicalAnswers(
+  item: PageItem,
+  scaffolds: PageSection["scaffolds"],
+  noteRepair: (index: number) => void,
+): PageItem["responses"] {
+  const hasAnswerSlot = item.responses.some(response => response.position !== "work_area" &&
+    response.position !== UNCLEAR && response.position !== NOT_STATED && isAnswerBearingResponse(item, response));
+  const extraWork = item.responses.map(response => hasAnswerSlot && response.position === "work_area");
+  const misplaced = item.responses.some((response, index) => extraWork[index] && isConcreteAnswer(response.answer));
+  const marked = item.responses.map(response => typeof response.answer === "string" && HANDWRITING_MARKER.test(response.answer));
+  const plan = misplaced || marked.some(Boolean) ? planItemAnswers(item, computeExprAnswer(item.expr), scaffolds) : null;
+  const unknown = equationUnknown(item.expr);
+  return item.responses.map((response, index) => {
+    if (extraWork[index]) return { ...response, answer: null, answer_source: "unchecked" };
+    // Losing a value into work space does not give it a destination. Only the printed problem and its places do.
+    const proved = plan?.kind === "fill" && (misplaced || marked[index]) && response.answer_source !== "printed"
+      ? plan.values.get(index) : undefined;
+    const candidate = proved ?? response.answer;
+    if (typeof candidate !== "string") return response;
     const namedPlace = typeof response.cue === "string" ? /^\s*(\p{L})\s*=\s*$/u.exec(response.cue)?.[1] : undefined;
-    const answer = displayAnswer(response.answer, response.place || response.unit ? null : namedPlace ?? unknown);
+    const answer = displayAnswer(candidate, response.place || response.unit ? null : namedPlace ?? unknown);
+    if (proved !== undefined) {
+      noteRepair(index);
+      return { ...response, answer, answer_source: "computed" };
+    }
     return { ...response, answer,
       answer_source: answer === UNCLEAR && response.answer_source === "computed" ? "reader" : response.answer_source };
   });
@@ -103,7 +125,7 @@ function covers(scaffold: PartialWorkingScaffold, n: number, itemCount: number):
     (Array.isArray(scaffold.applies_to) && scaffold.applies_to.length === 1 && scaffold.applies_to[0] === n);
 }
 
-function canonicalSection(section: PageSection): PageSection {
+function canonicalSection(section: PageSection, sectionIndex: number, repairedPaths?: Set<string>): PageSection {
   const scaffolds = Array.isArray(section.scaffolds) ? section.scaffolds.map(scaffold => {
     if (scaffold.kind === "equation_frame") return { ...scaffold, template: printedText(scaffold.template) };
     if (scaffold.kind !== "partial_working") return scaffold;
@@ -126,17 +148,19 @@ function canonicalSection(section: PageSection): PageSection {
     const working = own.flatMap(scaffold => typeof scaffold.printed === "string" ? [scaffold.printed] : []);
     if (split) working.push(split.working);
     const expr = canonicalQuestionExpr(item.expr, working);
-    return { ...item, printed: split?.question ?? text, expr, responses: canonicalAnswer(item, expr) };
+    const question = { ...item, printed: split?.question ?? text, expr };
+    const responses = canonicalAnswers(question, scaffolds, index => repairedPaths?.add(`${itemPathOf(sectionIndex, item)}.responses[${index}]`));
+    return { ...question, responses };
   });
   return { ...section, scaffolds, items };
 }
 
 /** Apply display conventions to a reading before it is written or compared. */
-export function canonicalizeReferenceRecord(record: ReferenceRecord): ReferenceRecord {
+export function canonicalizeReferenceRecord(record: ReferenceRecord, repairedPaths?: Set<string>): ReferenceRecord {
   if (record.kind !== "page") return record;
   return {
     ...record,
-    sections: record.sections.map(canonicalSection),
+    sections: record.sections.map((section, index) => canonicalSection(section, index, repairedPaths)),
     ...(Array.isArray(record.examples) ? { examples: record.examples.map(example => ({
       ...example,
       parts: example.parts.map(part => {

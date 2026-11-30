@@ -1475,11 +1475,28 @@ describe("compareWorkFolder", () => {
     const onceA = makeProsePage("sample:M:12a");
     const onceB = structuredClone(onceA);
     onceB.sections[0].items[0].printed += " [Sol] Add the ones to get two.";
+    const slotsA = makeProsePage("sample:M:13a");
+    slotsA.sections[0].items[0] = {
+      n: 1, form: "horizontal", printed: "Find the red and blue counters after the changes.",
+      expr: { kind: "linked", pair: [{ kind: "arith", op: "add", operands: [54, 17] }, { kind: "arith", op: "sub", operands: [85, 23] }] },
+      responses: [
+        { position: "box", cue: "Red", place: "red", answer: "71", answer_source: "reader" },
+        { position: "box", cue: "Blue", place: "blue", answer: "62", answer_source: "reader" },
+        { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
+      ],
+    };
+    const slotsB = structuredClone(slotsA);
+    const [red, blue, workArea] = slotsB.sections[0].items[0].responses;
+    red.answer = "41";
+    blue.answer = null;
+    workArea.answer = "133";
+    workArea.answer_source = "reader";
 
     const batch = [
       { sha: SHA_1, ref: "sample:M:10a", file: "sample-M-10a.json", a: fullA, b: fullB },
       { sha: SHA_2, ref: "sample:M:11a", file: "sample-M-11a.json", a: gapA, b: gapB },
       { sha: SHA_3, ref: "sample:M:12a", file: "sample-M-12a.json", a: onceA, b: onceB },
+      { sha: fakePhoto("4").sha256, ref: "sample:M:13a", file: "sample-M-13a.json", a: slotsA, b: slotsB },
     ];
     for (const [slot, family] of [["a", "codex"], ["b", "claude"]] as const) {
       const dir = join(work, `reader-${slot}`);
@@ -1500,7 +1517,12 @@ describe("compareWorkFolder", () => {
             status: "ok",
             source_ref: entry.ref,
             record_file: entry.file,
-            notes: [],
+            notes: slot === "b" && entry.b === slotsB
+              ? ['sections[0].items[n=1].responses[0]: reader gave "41", computed "71"'] : [],
+            ...(slot === "b" && entry.b === slotsB ? { note_details: [
+              { kind: "answer_differs", path: "sections[0].items[n=1].responses[0]" },
+              { kind: "unclear_filled", path: "sections[0].items[n=1].responses[1]" },
+            ] } : {}),
           })),
         }),
       );
@@ -1532,6 +1554,16 @@ describe("compareWorkFolder", () => {
     expect(savedOnce.sections[0].items[0].printed).toBe(onceA.sections[0].items[0].printed);
     expect(savedOnce.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
     expect(savedOnce.single_read).toEqual(["sections[0].scaffolds[0]"]);
+    const slotsPage = report.pages.find(page => page.source_ref === "sample:M:13a");
+    expect(slotsPage?.status).toBe("double_read");
+    expect(slotsPage?.answer_disagreements).toBeUndefined();
+    expect(slotsPage?.reader_answer_conflicts).toBeUndefined();
+    const savedSlots = JSON.parse(readFileSync(join(work, "final", "sample-M-13a.json"), "utf8")) as PageRecord;
+    expect(savedSlots.sections[0].items[0].responses).toMatchObject([
+      { place: "red", answer: "71" },
+      { place: "blue", answer: "62" },
+      { position: "work_area", answer: null, answer_source: "unchecked" },
+    ]);
 
     const md = readFileSync(join(work, "final", "report.md"), "utf8");
     expect(md).not.toContain("A person must read");
@@ -3314,7 +3346,6 @@ describe("compareWorkFolder", () => {
         ["4: the same as notation", pageOf([sum([place("6", { position: "after_equals" })], { expr: { kind: "notation", latex: "2 \\times 3" } })]), PRINTED, /page prints "2 \+ 3 =", expression is "2 \\times 3"/],
         ["a question with no expression", pageOf([sum([place("6", { position: "after_equals" })], { expr: null, form: null })]), PRINTED, /page prints "2 \+ 3 =", expression is "none"/],
         ["setup step of an example", pageOf([], [solved({ steps: [{ n: 1, shows: "setup", printed: "2 + 3 =" }] }, { expr: { kind: "arith", op: "mul", operands: [2, 3] }, shown_answer: "6" })]), PRINTED, /`examples\[0\]\.steps\[n=1\]\.printed`: page prints "2 \+ 3 =", expression is "2 × 3"/],
-        ["a second answer in the work area", pageOf([sum([place("5", { position: "after_equals" }), place("6", { position: "work_area" })])]), UNPROVED, /`sections\[0\]\.items\[n=1\]\.responses\[1\]`: holds "6", computed "5"/],
       ] as Array<[string, PageRecord, string, RegExp]>
     ).map(([label, page, reason, line]) => [label, page, structuredClone(page), reason, line]);
 
@@ -3513,10 +3544,9 @@ describe("compareWorkFolder", () => {
       ["r9", worked([part(div, "3 R2")], steps(["remainder", "r9"])), /computed remainder "2"/],
       ["two sides", worked([part(arith("add", 2, 3), "5")], steps(["answer", "5 = 99"])), /step prints "5 = 99", computed "5"/],
       // F5
-      ["a wrong number in division work", boxes(div, [place("3 R2"), work("4")]), /holds "4", computed "3 R2"/],
       ["a wrong remainder box", boxes(div, [place("3", { place: "quotient" }), place("4", { place: "remainder" })]), /page|reader gave "4"|holds "3", "4"/],
       // F9
-      ["work area beside unproved places", boxes(arith("add", 2, 3), [place("7"), place("8"), work("9")]), /responses\[2\]`: holds "9", computed "5"/],
+      ["work area beside unproved places", boxes(arith("add", 2, 3), [place("7"), place("8"), work("9")]), /answer places hold "7", "8", computed "5"/],
       ["the left side of a false step", worked([part(arith("add", 2, 3), "5")], steps(["answer", "1 + 2 = 5"])), /step prints "1 \+ 2 = 5", computed "3" for its left side/],
     ];
     for (const [label, page, message] of stops) {
@@ -3544,6 +3574,7 @@ describe("compareWorkFolder", () => {
       ["the remainder in each form", worked([part(div, "3 R2")], steps(["remainder", "R 2"], ["remainder", "r2"], ["remainder", "R = 2"], ["remainder", "2 = 2"]))],
       ["named quotient and remainder", boxes(div, [place("3", { place: "quotient" }), place("2", { place: "remainder" })])],
       ["named remainder first", boxes(div, [place("2", { place: "Remainder" }), place("3", { place: "Quotient" })])],
+      ["a stray number in division work", boxes(div, [place("3 R2"), work("4")])],
       ["the quotient of a linked part in the work area", boxes({ kind: "linked", pair: [div, arith("add", 2, 3)] } as never, [place("3 R2"), place("5"), work("3")])],
       ["linked parts with a remainder box", boxes({ kind: "linked", pair: [div, arith("add", 2, 3)] } as never, [place("3"), place("2"), place("5")])],
       ["equal numbers", boxes(arith("add", 2, 3), [place("5"), work("5.0"), tick("05")])],

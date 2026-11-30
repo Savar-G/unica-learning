@@ -17,6 +17,18 @@ describe("validated reader output", () => {
           n: 2, form: "horizontal", printed: "m^{-2} \\geqq 17", expr: { kind: "notation", latex: "m^-2 ≧ 17" },
           responses: [{ position: "work_area", cue: null, answer: "[handwritten] m = 91", answer_source: "reader" }],
         },
+        {
+          n: 3, form: "horizontal", printed: "44 + 23 = □", expr: { kind: "arith", op: "add", operands: [44, 23] },
+          responses: [{ position: "box", cue: null, answer: "[handwritten] 99", answer_source: "reader" }],
+        },
+        {
+          n: 4, form: "horizontal", printed: "Find r and s when r + s = 213.", expr: { kind: "notation", latex: "r + s = 213" },
+          responses: [
+            { position: "box", cue: "r =", answer: null, answer_source: "unchecked" },
+            { position: "box", cue: "s =", answer: null, answer_source: "unchecked" },
+            { position: "work_area", cue: null, answer: "213", answer_source: "reader" },
+          ],
+        },
       ] }],
     }), "sample", "reader-a");
     if (!record.ok || record.record.kind !== "page") throw new Error("invalid invented reading");
@@ -28,6 +40,8 @@ describe("validated reader output", () => {
     expect(section.items[1]).toMatchObject({
       printed: "m⁻² ≥ 17", expr: { latex: "m⁻² ≥ 17" }, responses: [{ answer: "unclear" }],
     });
+    expect(section.items[2].responses).toMatchObject([{ answer: "67", answer_source: "computed" }]);
+    expect(section.items[3].responses.map(response => response.answer)).toEqual([null, null, null]);
     expect(JSON.stringify(record.record)).not.toContain("[handwritten]");
   });
 });
