@@ -4662,6 +4662,13 @@ describe("equivalent printed notation and response formatting", () => {
     expect(normalizeNotationText("x³√y")).not.toBe(normalizeNotationText("x ³√y"));
   });
 
+  it("does not merge a caret power into a preceding Unicode power", () => {
+    for (const written of ["x²^3", "x² ^3", "x²\u00a0^3"]) {
+      expect(canonicalNotationText(written)).toBe(written);
+      expect(normalizeNotationText(canonicalNotationText(written))).not.toBe(normalizeNotationText("x^23"));
+    }
+  });
+
   it.each([["\\times", "×"], ["\\cdot", "·"], ["\\div", "÷"], ["\\le", "≤"]])(
     "recognizes a root index after the operator %s",
     (latex, symbol) => {

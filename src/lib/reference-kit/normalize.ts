@@ -49,7 +49,8 @@ export function canonicalNotationText(text: string): string {
   return text
     .replace(/[^\S\r\n\u2028\u2029]*\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/gu,
       (match: string, grouped: string | undefined, bare: string | undefined, offset: number, input: string) => {
-        if (startsTerm(input, offset)) return match;
+        // A caret after an existing superscript separates two powers.
+        if (startsTerm(input, offset) || /[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(input[offset - 1])) return match;
         return Array.from(grouped ?? bare ?? "", char =>
           char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join("");
       })
