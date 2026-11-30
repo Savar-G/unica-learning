@@ -1051,7 +1051,7 @@ export function NewPassword() {
  * is set (`isSet`), the current one is asked first. The server checks and hashes it; a wrong current PIN counts against
  * the attempt limit, so after five wrong tries the form is refused for 15 minutes.
  */
-export function PinForm({ isSet }: { isSet: boolean }) {
+export function PinForm({ isSet, next = "/account?pin=1" }: { isSet: boolean; next?: string }) {
   const router = useRouter();
   const [current, setCurrent] = useState("");
   const [pin, setPin] = useState("");
@@ -1078,7 +1078,7 @@ export function PinForm({ isSet }: { isSet: boolean }) {
     }
     if (answer.ok) {
       track(isSet ? "pin_changed" : "pin_set");
-      router.replace("/account?pin=1");
+      router.replace(next);
       router.refresh();
       return;
     }

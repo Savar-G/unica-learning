@@ -35,6 +35,7 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | Finish Account Setup | `/account/finish` | `/api/account/finish`, family admission (`SU2`) |
 | Parent Goals Intake | `/account/goals` | Post-signup goals (D-325) |
 | Maya Notice Consent | `/account/maya-notice` | `/api/account/maya-notice` (`DK6`) |
+| Same-sheet notices | `/account/sheet-help/[id]` | `docs/workbook-v2-results.md` |
 | Thank You | `/thank-you` | Post-signup confirmation |
 | Unsubscribe | `/unsubscribe` | `/api/unsubscribe` |
 | Family Deleted Confirmation | `/family-deleted` | `docs/assessment-deletion.md` |

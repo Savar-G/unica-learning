@@ -6048,6 +6048,73 @@ export type Database = {
         }
         Relationships: []
       }
+      sheet_help_notices: {
+        Row: {
+          child_id: string
+          created_at: string
+          email_due_at: string
+          email_first_attempt_at: string | null
+          email_state: string
+          id: string
+          page_number: number
+          parent_id: string
+          provider_email_id: string | null
+          question_number: number
+          sheet_id: string
+          skill: string
+          workbook_id: string
+        }
+        Insert: {
+          child_id: string
+          created_at?: string
+          email_due_at?: string
+          email_first_attempt_at?: string | null
+          email_state?: string
+          id?: string
+          page_number: number
+          parent_id: string
+          provider_email_id?: string | null
+          question_number: number
+          sheet_id: string
+          skill: string
+          workbook_id: string
+        }
+        Update: {
+          child_id?: string
+          created_at?: string
+          email_due_at?: string
+          email_first_attempt_at?: string | null
+          email_state?: string
+          id?: string
+          page_number?: number
+          parent_id?: string
+          provider_email_id?: string | null
+          question_number?: number
+          sheet_id?: string
+          skill?: string
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sheet_help_notices_child_id_parent_id_fkey"
+            columns: ["child_id", "parent_id"]
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "sheet_help_notices_parent_id_fkey"
+            columns: ["parent_id"]
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sheet_help_notices_workbook_id_child_id_fkey"
+            columns: ["workbook_id", "child_id"]
+            referencedRelation: "workbooks"
+            referencedColumns: ["id", "child_id"]
+          },
+        ]
+      }
       sign_in_links: {
         Row: {
           child_id: string
