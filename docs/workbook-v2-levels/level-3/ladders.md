@@ -16,14 +16,14 @@
 | 10 | 5b | practice | own | Start with column sums with a carry into the tens from this topic at the top of the page. Then practise mixed column sums with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 5a. C5b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 11 | 6a | practice | interpolated | Subtract a two-digit number from a three-digit number in columns, with no borrow. | 6a, 10a | 6a ends the addition; 10a items with no borrow open the subtraction. A side for subtraction with no borrow is a proposed bridge. |
 | 12 | 6b | practice | own | Start with mixed column sums from this topic at the top of the page. Then practise column subtraction with no borrow with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 6a. C6b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 13 | 7a | practice | observed | Subtract in columns and borrow from the hundreds into the tens. | 10a | 10a has two items that borrow from the hundreds into the tens. The page gives practice and no worked method. |
+| 13 | 7a | practice | own | Subtract in columns. Start by borrowing from the tens into the ones, then borrow from the hundreds into the tens. | - | Teach the easier and more common borrow from the tens before borrowing from the hundreds. |
 | 14 | 7b | practice | own | Start with column subtraction with no borrow from this topic at the top of the page. Then practise subtraction with one borrow with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C7b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 15 | 8a | practice | observed | Subtract in columns with a borrow into the tens and a borrow into the ones. | 10a | 10a ends with two items that borrow in both places. Unica puts them after the single borrow. |
 | 16 | 8b | practice | own | Start with subtraction with one borrow from this topic at the top of the page. Then practise subtraction with two borrows with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C8b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 17 | 9a | practice | own | Mix column addition and column subtraction of this topic. Read the sign before each question. | - | Unica consolidation before the word sheet. It uses only the skills of this topic. |
 | 18 | 9b | practice | own | Start with subtraction with two borrows from this topic at the top of the page. Then practise mixed addition and subtraction with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C9b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 19 | 10a | word | own | Use one-step word problems that add with the numbers of this topic. Start with sums that do not pass ten. | - | Reserved word sheet. The same-topic rule (UNI-166) applies: only addition and subtraction of this topic. |
-| 20 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems that add or subtract. Include a subtraction with a borrow after the easier cases. (review at the top, no example) | - | Reserved word sheet. The same-topic rule applies, and earlier cases come first. C10b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 19 | 10a | word | own | Use one-step addition stories. Add a two-digit number and a one-digit number in columns with a carry. | - | Practise column addition with a carry on the last sheet, using the more demanding addition taught in this topic. |
+| 20 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems that add or subtract. Include a subtraction with a borrow after the easier cases. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-2 Multiplication up to 3
 
@@ -45,10 +45,10 @@
 | 34 | 7b | practice | own | Start with ×3 facts in mixed order from this topic at the top of the page. Then practise mixed ×2 and ×3 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C17b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 35 | 8a | practice | own | Mix the ×2 and ×3 facts across both tables, with 0 and 1 as factors. | - | Unica consolidation. It uses only the facts of this topic. |
 | 36 | 8b | practice | own | Start with mixed ×2 and ×3 facts from this topic at the top of the page. Then practise mixed facts with 0 and 1 with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C18b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 37 | 9a | practice | own | Answer mixed ×2 and ×3 facts within the standard time. | - | Unica fluency side before the word sheet. It stays inside this topic. |
+| 37 | 9a | practice | own | Answer a longer set of mixed ×2 and ×3 facts, with a time to aim for. | - | Use time as a fluency goal. Mastery is based on correct answers. |
 | 38 | 9b | practice | own | Start with mixed facts with 0 and 1 from this topic at the top of the page. Then practise fluent ×2 and ×3 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C19b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 39 | 10a | word | own | Use one-step word problems about equal groups of two. | - | Reserved word sheet. The same-topic rule applies: ×2 and ×3 facts only. |
-| 40 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of two or three. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C20b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 40 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of two or three. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-3 Multiplication up to 5
 
@@ -70,10 +70,10 @@
 | 54 | 7b | practice | own | Start with ×5 facts after a warm-up from this topic at the top of the page. Then practise ×5 facts in mixed order with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C27b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 55 | 8a | practice | observed | Mix the ×3, ×4 and ×5 facts, each table with the second number in mixed order. | 30a | 30a gives the ×3, ×4 and ×5 tables in turn. |
 | 56 | 8b | practice | own | Start with ×5 facts in mixed order from this topic at the top of the page. Then practise mixed ×3 to ×5 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C28b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 57 | 9a | practice | own | Answer mixed facts of the ×2 to ×5 tables within the standard time. | - | Unica fluency side before the word sheet. It stays inside this topic. |
+| 57 | 9a | practice | own | Answer a longer set of mixed facts of the ×2 to ×5 tables, with a time to aim for. | - | Use time as a fluency goal. Mastery is based on correct answers. |
 | 58 | 9b | practice | own | Start with mixed ×3 to ×5 facts from this topic at the top of the page. Then practise fluent ×2 to ×5 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C29b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 59 | 10a | word | own | Use one-step word problems about equal groups of four. | - | Reserved word sheet. The same-topic rule applies: ×4 and ×5 facts and the earlier facts of this topic. |
-| 60 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of four or five. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C30b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 60 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of four or five. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-4 Multiplication up to 7
 
@@ -95,10 +95,10 @@
 | 74 | 7b | practice | own | Start with counting on by seven from this topic at the top of the page. Then practise ×7 facts in mixed order with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C37b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 75 | 8a | practice | observed | Mix the facts of the ×4 to ×7 tables, with no support on the page. | 40a | 40a gives the ×4 to ×7 tables in turn, with no support. |
 | 76 | 8b | practice | own | Start with ×7 facts in mixed order from this topic at the top of the page. Then practise mixed ×4 to ×7 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C38b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 77 | 9a | practice | own | Answer mixed facts of the ×2 to ×7 tables within the standard time. | - | Unica fluency side before the word sheet. It stays inside this topic. |
+| 77 | 9a | practice | own | Answer a longer set of mixed facts of the ×2 to ×7 tables, with a time to aim for. | - | Use time as a fluency goal. Mastery is based on correct answers. |
 | 78 | 9b | practice | own | Start with mixed ×4 to ×7 facts from this topic at the top of the page. Then practise fluent ×2 to ×7 facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C39b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 79 | 10a | word | own | Use one-step word problems about equal groups of six. | - | Reserved word sheet. The same-topic rule applies: ×6 and ×7 facts and the earlier facts of this topic. |
-| 80 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of six or seven. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C40b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 80 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of six or seven. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-5 Multiplication up to 9
 
@@ -120,10 +120,10 @@
 | 94 | 7b | practice | own | Start with ×9 facts in mixed order from this topic at the top of the page. Then practise mixed facts of every table with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C47b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 95 | 8a | practice | own | Mix the hardest facts: the ×6 to ×9 tables with large second numbers. | - | Unica consolidation. It uses only the facts of this topic. |
 | 96 | 8b | practice | own | Start with mixed facts of every table from this topic at the top of the page. Then practise the hardest facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C48b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 97 | 9a | practice | own | Answer mixed facts of every table within the standard time. | - | Unica fluency side before the word sheet. It stays inside this topic. |
+| 97 | 9a | practice | own | Answer a longer set of mixed facts of every table, with a time to aim for. | - | Use time as a fluency goal. Mastery is based on correct answers. |
 | 98 | 9b | practice | own | Start with the hardest facts from this topic at the top of the page. Then practise fluent facts of every table with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C49b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 99 | 10a | word | own | Use one-step word problems about equal groups of eight. | - | Reserved word sheet. The same-topic rule applies: the facts of this topic only. |
-| 100 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of eight or nine. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C50b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 100 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use one-step word problems about equal groups of eight or nine. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-6 Multiplication: 2 Digits × 1 Digit 1
 
@@ -148,7 +148,7 @@
 | 117 | 9a | word | own | Select and use the topic's two-digit by one-digit multiplication in a one-step word problem. Start with no carry. | - | Reserved for UNI-163. The same-topic rule applies. This line sets a skill only. |
 | 118 | 9b | word | own | Use the same one-step multiplication skill. Progress from no carry to a carry into the tens. (review at the top, no example) | - | Reserved for UNI-163. Review stays in this topic and comes before harder cases. |
 | 119 | 10a | word | own | Use the same one-step multiplication skill when the product has three digits. | - | Reserved for UNI-163. The leading extension is an arithmetic skill from this topic. |
-| 120 | 10b | word | own | Use the same one-step multiplication skill with mixed three-digit results and less support. (review at the top, no example) | - | Reserved for UNI-163. Keep the difficulty in selecting and carrying out this topic's multiplication. Keep earlier cases first. |
+| 120 | 10b | word | own | Use the same one-step multiplication skill with mixed three-digit results and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-7 Multiplication: 2 Digits × 1 Digit 2
 
@@ -173,7 +173,7 @@
 | 137 | 9a | word | own | Use one-step word problems that multiply a two-digit number by 2 or 3. Start with no carry. | - | Reserved word sheet. The same-topic rule applies: only the multiplication of this topic. |
 | 138 | 9b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with a carry into the hundreds. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C69b is missing from the checked set; the side has no example and keeps the review at the top. |
 | 139 | 10a | word | own | Use one-step word problems that multiply by 4 to 6 with both carries. | - | Reserved word sheet. The same-topic rule applies. |
-| 140 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C70b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 140 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-8 Multiplication: 2 Digits × 1 Digit 3
 
@@ -198,7 +198,7 @@
 | 157 | 9a | word | own | Use one-step word problems that multiply a two-digit number by 2 or 3 with both carries. | - | Reserved word sheet. The same-topic rule applies: only the multiplication of this topic. |
 | 158 | 9b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with ×4 and ×5. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C79b is missing from the checked set; the side has no example and keeps the review at the top. |
 | 159 | 10a | word | own | Use one-step word problems that multiply by 6 or 7 with both carries. | - | Reserved word sheet. The same-topic rule applies. |
-| 160 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C80b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 160 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-9 Multiplication: 2 Digits × 1 Digit 4
 
@@ -223,7 +223,7 @@
 | 177 | 9a | word | own | Use one-step word problems about equal groups, written on one line. Write the multiplication; a frame helps the first problem only. | 89a | Reserved word sheet (Unica choice, kind own). Cites 89a as evidence: four equal-group word problems with a printed frame for the first one only and an answer line with the unit. |
 | 178 | 9b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same equal-group word problems with no frame. Write the multiplication without help. (review at the top, no example) | - | Reserved word sheet. The same-topic rule applies, and earlier cases come first. C89b is missing from the checked set; the side has no example and keeps the review at the top. |
 | 179 | 10a | word | own | Use one-step word problems that multiply by 6 to 9 with both carries. | - | Reserved word sheet. The same-topic rule applies. |
-| 180 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C90b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 180 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-10 Multiplication: 2 Digits × 1 Digit 5
 
@@ -248,7 +248,7 @@
 | 197 | 9a | word | own | Use one-step word problems that multiply a two-digit number by one digit. Start with no carry. | - | Reserved word sheet. The same-topic rule applies: only the multiplication of this topic. |
 | 198 | 9b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with a carry. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C99b is missing from the checked set; the side has no example and keeps the review at the top. |
 | 199 | 10a | word | own | Use one-step word problems that multiply by 7 to 9 with both carries. | - | Reserved word sheet. The same-topic rule applies. |
-| 200 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C100b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 200 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same one-step multiplication with mixed multipliers and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-11 Multiplication: 3 or 4 Digits × 1 Digit
 
@@ -273,7 +273,7 @@
 | 217 | 9a | word | own | Select and use three-digit by one-digit multiplication in a one-step word problem. | - | Reserve the word slot for later same-topic content. Topic 11 ends at the ladder in UNI-136. UNI-163 applies the authoring method to Topic 6. |
 | 218 | 9b | word | own | Use the same three-digit multiplication skill. Include internal carries after the easier cases. (review at the top, no example) | - | Reserve the word slot for later same-topic content. This line sets a skill only. |
 | 219 | 10a | word | own | Use the topic's four-digit by one-digit multiplication in a one-step word problem. | - | Reserve the word slot for later same-topic content. Start with a product that stays four digits. |
-| 220 | 10b | word | own | Use the same four-digit multiplication skill and write an extra leading digit when required. (review at the top, no example) | - | Reserve the word slot for later same-topic content. Keep earlier cases first. |
+| 220 | 10b | word | own | Use the same four-digit multiplication skill and write an extra leading digit when required. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-12 Introduction to Division
 
@@ -295,10 +295,10 @@
 | 234 | 7b | practice | own | Start with two-digit dividends by 2 to 5 from this topic at the top of the page. Then practise two-digit dividends by 2 to 9 with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 7a. C117b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 235 | 8a | practice | own | Mix the division facts of this topic, with ÷6 to ÷9 last. | - | Unica consolidation of the division facts of this topic. |
 | 236 | 8b | practice | own | Start with two-digit dividends by 2 to 9 from this topic at the top of the page. Then practise mixed division facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C118b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 237 | 9a | practice | own | Answer mixed division facts within the standard time. | - | Unica fluency side before the word sheet. It stays inside this topic. |
+| 237 | 9a | practice | own | Answer a longer set of mixed division facts, with a time to aim for. | - | Use time as a fluency goal. Mastery is based on correct answers. |
 | 238 | 9b | practice | own | Start with mixed division facts from this topic at the top of the page. Then practise fluent division facts with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C119b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 239 | 10a | word | own | Use one-step word problems that share equally with no remainder. Start with small numbers. | - | Reserved word sheet. The same-topic rule applies: only exact division facts. |
-| 240 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same equal sharing with two-digit numbers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C120b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 240 | 10b | word | own | Start with an easier word problem of this topic at the top. Practise exact division by sharing equally and by finding how many equal groups can be made, with fewer hints. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-13 Division with Remainders 1
 
@@ -322,8 +322,8 @@
 | 256 | 8b | practice | own | Start with larger dividends from this topic at the top of the page. Then practise checking the remainder with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 8a. C128b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 257 | 9a | practice | own | Mix every case of this topic, with the largest remainders last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 258 | 9b | practice | own | Start with checking the remainder from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C129b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
-| 259 | 10a | word | own | Use one-step word problems that share and leave some over. Say the remainder in words. | - | Reserved word sheet. The same-topic rule applies: division with a remainder by 2 and 3. |
-| 260 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with larger dividends and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C130b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 259 | 10a | word | own | Use one-step word problems that share and leave some over. Write how many are left over in a number box. | - | The answer must be written in a form the marking system can read. |
+| 260 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with larger dividends and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-14 Division with Remainders 2
 
@@ -348,7 +348,7 @@
 | 277 | 9a | practice | own | Mix every case of this topic, with no repeated dividend to lean on. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 278 | 9b | practice | own | Start with two rising divisor runs from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C139b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 279 | 10a | word | own | Use one-step word problems that share a number in the teens and leave some over. | - | Reserved word sheet. The same-topic rule applies. |
-| 280 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with mixed divisors and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C140b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 280 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with mixed divisors and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-15 Division with Remainders 3
 
@@ -373,7 +373,7 @@
 | 297 | 9a | practice | own | Mix every case of this topic, with the largest dividends last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 298 | 9b | practice | own | Start with dividends in the fifties from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C149b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 299 | 10a | word | own | Use one-step word problems that share a number in the thirties and leave some over. | - | Reserved word sheet. The same-topic rule applies. |
-| 300 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with numbers in the fifties and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C150b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 300 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with numbers in the fifties and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-16 Division with Remainders 4
 
@@ -398,7 +398,7 @@
 | 317 | 9a | practice | own | Mix every case of this topic, with the quotients of two digits last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 318 | 9b | practice | own | Start with dividends up to 99 from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C159b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 319 | 10a | word | own | Use one-step word problems that share a number in the fifties and leave some over. | - | Reserved word sheet. The same-topic rule applies. |
-| 320 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with numbers up to 99 and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C160b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 320 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with numbers up to 99 and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-17 Division: 2 Digits ÷ 1 Digit 1
 
@@ -423,7 +423,7 @@
 | 337 | 9a | practice | own | Mix every case of this topic, with the largest dividends last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 338 | 9b | practice | own | Start with larger dividends in the bracket from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C169b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 339 | 10a | word | own | Use one-step word problems that share a two-digit number exactly. | - | Reserved word sheet. The same-topic rule applies: exact division of a two-digit number. |
-| 340 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same exact sharing with larger numbers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C170b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 340 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same exact sharing with larger numbers and less support. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-18 Division: 2 Digits ÷ 1 Digit 2
 
@@ -448,7 +448,7 @@
 | 357 | 9a | practice | own | Mix every case of this topic, with the largest remainders last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 358 | 9b | practice | own | Start with dividends in the nineties from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C179b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 359 | 10a | word | own | Use one-step word problems that share a two-digit number and leave some over. | - | Reserved word sheet. The same-topic rule applies. |
-| 360 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with larger numbers and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C180b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 360 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with larger numbers and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-19 Division: 3 Digits ÷ 1 Digit 1
 
@@ -473,7 +473,7 @@
 | 377 | 9a | practice | own | Mix every case of this topic, with the two-digit starts last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 378 | 9b | practice | own | Start with the pattern of 190a from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C189b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 379 | 10a | word | own | Use one-step word problems that share a three-digit number exactly. | - | Reserved word sheet. The same-topic rule applies. |
-| 380 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same exact sharing when the start uses two digits. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C190b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 380 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same exact sharing when the start uses two digits. End with two-step word problems that use only this topic's skill. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
 
 ## 3-20 Division: 3 Digits ÷ 1 Digit 2
 
@@ -498,4 +498,4 @@
 | 397 | 9a | practice | own | Mix every case of this topic, with the two-digit starts and remainders last. | - | Unica final arithmetic side. It keeps the mental method and uses no example. |
 | 398 | 9b | practice | own | Start with the pattern of 200a from this topic at the top of the page. Then practise every case of the topic with no example and fewer guides. (review at the top, no example) | - | Unica continuation of 9a. C199b is missing from the checked set. Review of this topic comes first, and the side never gets easier than its front. |
 | 399 | 10a | word | own | Use one-step word problems that share a three-digit number and leave some over. | - | Reserved word sheet. The same-topic rule applies. |
-| 400 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with a two-digit start and less support. (review at the top, no example) | - | Reserved word sheet. Earlier cases come first. C200b is missing from the checked set; the side has no example and keeps the review at the top. |
+| 400 | 10b | word | own | Start with an easier word problem of this topic at the top of the page. Then: Use the same sharing with a two-digit start and less support. End by asking what the remainder means in the story. (review at the top, no example) | - | Make the last word items more demanding while keeping every step within this topic. |
