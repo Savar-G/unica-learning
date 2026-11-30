@@ -1,5 +1,5 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
-import { isPrintable, PAPER, partRegionName, PRINT_RULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, right } from "./rects";
@@ -19,6 +19,11 @@ export const regionName = (region: Region) => `"${region.id.slice(region.id.last
 const textOf = (ink: Ink): string | null => (ink.kind === "text" ? ink.text : ink.kind === "flow" ? ink.tokens.map(tokenText).join(" ") : null);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
 const size = (n: number) => Math.round(n * 100) / 100;
+
+const regionLocation = (region: Region): string => {
+  const { x, y, w, h } = region.rect;
+  return `${regionName(region)} at (${size(x)}, ${size(y)}, ${size(w)} by ${size(h)})`;
+};
 
 type Tell = (problem: string) => void;
 
@@ -120,9 +125,11 @@ function checkFrame(page: PageModel, tell: Tell): void {
   const footer = checkPart(page, "footer", footerText(page), tell);
   if (heading && bottom(heading.rect) > Math.min(instruction?.rect.y ?? firstSlot, firstSlot) + EPSILON) tell("the heading must be above the instruction and the questions");
   if (instruction) {
-    if (bottom(instruction.rect) > firstSlot + EPSILON) tell("the instruction must be above the questions");
-    if (instruction.rect.h > ONE_LINE_HEIGHT) tell("the instruction must be one line");
-    if (page.instruction.length > PRINT_RULES.maxInstructionCharacters) tell(`the instruction has ${page.instruction.length} characters and the limit is ${PRINT_RULES.maxInstructionCharacters}`);
+    const place = regionLocation(instruction);
+    if (!page.instruction.trim()) tell(`the instruction must contain text in ${place}`);
+    if (bottom(instruction.rect) > firstSlot + EPSILON) tell(`the instruction must be above the questions in ${place}`);
+    if (instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
+    if (page.instruction.length > PRINT_RULES.maxInstructionCharacters) tell(`the instruction has ${page.instruction.length} characters and the limit is ${PRINT_RULES.maxInstructionCharacters} in ${place}`);
   }
   if (footer && footer.rect.y < lastSlot - EPSILON) tell("the footer must be below the questions");
   if (page.side === "front" ? page.page % 2 === 0 : page.page % 2 !== 0) tell(`a ${page.side} page must have an ${page.side === "front" ? "odd" : "even"} number`);
@@ -132,10 +139,27 @@ function checkQr(page: PageModel, live: Rect, tell: Tell): void {
   const qr = checkPart(page, "qr", null, tell);
   if (!qr) return;
   const outward = page.side === "front" ? right(live) - right(qr.rect) : qr.rect.x - live.x;
+  const place = regionLocation(qr);
   const corner = page.side === "front" ? "bottom right" : "bottom left";
-  if (bottom(live) - bottom(qr.rect) > QR_CORNER_ROOM || outward > QR_CORNER_ROOM || outward < -EPSILON) tell(`the QR code must be in the ${corner} corner`);
-  if (Math.min(qr.rect.w, qr.rect.h) < qrMin - EPSILON) tell("the QR code is smaller than 0.6 inch");
-  if (qr.ink.length === 0) tell("the QR code has no squares");
+  if (bottom(live) - bottom(qr.rect) > QR_CORNER_ROOM || outward > QR_CORNER_ROOM || outward < -EPSILON) tell(`the QR code must be in the ${corner} corner, found ${place}`);
+  if (Math.min(qr.rect.w, qr.rect.h) < qrMin - EPSILON) tell(`the QR code is smaller than 0.6 inch in ${place}`);
+  const [first] = qr.ink;
+  if (!first) {
+    tell(`the QR code has no squares in ${place}`);
+    return;
+  }
+  // Each fill is a run of modules on one row. Its height is the module size.
+  const moduleSize = first.rect.h;
+  if (!Number.isFinite(moduleSize) || moduleSize < PRINT_RULES.qrModuleMin - EPSILON ||
+      qr.ink.some((ink) => ink.kind !== "fill" || !near(ink.rect.h, moduleSize))) {
+    tell(`${place} must print rows of equal-sized QR modules`);
+    return;
+  }
+  const border = SCAN_QR_QUIET_MODULES * moduleSize;
+  const data = { x: qr.rect.x + border, y: qr.rect.y + border, w: qr.rect.w - 2 * border, h: qr.rect.h - 2 * border };
+  if (qr.ink.some(({ rect }) => !inside(rect, data))) {
+    tell(`ink enters the quiet zone of ${place}`);
+  }
 }
 
 function checkMarks(page: PageModel, live: Rect, tell: Tell): void {
@@ -326,10 +350,12 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
 }
 
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
-  const lefts: number[] = [];
-  for (const { rect } of page.regions.filter((r) => r.role === "answer")) if (!lefts.some((x) => near(x, rect.x))) lefts.push(rect.x);
+  const columns: Region[] = [];
+  for (const region of page.regions) {
+    if (region.role === "answer" && !columns.some(({ rect }) => near(rect.x, region.rect.x))) columns.push(region);
+  }
   const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
-  if (lefts.length > limit) tell(`there are ${lefts.length} answer columns and the limit is ${limit}`);
+  if (columns.length > limit) tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(columns[limit])}`);
 }
 
 function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {

@@ -223,6 +223,19 @@ const regionOf = (page: PageModel, role: Region["role"]) => page.regions.find((r
 const layout = (input: BookCheckInput) => BOOK_CHECK_STEPS.layout(input);
 
 describe("the layout check", () => {
+  it("locates quiet-zone ink on the sheet, page and QR rectangle", () => {
+    const pages = structuredClone(weak.pages);
+    const [page] = pages;
+    const qr = page.regions.find(({ role }) => role === "qr")!;
+    const [first] = qr.ink;
+    qr.ink.push({ ...first, rect: { ...first.rect, x: qr.rect.x } });
+
+    const finding = named(layout({ ...weak, pages }), "layout", "page-rule", {
+      sheet: page.sheetId, page: page.page, slot: "qr",
+    });
+    expect(finding.message).toContain('ink enters the quiet zone of "qr" at');
+  });
+
   it("stops a fit assertion that fired: a text wider than its place", () => {
     const texts = weak.drawn.texts.map((t, i) => (i === 0 ? { ...t, natural: { ...t.natural, w: 500 } } : t));
     const finding = named(layout({ ...weak, drawn: { ...weak.drawn, texts } }), "layout", "fit", { page: weak.pages[0].page, slot: "heading" });
