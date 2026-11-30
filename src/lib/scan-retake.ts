@@ -54,6 +54,7 @@ export async function retakePlacement(
       return state;
     },
   }, { parent, photo }, randomUUID());
+  if (preview.status === "ready" && preview.original) return "flat";
   if (preview.status === "ready" || (preview.status === "unavailable" && preview.reason === "no-contract")) return "accepted";
   return preview.status === "refused" && preview.reason !== "check-timeout" ? "flat" : "unavailable";
 }
