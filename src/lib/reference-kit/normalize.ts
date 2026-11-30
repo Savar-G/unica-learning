@@ -31,6 +31,8 @@ export function normalizeProseText(text: string): string {
 
 const SUPER_RUN = /[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g;
 const SUB_RUN = /[₀-₉]+/g;
+const OPEN_TERM = /[\s([{=≤≥<>≠+−‐-―\-±∓*/×÷·∗⁄∕,;:|]/u;
+const startsTerm = (text: string, offset: number): boolean => offset === 0 || OPEN_TERM.test(text[offset - 1]);
 const superscriptNumber = (digits: string) => Array.from(digits, digit =>
   digit === "⁺" ? "+" : digit === "⁻" ? "-" : SUPERSCRIPT_DIGITS[digit].slice(1)).join("");
 const subscriptNumber = (digits: string) => Array.from(digits, digit => digit.charCodeAt(0) - 0x2080).join("");
@@ -45,10 +47,12 @@ const COMMANDS: Readonly<Record<string, string>> = {
 /** Display and storage spellings. Leave the rest of the printed text and its spacing alone. */
 export function canonicalNotationText(text: string): string {
   return text
-    .replace(/(?<=[\p{L}\p{N}\p{M})\]}])[ \t]+(?=\^(?:\{\s*)?[+\-−]?\d)/gu, "")
-    .replace(/\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/g,
-      (_match, grouped: string | undefined, bare: string | undefined) =>
-        Array.from(grouped ?? bare ?? "", char => char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join(""))
+    .replace(/[^\S\r\n\u2028\u2029]*\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/gu,
+      (match: string, grouped: string | undefined, bare: string | undefined, offset: number, input: string) => {
+        if (startsTerm(input, offset)) return match;
+        return Array.from(grouped ?? bare ?? "", char =>
+          char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join("");
+      })
     .replace(/\\le(?:qq?)?(?![A-Za-z])|<=|≦/g, "≤")
     .replace(/\\ge(?:qq?)?(?![A-Za-z])|>=|≧/g, "≥");
 }
@@ -94,16 +98,17 @@ function system(text: string): string {
 
 export function normalizeNotationText(text: string): string {
   let out = text.trim()
-    // An attached superscript is a power on its base. A root index starts a new term.
-    .replace(/(?<![\p{L}\p{N}\p{M})\]}⁺⁻])[⁰¹²³⁴⁵⁶⁷⁸⁹]+√/gu, match => `√[${superscriptNumber(match.slice(0, -1))}]`)
-    .replace(/∛/g, "√[3]").replace(/∜/g, "√[4]")
     .replace(/\\(?:left|right)\./g, "")
     .replace(/\\sqrt(?![A-Za-z])/g, "√")
-    .replace(SUPER_RUN, digits => `^{${superscriptNumber(digits)}}`)
-    .replace(SUB_RUN, digits => `_{${subscriptNumber(digits)}}`)
     .replace(/\\([A-Za-z]+)/g, (match, command: string) => Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : match)
     .replace(/\\[,;:! ]/g, " ")
     .replace(/\\([{}])/g, "$1")
+    // An attached superscript is a power on its base. A root index starts a new term.
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+√/g, (match: string, offset: number, input: string) =>
+      startsTerm(input, offset) ? `√[${superscriptNumber(match.slice(0, -1))}]` : match)
+    .replace(/∛/g, "√[3]").replace(/∜/g, "√[4]")
+    .replace(SUPER_RUN, digits => `^{${superscriptNumber(digits)}}`)
+    .replace(SUB_RUN, digits => `_{${subscriptNumber(digits)}}`)
     .replace(/√\[2\]/g, "√")
     .replace(/(√(?:\[\d+\])?)\s*(?:\{([^{}]+)\}|([\p{L}]|\d+(?:\.\d+)?))/gu,
       (_match, root: string, group: string | undefined, atom: string | undefined) => `${root}(${group ?? atom})`)

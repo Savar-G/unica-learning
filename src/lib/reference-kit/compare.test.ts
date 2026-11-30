@@ -4649,16 +4649,25 @@ describe("equivalent printed notation and response formatting", () => {
   });
 
   it("keeps a power beside a root separate from a radical index", () => {
-    const plain = normalizeNotationText("x√y");
-    for (const written of ["x^2√y", "x^{12}√y", "x^−2√y", "(x)^2√y"]) {
-      const stored = canonicalNotationText(written);
-      expect(normalizeNotationText(stored)).toBe(normalizeNotationText(written.replace("−", "-")));
-      expect(normalizeNotationText(stored)).not.toBe(plain);
+    for (const base of ["x", "(x)", "∞"]) {
+      for (const exponent of ["^2", "^{12}", "^−2", "\u00a0^2", "\u202f^2"]) {
+        const written = `${base}${exponent}√y`;
+        const stored = canonicalNotationText(written);
+        expect(normalizeNotationText(stored)).toBe(normalizeNotationText(written.replace("−", "-")));
+        expect(normalizeNotationText(stored)).not.toBe(normalizeNotationText(`${base}√y`));
+      }
     }
     expect(normalizeNotationText(canonicalNotationText("x ^2√y"))).toBe(normalizeNotationText("x^2√y"));
     expect(normalizeNotationText("x ³√y")).toBe(normalizeNotationText("x \\sqrt[3]{y}"));
     expect(normalizeNotationText("x³√y")).not.toBe(normalizeNotationText("x ³√y"));
   });
+
+  it.each([["\\times", "×"], ["\\cdot", "·"], ["\\div", "÷"], ["\\le", "≤"]])(
+    "recognizes a root index after the operator %s",
+    (latex, symbol) => {
+      expect(normalizeNotationText(`x${latex}³√y`)).toBe(normalizeNotationText(`x${symbol}³√y`));
+    },
+  );
 
   it("allows dropping an assignment only for the item's single unknown", () => {
     expect(compareRecords(notation("p+19=42", ["p=23"]), notation("p+19=42", ["23"]))).toEqual([]);
