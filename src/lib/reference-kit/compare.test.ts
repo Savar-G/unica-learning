@@ -46,6 +46,7 @@ import {
   type PageStopReason,
 } from "./compare";
 import { resolveDiffPath } from "./compare-locate";
+import { canonicalNotationText } from "./normalize";
 import { collectExampleAnswerConflicts, findExampleAnswerConflicts } from "./example-answers";
 import { findPrintedConflicts } from "./printed-line";
 import { findUnprovedAnswers } from "./unproved-answers";
@@ -4645,6 +4646,18 @@ describe("equivalent printed notation and response formatting", () => {
     ["p=37; q=41", "q=37; p=41"],
   ])("keeps %s and %s distinct", (a, b) => {
     expect(normalizeNotationText(a)).not.toBe(normalizeNotationText(b));
+  });
+
+  it("keeps a power beside a root separate from a radical index", () => {
+    const plain = normalizeNotationText("x√y");
+    for (const written of ["x^2√y", "x^{12}√y", "x^−2√y", "(x)^2√y"]) {
+      const stored = canonicalNotationText(written);
+      expect(normalizeNotationText(stored)).toBe(normalizeNotationText(written.replace("−", "-")));
+      expect(normalizeNotationText(stored)).not.toBe(plain);
+    }
+    expect(normalizeNotationText(canonicalNotationText("x ^2√y"))).toBe(normalizeNotationText("x^2√y"));
+    expect(normalizeNotationText("x ³√y")).toBe(normalizeNotationText("x \\sqrt[3]{y}"));
+    expect(normalizeNotationText("x³√y")).not.toBe(normalizeNotationText("x ³√y"));
   });
 
   it("allows dropping an assignment only for the item's single unknown", () => {

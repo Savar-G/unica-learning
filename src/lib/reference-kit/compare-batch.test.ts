@@ -1492,11 +1492,16 @@ describe("compareWorkFolder", () => {
     workArea.answer = "133";
     workArea.answer_source = "reader";
 
+    const sectionA = makeProsePage("sample:M:14a");
+    const sectionB = structuredClone(sectionA);
+    sectionB.sections[0].scaffolds = [{ kind: "partial_working", applies_to: "all", printed: "[Sol] Count on from the first number." }];
+
     const batch = [
       { sha: SHA_1, ref: "sample:M:10a", file: "sample-M-10a.json", a: fullA, b: fullB },
       { sha: SHA_2, ref: "sample:M:11a", file: "sample-M-11a.json", a: gapA, b: gapB },
       { sha: SHA_3, ref: "sample:M:12a", file: "sample-M-12a.json", a: onceA, b: onceB },
       { sha: fakePhoto("4").sha256, ref: "sample:M:13a", file: "sample-M-13a.json", a: slotsA, b: slotsB },
+      { sha: fakePhoto("5").sha256, ref: "sample:M:14a", file: "sample-M-14a.json", a: sectionA, b: sectionB },
     ];
     for (const [slot, family] of [["a", "codex"], ["b", "claude"]] as const) {
       const dir = join(work, `reader-${slot}`);
@@ -1554,6 +1559,13 @@ describe("compareWorkFolder", () => {
     expect(savedOnce.sections[0].items[0].printed).toBe(onceA.sections[0].items[0].printed);
     expect(savedOnce.sections[0].scaffolds).toEqual(fullB.sections[0].scaffolds);
     expect(savedOnce.single_read).toEqual(["sections[0].scaffolds[0]"]);
+    const sectionPage = report.pages.find(page => page.source_ref === "sample:M:14a");
+    expect(sectionPage?.status).toBe("agreement_accepted");
+    expect(sectionPage?.once_read).toMatchObject([{ reader: "b", final_path: "sections[0].scaffolds[0]" }]);
+    const savedSection = JSON.parse(readFileSync(join(work, "final", "sample-M-14a.json"), "utf8")) as PageRecord;
+    expect(savedSection.sections[0].scaffolds).toEqual([{ ...sectionB.sections[0].scaffolds[0], applies_to: [1, 2] }]);
+    expect(savedSection.single_read).toEqual(["sections[0].scaffolds[0]"]);
+
     const slotsPage = report.pages.find(page => page.source_ref === "sample:M:13a");
     expect(slotsPage?.status).toBe("double_read");
     expect(slotsPage?.answer_disagreements).toBeUndefined();

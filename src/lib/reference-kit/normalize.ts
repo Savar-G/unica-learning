@@ -45,6 +45,7 @@ const COMMANDS: Readonly<Record<string, string>> = {
 /** Display and storage spellings. Leave the rest of the printed text and its spacing alone. */
 export function canonicalNotationText(text: string): string {
   return text
+    .replace(/(?<=[\p{L}\p{N}\p{M})\]}])[ \t]+(?=\^(?:\{\s*)?[+\-−]?\d)/gu, "")
     .replace(/\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.^⁰¹²³⁴⁵⁶⁷⁸⁹])/g,
       (_match, grouped: string | undefined, bare: string | undefined) =>
         Array.from(grouped ?? bare ?? "", char => char === "+" ? "⁺" : /[-−]/.test(char) ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(char)]).join(""))
@@ -93,7 +94,8 @@ function system(text: string): string {
 
 export function normalizeNotationText(text: string): string {
   let out = text.trim()
-    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+√/g, match => `√[${superscriptNumber(match.slice(0, -1))}]`)
+    // An attached superscript is a power on its base. A root index starts a new term.
+    .replace(/(?<![\p{L}\p{N}\p{M})\]}⁺⁻])[⁰¹²³⁴⁵⁶⁷⁸⁹]+√/gu, match => `√[${superscriptNumber(match.slice(0, -1))}]`)
     .replace(/∛/g, "√[3]").replace(/∜/g, "√[4]")
     .replace(/\\(?:left|right)\./g, "")
     .replace(/\\sqrt(?![A-Za-z])/g, "√")

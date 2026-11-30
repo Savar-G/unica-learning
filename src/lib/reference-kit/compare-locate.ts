@@ -146,8 +146,8 @@ export function retainOnceReadWorking(record: ReferenceRecord, diffs: readonly R
     }
     const scaffold = diff.b;
     if (!isPartialWorking(scaffold) || !scaffold.printed || scaffold.printed === UNCLEAR || scaffold.printed === NOT_STATED) continue;
-    const itemNumbers = scaffold.applies_to === "all" && section.items.length === 1 ? [section.items[0].n] : scaffold.applies_to;
-    if (!Array.isArray(itemNumbers) || !itemNumbers.every(n => section.items.some(item => item.n === n))) continue;
+    const itemNumbers = scaffold.applies_to === "all" ? section.items.map(item => item.n) : scaffold.applies_to;
+    if (!Array.isArray(itemNumbers) || itemNumbers.length === 0 || !itemNumbers.every(n => section.items.some(item => item.n === n))) continue;
     locations.set(diff.path, `${prefix}[${section.scaffolds.length}]`);
     section.scaffolds.push({ ...scaffold, applies_to: itemNumbers });
   }
