@@ -13,7 +13,7 @@ export function topicMapMarkdown(map: TopicMap): string {
     title("topic map", map),
     "",
     ...table(
-      ["Code", "Working title", "Unica pages", "Std time (min)", "Reference sheets", "Photographed", "No verified photo a / b", "Steps with no method", "Unknown steps"],
+      ["Code", "Working title", "Unica pages", "Std time (min)", "Reference sheets", "Photographed", "No verified front photo", "No verified back photo", "Steps with no method", "Unknown steps"],
       map.topics.map((t) => [
         t.code,
         t.title,
@@ -21,7 +21,8 @@ export function topicMapMarkdown(map: TopicMap): string {
         t.stdTimeMin === "not_stated" ? "not stated" : t.stdTimeMin.join("-"),
         `${t.referenceSheets.join("-")} (${t.referenceSheetsFrom === "contents" ? "contents" : "ten in order"})`,
         t.photographed.map(short).join(", ") || "none",
-        `${t.unphotographedA} / ${t.unphotographedB}`,
+        t.unphotographedA,
+        t.unphotographedB,
         t.gaps.noMethod,
         t.gaps.stepNotKnown,
       ]),
