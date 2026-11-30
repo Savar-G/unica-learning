@@ -7,7 +7,7 @@ import { CurriculumPage } from "@/components/curriculum-page";
 const PAGE = {
   path: "/curriculum",
   title: `The ${BRAND} curriculum`,
-  description: `How ${BRAND} is built: a program for Grades 3 to 12 that follows the BC math curriculum.`,
+  description: `How ${BRAND} is built: a program for Grades 3 to 12 that follows the BC math curriculum, with a guide to Kindergarten through Grade 9 skills.`,
 };
 export const metadata = pageMetadata(PAGE);
 

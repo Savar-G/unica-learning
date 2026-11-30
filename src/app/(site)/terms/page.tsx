@@ -14,7 +14,7 @@ const PAGE = {
 export const metadata = pageMetadata(PAGE);
 
 export default function Terms() {
-  return <SupportPage label="Updated 13 November 2026" title="Terms">
+  return <SupportPage label="Updated 30 November 2026" title="Terms">
     <JsonLd data={pageJsonLd(PAGE)} />
     <p className="lead">These terms apply to the free math assessment and the learning program offered by {BUSINESS_NAME}. A parent or guardian must create the account and choose the plan.</p>
     <h2>The offer</h2>
