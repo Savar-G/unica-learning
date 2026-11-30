@@ -26,6 +26,12 @@ Use **simplifying** for the skill in Levels 4 and 5. From Level 4 up, mark an eq
 - The architecture spec describes the engine modules, the checks and the build plan. The [engine document](workbook-v2-engine.md) says how to run the engine, what each module does and which rules it keeps.
 - The seven decisions below are in `docs/adr/`. Read them before you change the engine.
 
+## Algebra answers
+
+Accept correct terms, factors and variable assignments in any order. Apply the Level 4 and up **reduce it** rule to fractions within an answer. An equivalent value earns credit with that note if its fraction is unreduced or is in a different mixed or improper form than the answer key expects. If converting to a named form is the skill, require that form.
+
+Require finished expressions and factorizations. If like terms remain uncollected or factoring remains unfinished, mark the result wrong and identify the missing step. When an answer box prints `x =`, both `5` and `x = 5` earn credit for the same correct value.
+
 ## Decisions
 
 | ADR | Decision |
