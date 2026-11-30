@@ -5,16 +5,44 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  CURRICULUM_FOUNDERS, curriculumHref, topicChip, topicPages, type CurriculumFounder, type CurriculumStage, type LadderKind, type LadderRole, type LadderSide, type TopicSummary,
+  CURRICULUM_FOUNDERS, curriculumHref, topicChip, topicPages, type CurriculumFounder, type CurriculumStage,
+  type LadderKind, type LadderRole, type LadderSide, type TopicSummary,
 } from "@/lib/admin-curriculum";
+import type { curriculumTopicNav } from "@/lib/admin-curriculum-navigation";
 import { FounderMark, SheetToggle, useCurriculumSave } from "@/components/admin-curriculum-controls";
 
+type TopicMarksProps = { topic: Pick<TopicSummary, "number" | "code" | "signed" | "stamps">; level: string; you: CurriculumFounder | null };
+
+function topicApproval(topic: TopicMarksProps["topic"], level: string, founder: CurriculumFounder, approved: boolean) {
+  return { action: "toggle-topic" as const, level, topic: topic.number, approved, founder, expectedUpdatedAt: topic.stamps[founder] };
+}
+
 /** Both founders' marks on a topic: the signed-in founder's is a button. */
-export function TopicMarks({ topic, level, you }: { topic: Pick<TopicSummary, "number" | "code" | "signed" | "stamps">; level: string; you: CurriculumFounder | null }) {
+export function TopicMarks({ topic, level, you }: TopicMarksProps) {
   const { save, waiting } = useCurriculumSave();
   return <div className="adm-cu-marks">
     {CURRICULUM_FOUNDERS.map((f) => <FounderMark key={f} founder={f} you={you} signed={topic.signed[f]} what={`topic ${topic.code}`} disabled={waiting}
-      onToggle={(approved) => save(`topic:${topic.number}`, { action: "toggle-topic", level, topic: topic.number, approved, founder: f, expectedUpdatedAt: topic.stamps[f] })} />)}
+      onToggle={(approved) => save(`topic:${topic.number}`, topicApproval(topic, level, f, approved))} />)}
+  </div>;
+}
+
+export function TopicReviewNav({ topic, level, you, navigation }: TopicMarksProps & { navigation: ReturnType<typeof curriculumTopicNav> }) {
+  const { save, busy, waiting, error, errorKey } = useCurriculumSave();
+  const key = `advance:${topic.number}`;
+  const destination = navigation.unapproved ?? `${curriculumHref({})}#cu-signoff`;
+  return <div className="adm-cu-row">
+    {error && errorKey === key && <p className="adm-cu-error" role="alert">{error}</p>}
+    <nav className="adm-cu-foot" aria-label={`Review topics near ${topic.code}`}>
+      <div className="adm-cu-marks">
+        {navigation.previous && <Link className="btn ghost adm-btn" href={navigation.previous} prefetch={false}>Previous topic</Link>}
+        {navigation.next && <Link className="btn ghost adm-btn" href={navigation.next} prefetch={false}>Next topic</Link>}
+        {navigation.unapproved && <Link className="btn ghost adm-btn" href={navigation.unapproved} prefetch={false}>Next unapproved topic</Link>}
+      </div>
+      {you && !topic.signed[you] && <button type="button" className="btn adm-btn" disabled={waiting}
+        onClick={() => save(key, topicApproval(topic, level, you, true), destination)}>
+        {busy === key ? "Saving…" : navigation.unapproved ? "Approve & next" : "Approve & go to sign-off"}
+      </button>}
+    </nav>
   </div>;
 }
 

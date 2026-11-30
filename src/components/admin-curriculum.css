@@ -1,7 +1,18 @@
-/* Workbooks > Curriculum (UNI-284), after the picked prototype (Variant A): the stage tracker, the "Needs you" cards, then
-   the topic cards with an inline detail. The admin's spacing scale (4 8 12 16 24 32 48) and 8 px corners, as Production
-   (admin-production.css). The tracker is vertical in a narrow box and a row of five in a wide one (a container query). */
+/* Workbooks > Curriculum: guided review, topic filters and inline topic detail. */
 .adm-cu { display: grid; gap: var(--s6); }
+.adm-cu-anchor { scroll-margin-top: 72px; }
+.adm-cu-review ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); list-style: none; margin: 0; padding: 0; }
+.adm-main .adm-cu-review a { display: flex; align-items: center; gap: var(--s2); height: 100%; min-height: 44px; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); text-decoration: none; }
+.adm-main .adm-cu-review a:hover { background: var(--soft); }
+.adm-cu-review a > span:last-child { display: grid; gap: var(--s1); }
+.adm-cu-review a > span:last-child > span { color: var(--ink-2); font-size: 13px; }
+.adm-cu-review-number { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--card); }
+.adm-cu-review-number.is-done { color: #135c3d; background: var(--adm-ok); }
+.adm-cu-topic-group .adm-cu-lead { margin-bottom: var(--s4); }
+.adm-cu-approval, .adm-cu-bulk { display: grid; gap: var(--s2); justify-items: start; }
+.adm-cu-approval { min-width: 0; max-width: 44ch; }
+.adm-main .adm-cu-approval .adm-sub { margin: 0; }
+.adm-cu-detail > .adm-cu-row .adm-cu-foot { border-top: 0; padding-top: 0; }
 
 /* ---------- the head ---------- */
 .adm-cu-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2) var(--s3); }
@@ -86,7 +97,7 @@ button.adm-cu-disc:disabled { cursor: progress; opacity: 0.65; }
 .adm-cu-dot svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- a topic's detail ---------- */
-.adm-cu-detail { grid-column: 1 / -1; display: grid; gap: var(--s4); min-width: 0; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
+.adm-cu-detail { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .adm-cu-detail-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
 .adm-cu-detail-top > div:first-child { display: grid; gap: 2px; }
 [data-look="warm"] .adm-main .adm-cu-detail h3 { margin: 0; font: 500 17px/1.3 var(--sans); }
@@ -110,7 +121,7 @@ button.adm-cu-disc:disabled { cursor: progress; opacity: 0.65; }
 /* Phone: every control is at least 44 px tall (DESIGN.md, accessibility). */
 @media (max-width: 859.98px) {
   .adm-cu-lead, .adm-cu-detail { padding: var(--s4); }
-  .adm-cu-needs, .adm-cu-topics { grid-template-columns: minmax(0, 1fr); }
+  .adm-cu-review ol, .adm-cu-needs, .adm-cu-topics { grid-template-columns: minmax(0, 1fr); }
   .adm-cu-head { justify-content: flex-start; }
   [data-look="warm"] .adm-cu .adm-btn, [data-look="warm"] .adm-cu-head .adm-btn { min-height: 44px; }
   .adm-cu-disc, .adm-cu-tab, .adm-main .adm-cu-clear, .adm-main .adm-cu-stage > a { min-height: 44px; }

@@ -190,7 +190,7 @@ export interface CurriculumView {
   topicStamps: FounderStamps;
   /** True when both founders confirmed the skip. */
   priorSkipped: boolean;
-  priorReview: { first: string; last: string; steps: number } | null;
+  priorReview: { topics: string; photosMissing: boolean; items: Pick<MissingStep, "topic" | "words" | "pages">[] } | null;
   openers: OpenerView[];
   topics: TopicView[];
 }
@@ -276,7 +276,9 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
   });
 
   const reviewTopics = data.topics.filter((t) => review.has(t.number));
-  const reviewSteps = data.steps.filter((s) => s.priorLevelReview && review.has(s.topic)).length;
+  const reviewItems = data.steps
+    .filter((s) => s.priorLevelReview && review.has(s.topic))
+    .map(({ topic, words, pages }) => ({ topic, words, pages }));
   return {
     level: data.level,
     unicaPages: data.unicaPages,
@@ -294,7 +296,11 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
     topicStamps: stamps(signoffs, "topic", null),
     priorSkip,
     priorSkipped,
-    priorReview: reviewTopics.length ? { first: reviewTopics[0].code, last: reviewTopics[reviewTopics.length - 1].code, steps: reviewSteps } : null,
+    priorReview: reviewItems.length ? {
+      topics: topicRuns(data.level, reviewTopics.map((t) => t.number)),
+      photosMissing: openers.some((o) => review.has(o.topic) && o.status === "needed"),
+      items: reviewItems,
+    } : null,
     openers,
     topics,
   };
@@ -312,7 +318,7 @@ export const CURRICULUM_STAGES = ["all", "openers", "methods", "savar", "cedric"
 export type CurriculumStage = (typeof CURRICULUM_STAGES)[number];
 
 export const STAGE_LABEL: Record<CurriculumStage, string> = {
-  all: "All topics", openers: "Missing openers", methods: "Methods to fill", savar: "Savar signed", cedric: "Cedric signed", ready: "Ready for bank",
+  all: "All topics", openers: "Opening photos due", methods: "Worked examples to check", savar: "Savar approved", cedric: "Cedric approved", ready: "Both approved",
 };
 
 /** The topics a stage shows. Each stage's topics are the ones its count counts (openers and methods: those still to do). */

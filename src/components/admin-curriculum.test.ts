@@ -1,9 +1,13 @@
-import { createElement, type ReactElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 import { boardView, buildCurriculumView, type CurriculumFounder, type CurriculumRows, type CurriculumStage } from "@/lib/admin-curriculum";
+import { curriculumTopicNav } from "@/lib/admin-curriculum-navigation";
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { CurriculumBoard } from "./admin-curriculum";
 import { CurriculumHeadActions, CurriculumSaveContext, CurriculumSaveProvider, createSaveGate, type CurriculumSave } from "./admin-curriculum-controls";
@@ -31,22 +35,55 @@ const IDLE: CurriculumSave = { save: () => {}, busy: null, waiting: false, error
 const render = (el: ReactElement, state: CurriculumSave = IDLE) => renderToStaticMarkup(createElement(CurriculumSaveContext, { value: state }, el));
 /** The opening tags of the links whose tag has every one of `parts`, in any attribute order. */
 const links = (html: string, ...parts: string[]) => (html.match(/<a [^>]*>/g) ?? []).filter((t) => parts.every((p) => t.includes(p)));
-const detailOf = (n: number, you: CurriculumFounder | null) => createElement(TopicDetail, { topic: view.topics.find((t) => t.number === n)!, level: "3", you });
+const detailOf = (n: number, you: CurriculumFounder | null) => createElement(TopicDetail, {
+  topic: view.topics.find((t) => t.number === n)!, level: "3", you, navigation: curriculumTopicNav(view.topics, n, you),
+});
 const board = (you: CurriculumFounder | null, state?: CurriculumSave, open: { stage?: CurriculumStage; topic?: number } = {}) =>
   render(createElement(CurriculumBoard, { view: cards, you, stage: open.stage, openTopic: open.topic ?? null, detail: open.topic ? detailOf(open.topic, you) : null }), state);
 const head = (props: { you: CurriculumFounder | null; signedByYou: number }, state?: CurriculumSave) =>
   render(createElement(CurriculumHeadActions, { levels: CURRICULUM_LEVELS, level: "3", topics: 20, expectedUpdatedAt: null, ...props }), state);
 
 describe("the Curriculum board", () => {
-  it("shows the stage tracker, Needs you and the topics, compact at first", () => {
+  it("shows the review steps, topic filters and compact list", () => {
     const html = board("savar");
-    for (const text of ["Level 3 by stage", "Missing openers", "Methods to fill", "Savar signed", "Cedric signed", "Ready for bank", "Needs you",
-      "8 opening sheets missing", "Topics 3-11 and 3-13 to 3-20", "Copy photo list", "Level 3 sign-off and review skip", "Topics in Level 3", "Showing 6 of 20", "Show all 20 topics"])
+    for (const text of ["Level 3 by stage", "Opening photos due", "Worked examples to check", "Savar approved", "Cedric approved", "Both approved",
+      "8 opening sheets still need photos", "Topics 3-13 to 3-20", "Copy photo list", "Step 3. Level 3 sign-off",
+      "Step 2. Review and approve Level 3 topics", "Showing 6 of 20", "Show all 20 topics"])
       expect(html).toContain(text);
     expect(html.match(/class="adm-cu-topic[ "]/g)).toHaveLength(6);
     // The nine opener toggles: 101a sent, the rest needed.
     expect(html.match(/aria-label="Sheet [0-9]+a, topic/g)).toHaveLength(9);
     expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Sheet 101a, topic 3-11: sent/);
+  });
+
+  it("explains why earlier practice can be skipped and shows each founder their own progress", () => {
+    const html = board("savar");
+    for (const id of ["cu-photos", "cu-topics", "cu-signoff"]) {
+      expect(links(html, 'href="#' + id + '"')).toHaveLength(1);
+      expect(html).toContain('id="' + id + '"');
+    }
+    expect(html).toContain("0 of 20 approved by you");
+    expect(board("cedric")).toContain("1 of 20 approved by you");
+    expect(board(null)).toContain("0 of 20 approved by both founders");
+    expect(html).toMatch(/addition, subtraction,? and skip counting/);
+    expect(html).toContain("We have the opening-sheet photos for these topics.");
+    expect(html).toContain("The workbook keeps its examples.");
+    expect(html).toContain("See all 17 items");
+    expect(html).toContain("a number chain that counts on by six");
+  });
+
+  it("uses the supplied level and photos when earlier practice still needs opening photos", () => {
+    const data = {
+      ...L3, level: "8", reviewTopics: [1], openers: [{ topic: 1, sheet: "1a" }],
+      topics: [{ ...L3.topics[0], code: "8-1" }],
+    };
+    const levelEight = boardView(buildCurriculumView(data, { methods: [], signoffs: [], sheets: [] }));
+    const show = (view = levelEight) => render(createElement(CurriculumBoard, { view, you: "savar" }));
+    expect(show()).toContain("Level 8 sign-off");
+    expect(show()).toContain("See all 7 items");
+    expect(show()).toContain("Some of these topics still need opening-sheet photos.");
+    expect(show()).not.toContain("We have the opening-sheet photos for these topics.");
+    expect(show({ ...levelEight, priorReview: null })).not.toContain("Photo requests for earlier practice");
   });
 
   it("makes only the signed-in founder's own marks buttons; the other founder's are a status", () => {
@@ -88,13 +125,13 @@ describe("one save at a time in a tab", () => {
     const busy: CurriculumSave = { ...IDLE, busy: "topic:3", waiting: true };
     expect(head({ you: "savar", signedByYou: 1 }, busy)).toMatch(/<button[^>]*disabled=""[^>]*>Approve all as Savar</);
     const html = board("savar", busy);
-    const own = html.match(/<button[^>]*aria-label="(Savar[^"]*: not approved[^"]*|Sheet [^"]*)"[^>]*>/g) ?? [];
+    const own = html.match(/<button[^>]*aria-label="((?:Savar|Confirm as Savar|Sign off as Savar): not approved[^"]*|Sheet [^"]*)"[^>]*>/g) ?? [];
     // 6 topic marks, 2 founder-card marks and 9 sheets.
     expect(own).toHaveLength(17);
     for (const b of own) expect(b).toContain('disabled=""');
     expect(board("savar").match(/<button[^>]*aria-label="Savar[^"]*: not approved[^"]*"[^>]*disabled=""/g)).toBeNull();
     // The stage filters only show topics: they stay usable during a save.
-    expect(links(html, 'href="/admin/curriculum?stage=savar"', 'aria-label="Savar signed: 0 topics')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=savar"', 'aria-label="Savar approved: 0 topics')).toHaveLength(1);
   });
 
   it("shows a refused save's words once, as an alert", () => {
@@ -114,7 +151,7 @@ describe("one save at a time in a tab", () => {
 
   it("a control outside the controller is a mistake that shows at once", () => {
     expect(() => renderToStaticMarkup(createElement(CurriculumBoard, { view: cards, you: "savar" }))).toThrow(/CurriculumSaveProvider/);
-    expect(renderToStaticMarkup(createElement(CurriculumSaveProvider, null, createElement(CurriculumBoard, { view: cards, you: "savar" })))).toContain("Needs you");
+    expect(renderToStaticMarkup(createElement(CurriculumSaveProvider, null, createElement(CurriculumBoard, { view: cards, you: "savar" })))).toContain("Curriculum review steps");
   });
 });
 
@@ -127,15 +164,15 @@ describe("the open topic in the address", () => {
     const methods = board("savar", IDLE, { stage: "methods" });
     expect(links(methods, 'href="/admin/curriculum?stage=methods&amp;topic=7"')).toHaveLength(1);
     // With no topic open, the stage links are the plain addresses.
-    expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-label="Methods to fill')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-label="Worked examples to check')).toHaveLength(1);
   });
 
   it("keeps the open topic when the stage changes, in the stage links and in Show all", () => {
     const html = board("savar", IDLE, { stage: "methods", topic: 6 });
     // Methods is on: pressing it again shows all stages, topic 6 still open.
-    expect(links(html, 'href="/admin/curriculum?topic=6"', 'aria-current="true"', 'aria-label="Methods to fill')).toHaveLength(1);
-    expect(links(html, 'href="/admin/curriculum?stage=openers&amp;topic=6"', 'aria-label="Missing openers')).toHaveLength(1);
-    expect(links(html, 'href="/admin/curriculum?stage=ready&amp;topic=6"', 'aria-label="Ready for bank')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?topic=6"', 'aria-current="true"', 'aria-label="Worked examples to check')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=openers&amp;topic=6"', 'aria-label="Opening photos due')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=ready&amp;topic=6"', 'aria-label="Both approved')).toHaveLength(1);
     expect(html).toMatch(/<a class="adm-cu-clear"[^>]*href="\/admin\/curriculum\?topic=6"[^>]*>Show all<\/a>/);
     // The open card's Close keeps the stage and drops only the topic.
     expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-expanded="true"')).toHaveLength(1);
@@ -176,15 +213,17 @@ describe("a topic's detail", () => {
     const html = render(detailOf(6, "savar"));
     expect(html).toContain("How we teach this topic (draft)");
     // Only the guess carries the amber badge.
-    expect(html.match(/Unverified guess · needs photo/g)).toHaveLength(1);
-    expect(html).toMatch(/<span class="adm-chip is-muted">progression<\/span><span class="adm-chip is-warn"[^>]*>Unverified guess · needs photo</);
+    expect(html.match(/Unverified guess/g)).toHaveLength(1);
+    expect(html).toContain("Check this detail against the binder photo before you approve it.");
+    expect(html).toMatch(/<span class="adm-chip is-muted">progression<\/span><span class="adm-chip is-warn"[^>]*>Unverified guess</);
     expect(html).toContain('<code class="adm-cu-math">43 × 2</code>');
     expect(html).toContain('<span class="adm-cu-page">6a</span>');
     expect(html).toContain("&lt;b&gt;carry&lt;/b&gt;");
     expect(html).toContain("Sheet-by-sheet ladder (20 sides · 1a to 10b)");
     expect(html.match(/<tr><td class="adm-mono adm-num">/g)).toHaveLength(8);
     expect(html).toContain("Show all 20 sides");
-    expect(html).toContain("Missing worked methods (3)");
+    expect(html).toContain("Worked examples that need binder photos (3)");
+    expect(html).toContain("Print-layout gaps for engineering");
   });
 
   it("warns of a missing opener with a Mark sent toggle, and says when no method is stored", () => {
@@ -193,5 +232,42 @@ describe("a topic's detail", () => {
     expect(html).toMatch(/<button[^>]*aria-label="Sheet 121a, topic 3-13: still needed/);
     expect(html).toContain("No method record is stored for this topic yet.");
     expect(html).not.toContain("Opening sheet 101a");
+  });
+});
+
+describe("review navigation", () => {
+  it("uses level order and wraps to the founder's first remaining topic", () => {
+    expect(curriculumTopicNav(view.topics, 20, "cedric")).toEqual({
+      previous: "/admin/curriculum?topic=19#cu-topic-19", next: null, unapproved: "/admin/curriculum?topic=2#cu-topic-2",
+    });
+    expect(curriculumTopicNav(view.topics, 1, null).unapproved).toBeNull();
+  });
+
+  it.each([200, 409])("advances only after the server confirms the save (HTTP %i)", async (status) => {
+    router.push.mockClear();
+    router.refresh.mockClear();
+    const request = vi.fn(() => Promise.resolve(Response.json(
+      status === 200 ? { ok: true } : { ok: false, reason: "Approvals changed in another tab." }, { status },
+    )));
+    vi.stubGlobal("fetch", request);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(CurriculumSaveProvider, null, detailOf(6, "savar"))));
+      const approve = [...host.querySelectorAll("button")].find((button) => button.textContent === "Approve & next")!;
+      await act(async () => approve.click());
+      expect(request).toHaveBeenCalledTimes(1);
+      if (status === 200) expect(router.push).toHaveBeenCalledWith("/admin/curriculum?topic=7#cu-topic-7");
+      else {
+        expect(router.push).not.toHaveBeenCalled();
+        expect(host.querySelector('[role="alert"]')?.textContent).toBe("Approvals changed in another tab.");
+      }
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
   });
 });
