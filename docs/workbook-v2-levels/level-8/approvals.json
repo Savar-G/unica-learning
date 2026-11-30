@@ -150,6 +150,18 @@
             "sheet": 8,
             "side": "b",
             "reason": "Continue the front. Save shortcuts for equations with missing variables for 8-9."
+          },
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "b",
+            "reason": "Review the larger-coefficient elimination from sheet 8. Reserve the missing-variable shortcut for 8-9."
+          },
+          {
+            "change": "B",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Keep the original word problems on elimination with three variables in every equation. Equations with a missing variable come in 8-9."
           }
         ]
       }
