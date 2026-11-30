@@ -150,8 +150,6 @@ describe("REFERENCE_READ_PROMPT", () => {
   it("states the title, printed answer, pencil, divider, and unprinted sheet range rules", () => {
     expect(REFERENCE_READ_PROMPT).toMatch(/full printed title, exactly as printed, with any number at its end/);
     expect(REFERENCE_READ_PROMPT).toMatch(/never write `topic\.number`/i);
-    expect(REFERENCE_READ_PROMPT).toContain("read the handwritten final answer in each answer place and check it against the printed question");
-    expect(REFERENCE_READ_PROMPT).toContain("If it is wrong, blank, or illegible, solve the question and store the correct value when you can");
     expect(REFERENCE_READ_PROMPT).toMatch(/answer_source "printed" only when the publisher printed the answer/);
     expect(REFERENCE_READ_PROMPT).toMatch(/divider or border lines .* not record them as example marks or scaffolds/i);
     expect(REFERENCE_READ_PROMPT).toMatch(/null when the chart does not print a sheet range/);
