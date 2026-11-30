@@ -672,7 +672,7 @@
     },
     "4-9": {
       "status": "approved",
-      "method": "Round the divisor down to its tens to estimate a quotient digit. Multiply back and write the product under the dividend. Subtract and check that the remainder is smaller than the divisor."
+      "method": "Round the divisor down to its tens to estimate a quotient digit. Multiply back and write the product under the dividend. Lower the estimate and check again if the product exceeds the dividend. Subtract and check that the remainder is zero or positive and smaller than the original divisor."
     },
     "4-10": {
       "status": "approved",
@@ -680,7 +680,7 @@
     },
     "4-11": {
       "status": "approved",
-      "method": "Round a large divisor to a nearby ten or to one hundred. Estimate, multiply back, and subtract. Adjust the quotient digit until the remainder is smaller than the divisor."
+      "method": "Round a large divisor to a nearby ten or to one hundred. Estimate, multiply back, and subtract. Lower the quotient digit if the remainder is negative or raise it if the remainder is at least the divisor. Keep the digit when the remainder is zero or positive and smaller than the divisor."
     },
     "4-12": {
       "status": "approved",
