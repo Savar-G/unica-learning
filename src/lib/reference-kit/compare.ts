@@ -35,6 +35,8 @@ import {
   compareExpr,
   compareField,
   compareResponses,
+  singleQuestionUnknown,
+  isDescriptionOnly,
   compareScoreBands,
   recordDiff,
   recordMatch,
@@ -62,6 +64,7 @@ export {
 
 export const PAGE_IDENTITY_DISAGREEMENT_REASON = "readers disagree on the page" as const;
 export const UNPROVED_ANSWERS_REASON = "stored answers do not fit the computed answer" as const;
+export const QUESTION_DISAGREEMENT_REASON = "readers disagree on printed question text" as const;
 export const PRINTED_EXPRESSION_REASON = "printed line differs from the expression" as const;
 const PAGE_IDENTITY_PATHS: ReadonlySet<string> = new Set(["source_ref", "kind"]);
 
@@ -76,6 +79,7 @@ export const PAGE_STOP_REASONS = [
   READER_ANSWER_CONFLICT_REASON,
   UNPROVED_ANSWERS_REASON,
   PRINTED_EXPRESSION_REASON,
+  QUESTION_DISAGREEMENT_REASON,
   "empty answer place",
   ANSWER_DISAGREEMENT_REASON,
   EXPRESSION_DISAGREEMENT_REASON,
@@ -172,19 +176,20 @@ function comparePageItems(
       `${iPath}.printed`,
       ia.printed,
       ib.printed,
-      { mode: ia.expr === null && ib.expr === null ? "prose" : "notation" },
+      { mode: ia.expr === null && ib.expr === null ? "prose" : "notation", question: true },
       diffs,
       counts,
     );
 
     compareField(`${iPath}.form`, ia.form, ib.form, {}, diffs, counts);
-    compareExpr(`${iPath}.expr`, ia.expr, ib.expr, diffs, counts);
+    compareExpr(`${iPath}.expr`, ia.expr, ib.expr, diffs, counts, true);
     compareResponses(
       `${iPath}.responses`,
       { list: ia.responses, scaffoldPlaces: scaffoldPlaces(ia, sectionA.scaffolds) },
       { list: ib.responses, scaffoldPlaces: scaffoldPlaces(ib, sectionB.scaffolds) },
       diffs,
       counts,
+      singleQuestionUnknown(ia.expr, ib.expr),
     );
   }
 }
@@ -439,6 +444,11 @@ export function decidePageOutcome(input: DecideStatusInput): PageDecision {
   }
   if (input.hasUnprovedAnswers) stopReasons.push(UNPROVED_ANSWERS_REASON);
   if (input.hasPrintedConflict) stopReasons.push(PRINTED_EXPRESSION_REASON);
+  if (input.diffs.some(d => !d.optional && d.kind !== "wording" &&
+    (/^sections\[\d+\]\.items\[(?:n=)?\d+\]\.printed$/.test(d.path) ||
+      /^examples\[\d+\]\.parts\[\d+\]\.printed$/.test(d.path)))) {
+    stopReasons.push(QUESTION_DISAGREEMENT_REASON);
+  }
   if (input.diffs.some((d) => d.kind === "empty_answer")) {
     stopReasons.push("empty answer place");
   }
@@ -473,7 +483,8 @@ export function decidePageOutcome(input: DecideStatusInput): PageDecision {
     return { status: "double_read", stopReasons: [] };
   }
 
-  if (input.counts && meetsAgreementThreshold(input.counts.agreed, input.counts.compared)) {
+  if (input.diffs.every(isDescriptionOnly) ||
+      (input.counts && meetsAgreementThreshold(input.counts.agreed, input.counts.compared))) {
     return { status: "agreement_accepted", stopReasons: [] };
   }
   return { status: "machine_read", stopReasons: [] };

@@ -40,6 +40,7 @@ export interface RecordDifference {
   reader_b_after?: number | null;
   reader_b_before?: number | null;
   missing_step?: boolean;
+  optional?: boolean;
 }
 
 export type FieldCompareMode = "exact" | "prose" | "notation";
@@ -79,6 +80,15 @@ function sameMathTokens(a: string, b: string): boolean {
   const tokensA = (a.match(MATH_TOKEN_RE) ?? []).map(canonicalMathToken);
   const tokensB = (b.match(MATH_TOKEN_RE) ?? []).map(canonicalMathToken);
   return tokensA.length === tokensB.length && tokensA.every((t, idx) => t === tokensB[idx]);
+}
+
+/** A missing prose-only description contributes no conflicting question or answer. */
+export function isDescriptionOnly(d: RecordDifference): boolean {
+  if (d.kind === "wording" || d.optional === true) return true;
+  if (d.kind !== "once_read" || !/\.(?:description|note|shows_other)$/.test(d.path)) return false;
+  const value = d.a ?? d.b;
+  return typeof value === "string" && value !== UNCLEAR && value !== NOT_STATED &&
+    !normalizeNotationText(value).match(MATH_TOKEN_RE);
 }
 
 function isEmptyField(value: unknown): boolean {
@@ -132,11 +142,26 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
+/** Only an explicit working marker or empty printed boxes may trail a matching question. */
+export function questionScope(a: string, b: string): "a" | "b" | null {
+  const matches = (long: string, short: string) => {
+    const shared = normalizeNotationText(short);
+    if (!shared || /^\s*(?:□|_)+$/.test(shared)) return false;
+    const workings = /\[Sol\]/i.exec(long);
+    if (workings && !/\?/.test(long.slice(workings.index)) &&
+        normalizeNotationText(long.slice(0, workings.index)) === shared) return true;
+    const boxes = /(?:\s*(?:□|_{2,}|\\(?:square|Box)(?![A-Za-z])))+\s*$/.exec(long);
+    return boxes !== null && normalizeNotationText(long.slice(0, boxes.index)) === shared;
+  };
+  if (a === UNCLEAR || b === UNCLEAR || a === NOT_STATED || b === NOT_STATED) return null;
+  return matches(a, b) ? "a" : matches(b, a) ? "b" : null;
+}
+
 export function compareField(
   path: string,
   a: unknown,
   b: unknown,
-  opts: { teaching?: boolean; mode?: FieldCompareMode; wording?: boolean },
+  opts: { teaching?: boolean; mode?: FieldCompareMode; wording?: boolean; question?: boolean },
   diffs: RecordDifference[],
   counts?: CompareCounts,
 ): void {
@@ -170,6 +195,12 @@ export function compareField(
           ? normalizeNotationText(b)
           : b.trim();
     if (normA !== normB) {
+      const reader = opts.question ? questionScope(a, b) : null;
+      if (reader) {
+        recordMatch(counts);
+        diffs.push({ path, a, b, kind: "once_read", reader, optional: true });
+        return;
+      }
       const kind: DiffKind =
         opts.wording && sameMathTokens(normA, normB) ? "wording" : "value";
       recordDiff(diffs, { path, a, b, kind }, counts);
@@ -230,6 +261,7 @@ export function compareExpr(
   b: Expr | ReaderSentinel | null | undefined,
   diffs: RecordDifference[],
   counts?: CompareCounts,
+  question = false,
 ): void {
   if (checkSentinels(path, a, b, diffs, counts)) return;
   if (isEmptyField(a) && isEmptyField(b)) return;
@@ -286,7 +318,7 @@ export function compareExpr(
     }
     case "word": {
       const bWord = b as typeof a;
-      compareField(`${path}.text`, a.text, bWord.text, { mode: "prose" }, diffs, counts);
+      compareField(`${path}.text`, a.text, bWord.text, { mode: "prose", question }, diffs, counts);
       compareField(`${path}.unit`, a.unit, bWord.unit, { teaching: true, mode: "prose" }, diffs, counts);
       const aInner = a.expr;
       const bInner = bWord.expr;
@@ -296,7 +328,7 @@ export function compareExpr(
         typeof bInner === "object" &&
         bInner !== null
       ) {
-        compareExpr(`${path}.expr`, aInner, bInner, diffs, counts);
+        compareExpr(`${path}.expr`, aInner, bInner, diffs, counts, question);
       } else {
         compareField(`${path}.expr`, aInner, bInner, {}, diffs, counts);
       }
@@ -304,7 +336,7 @@ export function compareExpr(
     }
     case "notation": {
       const bNot = b as typeof a;
-      compareField(`${path}.latex`, a.latex, bNot.latex, { mode: "notation" }, diffs, counts);
+      compareField(`${path}.latex`, a.latex, bNot.latex, { mode: "notation", question }, diffs, counts);
       compareField(
         `${path}.figure`,
         a.figure,
@@ -329,14 +361,59 @@ function samePlaceName(a: unknown, b: unknown): boolean {
   return (placeIdentity(a) ?? normalizeProseText(a)) === (placeIdentity(b) ?? normalizeProseText(b));
 }
 
+/** A symbol must be the only variable in each reader's notation before its assignment is optional. */
+export function singleQuestionUnknown(a: Expr | null, b: Expr | null): string | null {
+  const variable = (expr: Expr | null) => {
+    if (expr?.kind !== "notation" || typeof expr.latex !== "string") return null;
+    const math = normalizeNotationText(expr.latex).replace(/(?<![A-Za-z])(?:log|sin|cos|tan|lim)(?![A-Za-z])/g, "");
+    const letters = new Set(math.match(/[A-Za-z]/g));
+    return letters.size === 1 && !/[\\α-ωΑ-Ω]/u.test(math) ? [...letters][0] : null;
+  };
+  if (a?.kind === "notation" && b?.kind === "notation" &&
+      typeof a.latex === "string" && typeof b.latex === "string") {
+    const longer = questionScope(a.latex, b.latex);
+    if (longer) return variable(longer === "a" ? b : a);
+  }
+  const symbol = variable(a);
+  return symbol !== null && symbol === variable(b) ? symbol : null;
+}
+
+function normalizedAnswer(value: string, unknown: string | null): string {
+  const answer = normalizeNotationText(value);
+  if (!unknown || !answer.startsWith(unknown + "=")) return answer;
+  const assigned = answer.slice(2);
+  return /^-?\d+(?:\.\d+)?$/.test(assigned) ? assigned : answer;
+}
+
+/** Compare answer lists in order. Generic slots can differ in how a delimited list is split. */
+export function sameResponseValues(a: readonly ItemResponse[], b: readonly ItemResponse[], unknown: string | null): boolean {
+  const comparable = (r: ItemResponse): r is ItemResponse & { answer: string } =>
+    typeof r.answer === "string" && r.answer.trim() !== "" && r.answer !== UNCLEAR && r.answer !== NOT_STATED;
+  if (!a.length || !b.length || !a.every(comparable) || !b.every(comparable)) return false;
+  const value = (r: ItemResponse & { answer: string }) => normalizedAnswer(r.answer, unknown);
+  const sameSlot = (x: ItemResponse, y: ItemResponse) => x.position === y.position &&
+    (x.place ?? null) === (y.place ?? null) && (x.unit ?? null) === (y.unit ?? null) && (x.cue ?? null) === (y.cue ?? null) &&
+    (x.answer_source === "printed") === (y.answer_source === "printed");
+  if (a.length === b.length) return a.every((r, i) => sameSlot(r, b[i]) && value(r) === value(b[i]));
+  if (![...a, ...b].every(r => r.position !== UNCLEAR && r.position !== NOT_STATED && !r.place && !r.unit && !r.cue && sameSlot(r, a[0]))) return false;
+  // Preserve separators and grouping. Do not concatenate digits or reorder values.
+  return a.map(value).join(",") === b.map(value).join(",");
+}
+
 export function compareResponses(
   path: string,
   readerA: ResponsesOfReader,
   readerB: ResponsesOfReader,
   diffs: RecordDifference[],
   counts?: CompareCounts,
+  unknown: string | null = null,
 ): void {
   const [aList, bList] = [readerA.list, readerB.list];
+  if (aList.length !== bList.length && [...readerA.scaffoldPlaces, ...readerB.scaffoldPlaces].every(place => place == null) &&
+      sameResponseValues(aList, bList, unknown)) {
+    recordMatch(counts);
+    return;
+  }
   const maxLen = Math.max(aList.length, bList.length);
   for (let i = 0; i < maxLen; i += 1) {
     const rPath = `${path}[${i}]`;
@@ -363,7 +440,13 @@ export function compareResponses(
     } else {
       compareField(`${rPath}.place`, ra.place, rb.place, { teaching: true, mode: "prose" }, diffs, counts);
     }
-    compareField(`${rPath}.answer`, ra.answer, rb.answer, {}, diffs, counts);
+    if (typeof ra.answer === "string" && typeof rb.answer === "string" &&
+        ra.answer !== UNCLEAR && rb.answer !== UNCLEAR &&
+        normalizedAnswer(ra.answer, unknown) === normalizedAnswer(rb.answer, unknown)) {
+      recordMatch(counts);
+    } else {
+      compareField(`${rPath}.answer`, ra.answer, rb.answer, {}, diffs, counts);
+    }
     // "reader" against "unchecked" or "computed" is no difference; an answer that one reader
     // reads as printed on the page and the other does not is one.
     if ((ra.answer_source === "printed") !== (rb.answer_source === "printed")) {

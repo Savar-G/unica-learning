@@ -38,6 +38,7 @@ import {
   PAGE_IDENTITY_DISAGREEMENT_REASON,
   PAGE_STOP_REASONS,
   PRINTED_EXPRESSION_REASON,
+  QUESTION_DISAGREEMENT_REASON,
   READER_ANSWER_CONFLICT_REASON,
   resolveSingleReadPaths,
   UNPROVED_ANSWERS_REASON,
@@ -1791,7 +1792,7 @@ describe("90% reader agreement rule", () => {
     // Mutate exactly 10 fields -> 90/100 = 90% -> agreement_accepted
     const at90 = structuredClone(base);
     for (let i = 0; i < 10; i += 1) {
-      at90.sections[0].items[i].printed = `${i + 1} + 2 =`;
+      at90.sections[0].items[i].form = "vertical";
     }
     const cmp90 = compareRecordsWithCounts(base, at90);
     expect(cmp90.counts).toEqual({ compared: 100, agreed: 90 });
@@ -1945,6 +1946,11 @@ describe("90% reader agreement rule", () => {
       | { at95?: never; at100?: never; custom: DecideStatusInput };
 
     const stopTable: Array<{ reason: PageStopReason; label: string } & StopScenario> = [
+      {
+        reason: QUESTION_DISAGREEMENT_REASON,
+        label: "printed question",
+        at95: { diffs: [{ path: "sections[0].items[n=1].printed", a: "m > 113", b: "m is increasing", kind: "value" }] },
+      },
       {
         reason: "edited by a person (not checked yet)",
         label: "editedByPerson",
@@ -2323,7 +2329,12 @@ describe("90% reader agreement rule", () => {
     const aOrder = makeItemsFromNs([1, 2]);
     const bSameOrder = structuredClone(aOrder);
     bSameOrder.topic.title = "Alternate title";
-    for (const item of bSameOrder.sections[0].items) item.printed += " \u25A1";
+    for (const band of [0, 1]) {
+      if (Array.isArray(bSameOrder.score_bands)) {
+        const original = bSameOrder.score_bands[band];
+        if (Array.isArray(original) && typeof original[0] === "number") original[0] -= 1;
+      }
+    }
 
     const sameCmp = compareRecordsWithCounts(aOrder, bSameOrder);
     expect(sameCmp.counts).toEqual({ compared: 30, agreed: 27 });
@@ -2376,10 +2387,10 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "double_read", stopReasons: [] });
 
-    // 95% page with only non-answer diffs (5 printed diffs out of 100) stays agreement_accepted.
+    // 95% page with only layout differences (5 out of 100) stays agreement_accepted.
     const nonAnswer95 = structuredClone(base);
     for (let i = 0; i < 5; i += 1) {
-      nonAnswer95.sections[0].items[i].printed = `${i + 1} + 2 =`;
+      nonAnswer95.sections[0].items[i].form = "vertical";
     }
     const nonAnswerCmp = compareRecordsWithCounts(base, nonAnswer95);
     expect(nonAnswerCmp.counts).toEqual({ compared: 100, agreed: 95 });
@@ -2408,7 +2419,7 @@ describe("90% reader agreement rule", () => {
     };
     const ansDiff = structuredClone(ansBase);
     for (let i = 1; i <= 4; i += 1) {
-      ansDiff.sections[0].items[i].printed = `${i + 1} + 2 =`;
+      ansDiff.sections[0].items[i].form = "vertical";
     }
     ansDiff.sections[0].items[0].responses[0].answer = "43";
     const ansCmp = compareRecordsWithCounts(ansBase, ansDiff);
@@ -3509,7 +3520,7 @@ describe("90% reader agreement rule", () => {
     }
     const outsideRes = decide(outsideBase, outsideDiff);
     expect(findExpressionDisagreements(outsideRes.cmp.diffs)).toEqual([]);
-    expect(outsideRes.outcome).toEqual({ status: "agreement_accepted", stopReasons: [] });
+    expect(outsideRes.outcome).toEqual({ status: "machine_read", stopReasons: [QUESTION_DISAGREEMENT_REASON] });
 
     // Wording outside expr only -> double_read.
     const nonExprWordingB = structuredClone(outsideBase);
@@ -4593,5 +4604,83 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[0].expr.operands[0]",
       "sections[0].items[0].expr.operands[1]",
     ]);
+  });
+});
+
+describe("equivalent printed notation and response formatting", () => {
+  const notation = (printed: string, answers: string[]): PageRecord => {
+    const page = makePage();
+    page.sections[0].items = [{
+      n: 1, printed, form: "horizontal", expr: { kind: "notation", latex: printed },
+      responses: answers.map(answer => ({ position: "after_equals", cue: null, answer, answer_source: "reader" })),
+    }];
+    return page;
+  };
+
+  it.each([
+    ["z^{7}", "z^7"],
+    ["z^{12}", "z¹²"],
+    ["\\sqrt[3]{11}", "³√11"],
+    ["\\sqrt{23}", "√23"],
+    ["z\\le 29", "z≦29"],
+    ["z\\geq 31", "z≧31"],
+    ["\\frac{13}{17p^7}", "13/(17p^7)"],
+    ["\\log_{7}(13)", "log₇(13)"],
+    ["p\\quad +\\,q", "p+q"],
+    ["\\left\\{\\begin{cases}p=37\\\\q=41\\end{cases}\\right.", "p=37; q=41"],
+  ])("normalizes %s and %s equally", (a, b) => {
+    expect(normalizeNotationText(a)).toBe(normalizeNotationText(b));
+  });
+
+  it.each([
+    ["( )", "(A)"],
+    [">", "increasing"],
+    ["p\\le 41", "p<41"],
+    ["\\sqrt[3]{19}", "√19"],
+    ["13/17+p", "13/(17+p)"],
+    ["p^{7}9", "p^79"],
+    ["p=37; q=41", "q=37; p=41"],
+  ])("keeps %s and %s distinct", (a, b) => {
+    expect(normalizeNotationText(a)).not.toBe(normalizeNotationText(b));
+  });
+
+  it("allows dropping an assignment only for the item's single unknown", () => {
+    expect(compareRecords(notation("p+19=42", ["p=23"]), notation("p+19=42", ["23"]))).toEqual([]);
+    for (const [question, answer] of [["p+q=42", "p=23"], ["p+19=42", "q=23"], ["19+23=", "p=23"]]) {
+      expect(findAnswerDisagreements(compareRecords(notation(question, [answer]), notation(question, ["23"])))).toHaveLength(1);
+    }
+  });
+
+  it("joins answer lists with separators and keeps reversals and different values distinct", () => {
+    const a = notation("p^2=529", ["-23, 23"]);
+    expect(compareRecords(a, notation("p^2=529", ["-23", "23"]))).toEqual([]);
+    expect(findAnswerDisagreements(compareRecords(a, notation("p^2=529", ["23", "-23"])))).not.toEqual([]);
+    expect(findAnswerDisagreements(compareRecords(a, notation("p^2=529", ["-2", "323"])))).not.toEqual([]);
+    const named = notation("p^2=529", ["-23", "23"]);
+    named.sections[0].items[0].responses[1].place = "positive root";
+    expect(findAnswerDisagreements(compareRecords(a, named))).not.toEqual([]);
+  });
+
+  it.each(["[Sol] p=23", "□ □"])("preserves the extra %s as an optional single reading", suffix => {
+    const question = "p+19=42";
+    const a = notation(question, ["23"]);
+    const b = notation(`${question} ${suffix}`, ["23"]);
+    const { diffs, counts } = compareRecordsWithCounts(a, b);
+    expect(diffs).toHaveLength(2);
+    expect(diffs.every(diff => diff.kind === "once_read" && diff.optional && diff.reader === "b")).toBe(true);
+    expect(resolveSingleReadPaths(a, diffs)).toHaveLength(2);
+    expect(decideStatus({ hasA: true, hasB: true, familyA: "claude", familyB: "codex", diffs, counts }))
+      .toBe("agreement_accepted");
+    expect(findExpressionDisagreements(compareRecords(a, notation("p+19=42+1", ["23"])))).not.toEqual([]);
+    expect(findAnswerDisagreements(compareRecords(a, notation(`${question} ${suffix}`, ["24"])))).not.toEqual([]);
+  });
+
+  it("accepts a description-only difference while retaining the single-read field", () => {
+    const input = { hasA: true, hasB: true, familyA: "claude", familyB: "codex", counts: { compared: 2, agreed: 1 } };
+    const path = "sections[0].scaffolds[0].description";
+    expect(decideStatus({ ...input, diffs: [{ path, a: "A small diagram", b: null, kind: "once_read" }] }))
+      .toBe("agreement_accepted");
+    expect(decideStatus({ ...input, diffs: [{ path, a: "p > q", b: null, kind: "once_read" }] }))
+      .toBe("machine_read");
   });
 });

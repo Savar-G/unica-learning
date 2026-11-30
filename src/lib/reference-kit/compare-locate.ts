@@ -91,7 +91,7 @@ export function locateNumberedDiff(
 // The final record holds reader a's content. A once-read entry says which reader has it and where
 // it belongs in the fresh final record, so that a person can copy it after a look at the photo.
 export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord): RecordDifference {
-  const reader: "a" | "b" = d.a !== null && d.a !== undefined ? "a" : "b";
+  const reader = d.reader ?? (d.a !== null && d.a !== undefined ? "a" : "b");
   // Reader B's neighbours stand for a place that is not sure.
   if (d.reader_b_after !== undefined || d.reader_b_before !== undefined) return { ...d, reader };
   return {

@@ -1063,11 +1063,11 @@ describe("compareWorkFolder", () => {
     const p1a = make100FieldPage("sample:M:1a");
     const p1b = structuredClone(p1a);
 
-    // 2a: 90% agreement (10 printed diffs out of 100 fields) -> agreement_accepted with single_read
+    // 2a: 90% agreement (10 layout differences out of 100 fields) -> agreement_accepted with single_read
     const p2a = make100FieldPage("sample:M:2a");
     const p2b = structuredClone(p2a);
     for (let i = 0; i < 10; i += 1) {
-      p2b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p2b.sections[0].items[i].form = "vertical";
     }
 
     // 3a: 89% agreement (11 diffs out of 100 fields) -> machine_read (sent to a person, below 90%)
@@ -1075,7 +1075,7 @@ describe("compareWorkFolder", () => {
     const p3b = structuredClone(p3a);
     p3b.topic.title = "Other Title";
     for (let i = 0; i < 10; i += 1) {
-      p3b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p3b.sections[0].items[i].form = "vertical";
     }
 
     // 4a: 100% agreement BUT printed answer conflicts with expression (answer_differs) -> machine_read
@@ -1098,7 +1098,7 @@ describe("compareWorkFolder", () => {
     };
     const p5b = structuredClone(p5a);
     for (let i = 1; i <= 5; i += 1) {
-      p5b.sections[0].items[i].printed = `${i + 1} + 1 = ?`;
+      p5b.sections[0].items[i].form = "vertical";
     }
 
     const pages = [
@@ -1147,14 +1147,13 @@ describe("compareWorkFolder", () => {
     // Accepted record keeps reader A's values and lists single_read paths that resolve to them.
     const final2a = JSON.parse(readFileSync(join(work, "final", "sample-M-2a.json"), "utf8")) as PageRecord;
     expect(final2a.single_read).toEqual(
-      Array.from({ length: 10 }, (_, i) => `sections[0].items[${i}].printed`),
+      Array.from({ length: 10 }, (_, i) => `sections[0].items[${i}].form`),
     );
     for (let i = 0; i < 10; i += 1) {
-      expect(final2a.sections[0].items[i].printed).toBe(`${i + 1} + 1 =`);
+      expect(final2a.sections[0].items[i].form).toBe("horizontal");
     }
     const view2a = readFileSync(join(work, "final-view", "sample-M-2a.md"), "utf8");
     expect(view2a).toContain("Single-read (not checked)");
-    expect(view2a).toContain("1 + 1 = [not checked]");
 
     // Non-accepted records omit single_read.
     for (const slug of ["sample-M-1a", "sample-M-3a", "sample-M-4a", "sample-M-5a"]) {
@@ -1556,7 +1555,7 @@ describe("compareWorkFolder", () => {
     // 2a: 95% non-answer diffs only -> agreement_accepted
     const p2a = makeBatchPage("sample:M:2a");
     const p2b = structuredClone(p2a);
-    for (let i = 0; i < 4; i += 1) p2b.sections[0].items[i].printed = `Question ${i + 1}`;
+    for (let i = 0; i < 4; i += 1) p2b.sections[0].items[i].form = "vertical";
 
     // 3a: >= 95% with one item answer value diff (42 vs 43) -> machine_read with reason
     const p3a = makeBatchPage("sample:M:3a");

@@ -122,6 +122,12 @@ The final record holds reader A's content (reader B's when reader A has none), w
 
 A final record that a person changed by hand is never overwritten with reader A's content. Until the person runs `reference:check` for that page, the page stays `machine_read` and the report says that the file was changed and kept. If the edited record still carries a stale `single_read` list from an earlier accepted run, compare removes `single_read` from the kept record, rewrites its Markdown view from the kept record, and computes answer conflicts and empty answers from the kept record. A checked record that is no longer a valid record is also kept, and the report names it. The report keeps the old hash of an edited record, so `reference:import` refuses an edited page, before and after the next compare, until the person checks it.
 
+### Equivalent notation
+
+The comparison normalizes conventional superscripts, subscripts, roots, inequality symbols, fractions and equation-system delimiters. It preserves grouping and the order of equations. An assignment can match a bare numeric answer when both question readings identify the same single variable. Generic answer slots may split a delimited list differently, with the same values in the same order.
+
+The shared question still agrees when one reading appends only a marked `[Sol]` passage or empty answer boxes. The extra material appears as an optional single reading in the comparison report. Description-only differences can be accepted without the agreement threshold. A disagreement in printed question text, an expression or an answer still sends the page to a person.
+
 ### Answers That Both Readers Can Get Wrong
 
 Two readers can agree on a wrong answer. Code checks what it can compute and sends the page to a person at any agreement percentage. Each check looks at the final record and at the reading of each reader. No check stops a page when code cannot compute or read the value (notation, words, units, fractions, mixed signs, a decimal comma).
