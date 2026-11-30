@@ -3,6 +3,7 @@ import { markingAccess } from "@/lib/scan-marking-server";
 import { isUuid } from "@/lib/workbook-content";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
 import { scanChecksAccess } from "@/lib/scan-marking-access";
+import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { readScanStack } from "@/lib/scan-stack-server";
 import { after } from "next/server";
 import { sendDuePhotos } from "@/lib/scan-send";
@@ -54,6 +55,15 @@ export async function GET(request: Request) {
   if (query.get("due") === "1") await sendDue(session, startedAt);
   try {
     const checks = await scanChecksAccess(session.admin, session.parent, process.env, { child }, undefined, session.reads);
-    return scanJson({ checks, marking: await markingAccess(session.admin, session.parent, process.env, { child }, undefined, session.reads), ...await readScanStack(session.admin, session.parent, child, checks) });
+    const [marking, stack, reviews] = await Promise.all([
+      markingAccess(session.admin, session.parent, process.env, { child }, undefined, session.reads),
+      readScanStack(session.admin, session.parent, child, checks),
+      scanManualReviewEnabled() ? session.admin.rpc("scan_review_offers", { p_parent: session.parent, p_child: child }) : null,
+    ]);
+    const reviewOffers = reviews?.data ?? [];
+    const placed = new Set(reviewOffers.filter((offer) => offer.placed).map((offer) => offer.photo_id));
+    const photos = placed.size ? stack.photos.map((photo) => placed.has(photo.id)
+      ? { ...photo, check: "none", reason: null, photoCheckRequired: false } : photo) : stack.photos;
+    return scanJson({ checks, marking, ...stack, photos, ...(reviewOffers.length ? { reviewOffers } : {}) });
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return scanJson({ error: "unavailable" }, 503); }
 }

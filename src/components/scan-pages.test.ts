@@ -366,6 +366,28 @@ it("retakes a refused page, keeping the old photo until the server accepts its r
   expect(button("Page 11, ready, not sent yet")).toBeDefined();
 });
 
+it("shows a receipt after a parent chooses to send a twice-refused scan to the team", async () => {
+  const backend = global.fetch;
+  let requested = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") {
+      expect(init?.method).toBe("POST");
+      requested = true;
+      return Response.json({ status: "received" });
+    }
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
+  });
+  await render();
+  expect(requested).toBe(false);
+  await act(async () => button("Send it to our team")!.click());
+  await settle();
+  expect(requested).toBe(true);
+  expect(text()).toContain("We received your photo of page 11.");
+  expect(button("Send it to our team")).toBeUndefined();
+});
+
 it("keeps the earlier saved photo when the retake upload is refused", async () => {
   await render();
   await choose("library", "two-p11.jpg");

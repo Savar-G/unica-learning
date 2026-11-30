@@ -14,6 +14,7 @@ import { recordActivity } from "@/lib/customer-activity-client";
 import { scanEventTicket } from "@/lib/scan-track";
 import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
 import { workbooksPath } from "@/lib/parent-shell";
+import { ScanManualReview } from "@/components/scan-manual-review";
 import { ScanPreview } from "@/components/scan-preview";
 import "./scan-pages.css";
 
@@ -35,7 +36,7 @@ type Mode = "phone" | "desktop";
  */
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
-export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[] };
+export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
 
 const UPLOAD_REFUSALS: readonly string[] = ["qr", "page", "duplicate", "flat", "image", "size", "frequency", "daily", "quota"];
 const uploadRefusal = (code: string): UploadRefusal => (UPLOAD_REFUSALS.includes(code) ? code as UploadRefusal : "unavailable");
@@ -1319,7 +1320,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {offline}
     {focusLine}
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
-    {/* A page that needs another photo comes first, above the day (F5): the one thing to do before more pages. */}
+    <ScanManualReview offers={listing?.reviewOffers ?? []} refresh={load} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
     {fix && <section className="scan-need" aria-label={fix.status === "checking" ? "Checking your new photo" : "Pages that need another photo"}>
       <div className="scan-need-h"><h2>{fix.status === "checking" ? `Checking your new photo of ${fix.label.toLowerCase()}…` : retakeLine(fixes.filter((t) => t.status !== "checking").length)}</h2>{fixes.length > 1 && <button type="button" className="scan-link" onClick={() => setRetakeAt((n) => n + 1)}>Next ({(retakeAt % fixes.length) + 1} of {fixes.length})</button>}</div>

@@ -1,0 +1,46 @@
+"use client";
+
+import { useState } from "react";
+import { SCAN_MANUAL_REVIEW_COPY as COPY, type ScanReviewOffer } from "@/lib/scan-manual-review-copy";
+
+function ReviewOffer({ offer, refresh }: { offer: ScanReviewOffer; refresh: () => Promise<unknown> }) {
+  const [local, setLocal] = useState<"received" | "deleted" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (local === "deleted") return null;
+  const received = offer.requested || local === "received";
+  const message = offer.placed ? COPY.placed : received ? COPY.received : COPY.offer;
+
+  async function change(action: "request" | "delete") {
+    setBusy(true);
+    setError(null);
+    try {
+      const base = `/api/account/scans/${offer.photo_id}`;
+      const response = await fetch(action === "request" ? `${base}/team-review` : base, {
+        method: action === "request" ? "POST" : "DELETE",
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Error("scan_review");
+      setLocal(action === "request" ? "received" : "deleted");
+      await refresh().catch(() => {});
+    } catch {
+      setError(action === "request" ? COPY.failed : COPY.deleteFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="scan-need">
+    <p role={received ? "status" : undefined}>{message.replace("{page}", String(offer.page_number))}</p>
+    <div className="scan-check-actions">
+      {!received && <button type="button" className="btn" disabled={busy} onClick={() => void change("request")}>{COPY.send}</button>}
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => void change("delete")}>{COPY.delete}</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+export function ScanManualReview({ offers, refresh }: { offers: readonly ScanReviewOffer[]; refresh: () => Promise<unknown> }) {
+  return offers.map((offer) => <ReviewOffer key={offer.photo_id} offer={offer} refresh={refresh} />);
+}

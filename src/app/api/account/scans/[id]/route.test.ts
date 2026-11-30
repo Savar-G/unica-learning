@@ -69,6 +69,7 @@ vi.mock("@/lib/scan-photo-server", () => ({
       if (name === "change_scan_photo" && args.p_action === "save") f.saved.push(args.p_id!);
       if (name === "change_scan_photo" && args.p_action === "delete") { f.deleted.push(args.p_id!); return { data: "deleted" }; }
       // The swap rechecks under the family lock; `keep` is its answer for a photo sent or marked meanwhile.
+      if (name === "retain_scan_manual_review") return { data: true };
       if (name === "stage_scan_retake") return { data: true };
       if (name === "commit_scan_retake") {
         if (f.keep) return { data: "duplicate" };
@@ -302,6 +303,22 @@ it("keeps a saved photo when the replacement fails placement after reading the p
   expect(f.cleaned).toEqual([id]);
   expect(f.uploads).toBe(0);
   expect(f.calls).not.toContain("stage_scan_retake");
+});
+
+it("retains the second QR-matched refusal for opt-in review when the flag is on", async () => {
+  vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
+  f.identify = "duplicate";
+  f.held = { id: "old", printed_revision: "r1", sent_at: null };
+  f.calibration = { state: "refused", printed_revision: "r1" };
+  later.retake = "refused";
+  const response = await put();
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: "flat" });
+  expect(f.uploads).toBe(1);
+  expect(f.calls).toContain("retain_scan_manual_review");
+  expect(f.calls).not.toContain("commit_scan_retake");
+  expect(f.deleted).toEqual([]);
+  expect(f.cleaned).toEqual([]);
 });
 
 it("keeps a page's photo that is ready, still being checked, of another printing or sent: the new photo is a duplicate (F5)", async () => {
