@@ -100,9 +100,12 @@ export async function cleanupScanPhotos(db: SupabaseClient<Database>, deadline: 
       .or("stored_bytes.gt.0,reserved_bytes.gt.0").gt("id", after).order("id").limit(50);
     if (error) throw new Error("scan_cleanup");
     if (!data.length) break;
+    const retained = await db.rpc("retained_scan_manual_reviews", { p_ids: data.map((row) => row.id) });
+    if (retained.error && retained.error.code !== "PGRST202") throw new Error("scan_review_retention");
+    const keep = new Set(retained.data ?? []);
     for (const row of data) {
       if (Date.now() >= deadline) return removed;
-      if (await cleanupScanPhoto(db, row.parent_id, row.id)) removed++;
+      if (!keep.has(row.id) && await cleanupScanPhoto(db, row.parent_id, row.id)) removed++;
       after = row.id;
     }
   }

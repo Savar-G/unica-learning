@@ -8,6 +8,7 @@ import { readScanPreview, runScanCrops } from "@/lib/scan-crops";
 import { startPhotoCheck } from "@/lib/scan-photo-check-start";
 import { scanCropStore } from "@/lib/scan-crops-store";
 import { normalizeScanPhoto, readScanBody, type SpreadPage } from "@/lib/scan-photo-image";
+import { discardScanManualReview, offerScanManualReview } from "@/lib/scan-manual-review";
 import { retakeCandidate, retakePlacement } from "@/lib/scan-retake";
 import { SCAN_REJECT_REASONS, type ScanRejectReason } from "@/lib/scan-states";
 import type { Database } from "@/lib/database";
@@ -94,7 +95,10 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
         await rejectPhoto(admin, parent, id, "unavailable");
         return scanJson({ error: "unavailable" }, 503);
       }
-      if (placement === "flat") throw new Error(placement);
+      if (placement === "flat") {
+        if (await offerScanManualReview(admin, parent, id, replaces, page)) return scanJson({ error: "flat" }, 422);
+        throw new Error(placement);
+      }
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) throw new Error("refused");
     }
@@ -220,6 +224,7 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
     } else {
       if (replaces.kind === "unfinished") return fail("duplicate");
       const placement = await retakePlacement(admin, parent, replaces, id, page.bytes);
+      if (placement === "flat" && await offerScanManualReview(admin, parent, id, replaces, page)) return { id, state: "flat" };
       if (placement !== "accepted") return fail(placement);
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) return fail("refused");
@@ -276,6 +281,9 @@ export async function DELETE(request: Request, { params }: RouteContext<"/api/ac
   if (request.headers.get("origin") !== new URL(request.url).origin) return scanJson({ error: "refused" }, 403);
   const { id } = await params;
   if (!isUuid(id)) return scanJson({ error: "refused" }, 404);
+  try {
+    if (await discardScanManualReview(session.admin, session.parent, id)) return scanJson({ state: "deleted" });
+  } catch { return scanJson({ error: "unavailable" }, 503); }
   const result = await session.admin.rpc("change_scan_photo", { p_parent: session.parent, p_id: id, p_action: "delete" });
   if (result.error || !["deleted", "expired", "rejected"].includes(result.data)) return scanJson({ error: "refused" }, 409);
   await cleanupScanPhoto(session.admin, session.parent, id);
