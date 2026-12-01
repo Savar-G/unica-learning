@@ -1,39 +1,34 @@
-# UNI-178 · Workbook Generator v2 Page Design Variations
+# UNI-178 · Workbook Generator v2 Page Design Prototype (5 Covers + 9 Inside Directions)
 
-Shareable side-by-side comparison page: [`index.html`](./index.html)
+Interactive standalone prototype: [`index.html`](./index.html) (URL-state synced via `?page=&mode=&variant=&boxes=&guides=`, floating bottom `←`/`→` variant switcher, 1:1 click/keyboard zoom, With/Without answer boxes toggle, and 1.25" spine & answer-reach guide overlay).
 
-## Scope & Constraints Checked
+## Part 1 · Front Covers (5 Variations, Colour — Built From Our Live Cover)
 
-Every variation renders the **exact same invented Level 3 content** (`Leo Park`, `Workbook 4 · 10 days`, `Topic 3-4 · Multiplying by 6`) at true US Letter coordinates (`612 × 792 pt`, matching `PAPER` and `PRINT_RULES` in `src/lib/workbook-v2/contract.ts`):
+| Code | Name | Relationship to Today's Cover |
+| --- | --- | --- |
+| **C1** | **Current Original** | Faithful reproduction of our exact live cover (`workbook-template.ts` / `workbook-template-css.ts`): crisp white paper, 3×3 colour grid (`#FFD23F`, `#3366F0`, `#FF6A3D`, `#16A06A`, `#B8B3AA`), Geist Light title + yellow highlight, and two 1.5px black-bordered cards (`Made from...` + `From Leo's plan`). |
+| **C2** | **Warm Peach + Spine Band** | Evolves C1 with Leah's soft warm-peach card (`#FFF5EF` / `#D95326` border, orange square bullets) and a decorative yellow/orange binding-edge stripe so books feel collectible on a shelf. |
+| **C3** | **Bauhaus 3×3 Grid Poster** | Scales our signature 3×3 colour mark into a full-width architectural poster grid framing `Level 3`, `Made for Leo`, and the yellow-highlighted title. |
+| **C4** | **Series Edition (Edge Tab)** | Keeps crisp white restraint, adds a colour-coded right-edge level tab (`Level 3 = Sky Blue`) and a clean two-column lower editorial index. |
+| **C5** | **Split Colour-Block Poster** | Boldest departure: crisp white upper title colliding with a full-width `#FFD23F` sunflower bottom block, colour footer tabs, and an overlapping framed plan card. |
 
-- **Pages included in every variation:**
-  1. Front cover (colour — the only page using colour)
-  2. Inside front cover (black, white & greyscale — 10-day plan, How each day works, and optional `DC5` switch-time note slot)
-  3. Example sheet + Day 1 time log (front/odd page — worked example labelled `'Solution'`, header `Time [ : ] to [ : ]` per `UNI-299`, 2×3 column stacks using full width & height)
-  4. Practice sheet + repeat attempt mark (back/even page — mirrored `1.25 in` spine zone on the right, outer bottom-left QR, 16 aligned fluency items across 2 full-width columns, footer `Level 3 · Page 14 · #2` per `UNI-144`)
-  5. Word sheet (front/odd page — 3 invented word problems with dedicated `Work` box strictly outside every answer's reach, aligned `Answer` column, and printed unit outside the answer area)
-- **Hard print & scan constraints satisfied by all 4 variations:**
-  - `1.25 in` (`90 pt`) spine zone completely clear on both odd (left) and even (right) pages
-  - `≥ 0.5 in` (`36 pt`) top, bottom, and outer margins
-  - `44 × 44 pt` QR code in the outer bottom corner + 4 L-shaped corner scan marks
-  - Answer areas `≥ 72 × 42 pt`, aligned in columns, with work space outside the `PRINT_RULES.reach` envelope (`19.2 pt` left, `28.8 pt` right, `9.6 pt` top/bottom)
-  - Black, white, and non-marking greyscale only on inside pages; zero true/false, tick-box, or circle-the-answer items
-  - Interactive toggle + side-by-side strip showing **both with and without answer boxes** so the `UNI-145` physical run result applies directly
+## Part 2 · Inside Pages (9 Directions, B&W + Non-Marking Grey)
 
-## The 4 Labelled Variations
+All 9 render the **exact same invented Level 3 content** (`Leo`, `Workbook 4 · 10 days`, `Topic 3-4 · Multiplying by 6`) at true US Letter geometry (`612 × 792 pt`) and satisfy every v2 print & scan rule (`1.25"` spine zone, `≥ 0.5"` margins, outer bottom QR, 4 corner marks, aligned answer columns, work space outside reach, printed units `≥ 28.8 pt` past answer right edge, zero tick-box/true-false/circle items):
 
-| Variation | Visual Identity | Best Strength | Main Trade-off |
-| --- | --- | --- | --- |
-| **A · Editorial Grid** *(Recommended)* | Warm Swiss / Unica Native — hairline dividers, soft grey left-bar `'Solution'`, pill header time log, subtle footer `#2` pill, grainy Unica cover | Calm, unmistakably Unica, lowest scan noise, scales cleanly from Level 1 to Level 9, trivial in `page.typ` | Less visual boxing on individual questions than B |
-| **B · Studio Notebook** | Rounded problem cards, solid black circular item badges, inverted black `'SOLUTION'` tab, colour-block geometric cover | Clear individual item boundaries for younger learners (Levels 1–3) | Extra strokes on dense 16-item practice pages; cards feel younger at Grades 7–9 |
-| **C · Open Paper** | Minimal textbook restraint — horizontal rules only, airy `'Solution'` band, oversized level numeral cover | Lowest toner usage and cleanest scan signal | Less containment on word problems; quieter cover |
-| **D · Structured Band** | Solid-ink topic code chip, two-column split `'Solution'`, faint non-marking dot grid in work boxes, charcoal-band cover | Strongest visual anchors; light work dot grid helps kids align digits | Heavier ink/toner on cover & header; slightly more intense for early grades |
+| Code | Direction | Core Structural Approach |
+| --- | --- | --- |
+| **A** | Editorial Grid | Warm Swiss hairlines, soft-grey left-bar `Solution`, pill header time log, subtle `#2` pill. |
+| **B** | Studio Notebook | Rounded problem cards, solid circular numbers, inverted black `SOLUTION` tab. |
+| **C** | Open Paper | Minimal horizontal rules only, maximum whitespace, lowest toner. |
+| **D** | Structured Band | Solid black `3-4` chip, 2-column split `Solution`, faint work-box dot grid. |
+| **E** | **Kumon-Inspired Classic** *(New)* | Signature ruled multi-cell header bar (`3-4` \| `Multiplying by 6` \| `TIME`), double-ruled bracketed `Solution` with horizontal `→` steps, `(1)` numbering, pure open pencil calculation space. |
+| **F** | Dotted Graph / Muji Pad *(New)* | Precision non-marking grey grid in every work area + tabular micro-label header strip. |
+| **G** | Left-Rail Margin Index *(New)* | Dedicated 36pt vertical index rail anchoring topic code and oversized `01–16` numbers. |
+| **H** | Split-Zone Focus *(New)* | Soft grey (`#F4F4F5`) for reading/prompts vs pure white (`#FFFFFF`) for writing zones — zero heavy borders. |
+| **I** | Classic Textbook (Serif) *(New)* | Editorial serif headings & stories, tabular math numerals, double-rule `Solution`. |
 
-## Recommendation for V3 (`UNI-181`)
+## Top Picks to Shortlist for `UNI-181` (V3)
 
-**Choose Variation A (Editorial Grid)** as the v2 workbook visual system, with one optional borrow from **Variation D**: a faint non-marking grey dot grid (`#E4E4E7`, `14–18 pt` pitch) inside word-sheet `Work` boxes so children line up place values neatly without adding any ink near the answer crops.
-
-### Open Decisions for Savar & Cedric in `UNI-181`
-
-1. Confirm **Variation A** (or pick another / hybrid tweaks, e.g. D's light work-box dot grid).
-2. Apply the **with vs. without answer boxes** and **20 vs. 10 image-px crop margin** result once `UNI-145` completes.
+- **Covers:** **C1 (Current Original)** if you want zero risk and pure restraint; **C2 (Warm Peach + Spine Band)** or **C4 (Series Edition)** if you want subtle evolution that makes levels feel collectible.
+- **Inside pages:** Shortlist **A (Editorial Grid)**, **E (Kumon-Inspired Classic)**, and **F (Dotted Graph / Muji Pad)** — or combine them (for example, **E's** crisp ruled header bar + `(1)` numbering with **F's** faint non-marking work grid on word problems and column stacks!).
