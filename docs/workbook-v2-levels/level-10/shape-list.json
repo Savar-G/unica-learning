@@ -1,0 +1,224 @@
+{
+  "unicaLevel": "10",
+  "items": 65,
+  "forms": [
+    {
+      "form": "power-and-expansion",
+      "topics": [
+        "10-1"
+      ],
+      "pages": [
+        "1a",
+        "4a",
+        "9a"
+      ],
+      "items": 10,
+      "answerKinds": {
+        "algebraic expression": 10
+      },
+      "status": "missing",
+      "buildNeed": "Print a power of a single term, or a product of brackets in several letters with powers. Capture an expanded polynomial."
+    },
+    {
+      "form": "factorization",
+      "topics": [
+        "10-2",
+        "10-4",
+        "10-5",
+        "10-6"
+      ],
+      "pages": [
+        "16a",
+        "19a",
+        "31a",
+        "32a",
+        "33a",
+        "36a",
+        "43a",
+        "44a",
+        "54a"
+      ],
+      "items": 32,
+      "answerKinds": {
+        "algebraic expression": 32
+      },
+      "status": "missing",
+      "buildNeed": "Print a polynomial in one or more letters, including bracketed terms. Capture a fully factored product."
+    },
+    {
+      "form": "root-expression",
+      "topics": [
+        "10-8"
+      ],
+      "pages": [
+        "72a",
+        "79a"
+      ],
+      "items": 9,
+      "answerKinds": {
+        "integer": 5,
+        "root form": 4
+      },
+      "status": "missing",
+      "buildNeed": "Print products of root binomials and nested square roots. Capture an integer or a simplest root form."
+    },
+    {
+      "form": "conjugate-evaluation",
+      "topics": [
+        "10-9"
+      ],
+      "pages": [
+        "81a"
+      ],
+      "items": 6,
+      "answerKinds": {
+        "integer": 3,
+        "root form": 1,
+        "fraction": 2
+      },
+      "status": "missing",
+      "buildNeed": "Print a pair of given values in root form and an expression in them. Capture an integer, a fraction or a simplest root form."
+    },
+    {
+      "form": "quadratic-equation",
+      "topics": [
+        "10-10"
+      ],
+      "pages": [
+        "94a"
+      ],
+      "items": 6,
+      "answerKinds": {
+        "equation solution": 6
+      },
+      "status": "missing",
+      "buildNeed": "Print a quadratic equation. Capture every solution, including a plus-or-minus root answer."
+    },
+    {
+      "form": "polynomial-from-division",
+      "topics": [
+        "10-16"
+      ],
+      "pages": [
+        "156b"
+      ],
+      "items": 2,
+      "answerKinds": {
+        "algebraic expression": 2
+      },
+      "status": "missing",
+      "buildNeed": "Print a divisor, a quotient and a remainder in words. Capture a polynomial."
+    }
+  ],
+  "draftForms": [
+    {
+      "topics": "10-3, 10-5, 10-6",
+      "form": "Factorize by grouping, by a substituted letter or by arranging in one letter",
+      "answerKind": "Fully factored product"
+    },
+    {
+      "topics": "10-7, 10-16",
+      "form": "Print stacked fractions whose top and bottom are polynomials",
+      "answerKind": "Simplified algebraic fraction, or a polynomial plus a proper fraction"
+    },
+    {
+      "topics": "10-9",
+      "form": "Print a squared bracket under a root with a stated range, and true-or-false statements",
+      "answerKind": "Expression for each printed case, or true or false with a correction"
+    },
+    {
+      "topics": "10-10, 10-11",
+      "form": "Solve by completing the square or a root formula",
+      "answerKind": "Set of solutions in simplest root form, including plus or minus"
+    },
+    {
+      "topics": "10-11, 10-12, 10-17, 10-19",
+      "form": "Find missing coefficients",
+      "answerKind": "Values for named letters"
+    },
+    {
+      "topics": "10-12",
+      "form": "Simplify and solve with complex numbers",
+      "answerKind": "Complex number as a real part plus an imaginary part, or a set of complex solutions"
+    },
+    {
+      "topics": "10-13",
+      "form": "Calculate the discriminant and choose the kind of solutions",
+      "answerKind": "Value plus a choice of three kinds, or a range for a constant"
+    },
+    {
+      "topics": "10-14",
+      "form": "Evaluate symmetric expressions of the solutions and write a quadratic from its solutions",
+      "answerKind": "Value, or a quadratic equation"
+    },
+    {
+      "topics": "10-15",
+      "form": "Solve a pair of equations where one is quadratic",
+      "answerKind": "Matched pairs of values, one or more"
+    },
+    {
+      "topics": "10-16",
+      "form": "Print polynomial long division in the bracket layout",
+      "answerKind": "Quotient and remainder as polynomials"
+    },
+    {
+      "topics": "10-18",
+      "form": "Factorize and solve cubics and fourth-degree equations",
+      "answerKind": "Fully factored product, or a set of real and complex solutions"
+    },
+    {
+      "topics": "10-19, 10-20",
+      "form": "Ask each proof step as its own answer (see the table below)",
+      "answerKind": "Expression, value, condition or choice"
+    },
+    {
+      "topics": "All topics",
+      "form": "Print a worked opener and original same-topic stories",
+      "answerKind": "A value, an expression, an equation or a range, with units as needed"
+    }
+  ],
+  "proofSteps": [
+    {
+      "kind": "Identity by simplifying each side",
+      "sides": "10-19 sheets 8 and 9",
+      "asked": "Write the simplified left side, then the simplified right side. Both are polynomials and must match.",
+      "answerKind": "Two expressions"
+    },
+    {
+      "kind": "Identity under a condition",
+      "sides": "10-19 sheet 9, 10-20 sheet 3",
+      "asked": "Write the expression with the named letter replaced, then its simplified form.",
+      "answerKind": "Expression"
+    },
+    {
+      "kind": "Coefficients that make an identity",
+      "sides": "10-19 sheets 1 to 7",
+      "asked": "Write the value of each unknown coefficient.",
+      "answerKind": "Values for named letters"
+    },
+    {
+      "kind": "Equal ratios",
+      "sides": "10-20 sheets 1 and 2",
+      "asked": "Write each side in terms of k, or the value of the chain of ratios in each case.",
+      "answerKind": "Expression in k, or a value"
+    },
+    {
+      "kind": "Inequality by squares",
+      "sides": "10-20 sheets 4 to 6",
+      "asked": "Write the difference of the sides as a square or a sum of squares, then the values that make the sides equal.",
+      "answerKind": "Expression, then values or a condition"
+    },
+    {
+      "kind": "Comparing with roots",
+      "sides": "10-20 sheet 7",
+      "asked": "Write the difference of the squares, then choose the larger expression.",
+      "answerKind": "Expression, then a choice"
+    },
+    {
+      "kind": "Mean inequality",
+      "sides": "10-20 sheets 8 and 9",
+      "asked": "Write the least value, then the condition under which it is reached.",
+      "answerKind": "Value and a condition"
+    }
+  ]
+}
