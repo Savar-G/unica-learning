@@ -19,7 +19,7 @@ The private input snapshot uses the settled compare records. All 101 captured si
 
 The 20 method records stay private. Each is a draft with computed evidence and a proposed method. In the ladders, `observed` identifies a checked exercise family at the same position, `interpolated` places a proposed step using checked same-topic evidence, and `own` identifies a Unica-authored step. All backs and story sides are proposed. Topics 9-1 and 9-2 review Level 8.
 
-Graph questions ask for a value, a point or an equation, never a sketch. The ladder text calls the formula that solves any quadratic the “general root formula”, because its usual name is a printed page label and the leak check treats it as page text. The child-facing wording is chosen at bank drafting.
+Graph sheets keep the reference's drawing on a printed grid, and every graph question also has answer boxes that the scan marks now. Marking the drawing comes later. The ladder text calls the formula that solves any quadratic the “general root formula”, because its usual name is a printed page label and the leak check treats it as page text. The child-facing wording is chosen at bank drafting.
 
 ## Validation
 

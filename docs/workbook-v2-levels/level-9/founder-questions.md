@@ -1,5 +1,7 @@
 # Founder questions for UNI-206
 
+Answered 2026-12-01: questions 1 to 5 and 7 to 9 are approved as written, and all 20 topics are approved. Questions 6 and 10 were changed; the decided wording is below. One question remains open at the end.
+
 ## 1. Keep the proposed topic breaks and titles?
 
 Use the inferred ten-sheet ranges and the working titles from the page labels. 9-9 is called Inequalities 1 because no page of that range carries a label. The three Pythagorean topics drop the leading article. Leave standard times blank until a contents photo gives them.
@@ -20,9 +22,9 @@ Begin each back with a short recall item from the same topic, then continue the 
 
 Each topic ends with an original story sheet on its own skill, as the standing rule says. In 9-7 and 9-13 the reference uses that position for more calculation, so the ladder moves that skill to sheet 9. The review and square-root topics get area, length and purchase stories.
 
-## 6. Ask for values and equations instead of graphs?
+## 6. Keep graphing, and mark the answer boxes first (changed)
 
-The child never sketches a graph or a number line. Graph sheets ask for a value, a point, a slope, a vertex, an intercept or an equation. Where a line must be read, as in 9-12 sheets 4 to 6, Unica prints the line on a grid. Number-line sheets ask for the range.
+Graph sheets keep the reference's drawing. Unica prints a grid with axes, and the child plots points and draws each line or curve, from a table, a slope and y-intercept, or a point and a slope. Each graph question also has answer boxes for values such as the slope, the y-intercept, a point, the meeting point or the vertex, and the scan marks those boxes. Marking the drawing comes later. Number-line sheets in 9-10 are unchanged for now; see the open question.
 
 ## 7. Confirm the answer forms for roots?
 
@@ -36,6 +38,10 @@ The order of the solutions does not matter. A repeated solution is written once.
 
 An inequality written with the unknown on either side counts, as long as it says the same thing. A range needs both bounds with the right strict or inclusive signs. A line equation is expected as y equals slope times x plus intercept, and an equivalent rearranged form is right with a note. A vertical line is written as x equals a number. Coordinates are written as an ordered pair.
 
-## 10. Replace proof and construction pages with value questions?
+## 10. Keep the drawing pages and the proof page (changed)
 
-The reference has a proof page in 9-19 and drawing pages in the graph topics. Unica marks every answer, so the ladder replaces them with questions that have a single value or equation as the answer. Keep the solids in 9-20 to cuboids and square pyramids.
+The drawing pages stay in the graph topics: 9-11 sheets 3, 4, 6, 8 and 9; 9-12 sheets 1, 2 and 4; 9-13 sheets 1, 3, 6 and 9; 9-14 sheets 1, 2 and 5; 9-15 sheets 1, 4, 7 and 9; 9-16 sheet 1; and 9-17 sheets 1, 3 and 6. The proof page stays as 9-19 sheet 5. Its reasoning steps are printed and the child writes each missing step or reason in a box, which the scan can mark. The reference page already prints its steps with boxes, so it works in this form. Keep the solids in 9-20 to cuboids and square pyramids.
+
+## Open question: number-line sheets in 9-10
+
+The reference asks the child to draw a number line for pairs of inequalities in 9-10. Should these keep the drawing as well, with the range in answer boxes, or ask only for the range as approved in question 6's first version?

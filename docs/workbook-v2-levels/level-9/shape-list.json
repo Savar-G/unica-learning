@@ -191,19 +191,24 @@
       "answerKind": "Range, no solution, or a list of whole numbers"
     },
     {
+      "topics": "9-11, 9-12, 9-13, 9-14, 9-15, 9-16, 9-17",
+      "form": "Graph grid: a printed grid with axes where the child plots points and draws lines or curves, beside answer boxes (UNI-276)",
+      "answerKind": "Boxes now: slope, intercept, coordinate pair, vertex or equation. The drawing is marked later (UNI-302)"
+    },
+    {
       "topics": "9-11",
       "form": "Evaluate a linear function and find a slope from a pair of points",
       "answerKind": "Integer or fraction, or a coordinate pair"
     },
     {
       "topics": "9-12",
-      "form": "Read a printed line on a coordinate grid (the child never draws it)",
+      "form": "Read a line printed on a grid",
       "answerKind": "Slope, intercept or line equation"
     },
     {
       "topics": "9-13",
       "form": "Write a line from points, or rearrange standard form, including horizontal and vertical lines",
-      "answerKind": "Line equation"
+      "answerKind": "Line equation, or x equals a number for a vertical line"
     },
     {
       "topics": "9-14",
@@ -214,6 +219,11 @@
       "topics": "9-15, 9-16, 9-17",
       "form": "Find the vertex, axis, intercepts, and greatest or least value of a quadratic function, and where graphs meet",
       "answerKind": "Coordinate pairs, an axis equation, a value or a range"
+    },
+    {
+      "topics": "9-19",
+      "form": "Fill-in proof: printed reasoning steps with a box for each missing step or reason",
+      "answerKind": "Expression or short reason chosen from the printed steps"
     },
     {
       "topics": "9-18, 9-19",

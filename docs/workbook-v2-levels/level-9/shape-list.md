@@ -23,16 +23,18 @@ The B2 classifier leaves all 126 items from the 21 verified sides in “step not
 | 9-8 | Solve with the general root formula, with a reduced fraction over a root | Pair of exact solutions in root form |
 | 9-9 | Solve a linear inequality, including a reversed sign | Inequality, or a greatest or least whole number |
 | 9-10 | Solve a pair of inequalities and give their common range | Range, no solution, or a list of whole numbers |
+| 9-11, 9-12, 9-13, 9-14, 9-15, 9-16, 9-17 | Graph grid: a printed grid with axes where the child plots points and draws lines or curves, beside answer boxes (UNI-276) | Boxes now: slope, intercept, coordinate pair, vertex or equation. The drawing is marked later (UNI-302) |
 | 9-11 | Evaluate a linear function and find a slope from a pair of points | Integer or fraction, or a coordinate pair |
-| 9-12 | Read a printed line on a coordinate grid (the child never draws it) | Slope, intercept or line equation |
-| 9-13 | Write a line from points, or rearrange standard form, including horizontal and vertical lines | Line equation |
+| 9-12 | Read a line printed on a grid | Slope, intercept or line equation |
+| 9-13 | Write a line from points, or rearrange standard form, including horizontal and vertical lines | Line equation, or x equals a number for a vertical line |
 | 9-14 | Find where lines meet, intercepts, and a range of y values | Coordinate pair, range or area |
 | 9-15, 9-16, 9-17 | Find the vertex, axis, intercepts, and greatest or least value of a quadratic function, and where graphs meet | Coordinate pairs, an axis equation, a value or a range |
+| 9-19 | Fill-in proof: printed reasoning steps with a box for each missing step or reason | Expression or short reason chosen from the printed steps |
 | 9-18, 9-19 | Print a labelled right-triangle or special-triangle figure and ask for a length | Integer or simplest root form |
 | 9-19 | Find the distance between two coordinate points | Integer or simplest root form |
 | 9-20 | Print a labelled cuboid or square pyramid and ask for a length | Integer or simplest root form |
 | All topics | Print a worked opener and original same-topic stories | A value, an equation or a range, with units as needed |
 
-Graph questions ask for a value, a point or an equation, never a sketch. A printed graph or figure is part of the question, not something the child draws.
+Graph sheets keep drawing: Unica prints the grid and axes, the child plots and draws, and the answer boxes beside each graph are what the scan marks at launch. Marking the drawing is UNI-302 and the grid shape is UNI-276. The fill-in proof needs a shape whose boxes sit inside printed reasoning steps.
 
-Answer readers need four new kinds: a simplest root form, a set of solutions (including plus or minus), an inequality or range, and a coordinate pair. Apply the Level 8 algebra rule to expressions and equations: the order of terms and factors never matters, and an unfinished answer is not right. Confirm with the founders whether an unrationalized denominator or an unsimplified root counts as unfinished.
+Answer readers need five new kinds: a simplest root form, a set of solutions (including plus or minus), an inequality or range, a coordinate pair, and a proof step or reason. Apply the Level 8 algebra rule to expressions and equations: the order of terms and factors never matters, and an unfinished answer is not right. As approved, a root answer that is right but not rationalized or not simplified is right with a simplify note, except where rationalizing or simplifying is the skill being practised.
