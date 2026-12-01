@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { acceptedAnswerForms, ANSWER_RULES, itemResult, matchAnswer, storedAnswerValue, type PartResult } from "./answer-kinds";
+import { acceptedAnswerForms, ANSWER_RULES, answerPartProblem, canonicalPartOrder, itemResult, matchAnswer, storedAnswerValue, type PartResult } from "./answer-kinds";
 import type { AnswerPart } from "./contract";
 
 const part = (name: string, kind: AnswerPart["kind"], value: string, unit?: string): AnswerPart => ({ name, kind, value, ...(unit ? { unit } : {}) });
@@ -33,6 +33,16 @@ describe("matchAnswer", () => {
     [part("answer", "quantity", "1200", "moon rocks"), [["1,200 moon rocks", right("1200")], ["1 200 Moon Rocks", right("1200")], ["1200 moon  rocks", null], ["1200 rocks", null]]],
   ] as const)("reads each written form of %o", (p, rows) => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
+  });
+
+  it("reads a bare number before it cuts off a unit", () => {
+    expect(read("24", part("answer", "quantity", "2", "4"))).toEqual({ value: "24", result: "wrong" });
+    expect(read("14", part("answer", "quantity", "14", "4"))).toEqual({ value: "14", result: "right" });
+  });
+
+  it("refuses a quantity unit that holds a digit", () => {
+    for (const unit of ["4", "cm2", "2 cups"]) expect([unit, answerPartProblem(part("answer", "quantity", "2", unit), "quantity")]).toEqual([unit, expect.stringMatching(/unit/)]);
+    expect(answerPartProblem(part("answer", "quantity", "2", "cups"), "quantity")).toBeNull();
   });
 
   it("marks every accepted form of each kind and part as right", () => {
@@ -107,4 +117,13 @@ describe("itemResult", () => {
   ] as const)("marks %o with %o as %o", (parts, results, expected) => {
     expect(itemResult(parts, results)).toBe(expected);
   });
+});
+
+describe("canonicalPartOrder", () => {
+  it.each([
+    [["answer"], true], [["quotient", "remainder"], true], [["blank-1"], true], [["blank-1", "blank-2", "blank-3"], true],
+    [["tens", "ones"], true], [["hundreds", "tens", "ones"], true], [["thousands", "hundreds", "tens", "ones"], true],
+    [["remainder", "quotient"], false], [["quotient"], false], [["blank-2", "blank-1"], false], [["blank-1", "blank-3"], false],
+    [["ones", "tens"], false], [["hundreds", "ones"], false], [["thousands", "hundreds"], false], [["answer", "answer"], false], [[], false],
+  ] as const)("%o is %o", (names, expected) => expect(canonicalPartOrder(names)).toBe(expected));
 });

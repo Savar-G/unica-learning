@@ -6,7 +6,7 @@ import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book"
 import { bookInput, requestProblem } from "./input";
 import { request } from "./publish.fixtures";
 
-// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,302 questions.
+// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,306 questions.
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
@@ -38,15 +38,15 @@ describe("the full-size invented book", () => {
     for (const sheets of [2, 4, 6, 12, 48]) expect(wholeBookFindings(planned("CA", fullBookPlan(sheets)), 2 * Math.min(sheets, 6))).toEqual([]);
   });
 
-  it("makes a book of 108 pages and 1,302 questions of every template and answer layout of it, in both region packs", () => {
+  it("makes a book of 108 pages and 1,306 questions of every template and answer layout of it, in both region packs", () => {
     for (const region of ["CA", "US"]) {
       const plan = planned(region);
       expect(plan.pages).toHaveLength(108);
-      expect(plan.items).toHaveLength(1302);
-      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "stories-1x3"]));
-      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "quantity"]));
-      // One area, a quotient and a remainder (some with the remainder 0), and a row of blanks.
-      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n"]));
+      expect(plan.items).toHaveLength(1306);
+      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3"]));
+      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+      // One area, a quotient and a remainder (some with the remainder 0), a row of blanks and the digits of places.
+      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
       expect(plan.items.some((i) => i.answer.parts[1]?.name === "remainder" && i.answer.parts[1].value === "0")).toBe(true);
       expect(plan.pages.filter((p) => p.captures.length > 0)).toHaveLength(9);
     }

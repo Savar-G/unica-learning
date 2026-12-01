@@ -4,16 +4,23 @@ import type { Database, Tables } from "@/lib/database";
 import type { ReadingIssue, RegionReading, PageForObservation } from "@/lib/scan-observation";
 import type { RegionQuestion, V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { answerProblem } from "@/lib/workbook-v2/checks/answer-form";
-import { acceptedAnswerForms, ANSWER_RULES, itemResult, registeredAnswerKind, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
-import { isBefore } from "@/lib/workbook-v2/checks/rects";
+import { acceptedAnswerForms, ANSWER_RULES, canonicalPartOrder, itemResult, registeredAnswerKind, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
+import { inside, isBefore } from "@/lib/workbook-v2/checks/rects";
 import type { AnswerPart } from "@/lib/workbook-v2/contract";
-import type { Box } from "@/lib/workbook-print-contract";
+import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import { V2_ITEM_PREFIX } from "@/lib/workbook-v2-results/marks";
 
 type Identity = { parent: string; child: string; workbook: string; page: string; revision: string; number: number };
 type AnswerRow = Pick<Tables<"workbook_item_answers">, "parent_id" | "child_id" | "workbook_id" | "page_id" | "page_number" | "printed_revision" |
   "question_number" | "item_id" | "sheet_id" | "attempt" | "snapshot_id" | "parts" | "answer_kind" | "answer_value" | "accepted_forms" | "unit">;
-type Question = PageForObservation["questions"][number] & RegionQuestion & { printedItemId: unknown };
+/**
+ * A question of the page: `regions` are placed by the calibration's snaps; `printed` is the question's box and regions as
+ * the print contract stores them, before any snap.
+ */
+type Question = PageForObservation["questions"][number] & RegionQuestion & {
+  printedItemId: unknown;
+  printed?: { box: Box | null; regions: readonly PrintedRegion[] | null };
+};
 
 /** Bind every answer to the scan's authorized print identity. A damaged or incomplete page has no automatic score. */
 export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Identity, questions: readonly Question[]) {
@@ -39,8 +46,8 @@ export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Iden
     if (row.answer_value !== storedAnswerValue(row.parts) || row.unit !== (row.parts[0].unit ?? null) ||
         !Array.isArray(row.accepted_forms) || (row.accepted_forms.length > 0 &&
           JSON.stringify(row.accepted_forms) !== JSON.stringify(acceptedAnswerForms(row.parts)))) return null;
-    if (!printedInOrder(q, row.parts)) return null;
-    const question = Object.fromEntries(Object.entries(q).filter(([key]) => key !== "printedItemId")) as Omit<Question, "printedItemId">;
+    if (!canonicalPartOrder(row.parts.map(part => part.name)) || !boundByGeometry(q, row.parts)) return null;
+    const question = Object.fromEntries(Object.entries(q).filter(([key]) => key !== "printedItemId" && key !== "printed")) as Omit<Question, "printedItemId" | "printed">;
     return { ...question, v2: { itemId: V2_ITEM_PREFIX + row.item_id, parts: row.parts, sheetId: row.sheet_id, attempt: row.attempt, snapshotId: row.snapshot_id } };
   });
   return bound.every(q => q !== null) ? bound : null;
@@ -48,14 +55,28 @@ export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Iden
 
 const rect = (box: Box) => ({ x: box.x, y: box.y, w: box.width, h: box.height });
 
-/** Each part has exactly one printed area of its name and kind, and a reader meets the areas in the order of the parts. */
-function printedInOrder(q: Question, parts: readonly AnswerPart[]): boolean {
-  if (q.regions?.length !== parts.length) return false;
+/** The one area of each part, in the order of the parts, or null when a part has none or two. */
+function areasOf(regions: readonly PrintedRegion[] | null | undefined, parts: readonly AnswerPart[]): Box[] | null {
+  if (regions?.length !== parts.length) return null;
   const boxes = parts.map(part => {
-    const found = q.regions?.filter(region => region.id === part.name && region.kind === ANSWER_RULES[part.kind].region && region.box) ?? [];
+    const found = regions.filter(region => region.id === part.name && region.kind === ANSWER_RULES[part.kind].region && region.box);
     return found.length === 1 ? found[0].box : null;
   });
-  return boxes.every(box => box !== null) && boxes.slice(1).every((box, i) => isBefore(rect(boxes[i]!), rect(box!)));
+  return boxes.every(box => box !== null) ? boxes : null;
+}
+
+/**
+ * Each part has exactly one area of its name and kind. As the print contract stores them, every area lies inside its own
+ * question's box and a reader meets them in the order of the parts. A calibration snap moves an area by a few pixels only,
+ * so after the snaps the centre of each area is still inside its own stored area: no snap moves an answer onto another
+ * part or another question.
+ */
+function boundByGeometry(q: Question, parts: readonly AnswerPart[]): boolean {
+  const own = q.printed?.box, printed = areasOf(q.printed?.regions, parts), placed = areasOf(q.regions, parts);
+  if (!own || !printed || !placed) return false;
+  const centre = (box: Box) => rect({ x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 });
+  return printed.every(box => inside(rect(box), rect(own))) && placed.every((box, i) => inside(centre(box), rect(printed[i]))) &&
+    printed.slice(1).every((box, i) => isBefore(rect(printed[i]), rect(box)));
 }
 
 /** The mark of a v2 item from the readings of its areas (`itemResult` holds the rule). */

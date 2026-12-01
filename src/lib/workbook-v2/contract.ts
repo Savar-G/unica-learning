@@ -54,12 +54,15 @@ export function exactNumber(text: string, wholeOnly: boolean): number | null {
 }
 
 /**
- * A written amount: a whole number with the printed unit, or with no unit (24 muffins, 24muffins, 24 Muffins, 24). The case
- * of the unit does not count, and one space or none stands before it. Any other word, or a second space, is null.
+ * A written amount: a whole number with the printed unit, or with no unit (24 muffins, 24muffins, 24 Muffins, 24). A valid
+ * bare number is read first, so a unit is never cut out of a number. The case of the unit does not count, and one space or
+ * none stands before it. Any other word, or a second space, is null.
  */
 export function exactAmount(text: string, unit: string): number | null {
+  const bare = exactNumber(text, true);
+  if (bare !== null) return bare;
   const tail = text.slice(text.length - unit.length);
-  if (!unit || text.length <= unit.length || tail.toLowerCase() !== unit.toLowerCase()) return exactNumber(text, true);
+  if (!unit || text.length <= unit.length || tail.toLowerCase() !== unit.toLowerCase()) return null;
   const number = text.slice(0, text.length - unit.length);
   return exactNumber(number.endsWith(" ") ? number.slice(0, -1) : number, true);
 }

@@ -46,6 +46,18 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
 }
 
 const PART_NAME = /^(answer|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PLACES = ["thousands", "hundreds", "tens", "ones"];
+
+/**
+ * Whether the names of an answer's parts come in their one canonical order: "answer" alone; "quotient", then "remainder";
+ * "blank-1", "blank-2" and so on with none left out; or the places of a number from the highest to "ones" with none left out.
+ */
+export function canonicalPartOrder(names: readonly string[]): boolean {
+  const line = names.join();
+  if (line === "answer" || line === "quotient,remainder") return true;
+  if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
+  return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
+}
 
 export function answerPartProblem(part: unknown, kind: AnswerKind): string | null {
   if (!part || typeof part !== "object") return "has a part that is not a name, a kind and a value";
@@ -58,6 +70,8 @@ export function answerPartProblem(part: unknown, kind: AnswerKind): string | nul
   if (typeof value !== "string" || !rule.value.test(value)) return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   if (Object.hasOwn(part, "unit") !== rule.unit) return `the part "${name}" of the kind "${kind}" ${rule.unit ? "has no unit" : "has a unit"}`;
   if (rule.unit && (typeof unit !== "string" || !unit || unit.trim() !== unit || !isPrintable(unit))) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which cannot be printed`;
+  // A digit in a unit could join the number that a child writes before it.
+  if (rule.unit && /[0-9]/.test(unit!)) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which holds a digit`;
   return null;
 }
 

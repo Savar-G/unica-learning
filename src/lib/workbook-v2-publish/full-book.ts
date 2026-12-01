@@ -1,7 +1,7 @@
 // A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (7 copies of eight invented
 // sheets, written here as TypeScript data) and the plan of a whole book of 54 sheets (108 pages and the 4 of the cover, 112
 // in all; 9 days of 6 sheets). It is the scan conformance book, so it holds each answer layout that marking reads: one
-// area, a quotient and a remainder in two areas, and a row of blanks. The plan is a whole book (UNI-259): its repeats come first, then
+// area, a quotient and a remainder in two areas, a row of blanks, the digits of places and a quantity. The plan is a whole book (UNI-259): its repeats come first, then
 // its new sheets, each part in level order. All content is invented. App code may not name the engine's data files
 // (scripts/engine-guard.mjs, engine-asset-use), so the rows are written out here; validateSnapshot checks them like any
 // other snapshot.
@@ -138,18 +138,35 @@ const EIGHT_SHEETS = {
 const COPIES = 7;
 const idOf = (id: string, copy: number): string => (copy === 0 ? id : `${id}-${copy + 1}`);
 
+/** Place value, the digit of each place: it takes the place of the second copy of the bar models. */
+const placeSide = (rows: { id: string; items: number; zeros: number; zeroInOnes: string }[]) => ({
+  instruction: "Write the digit of each place. A zero is 0.", template: "places-2x3",
+  rows: rows.map(({ id, items, zeros, zeroInOnes }) => ({ id, shape: "place.value", items, limits: {
+    digits: { min: 2, max: 2 }, number: { min: 10, max: 9999 }, zeros: { min: 0, max: zeros }, zeroInOnes, zeroInTens: "allowed", zeroInHundreds: "allowed",
+  } })),
+});
+const PLACE_VALUES = {
+  id: "place-values-2",
+  front: placeSide([{ id: "two-digits-no-zero", items: 3, zeros: 0, zeroInOnes: "allowed" }, { id: "two-digits-end-zero", items: 3, zeros: 3, zeroInOnes: "only" }]),
+  back: placeSide([{ id: "any-two-digits", items: 6, zeros: 3, zeroInOnes: "allowed" }]),
+};
+const REPLACED = "equal-groups-2";
+const sheetIdOf = (id: string, copy: number): string => (idOf(id, copy) === REPLACED ? PLACE_VALUES.id : idOf(id, copy));
+
 /**
  * The invented Level 3 snapshot: the eight sheets, then copies of them under new ids, each copy with its own topics. The
- * first copy keeps the ids of the eight sheets.
+ * first copy keeps the ids of the eight sheets. The publish route and every test use this one snapshot, so the book holds
+ * all five answer layouts: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity.
  */
 export const FULL_BOOK_SNAPSHOT = {
   ...EIGHT_SHEETS,
   topics: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.topics.map((topic, t) => ({
-    ...topic, id: idOf(topic.id, copy), code: `3-${copy * EIGHT_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => idOf(id, copy)),
+    ...topic, id: idOf(topic.id, copy), code: `3-${copy * EIGHT_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => sheetIdOf(id, copy)),
   }))).flat(),
-  sheets: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.sheets.map((sheet, i) => ({
-    ...sheet, id: idOf(sheet.id, copy), firstPage: 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1,
-  }))).flat(),
+  sheets: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.sheets.map((sheet, i) => {
+    const firstPage = 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1;
+    return idOf(sheet.id, copy) === REPLACED ? { ...PLACE_VALUES, firstPage } : { ...sheet, id: idOf(sheet.id, copy), firstPage };
+  })).flat(),
 };
 
 /** The sheets of a whole book of 9 days of 6 sheets. */

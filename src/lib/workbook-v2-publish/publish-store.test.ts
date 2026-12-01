@@ -188,6 +188,25 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     }
   });
 
+  it("reads each answer from the position of its box, so swapped published boxes of two questions score nothing right", async () => {
+    const payload = structuredClone(fake.memory.store.tables.books[0].payload);
+    const page = payload.pages.find(p => payload.questions.filter(q => q.pageNumber === p.number && q.regions.length === 1).length >= 2)!;
+    const [first, second] = payload.questions.filter(q => q.pageNumber === page.number && q.regions.length === 1);
+    [first.regions, second.regions] = [second.regions, first.regions];
+    const image = await fake.memory.files.get(page.image.path);
+    if (!image) throw new Error("missing published file");
+    const result = await markPublishedPage(payload, page.number, image, {
+      parts: ["straight"], sheetCheck: 1, calibration: {
+        version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
+        marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+      },
+    });
+    const items = payload.itemAnswers.filter(a => a.pageNumber === page.number && [first.number, second.number].includes(a.questionNumber));
+    const marks = items.map(item => result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`)?.observation.result ?? null);
+    expect(marks).toHaveLength(2);
+    expect(marks.includes("right")).toBe(false);
+  });
+
   it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity", async () => {
     const { payload } = fake.memory.store.tables.books[0];
     expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity"]));

@@ -23,7 +23,7 @@ import { IMAGE, SCALE, answerValueOf, boxOf, payloadProblem, pngSize, writeBook 
 import { allocationOf } from "./input";
 import { promptOf } from "./package-copy";
 import { markPublishedPage } from "./scan.fixtures";
-import { memory, PARENT, request, scanConformanceRequest } from "./publish.fixtures";
+import { drawnPages, memory, PARENT, request, scanConformanceRequest } from "./publish.fixtures";
 import type { Allocation } from "./types";
 
 // The contract writer (C1): a built v2 book becomes rows that today's readers accept.
@@ -192,6 +192,8 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const result = await buildBook({ snapshot: request.snapshot, book: full.allocation.book }, renderer, wholeBook(full.allocation.pagesPerDay));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     real = result;
+    // The scan fixtures read each answer from the drawn layout, as they do for a book of the fake renderer.
+    drawnPages.push(...real.pages.map((p) => structuredClone(p.model)));
     const written = writeBook(real, full);
     const published = await store.publish(written.payload);
     if (published.status !== "published") throw new Error(JSON.stringify(published));

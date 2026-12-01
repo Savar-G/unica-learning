@@ -5,11 +5,33 @@ import { markingAiClient } from "@/lib/scan-marking-ai";
 import { runScanMarking } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
 import type { ExpectedItem, Observation } from "@/lib/scan-observation";
-import { rowsOf, PARENT } from "./publish.fixtures";
+import { pagePixels } from "@/lib/workbook-v2/contract";
+import { drawnPages, rowsOf, PARENT } from "./publish.fixtures";
 import type { PublishPayload } from "./types";
 
 type MarkRow = { id: string; expected: ExpectedItem; observation: Observation; original_event: null; event_id: null; evidence_at: string; model: null; prompt: null };
-type Alias = { item: string; region: string; kind: string; box: unknown; reach: unknown };
+type Alias = { item: string; region: string; kind: string; box: { x: number; y: number; width: number; height: number }; reach: unknown };
+
+/**
+ * The answer that the page shows at a box: the drawn page model of the published page (found by its QR code and its items)
+ * names the item and part whose answer area holds the centre of the box. The published regions are never read, so a
+ * swap of two published boxes reads the other question's answer.
+ */
+function answerAt(payload: PublishPayload, number: number): (box: Alias["box"]) => string | null {
+  const page = payload.pages[number - 1];
+  const items = payload.itemAnswers.filter(a => a.pageNumber === number);
+  const ids = new Set(items.map(a => a.itemId));
+  const model = drawnPages.findLast(m => m.qr.endsWith(page.qrToken) && m.regions.some(r => r.role === "answer")
+    && m.regions.filter(r => r.role === "answer").every(r => r.item !== null && ids.has(r.item)));
+  if (!model) throw Error(`no drawn page model for page ${number}`);
+  const areas = model.regions.filter(r => r.role === "answer").map(r => ({ item: r.item, part: r.part, box: pagePixels(r.rect, model.size, page.printContract.coordinates.image) }));
+  return (box) => {
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const found = areas.filter(a => x >= a.box.x && x <= a.box.x + a.box.width && y >= a.box.y && y <= a.box.y + a.box.height);
+    if (found.length !== 1) return null;
+    return items.find(a => a.itemId === found[0].item)?.parts.find(p => p.name === found[0].part)?.value ?? null;
+  };
+}
 
 export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult) {
   const published = rowsOf(payload, PARENT);
@@ -17,6 +39,7 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
   const questions = published.workbook_questions.filter(q => q.page_id === page.id);
   const { id, childId, printedRevision } = payload.workbook;
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
+  const read = answerAt(payload, number);
   const now = "2026-11-28T20:00:00Z", photo = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const calls: string[] = [], requests: { metadata: Alias[]; content: unknown[]; auth: string | null; serialized: string }[] = [];
   let rows: MarkRow[] = [], extraction: Observation[] = [], timeLog: unknown, events: unknown;
@@ -72,11 +95,10 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
     const content = request.messages.find((m: { role: string }) => m.role === "user").content;
     const metadata: Alias[] = JSON.parse(content[0].text).items;
     requests.push({ metadata, content, auth: new Headers(init?.headers).get("authorization"), serialized });
-    const readings = metadata.map(({ item, region }) => {
-      const index = Number(item.slice(1)) - 1;
-      const part = Number(region.split("-")[1] ?? "1") - 1;
-      const text = item === "c1" ? (region === "c1-1" ? "9:05" : "9:23") : items[index].parts[part].value;
-      return { item, region, text, state: "written", issue: null, verdict: null, reason: null };
+    const readings = metadata.map(({ item, region, box }) => {
+      const text = item === "c1" ? (region === "c1-1" ? "9:05" : "9:23") : read(box);
+      return text === null ? { item, region, text, state: "uncertain", issue: "unreadable", verdict: null, reason: null }
+        : { item, region, text, state: "written", issue: null, verdict: null, reason: null };
     });
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ readings }) } }], usage: { cost: 0.01 } });
   });
