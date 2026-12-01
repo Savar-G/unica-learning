@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Personalized math learning program with mailed paper workbooks for ages 5–14 (Kindergarten–Grade 9; reading planned later). Brand: **Unica Learning** (D-056)—never write "Pagewise" in new code or copy (only the Supabase project name and old design records still use it).
 
-> **Keep this file under 150 lines (~10 KB).** Never document individual tables, RPCs, migrations, or env vars here—put subsystem details in `docs/<topic>.md` and add a 1-line row to the Topic Map.
+> **Keep this file <= 150 lines / 10 KB.** Put subsystem details in `docs/<topic>.md` and add a 1-line Topic Map row.
 
 ## Agent skills
 
@@ -20,7 +20,7 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 - **Issue tracker:** Linear `unica-learning` (`UNI`, sole source of truth; `docs/agents/issue-tracker.md`).
 - **Triage labels:** `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
 - **Domain docs:** `.design/decisions.md` (ADRs), `DESIGN.md`, `CONTEXT.md` (`docs/agents/domain.md`).
-- **Delegates & routes:** `docs/agents/`: `delegate-brief.md`, `review-rounds.md` (every brief), `verify-app.md`; `docs/feature-map.md`.
+- **Delegates & routes:** `docs/agents/`: `delegate-brief.md`, `review-rounds.md` (every brief), `verify-app.md`, `design-review.md`; `docs/feature-map.md`.
 
 ## Code & test discipline
 
@@ -34,16 +34,16 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 - **Branches & worktrees:** Work in your own worktree on `site/<topic>` from `origin/main`. Never switch branches in the main checkout (`git worktree list`). Never commit `worker/*/node_modules`. Never name non-blog branches `claude/blog-*`.
 - **PRs & merges:** Open a PR yourself when done—do not ask first. **Never merge to `main` unless Savar asks** (merging deploys production).
 - **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, optional preview link, and technical/agent details inside `<details>`.
-- **Post-merge ("merge and clean up"):** Delete merged remote & local branches, remove the task worktree, fast-forward local `main`, and verify `test` CI + live production (and LiveKit deploy if `worker/maya-voice/` changed).
-- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once per review round; merge `main` only for conflicts or pre-merge; never push empty commits (use `npx vercel@latest redeploy <url>` for infra failures). Manual previews only when needed (`npx vercel@latest deploy --scope unica-learning`).
+- **Post-merge ("merge and clean up"):** Delete merged remote & local branches, remove task worktree, fast-forward local `main`, verify `test` CI + prod (and LiveKit deploy if `worker/maya-voice/` changed).
+- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`npx vercel@latest redeploy <url>` for infra failures). Manual preview only when needed (`npx vercel@latest deploy --scope unica-learning`).
 - **Git LFS:** `.design/` media uses LFS (`git lfs install`; `git add --renormalize .design` if dirty after merge). Never put `src/` or `public/` assets in LFS (Vercel builds with LFS off).
 
 ## Verification & done gate
 
 - **Done gate:** Run `npm run check:fast` in the inner loop; run `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` once before pushing.
 - **Maya / worker:** When touching `src/lib/maya/` or `worker/`, also run `npm run voice:test && npm run voice:typecheck` and `src/lib/maya-text*.test.ts`. Maya changes merge on green CI; run `npm run maya:practice` after a batch lands on `main` (`docs/maya-practice.md`).
-- **Evidence before confidence:** A green build is not proof for routes, webhooks, crons, or UI. Verify observable runtime behavior (401 vs 200, browser check, hosted DB probe) and explicitly state anything unverified.
-- **Browser checks:** Use `aside --account u0` (`aside exec` / `aside repl`; run `aside guide repl` once) for authenticated dashboards, email, E2E, and local checks—never Playwright/Puppeteer (except `src/lib/print-engine-chromium.ts`). Use T3 `preview_*` when asked to show work in T3 Preview.
+- **Evidence before confidence:** Green builds aren't proof for routes, webhooks, crons, or UI. Verify runtime behavior (401 vs 200, browser, DB probe) and state anything unverified.
+- **Browser checks:** Use `aside --account u0` (`aside exec`/`repl`; `aside guide repl` once) for auth, email, E2E, and local checks—no Playwright/Puppeteer (except `print-engine-chromium.ts`). Use T3 `preview_*` when asked.
 
 ## Database, keys & production safety
 
@@ -55,10 +55,11 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 ## Copy, brand & SEO
 
-- Copy & visual rules in `DESIGN.md` are binding (keep it present-tense and under ~300 lines; put feature flows in `docs/<topic>.md` and history in `.design/decisions.md`). Customer-facing claims come from `docs/facts.md`—add a sourced fact there before using a new one.
+- **Prototyping & review:** Non-website/print/visual -> FigJam + Figma MCP; live web UI -> Vercel Preview + Toolbar + Vercel MCP (`docs/agents/design-review.md`).
+- Copy & visual rules in `DESIGN.md` are binding (present-tense, <300 lines; flows in `docs/<topic>.md`, history in `.design/decisions.md`). Customer claims come from `docs/facts.md`—add a sourced fact before using a new one.
 - Plain language in customer text; no dev/draft labels; provider names only in `/privacy`.
-- In marketing copy (ads, social, headlines, kickers), say **"a personalized math learning program"**—not "workbooks". No competitor names outside `/resources` and `/blog`.
-- **SEO (D-319):** When changing visible copy on a page in `src/app/sitemap.ts`, update its `updated` date (blog posts: `meta.updated`). Never add FAQPage, HowTo, or review markup. Run `scripts/seo-guard.mjs` before changing robots, noindex, or canonicals.
+- Marketing copy (ads, social, headlines, kickers): say **"a personalized math learning program"**—not "workbooks". No competitor names outside `/resources` and `/blog`.
+- **SEO (D-319):** When changing visible copy on a page in `src/app/sitemap.ts`, update its `updated` date (blog: `meta.updated`). Never add FAQPage, HowTo, or review markup. Run `scripts/seo-guard.mjs` before changing robots, noindex, or canonicals.
 
 ## Accounts & non-discoverable IDs
 
