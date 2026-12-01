@@ -29,7 +29,10 @@ export const PINS: Pins = {
   fonts: {
     "Geist-Regular.ttf": "2c460a7a71063e53491f343d44b382267bc0cf496e31db64865f962af3152e68",
     "Geist-SemiBold.ttf": "01923aa148e5202ae70a2e11b2ab4dc41b80bcc374aedccc913d47bb2f591c06",
-    /** STIX Two Math 2.13 (OFL 1.1): the only font that draws notation. Geist has no math table. */
-    "STIXTwoMath.otf": "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
+    /**
+     * STIX Two Math 2.13 b171 (OFL 1.1): the only font that draws notation, because Geist has no math table. The file is
+     * fonts/static_otf/STIXTwoMath-Regular.otf of the official release, tag v2.13b171 of github.com/stipub/stixfonts.
+     */
+    "STIXTwoMath-Regular.otf": "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
   },
 };

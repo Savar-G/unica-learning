@@ -196,7 +196,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         typst: "0.15.1",
         program: sha256(readFileSync(assets().program)),
         template: sha256(readFileSync(assets().template)),
-        fonts: { "Geist-Regular.ttf": sha256(readFileSync(join(assets().fontsDir, "Geist-Regular.ttf"))), "Geist-SemiBold.ttf": sha256(bold()), "STIXTwoMath.otf": sha256(readFileSync(join(assets().fontsDir, "STIXTwoMath.otf"))) },
+        fonts: { "Geist-Regular.ttf": sha256(readFileSync(join(assets().fontsDir, "Geist-Regular.ttf"))), "Geist-SemiBold.ttf": sha256(bold()), "STIXTwoMath-Regular.otf": sha256(readFileSync(join(assets().fontsDir, "STIXTwoMath-Regular.otf"))) },
       });
       expect((await drawingWith(template("identity.typ", (s) => `${s}\n`))).identity.template).not.toBe(identity.template);
     });
