@@ -1,7 +1,7 @@
 // #675. Parent-only text explanations. The store owns current context, leases, cache and per-attempt money holds.
 import { withTimeLimit, type AiClient, type AiJsonRequest } from "@/lib/ai-client";
 import { checkQuestionPackage, stepText, type QuestionPackage } from "@/lib/question-package";
-import { exactNumber } from "@/lib/scan-marking-numbers";
+import { exactNumber } from "@/lib/workbook-v2/contract";
 import { storedQuestion } from "@/lib/workbook-content";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
 import { templateSolvingSteps } from "@/lib/question-package-steps";

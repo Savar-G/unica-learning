@@ -3,7 +3,8 @@
 // tested through the wire it really uses.
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import type { PageModel } from "@/lib/workbook-v2/contract";
+import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
@@ -35,21 +36,19 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** The full-size scan book also prints multipart place-value items. */
-export function scanConformanceRequest(): PublishRequest {
-  const limits = (zeros: number, end: string = "allowed") => ({
-    digits: { min: 2, max: 2 }, number: { min: 10, max: 9999 }, zeros: { min: 0, max: zeros },
-    zeroInOnes: end, zeroInTens: "allowed", zeroInHundreds: "allowed",
-  });
-  const side = (rows: { id: string; items: number; limits: ReturnType<typeof limits> }[]) => ({
-    instruction: "Write the digit of each place. A zero is 0.", template: "places-2x3",
-    rows: rows.map(row => ({ ...row, shape: "place.value" })),
-  });
-  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet =>
-    sheet.id === "equal-groups-2" ? { ...sheet, front: side([
-      { id: "two-digits-no-zero", items: 3, limits: limits(0) }, { id: "two-digits-end-zero", items: 3, limits: limits(3, "only") },
-    ]), back: side([{ id: "any-two-digits", items: 6, limits: limits(3) }]) } : sheet) };
-  return fullRequest({ snapshot });
+/** The scan conformance book: the full-size book of the publish route, with the same snapshot and plan. */
+export const scanConformanceRequest = (): PublishRequest => fullRequest();
+
+/** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
+export const drawnPages: PageModel[] = [];
+
+function recording(renderer: FakeRenderer): FakeRenderer {
+  const keep = (pages: readonly PageModel[]) => { drawnPages.push(...structuredClone(pages)); };
+  return { ...renderer,
+    render: async (pages) => { keep(pages); return renderer.render(pages); },
+    images: async (pages) => { keep(pages); return renderer.images(pages); },
+    report: async (pages) => { keep(pages); return renderer.report(pages); },
+  };
 }
 
 /** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
@@ -60,7 +59,7 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
   const seed = o.seed ?? "a";
   return {
     store, files,
-    renderer: o.renderer ?? (async () => { opened++; return fakeRenderer(); }),
+    renderer: o.renderer ?? (async () => { opened++; return recording(fakeRenderer()); }),
     opened: () => opened,
     now: () => new Date("2026-11-27T02:35:00.000Z"),
     clock: () => (t += 7),

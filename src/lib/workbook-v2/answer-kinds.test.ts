@@ -1,0 +1,129 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { acceptedAnswerForms, ANSWER_RULES, answerPartProblem, canonicalPartOrder, itemResult, matchAnswer, storedAnswerValue, type PartResult } from "./answer-kinds";
+import type { AnswerPart } from "./contract";
+
+const part = (name: string, kind: AnswerPart["kind"], value: string, unit?: string): AnswerPart => ({ name, kind, value, ...(unit ? { unit } : {}) });
+const read = (text: string, p: AnswerPart) => matchAnswer(text, p);
+
+describe("matchAnswer", () => {
+  const right = (value: string) => ({ value, result: "right" });
+  const wrong = (value: string) => ({ value, result: "wrong" });
+  it.each([
+    // whole numbers: groups and leading zeros read as the plain number; anything else stays unread
+    [part("answer", "whole-number", "1000"), [["1000", right("1000")], ["1,000", right("1000")], ["1 000", right("1000")], ["01000", right("1000")],
+      ["999", wrong("999")], ["12.0", null], ["1000.0", null], ["1,00", null], ["10 00", null], ["-1000", null], ["+1000", null], ["1000 R0", null],
+      ["9007199254740993", null], ["9007199254740994", null], ["one thousand", null], ["", null]]],
+    [part("answer", "whole-number", "73"), [["073", right("73")], ["0073", right("73")], ["73", right("73")], ["37", wrong("37")]]],
+    [part("answer", "whole-number", "0"), [["0", right("0")], ["00", right("0")], ["O", null]]],
+    // a quotient takes a number only
+    [part("quotient", "whole-number", "4"), [["4", right("4")], ["04", right("4")], ["5", wrong("5")], ["R4", null], ["4 R1", null], ["4R1", null]]],
+    // a remainder may carry the R of the page
+    [part("remainder", "whole-number", "1"), [["1", right("1")], ["R1", right("1")], ["R 1", right("1")], ["r1", right("1")], ["r 1", right("1")],
+      ["R2", wrong("2")], ["2", wrong("2")], ["R  1", null], ["RR1", null], ["R", null], ["R-1", null], ["x1", null], ["1R", null], ["R1.0", null]]],
+    [part("remainder", "whole-number", "0"), [["0", right("0")], ["R0", right("0")], ["r 0", right("0")], ["R1", wrong("1")]]],
+    // the parts of a sequence are whole numbers
+    [part("blank-2", "whole-number", "15"), [["15", right("15")], ["015", right("15")], ["16", wrong("16")], ["R15", null]]],
+    // a place takes one digit; a leading zero reads as the digit and a larger number stays unread
+    [part("tens", "digit", "7"), [["7", right("7")], ["07", right("7")], ["3", wrong("3")], ["0", wrong("0")], ["10", null], ["7.0", null], ["seven", null], ["R7", null]]],
+    // a quantity is a whole number with its printed unit or with none
+    [part("answer", "quantity", "24", "muffins"), [["24", right("24")], ["24 muffins", right("24")], ["24muffins", right("24")], ["24 Muffins", right("24")],
+      ["24 MUFFINS", right("24")], ["024 muffins", right("24")], ["25 muffins", wrong("25")], ["24  muffins", null], ["24 cups", null], ["24 muffin", null],
+      ["muffins", null], ["24 muffins left", null], ["about 24", null], ["24.0 muffins", null], [" muffins", null]]],
+    [part("answer", "quantity", "1200", "moon rocks"), [["1,200 moon rocks", right("1200")], ["1 200 Moon Rocks", right("1200")], ["1200 moon  rocks", null], ["1200 rocks", null]]],
+  ] as const)("reads each written form of %o", (p, rows) => {
+    for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
+  });
+
+  it("reads a bare number before it cuts off a unit", () => {
+    expect(read("24", part("answer", "quantity", "2", "4"))).toEqual({ value: "24", result: "wrong" });
+    expect(read("14", part("answer", "quantity", "14", "4"))).toEqual({ value: "14", result: "right" });
+  });
+
+  it("refuses a quantity unit that holds a digit", () => {
+    for (const unit of ["4", "cm2", "2 cups"]) expect([unit, answerPartProblem(part("answer", "quantity", "2", unit), "quantity")]).toEqual([unit, expect.stringMatching(/unit/)]);
+    expect(answerPartProblem(part("answer", "quantity", "2", "cups"), "quantity")).toBeNull();
+  });
+
+  it("marks every accepted form of each kind and part as right", () => {
+    for (const p of [part("answer", "whole-number", "40"), part("quotient", "whole-number", "9"), part("remainder", "whole-number", "3"),
+      part("blank-1", "whole-number", "12"), part("ones", "digit", "0"), part("answer", "quantity", "18", "stickers")]) {
+      const forms = ANSWER_RULES[p.kind].acceptedForms(p);
+      expect(forms[0]).toBe(p.value);
+      for (const form of forms) expect([form, read(form, p)]).toEqual([form, { value: p.value, result: "right" }]);
+    }
+    expect(ANSWER_RULES["whole-number"].acceptedForms(part("remainder", "whole-number", "3"))).toEqual(["3", "R3", "R 3", "r3", "r 3"]);
+    expect(ANSWER_RULES["whole-number"].acceptedForms(part("quotient", "whole-number", "9"))).toEqual(["9"]);
+  });
+
+  it("keeps the stored answer of a quotient and a remainder one line", () => {
+    const parts = [part("quotient", "whole-number", "9"), part("remainder", "whole-number", "1")];
+    expect(storedAnswerValue(parts)).toBe("9 R1");
+    expect(acceptedAnswerForms(parts)).toEqual(["9 R1"]);
+  });
+});
+
+describe("whole numbers as written", () => {
+  const whole = fc.oneof(fc.nat({ max: 999 }), fc.nat({ max: 999_999 }), fc.maxSafeNat());
+  const grouped = (n: number, separator: string) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, separator);
+  const places = [part("answer", "whole-number", "0"), part("quotient", "whole-number", "0"), part("remainder", "whole-number", "0"),
+    part("blank-3", "whole-number", "0"), part("answer", "quantity", "0", "cups")];
+
+  it("reads any whole number written plain, in groups or with leading zeros as that number", () => {
+    fc.assert(fc.property(whole, fc.constantFrom("", ",", " "), fc.nat({ max: 3 }), fc.constantFrom(...places), (n, separator, zeros, p) => {
+      const text = zeros > 0 ? "0".repeat(zeros) + n : grouped(n, separator);
+      expect(read(text, p)?.value).toBe(String(n));
+    }));
+  });
+
+  it("never reads text with a letter or a decimal part as a whole number or a digit", () => {
+    const strict = [part("answer", "whole-number", "5"), part("quotient", "whole-number", "5"), part("blank-1", "whole-number", "5"), part("ones", "digit", "5")];
+    const letter = fc.tuple(fc.string({ maxLength: 4 }), fc.constantFrom(..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), fc.string({ maxLength: 4 })).map((t) => t.join(""));
+    // A comma with three digits after it is a group, so a decimal comma has one or two.
+    const decimal = fc.oneof(fc.tuple(whole, fc.stringMatching(/^[0-9]{1,3}$/)).map(([n, d]) => `${n}.${d}`),
+      fc.tuple(whole, fc.stringMatching(/^[0-9]{1,2}$/)).map(([n, d]) => `${n},${d}`));
+    fc.assert(fc.property(fc.oneof(letter, decimal), fc.constantFrom(...strict), (text, p) => {
+      expect(read(text, p)).toBeNull();
+    }));
+  });
+});
+
+describe("itemResult", () => {
+  const division = (remainder: string) => [part("quotient", "whole-number", "4"), part("remainder", "whole-number", remainder)];
+  const R: PartResult[] = ["right", "wrong", "blank", null];
+
+  it("follows the quotient when the remainder is 0 and its area is blank", () => {
+    for (const quotient of R) expect([quotient, itemResult(division("0"), [quotient, "blank"])]).toEqual([quotient, quotient]);
+  });
+
+  it.each([
+    // remainder 0 written: as any other part
+    [division("0"), ["right", "right"], "right"], [division("0"), ["right", "wrong"], "wrong"], [division("0"), ["wrong", "right"], "wrong"],
+    [division("0"), [null, "right"], null], [division("0"), ["right", null], null],
+    // a remainder other than 0 left blank is no answer
+    [division("1"), ["right", "blank"], null], [division("1"), ["wrong", "blank"], "wrong"], [division("1"), ["blank", "blank"], "blank"],
+    [division("1"), ["blank", "right"], null], [division("1"), ["right", "right"], "right"], [division("1"), ["right", "wrong"], "wrong"],
+    [division("1"), [null, "wrong"], null],
+    // a blank quotient never takes the place of a blank remainder 0 the other way round
+    [division("0"), ["blank", "right"], null],
+    // a chain of blanks
+    [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6"), part("blank-3", "whole-number", "9")], ["right", "wrong", "right"], "wrong"],
+    [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6"), part("blank-3", "whole-number", "0")], ["right", "right", "blank"], null],
+    [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6")], ["right", "right"], "right"],
+    // the places of a number
+    [[part("tens", "digit", "4"), part("ones", "digit", "0")], ["right", "blank"], null],
+    // a length that is not the parts is no mark
+    [division("0"), ["right"], null],
+  ] as const)("marks %o with %o as %o", (parts, results, expected) => {
+    expect(itemResult(parts, results)).toBe(expected);
+  });
+});
+
+describe("canonicalPartOrder", () => {
+  it.each([
+    [["answer"], true], [["quotient", "remainder"], true], [["blank-1"], true], [["blank-1", "blank-2", "blank-3"], true],
+    [["tens", "ones"], true], [["hundreds", "tens", "ones"], true], [["thousands", "hundreds", "tens", "ones"], true],
+    [["remainder", "quotient"], false], [["quotient"], false], [["blank-2", "blank-1"], false], [["blank-1", "blank-3"], false],
+    [["ones", "tens"], false], [["hundreds", "ones"], false], [["thousands", "hundreds"], false], [["answer", "answer"], false], [[], false],
+  ] as const)("%o is %o", (names, expected) => expect(canonicalPartOrder(names)).toBe(expected));
+});
