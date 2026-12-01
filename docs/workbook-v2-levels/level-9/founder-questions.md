@@ -10,7 +10,7 @@ Keep 9-1 (expanding and simplifying) and 9-2 (factorizing, linear equations and 
 
 ## 3. Approve the fallback for topics without checked method evidence?
 
-Ten topics have no checked side: 9-8, 9-9, 9-11, 9-12 and 9-14 to 9-20. Use the proposed openers and practice steps for them, and for the 17 openers in the missing-pages list. A follow-up method check of the machine-read openers can replace a proposed step later without changing the topic order.
+Eleven topics have no checked side: 9-8, 9-9, 9-11, 9-12 and 9-14 to 9-20. Use the proposed openers and practice steps for them, and for the 17 openers in the missing-pages list. A follow-up method check of the machine-read openers can replace a proposed step later without changing the topic order.
 
 ## 4. Approve the proposed backs?
 
@@ -34,7 +34,7 @@ The order of the solutions does not matter. A repeated solution is written once.
 
 ## 9. Confirm the answer forms for inequalities and lines?
 
-An inequality written with the unknown on either side counts, as long as it says the same thing. A range needs both bounds with the right strict or inclusive signs. A line equation is expected as y equals slope times x plus intercept, and an equivalent rearranged form is right with a note. Coordinates are written as an ordered pair.
+An inequality written with the unknown on either side counts, as long as it says the same thing. A range needs both bounds with the right strict or inclusive signs. A line equation is expected as y equals slope times x plus intercept, and an equivalent rearranged form is right with a note. A vertical line is written as x equals a number. Coordinates are written as an ordered pair.
 
 ## 10. Replace proof and construction pages with value questions?
 
