@@ -28,6 +28,13 @@ All 9 render the **exact same invented Level 3 content** (`Leo`, `Workbook 4 · 
 | **H** | Split-Zone Focus *(New)* | Soft grey (`#F4F4F5`) for reading/prompts vs pure white (`#FFFFFF`) for writing zones — zero heavy borders. |
 | **I** | Classic Textbook (Serif) *(New)* | Editorial serif headings & stories, tabular math numerals, double-rule `Solution`. |
 
+## Teaching & Carry-Scaffold Rules Captured From Review (For `UNI-181` & `B5`)
+
+1. **Stepped `Solution` for carrying (per `UNI-180`):** Show Step 1 (multiply ones, write ones digit, write carried digit **above the top tens digit**) `→` Step 2 (multiply tens, **then add the carried digit**). Never bury the carry as a tiny unmarked digit.
+2. **Generous carry headroom (`30 pt` / `~0.42 in`):** Every vertical stack must reserve at least `28–32 pt` of clear white space directly above the top number (`templates.ts` currently leaves only `14 pt`, which collides with dividers/problems above).
+3. **Fading carry-box scaffold on first-intro sheets only:** On the very first sheet introducing carrying, show a faint dashed carry box (`← carry`) above the tens digit on the first 2 guided problems, followed by a plain-English transition note (*"Now the carry box is gone. Keep writing your carry above the tens when you need one — some problems won't have a carry, so keep an eye out."*) and open `30 pt` headroom on the remaining items (including a no-carry problem so the child actively checks!). All later practice sheets omit carry boxes.
+4. **"Why it works" conceptual bridge note on brand-new topics:** On the first sheet introducing a new operation (e.g., 2-digit × 1-digit starting with `× 2` and `× 3`), include a dead-simple side-by-side bridge note connecting to what the child already knows (e.g., `34 + 34 = 68` beside `34 × 2 = 68`: *"Multiplying by 2 is the same as adding the number twice. The answers are the same."*).
+
 ## Top Picks to Shortlist for `UNI-181` (V3)
 
 - **Covers:** **C1 (Current Original)** if you want zero risk and pure restraint; **C2 (Warm Peach + Spine Band)** or **C4 (Series Edition)** if you want subtle evolution that makes levels feel collectible.

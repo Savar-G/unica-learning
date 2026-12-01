@@ -233,7 +233,8 @@
   </div>
   <div class="controls">
     <div class="seg" role="group" aria-label="Inside page kind" id="pageKindSeg">
-      <button data-pk="example" class="active" type="button">Example + Solution</button>
+      <button data-pk="example" class="active" type="button">Carry Example</button>
+      <button data-pk="intro" type="button">First Intro (Note)</button>
       <button data-pk="practice" type="button">Practice (#2)</button>
       <button data-pk="word" type="button">Word Sheet</button>
       <button data-pk="inside" type="button">Inside Plan</button>
@@ -367,17 +368,34 @@ const CONTENT = {
     page: 11, side: "front",
     instruction: "Read the solution, then solve each problem.",
     worked: {
-      top: "47", sign: "×", bottom: "6", carry: "4", answer: "282",
-      steps: [
-        "1. Ones: 6 × 7 = 42. Write 2, carry 4 tens.",
-        "2. Tens: 6 × 4 = 24. Add the carried 4 to get 28.",
-        "3. Answer: 282."
-      ]
+      topTens: "4", topOnes: "7",
+      sign: "×", bottom: "6", carry: "4",
+      step1Ones: "2", answer: "282",
+      step1Text: "1. Ones: 6 × 7 = 42. Write 2, carry 4 above the tens.",
+      step2Text: "2. Tens: 6 × 4 = 24. Then add the carried 4: 24 + 4 = 28."
     },
+    transitionNote: "Now the carry box is gone. Keep writing your carry above the tens when you need one — some problems won't have a carry, so keep an eye out.",
     stacks: [
-      { n: 1, top: "24", bottom: "6" }, { n: 2, top: "38", bottom: "6" },
-      { n: 3, top: "53", bottom: "6" }, { n: 4, top: "64", bottom: "6" },
-      { n: 5, top: "75", bottom: "6" }, { n: 6, top: "89", bottom: "6" }
+      { n: 1, tens: "2", ones: "4", bottom: "6", showCarryBox: true, showCarryHint: true },
+      { n: 2, tens: "3", ones: "8", bottom: "6", showCarryBox: true, showCarryHint: false },
+      { n: 3, tens: "5", ones: "3", bottom: "6", showCarryBox: false, showCarryHint: false },
+      { n: 4, tens: "1", ones: "1", bottom: "6", showCarryBox: false, showCarryHint: false }, // no-carry check!
+      { n: 5, tens: "7", ones: "5", bottom: "6", showCarryBox: false, showCarryHint: false },
+      { n: 6, tens: "8", ones: "9", bottom: "6", showCarryBox: false, showCarryHint: false }
+    ]
+  },
+  intro: {
+    page: 1, side: "front",
+    topicCode: "3-6", topicTitle: "2-Digit × 1-Digit (First Look)",
+    instruction: "Multiply. Look at the note below to see why multiplying by 2 works.",
+    noteTitle: "Why it works",
+    noteBody: "Multiplying by 2 is the same as adding the number twice. The answers are the same.",
+    exampleAdd: { top: "34", bottom: "34", ans: "68" },
+    exampleMul: { top: "34", bottom: "2", ans: "68" },
+    stacks: [
+      { n: 1, tens: "2", ones: "1", bottom: "2" }, { n: 2, tens: "3", ones: "2", bottom: "2" },
+      { n: 3, tens: "1", ones: "4", bottom: "2" }, { n: 4, tens: "2", ones: "3", bottom: "3" },
+      { n: 5, tens: "3", ones: "1", bottom: "3" }, { n: 6, tens: "4", ones: "2", bottom: "2" }
     ]
   },
   practice: {
@@ -424,9 +442,10 @@ const INSIDE_VARS = [
 ];
 
 const PAGE_KINDS = [
-  { id: "example", title: "Day 1 Example Sheet + Time Log (Front / Odd)", subtitle: "1.25\" spine left · Worked example 'Solution' · Header Time log · Full-width 2×3 stacks" },
+  { id: "example", title: "Day 1 Carry Example + Fading Carry Box (Front / Odd)", subtitle: "2-step Solution (carry on top, added after multiplying) · Dotted carry box on items 1–2 · Transition note · 30pt open carry headroom on items 3–6 (incl. no-carry 11×6)" },
+  { id: "intro", title: "First-Intro Sheet + 'Why It Works' Note (Front / Odd)", subtitle: "Simple 2-digit × 2 & × 3 intro · Side-by-side Addition vs Multiplication bridge note so the idea clicks on Day 1" },
   { id: "practice", title: "Practice Sheet + Repeat Mark #2 (Back / Even)", subtitle: "1.25\" spine right · QR outer bottom-left · 16 aligned fluency items · Footer Level 3 · Page 14 · #2" },
-  { id: "word", title: "Word Sheet (Front / Odd)", subtitle: "1.25\" spine left · Work box outside reach · Aligned answer column + printed unit >= 28.8pt past answer" },
+  { id: "word", title: "Word Sheet (Front / Odd)", subtitle: "1.25\" spine left · Work space outside reach · Aligned answer column + printed unit >= 28.8pt past answer" },
   { id: "inside", title: "Inside Front Cover (Book Plan)", subtitle: "B&W + greyscale · 10-day plan + How each day works + DC5 switch-time family note slot" }
 ];
 
@@ -780,16 +799,22 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
   const innerL = left + 22;
   const innerW = liveW - 44;
 
-  // E: Kumon-Inspired Classic ruled multi-cell header bar!
+  // E: Kumon-Inspired Classic (referenced directly against real Level C sheets: clean top-left code/title, airy thin right-hand Time rules, diamond instruction bullet)
   if (v === "e") {
     return `
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
-        <div style="display:grid;grid-template-columns:${showTimeLog ? "58px 1fr 164px" : "58px 1fr"};border:1.25px solid #0c0c0e;height:36px">
-          <div style="border-right:1.25px solid #0c0c0e;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:14px;font-weight:700;background:#f4f4f5">${CONTENT.topicCode}</div>
-          <div style="${showTimeLog ? "border-right:1.25px solid #0c0c0e;" : ""}padding:0 10px;display:flex;align-items:center;font-size:15.5px;font-weight:600;letter-spacing:-.015em">${CONTENT.topicTitle}</div>
-          ${showTimeLog ? `<div style="padding:2px 8px;display:flex;flex-direction:column;justify-content:center;font-family:var(--mono);font-size:9.5px;color:#27272a"><span style="font-size:8px;letter-spacing:.05em;color:#52525b">TIME</span><span>____:____ to ____:____</span></div>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+          <div style="display:flex;align-items:baseline;gap:8px">
+            <span style="font-family:var(--mono);font-size:15px;font-weight:700;line-height:1.1;color:#0c0c0e">${CONTENT.topicCode}</span>
+            <span style="font-size:14.5px;font-weight:600;color:#0c0c0e">${CONTENT.topicTitle}</span>
+          </div>
+          ${showTimeLog ? `
+            <div style="width:176px;font-family:var(--mono);font-size:9.5px;color:#27272a;padding-top:2px">
+              <div style="display:flex;justify-content:space-between;border-bottom:0.8px solid #52525b;padding-bottom:3px"><span>Time</span><span>:</span><span>to</span><span>:</span><span></span></div>
+            </div>
+          ` : ""}
         </div>
-        <div style="margin-top:6px;font-size:12px;font-weight:500;color:#0c0c0e">${instruction}</div>
+        <div style="margin-top:8px;font-size:12px;font-weight:500;color:#0c0c0e"><span style="font-size:10px;margin-right:5px">◆</span>${instruction}</div>
       </div>
     `;
   }
@@ -872,86 +897,107 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
   return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:5px;border-bottom:2px solid #0c0c0e"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 7px;background:#0c0c0e;color:#fff;border-radius:2px">${CONTENT.topicCode}</span><span style="font-size:16px;font-weight:700">${CONTENT.topicTitle}</span></div>${timeLogHtml}</div><div style="margin-top:5px;font-size:12px;font-weight:500;color:#27272a">${instruction}</div></div>`;
 }
 
-// EXAMPLE SHEET + DAY 1 TIME LOG
+// EXAMPLE SHEET + DAY 1 TIME LOG (UNI-180 stepped carry-above-top Solution + 30pt carry headroom + fading carry-box scaffold)
 function renderExampleSheet(v) {
   const side = "front", left = 90, innerL = left + 22, innerW = 442;
   const ex = CONTENT.example;
+  const w = ex.worked;
   const reaches = [];
-  const workedStack = `
-    <div style="font-family:var(--mono);font-size:21px;line-height:1.25;text-align:right;width:68px;position:relative">
-      <div style="font-size:11px;color:#52525b;position:absolute;top:-12px;left:16px">${ex.worked.carry}</div>
-      <div>${ex.worked.top}</div>
-      <div style="border-bottom:1.5px solid #0c0c0e;padding-bottom:2px"><span style="float:left">${ex.worked.sign}</span>${ex.worked.bottom}</div>
-      <div style="padding-top:3px;font-weight:700">${ex.worked.answer}</div>
+
+  // Visual 2-step worked example (UNI-180: carry clearly above top number, explicitly multiplied first then carry added)
+  const step1Diagram = `
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px">
+      <div style="font-family:var(--mono);font-size:8px;font-weight:600;color:#52525b;letter-spacing:.04em">STEP 1</div>
+      <div style="position:relative;width:54px;padding-top:18px;font-family:var(--mono);font-size:18px;line-height:22px;text-align:right;color:#0c0c0e">
+        <span style="position:absolute;top:0;left:24px;width:15px;height:15px;border:1px dashed #0c0c0e;border-radius:2px;font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;background:#fff">${w.carry}</span>
+        <div style="letter-spacing:3px">${w.topTens}${w.topOnes}</div>
+        <div style="border-bottom:1.4px solid #0c0c0e;padding-bottom:1px"><span style="float:left;padding-left:2px">${w.sign}</span><span style="letter-spacing:3px">${w.bottom}</span></div>
+        <div style="padding-top:2px;font-weight:700;letter-spacing:3px">${w.step1Ones}</div>
+      </div>
     </div>
   `;
-
-  let sol = "";
-  if (v === "a") sol = `<div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:130px;background:#f4f4f5;border-left:3.5px solid #0c0c0e;border-radius:0 6px 6px 0;padding:14px 18px;display:flex;align-items:center;gap:26px"><div><div style="font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px">Solution</div>${workedStack}</div><div style="border-left:1px solid #d4d4d8;padding-left:18px;font-size:12.5px;line-height:1.65">${ex.worked.steps.join("<br>")}</div></div>`;
-  else if (v === "b") sol = `<div style="position:absolute;left:${innerL}px;top:104px;width:${innerW}px;height:128px;background:#fff;border:1.25px solid #0c0c0e;border-radius:10px;overflow:hidden"><div style="background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;padding:4px 12px">SOLUTION</div><div style="padding:13px 16px;display:flex;align-items:center;gap:24px">${workedStack}<div style="font-size:12.5px;line-height:1.6">${ex.worked.steps.join("<br>")}</div></div></div>`;
-  else if (v === "c") sol = `<div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:128px;border-top:.8px solid #d4d4d8;border-bottom:.8px solid #0c0c0e;padding:12px 6px;display:flex;align-items:center;gap:28px"><div><div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:#52525b;margin-bottom:10px">SOLUTION</div>${workedStack}</div><div style="font-size:12.5px;line-height:1.65;color:#27272a">${ex.worked.steps.join("<br>")}</div></div>`;
-  else if (v === "d") sol = `<div style="position:absolute;left:${innerL}px;top:104px;width:${innerW}px;height:128px;border:1.5px solid #0c0c0e;display:grid;grid-template-columns:132px 1fr"><div style="background:#f4f4f5;border-right:1.2px solid #0c0c0e;padding:10px 14px"><div style="font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;margin-bottom:10px">SOLUTION</div>${workedStack}</div><div style="padding:14px 16px;font-size:12.5px;line-height:1.55">${ex.worked.steps.join("<br>")}</div></div>`;
-  else if (v === "e") sol = `
-    <!-- Kumon-inspired double-ruled Solution bracket box -->
-    <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:128px;border:1.25px solid #0c0c0e;border-bottom:2.2px solid #0c0c0e;padding:10px 16px;display:flex;align-items:center;gap:24px;background:#fff">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
-        <span style="font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;border:1px solid #0c0c0e;padding:1px 8px">Solution</span>
-        ${workedStack}
+  const step2Diagram = `
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px">
+      <div style="font-family:var(--mono);font-size:8px;font-weight:600;color:#52525b;letter-spacing:.04em">STEP 2</div>
+      <div style="position:relative;width:54px;padding-top:18px;font-family:var(--mono);font-size:18px;line-height:22px;text-align:right;color:#0c0c0e">
+        <span style="position:absolute;top:0;left:23px;width:17px;height:15px;border:1px solid #52525b;border-radius:2px;font-size:9.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;background:#f4f4f5">+${w.carry}</span>
+        <div style="letter-spacing:3px">${w.topTens}${w.topOnes}</div>
+        <div style="border-bottom:1.4px solid #0c0c0e;padding-bottom:1px"><span style="float:left;padding-left:2px">${w.sign}</span><span style="letter-spacing:3px">${w.bottom}</span></div>
+        <div style="padding-top:2px;font-weight:700;letter-spacing:2px">${w.answer}</div>
       </div>
-      <div style="font-family:var(--mono);font-size:16px;color:#52525b">→</div>
-      <div style="font-size:12.5px;line-height:1.65;color:#0c0c0e">${ex.worked.steps.join("<br>")}</div>
-    </div>`;
-  else if (v === "f") sol = `
-    <!-- Dotted graph / Muji pad Solution strip -->
-    <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:128px;border:1px solid #a1a1aa;background-image:linear-gradient(to right, #ececef 1px, transparent 1px), linear-gradient(to bottom, #ececef 1px, transparent 1px);background-size:14px 14px;padding:12px 16px;display:flex;align-items:center;gap:24px">
-      <div style="background:#fff;border:1px solid #0c0c0e;padding:10px 14px 8px"><div style="font-family:var(--mono);font-size:9.5px;font-weight:600;margin-bottom:10px">SOLUTION</div>${workedStack}</div>
-      <div style="background:rgba(255,255,255,.94);padding:8px 12px;border:0.8px solid #d4d4d8;font-size:12px;line-height:1.6">${ex.worked.steps.join("<br>")}</div>
-    </div>`;
-  else if (v === "g") sol = `
-    <!-- Left-rail Solution block -->
-    <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:128px;display:grid;grid-template-columns:42px 1fr;gap:10px">
-      <div style="border-right:2px solid #0c0c0e;display:flex;align-items:center;justify-content:center"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.08em">SOLUTION</span></div>
-      <div style="display:flex;align-items:center;gap:24px;padding:8px 10px;border-bottom:1px solid #d4d4d8">${workedStack}<div style="font-size:12.5px;line-height:1.6">${ex.worked.steps.join("<br>")}</div></div>
-    </div>`;
-  else if (v === "h") sol = `
-    <!-- Split-Zone Focus: soft grey reading zone -->
-    <div style="position:absolute;left:${innerL}px;top:104px;width:${innerW}px;height:126px;background:#f4f4f5;border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:26px">
-      <div style="background:#fff;padding:10px 14px 8px;border-radius:6px"><div style="font-family:var(--mono);font-size:9.5px;font-weight:600;color:#52525b;margin-bottom:10px">SOLUTION</div>${workedStack}</div>
-      <div style="font-size:12.5px;line-height:1.65;color:#27272a">${ex.worked.steps.join("<br>")}</div>
-    </div>`;
-  else sol = `
-    <!-- Classic Textbook (Serif) double-rule Solution -->
-    <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:128px;border-top:2px double #0c0c0e;border-bottom:1px solid #0c0c0e;padding:12px 8px;display:flex;align-items:center;gap:28px">
-      <div><div style="font-family:var(--serif);font-style:italic;font-size:13px;font-weight:600;margin-bottom:10px">Solution</div>${workedStack}</div>
-      <div style="font-family:var(--serif);font-size:13px;line-height:1.65;color:#18181b">${ex.worked.steps.join("<br>")}</div>
-    </div>`;
+    </div>
+  `;
+  const stepNotes = `
+    <div style="font-size:11px;line-height:1.45;color:#18181b;display:flex;flex-direction:column;gap:5px">
+      <div><strong>${w.step1Text.slice(0,8)}</strong>${w.step1Text.slice(8)}</div>
+      <div><strong>${w.step2Text.slice(0,8)}</strong>${w.step2Text.slice(8)}</div>
+    </div>
+  `;
+  const diagramsPair = `<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">${step1Diagram}<span style="font-family:var(--mono);font-size:13px;color:#52525b;margin-top:10px">→</span>${step2Diagram}</div>`;
 
-  // 2x3 column stacks across full live width & height
-  const colW = 214, colGap = 14, rowH = 140, rowPitch = 146, startY = 254;
+  // Solution container (y: 96..226 = 130pt tall)
+  let sol = "";
+  if (v === "a") sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;background:#f4f4f5;border-left:3.5px solid #0c0c0e;border-radius:0 6px 6px 0;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:4px"><div style="font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Solution</div><div style="display:flex;align-items:center;gap:14px">${diagramsPair}<div style="border-left:1px solid #d4d4d8;padding-left:12px">${stepNotes}</div></div></div>`;
+  else if (v === "b") sol = `<div style="position:absolute;left:${innerL}px;top:98px;width:${innerW}px;height:128px;background:#fff;border:1.25px solid #0c0c0e;border-radius:10px;overflow:hidden"><div style="background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.06em;padding:3px 12px">SOLUTION</div><div style="padding:8px 14px;display:flex;align-items:center;gap:14px">${diagramsPair}${stepNotes}</div></div>`;
+  else if (v === "c") sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;border-top:.8px solid #d4d4d8;border-bottom:.8px solid #0c0c0e;padding:8px 4px;display:flex;flex-direction:column;justify-content:center;gap:4px"><div style="font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:#52525b">SOLUTION</div><div style="display:flex;align-items:center;gap:16px">${diagramsPair}${stepNotes}</div></div>`;
+  else if (v === "d") sol = `<div style="position:absolute;left:${innerL}px;top:98px;width:${innerW}px;height:128px;border:1.5px solid #0c0c0e;display:grid;grid-template-columns:162px 1fr"><div style="background:#f4f4f5;border-right:1.2px solid #0c0c0e;padding:7px 10px;display:flex;flex-direction:column;justify-content:center"><div style="font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.06em;margin-bottom:2px">SOLUTION</div>${diagramsPair}</div><div style="padding:10px 12px;display:flex;align-items:center">${stepNotes}</div></div>`;
+  else if (v === "e") sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;border:1.1px solid #0c0c0e;border-radius:4px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;gap:4px;background:#fff"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:9.5px;font-weight:700;border:1px solid #0c0c0e;padding:1px 7px">Solution</span><span style="font-size:10.5px;color:#52525b">Carry above the tens, multiply first, then add the carry.</span></div><div style="display:flex;align-items:center;gap:16px">${diagramsPair}${stepNotes}</div></div>`;
+  else if (v === "f") sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;border:1px solid #a1a1aa;background-image:linear-gradient(to right,#ececef 1px,transparent 1px),linear-gradient(to bottom,#ececef 1px,transparent 1px);background-size:14px 14px;padding:8px 12px;display:flex;align-items:center;gap:12px"><div style="background:#fff;border:1px solid #0c0c0e;padding:6px 10px"><div style="font-family:var(--mono);font-size:9px;font-weight:700;margin-bottom:2px">SOLUTION</div>${diagramsPair}</div><div style="background:rgba(255,255,255,.95);padding:7px 10px;border:.8px solid #d4d4d8">${stepNotes}</div></div>`;
+  else if (v === "g") sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;display:grid;grid-template-columns:42px 1fr;gap:10px"><div style="border-right:2px solid #0c0c0e;display:flex;align-items:center;justify-content:center"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.08em">SOLUTION</span></div><div style="display:flex;align-items:center;gap:14px;padding:6px;border-bottom:1px solid #d4d4d8">${diagramsPair}${stepNotes}</div></div>`;
+  else if (v === "h") sol = `<div style="position:absolute;left:${innerL}px;top:98px;width:${innerW}px;height:128px;background:#f4f4f5;border-radius:8px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;gap:3px"><div style="font-family:var(--mono);font-size:9.5px;font-weight:600;color:#52525b">SOLUTION</div><div style="display:flex;align-items:center;gap:14px"><div style="background:#fff;padding:4px 10px;border-radius:6px">${diagramsPair}</div>${stepNotes}</div></div>`;
+  else sol = `<div style="position:absolute;left:${innerL}px;top:96px;width:${innerW}px;height:130px;border-top:2px double #0c0c0e;border-bottom:1px solid #0c0c0e;padding:8px 6px;display:flex;flex-direction:column;justify-content:center;gap:3px"><div style="font-family:var(--serif);font-style:italic;font-size:12.5px;font-weight:600">Solution</div><div style="display:flex;align-items:center;gap:16px">${diagramsPair}<div style="font-family:var(--serif);font-size:12px;line-height:1.45">${w.step1Text}<br>${w.step2Text}</div></div></div>`;
+
+  // Fading carry-box scaffold layout:
+  // Row 0 (items 1-2, WITH dashed carry box): y = 236..374 (138pt tall, 30pt headroom above top number!)
+  // Transition callout banner: y = 382..410 (28pt tall)
+  // Row 1 (items 3-4, NO carry box, includes 11 x 6 no-carry!): y = 418..556 (138pt tall, 30pt headroom!)
+  // Row 2 (items 5-6, NO carry box): y = 562..700 (138pt tall, 30pt headroom!)
+  const colW = 214, colGap = 14, rowH = 138;
+  const rowYs = [236, 418, 562];
+
+  const transitionBanner = (() => {
+    const style = v === "e"
+      ? "border-top:1px solid #0c0c0e;border-bottom:1px solid #0c0c0e;background:#fff;padding:4px 6px"
+      : v === "h" || v === "a"
+      ? "background:#f4f4f5;border-radius:5px;padding:5px 10px"
+      : v === "b"
+      ? "border:1px solid #a1a1aa;border-radius:6px;background:#fafafa;padding:4px 10px"
+      : v === "i"
+      ? "border-top:.8px solid #0c0c0e;border-bottom:.8px solid #0c0c0e;font-family:var(--serif);font-style:italic;padding:4px 4px"
+      : "border-top:1px dashed #71717a;border-bottom:1px dashed #71717a;padding:4px 6px";
+    return `<div style="position:absolute;left:${innerL}px;top:380px;width:${innerW}px;font-size:10.5px;line-height:1.3;color:#18181b;${style}"><strong>Note:</strong> ${ex.transitionNote}</div>`;
+  })();
+
   const stacksHtml = ex.stacks.map((st, idx) => {
     const col = idx % 2, row = Math.floor(idx / 2);
     const x = innerL + col * (colW + colGap);
-    const y = startY + row * rowPitch;
-    const ansX = x + 36, ansY = y + 84, ansW = 74, ansH = 42;
+    const y = rowYs[row];
+    // 30pt clear carry headroom above top number (top number starts at y + 30)!
+    // Answer box at y + 88..130 (42pt tall).
+    const ansX = x + 36, ansY = y + 88, ansW = 74, ansH = 40;
     reaches.push({ x: ansX - 19.2, y: ansY - 9.6, w: ansW + 19.2 + 28.8, h: ansH + 9.6 + 9.6 });
 
     const cardDeco = v === "b" ? "border:1px solid #d4d4d8;border-radius:8px;background:#fff"
-      : v === "d" ? "border-top:1px solid #0c0c0e;border-bottom:.8px solid #d4d4d8"
-      : v === "a" ? "border-top:.8px solid #e4e4e7"
-      : v === "e" ? (col === 0 ? "border-right:.8px solid #d4d4d8" : "")
+      : v === "d" ? "border-top:1px solid #0c0c0e"
+      : v === "a" ? (row > 0 ? "border-top:.8px solid #e4e4e7" : "")
       : v === "g" ? "border-left:2px solid #e4e4e7"
-      : v === "h" ? "background:#ffffff"
-      : "";
+      : ""; // E (Kumon), C (Open Paper), F, H, I stay clean & open around the carry zone!
 
     const numHtml = v === "b"
-      ? `<span style="position:absolute;left:8px;top:10px;width:20px;height:20px;border-radius:99px;background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
+      ? `<span style="position:absolute;left:8px;top:30px;width:20px;height:20px;border-radius:99px;background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
       : v === "e"
-      ? `<span style="position:absolute;left:6px;top:12px;font-family:var(--mono);font-size:12px;font-weight:600;color:#0c0c0e">(${st.n})</span>`
+      ? `<span style="position:absolute;left:4px;top:32px;font-family:var(--mono);font-size:12px;font-weight:600;color:#0c0c0e">(${st.n})</span>`
       : v === "g"
-      ? `<span style="position:absolute;left:6px;top:10px;font-family:var(--mono);font-size:15px;font-weight:700;color:#a1a1aa">0${st.n}</span>`
+      ? `<span style="position:absolute;left:6px;top:30px;font-family:var(--mono);font-size:15px;font-weight:700;color:#a1a1aa">0${st.n}</span>`
       : v === "i"
-      ? `<span style="position:absolute;left:6px;top:12px;width:19px;height:19px;border:.9px solid #0c0c0e;font-family:var(--serif);font-size:11.5px;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
-      : `<span style="position:absolute;left:8px;top:12px;font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${st.n}.</span>`;
+      ? `<span style="position:absolute;left:6px;top:32px;width:19px;height:19px;border:.9px solid #0c0c0e;font-family:var(--serif);font-size:11.5px;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
+      : `<span style="position:absolute;left:8px;top:32px;font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${st.n}.</span>`;
+
+    // Intro carry box directly above the tens digit (left = 74px aligns dead-center over st.tens!)
+    const carryBoxHtml = st.showCarryBox ? `
+      <div style="position:absolute;left:${v==="e"?71:74}px;top:7px;width:18px;height:18px;border:1px dashed #71717a;border-radius:2px;background:#fafafa"></div>
+      ${st.showCarryHint ? `<span style="position:absolute;left:97px;top:11px;font-family:var(--mono);font-size:8.5px;color:#52525b">← carry</span>` : ""}
+    ` : "";
 
     const workGuide = v === "f"
       ? "border:.8px solid #d4d4d8;background-image:linear-gradient(to right,#ececef 1px,transparent 1px),linear-gradient(to bottom,#ececef 1px,transparent 1px);background-size:14px 14px"
@@ -963,15 +1009,18 @@ function renderExampleSheet(v) {
       ? "border:.8px dashed #d4d4d8;border-radius:5px"
       : "";
 
+    const digitSpacing = v === "e" ? "letter-spacing:5px" : "letter-spacing:3px";
+
     return `
       <div style="position:absolute;left:${x}px;top:${y}px;width:${colW}px;height:${rowH}px;${cardDeco}">
         ${numHtml}
-        <div style="position:absolute;left:36px;top:16px;width:74px;font-family:var(--mono);font-size:22px;line-height:28px;text-align:right;color:#0c0c0e">
-          <div style="padding-right:4px">${st.top}</div>
-          <div style="border-bottom:1.4px solid #0c0c0e;padding-right:4px;padding-bottom:3px"><span style="float:left;padding-left:6px">×</span>${st.bottom}</div>
+        ${carryBoxHtml}
+        <div style="position:absolute;left:36px;top:30px;width:74px;font-family:var(--mono);font-size:21px;line-height:25px;text-align:right;color:#0c0c0e">
+          <div style="padding-right:3px;${digitSpacing}">${st.tens}${st.ones}</div>
+          <div style="border-bottom:1.4px solid #0c0c0e;padding-right:3px;padding-bottom:2px"><span style="float:left;padding-left:6px;letter-spacing:0">×</span><span style="${digitSpacing}">${st.bottom}</span></div>
         </div>
-        <div class="ans-slot col-ans" style="position:absolute;left:36px;top:84px;width:74px;height:42px"></div>
-        <div style="position:absolute;left:144px;top:10px;width:62px;height:120px;${workGuide}">
+        <div class="ans-slot col-ans" style="position:absolute;left:36px;top:88px;width:74px;height:40px"></div>
+        <div style="position:absolute;left:144px;top:12px;width:62px;height:116px;${workGuide}">
           ${v === "b" || v === "d" || v === "f" ? `<span style="font-family:var(--mono);font-size:8px;color:#71717a;display:block;padding:2px 4px">WORK</span>` : ""}
         </div>
       </div>
@@ -983,8 +1032,105 @@ function renderExampleSheet(v) {
       ${cornerMarks(side)}
       ${pageHeader(v, side, ex.instruction, true)}
       ${sol}
+      ${transitionBanner}
       ${stacksHtml}
       ${pageFooter(v, side, ex.page, 1, 11)}
+      ${guideLayer(side, reaches)}
+    </div>
+  `;
+}
+
+// FIRST-INTRO SHEET + "WHY IT WORKS" CONCEPTUAL BRIDGE NOTE (inspired by Kumon C51a: side-by-side Addition vs Multiplication)
+function renderIntroSheet(v) {
+  const side = "front", left = 90, innerL = left + 22, innerW = 442;
+  const intro = CONTENT.intro;
+  const reaches = [];
+
+  // 2x3 gentle no-carry stacks (y = 104..524) + generous conceptual bridge "Note" at the bottom (y = 542..690)
+  const colW = 214, colGap = 14, rowH = 132, rowPitch = 140, startY = 104;
+  const stacksHtml = intro.stacks.map((st, idx) => {
+    const col = idx % 2, row = Math.floor(idx / 2);
+    const x = innerL + col * (colW + colGap);
+    const y = startY + row * rowPitch;
+    const ansX = x + 36, ansY = y + 84, ansW = 74, ansH = 40;
+    reaches.push({ x: ansX - 19.2, y: ansY - 9.6, w: ansW + 19.2 + 28.8, h: ansH + 9.6 + 9.6 });
+
+    const cardDeco = v === "b" ? "border:1px solid #d4d4d8;border-radius:8px;background:#fff"
+      : v === "d" ? "border-top:1px solid #0c0c0e"
+      : v === "a" ? (row > 0 ? "border-top:.8px solid #e4e4e7" : "")
+      : v === "g" ? "border-left:2px solid #e4e4e7"
+      : "";
+    const numHtml = v === "b"
+      ? `<span style="position:absolute;left:8px;top:24px;width:20px;height:20px;border-radius:99px;background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
+      : v === "e"
+      ? `<span style="position:absolute;left:4px;top:26px;font-family:var(--mono);font-size:12px;font-weight:600;color:#0c0c0e">(${st.n})</span>`
+      : v === "g"
+      ? `<span style="position:absolute;left:6px;top:24px;font-family:var(--mono);font-size:15px;font-weight:700;color:#a1a1aa">0${st.n}</span>`
+      : v === "i"
+      ? `<span style="position:absolute;left:6px;top:26px;width:19px;height:19px;border:.9px solid #0c0c0e;font-family:var(--serif);font-size:11.5px;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
+      : `<span style="position:absolute;left:8px;top:26px;font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${st.n}.</span>`;
+    const digitSpacing = v === "e" ? "letter-spacing:5px" : "letter-spacing:3px";
+
+    return `
+      <div style="position:absolute;left:${x}px;top:${y}px;width:${colW}px;height:${rowH}px;${cardDeco}">
+        ${numHtml}
+        <div style="position:absolute;left:36px;top:24px;width:74px;font-family:var(--mono);font-size:21px;line-height:26px;text-align:right;color:#0c0c0e">
+          <div style="padding-right:3px;${digitSpacing}">${st.tens}${st.ones}</div>
+          <div style="border-bottom:1.4px solid #0c0c0e;padding-right:3px;padding-bottom:2px"><span style="float:left;padding-left:6px;letter-spacing:0">×</span><span style="${digitSpacing}">${st.bottom}</span></div>
+        </div>
+        <div class="ans-slot col-ans" style="position:absolute;left:36px;top:84px;width:74px;height:40px"></div>
+      </div>
+    `;
+  }).join("");
+
+  // Conceptual "Note / Why it works" bridge panel at bottom (y = 538..690)
+  const miniAdd = `
+    <div style="text-align:center">
+      <div style="font-size:10.5px;color:#52525b;margin-bottom:3px">(Addition)</div>
+      <div style="width:62px;font-family:var(--mono);font-size:18px;line-height:22px;text-align:right">
+        <div style="letter-spacing:3px">${intro.exampleAdd.top}</div>
+        <div style="border-bottom:1.4px solid #0c0c0e;padding-bottom:1px"><span style="float:left">+</span><span style="letter-spacing:3px">${intro.exampleAdd.bottom}</span></div>
+        <div style="padding-top:2px;font-weight:700;letter-spacing:3px">${intro.exampleAdd.ans}</div>
+      </div>
+    </div>
+  `;
+  const miniMul = `
+    <div style="text-align:center">
+      <div style="font-size:10.5px;color:#52525b;margin-bottom:3px">(Multiplication)</div>
+      <div style="width:62px;font-family:var(--mono);font-size:18px;line-height:22px;text-align:right">
+        <div style="letter-spacing:3px">${intro.exampleMul.top}</div>
+        <div style="border-bottom:1.4px solid #0c0c0e;padding-bottom:1px"><span style="float:left">×</span><span style="letter-spacing:3px">${intro.exampleMul.bottom}</span></div>
+        <div style="padding-top:2px;font-weight:700;letter-spacing:3px">${intro.exampleMul.ans}</div>
+      </div>
+    </div>
+  `;
+  const noteWrapStyle = v === "e"
+    ? "border-top:2px solid #0c0c0e;padding:12px 4px 0"
+    : v === "a" || v === "h"
+    ? "background:#f4f4f5;border-left:3.5px solid #0c0c0e;border-radius:0 6px 6px 0;padding:12px 16px"
+    : v === "b"
+    ? "border:1.25px solid #0c0c0e;border-radius:10px;padding:12px 16px;background:#fff"
+    : v === "i"
+    ? "border-top:2px double #0c0c0e;border-bottom:1px solid #0c0c0e;padding:10px 4px"
+    : "border:1px solid #0c0c0e;padding:12px 14px;background:#fff";
+
+  const noteHtml = `
+    <div style="position:absolute;left:${innerL}px;top:538px;width:${innerW}px;height:150px;${noteWrapStyle};display:flex;flex-direction:column;justify-content:center;gap:10px">
+      <div style="display:flex;align-items:center;gap:22px">
+        <span style="font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 8px;border:1px solid #0c0c0e;border-radius:3px;align-self:flex-start">${v === "e" ? "Note" : intro.noteTitle}</span>
+        <div style="display:flex;align-items:center;gap:20px">${miniAdd}<span style="font-family:var(--mono);font-size:16px;color:#52525b">=</span>${miniMul}</div>
+      </div>
+      <div style="font-family:${v==="i"?"var(--serif)":"var(--sans)"};font-size:12.5px;font-weight:500;color:#0c0c0e">${intro.noteBody}</div>
+    </div>
+  `;
+
+  return `
+    <div class="page-canvas var-${v}">
+      ${cornerMarks(side)}
+      ${pageHeader(v, side, intro.instruction, true)}
+      ${stacksHtml}
+      ${noteHtml}
+      ${pageFooter(v, side, intro.page, 1, 1)}
       ${guideLayer(side, reaches)}
     </div>
   `;
@@ -1084,7 +1230,7 @@ function renderWordSheet(v) {
       : v === "b"
       ? "border:1px solid #d4d4d8;border-radius:7px;background:#fafafa"
       : v === "e"
-      ? "border:1px solid #0c0c0e;background:#fff"
+      ? "border:0;background:transparent" /* Kumon-inspired: wide open white paper under (Show your work.) */
       : v === "a" || v === "g" || v === "h"
       ? "border:.9px solid #d4d4d8;border-radius:5px;background:#fff"
       : "border:.8px dashed #a1a1aa;border-radius:2px;background:#fff";
@@ -1109,10 +1255,10 @@ function renderWordSheet(v) {
           ${numBadge}
           <div>${it.text}</div>
         </div>
-        <div style="position:absolute;left:${workLeft}px;top:68px;width:${workW}px;height:104px;${workBoxStyle};padding:5px 8px">
-          <span style="font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:#52525b">Work</span>
+        <div style="position:absolute;left:${workLeft}px;top:68px;width:${workW}px;height:104px;${workBoxStyle};padding:${v==="e"?"2px 0":"5px 8px"}">
+          <span style="font-family:${v==="e"?"var(--sans)":"var(--mono)"};font-size:${v==="e"?"11px":"9px"};letter-spacing:${v==="e"?"0":".05em"};text-transform:${v==="e"?"none":"uppercase"};color:#52525b">${v === "e" ? "(Show your work.)" : "Work"}</span>
         </div>
-        <div style="position:absolute;left:${ansLocalX}px;top:94px;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:#52525b">Answer</div>
+        <div style="position:absolute;left:${ansLocalX}px;top:94px;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:${v==="e"?"none":"uppercase"};color:#52525b">${v === "e" ? "(Ans.)" : "Answer"}</div>
         <div class="ans-slot" style="position:absolute;left:${ansLocalX}px;top:112px;width:${ansW}px;height:${ansH}px"></div>
         <div style="position:absolute;left:${unitLocalX}px;top:125px;font-family:${v==="i"?"var(--serif)":"var(--sans)"};font-size:13.5px;font-weight:500;color:#0c0c0e">${it.unit}</div>
       </div>
@@ -1189,6 +1335,7 @@ function renderInsideCover(v) {
 
 function renderInside(kind, v) {
   if (kind === "example") return renderExampleSheet(v);
+  if (kind === "intro") return renderIntroSheet(v);
   if (kind === "practice") return renderPracticeSheet(v);
   if (kind === "word") return renderWordSheet(v);
   return renderInsideCover(v);
@@ -1197,7 +1344,7 @@ function renderInside(kind, v) {
 // URL state sync (prototype/UI.md)
 const params = new URLSearchParams(location.search);
 let state = {
-  pageKind: ["example","practice","word","inside"].includes(params.get("page")) ? params.get("page") : "example",
+  pageKind: ["example","intro","practice","word","inside"].includes(params.get("page")) ? params.get("page") : "example",
   inspectSingle: params.get("mode") === "single",
   activeVar: INSIDE_VARS.some(x => x.id === params.get("variant")) ? params.get("variant") : "a",
   boxed: params.get("boxes") !== "0",
