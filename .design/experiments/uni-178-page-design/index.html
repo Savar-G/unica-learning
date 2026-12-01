@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNI-178 · Unica Workbook v2 Page Design Variations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --soft: #faf9f7;
+    --card: #f5f4f2;
+    --ink: #0c0c0e;
+    --ink-2: #44444c;
+    --ink-3: #8a8a93;
+    --line: #e4e4e7;
+    --line-soft: #ececef;
+    --btn: #2b2622;
+    --accent: #ff6a3d;
+    --accent-soft: #fff1ea;
+    --tang-ink: #b43d12;
+    --sun: #ffc93c;
+    --sky: #5b8def;
+    --leaf: #2fb37a;
+    --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--soft); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+
+  /* Top chrome */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(255,255,255,.94); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px clamp(16px, 3vw, 36px);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark { display: inline-flex; align-items: baseline; font-weight: 600; font-size: 16px; letter-spacing: -.02em; }
+  .brand-sq { width: 7px; height: 7px; background: var(--accent); display: inline-block; margin-left: 3px; }
+  .eyebrow {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink-2); padding: 3px 8px; background: var(--card); border-radius: 4px;
+  }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .seg {
+    display: inline-flex; background: var(--card); padding: 3px; border-radius: 8px; border: 1px solid var(--line);
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 12.5px; font-weight: 500;
+    padding: 6px 11px; border-radius: 6px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .seg button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .toggle-btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink-2); font-family: var(--sans);
+    font-size: 12.5px; font-weight: 500; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .toggle-btn.active { border-color: var(--sky); background: #eff6ff; color: #1d4ed8; }
+  .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--ink-3); }
+  .toggle-btn.active .dot { background: var(--sky); }
+
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 36px) 64px; }
+
+  /* Intro & summary */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-bottom: 28px; }
+  @media (max-width: 960px) { .hero { grid-template-columns: 1fr; } }
+  .hero h1 { margin: 8px 0 10px; font-size: clamp(28px, 3.2vw, 40px); font-weight: 300; letter-spacing: -.035em; line-height: 1.08; }
+  .hero p { margin: 0 0 12px; font-size: 15px; line-height: 1.55; color: var(--ink-2); max-width: 64ch; }
+  .rec-card {
+    background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 10px; padding: 16px 18px;
+  }
+  .rec-kicker { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--tang-ink); font-weight: 500; }
+  .rec-card h2 { margin: 6px 0 8px; font-size: 18px; font-weight: 500; letter-spacing: -.015em; }
+  .rec-card p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+  .rec-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rec-pill { font-family: var(--mono); font-size: 11px; background: var(--soft); border: 1px solid var(--line); padding: 3px 8px; border-radius: 4px; color: var(--ink-2); }
+
+  /* Variation summary cards */
+  .var-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 28px; }
+  @media (max-width: 1080px) { .var-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .var-strip { grid-template-columns: 1fr; } }
+  .var-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .var-card.recommended { border-color: var(--ink); box-shadow: 0 2px 10px rgba(12,12,14,.06); }
+  .var-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .var-code { font-family: var(--mono); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--card); color: var(--ink); }
+  .var-card.recommended .var-code { background: var(--ink); color: #fff; }
+  .var-tag { font-family: var(--mono); font-size: 10.5px; color: var(--tang-ink); background: var(--accent-soft); padding: 2px 7px; border-radius: 4px; }
+  .var-card h3 { margin: 2px 0 0; font-size: 15.5px; font-weight: 500; }
+  .var-card p { margin: 0; font-size: 12.5px; line-height: 1.48; color: var(--ink-2); }
+  .var-meta { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line-soft); font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+
+  /* Section header */
+  .sec-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px;
+    margin: 34px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+  .sec-head h2 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
+  .sec-head span { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+
+  /* 4-column comparison row */
+  .compare-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1180px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .compare-grid { grid-template-columns: 1fr; } }
+
+  /* 5-page single variation view */
+  .single-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 1080px) { .single-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .single-grid { grid-template-columns: 1fr; } }
+
+  .sheet-card { display: flex; flex-direction: column; gap: 8px; }
+  .sheet-label { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+  .sheet-label small { font-family: var(--mono); font-size: 11px; color: var(--ink-3); font-weight: 400; }
+  .sheet-frame {
+    position: relative; width: 100%; aspect-ratio: 612 / 792;
+    background: #fff; border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.09), 0 8px 24px rgba(0,0,0,.05);
+    overflow: hidden; cursor: zoom-in; transition: transform .16s ease, box-shadow .16s ease;
+    border: 1px solid rgba(12,12,14,.09);
+  }
+  .sheet-frame:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.11), 0 14px 30px rgba(0,0,0,.08); }
+
+  /* Exact 612 x 792 pt print canvas */
+  .page-canvas {
+    position: absolute; top: 0; left: 0; width: 612px; height: 792px;
+    transform-origin: top left; background: #ffffff; color: #0c0c0e;
+    font-family: var(--sans); overflow: hidden; user-select: none;
+  }
+
+  /* Corner L scan marks (exact contract: 13.5x13.5pt, 2pt stroke) */
+  .scan-mark { position: absolute; width: 13.5px; height: 13.5px; pointer-events: none; }
+  .scan-mark.tl { border-top: 2px solid #0c0c0e; border-left: 2px solid #0c0c0e; }
+  .scan-mark.tr { border-top: 2px solid #0c0c0e; border-right: 2px solid #0c0c0e; }
+  .scan-mark.bl { border-bottom: 2px solid #0c0c0e; border-left: 2px solid #0c0c0e; }
+  .scan-mark.br { border-bottom: 2px solid #0c0c0e; border-right: 2px solid #0c0c0e; }
+
+  /* Print Rules Overlay (hidden unless body.show-guides) */
+  .guide-layer { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+  body.show-guides .guide-layer { display: block; }
+  .guide-spine {
+    position: absolute; top: 0; bottom: 0; width: 90px;
+    background: repeating-linear-gradient(-45deg, rgba(255,106,61,.11), rgba(255,106,61,.11) 6px, rgba(255,106,61,.03) 6px, rgba(255,106,61,.03) 12px);
+    border-right: 1.5px dashed rgba(255,106,61,.75);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .guide-spine.right { right: 0; left: auto; border-right: 0; border-left: 1.5px dashed rgba(255,106,61,.75); }
+  .guide-spine span {
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    font-family: var(--mono); font-size: 10px; font-weight: 600; color: #b43d12; letter-spacing: .06em;
+    background: rgba(255,255,255,.88); padding: 4px 2px; border-radius: 3px;
+  }
+  .guide-margin {
+    position: absolute; border: 1px dashed rgba(91,141,239,.65);
+    top: 36px; bottom: 36px;
+  }
+  .guide-margin.front { left: 90px; right: 36px; }
+  .guide-margin.back { left: 36px; right: 90px; }
+  .guide-reach {
+    position: absolute; border: 1px dashed rgba(47,179,122,.75); background: rgba(47,179,122,.06);
+  }
+
+  /* Answer areas: boxed vs unboxed */
+  .ans-slot {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: #fff; position: relative;
+  }
+  body.mode-boxed .ans-slot { border: 1px solid #0c0c0e; border-radius: 4px; }
+  body.mode-boxed .var-c .ans-slot { border: 0.9px solid #18181b; border-radius: 2px; }
+  body.mode-boxed .var-b .ans-slot { border: 1.15px solid #0c0c0e; border-radius: 6px; }
+  body.mode-boxed .var-d .ans-slot { border: 1.2px solid #0c0c0e; border-radius: 2px; }
+
+  /* Without answer boxes: crisp writing baseline + tiny faint guide ticks so child still aligns cleanly */
+  body.mode-unboxed .ans-slot {
+    border: 0; border-bottom: 1.15px solid #0c0c0e; border-radius: 0; background: transparent;
+  }
+  body.mode-unboxed .ans-slot::before,
+  body.mode-unboxed .ans-slot::after {
+    content: ""; position: absolute; bottom: 0; width: 1px; height: 4px; background: #a1a1aa;
+  }
+  body.mode-unboxed .ans-slot::before { left: 0; }
+  body.mode-unboxed .ans-slot::after { right: 0; }
+  body.mode-unboxed .ans-slot.col-ans { border-bottom: 0; } /* column arithmetic already has horizontal rule above */
+  body.mode-unboxed .ans-slot.col-ans::before,
+  body.mode-unboxed .ans-slot.col-ans::after { display: none; }
+
+  /* Box vs No-Box side-by-side comparison strip */
+  .box-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 820px) { .box-compare { grid-template-columns: 1fr; } }
+  .box-compare-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .box-compare-card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 500; }
+  .box-compare-card p { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+  .force-boxed .ans-slot { border: 1px solid #0c0c0e !important; border-radius: 4px !important; background: #fff !important; }
+  .force-boxed .ans-slot::before, .force-boxed .ans-slot::after { display: none !important; }
+  .force-unboxed .ans-slot { border: 0 !important; border-bottom: 1.15px solid #0c0c0e !important; border-radius: 0 !important; background: transparent !important; }
+  .force-unboxed .ans-slot.col-ans { border-bottom: 0 !important; }
+
+  /* Recommendation & comparison table */
+  .rec-section {
+    margin-top: 40px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px;
+  }
+  .rec-section h2 { margin: 0 0 10px; font-size: 22px; font-weight: 400; letter-spacing: -.025em; }
+  .rec-section p { font-size: 14.5px; line-height: 1.6; color: var(--ink-2); max-width: 82ch; }
+  .matrix { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 13px; }
+  .matrix th, .matrix td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  .matrix th { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); background: var(--soft); }
+  .matrix tr.best td { background: #fffaf5; }
+  .badge-yes { font-family: var(--mono); font-size: 11px; color: #146b45; background: #e3f5ec; padding: 2px 6px; border-radius: 4px; }
+  .badge-mid { font-family: var(--mono); font-size: 11px; color: #6e5200; background: #fff2c7; padding: 2px 6px; border-radius: 4px; }
+
+  /* Zoom modal */
+  dialog.zoom-dialog {
+    padding: 0; border: 0; border-radius: 12px; background: transparent; max-width: 96vw;
+    overflow: visible;
+  }
+  dialog.zoom-dialog::backdrop { background: rgba(12,12,14,.68); backdrop-filter: blur(4px); }
+  .zoom-shell {
+    background: #fff; border-radius: 12px; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 24px 64px rgba(0,0,0,.35);
+  }
+  .zoom-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .zoom-bar strong { font-size: 14px; font-weight: 500; }
+  .zoom-close {
+    border: 1px solid var(--line); background: var(--soft); color: var(--ink); font-family: var(--sans);
+    font-size: 12.5px; font-weight: 500; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  }
+  .zoom-stage {
+    position: relative; width: min(612px, 86vw); aspect-ratio: 612 / 792;
+    border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #fff;
+  }
+</style>
+</head>
+<body class="mode-boxed">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">Unica Learning<span class="brand-sq"></span></span>
+    <span class="eyebrow">UNI-178 · Page Design Exploration</span>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="View mode">
+      <button id="btnViewCompare" class="active" type="button">Compare all 4</button>
+      <button id="btnViewA" type="button">A only</button>
+      <button id="btnViewB" type="button">B only</button>
+      <button id="btnViewC" type="button">C only</button>
+      <button id="btnViewD" type="button">D only</button>
+    </div>
+    <div class="seg" role="group" aria-label="Answer box mode">
+      <button id="btnBoxed" class="active" type="button">With answer boxes</button>
+      <button id="btnUnboxed" type="button">Without answer boxes</button>
+    </div>
+    <button id="btnGuides" class="toggle-btn" type="button"><span class="dot"></span>Show print zones (1.25&quot; spine &amp; reach)</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <span class="eyebrow">V1 · Same Invented Content · US Letter 8.5 × 11 in · B&amp;W Inside / Colour Cover</span>
+      <h1>Four page design directions for Workbook Generator v2</h1>
+      <p>
+        Every variation below renders the <strong>exact same invented Level 3 content</strong> (Leo Park · Workbook 4 · Topic <code>3-4 · Multiplying by 6</code>)
+        at true US Letter proportions (<code>612 × 792 pt</code>). All four obey every physical &amp; scanning constraint:
+        <code>1.25 in</code> clear spine zone (left on odd pages, right on even pages), <code>≥ 0.5 in</code> margins,
+        small outer-corner QR code, aligned answer columns, work space outside every answer&apos;s reach, full-page width &amp; height fill (<code>UNI-299</code>),
+        header time log on Day 1, repeat attempt mark <code>#2</code> in the footer (<code>UNI-144</code>), and zero tick-box/true-false/circle items.
+        <strong>Click any page to inspect at full 1:1 scale.</strong>
+      </p>
+    </div>
+    <aside class="rec-card">
+      <div class="rec-kicker">Written Recommendation · For V3 (UNI-181)</div>
+      <h2>Pick Variation A (Editorial Grid), borrowing D&apos;s subtle work grid on word sheets</h2>
+      <p>
+        <strong>Variation A</strong> feels unmistakably Unica (Warm Swiss typography, grainy colour cover, calm hairline rules inside),
+        keeps ink density low for crisp phone scanning on bound paper, works equally well <em>with or without</em> answer boxes (ready for <code>UNI-145</code>),
+        and maps directly onto fixed Typst rectangles in <code>page.typ</code> with zero complex shapes.
+      </p>
+      <div class="rec-pills">
+        <span class="rec-pill">Best scan contrast</span>
+        <span class="rec-pill">Lowest visual clutter</span>
+        <span class="rec-pill">Native to DESIGN.md</span>
+        <span class="rec-pill">Clean Typst geometry</span>
+      </div>
+    </aside>
+  </section>
+
+  <section class="var-strip">
+    <article class="var-card recommended">
+      <div class="var-head"><span class="var-code">VARIATION A</span><span class="var-tag">Recommended</span></div>
+      <h3>Editorial Grid (Unica Native)</h3>
+      <p>Hairline dividers, light-grey left-bar <strong>Solution</strong> block, compact pill header time log, subtle footer <code>#2</code> pill, signature grainy Unica cover with 3×3 colour mark.</p>
+      <div class="var-meta">Feel: Calm, modern, unmistakably Unica · Toner: Low</div>
+    </article>
+    <article class="var-card">
+      <div class="var-head"><span class="var-code">VARIATION B</span></div>
+      <h3>Studio Notebook (Framed Cards)</h3>
+      <p>Soft rounded problem cards, solid black circular item numbers, inverted black <strong>SOLUTION</strong> tab, crisp colour-block geometric cover.</p>
+      <div class="var-meta">Feel: Guided, tactile, kid-friendly · Toner: Medium</div>
+    </article>
+    <article class="var-card">
+      <div class="var-head"><span class="var-code">VARIATION C</span></div>
+      <h3>Open Paper (Minimal Textbook)</h3>
+      <p>Maximum white space and pencil-first restraint: horizontal rules only, understated serif-free editorial <strong>Solution</strong> band, quiet architectural cover.</p>
+      <div class="var-meta">Feel: Classic, airy, ultra-clean · Toner: Lowest</div>
+    </article>
+    <article class="var-card">
+      <div class="var-head"><span class="var-code">VARIATION D</span></div>
+      <h3>Structured Band (High-Contrast)</h3>
+      <p>Solid-ink topic code chip, two-column split <strong>Solution</strong> with numbered steps, faint non-marking dot grid in work boxes, charcoal-band poster cover.</p>
+      <div class="var-meta">Feel: Crisp, structured, strong anchors · Toner: Medium-High</div>
+    </article>
+  </section>
+
+  <div id="boardsRoot"></div>
+
+  <!-- Dedicated side-by-side With vs Without Answer Boxes close-up for UNI-145 -->
+  <section class="sec-head">
+    <h2>Answer-box readiness (for UNI-145 physical test)</h2>
+    <span>Shown on Recommended Variation A · Toggle the top switch to inspect all 4 variations in either mode</span>
+  </section>
+  <section class="box-compare" id="boxCompareRoot"></section>
+
+  <!-- Written Recommendation & Evaluation Matrix -->
+  <section class="rec-section" id="recommendation">
+    <h2>Written recommendation &amp; decision notes for V3 (UNI-181)</h2>
+    <p>
+      <strong>Recommendation: Choose Variation A (Editorial Grid)</strong> as the v2 page system, with one small optional borrow from Variation D:
+      a very faint non-marking light-grey dot grid (<code>#E4E4E7</code>, 18 pt pitch) inside word-problem work boxes to help younger kids keep stacked arithmetic straight without adding scanner noise.
+    </p>
+    <table class="matrix">
+      <thead>
+        <tr>
+          <th>Criterion</th>
+          <th>A · Editorial Grid (Rec.)</th>
+          <th>B · Studio Notebook</th>
+          <th>C · Open Paper</th>
+          <th>D · Structured Band</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="best">
+          <td><strong>Brand match (DESIGN.md)</strong></td>
+          <td><span class="badge-yes">Strongest</span> Direct print sibling of Unica Warm + grainy colour cover + Geist Mono eyebrows.</td>
+          <td>Friendly and coherent; rounded cards echo Parent dashboard slightly more than print.</td>
+          <td>Clean and timeless, but cover feels quieter and less immediately warm.</td>
+          <td>Bold poster look; charcoal cover band feels heavier than Unica&apos;s light white canvas.</td>
+        </tr>
+        <tr class="best">
+          <td><strong>Scanner &amp; B&amp;W print reliability</strong></td>
+          <td><span class="badge-yes">High</span> Hairlines &amp; light grey tint stay completely clear of answer reach; zero dark ink near boxes.</td>
+          <td>Good; extra card borders add strokes near edges on dense 16-item practice sheets.</td>
+          <td><span class="badge-yes">Highest</span> Minimal non-answer ink on the page; lowest toner usage.</td>
+          <td>Good inside; heavier black header chip &amp; dark cover consume more toner on duplex print.</td>
+        </tr>
+        <tr class="best">
+          <td><strong>Works both with &amp; without answer boxes (UNI-145)</strong></td>
+          <td><span class="badge-yes">Seamless</span> Aligned column baselines + subtle end ticks read clearly even with boxes removed.</td>
+          <td>Card borders keep unboxed answers located cleanly, though card + box feels double-framed when boxed.</td>
+          <td><span class="badge-yes">Seamless</span> Open paper looks especially natural unboxed; word-sheet answer spot needs clear label.</td>
+          <td>Strong alignment both ways; dark header anchors the eye down to aligned columns.</td>
+        </tr>
+        <tr class="best">
+          <td><strong>Child clarity (Ages 5–14 / K–9)</strong></td>
+          <td><span class="badge-yes">Scales K–9</span> Calm enough for Grade 8 algebra, clear enough for Level 1–3 with scaled type.</td>
+          <td>Great for Levels 1–3; cards can feel young for Levels 7–9.</td>
+          <td>Great for Levels 5–9; slightly sparse containment for younger word problems.</td>
+          <td>Very clear hierarchy for all ages; light work grid helps column alignment.</td>
+        </tr>
+        <tr class="best">
+          <td><strong>Typst fixed-geometry simplicity (B5)</strong></td>
+          <td><span class="badge-yes">Trivial</span> Pure rects, rules, and text — zero custom paths needed in <code>page.typ</code>.</td>
+          <td>Needs rounded-rect radius support and badge circles in <code>page.typ</code>.</td>
+          <td><span class="badge-yes">Trivial</span> Pure rules and text.</td>
+          <td>Easy; dot grid is a small deterministic loop of faint dots inside <code>work</code> rect.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>Two open choices for Savar &amp; Cedric in V3 (UNI-181):</strong>
+      (1) Confirm whether to include D&apos;s faint non-marking dot grid inside word-sheet work boxes (helps kids align carries, zero impact on answer crops).
+      (2) Apply the physical scan outcome from <code>UNI-145</code> (boxed vs. unboxed answer areas + 20 vs. 10 image-px crop margin) directly onto the chosen variation.
+    </p>
+  </section>
+</main>
+
+<dialog class="zoom-dialog" id="zoomDialog">
+  <div class="zoom-shell">
+    <div class="zoom-bar">
+      <strong id="zoomTitle">Page preview</strong>
+      <button class="zoom-close" id="zoomClose" type="button">Close (Esc)</button>
+    </div>
+    <div class="zoom-stage" id="zoomStage"></div>
+  </div>
+</dialog>
+
+<script>
+// Strictly invented Level 3 sample content — shared verbatim by all 4 variations.
+const CONTENT = {
+  child: "Leo Park",
+  workbookNum: 4,
+  days: 10,
+  levelNum: 3,
+  levelTitle: "Multiplication & Division",
+  topicCode: "3-4",
+  topicTitle: "Multiplying by 6",
+  skills: [
+    "Multiply by 6, 7, and 8 with quick recall and column steps",
+    "Use equal groups and bar models to check products",
+    "Solve two-step word problems with clear units"
+  ],
+  plan: [
+    { day: "Day 1", topic: "3-4 · Multiplying by 6 (examples & stacks)", pages: "1–4" },
+    { day: "Day 2", topic: "3-4 · Multiplying by 6 (fluency & stories)", pages: "5–8" },
+    { day: "Day 3", topic: "3-5 · Multiplying by 7 (groups & stacks)", pages: "9–12" },
+    { day: "Day 4", topic: "3-5 · Multiplying by 7 (fluency & stories)", pages: "13–16" },
+    { day: "Day 5", topic: "3-5 · Mixed practice & review", pages: "17–20" },
+    { day: "Day 6", topic: "3-6 · Multiplying by 8 (examples & stacks)", pages: "21–24" },
+    { day: "Day 7", topic: "3-6 · Multiplying by 8 (fluency & stories)", pages: "25–28" },
+    { day: "Day 8", topic: "3-6 · Multiplying by 6, 7, and 8 together", pages: "29–32" },
+    { day: "Day 9", topic: "3-6 · Multi-step word problems", pages: "33–36" },
+    { day: "Day 10", topic: "Level 3 check-in · Mixed set", pages: "37–40" }
+  ],
+  example: {
+    page: 11,
+    side: "front",
+    instruction: "Read the solution, then solve each problem.",
+    worked: {
+      top: "47",
+      sign: "×",
+      bottom: "6",
+      carry: "4",
+      answer: "282",
+      steps: [
+        "1. Ones: 6 × 7 = 42. Write 2, carry 4 tens.",
+        "2. Tens: 6 × 4 = 24. Add the carried 4 to get 28.",
+        "3. Answer: 282."
+      ]
+    },
+    stacks: [
+      { n: 1, top: "24", bottom: "6" },
+      { n: 2, top: "38", bottom: "6" },
+      { n: 3, top: "53", bottom: "6" },
+      { n: 4, top: "64", bottom: "6" },
+      { n: 5, top: "75", bottom: "6" },
+      { n: 6, top: "89", bottom: "6" }
+    ]
+  },
+  practice: {
+    page: 14,
+    attempt: 2,
+    side: "back",
+    instruction: "Write each product.",
+    left: [
+      { n: 1, expr: "6 × 3 =" },
+      { n: 2, expr: "6 × 7 =" },
+      { n: 3, expr: "6 × 9 =" },
+      { n: 4, expr: "8 × 6 =" },
+      { n: 5, expr: "6 × 4 =" },
+      { n: 6, expr: "6 × 12 =" },
+      { n: 7, expr: "11 × 6 =" },
+      { n: 8, expr: "6 × 5 =" }
+    ],
+    right: [
+      { n: 9, expr: "6 × 8 =" },
+      { n: 10, expr: "9 × 6 =" },
+      { n: 11, expr: "6 × 6 =" },
+      { n: 12, expr: "7 × 6 =" },
+      { n: 13, expr: "12 × 6 =" },
+      { n: 14, expr: "6 × 2 =" },
+      { n: 15, expr: "10 × 6 =" },
+      { n: 16, expr: "6 × 11 =" }
+    ]
+  },
+  words: {
+    page: 15,
+    side: "front",
+    instruction: "Show your work in the box, then write your answer with its unit.",
+    items: [
+      { n: 1, text: "A baker packs 6 muffins into each box. She fills 8 boxes for the morning order. How many muffins does she pack in all?", unit: "muffins" },
+      { n: 2, text: "Each shelf in the library holds 24 books. There are 6 shelves in the reading corner. How many books fit on all 6 shelves?", unit: "books" },
+      { n: 3, text: "A garden path needs 6 paving stones for every metre. The path is 15 metres long. How many paving stones are needed?", unit: "stones" }
+    ]
+  }
+};
+
+const VARIATIONS = [
+  { id: "a", code: "Variation A", name: "Editorial Grid", badge: "Recommended" },
+  { id: "b", code: "Variation B", name: "Studio Notebook", badge: "" },
+  { id: "c", code: "Variation C", name: "Open Paper", badge: "" },
+  { id: "d", code: "Variation D", name: "Structured Band", badge: "" }
+];
+
+const PAGE_KINDS = [
+  { id: "cover", title: "1. Front Cover (Colour)", subtitle: "Colour cover only · US Letter 8.5 × 11 in · Saddle-stitched" },
+  { id: "inside", title: "2. Inside Front Cover (Book Plan)", subtitle: "Black, white & greyscale · 10-day plan + How it works + DC5 switch-note slot" },
+  { id: "example", title: "3. Day 1 Example Sheet + Time Log (Front / Odd)", subtitle: "1.25\" spine left · Worked example labelled 'Solution' · Header Time [ : ] to [ : ] · Full-width 2×3 stacks" },
+  { id: "practice", title: "4. Practice Sheet + Repeat Mark #2 (Back / Even)", subtitle: "1.25\" spine right · QR outer bottom-left · 16 aligned fluency items across full width · Footer Level 3 · Page 14 · #2" },
+  { id: "word", title: "5. Word Sheet (Front / Odd)", subtitle: "1.25\" spine left · Work box outside every answer's reach · Aligned answer column + printed unit" }
+];
+
+// Deterministic crisp SVG QR graphic (44 x 44 pt)
+function qrSvg(seed = 1) {
+  const n = 15, cell = 44 / n;
+  const finder = (r, c) => (
+    (r < 5 && c < 5) || (r < 5 && c >= n - 5) || (r >= n - 5 && c < 5)
+  );
+  let rects = "";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      let on = false;
+      if (r < 5 && c < 5) on = r === 0 || r === 4 || c === 0 || c === 4 || (r === 2 && c === 2);
+      else if (r < 5 && c >= n - 5) { const cc = c - (n - 5); on = r === 0 || r === 4 || cc === 0 || cc === 4 || (r === 2 && cc === 2); }
+      else if (r >= n - 5 && c < 5) { const rr = r - (n - 5); on = rr === 0 || rr === 4 || c === 0 || c === 4 || (rr === 2 && c === 2); }
+      else if (r === 5 || c === 5) on = false;
+      else on = ((r * 7 + c * 13 + seed * 17) % 5) < 2 || ((r * c + seed) % 7 === 0);
+      if (on) rects += `<rect x="${(c * cell).toFixed(2)}" y="${(r * cell).toFixed(2)}" width="${(cell + 0.08).toFixed(2)}" height="${(cell + 0.08).toFixed(2)}" fill="#0c0c0e"/>`;
+    }
+  }
+  return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">${rects}</svg>`;
+}
+
+// 3x3 Unica colour mark for covers
+function unicaMarkSvg(size = 84, stroke = "#0c0c0e") {
+  const s = size / 3;
+  const fills = [
+    ["#ffc93c", "none", "#5b8def"],
+    ["none", "#ff6a3d", "none"],
+    ["#2fb37a", "none", "none"]
+  ];
+  let out = "";
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      out += `<rect x="${c * s + 1}" y="${r * s + 1}" width="${s - 2}" height="${s - 2}" fill="${fills[r][c]}" stroke="${stroke}" stroke-width="1.4" rx="2"/>`;
+    }
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${out}</svg>`;
+}
+
+function cornerMarks(side) {
+  const left = side === "front" ? 90 : 36;
+  const right = side === "front" ? 576 : 522;
+  return `
+    <div class="scan-mark tl" style="left:${left}px;top:36px"></div>
+    <div class="scan-mark tr" style="left:${right - 13.5}px;top:36px"></div>
+    <div class="scan-mark bl" style="left:${left}px;top:${756 - 13.5}px"></div>
+    <div class="scan-mark br" style="left:${right - 13.5}px;top:${756 - 13.5}px"></div>
+  `;
+}
+
+function guideLayer(side, reaches = []) {
+  const spineClass = side === "back" ? "guide-spine right" : "guide-spine";
+  const reachHtml = reaches.map(r => `<div class="guide-reach" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`).join("");
+  return `
+    <div class="guide-layer">
+      <div class="${spineClass}"><span>1.25&quot; SPINE ZONE (90 pt · CLEAR)</span></div>
+      <div class="guide-margin ${side}"></div>
+      ${reachHtml}
+    </div>
+  `;
+}
+
+function pageFooter(v, side, pageNum, attempt = 1, qrSeed = 1) {
+  const left = side === "front" ? 90 : 36;
+  const liveW = 486;
+  const qrX = side === "front" ? (left + liveW - 44 - 20) : (left + 20);
+  const textX = side === "front" ? (left + 22) : (left + 74);
+  const textW = liveW - 96;
+  const align = side === "front" ? "left" : "right";
+
+  let attemptHtml = "";
+  if (attempt >= 2) {
+    if (v === "a") attemptHtml = `<span style="margin-left:8px;padding:1px 7px;border:1px solid #0c0c0e;border-radius:99px;font-size:10px;font-weight:600">#${attempt}</span>`;
+    if (v === "b") attemptHtml = `<span style="margin-left:8px;padding:1px 7px;background:#f4f4f5;border:1px solid #71717a;border-radius:4px;font-size:10px;font-weight:600">Attempt #${attempt}</span>`;
+    if (v === "c") attemptHtml = `<span style="margin-left:8px;color:#52525b;font-size:10.5px">· #${attempt}</span>`;
+    if (v === "d") attemptHtml = `<span style="margin-left:8px;padding:1.5px 7px;background:#0c0c0e;color:#fff;border-radius:2px;font-size:10px;font-weight:600">#${attempt}</span>`;
+  }
+
+  return `
+    ${v === "a" || v === "c" ? `<div style="position:absolute;left:${left + 20}px;top:704px;width:${liveW - 40}px;border-top:0.8px solid #d4d4d8"></div>` : ""}
+    <div style="position:absolute;left:${textX}px;top:726px;width:${textW}px;text-align:${align};font-family:var(--mono);font-size:11px;color:#3f3f46;line-height:16px">
+      <span>Level ${CONTENT.levelNum} · Page ${pageNum}</span>${attemptHtml}
+    </div>
+    <div style="position:absolute;left:${qrX}px;top:711px;width:44px;height:44px;background:#fff">${qrSvg(qrSeed)}</div>
+  `;
+}
+
+function pageHeader(v, side, instruction, showTimeLog = false) {
+  const left = side === "front" ? 90 : 36;
+  const liveW = 486;
+  const innerL = left + 22;
+  const innerW = liveW - 44;
+
+  const timeLogHtml = showTimeLog ? (() => {
+    if (v === "a") return `<div style="display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;color:#27272a;padding:3px 8px;border:1px solid #d4d4d8;border-radius:99px;background:#fff"><span>Time</span><span style="display:inline-block;width:40px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span><span>to</span><span style="display:inline-block;width:40px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span></div>`;
+    if (v === "b") return `<div style="display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;color:#0c0c0e;padding:4px 8px;border:1px solid #a1a1aa;border-radius:6px;background:#f4f4f5"><span>Time</span><span style="display:inline-block;width:38px;height:16px;background:#fff;border:1px solid #0c0c0e;border-radius:3px;text-align:center;line-height:14px">:</span><span>to</span><span style="display:inline-block;width:38px;height:16px;background:#fff;border:1px solid #0c0c0e;border-radius:3px;text-align:center;line-height:14px">:</span></div>`;
+    if (v === "c") return `<div style="display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;color:#3f3f46"><span>Time</span><span style="display:inline-block;width:42px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span><span>to</span><span style="display:inline-block;width:42px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span></div>`;
+    return `<div style="display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;color:#0c0c0e;padding:3px 7px;border:1.2px solid #0c0c0e;border-radius:2px"><strong>TIME</strong><span style="display:inline-block;width:38px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span><span>to</span><span style="display:inline-block;width:38px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span></div>`;
+  })() : "";
+
+  if (v === "a") {
+    return `
+      <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px">
+          <div style="display:flex;align-items:baseline;gap:8px">
+            <span style="font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${CONTENT.topicCode}</span>
+            <span style="font-size:16.5px;font-weight:600;letter-spacing:-.02em;color:#0c0c0e">${CONTENT.topicTitle}</span>
+          </div>
+          ${timeLogHtml}
+        </div>
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid #d4d4d8;font-size:12px;color:#3f3f46">${instruction}</div>
+      </div>
+    `;
+  }
+  if (v === "b") {
+    return `
+      <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:#f4f4f5;border:1px solid #a1a1aa">${CONTENT.topicCode}</span>
+            <span style="font-size:16px;font-weight:600;letter-spacing:-.015em">${CONTENT.topicTitle}</span>
+          </div>
+          ${timeLogHtml}
+        </div>
+        <div style="margin-top:7px;font-size:12px;color:#27272a;background:#f4f4f5;padding:5px 10px;border-radius:6px">${instruction}</div>
+      </div>
+    `;
+  }
+  if (v === "c") {
+    return `
+      <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+          <div>
+            <span style="font-family:var(--mono);font-size:12px;color:#52525b;margin-right:8px">${CONTENT.topicCode}</span>
+            <span style="font-size:17px;font-weight:400;letter-spacing:-.02em">${CONTENT.topicTitle}</span>
+          </div>
+          ${timeLogHtml}
+        </div>
+        <div style="margin-top:7px;padding-bottom:7px;border-bottom:0.8px solid #0c0c0e;font-size:12px;color:#3f3f46">${instruction}</div>
+      </div>
+    `;
+  }
+  // Variation D
+  return `
+    <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:2px solid #0c0c0e">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 7px;background:#0c0c0e;color:#fff;border-radius:2px">${CONTENT.topicCode}</span>
+          <span style="font-size:16px;font-weight:700;letter-spacing:-.02em">${CONTENT.topicTitle}</span>
+        </div>
+        ${timeLogHtml}
+      </div>
+      <div style="margin-top:6px;font-size:12px;font-weight:500;color:#27272a">${instruction}</div>
+    </div>
+  `;
+}
+
+// 1. FRONT COVER (COLOUR)
+function renderCover(v) {
+  if (v === "a") {
+    return `
+      <div class="page-canvas var-a" style="background:#ffffff">
+        <div style="position:absolute;left:90px;top:36px;right:36px;display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:19px;font-weight:600;letter-spacing:-.025em">Unica Learning<span style="display:inline-block;width:7px;height:7px;background:#ff6a3d;margin-left:3px"></span></div>
+          <div style="font-family:var(--mono);font-size:11.5px;color:#44444c;letter-spacing:.04em;text-transform:uppercase">Workbook ${CONTENT.workbookNum} · ${CONTENT.days} days</div>
+        </div>
+        <!-- Grainy Warm Unica Field -->
+        <div style="position:absolute;left:90px;top:92px;width:486px;height:390px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 18% 22%, #ffc93c 0%, transparent 52%), radial-gradient(circle at 86% 24%, #8fb4ff 0%, transparent 54%), radial-gradient(circle at 75% 84%, #a6e8cb 0%, transparent 56%), radial-gradient(circle at 22% 82%, #ff9466 0%, transparent 55%), #ffd9b8;padding:34px 36px;display:flex;flex-direction:column;justify-content:space-between">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#0c0c0e;background:rgba(255,255,255,.78);padding:5px 10px;border-radius:4px">Level ${CONTENT.levelNum}</div>
+            <div style="background:rgba(255,255,255,.86);padding:8px;border-radius:8px">${unicaMarkSvg(66)}</div>
+          </div>
+          <div>
+            <div style="font-size:17px;font-weight:500;color:#2b2622;margin-bottom:8px">Made for ${CONTENT.child}</div>
+            <div style="font-size:48px;font-weight:300;letter-spacing:-.035em;line-height:1.05;color:#0c0c0e">
+              Multiplication<br>
+              <span style="background:#ffc93c;padding:0 8px 4px;border-radius:4px">&amp; Division</span>
+            </div>
+          </div>
+        </div>
+        <!-- Skills list -->
+        <div style="position:absolute;left:90px;top:516px;width:486px">
+          <div style="font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#44444c;margin-bottom:12px;display:flex;align-items:center;gap:7px">
+            <span style="width:8px;height:8px;background:#ff6a3d;display:inline-block"></span>In this workbook, ${CONTENT.child.split(" ")[0]} will practise
+          </div>
+          ${CONTENT.skills.map(s => `<div style="display:flex;align-items:baseline;gap:10px;padding:9px 0;border-top:1px solid #e4e4e7;font-size:14.5px;color:#0c0c0e"><span style="font-family:var(--mono);color:#ff6a3d">→</span><span>${s}</span></div>`).join("")}
+        </div>
+        <div style="position:absolute;left:90px;bottom:36px;right:36px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:#8a8a93">
+          <span>unicalearning.com</span><span>Level ${CONTENT.levelNum} · Workbook ${CONTENT.workbookNum}</span>
+        </div>
+        ${guideLayer("front")}
+      </div>
+    `;
+  }
+  if (v === "b") {
+    return `
+      <div class="page-canvas var-b" style="background:#faf9f7">
+        <div style="position:absolute;left:90px;top:36px;right:36px;display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:19px;font-weight:600;letter-spacing:-.025em">Unica Learning<span style="display:inline-block;width:7px;height:7px;background:#ff6a3d;margin-left:3px"></span></div>
+          <div style="font-family:var(--mono);font-size:11px;background:#fff;border:1px solid #d4d4d8;padding:4px 10px;border-radius:99px">Workbook ${CONTENT.workbookNum} · ${CONTENT.days} days</div>
+        </div>
+        <div style="position:absolute;left:90px;top:94px;width:486px;background:#fff;border:1.5px solid #0c0c0e;border-radius:18px;padding:30px 32px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <span style="font-family:var(--mono);font-size:12px;font-weight:600;background:#ffc93c;color:#0c0c0e;padding:4px 10px;border-radius:99px">LEVEL ${CONTENT.levelNum}</span>
+            <span style="font-size:14px;color:#44444c;font-weight:500">Made for ${CONTENT.child}</span>
+          </div>
+          <div style="font-size:44px;font-weight:500;letter-spacing:-.03em;line-height:1.06;color:#0c0c0e">${CONTENT.levelTitle}</div>
+          <div style="margin-top:24px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;height:14px">
+            <div style="background:#ffc93c;border-radius:4px"></div>
+            <div style="background:#ff6a3d;border-radius:4px"></div>
+            <div style="background:#5b8def;border-radius:4px"></div>
+            <div style="background:#2fb37a;border-radius:4px"></div>
+          </div>
+        </div>
+        <div style="position:absolute;left:90px;top:358px;width:486px;display:flex;flex-direction:column;gap:12px">
+          <div style="font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#44444c">What&apos;s inside this book</div>
+          ${CONTENT.skills.map((s, i) => `
+            <div style="background:#fff;border:1px solid #d4d4d8;border-radius:12px;padding:15px 18px;display:flex;align-items:center;gap:14px">
+              <span style="width:26px;height:26px;border-radius:99px;background:${["#ffc93c","#5b8def","#2fb37a"][i]};color:${i===0?"#0c0c0e":"#fff"};font-family:var(--mono);font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span>
+              <span style="font-size:14.5px;color:#0c0c0e;line-height:1.35">${s}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div style="position:absolute;left:90px;bottom:36px;right:36px;display:flex;align-items:center;justify-content:space-between">
+          ${unicaMarkSvg(52)}
+          <div style="text-align:right;font-family:var(--mono);font-size:11px;color:#71717a">Level ${CONTENT.levelNum} · Workbook ${CONTENT.workbookNum}<br>unicalearning.com</div>
+        </div>
+        ${guideLayer("front")}
+      </div>
+    `;
+  }
+  if (v === "c") {
+    return `
+      <div class="page-canvas var-c" style="background:#fffdf7">
+        <div style="position:absolute;left:90px;top:36px;right:36px;padding-bottom:14px;border-bottom:1px solid #0c0c0e;display:flex;justify-content:space-between;align-items:baseline">
+          <div style="font-size:18px;font-weight:600;letter-spacing:-.02em">Unica Learning<span style="display:inline-block;width:6px;height:6px;background:#ff6a3d;margin-left:3px"></span></div>
+          <div style="font-family:var(--mono);font-size:11px;color:#44444c">WORKBOOK ${CONTENT.workbookNum} · ${CONTENT.days} DAYS</div>
+        </div>
+        <div style="position:absolute;left:90px;top:110px;width:486px;display:flex;justify-content:space-between;align-items:flex-start">
+          <div>
+            <div style="font-family:var(--mono);font-size:12px;color:#b43d12;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">Math Program · Level</div>
+            <div style="font-size:120px;font-weight:300;line-height:.88;letter-spacing:-.05em;color:#0c0c0e">${CONTENT.levelNum}</div>
+          </div>
+          <div style="padding-top:10px">${unicaMarkSvg(78)}</div>
+        </div>
+        <div style="position:absolute;left:90px;top:292px;width:486px;padding-top:20px;border-top:1px solid #d4d4d8">
+          <div style="font-size:34px;font-weight:300;letter-spacing:-.03em;line-height:1.15;color:#0c0c0e">${CONTENT.levelTitle}</div>
+          <div style="margin-top:14px;font-size:16px;color:#44444c">Prepared for <strong style="color:#0c0c0e;font-weight:500">${CONTENT.child}</strong></div>
+        </div>
+        <div style="position:absolute;left:90px;top:470px;width:486px">
+          <div style="font-family:var(--mono);font-size:11px;color:#71717a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px">Focus in this workbook</div>
+          ${CONTENT.skills.map(s => `<div style="padding:10px 0;border-top:0.8px solid #e4e4e7;font-size:14px;color:#27272a">${s}</div>`).join("")}
+        </div>
+        <div style="position:absolute;left:90px;bottom:36px;right:36px;padding-top:10px;border-top:2px solid #ff6a3d;display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:#44444c">
+          <span>unicalearning.com</span><span>Level ${CONTENT.levelNum} · Workbook ${CONTENT.workbookNum}</span>
+        </div>
+        ${guideLayer("front")}
+      </div>
+    `;
+  }
+  // Variation D
+  return `
+    <div class="page-canvas var-d" style="background:#ffffff">
+      <div style="position:absolute;left:90px;top:36px;width:486px;height:368px;background:#2b2622;color:#ffffff;border-radius:8px;padding:28px 32px;display:flex;flex-direction:column;justify-content:space-between">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:18px;font-weight:600;letter-spacing:-.02em;color:#fff">Unica Learning<span style="display:inline-block;width:7px;height:7px;background:#ff6a3d;margin-left:3px"></span></div>
+          <div style="font-family:var(--mono);font-size:11px;color:#d4d4d8;letter-spacing:.04em">WORKBOOK ${CONTENT.workbookNum} · ${CONTENT.days} DAYS</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+          <div>
+            <div style="font-family:var(--mono);font-size:12px;color:#ffc93c;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">Level ${CONTENT.levelNum}</div>
+            <div style="font-size:44px;font-weight:500;letter-spacing:-.03em;line-height:1.05;color:#fff">Multiplication<br>&amp; Division</div>
+          </div>
+          ${unicaMarkSvg(72, "#ffffff")}
+        </div>
+      </div>
+      <div style="position:absolute;left:90px;top:430px;width:486px;display:flex;justify-content:space-between;align-items:baseline;padding-bottom:14px;border-bottom:2px solid #0c0c0e">
+        <div style="font-size:13px;font-family:var(--mono);text-transform:uppercase;color:#71717a">Student</div>
+        <div style="font-size:24px;font-weight:600;letter-spacing:-.02em">${CONTENT.child}</div>
+      </div>
+      <div style="position:absolute;left:90px;top:492px;width:486px">
+        <div style="font-family:var(--mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#0c0c0e;margin-bottom:12px">Topics covered</div>
+        ${CONTENT.skills.map((s, i) => `
+          <div style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #e4e4e7;font-size:14px">
+            <span style="font-family:var(--mono);font-weight:600;color:#0c0c0e">0${i+1}</span>
+            <span style="color:#27272a">${s}</span>
+          </div>
+        `).join("")}
+      </div>
+      <div style="position:absolute;left:90px;bottom:36px;right:36px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:#71717a">
+        <span>unicalearning.com</span><span>Level ${CONTENT.levelNum} · Workbook ${CONTENT.workbookNum}</span>
+      </div>
+      ${guideLayer("front")}
+    </div>
+  `;
+}
+
+// 2. INSIDE FRONT COVER (B&W / GREYSCALE — PLAN)
+function renderInsideCover(v) {
+  const left = 36, liveW = 486; // Inside front cover is page 2 (left-hand / back side: spine on RIGHT!)
+  const borderStyle = v === "b" ? "border:1px solid #a1a1aa;border-radius:8px;padding:10px 12px" : v === "d" ? "border-top:2px solid #0c0c0e;border-bottom:1px solid #0c0c0e;padding:10px 0" : "border-top:1px solid #0c0c0e;padding-top:10px";
+  const headBg = v === "d" ? "background:#0c0c0e;color:#fff" : v === "b" ? "background:#f4f4f5;color:#0c0c0e" : "background:transparent;color:#52525b;border-bottom:1px solid #0c0c0e";
+
+  return `
+    <div class="page-canvas var-${v}">
+      <div style="position:absolute;left:${left}px;top:36px;width:${liveW}px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+          <div style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#52525b">Inside cover · ${CONTENT.child.split(" ")[0]}&apos;s plan</div>
+          <div style="font-family:var(--mono);font-size:11px;color:#52525b">Workbook ${CONTENT.workbookNum} · Level ${CONTENT.levelNum}</div>
+        </div>
+        <div style="font-size:24px;font-weight:${v==="c"?300:v==="d"?700:500};letter-spacing:-.025em;margin-bottom:14px">10-day workbook plan</div>
+
+        <!-- 10-day plan table -->
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead>
+            <tr style="${headBg};font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.05em">
+              <th style="text-align:left;padding:6px 8px;width:62px">Day</th>
+              <th style="text-align:left;padding:6px 8px">Topic</th>
+              <th style="text-align:right;padding:6px 8px;width:68px">Pages</th>
+              <th style="text-align:right;padding:6px 8px;width:66px">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${CONTENT.plan.map((row, idx) => `
+              <tr style="border-bottom:0.8px solid #d4d4d8;${v==="b" && idx%2===1 ? "background:#fafafa" : ""}">
+                <td style="padding:7.5px 8px;font-family:var(--mono);font-weight:600;color:#0c0c0e">${row.day}</td>
+                <td style="padding:7.5px 8px;color:#27272a">${row.topic}</td>
+                <td style="padding:7.5px 8px;text-align:right;font-family:var(--mono);color:#52525b">${row.pages}</td>
+                <td style="padding:7.5px 8px;text-align:right;font-family:var(--mono);color:#a1a1aa">___/___</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+
+        <!-- How each day works -->
+        <div style="margin-top:20px;${borderStyle}">
+          <div style="font-family:var(--mono);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#0c0c0e;margin-bottom:10px">How each day works</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:11.5px;line-height:1.45;color:#27272a">
+            <div><strong style="display:block;font-family:var(--mono);font-size:10.5px;margin-bottom:3px">1. TIME LOG</strong>Write the start and finish time at the top of the day&apos;s first page.</div>
+            <div><strong style="display:block;font-family:var(--mono);font-size:10.5px;margin-bottom:3px">2. WORK IN ORDER</strong>Read each Solution first, show work clearly, and write answers cleanly.</div>
+            <div><strong style="display:block;font-family:var(--mono);font-size:10.5px;margin-bottom:3px">3. SCAN PAGES</strong>Scan finished pages in the Unica app so the next book fits ${CONTENT.child.split(" ")[0]}.</div>
+          </div>
+        </div>
+
+        <!-- Quiet reserved slot for DC5 switch-time cover note (UNI-181) -->
+        <div style="margin-top:16px;padding:11px 13px;border:0.9px dashed #a1a1aa;border-radius:${v==="b"?8:v==="d"?2:4}px;background:#fafafa">
+          <div style="font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:#52525b;margin-bottom:3px">Note for families (optional switch-time message slot · DC5)</div>
+          <div style="font-size:11.5px;line-height:1.45;color:#3f3f46">Need help on a tricky question? Open Maya on your tablet or laptop anytime from your parent dashboard.</div>
+        </div>
+      </div>
+
+      <div style="position:absolute;left:${left}px;bottom:36px;width:${liveW}px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:#71717a">
+        <span>Unica Learning</span><span>Inside front cover · Plan</span>
+      </div>
+      ${guideLayer("back")}
+    </div>
+  `;
+}
+
+// 3. EXAMPLE SHEET + DAY 1 TIME LOG (FRONT / ODD)
+function renderExampleSheet(v) {
+  const side = "front", left = 90, innerL = left + 22, innerW = 442;
+  const ex = CONTENT.example;
+  const reaches = [];
+
+  // Solution box styles per variation (y: 102..244)
+  let solutionHtml = "";
+  const workedStack = `
+    <div style="font-family:var(--mono);font-size:21px;line-height:1.25;text-align:right;width:72px;position:relative">
+      <div style="font-size:11px;color:#52525b;position:absolute;top:-12px;left:18px">${ex.worked.carry}</div>
+      <div>${ex.worked.top}</div>
+      <div style="border-bottom:1.5px solid #0c0c0e;padding-bottom:2px"><span style="float:left">${ex.worked.sign}</span>${ex.worked.bottom}</div>
+      <div style="padding-top:3px;font-weight:700">${ex.worked.answer}</div>
+    </div>
+  `;
+
+  if (v === "a") {
+    solutionHtml = `
+      <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:132px;background:#f4f4f5;border-left:3.5px solid #0c0c0e;border-radius:0 6px 6px 0;padding:14px 18px;display:flex;align-items:center;gap:28px">
+        <div>
+          <div style="font-family:var(--mono);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#0c0c0e;margin-bottom:14px">Solution</div>
+          ${workedStack}
+        </div>
+        <div style="border-left:1px solid #d4d4d8;padding-left:20px;font-size:12.5px;line-height:1.65;color:#27272a">
+          ${ex.worked.steps.map(s => `<div>${s}</div>`).join("")}
+        </div>
+      </div>
+    `;
+  } else if (v === "b") {
+    solutionHtml = `
+      <div style="position:absolute;left:${innerL}px;top:106px;width:${innerW}px;height:130px;background:#fff;border:1.25px solid #0c0c0e;border-radius:10px;overflow:hidden">
+        <div style="background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 12px">Solution</div>
+        <div style="padding:14px 18px;display:flex;align-items:center;gap:26px">
+          ${workedStack}
+          <div style="font-size:12.5px;line-height:1.6;color:#27272a">${ex.worked.steps.map(s => `<div>${s}</div>`).join("")}</div>
+        </div>
+      </div>
+    `;
+  } else if (v === "c") {
+    solutionHtml = `
+      <div style="position:absolute;left:${innerL}px;top:102px;width:${innerW}px;height:130px;border-top:0.8px solid #d4d4d8;border-bottom:0.8px solid #0c0c0e;padding:12px 6px;display:flex;align-items:center;gap:30px">
+        <div>
+          <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#52525b;margin-bottom:12px">Solution</div>
+          ${workedStack}
+        </div>
+        <div style="font-size:12.5px;line-height:1.65;color:#3f3f46">${ex.worked.steps.map(s => `<div>${s}</div>`).join("")}</div>
+      </div>
+    `;
+  } else {
+    solutionHtml = `
+      <div style="position:absolute;left:${innerL}px;top:104px;width:${innerW}px;height:130px;border:1.5px solid #0c0c0e;border-radius:2px;display:grid;grid-template-columns:138px 1fr">
+        <div style="background:#f4f4f5;border-right:1.2px solid #0c0c0e;padding:12px 16px;display:flex;flex-direction:column;justify-content:center;align-items:center">
+          <div style="font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px;align-self:flex-start">Solution</div>
+          ${workedStack}
+        </div>
+        <div style="padding:14px 16px;display:flex;flex-direction:column;justify-content:center;gap:5px;font-size:12.5px;line-height:1.45;color:#0c0c0e">
+          ${ex.worked.steps.map(s => `<div>${s}</div>`).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  // 6 practice stacks in 2 columns x 3 rows (full width & height: y 254..686)
+  const colW = 214, colGap = 14, rowH = 140, rowPitch = 146, startY = 256;
+  const stacksHtml = ex.stacks.map((st, idx) => {
+    const col = idx % 2, row = Math.floor(idx / 2);
+    const x = innerL + col * (colW + colGap);
+    const y = startY + row * rowPitch;
+    const ansX = x + 36, ansY = y + 84, ansW = 74, ansH = 42;
+    // Reach zone per PRINT_RULES: left 19.2, right 28.8, top 9.6, bottom 9.6
+    reaches.push({ x: ansX - 19.2, y: ansY - 9.6, w: ansW + 19.2 + 28.8, h: ansH + 9.6 + 9.6 });
+
+    const cardDeco = v === "b"
+      ? "border:1px solid #d4d4d8;border-radius:8px;background:#fff"
+      : v === "d"
+      ? "border-top:1px solid #0c0c0e;border-bottom:0.8px solid #d4d4d8"
+      : v === "a"
+      ? "border-top:0.8px solid #e4e4e7"
+      : "";
+    const numHtml = v === "b"
+      ? `<span style="position:absolute;left:8px;top:10px;width:20px;height:20px;border-radius:99px;background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center">${st.n}</span>`
+      : `<span style="position:absolute;left:8px;top:12px;font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${st.n}.</span>`;
+    // Dedicated work area outside answer reach (starts at x + 144, well past ansX + ansW + 28.8 = x + 138.8)
+    const workGuide = v === "d"
+      ? "background-image:radial-gradient(#d4d4d8 0.9px, transparent 0.9px);background-size:12px 12px"
+      : v === "a"
+      ? "border-left:0.8px dashed #e4e4e7"
+      : v === "b"
+      ? "border:0.8px dashed #d4d4d8;border-radius:5px"
+      : "";
+
+    return `
+      <div style="position:absolute;left:${x}px;top:${y}px;width:${colW}px;height:${rowH}px;${cardDeco}">
+        ${numHtml}
+        <div style="position:absolute;left:36px;top:16px;width:74px;font-family:var(--mono);font-size:22px;line-height:28px;text-align:right;color:#0c0c0e">
+          <div style="padding-right:4px">${st.top}</div>
+          <div style="border-bottom:1.4px solid #0c0c0e;padding-right:4px;padding-bottom:3px"><span style="float:left;padding-left:6px">×</span>${st.bottom}</div>
+        </div>
+        <div class="ans-slot col-ans" style="position:absolute;left:36px;top:84px;width:74px;height:42px"></div>
+        <div style="position:absolute;left:144px;top:10px;width:62px;height:120px;${workGuide}">
+          ${v === "b" || v === "d" ? `<span style="font-family:var(--mono);font-size:8.5px;color:#a1a1aa;display:block;padding:2px 4px">WORK</span>` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div class="page-canvas var-${v}">
+      ${cornerMarks(side)}
+      ${pageHeader(v, side, ex.instruction, true)}
+      ${solutionHtml}
+      ${stacksHtml}
+      ${pageFooter(v, side, ex.page, 1, 11)}
+      ${guideLayer(side, reaches)}
+    </div>
+  `;
+}
+
+// 4. PRACTICE SHEET + REPEAT ATTEMPT MARK #2 (BACK / EVEN)
+function renderPracticeSheet(v) {
+  const side = "back", left = 36, innerL = left + 22, innerW = 442;
+  const pr = CONTENT.practice;
+  const reaches = [];
+
+  const colW = 212, colGap = 18, startY = 104, rowPitch = 73;
+  const renderCol = (items, colIdx) => items.map((it, rowIdx) => {
+    const x = innerL + colIdx * (colW + colGap);
+    const y = startY + rowIdx * rowPitch;
+    const ansX = x + 128, ansY = y + 14, ansW = 76, ansH = 42;
+    reaches.push({ x: ansX - 19.2, y: ansY - 9.6, w: ansW + 19.2 + 28.8, h: ansH + 9.6 + 9.6 });
+
+    const rowStyle = v === "b"
+      ? "border:0.9px solid #e4e4e7;border-radius:7px;background:#fff"
+      : v === "a"
+      ? (rowIdx > 0 ? "border-top:0.8px solid #ececef" : "")
+      : v === "d"
+      ? (rowIdx > 0 ? "border-top:0.9px solid #d4d4d8" : "")
+      : "";
+    const numEl = v === "b"
+      ? `<span style="width:19px;height:19px;border-radius:99px;background:#f4f4f5;border:0.8px solid #a1a1aa;font-family:var(--mono);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;color:#0c0c0e">${it.n}</span>`
+      : `<span style="width:22px;font-family:var(--mono);font-size:11px;font-weight:${v==="d"?700:600};color:#52525b">${it.n}.</span>`;
+
+    return `
+      <div style="position:absolute;left:${x}px;top:${y}px;width:${colW}px;height:66px;${rowStyle}">
+        <div style="position:absolute;left:8px;top:21px;display:flex;align-items:center;gap:6px">
+          ${numEl}
+          <span style="font-family:var(--mono);font-size:17px;color:#0c0c0e;letter-spacing:-.01em">${it.expr}</span>
+        </div>
+        <div class="ans-slot" style="position:absolute;left:128px;top:14px;width:76px;height:42px"></div>
+      </div>
+    `;
+  }).join("");
+
+  const centerRule = (v === "a" || v === "d")
+    ? `<div style="position:absolute;left:${innerL + colW + colGap / 2}px;top:${startY}px;height:${rowPitch * 8 - 8}px;border-left:0.8px solid #e4e4e7"></div>`
+    : "";
+
+  return `
+    <div class="page-canvas var-${v}">
+      ${cornerMarks(side)}
+      ${pageHeader(v, side, pr.instruction, false)}
+      ${centerRule}
+      ${renderCol(pr.left, 0)}
+      ${renderCol(pr.right, 1)}
+      ${pageFooter(v, side, pr.page, pr.attempt, 14)}
+      ${guideLayer(side, reaches)}
+    </div>
+  `;
+}
+
+// 5. WORD SHEET (FRONT / ODD)
+function renderWordSheet(v) {
+  const side = "front", left = 90, innerL = left + 22, innerW = 442;
+  const wd = CONTENT.words;
+  const reaches = [];
+
+  const startY = 104, pitch = 198, cardH = 186;
+  const itemsHtml = wd.items.map((it, idx) => {
+    const y = startY + idx * pitch;
+    // Answer area on right, work box on left outside reach (ansX = innerL + 286 -> reach left = 266.8; work ends at innerL + 248 -> 18.8pt clear buffer!)
+    const ansX = innerL + 286, ansY = y + 112, ansW = 78, ansH = 42;
+    reaches.push({ x: ansX - 19.2, y: ansY - 9.6, w: ansW + 19.2 + 28.8, h: ansH + 9.6 + 9.6 });
+
+    const wrapStyle = v === "b"
+      ? "border:1px solid #d4d4d8;border-radius:10px;padding:12px 14px;background:#fff"
+      : v === "d"
+      ? "border-top:1.5px solid #0c0c0e;padding-top:10px"
+      : v === "a"
+      ? (idx > 0 ? "border-top:1px solid #d4d4d8;padding-top:12px" : "padding-top:4px")
+      : (idx > 0 ? "border-top:0.8px solid #e4e4e7;padding-top:12px" : "padding-top:4px");
+
+    const workBoxStyle = v === "d"
+      ? "border:1px solid #a1a1aa;border-radius:2px;background-image:radial-gradient(#d4d4d8 1px, transparent 1px);background-size:14px 14px"
+      : v === "b"
+      ? "border:1px solid #d4d4d8;border-radius:7px;background:#fafafa"
+      : v === "a"
+      ? "border:0.9px solid #d4d4d8;border-radius:5px;background:#fff"
+      : "border:0.8px dashed #c4c4cc;border-radius:3px;background:#fff";
+
+    const numBadge = v === "b"
+      ? `<span style="width:20px;height:20px;border-radius:99px;background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${it.n}</span>`
+      : `<span style="font-family:var(--mono);font-size:12px;font-weight:700;color:#0c0c0e;flex-shrink:0">${it.n}.</span>`;
+
+    return `
+      <div style="position:absolute;left:${innerL}px;top:${y}px;width:${innerW}px;height:${cardH}px;${wrapStyle}">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13.5px;line-height:1.45;color:#0c0c0e">
+          ${numBadge}
+          <div>${it.text}</div>
+        </div>
+        <!-- Work area (left, outside answer reach) -->
+        <div style="position:absolute;left:${v==="b"?14:0}px;top:66px;width:${v==="b"?234:248}px;height:104px;${workBoxStyle};padding:5px 8px">
+          <span style="font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:#71717a">Work</span>
+        </div>
+        <!-- Answer label + aligned answer slot + printed unit -->
+        <div style="position:absolute;left:286px;top:94px;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:#52525b">Answer</div>
+        <div class="ans-slot" style="position:absolute;left:286px;top:112px;width:78px;height:42px"></div>
+        <div style="position:absolute;left:372px;top:125px;font-size:13.5px;font-weight:500;color:#0c0c0e">${it.unit}</div>
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div class="page-canvas var-${v}">
+      ${cornerMarks(side)}
+      ${pageHeader(v, side, wd.instruction, false)}
+      ${itemsHtml}
+      ${pageFooter(v, side, wd.page, 1, 15)}
+      ${guideLayer(side, reaches)}
+    </div>
+  `;
+}
+
+function renderPage(kind, v) {
+  if (kind === "cover") return renderCover(v);
+  if (kind === "inside") return renderInsideCover(v);
+  if (kind === "example") return renderExampleSheet(v);
+  if (kind === "practice") return renderPracticeSheet(v);
+  return renderWordSheet(v);
+}
+
+// Scale every 612x792 canvas smoothly to its frame width
+function rescaleAll() {
+  document.querySelectorAll(".sheet-frame, .zoom-stage").forEach(frame => {
+    const canvas = frame.querySelector(".page-canvas");
+    if (!canvas) return;
+    const scale = frame.clientWidth / 612;
+    canvas.style.transform = `scale(${scale})`;
+  });
+}
+
+let currentView = "compare";
+
+function buildBoards() {
+  const root = document.getElementById("boardsRoot");
+  root.innerHTML = "";
+
+  if (currentView === "compare") {
+    PAGE_KINDS.forEach(pk => {
+      const sec = document.createElement("section");
+      sec.innerHTML = `
+        <div class="sec-head">
+          <h2>${pk.title}</h2>
+          <span>${pk.subtitle}</span>
+        </div>
+        <div class="compare-grid">
+          ${VARIATIONS.map(v => `
+            <div class="sheet-card">
+              <div class="sheet-label">
+                <span>${v.code} · ${v.name}${v.badge ? ` (${v.badge})` : ""}</span>
+                <small>Click to zoom</small>
+              </div>
+              <div class="sheet-frame" data-kind="${pk.id}" data-v="${v.id}" data-title="${v.code} (${v.name}) — ${pk.title}">
+                ${renderPage(pk.id, v.id)}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      root.appendChild(sec);
+    });
+  } else {
+    const v = VARIATIONS.find(x => x.id === currentView);
+    const sec = document.createElement("section");
+    sec.innerHTML = `
+      <div class="sec-head">
+        <h2>${v.code} · ${v.name}${v.badge ? ` — ${v.badge}` : ""} (All 5 pages)</h2>
+        <span>Complete set of required pages in ${v.code} · Click any page to inspect 1:1</span>
+      </div>
+      <div class="single-grid">
+        ${PAGE_KINDS.map(pk => `
+          <div class="sheet-card">
+            <div class="sheet-label">
+              <span>${pk.title}</span>
+              <small>Click to zoom</small>
+            </div>
+            <div class="sheet-frame" data-kind="${pk.id}" data-v="${v.id}" data-title="${v.code} (${v.name}) — ${pk.title}">
+              ${renderPage(pk.id, v.id)}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    root.appendChild(sec);
+  }
+
+  // Box vs No-Box side-by-side comparison card on Recommended Variation A
+  const bc = document.getElementById("boxCompareRoot");
+  bc.innerHTML = `
+    <div class="box-compare-card force-boxed">
+      <h3>With answer boxes</h3>
+      <p>Clear 1 pt ink rectangle around each answer area (<code>76 × 42 pt</code>). Strong boundary cues for younger writers.</p>
+      <div class="sheet-frame" data-kind="practice" data-v="a" data-force="force-boxed" data-title="Variation A — Practice Sheet (With answer boxes)">
+        ${renderPage("practice", "a")}
+      </div>
+    </div>
+    <div class="box-compare-card force-unboxed">
+      <h3>Without answer boxes</h3>
+      <p>Open aligned writing baseline with faint corner ticks (and no box under column stacks). Zero box walls for scanning.</p>
+      <div class="sheet-frame" data-kind="practice" data-v="a" data-force="force-unboxed" data-title="Variation A — Practice Sheet (Without answer boxes)">
+        ${renderPage("practice", "a")}
+      </div>
+    </div>
+  `;
+
+  // Wire zoom handlers
+  document.querySelectorAll(".sheet-frame").forEach(frame => {
+    frame.addEventListener("click", () => openZoom(frame));
+  });
+
+  requestAnimationFrame(rescaleAll);
+}
+
+function openZoom(frame) {
+  const dlg = document.getElementById("zoomDialog");
+  const stage = document.getElementById("zoomStage");
+  document.getElementById("zoomTitle").textContent = frame.dataset.title;
+  stage.className = "zoom-stage " + (frame.dataset.force || "");
+  stage.innerHTML = renderPage(frame.dataset.kind, frame.dataset.v);
+  dlg.showModal();
+  requestAnimationFrame(rescaleAll);
+}
+
+document.getElementById("zoomClose").addEventListener("click", () => document.getElementById("zoomDialog").close());
+document.getElementById("zoomDialog").addEventListener("click", e => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+
+// Controls
+const viewButtons = {
+  compare: document.getElementById("btnViewCompare"),
+  a: document.getElementById("btnViewA"),
+  b: document.getElementById("btnViewB"),
+  c: document.getElementById("btnViewC"),
+  d: document.getElementById("btnViewD")
+};
+Object.entries(viewButtons).forEach(([key, btn]) => {
+  btn.addEventListener("click", () => {
+    currentView = key;
+    Object.values(viewButtons).forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    buildBoards();
+  });
+});
+
+document.getElementById("btnBoxed").addEventListener("click", () => {
+  document.body.classList.remove("mode-unboxed");
+  document.body.classList.add("mode-boxed");
+  document.getElementById("btnBoxed").classList.add("active");
+  document.getElementById("btnUnboxed").classList.remove("active");
+});
+document.getElementById("btnUnboxed").addEventListener("click", () => {
+  document.body.classList.remove("mode-boxed");
+  document.body.classList.add("mode-unboxed");
+  document.getElementById("btnUnboxed").classList.add("active");
+  document.getElementById("btnBoxed").classList.remove("active");
+});
+
+document.getElementById("btnGuides").addEventListener("click", e => {
+  const on = document.body.classList.toggle("show-guides");
+  e.currentTarget.classList.toggle("active", on);
+});
+
+window.addEventListener("resize", rescaleAll);
+buildBoards();
+</script>
+</body>
+</html>
