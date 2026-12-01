@@ -44,16 +44,6 @@ export async function loadPinnedPlanningEngine(pin: string, root = process.cwd()
     plugins: [{ name: "pinned-git-source", setup(b) {
       b.onResolve({ filter: /^server-only$/ }, () => ({ path: "server-only", namespace: "pinned-empty" }));
       b.onLoad({ filter: /.*/, namespace: "pinned-empty" }, () => ({ contents: "", loader: "js" }));
-      // Resolve the pin's own source files in the pin's tree, so a file that today's tree moved or deleted still loads.
-      b.onResolve({ filter: /^(?:@\/|\.)/ }, async args => {
-        const base = args.path.startsWith("@/") ? path.join(root, "src", args.path.slice(2)) : path.resolve(args.resolveDir, args.path);
-        const relative = path.relative(root, base).split(path.sep).join("/");
-        if (!relative.startsWith("src/") && !relative.startsWith("data/")) return undefined;
-        for (const candidate of [relative, `${relative}.ts`, `${relative}.tsx`, `${relative}.json`, `${relative}/index.ts`]) {
-          if (/\.(?:tsx?|json)$/.test(candidate) && await git("cat-file", "-e", `${pin}:${candidate}`).then(() => true, () => false)) return { path: path.join(root, candidate) };
-        }
-        return undefined;
-      });
       b.onLoad({ filter: /\.(?:tsx?|json)$/ }, async args => {
         const relative = path.relative(root, args.path).split(path.sep).join("/");
         if (!relative.startsWith("src/") && !relative.startsWith("data/")) return undefined;
