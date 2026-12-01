@@ -3,7 +3,7 @@
 import { tokenText, type DrawnText } from "../contract";
 import { regionName } from "./page-rules";
 import { bottom, EPSILON, near, right } from "./rects";
-import type { PlacedFlow, PlacedPiece, PlacedText, PlacedTexts } from "./texts";
+import type { PlacedFlow, PlacedMath, PlacedPiece, PlacedText, PlacedTexts } from "./texts";
 
 const show = (n: number) => Math.round(n * 100) / 100;
 /** False for a value that is no number, so that it never passes. */
@@ -28,6 +28,22 @@ export function textProblem({ ink, drawn }: PlacedText): string | null {
   const problem = lineProblem(drawn, ink);
   if (problem) return problem;
   const [x, y] = [rect.x + { left: 0, center: (rect.w - w) / 2, right: rect.w - w }[align], rect.y + (rect.h + capitals) / 2];
+  return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
+}
+
+/**
+ * What is wrong with notation in its place, or null. Its whole box, from the top of its highest part to the bottom of its
+ * lowest, must fit its place; it stands in the middle of the height, and at the side that its alignment says.
+ */
+export function mathProblem({ ink, drawn }: PlacedMath): string | null {
+  const { rect, align } = ink;
+  const { natural: { w, above, below }, start, end, size } = drawn;
+  const high = above + below;
+  if (!atMost(w, rect.w)) return `is ${show(w)} points wide and its place is ${show(rect.w)}`;
+  if (!atMost(high, rect.h)) return `is ${show(high)} points high and its place is ${show(rect.h)}`;
+  if (!near(size, ink.size)) return `has the size ${show(size)}, and the model says ${ink.size}`;
+  if (!near(start.y, end.y) || !near(end.x - start.x, w)) return "is not drawn as one box on one line";
+  const [x, y] = [rect.x + { left: 0, center: (rect.w - w) / 2, right: rect.w - w }[align], rect.y + (rect.h - high) / 2 + above];
   return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
 }
 
@@ -60,6 +76,8 @@ export function flowProblems(placed: PlacedFlow, named = true): string[] {
       atMost(start.y + below, bottom(rect)) ? null : "is below its place",
       atMost(rect.x, start.x) && atMost(end.x, right(rect)) ? null : "is not inside its place",
       stepProblem(placed, pieces[i - 1] ?? null, piece),
+      // Notation that is taller than a line of the text would push the lines apart.
+      drawn.notation && drawn.flow && !(atMost(above, drawn.flow.rise) && atMost(below, drawn.flow.fall)) ? `is ${show(above + below)} points high and a line of its text is ${show(drawn.flow.rise + drawn.flow.fall)}` : null,
     ];
     const where = named ? ` of ${regionName(placed.region)}` : "";
     return problems.flatMap((problem) => (problem === null ? [] : [`the token "${tokenText(token)}"${where} ${problem}`]));
@@ -67,12 +85,16 @@ export function flowProblems(placed: PlacedFlow, named = true): string[] {
 }
 
 /** The texts that do not fit their places or do not stand there, in plain words. A text that was not drawn is a problem of `checkTexts`. */
-export function checkFit({ texts, flows }: PlacedTexts): string[] {
+export function checkFit({ texts, flows, maths }: PlacedTexts): string[] {
   return [
     ...texts.flatMap((placed) => {
       const problem = textProblem(placed);
       return problem ? [`Page ${placed.page.page}: the text "${placed.ink.text}" of ${regionName(placed.region)} ${problem}.`] : [];
     }),
     ...flows.flatMap((flow) => flowProblems(flow).map((problem) => `Page ${flow.page.page}: ${problem}.`)),
+    ...maths.flatMap((placed) => {
+      const problem = mathProblem(placed);
+      return problem ? [`Page ${placed.page.page}: the notation "${placed.drawn.text}" of ${regionName(placed.region)} ${problem}.`] : [];
+    }),
   ];
 }

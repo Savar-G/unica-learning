@@ -37,13 +37,14 @@ describe("the drawing file", () => {
 
 describe("the fonts", () => {
   it("are the pinned files and no other, with their licence", () => {
-    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...Object.keys(PINS.fonts), "OFL.txt"].sort());
+    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...Object.keys(PINS.fonts), "OFL.txt", "STIX-OFL.txt"].sort());
   });
 
   it("hold every character that a bank file may print", () => {
     const printable = Array.from({ length: 0x10000 }, (_, code) => code).filter((code) => isPrintable(String.fromCharCode(code)));
     expect(printable.length).toBeGreaterThan(95);
-    for (const file of Object.keys(PINS.fonts)) {
+    // The math font draws only notation, from checked nodes; the text fonts draw every text of a bank file.
+    for (const file of Object.keys(PINS.fonts).filter((f) => f.startsWith("Geist-"))) {
       const codes = characterCodes(readFileSync(join(testFiles().fontsDir, file)));
       expect(printable.filter((code) => !codes.has(code)).map((code) => String.fromCharCode(code))).toEqual([]);
     }
@@ -195,7 +196,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         typst: "0.15.1",
         program: sha256(readFileSync(assets().program)),
         template: sha256(readFileSync(assets().template)),
-        fonts: { "Geist-Regular.ttf": sha256(readFileSync(join(assets().fontsDir, "Geist-Regular.ttf"))), "Geist-SemiBold.ttf": sha256(bold()) },
+        fonts: { "Geist-Regular.ttf": sha256(readFileSync(join(assets().fontsDir, "Geist-Regular.ttf"))), "Geist-SemiBold.ttf": sha256(bold()), "STIXTwoMath.otf": sha256(readFileSync(join(assets().fontsDir, "STIXTwoMath.otf"))) },
       });
       expect((await drawingWith(template("identity.typ", (s) => `${s}\n`))).identity.template).not.toBe(identity.template);
     });
@@ -434,9 +435,9 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(checkTexts(pages, out.texts)).not.toEqual([]);
   });
 
-  it("puts each pinned font into the PDF, and no other", async () => {
+  it("puts each pinned text font into the PDF, and no other: a page with no notation needs no math font", async () => {
     const text = Buffer.from((await example()).out.pdf).toString("latin1");
-    expect([...new Set([...text.matchAll(/\/[A-Z]{6}\+([\w-]+)/g)].map((m) => `${m[1]}.ttf`))].sort()).toEqual(Object.keys(PINS.fonts).sort());
+    expect([...new Set([...text.matchAll(/\/[A-Z]{6}\+([\w-]+)/g)].map((m) => `${m[1]}.ttf`))].sort()).toEqual(Object.keys(PINS.fonts).filter((f) => f.startsWith("Geist-")).sort());
   });
 
   it("writes nothing about the child or the time into the PDF", async () => {

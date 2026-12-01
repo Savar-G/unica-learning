@@ -1,6 +1,7 @@
 // Reads one defined question: its slots, its formula, its unit and its approved phrasings. The formula is worked for every
 // choice of numbers that the slots allow, so that no book can meet a step that a child cannot write.
 import { isPrintable } from "../contract";
+import { notationText, readNotation } from "../notation";
 import { FieldReader, isId } from "../bank/fields";
 import { isRecord } from "../shapes/shape";
 import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from "./fill";
@@ -34,6 +35,13 @@ function readSlot(r: FieldReader, at: string, raw: unknown): SlotRange | null {
 function readToken(r: FieldReader, at: string, raw: unknown): PhrasingToken | null {
   const kind = isRecord(raw) && Object.keys(raw).length === 1 ? (Object.hasOwn(raw, "word") ? "word" : Object.hasOwn(raw, "math") ? "math" : null) : null;
   const text = kind && isRecord(raw) ? raw[kind] : undefined;
+  // Math may be typed notation: an object of nodes, never markup.
+  if (kind === "math" && isRecord(text)) {
+    const read = readNotation(text);
+    if (!read.ok) r.problem(at, read.problem);
+    else return { kind, text: notationText(read.notation), notation: read.notation };
+    return null;
+  }
   if (!kind || typeof text !== "string") r.problem(at, 'a token must be {"word": text} or {"math": text}');
   else if (text === "" || text.trim() !== text || text.includes("  ")) r.problem(at, `the token ${JSON.stringify(text)} must not be empty or have a space at its ends`);
   else if (kind === "word" && text.includes(" ")) r.problem(at, `the word "${text}" has a space: a word token is one word`);

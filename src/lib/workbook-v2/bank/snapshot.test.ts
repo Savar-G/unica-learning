@@ -267,6 +267,16 @@ describe("the word problems of a snapshot", () => {
     expect(plain.ok && plain.snapshot.stories).toBeNull();
   });
 
+  it("reads math as typed notation, and refuses notation that is markup", () => {
+    const s = stories();
+    (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "abs", body: { kind: "var", name: "n" } } });
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const notation = { kind: "abs", body: { kind: "var", name: "n" } };
+    expect(result.snapshot.stories?.questions.get("muffin-boxes")?.phrasings[0].tokens.at(-1)).toEqual({ kind: "math", text: "|n|", notation });
+    expect(storyProblems((t) => { (question(t, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "latex", source: "\\frac{1}{2}" } }); })).toMatch(/token \d+: notation: "latex" is not a kind of notation\./);
+  });
+
   it.each<[string, (s: Stories) => unknown, RegExp]>([
     // Q1: the defined questions.
     ["one phrasing", (s) => { question(s, "muffin-boxes").phrasings.pop(); }, /^Question "muffin-boxes": a question needs at least 2 phrasings, and it has 1\.$/m],

@@ -1,8 +1,12 @@
 // The contract of the workbook engine: types and print facts only. The engine fills it, and later the scan code reads
-// it, so it imports nothing. All lengths are points (72 to the inch) from the top left corner of the page.
+// it, so it imports only the notation types, which import nothing. All lengths are points (72 to the inch) from the top
+// left corner of the page.
+import { notationText, type Notation } from "./notation";
+
+export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s15";
+export const ENGINE_VERSION = "2.0.0-s16";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -179,11 +183,16 @@ export interface BookItem {
 export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-/** A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one piece. */
-export interface FlowToken { kind: "word" | "math"; pieces: string[] }
+/**
+ * A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one
+ * piece. Math with `notation` is drawn as notation from those nodes, and its piece is their text; math without it prints its
+ * piece as plain text.
+ */
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation }
 /** A word may be split after each hyphen. */
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
+export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
 export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 
 /** What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top. Each rectangle is on the page, not inside its region. */
@@ -191,7 +200,9 @@ export type Ink =
   | { kind: "fill"; rect: Rect; color: string }
   | { kind: "outline"; rect: Rect; color: string; width: number }
   | { kind: "text"; rect: Rect; color: string; text: string; size: number; weight: number; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number };
+  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number }
+  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle. */
+  | { kind: "math"; rect: Rect; color: string; notation: Notation; size: number; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -254,6 +265,8 @@ export interface DrawnText {
   natural: { w: number; capitals: number; above: number; below: number };
   /** For a piece of a flow: the width of a space, and the parts of a line above and below the line that its letters stand on. */
   flow: { space: number; rise: number; fall: number } | null;
+  /** For notation: what was drawn. Its `natural` size is its whole box, and its height of a capital is 0. */
+  notation?: Notation;
 }
 
 /** How fine a page image is. A page image is the paper at this size, so a point of the model has one place in it. */

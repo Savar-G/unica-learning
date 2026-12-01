@@ -7,7 +7,9 @@ import type { Rect } from "../contract";
 export type PdfInk =
   | { kind: "fill"; rect: Rect; grey: number }
   | { kind: "outline"; rect: Rect; grey: number; width: number }
-  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number };
+  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number }
+  /** A straight stroke between two points: the bar of a fraction or the top of a root. */
+  | { kind: "line"; from: { x: number; y: number }; to: { x: number; y: number }; grey: number; width: number };
 
 export interface PdfPage { size: { w: number; h: number }; ink: PdfInk[] }
 
@@ -237,7 +239,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
   const saved: Graphics[] = [];
   let path: [number, number][] = [];
   let closed = false;
-  let text: { placed: boolean } | null = null;
+  let text: { placed: boolean; dx: number; dy: number } | null = null;
   /** A point of the page, from its top left corner. */
   const point = (x: number, y: number): [number, number] => [now.x + x, height - (now.y + (now.flipped ? -y : y))];
   const shape = (): Rect => {
@@ -273,7 +275,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       }
     }
     if (move !== 0) return refuse("moves the end of a text");
-    const [x, y] = point(0, 0);
+    const [x, y] = point(text.dx, text.dy);
     // The space between two tokens of a flow is a text of its own, and draws nothing.
     if (written.trim() !== "") ink.push({ kind: "text", x, y, w: (width * now.size) / 1000, glyphs, text: written, size: now.size, font: font.name, grey: now.fill });
     text.placed = false;
@@ -312,8 +314,16 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       case "l": count(2); path.push([numbers[0], numbers[1]]); break;
       case "h": closed = true; break;
       case "f": ink.push({ kind: "fill", rect: shape(), grey: now.fill }); break;
-      case "S": ink.push({ kind: "outline", rect: shape(), grey: now.stroke, width: now.width }); break;
-      case "BT": text = { placed: false }; break;
+      case "S": {
+        // Notation strokes open lines of two points; every other stroke is the outline of a rectangle.
+        if (path.length === 2 && !closed) {
+          const [from, to] = path.map(([x, y]) => point(x, y));
+          path = [];
+          ink.push({ kind: "line", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, grey: now.stroke, width: now.width });
+        } else ink.push({ kind: "outline", rect: shape(), grey: now.stroke, width: now.width });
+        break;
+      }
+      case "BT": text = { placed: false, dx: 0, dy: 0 }; break;
       case "ET": text = null; break;
       case "Tr": if (numbers[0] !== 0) unknown(); break;
       case "Tf":
@@ -321,8 +331,9 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
         now.size = must(numbers[0]);
         break;
       case "Tm": {
-        if (!text || !upright(numbers) || numbers[4] !== 0 || numbers[5] !== 0) refuse(TURNED);
-        else text.placed = true;
+        // Notation moves the pieces of a tall sign within its text; other text starts at its own place.
+        if (!text || !upright(numbers)) refuse(TURNED);
+        else text = { placed: true, dx: numbers[4], dy: numbers[5] };
         break;
       }
       case "Tj": write(values); break;
