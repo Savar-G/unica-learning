@@ -223,7 +223,7 @@
     {
       "topics": "9-19",
       "form": "Fill-in proof: printed reasoning steps with a box for each missing expression and printed options for each reason",
-      "answerKind": "Algebraic expression or equation per box; each reason is a choice from printed options"
+      "answerKind": "Expression or equation with several letters and powers per box (new reader); each reason is a choice from printed options"
     },
     {
       "topics": "9-18, 9-19",
