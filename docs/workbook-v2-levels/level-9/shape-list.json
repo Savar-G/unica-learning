@@ -172,8 +172,8 @@
   "draftForms": [
     {
       "topics": "9-5",
-      "form": "Order square roots and decimals",
-      "answerKind": "Ordered list"
+      "form": "Order square roots and decimals in printed boxes between inequality signs",
+      "answerKind": "Ordered list, marked box by box in position"
     },
     {
       "topics": "9-8",
@@ -222,8 +222,8 @@
     },
     {
       "topics": "9-19",
-      "form": "Fill-in proof: printed reasoning steps with a box for each missing step or reason",
-      "answerKind": "Expression or short reason chosen from the printed steps"
+      "form": "Fill-in proof: printed reasoning steps with a box for each missing expression and printed options for each reason",
+      "answerKind": "Algebraic expression or equation per box; each reason is a choice from printed options"
     },
     {
       "topics": "9-18, 9-19",

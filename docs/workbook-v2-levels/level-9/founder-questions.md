@@ -40,7 +40,7 @@ An inequality written with the unknown on either side counts, as long as it says
 
 ## 10. Keep the drawing pages and the proof page (changed)
 
-The drawing pages stay in the graph topics: 9-11 sheets 3, 4, 6, 8 and 9; 9-12 sheets 1, 2 and 4; 9-13 sheets 1, 3, 6 and 9; 9-14 sheets 1, 2 and 5; 9-15 sheets 1, 4, 7 and 9; 9-16 sheet 1; and 9-17 sheets 1, 3 and 6. The proof page stays as 9-19 sheet 5. Its reasoning steps are printed and the child writes each missing step or reason in a box, which the scan can mark. The reference page already prints its steps with boxes, so it works in this form. Keep the solids in 9-20 to cuboids and square pyramids.
+The drawing pages stay in the graph topics: 9-11 sheets 3, 4, 6, 8 and 9; 9-12 sheets 1, 2 and 4; 9-13 sheets 1, 3, 6 and 9; 9-14 sheets 1, 2 and 5; 9-15 sheets 1, 4, 7 and 9; 9-16 sheet 1; and 9-17 sheets 1, 3 and 6. The proof page stays as 9-19 sheet 5. Its reasoning steps are printed. The child writes each missing expression or equation in a box, marked like any algebra answer, and picks each reason from printed options, marked as a choice. No free-text reason is asked for. The reference page already prints its steps with expression boxes, so it works in this form. Keep the solids in 9-20 to cuboids and square pyramids.
 
 ## Open question: number-line sheets in 9-10
 

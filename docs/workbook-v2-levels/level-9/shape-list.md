@@ -19,7 +19,7 @@ The B2 classifier leaves all 126 items from the 21 verified sides in “step not
 
 | Topics | Needed form | Answer kind |
 | --- | --- | --- |
-| 9-5 | Order square roots and decimals | Ordered list |
+| 9-5 | Order square roots and decimals in printed boxes between inequality signs | Ordered list, marked box by box in position |
 | 9-8 | Solve with the general root formula, with a reduced fraction over a root | Pair of exact solutions in root form |
 | 9-9 | Solve a linear inequality, including a reversed sign | Inequality, or a greatest or least whole number |
 | 9-10 | Solve a pair of inequalities and give their common range | Range, no solution, or a list of whole numbers |
@@ -29,7 +29,7 @@ The B2 classifier leaves all 126 items from the 21 verified sides in “step not
 | 9-13 | Write a line from points, or rearrange standard form, including horizontal and vertical lines | Line equation, or x equals a number for a vertical line |
 | 9-14 | Find where lines meet, intercepts, and a range of y values | Coordinate pair, range or area |
 | 9-15, 9-16, 9-17 | Find the vertex, axis, intercepts, and greatest or least value of a quadratic function, and where graphs meet | Coordinate pairs, an axis equation, a value or a range |
-| 9-19 | Fill-in proof: printed reasoning steps with a box for each missing step or reason | Expression or short reason chosen from the printed steps |
+| 9-19 | Fill-in proof: printed reasoning steps with a box for each missing expression and printed options for each reason | Algebraic expression or equation per box; each reason is a choice from printed options |
 | 9-18, 9-19 | Print a labelled right-triangle or special-triangle figure and ask for a length | Integer or simplest root form |
 | 9-19 | Find the distance between two coordinate points | Integer or simplest root form |
 | 9-20 | Print a labelled cuboid or square pyramid and ask for a length | Integer or simplest root form |
@@ -37,4 +37,4 @@ The B2 classifier leaves all 126 items from the 21 verified sides in “step not
 
 Graph sheets keep drawing: Unica prints the grid and axes, the child plots and draws, and the answer boxes beside each graph are what the scan marks at launch. Marking the drawing is UNI-302 and the grid shape is UNI-276. The fill-in proof needs a shape whose boxes sit inside printed reasoning steps.
 
-Answer readers need five new kinds: a simplest root form, a set of solutions (including plus or minus), an inequality or range, a coordinate pair, and a proof step or reason. Apply the Level 8 algebra rule to expressions and equations: the order of terms and factors never matters, and an unfinished answer is not right. As approved, a root answer that is right but not rationalized or not simplified is right with a simplify note, except where rationalizing or simplifying is the skill being practised.
+Answer readers need six new kinds: a simplest root form, a set of solutions (including plus or minus), an inequality or range, a coordinate pair, an ordered list, and a choice from printed options. In an ordered list the order is the answer: each box is marked against the value expected in that position, and the any-order rule for terms and factors does not apply. Proof boxes use the algebraic expression reader; no free-text reason is marked. Apply the Level 8 algebra rule to expressions and equations: the order of terms and factors never matters, and an unfinished answer is not right. As approved, a root answer that is right but not rationalized or not simplified is right with a simplify note, except where rationalizing or simplifying is the skill being practised.
