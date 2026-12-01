@@ -42,4 +42,4 @@ In 10-13 the child writes the discriminant's value and ticks one of three kinds:
 
 ## 11. Print polynomial division in the bracket layout?
 
-In 10-16 the child divides in the long-division bracket and writes the quotient and the remainder in boxes. Only those boxes are marked; the working underneath is not. When a question asks for the dividend, the divisor or a rewritten fraction instead, as on sheets 5 to 9, one box holds that requested polynomial and it is the one marked.
+In 10-16 the child divides in the long-division bracket and writes the quotient and the remainder in boxes. Only those boxes are marked; the working underneath is not. When a question asks for the dividend, the divisor or a rewritten fraction instead, as on sheets 5 to 9, one box holds that requested expression (a polynomial, or a polynomial plus a proper fraction) and it is the one marked.

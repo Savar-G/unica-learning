@@ -211,7 +211,7 @@
     {
       "kind": "Comparing positive expressions with roots",
       "sides": "10-20 sheet 7",
-      "asked": "Check both expressions are positive, write the difference of their squares, then choose the larger expression.",
+      "asked": "The question states that both expressions are positive; that is given, not a proof step. Write the difference of their squares, then choose the larger expression.",
       "answerKind": "Expression, then a choice"
     },
     {
