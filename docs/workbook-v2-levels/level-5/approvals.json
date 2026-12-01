@@ -173,7 +173,7 @@
       "ladder": {
         "status": "approved",
         "decision": "Change (D)",
-        "reason": "Same reason. For 5-10: sheet 1a is a recall box, sheets 2a and 3a add fractions only over large common bottom numbers (up to about 60, like 12 and 15), and sheets 4a to 9a do the same with mixed numbers. This matches the photos (95a is fractions only, 100a moves to mixed numbers).",
+        "reason": "Same reason. For 5-10: sheet 1a is a recall box, sheets 2a and 3a add fractions only over large common bottom numbers (up to about 60, like 12 and 15), and sheets 4a to 9a do the same with mixed numbers. The photos show fractions only on 95a and mixed numbers on 100a. Starting mixed-number practice on sheet 4a is an approved teaching choice.",
         "wordBack": "End with two steps inside this topic."
       }
     },
@@ -659,7 +659,7 @@
       "Sheets 1 to 4 and 6 to 10 of its ladder are our own choices or bridges from that one page. If no photos come, approve our ladder for 5-15 with change G below."
     ]
   },
-  "unphotographedFronts": "Use the approved ladder for the remaining 142 fronts.",
+  "unphotographedFronts": "Of the 159 missing fronts, 16 use the approved opener decisions. The other 143 use the approved ladder: 142 under the blanket approval and 150a under the topic 5-15 fallback.",
   "unphotographedBacks": "All 200 continue the front with less help and same-topic review first.",
   "optionalBinderPhotos": [
     "P1",

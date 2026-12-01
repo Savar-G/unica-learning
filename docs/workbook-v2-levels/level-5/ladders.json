@@ -2915,12 +2915,12 @@
       "unicaPage": 189,
       "role": "practice",
       "step": "Add mixed numbers with large common denominators up to 60.",
-      "kind": "observed",
+      "kind": "own",
       "cites": [
         "kumon:E:95a"
       ],
       "sameTopicOnly": true,
-      "reason": "95a adds fractions with larger lowest common multiples."
+      "reason": "Change D starts mixed-number practice on sheet 4a. The photo of 95a shows fractions only."
     },
     {
       "topic": 10,
