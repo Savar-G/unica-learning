@@ -10,8 +10,8 @@ import { markingRegions, v2MarkingRegions, type MarkingRegion, type V2MarkingReg
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
 import { readTimeLog, timeLogAliases, type TimeLogVisibility, type TimeLogReading } from "@/lib/scan-marking-time-log";
-import { readV2Region } from "@/lib/scan-marking-v2";
-import { exactNumber } from "@/lib/scan-marking-numbers";
+import { readV2Region, v2ItemResult } from "@/lib/scan-marking-v2";
+import { exactNumber } from "@/lib/workbook-v2/contract";
 import { checkWordsReading } from "@/lib/scan-marking-words";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
@@ -312,8 +312,10 @@ export function readMarkingOutput(frame: MarkingFrame, output: unknown, options:
     const twoWays = e.twoWays === true;
     const read = group.map(a => readRegion(a, readings));
     const regions = twoWays ? twoWaysRegions(group, read) : read;
-    const result = twoWays ? (methodMarks ? twoWaysResult(regions) : null) : (group[0].kind !== "v2-answer" || regions.every(r => r.certainty === "certain")) && regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
-      : regions.every(r => r.result === "blank") ? "blank" : null;
+    const result = twoWays ? (methodMarks ? twoWaysResult(regions) : null)
+      : group[0].kind === "v2-answer" ? v2ItemResult(group.flatMap(a => a.kind === "v2-answer" ? [a.part] : []), regions)
+        : regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
+          : regions.every(r => r.result === "blank") ? "blank" : null;
     const readAnswerText = group.length === 1 ? regions[0].text : regions.every(r => r.result === "blank") ? "" : twoWays ? twoWaysText(group, regions)
       : regions.map((r, n) => `${group[n].kind === "choice" ? "Choice" : group[n].kind === "text" ? "Words" : "Number"}: ${r.text ?? "Not read"}`).join("; ").slice(0, MAX_READ_TEXT);
     return { ...first, readAnswerText, regions, certainty: regions.every(r => r.certainty === "certain") ? "certain" : "uncertain",

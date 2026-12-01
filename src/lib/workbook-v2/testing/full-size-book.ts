@@ -2,7 +2,8 @@
 // child on an invented level of 64 sheets, with 58 sheets (116 pages and the 4 of the cover, 120 in all). It repeats 3
 // sheets of Book 1 with the history of Book 1 (unseen questions first, swapped forms, a new order), then 55 new sheets,
 // at 6 pages a day: 19 days of 3 sheets, and the last day one more sheet so the book has an even number of sheets.
-// All content is invented; the sheets are copies of the sheets of the invented fixtures under new ids.
+// All content is invented; the sheets are copies of the sheets of the invented fixtures under new ids, so the book holds
+// every answer kind and layout: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity.
 import { historyFromBooks, MAX_SHEETS, planNextBook, type BookRequestJson } from "../assemble/plan-book";
 import { levelOrder, position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
@@ -11,6 +12,7 @@ import type { BookCheckInput } from "../checks/book-input";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
+import placeValueSnapshot from "../fixtures/snapshot-place-value.json";
 import type { Renderer } from "../renderer";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
 
@@ -22,11 +24,12 @@ const CHILD = "synthetic-weak";
 /** Book 1: two days of 4 pages; the child fails the 2nd, 4th and 6th sheets. */
 const BOOK_ONE = { pagesPerDay: 4, days: 3, fails: new Set([1, 3, 5]) };
 
-type RawSheet = (typeof factsSnapshot.sheets)[number] | (typeof divisionSnapshot.sheets)[number] | (typeof inventedSnapshot.sheets)[number];
+type RawSheet = (typeof factsSnapshot.sheets)[number] | (typeof divisionSnapshot.sheets)[number] | (typeof inventedSnapshot.sheets)[number]
+  | (typeof placeValueSnapshot.sheets)[number];
 
 /** The invented level: 16 topics of 4 sheets, each sheet a copy of an invented sheet, with the word problems of the invented topic. */
 export function fullSizeSnapshot(): unknown {
-  const designs: RawSheet[] = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets];
+  const designs: RawSheet[] = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets];
   const sheets = Array.from({ length: SHEETS_OF_LEVEL }, (_, i) => {
     const design = structuredClone(designs[i % designs.length]);
     return { ...design, id: `${design.id}-${i + 1}`, firstPage: 2 * i + 1 };

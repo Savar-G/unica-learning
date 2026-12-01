@@ -160,41 +160,50 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     fake = fakeSupabase();
     const result = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), scanConformanceRequest());
     if (result.status !== "published") throw new Error(JSON.stringify(result));
-    expect(result.record.counts).toEqual({ pages: 108, questions: 1382, itemAnswers: 1382, sheets: 54, timeLogs: 9 });
+    expect(result.record.counts).toEqual({ pages: 108, questions: 1306, itemAnswers: 1306, sheets: 54, timeLogs: 9 });
     workbookId = result.record.workbookId;
   }, 60_000);
 
-  it("reads back every one of its 1,382 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
+  it("reads back every one of its 1,306 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
     const book = await workbookStore(fake.db).workbook(workbookId);
     const questions = book?.pages.flatMap((p) => p.questions) ?? [];
     expect(book?.pages).toHaveLength(108);
-    expect(questions).toHaveLength(1382);
+    expect(questions).toHaveLength(1306);
     expect(questions.every((q) => q.content.status === "found" && q.regions !== null)).toBe(true);
     expect(book?.pages.every((p) => p.printContract !== null)).toBe(true);
     expect(book?.printedRevision).toMatch(/^[0-9a-f]{28}$/);
-    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1382);
-    // Maya can teach the supported arithmetic and story items across the whole book.
+    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1306);
+    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder or a row of blanks.
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
-    expect(teachable).toBe(1351);
-    // Parent answer keys preserve units on all 42 quantity word problems.
+    expect(teachable).toBe(1180);
+    // Parent answer keys preserve units on all 36 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();
     const quantityAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "quantity");
-    expect(quantityAnswers).toHaveLength(42);
+    expect(quantityAnswers).toHaveLength(36);
     for (const a of quantityAnswers) {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect(q?.answers).toEqual([{ part: 1, value: `${a.answerValue} ${a.unit}`, alternatives: [] }]);
     }
   });
 
-  it("marks every answer kind from a published full-size book, including a multipart digit answer and a quantity", async () => {
+  it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity", async () => {
     const { payload } = fake.memory.store.tables.books[0];
     expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity"]));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
-    for (const kind of ["whole-number", "digit", "quantity"] as const) {
-      const item = payload.itemAnswers.find(item => item.answerKind === kind)!;
+    type Item = (typeof payload.itemAnswers)[number];
+    const layouts: [string, (item: Item) => boolean][] = [
+      ["one area", item => item.answerKind === "whole-number" && item.parts.length === 1],
+      ["quotient and remainder", item => item.parts.map(p => p.name).join() === "quotient,remainder"],
+      ["row of blanks", item => item.parts.length > 1 && item.parts.every((p, n) => p.name === `blank-${n + 1}`)],
+      ["digits of places", item => item.answerKind === "digit" && item.parts.length > 1],
+      ["quantity", item => item.answerKind === "quantity"],
+    ];
+    for (const [layout, matches] of layouts) {
+      const item = payload.itemAnswers.find(matches);
+      if (!item) throw new Error(`the book has no item with ${layout}`);
       const page = payload.pages[item.pageNumber - 1];
       const image = await fake.memory.files.get(page.image.path);
       if (!image) throw new Error("missing published file");
@@ -205,13 +214,14 @@ describe("a full-size book in today's tables (F1, C1)", () => {
         },
       });
       expect(result.status).toBe("finished");
-      effective.push(...result.rows);
-      savedPages.push(page.number);
       const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
-      expect(saved?.observation).toMatchObject({
+      expect([layout, saved?.observation]).toMatchObject([layout, {
         result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
         regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.value })),
-      });
+      }]);
+      if (savedPages.includes(page.number)) continue;
+      effective.push(...result.rows);
+      savedPages.push(page.number);
     }
     const resultsDatabase = fakeBookSupabase(), results = supabaseBookStore(resultsDatabase.db);
     const family = { parentId: PARENT, childId: CHILD, books: [{ workbookId, printedRevision: payload.workbook.printedRevision,
@@ -233,8 +243,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(await rebuildSheetResults({ books: results, marks: { async version() { return 3; }, async marks() { return marks; } } }, CHILD))
       .toMatchObject({ status: "written", written: 54, problems: [] });
     const fromResults = await results.sheetResults(CHILD);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1382);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(29);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1306);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(43);
     expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
   });
 

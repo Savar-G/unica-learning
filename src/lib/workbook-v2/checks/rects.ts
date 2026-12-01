@@ -14,6 +14,9 @@ export const inside = (a: Rect, outer: Rect): boolean =>
 
 export const near = (a: number, b: number): boolean => Math.abs(a - b) <= EPSILON;
 
+/** Whether a reader comes to one rectangle before the other: it is in a line above, or on the left in the same line. */
+export const isBefore = (a: Rect, b: Rect): boolean => bottom(a) <= b.y + EPSILON || (b.y < bottom(a) && a.y < bottom(b) && right(a) <= b.x + EPSILON);
+
 /** The four lines of an outline of this width, with their corners: an outline inks only these. */
 export function outlineLines({ x, y, w, h }: Rect, line: number): Rect[] {
   const [left, top, width, height] = [x - line / 2, y - line / 2, w + line, h + line];

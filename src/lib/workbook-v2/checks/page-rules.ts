@@ -2,7 +2,7 @@
 import { isPrintable, PAPER, partRegionName, PRINT_RULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
-import { bottom, EPSILON, inside, near, outlineLines, overlaps, right } from "./rects";
+import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -180,9 +180,6 @@ function checkInLine(answer: Region, question: Region, tell: Tell): void {
   const sameLine = question.rect.y >= answer.rect.y - EPSILON && bottom(question.rect) <= bottom(answer.rect) + EPSILON;
   if (!inside(answer.rect, question.rect) && !(sameLine && gap >= -EPSILON && gap <= MAX_GAP_BESIDE_ANSWER)) tell(`${regionName(answer)} is not in the line of its question`);
 }
-
-/** Whether a reader comes to one rectangle before the other: it is in a line above, or on the left in the same line. */
-const isBefore = (a: Rect, b: Rect): boolean => bottom(a) <= b.y + EPSILON || (b.y < bottom(a) && a.y < bottom(b) && right(a) <= b.x + EPSILON);
 
 /** Whether a question stands below another one in its column. */
 function isBelowAnother(page: PageModel, item: BookItem): boolean {

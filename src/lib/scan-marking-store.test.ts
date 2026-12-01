@@ -106,3 +106,30 @@ it("scores the exact published v2 item instead of a conflicting compatibility an
     expect((await read("9999")).some(o => o.result !== null)).toBe(false);
   }
 });
+
+it("binds a v2 item only when each part has one printed area of its name, in the reading order of the parts", async () => {
+  const { v2MarkingQuestions } = await import("./scan-marking-v2");
+  const key = { parent: ref.parent, child: "22222222-2222-4222-8222-222222222222", workbook: "33333333-3333-4333-8333-333333333333", page: "page-3", revision: "rev", number: 3 };
+  const parts = [{ name: "quotient", kind: "whole-number" as const, value: "9" }, { name: "remainder", kind: "whole-number" as const, value: "1" }];
+  const row = { parent_id: key.parent, child_id: key.child, workbook_id: key.workbook, page_id: key.page, printed_revision: key.revision, page_number: key.number,
+    question_number: 1, item_id: "sheet/1/front/1", sheet_id: "sheet", attempt: 1, snapshot_id: "snapshot", parts, answer_kind: "whole-number",
+    answer_value: "9 R1", accepted_forms: ["9 R1"], unit: null };
+  const api = createClient<Database>("https://marking-v2-parts.example.test", "synthetic-key", {
+    auth: { persistSession: false },
+    global: { fetch: async () => Response.json([row], { headers: { "Content-Range": "0-0/1" } }) },
+  });
+  const left = { x: 10, y: 30, width: 30, height: 30 }, right = { x: 60, y: 30, width: 30, height: 30 }, below = { x: 10, y: 80, width: 30, height: 30 };
+  const bind = (regions: { id: string; box: typeof left }[]) => v2MarkingQuestions(api, key, [{ number: 1, package: null, teaching: null, printedItemId: "v2:sheet/1/front/1",
+    regions: regions.map(r => ({ ...r, kind: "box" as const })) }]);
+  expect(await bind([{ id: "quotient", box: left }, { id: "remainder", box: right }])).toMatchObject([{ v2: { parts } }]);
+  // A remainder on the next line still comes after its quotient.
+  expect(await bind([{ id: "quotient", box: left }, { id: "remainder", box: below }])).not.toBeNull();
+  for (const regions of [
+    [{ id: "quotient", box: right }, { id: "remainder", box: left }],
+    [{ id: "remainder", box: left }, { id: "quotient", box: right }].map(r => ({ ...r, box: r.id === "quotient" ? below : left })),
+    [{ id: "quotient", box: left }, { id: "answer", box: right }],
+    [{ id: "quotient", box: left }, { id: "quotient", box: right }],
+    [{ id: "quotient", box: left }],
+    [{ id: "quotient", box: left }, { id: "remainder", box: left }],
+  ]) expect([regions, await bind(regions)]).toEqual([regions, null]);
+});

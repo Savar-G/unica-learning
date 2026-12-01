@@ -4,7 +4,10 @@ import type { Database, Tables } from "@/lib/database";
 import type { ReadingIssue, RegionReading, PageForObservation } from "@/lib/scan-observation";
 import type { RegionQuestion, V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { answerProblem } from "@/lib/workbook-v2/checks/answer-form";
-import { acceptedAnswerForms, ANSWER_RULES, registeredAnswerKind, storedAnswerValue, matchAnswer } from "@/lib/workbook-v2/answer-kinds";
+import { acceptedAnswerForms, ANSWER_RULES, itemResult, registeredAnswerKind, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
+import { isBefore } from "@/lib/workbook-v2/checks/rects";
+import type { AnswerPart } from "@/lib/workbook-v2/contract";
+import type { Box } from "@/lib/workbook-print-contract";
 import { V2_ITEM_PREFIX } from "@/lib/workbook-v2-results/marks";
 
 type Identity = { parent: string; child: string; workbook: string; page: string; revision: string; number: number };
@@ -36,18 +39,35 @@ export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Iden
     if (row.answer_value !== storedAnswerValue(row.parts) || row.unit !== (row.parts[0].unit ?? null) ||
         !Array.isArray(row.accepted_forms) || (row.accepted_forms.length > 0 &&
           JSON.stringify(row.accepted_forms) !== JSON.stringify(acceptedAnswerForms(row.parts)))) return null;
-    if (q.regions?.length !== row.parts.length || !row.parts.every(part => q.regions?.some(region =>
-      region.id === part.name && region.kind === ANSWER_RULES[part.kind].region && region.box))) return null;
-    const { printedItemId: _, ...question } = q;
+    if (!printedInOrder(q, row.parts)) return null;
+    const question = Object.fromEntries(Object.entries(q).filter(([key]) => key !== "printedItemId")) as Omit<Question, "printedItemId">;
     return { ...question, v2: { itemId: V2_ITEM_PREFIX + row.item_id, parts: row.parts, sheetId: row.sheet_id, attempt: row.attempt, snapshotId: row.snapshot_id } };
   });
   return bound.every(q => q !== null) ? bound : null;
 }
 
+const rect = (box: Box) => ({ x: box.x, y: box.y, w: box.width, h: box.height });
+
+/** Each part has exactly one printed area of its name and kind, and a reader meets the areas in the order of the parts. */
+function printedInOrder(q: Question, parts: readonly AnswerPart[]): boolean {
+  if (q.regions?.length !== parts.length) return false;
+  const boxes = parts.map(part => {
+    const found = q.regions?.filter(region => region.id === part.name && region.kind === ANSWER_RULES[part.kind].region && region.box) ?? [];
+    return found.length === 1 ? found[0].box : null;
+  });
+  return boxes.every(box => box !== null) && boxes.slice(1).every((box, i) => isBefore(rect(boxes[i]!), rect(box!)));
+}
+
+/** The mark of a v2 item from the readings of its areas (`itemResult` holds the rule). */
+export function v2ItemResult(parts: readonly AnswerPart[], regions: readonly RegionReading[]): PartResult {
+  return itemResult(parts, regions.map(r => r.certainty === "certain" ? r.result as PartResult : null));
+}
+
 export function readV2Region(region: V2MarkingRegion, reading: Record<string, unknown>, text: string | null, issue: ReadingIssue | null): RegionReading {
   const supported = reading.issue === null && reading.verdict == null && reading.reason == null;
   const checked = supported && reading.state === "written" ? matchAnswer(text?.trim() ?? "", region.part) : null;
-  const blank = supported && reading.state === "blank" && text === "";
-  return { regionId: region.id, text, value: checked?.value ?? null, certainty: blank || checked ? "certain" : "uncertain",
+  // As in v1: a blank area with no text and no issue is blank.
+  const blank = supported && reading.state === "blank" && (text === "" || reading.text === null);
+  return { regionId: region.id, text: blank ? "" : text, value: checked?.value ?? null, certainty: blank || checked ? "certain" : "uncertain",
     result: blank ? "blank" : checked?.result ?? null, issue: blank || checked ? null : issue ?? "answer-form" };
 }

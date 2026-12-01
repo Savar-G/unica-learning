@@ -196,7 +196,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const published = await store.publish(written.payload);
     if (published.status !== "published") throw new Error(JSON.stringify(published));
     payload = store.tables.books[0].payload;
-    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1382]);
+    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1306]);
   }, 90_000);
 
   const fromStorage = (i: number) => {
