@@ -5,7 +5,7 @@ import { markingAiClient } from "@/lib/scan-marking-ai";
 import { runScanMarking } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
 import type { ExpectedItem, Observation } from "@/lib/scan-observation";
-import { pagePixels } from "@/lib/workbook-v2/contract";
+import { pagePixels, type PageModel } from "@/lib/workbook-v2/contract";
 import { drawnPages, rowsOf, PARENT } from "./publish.fixtures";
 import type { PublishPayload } from "./types";
 
@@ -21,9 +21,14 @@ function answerAt(payload: PublishPayload, number: number): (box: Alias["box"]) 
   const page = payload.pages[number - 1];
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
   const ids = new Set(items.map(a => a.itemId));
-  const model = drawnPages.findLast(m => m.qr.endsWith(page.qrToken) && m.regions.some(r => r.role === "answer")
+  const matches = drawnPages.filter(m => m.qr.endsWith(page.qrToken) && m.regions.some(r => r.role === "answer")
     && m.regions.filter(r => r.role === "answer").every(r => r.item !== null && ids.has(r.item)));
+  const model = matches.at(-1);
   if (!model) throw Error(`no drawn page model for page ${number}`);
+  // Two publications of a module can share ids and QR texts. A page drawn again with the same layout is fine; another layout
+  // would read this page's answers with the wrong areas, so stop.
+  const layout = (m: PageModel) => JSON.stringify(m.regions.filter(r => r.role === "answer").map(r => [r.item, r.part, r.rect]));
+  if (matches.some(m => layout(m) !== layout(model))) throw Error(`two drawn page models with other answer areas match page ${number}`);
   const areas = model.regions.filter(r => r.role === "answer").map(r => ({ item: r.item, part: r.part, box: pagePixels(r.rect, model.size, page.printContract.coordinates.image) }));
   return (box) => {
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
