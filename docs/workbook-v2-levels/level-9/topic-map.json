@@ -1,0 +1,718 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "I",
+  "unicaLevel": "9",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "9-1",
+      "title": "Review up to H 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:6a",
+        "kumon:I:10b"
+      ],
+      "notVerified": [
+        "kumon:I:2a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 9,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:I:topic-1",
+        "status": "drafted",
+        "digest": "4bdc21044eddcb20414b0c590c7ce692bcc0f9a828f9ca314f71945e9635f16d"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "9-2",
+      "title": "Review up to H 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:11a",
+        "kumon:I:15a"
+      ],
+      "notVerified": [
+        "kumon:I:20a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:I:topic-2",
+        "status": "drafted",
+        "digest": "51cadcadcfa4c9d34c6da2ead895a838dc733605c2e09991c6ba9526caf43952"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "9-3",
+      "title": "Square Roots 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:25a",
+        "kumon:I:29b"
+      ],
+      "notVerified": [
+        "kumon:I:21a",
+        "kumon:I:21b",
+        "kumon:I:27a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 9,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:I:topic-3",
+        "status": "drafted",
+        "digest": "1f77f24d92ebac800281d0526714c9c1f3757ea25321d13035e0d6272673dd75"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "9-4",
+      "title": "Square Roots 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:31a",
+        "kumon:I:33a",
+        "kumon:I:34a",
+        "kumon:I:37a"
+      ],
+      "notVerified": [
+        "kumon:I:39a"
+      ],
+      "unphotographedA": 6,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:I:topic-4",
+        "status": "drafted",
+        "digest": "f258a41342bb86407f209a8aa9700ff759609443f8161e51bcc76260ba98e061"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "9-5",
+      "title": "Square Roots 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:45a",
+        "kumon:I:46a",
+        "kumon:I:47a",
+        "kumon:I:48a"
+      ],
+      "notVerified": [
+        "kumon:I:41a",
+        "kumon:I:42a",
+        "kumon:I:42b",
+        "kumon:I:43a",
+        "kumon:I:49a",
+        "kumon:I:49b"
+      ],
+      "unphotographedA": 6,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:I:topic-5",
+        "status": "drafted",
+        "digest": "5f07e248aabf617b0d0fbdf0403349c1eef9cc60558d719c1f10f987a35b54c4"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "9-6",
+      "title": "Quadratic Equations 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:51a",
+        "kumon:I:52a",
+        "kumon:I:53a"
+      ],
+      "notVerified": [
+        "kumon:I:56a",
+        "kumon:I:59a"
+      ],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:I:topic-6",
+        "status": "drafted",
+        "digest": "8d183371de6400253324a675c5b68e3ff888df120107960679a6ac8b27f85515"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "9-7",
+      "title": "Quadratic Equations 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:70a"
+      ],
+      "notVerified": [
+        "kumon:I:61a",
+        "kumon:I:65a",
+        "kumon:I:67b",
+        "kumon:I:68a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:I:topic-7",
+        "status": "drafted",
+        "digest": "b20b827cc8fff485bc1c9c45fd48f2ce7a4230ae1969fcec73a54b284783912f"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "9-8",
+      "title": "Quadratic Equations 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:71a",
+        "kumon:I:73a",
+        "kumon:I:74a",
+        "kumon:I:75a",
+        "kumon:I:78a",
+        "kumon:I:79a",
+        "kumon:I:80a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-8",
+        "status": "drafted",
+        "digest": "e2e718ffe0dd647ad941d811cd353986e53de168868e5987118430595a7b3667"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "9-9",
+      "title": "Inequalities 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:90b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-9",
+        "status": "drafted",
+        "digest": "f726233eee33460a1ee0118a652ff26d82ba4be755be508cd3dc0aca8814a65e"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "9-10",
+      "title": "Inequalities 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:92a",
+        "kumon:I:99a"
+      ],
+      "notVerified": [
+        "kumon:I:93a",
+        "kumon:I:93b",
+        "kumon:I:95a",
+        "kumon:I:96a",
+        "kumon:I:97a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:I:topic-10",
+        "status": "drafted",
+        "digest": "9ed487058ffb25d415db14aa6bb4ad06fc56eb441ce550d093acaa0b4bafd864"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "9-11",
+      "title": "Linear Functions and Graphs 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:101a",
+        "kumon:I:103a",
+        "kumon:I:104a",
+        "kumon:I:106a",
+        "kumon:I:108b",
+        "kumon:I:109a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-11",
+        "status": "drafted",
+        "digest": "20f7b5b92fb0e63b12f3f5415bb9fe4aad7e4cc99cfaeb7efc62d1021803600f"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "9-12",
+      "title": "Linear Functions and Graphs 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:111a",
+        "kumon:I:112a",
+        "kumon:I:114a",
+        "kumon:I:115a",
+        "kumon:I:116a",
+        "kumon:I:120a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-12",
+        "status": "drafted",
+        "digest": "282e3b368cae5ae9a8e479015dcb9da3312721a56bb95ede767693f5291a2382"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "9-13",
+      "title": "Linear Functions and Graphs 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:I:130a"
+      ],
+      "notVerified": [
+        "kumon:I:121a",
+        "kumon:I:123a",
+        "kumon:I:126a",
+        "kumon:I:129a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:I:topic-13",
+        "status": "drafted",
+        "digest": "910d7e37f790c97624e5c42ac6b8f0d9ceee24d8c0c096d85c7e8c3dd7ce1ca1"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "9-14",
+      "title": "Linear Functions and Graphs 4",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:131a",
+        "kumon:I:132a",
+        "kumon:I:135a",
+        "kumon:I:139a",
+        "kumon:I:140b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-14",
+        "status": "drafted",
+        "digest": "14166988edce994dcf4c3d55c555d0b1b6d1ba03543c7ce1f990cfa4aad637ee"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "9-15",
+      "title": "Quadratic Functions and Graphs 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:141a",
+        "kumon:I:144a",
+        "kumon:I:146b",
+        "kumon:I:147a",
+        "kumon:I:149a",
+        "kumon:I:150a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-15",
+        "status": "drafted",
+        "digest": "466065592dc54e9d6ea14b0d90e3eebe1a07c63f2545680a1a265a5ae4bf7a32"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "9-16",
+      "title": "Quadratic Functions and Graphs 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:151a",
+        "kumon:I:152a",
+        "kumon:I:159b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-16",
+        "status": "drafted",
+        "digest": "25165d4f40855b35e88527e92afeae03978757ede880ab9f5a63f9f19a7175ad"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "9-17",
+      "title": "Quadratic Functions and Graphs 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:161a",
+        "kumon:I:163a",
+        "kumon:I:166a",
+        "kumon:I:169a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-17",
+        "status": "drafted",
+        "digest": "dec53e3cda3aac5cd44f828539fc511fa6d0b37bc0cae40e2ae228ffca752858"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "9-18",
+      "title": "Pythagorean Theorem 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:171a",
+        "kumon:I:173a",
+        "kumon:I:175a",
+        "kumon:I:177a",
+        "kumon:I:179a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-18",
+        "status": "drafted",
+        "digest": "e6fa071dbd852cd2ae7f62e2efc15145e94f23e88e3778ec1675d97993501aa3"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "9-19",
+      "title": "Pythagorean Theorem 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:181a",
+        "kumon:I:183a",
+        "kumon:I:185a",
+        "kumon:I:187a",
+        "kumon:I:189a",
+        "kumon:I:190a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-19",
+        "status": "drafted",
+        "digest": "6c8423466a270d172582c23323fa4d846293bb9f48f4cf92a818f1a1ad2fc15d"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "9-20",
+      "title": "Pythagorean Theorem 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:I:191a",
+        "kumon:I:194a",
+        "kumon:I:198a",
+        "kumon:I:199a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:I:topic-20",
+        "status": "drafted",
+        "digest": "cb7e8230b6bb8fa055bb0e188528e81f75083cc4f5a2d2bc32c7ec2661b59c5d"
+      }
+    }
+  ]
+}
