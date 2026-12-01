@@ -66,7 +66,7 @@ Topics 1, 2 review an earlier level. Their steps may be skipped as prior-level r
 | --- | --- | --- | --- |
 | 7-1 | 2a | no photo | Photograph 2a if the book is available. Sheet 2a in the ladder is interpolated (cites 1a). |
 | 7-1 | 3a | no photo | Photograph 3a if the book is available. Sheet 3a in the ladder is own. |
-| 7-1 | 4a | no photo | Photograph 4a if the book is available. Sheet 4a in the ladder is interpolated (cites 1a). |
+| 7-1 | 4a | no photo | Photograph 4a if the book is available. Sheet 4a in the ladder is own. |
 | 7-1 | 6a | no photo | Photograph 6a if the book is available. Sheet 6a in the ladder is interpolated (cites 1a). |
 | 7-1 | 7a | no photo | Photograph 7a if the book is available. Sheet 7a in the ladder is interpolated (cites 9b). |
 | 7-1 | 8a | no photo | Photograph 8a if the book is available. Sheet 8a in the ladder is interpolated (cites 10a). |

@@ -21,10 +21,12 @@ The 20 method records stay private. Each is a draft with computed evidence and a
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders.
+Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders. Set both paths below to folders outside every Git checkout.
 
 ```sh
+records="/absolute/path/to/private/records"
+methods="/absolute/path/to/private/methods"
 out=docs/workbook-v2-levels/level-7
-npm run reference:prep -- validate --records <records> --methods <methods> --out "$out" --source kumon --level G --unica-level 7 --review-topics 1,2
-npm run reference:prep -- check-private --records <records> --methods <methods> --out "$out" --source kumon
+npm run reference:prep -- validate --records "$records" --methods "$methods" --out "$out" --source kumon --level G --unica-level 7 --review-topics 1,2
+npm run reference:prep -- check-private --records "$records" --methods "$methods" --out "$out" --source kumon
 ```

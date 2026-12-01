@@ -103,12 +103,10 @@
       "unicaPage": 7,
       "role": "practice",
       "step": "Practise adding like denominators.",
-      "kind": "interpolated",
-      "cites": [
-        "kumon:G:1a"
-      ],
+      "kind": "own",
+      "cites": [],
       "sameTopicOnly": true,
-      "reason": "Use the cited exercise family to set the demand of this proposed teaching step."
+      "reason": "Propose a step for founder review where checked method evidence is missing or does not show this transition."
     },
     {
       "topic": 1,
