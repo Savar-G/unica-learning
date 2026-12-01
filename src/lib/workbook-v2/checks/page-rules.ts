@@ -350,12 +350,18 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
 }
 
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
-  const columns: Region[] = [];
+  const columns: Region[][] = [];
   for (const region of page.regions) {
-    if (region.role === "answer" && !columns.some(({ rect }) => near(rect.x, region.rect.x))) columns.push(region);
+    if (region.role !== "answer") continue;
+    const column = columns.find(([{ rect }]) => near(rect.x, region.rect.x));
+    if (column) column.push(region);
+    else columns.push([region]);
   }
   const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
-  if (columns.length > limit) tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(columns[limit])}`);
+  if (columns.length <= limit) return;
+  // The extra column is the one with the fewest areas: the area that left the column of the others.
+  const [extra] = columns.reduce((fewest, column) => (column.length < fewest.length ? column : fewest));
+  tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
 }
 
 function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
