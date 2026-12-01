@@ -4,7 +4,7 @@ This draft gives UNI-210 a teaching sequence to review for all 20 topics. Each t
 
 | File | Use in the founder review |
 | --- | --- |
-| [Topic map](topic-map.md) | Working titles, ranges, evidence coverage and method digests in the JSON |
+| [Topic map](topic-map.md) | Working titles, ranges, evidence coverage and method digests in the JSON. Every reference sheet range is **inferred**: where the table says “(contents)”, read “inferred ten-sheet block”, because no contents chart has been photographed |
 | [Ladders](ladders.md) | All 400 sides in order with the evidence or reason for each choice |
 | [Missing pages](missing-pages.md) | Missing openers, every front and back without verified method evidence, and forms the classifier cannot identify |
 | [Shape map](shape-map.md) | Results of the B2 check against verified reference items |
@@ -20,6 +20,10 @@ The private input snapshot uses the settled compare records. All 101 captured si
 The 20 method records stay private. Each is a draft with computed evidence and a proposed method. In the ladders, `observed` identifies a checked exercise family at the same position, `interpolated` places a proposed step using checked same-topic evidence, and `own` identifies a Unica-authored step. All backs and story sides are proposed. No topic is marked as review of Level 9.
 
 The ladder text calls the formula that solves any quadratic the “general root formula” and its even-coefficient form the “half-coefficient root formula”, as Level 9 does. Proof sheets in 10-19 and 10-20 ask each step as its own answer, so marking can check every one. The shape list sets out how each kind of proof step is asked.
+
+## Graphs
+
+The approved rule for Levels 9 to 12 keeps the reference's graphing: a printed grid where the child draws, with answer boxes beside it that the scan marks. None of the 101 captured Level J sides has a graph, grid, figure or drawing, and no ladder side replaces one with value-only questions. If a later photo shows a graph or construction page, it follows that rule.
 
 ## Validation
 

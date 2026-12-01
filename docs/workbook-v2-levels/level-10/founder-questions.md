@@ -18,7 +18,7 @@ Each topic ends with an original story sheet on its own skill, as the standing r
 
 ## 5. Ask proofs as checkable steps?
 
-The child never writes a free proof. Each step is its own answer: the simplified side, the difference written as a square, the value of k, the least value, or the condition for equality. The shape list shows how each kind is asked. Every proof in 10-19 and 10-20 fits, so no topic needs a person to mark it.
+The child never writes a free proof. Each step is its own answer: the simplified side, the difference written as a square, the value of k, the least value, or the condition for equality. The shape list shows how each kind is asked. Every proof in 10-19 and 10-20 fits, so no topic needs a person to mark it. This matches the Level 9 decision to keep the proof page as a fill-in-the-steps page. Level 10 has no graph or construction pages; if a later photo shows one, it keeps the grid, the child draws, and the scan marks the answer boxes beside it.
 
 ## 6. Confirm the answer forms for factorizing?
 
