@@ -13,7 +13,7 @@ describe("matchAnswer", () => {
     // whole numbers: groups and leading zeros read as the plain number; anything else stays unread
     [part("answer", "whole-number", "1000"), [["1000", right("1000")], ["1,000", right("1000")], ["1 000", right("1000")], ["01000", right("1000")],
       ["999", wrong("999")], ["12.0", null], ["1000.0", null], ["1,00", null], ["10 00", null], ["-1000", null], ["+1000", null], ["1000 R0", null],
-      ["9007199254740993", null], ["one thousand", null], ["", null]]],
+      ["9007199254740993", null], ["9007199254740994", null], ["one thousand", null], ["", null]]],
     [part("answer", "whole-number", "73"), [["073", right("73")], ["0073", right("73")], ["73", right("73")], ["37", wrong("37")]]],
     [part("answer", "whole-number", "0"), [["0", right("0")], ["00", right("0")], ["O", null]]],
     // a quotient takes a number only

@@ -29,7 +29,8 @@ it("reads a whole number with leading zeros, and leaves a decimal or a number pa
   expect(exactNumber("000", true)).toBe(0);
   expect(exactNumber("12.0", true)).toBeNull();
   expect(exactNumber(String(Number.MAX_SAFE_INTEGER), true)).toBe(Number.MAX_SAFE_INTEGER);
-  expect(exactNumber("9007199254740993", true)).toBeNull();
+  // Past the limit: one that a double cannot hold, and two that it holds exactly.
+  for (const text of ["9007199254740993", "9007199254740994", "18014398509481984", "9,007,199,254,740,994"]) expect([text, exactNumber(text, true)]).toEqual([text, null]);
 });
 
 it("reads an amount: a whole number with its printed unit in any case, or with no unit", () => {
