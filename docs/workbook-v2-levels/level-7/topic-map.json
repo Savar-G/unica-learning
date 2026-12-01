@@ -1,0 +1,692 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "G",
+  "unicaLevel": "7",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "7-1",
+      "title": "Fraction operations review",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:1a",
+        "kumon:G:1b",
+        "kumon:G:5a",
+        "kumon:G:6b",
+        "kumon:G:9b",
+        "kumon:G:10a",
+        "kumon:G:10b"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 6,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 7
+      },
+      "method": {
+        "ref": "kumon:G:topic-1",
+        "status": "drafted",
+        "digest": "4652ab0eb786cbc54a862c30786322e8dd5dec9a35a6db42cb6351e002ac22f3"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "7-2",
+      "title": "Fraction expressions review",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:11a",
+        "kumon:G:11b",
+        "kumon:G:12a",
+        "kumon:G:15b",
+        "kumon:G:20a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 8,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 5
+      },
+      "method": {
+        "ref": "kumon:G:topic-2",
+        "status": "drafted",
+        "digest": "d1696ddf6e3865af9660befa1cd4ac22f0ba61ddc0d309b96dfe1cfc479e0d36"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "7-3",
+      "title": "Signed sums and differences",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:21a",
+        "kumon:G:24a",
+        "kumon:G:27a",
+        "kumon:G:29a"
+      ],
+      "notVerified": [
+        "kumon:G:22a",
+        "kumon:G:23a"
+      ],
+      "unphotographedA": 6,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:G:topic-3",
+        "status": "drafted",
+        "digest": "62baa01f9d353215ec9b401db56a490be7d7d34e14315111ef845cd36c6bf932"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "7-4",
+      "title": "Signed fractions and mixed numbers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:31a",
+        "kumon:G:33a",
+        "kumon:G:40a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:G:topic-4",
+        "status": "drafted",
+        "digest": "ed04eeb761c855a173d8e5ba2defa91ea38a08cdcf20dd4675ee88bef80bcb78"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "7-5",
+      "title": "Signs around numbers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:50a"
+      ],
+      "notVerified": [
+        "kumon:G:41a",
+        "kumon:G:46a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:G:topic-5",
+        "status": "drafted",
+        "digest": "09f9151a3b75be3aa20de92924047abcdde1f3715dbd9b5f9215857a668edb12"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "7-6",
+      "title": "Signed addition and subtraction chains",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:51a",
+        "kumon:G:52a",
+        "kumon:G:53a",
+        "kumon:G:59a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-6",
+        "status": "drafted",
+        "digest": "367783693b3b5b40d3b482be5cc431ff1c3a66af71f49660961f2d7271ddf58b"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "7-7",
+      "title": "Signed products and powers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:61a",
+        "kumon:G:65a",
+        "kumon:G:70a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-7",
+        "status": "drafted",
+        "digest": "c0342bb0914ce8400a08ac421d3af55b82e593aed875945d7e123fa81edffc97"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "7-8",
+      "title": "Signed quotients and products of powers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:72b",
+        "kumon:G:74b",
+        "kumon:G:76a"
+      ],
+      "notVerified": [
+        "kumon:G:71a",
+        "kumon:G:71b",
+        "kumon:G:77a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 8,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:G:topic-8",
+        "status": "drafted",
+        "digest": "a125ec3fc42bd0a7625b99e6a324460bac189aab5e11cb1d10835b06d73bfc87"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "7-9",
+      "title": "Order of operations with signed numbers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:81a",
+        "kumon:G:87a"
+      ],
+      "notVerified": [
+        "kumon:G:90a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:G:topic-9",
+        "status": "drafted",
+        "digest": "f1cdec3d4c7780e1b265d70b7ba00e46f0b349b518886487158c92038fd4743f"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "7-10",
+      "title": "Order of operations with signed fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:92a",
+        "kumon:G:97a",
+        "kumon:G:100b"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 9,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:G:topic-10",
+        "status": "drafted",
+        "digest": "6f9f861782775ed6df69a7b5d4318a252423ccc520a5752dcd7e083d656128de"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "7-11",
+      "title": "Substitution with one variable",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:101a",
+        "kumon:G:106a",
+        "kumon:G:110a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-11",
+        "status": "drafted",
+        "digest": "4b6407e631ac3d40f6e0cf131b256c8787c3e356a2af95963e42bddee5ebe817"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "7-12",
+      "title": "Substitution with several terms",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:111a",
+        "kumon:G:116a",
+        "kumon:G:119a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-12",
+        "status": "drafted",
+        "digest": "98548048eaf8a2b5417c772e9075e95314df7bebb362e69abec014d43c9fb358"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "7-13",
+      "title": "Combining like terms",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:121a"
+      ],
+      "notVerified": [
+        "kumon:G:124a",
+        "kumon:G:128a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:G:topic-13",
+        "status": "drafted",
+        "digest": "30accd0a41da68a46ee27b4ac70dae4919c0af380a4b3e1a2002dab70b4c751d"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "7-14",
+      "title": "Adding and subtracting grouped expressions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:134a",
+        "kumon:G:135a"
+      ],
+      "notVerified": [
+        "kumon:G:131a",
+        "kumon:G:132a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:G:topic-14",
+        "status": "drafted",
+        "digest": "c876b7b1e4aa6c6b9c0fc89aa4a9e1558dcbb85bf29458e7f0fd2347f32fd124"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "7-15",
+      "title": "Distributing and collecting terms",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:141a",
+        "kumon:G:142a",
+        "kumon:G:145a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-15",
+        "status": "drafted",
+        "digest": "51b9e905cbdee7bac904f67d3e8ae7577dc45ffb024abec4b0fb9447d7a9cfe9"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "7-16",
+      "title": "Linear expressions with denominators",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:158a"
+      ],
+      "notVerified": [
+        "kumon:G:151a",
+        "kumon:G:155a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:G:topic-16",
+        "status": "drafted",
+        "digest": "8251b9cc9a66218b9563b861356b642ad6b498facf3e25db10513c3aa05f2879"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "7-17",
+      "title": "Solving linear equations with integer coefficients",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:161a"
+      ],
+      "notVerified": [
+        "kumon:G:163a",
+        "kumon:G:164a",
+        "kumon:G:167a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:G:topic-17",
+        "status": "drafted",
+        "digest": "0dc6b329d94410fef591eff3237764632ff6a05993c363dd3eb56a60690e0539"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "7-18",
+      "title": "Linear equations with fractions or groups",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:171a",
+        "kumon:G:172a",
+        "kumon:G:176a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-18",
+        "status": "drafted",
+        "digest": "8711fac0f81c2d5c89ed9e8624feaf9cf4113f80264a8961d06f7e285a59b9f6"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "7-19",
+      "title": "Linear equations with fractional expressions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:G:184a",
+        "kumon:G:186a",
+        "kumon:G:187a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:G:topic-19",
+        "status": "drafted",
+        "digest": "3630151478ec8d089375eb0753f5b147010dbfbabe56e8b0c31c7c1dc78c63e5"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "7-20",
+      "title": "Linear equations with fractional and decimal coefficients",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:G:191a"
+      ],
+      "notVerified": [
+        "kumon:G:192a",
+        "kumon:G:194a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:G:topic-20",
+        "status": "drafted",
+        "digest": "ef319cdcabdaa65cd9a52d32ec2206b3c71a260e5e47fdd32574a07ac8026707"
+      }
+    }
+  ]
+}
