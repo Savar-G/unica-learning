@@ -26,7 +26,7 @@ Factors may come in any order, and a minus sign may move between factors. A prod
 
 ## 7. Confirm the answer forms for roots, fractions and complex numbers?
 
-Roots go in simplest form with a whole-number denominator, and algebraic fractions are fully reduced. An answer that is right but not simplified gets a simplify note, as in Level 9, except where simplifying is the skill. A complex number is written as a real part plus an imaginary part, and either order counts.
+Number fractions keep the Level 4 rule: an equivalent fraction that is not reduced is right with a **reduce it** note. Roots go in simplest form with a whole-number denominator, and algebraic fractions are fully reduced; a root or algebraic fraction that is right but not simplified gets a simplify note, as in Level 9. Where reducing, simplifying or converting is the skill, the answer must be in that form. A complex number is written as a real part plus an imaginary part, and either order counts.
 
 ## 8. Confirm the answer forms for solutions and pairs?
 
@@ -38,8 +38,8 @@ In 10-9 the child writes the root of a squared bracket in cases. Unica prints ea
 
 ## 10. Ask for the kind of solutions as a choice?
 
-In 10-13 the child writes the discriminant's value and ticks one of three kinds: two different real solutions, one repeated solution, or two complex solutions. Questions about a constant ask for its value or its range.
+In 10-13 the child writes the discriminant's value and ticks one of three kinds: two different real solutions, one repeated solution, or two complex solutions. Questions about a constant ask for its value or its range. When a letter in the leading coefficient can make the equation linear, as in 10-13 sheet 9, the child records that case separately with its value and its single solution; the three choices apply only while the equation stays quadratic.
 
 ## 11. Print polynomial division in the bracket layout?
 
-In 10-16 the child divides in the long-division bracket and writes the quotient and the remainder in boxes. Only those boxes are marked; the working underneath is not.
+In 10-16 the child divides in the long-division bracket and writes the quotient and the remainder in boxes. Only those boxes are marked; the working underneath is not. When a question asks for the dividend, the divisor or a rewritten fraction instead, as on sheets 5 to 9, one box holds that requested polynomial and it is the one marked.

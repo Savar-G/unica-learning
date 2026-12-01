@@ -40,7 +40,7 @@ The child never writes a free proof. Each step is its own answer, and marking ch
 | Coefficients that make an identity | 10-19 sheets 1 to 7 | Write the value of each unknown coefficient. | Values for named letters |
 | Equal ratios | 10-20 sheets 1 and 2 | Write each side in terms of k, or the value of the chain of ratios in each case. | Expression in k, or a value |
 | Inequality by squares | 10-20 sheets 4 to 6 | Write the difference of the sides as a square or a sum of squares, then the values that make the sides equal. | Expression, then values or a condition |
-| Comparing with roots | 10-20 sheet 7 | Write the difference of the squares, then choose the larger expression. | Expression, then a choice |
+| Comparing positive expressions with roots | 10-20 sheet 7 | Check both expressions are positive, write the difference of their squares, then choose the larger expression. | Expression, then a choice |
 | Mean inequality | 10-20 sheets 8 and 9 | Write the least value, then the condition under which it is reached. | Value and a condition |
 
 Every proof step in the draft can be asked this way, so no topic needs a written argument. If the founders want one, a person would have to mark it.

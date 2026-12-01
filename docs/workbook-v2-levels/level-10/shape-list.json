@@ -209,9 +209,9 @@
       "answerKind": "Expression, then values or a condition"
     },
     {
-      "kind": "Comparing with roots",
+      "kind": "Comparing positive expressions with roots",
       "sides": "10-20 sheet 7",
-      "asked": "Write the difference of the squares, then choose the larger expression.",
+      "asked": "Check both expressions are positive, write the difference of their squares, then choose the larger expression.",
       "answerKind": "Expression, then a choice"
     },
     {
