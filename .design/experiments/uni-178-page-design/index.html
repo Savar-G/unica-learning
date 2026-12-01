@@ -793,7 +793,7 @@ function pageFooter(v, side, pageNum, attempt = 1, qrSeed = 1) {
   `;
 }
 
-function pageHeader(v, side, instruction, showTimeLog = false) {
+function pageHeader(v, side, instruction, showTimeLog = false, code = CONTENT.topicCode, title = CONTENT.topicTitle) {
   const left = side === "front" ? 90 : 36;
   const liveW = 486;
   const innerL = left + 22;
@@ -805,8 +805,8 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
           <div style="display:flex;align-items:baseline;gap:8px">
-            <span style="font-family:var(--mono);font-size:15px;font-weight:700;line-height:1.1;color:#0c0c0e">${CONTENT.topicCode}</span>
-            <span style="font-size:14.5px;font-weight:600;color:#0c0c0e">${CONTENT.topicTitle}</span>
+            <span style="font-family:var(--mono);font-size:15px;font-weight:700;line-height:1.1;color:#0c0c0e">${code}</span>
+            <span style="font-size:14.5px;font-weight:600;color:#0c0c0e">${title}</span>
           </div>
           ${showTimeLog ? `
             <div style="width:176px;font-family:var(--mono);font-size:9.5px;color:#27272a;padding-top:2px">
@@ -825,8 +825,8 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:6px;border-bottom:1px solid #0c0c0e">
           <div style="display:flex;gap:14px">
-            <div><div style="font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:#52525b">TOPIC</div><div style="font-family:var(--mono);font-size:13px;font-weight:600">${CONTENT.topicCode}</div></div>
-            <div style="border-left:0.8px solid #d4d4d8;padding-left:12px"><div style="font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:#52525b">SKILL</div><div style="font-size:15px;font-weight:600">${CONTENT.topicTitle}</div></div>
+            <div><div style="font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:#52525b">TOPIC</div><div style="font-family:var(--mono);font-size:13px;font-weight:600">${code}</div></div>
+            <div style="border-left:0.8px solid #d4d4d8;padding-left:12px"><div style="font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:#52525b">SKILL</div><div style="font-size:15px;font-weight:600">${title}</div></div>
           </div>
           ${showTimeLog ? `<div><div style="font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:#52525b">TIME LOG</div><div style="font-family:var(--mono);font-size:10.5px">___:___ to ___:___</div></div>` : ""}
         </div>
@@ -839,10 +839,10 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
   if (v === "g") {
     return `
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px;display:grid;grid-template-columns:42px 1fr;gap:10px">
-        <div style="background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;height:42px;border-radius:2px">${CONTENT.topicCode}</div>
+        <div style="background:#0c0c0e;color:#fff;font-family:var(--mono);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;height:42px;border-radius:2px">${code}</div>
         <div style="border-bottom:1.2px solid #0c0c0e;padding-bottom:4px">
           <div style="display:flex;justify-content:space-between;align-items:baseline">
-            <span style="font-size:16.5px;font-weight:600;letter-spacing:-.02em">${CONTENT.topicTitle}</span>
+            <span style="font-size:16.5px;font-weight:600;letter-spacing:-.02em">${title}</span>
             ${showTimeLog ? `<span style="font-family:var(--mono);font-size:10.5px">Time ___:___ to ___:___</span>` : ""}
           </div>
           <div style="font-size:11.5px;color:#3f3f46;margin-top:3px">${instruction}</div>
@@ -857,8 +857,8 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px;background:#f4f4f5;border-radius:6px;padding:8px 12px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div style="display:flex;align-items:baseline;gap:8px">
-            <span style="font-family:var(--mono);font-size:11.5px;font-weight:600;color:#3f3f46">${CONTENT.topicCode}</span>
-            <span style="font-size:16px;font-weight:600">${CONTENT.topicTitle}</span>
+            <span style="font-family:var(--mono);font-size:11.5px;font-weight:600;color:#3f3f46">${code}</span>
+            <span style="font-size:16px;font-weight:600">${title}</span>
           </div>
           ${showTimeLog ? `<span style="font-family:var(--mono);font-size:10.5px;background:#fff;padding:2px 7px;border-radius:4px">Time ___:___ to ___:___</span>` : ""}
         </div>
@@ -873,8 +873,8 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
       <div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px">
         <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:5px;border-bottom:2px double #0c0c0e">
           <div>
-            <span style="font-family:var(--mono);font-size:11.5px;color:#3f3f46;margin-right:8px">${CONTENT.topicCode}</span>
-            <span style="font-family:var(--serif);font-size:19px;font-weight:600">${CONTENT.topicTitle}</span>
+            <span style="font-family:var(--mono);font-size:11.5px;color:#3f3f46;margin-right:8px">${code}</span>
+            <span style="font-family:var(--serif);font-size:19px;font-weight:600">${title}</span>
           </div>
           ${showTimeLog ? `<span style="font-family:var(--mono);font-size:10.5px">Time ___:___ to ___:___</span>` : ""}
         </div>
@@ -891,10 +891,10 @@ function pageHeader(v, side, instruction, showTimeLog = false) {
     return `<div style="display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;padding:2px 7px;border:1.2px solid #0c0c0e;border-radius:2px"><strong>TIME</strong><span style="display:inline-block;width:36px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span><span>to</span><span style="display:inline-block;width:36px;border-bottom:1px solid #0c0c0e;text-align:center;line-height:12px">:</span></div>`;
   })() : "";
 
-  if (v === "a") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between;min-height:24px"><div style="display:flex;align-items:baseline;gap:8px"><span style="font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${CONTENT.topicCode}</span><span style="font-size:16.5px;font-weight:600;letter-spacing:-.02em">${CONTENT.topicTitle}</span></div>${timeLogHtml}</div><div style="margin-top:6px;padding-top:6px;border-top:1px solid #d4d4d8;font-size:12px;color:#3f3f46">${instruction}</div></div>`;
-  if (v === "b") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:#f4f4f5;border:1px solid #a1a1aa">${CONTENT.topicCode}</span><span style="font-size:16px;font-weight:600">${CONTENT.topicTitle}</span></div>${timeLogHtml}</div><div style="margin-top:6px;font-size:12px;color:#27272a;background:#f4f4f5;padding:5px 10px;border-radius:6px">${instruction}</div></div>`;
-  if (v === "c") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:baseline;justify-content:space-between"><div><span style="font-family:var(--mono);font-size:12px;color:#52525b;margin-right:8px">${CONTENT.topicCode}</span><span style="font-size:17px;font-weight:400">${CONTENT.topicTitle}</span></div>${timeLogHtml}</div><div style="margin-top:6px;padding-bottom:6px;border-bottom:0.8px solid #0c0c0e;font-size:12px;color:#3f3f46">${instruction}</div></div>`;
-  return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:5px;border-bottom:2px solid #0c0c0e"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 7px;background:#0c0c0e;color:#fff;border-radius:2px">${CONTENT.topicCode}</span><span style="font-size:16px;font-weight:700">${CONTENT.topicTitle}</span></div>${timeLogHtml}</div><div style="margin-top:5px;font-size:12px;font-weight:500;color:#27272a">${instruction}</div></div>`;
+  if (v === "a") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between;min-height:24px"><div style="display:flex;align-items:baseline;gap:8px"><span style="font-family:var(--mono);font-size:11.5px;font-weight:600;color:#52525b">${code}</span><span style="font-size:16.5px;font-weight:600;letter-spacing:-.02em">${title}</span></div>${timeLogHtml}</div><div style="margin-top:6px;padding-top:6px;border-top:1px solid #d4d4d8;font-size:12px;color:#3f3f46">${instruction}</div></div>`;
+  if (v === "b") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:#f4f4f5;border:1px solid #a1a1aa">${code}</span><span style="font-size:16px;font-weight:600">${title}</span></div>${timeLogHtml}</div><div style="margin-top:6px;font-size:12px;color:#27272a;background:#f4f4f5;padding:5px 10px;border-radius:6px">${instruction}</div></div>`;
+  if (v === "c") return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:baseline;justify-content:space-between"><div><span style="font-family:var(--mono);font-size:12px;color:#52525b;margin-right:8px">${code}</span><span style="font-size:17px;font-weight:400">${title}</span></div>${timeLogHtml}</div><div style="margin-top:6px;padding-bottom:6px;border-bottom:0.8px solid #0c0c0e;font-size:12px;color:#3f3f46">${instruction}</div></div>`;
+  return `<div style="position:absolute;left:${innerL}px;top:36px;width:${innerW}px"><div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:5px;border-bottom:2px solid #0c0c0e"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 7px;background:#0c0c0e;color:#fff;border-radius:2px">${code}</span><span style="font-size:16px;font-weight:700">${title}</span></div>${timeLogHtml}</div><div style="margin-top:5px;font-size:12px;font-weight:500;color:#27272a">${instruction}</div></div>`;
 }
 
 // EXAMPLE SHEET + DAY 1 TIME LOG (UNI-180 stepped carry-above-top Solution + 30pt carry headroom + fading carry-box scaffold)
@@ -1127,7 +1127,7 @@ function renderIntroSheet(v) {
   return `
     <div class="page-canvas var-${v}">
       ${cornerMarks(side)}
-      ${pageHeader(v, side, intro.instruction, true)}
+      ${pageHeader(v, side, intro.instruction, true, intro.topicCode, intro.topicTitle)}
       ${stacksHtml}
       ${noteHtml}
       ${pageFooter(v, side, intro.page, 1, 1)}
