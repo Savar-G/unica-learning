@@ -201,6 +201,8 @@ describe("canonicalPartOrder", () => {
 
 describe("algebra answer boxes", () => {
   it("marks collected terms and monomial factors in any order", () => {
+    expect(read("x × -3", part("answer", "simplified-expression", "-3x"))?.result).toBe("right");
+    expect(read("2 - x × -3", part("answer", "simplified-expression", "3x+2"))?.result).toBe("right");
     const key = part("answer", "simplified-expression", "3/4xy - 2");
     expect(read("-2 + 3/4yx", key)?.result).toBe("right");
     expect(read("3yx/4 - 2", key)?.result).toBe("right");
@@ -218,6 +220,7 @@ describe("algebra answer boxes", () => {
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("4(2/2x+3)", key)).toMatchObject({ result: "right", note: "reduce" });
     expect(read("2(2x+6)", key)?.result).toBe("wrong");
     expect(read("4x+12", key)?.result).toBe("wrong");
     const variable = part("answer", "simplified-expression", "3x(x+2)");

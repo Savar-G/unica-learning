@@ -12,8 +12,11 @@ function readPolynomial(raw: string): Polynomial | null {
   // A numeric coefficient may also be an explicit factor after one or more letters.
   // Move only a single written coefficient; arithmetic left between numbers is unfinished.
   const ordered = text.replace(/\s+/g, "").replace(
-    /(^|[+-])((?:[a-z](?:\^[1-9]\d?)?(?:[×·*](?=[a-z]))?)+)[×·*](\d+(?:\/\d+)?)(?=[×·*][a-z]|[+-]|$)/g,
-    "$1$3$2",
+    /(^|[+-])((?:[a-z](?:\^[1-9]\d?)?(?:[×·*](?=[a-z]))?)+)[×·*]([+-]?)(\d+(?:\/\d+)?)(?=[×·*][a-z]|[+-]|$)/g,
+    (_, termSign: string, letters: string, coefficientSign: string, magnitude: string, offset: number) => {
+      const negative = (termSign === "-") !== (coefficientSign === "-");
+      return (negative ? "-" : offset === 0 ? "" : "+") + magnitude + letters;
+    },
   );
   const compact = ordered.replace(/([a-z])(?:[×·*])(?=[a-z])/g, "$1").replace(/(\d)(?:[×·*])(?=[a-z])/g, "$1");
   if (!compact) return null;
@@ -78,7 +81,7 @@ function factorization(text: string) {
     // makes the factorization incomplete even when the product is equal.
     terms.set((variable ? "x:" : ":") + monomial, BigInt(factor) * BigInt(top));
   }
-  return { terms, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
+  return { terms, reduce: polynomial.reduce, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
 }
 
 export function validExpression(value: string): boolean {
@@ -90,7 +93,7 @@ export function matchExpression(text: string, expected: string) {
   const actual = factorization(text);
   if (!actual) return readPolynomial(text) ? { value: text.trim(), right: false } : null;
   const right = actual.complete && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
-  return { value: text.trim(), right };
+  return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
 }
 
 /** Representative alternatives for the stored key. The reader checks all term and factor orders. */
