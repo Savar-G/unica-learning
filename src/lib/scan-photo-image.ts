@@ -27,7 +27,7 @@ export async function zoomScanAnswerReach(image: Uint8Array, reach: Box, page?: 
 /** Decode actual bytes before persistence. Sharp strips metadata unless explicitly asked to keep it. */
 type SpreadContract = (token: string) => Promise<PagePrintContract | "unsupported" | null>;
 
-export async function normalizeScanPhoto(input: Uint8Array, limits = { inputBytes: SCAN_INPUT_BYTES, pixels: SCAN_PIXELS, outputBytes: SCAN_INPUT_BYTES }, contractFor?: SpreadContract) {
+export async function normalizeScanPhoto(input: Uint8Array, limits = { inputBytes: SCAN_INPUT_BYTES, pixels: SCAN_PIXELS, outputBytes: SCAN_INPUT_BYTES }, contractFor?: SpreadContract, allowUnreadable = false) {
   if (!input.length || input.length > limits.inputBytes) throw new Error("size");
   const source = sharp(input, { limitInputPixels: limits.pixels, failOn: "warning", animated: false });
   const metadata = await source.metadata();
@@ -37,6 +37,7 @@ export async function normalizeScanPhoto(input: Uint8Array, limits = { inputByte
     .flatten({ background: "#ffffff" }).jpeg({ quality: 88 }).toBuffer({ resolveWithObject: true });
   if (normalized.data.length > limits.outputBytes) throw new Error("size");
   const first = await pageCode(normalized.data, normalized.info);
+  if (!first && allowUnreadable) return { bytes: normalized.data, width: normalized.info.width, height: normalized.info.height, token: "", spread: null, alternateToken: undefined };
   if (!first) throw new Error("qr");
   const { spread, token, alternateToken } = await spreadPages(normalized.data, normalized.info, first, limits.outputBytes, contractFor);
   return { bytes: normalized.data, token, width: normalized.info.width, height: normalized.info.height, spread, alternateToken };

@@ -1666,7 +1666,7 @@ function placedByQr(photo: Raster, printedQr: FoundQr, ink: PrintedInk, greySums
 const photoPointOf = (t: Transform, mesh: Mesh | undefined, p: Point) => applyTransform(t, mesh ? meshAt(mesh, p.x, p.y) : p);
 
 /** Match this photo to its immutable print, using marks, code and print agreement. */
-export function calibratePhoto(o: { photo: Raster; printed: Raster; contract: PhotoContract; pageLink: string; writing?: readonly Box[] }): CalibrationResult {
+export function calibratePhoto(o: { photo: Raster; printed: Raster; contract: PhotoContract; pageLink: string; writing?: readonly Box[]; manualPlacement?: boolean }): CalibrationResult {
   if (o.contract.status !== "available") return { status: "unavailable", reason: o.contract.reason };
   const { contract, revision } = o.contract;
   const { photo, printed } = o;
@@ -1722,7 +1722,7 @@ export function calibratePhoto(o: { photo: Raster; printed: Raster; contract: Ph
   const calibration = (c: { t: Transform; turns: 0 | 1 | 2 | 3; fit: number; mesh?: Mesh; marks: Point[] }, more: Partial<Calibration> = {}): CalibrationResult => {
     details.placement = more.placedBy === "qr" ? 2 : 1;
     noteScanMarks(details, more.hiddenMarks ?? [], more.missingMarks ?? []);
-    if (!codeAt(c)) return unplaced("qr-mismatch");
+    if (!codeAt(c) && !(o.manualPlacement && followers.length === 1 && !more.placedBy)) return unplaced("qr-mismatch");
     return {
       status: "calibrated", details,
       calibration: {

@@ -5203,6 +5203,61 @@ export type Database = {
           },
         ]
       }
+      scan_manual_reviews: {
+        Row: {
+          dismissed_at: string | null
+          dismissed_by: string | null
+          mark_after_placement: boolean
+          parent_id: string
+          photo_id: string
+          placed_at: string | null
+          placed_by: string | null
+          requested_at: string | null
+          retake_hint: string | null
+          until_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          mark_after_placement?: boolean
+          parent_id: string
+          photo_id: string
+          placed_at?: string | null
+          placed_by?: string | null
+          requested_at?: string | null
+          retake_hint?: string | null
+          until_at: string
+        }
+        Update: {
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          mark_after_placement?: boolean
+          parent_id?: string
+          photo_id?: string
+          placed_at?: string | null
+          placed_by?: string | null
+          requested_at?: string | null
+          retake_hint?: string | null
+          until_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_manual_reviews_photo_id_parent_id_fkey"
+            columns: ["photo_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "scan_photos"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "scan_manual_reviews_retake_hint_fkey"
+            columns: ["retake_hint"]
+            isOneToOne: false
+            referencedRelation: "scan_photos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_mark_changes: {
         Row: {
           actor: string
@@ -11578,6 +11633,14 @@ export type Database = {
         Args: { p_ids: string[]; p_parent: string; p_seconds: number }
         Returns: number
       }
+      discard_scan_manual_review: {
+        Args: { p_id: string; p_parent: string }
+        Returns: boolean
+      }
+      dismiss_scan_manual_review: {
+        Args: { p_actor: string; p_id: string }
+        Returns: string
+      }
       due_plan_cancel_alerts: {
         Args: { p_before: string; p_limit?: number }
         Returns: {
@@ -11796,6 +11859,15 @@ export type Database = {
       finish_scan_photo: {
         Args: { p_bytes: number; p_id: string; p_parent: string }
         Returns: string
+      }
+      finish_unmatched_scan: {
+        Args: {
+          p_bytes: number
+          p_id: string
+          p_parent: string
+          p_reason: string
+        }
+        Returns: boolean
       }
       finish_workbook_edit: {
         Args: {
@@ -12111,6 +12183,22 @@ export type Database = {
         Returns: Json
       }
       ping: { Args: never; Returns: number }
+      place_review_on_page: {
+        Args: { p_actor: string; p_book: number; p_id: string; p_page: number }
+        Returns: {
+          already_sent: boolean
+          child_id: string
+          old_photo_id: string
+          parent_id: string
+        }[]
+      }
+      place_scan_manual_review: {
+        Args: { p_actor: string; p_id: string }
+        Returns: {
+          old_photo_id: string
+          parent_id: string
+        }[]
+      }
       plan_control_context: {
         Args: { p_card: string; p_parent: string }
         Returns: Json
@@ -12469,6 +12557,10 @@ export type Database = {
         Args: { hold: string; p: string }
         Returns: string
       }
+      request_scan_manual_review: {
+        Args: { p_id: string; p_parent: string }
+        Returns: boolean
+      }
       reseed_workbook_first_pages: {
         Args: {
           p_ai_calls: Json
@@ -12572,6 +12664,23 @@ export type Database = {
             }
             Returns: boolean
           }
+      retain_scan_manual_review: {
+        Args: {
+          p_bytes: number
+          p_height: number
+          p_id: string
+          p_old: string
+          p_page: string
+          p_parent: string
+          p_token: string
+          p_width: number
+        }
+        Returns: boolean
+      }
+      retained_scan_manual_reviews: {
+        Args: { p_ids: string[] }
+        Returns: string[]
+      }
       retake_next_book_snapshot: {
         Args: {
           p_actor: string
@@ -12804,6 +12913,16 @@ export type Database = {
       }
       scan_active_jobs: { Args: { p_parent: string }; Returns: number }
       scan_child_images_live: { Args: { p_child: string }; Returns: boolean }
+      scan_manual_review_queue: {
+        Args: { p_id?: string; p_with_tests?: boolean }
+        Returns: {
+          book_number: number
+          page_number: number
+          parent_id: string
+          photo_id: string
+          requested_at: string
+        }[]
+      }
       scan_marking_automatic_command: {
         Args: {
           p_action: string
@@ -12843,6 +12962,28 @@ export type Database = {
       scan_photo_is_active: {
         Args: { p_created: string; p_expires: string; p_state: string }
         Returns: boolean
+      }
+      scan_review_admin_items: {
+        Args: { p_with_tests?: boolean }
+        Returns: {
+          book_number: number
+          child_name: string
+          created_at: string
+          page_number: number
+          photo_id: string
+          placed: boolean
+          reason: string
+          requested_at: string
+        }[]
+      }
+      scan_review_offers: {
+        Args: { p_child: string; p_parent: string }
+        Returns: {
+          page_number: number
+          photo_id: string
+          placed: boolean
+          requested: boolean
+        }[]
       }
       scan_session_active: {
         Args: { p_session: string; p_user: string }
@@ -12896,6 +13037,18 @@ export type Database = {
       }
       spend_family_delete_code: {
         Args: { p_hash: string; p_now: string; p_parent: string }
+        Returns: boolean
+      }
+      stage_unmatched_scan: {
+        Args: {
+          p_bytes: number
+          p_height: number
+          p_hint?: string
+          p_id: string
+          p_parent: string
+          p_reason: string
+          p_width: number
+        }
         Returns: boolean
       }
       start_scan_photo: {
