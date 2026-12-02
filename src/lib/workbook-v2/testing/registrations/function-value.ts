@@ -1,7 +1,7 @@
 import type { Answer } from "../../contract";
 import { line, expressionIn, said } from "../fraction-facts";
 import { rangeLimit, choiceLimit, type ShapeRegistration } from "../shape-registration";
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential"];
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential", "cubic-derivative"];
 const limits = { coefficient: { min: 2, max: 9 }, input: { min: 2, max: 9 }, mode: "any" };
 const key = (n: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(n) }] });
 function forms(a: number, b: number) {
@@ -17,6 +17,7 @@ function forms(a: number, b: number) {
     ["remainder", `Remainder: (${a}x^2+1)/(x-${b})`, `${a} × ${b} × ${b} + 1`, f(b)+1],
     ["limit", `lim x->${b}: ${a}(x^2-${b*b})/(x-${b})`, `${a} × (${b} + ${b})`, a*(b+b)],
     ["derivative", `f(x)=${a}x^2, f'(${b})`, `2 × ${a} × ${b}`, (f(b+1)-f(b-1))/2],
+    ["cubic-derivative", `f(x)=${a}x^3, f'(${b})`, `3 × ${a} × ${b} × ${b}`, 3*a*b**2],
     ["integral", `Integral of ${2*a}x from 0 to ${b}`, `${a} × ${b} × ${b} - 0`, 2*a*b*b/2],
   ] as const;
 }

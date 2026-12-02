@@ -4,7 +4,7 @@ import { expressionOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential"] as const;
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential", "cubic-derivative"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { mode: Mode | "any"; coefficient: Range; input: Range }
 interface Question { mode: Mode; a: number; b: number }
@@ -20,6 +20,7 @@ function list(limits: Limits): Question[] {
 }
 function prompt({ mode, a, b }: Question) {
   switch (mode) {
+    case "cubic-derivative": return `f(x)=${a}x^3, f'(${b})`;
     case "vertex": return `Minimum y: y=(x-${a})^2+${b}`;
     case "slope": return `Slope through (0,${b}) and (2,${b+2*a})`;
     case "modulus": return `f(x)=|x-${a}|, f(${b})`;
@@ -34,6 +35,7 @@ function prompt({ mode, a, b }: Question) {
   }
 }
 function arithmetic({ mode, a, b }: Question) {
+  if (mode === "cubic-derivative") return { expression: `3 × ${a} × ${b} × ${b}`, value: 3*a*b*b };
   if (mode === "exponential") return { expression: Array(b).fill(String(a)).join(" × "), value: a**b };
   if (mode === "modulus") return { expression: `${Math.max(a,b)} - ${Math.min(a,b)}`, value: Math.abs(a-b) };
   if (mode === "slope") return { expression: `(${b+2*a} - ${b}) ÷ 2`, value: a };
@@ -47,6 +49,7 @@ function arithmetic({ mode, a, b }: Question) {
 const key = (v: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(v) }] });
 const answer = (q: Question) => key(arithmetic(q).value);
 const readers: Record<Mode, RegExp> = {
+  "cubic-derivative": /^f\(x\)=([2-9])x\^3, f'\(([2-9])\)$/,
   vertex: /^Minimum y: y=\(x-([2-9])\)\^2\+([2-9])$/,
   slope: /^Slope through \(0,([2-9])\) and \(2,([1-9]\d?)\)$/,
   modulus: /^f\(x\)=\|x-([2-9])\|, f\(([2-9])\)$/,
@@ -65,6 +68,11 @@ function read(rows: readonly string[]) {
     const found = readers[mode].exec(text);
     if (!found) continue;
     const [first, second, square, last] = found.slice(1).map(Number);
+    if (mode === "cubic-derivative") {
+      // For a cubic the central difference at unit spacing exceeds the slope by its leading coefficient.
+      const f = (x: number) => first * x ** 3;
+      return { question: { mode, a: first, b: second }, answer: key((f(second + 1) - f(second - 1)) / 2 - first) };
+    }
     if (mode === "slope") {
       const slope = (second-first)/2;
       if (!Number.isInteger(slope) || slope < 2 || slope > 9) return null;
@@ -111,7 +119,7 @@ function read(rows: readonly string[]) {
   return null;
 }
 export const functionValues: Shape<Limits, Question> = {
-  id: "function.value", version: 1, answerKind: "whole-number",
+  id: "function.value", version: 2, answerKind: "whole-number",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, { coefficient: bounds, input: bounds }, { mode: [...modes, "any"] }), l => list(l).length),
   ...smallSpace({ list, item: question => ({ question, answer: answer(question) }), difficulty: q => modes.indexOf(q.mode)*100 + q.a+q.b, width: q => prompt(q).length }),
   answer, face: q => expressionFace(prompt(q)), solveAgain: read,
