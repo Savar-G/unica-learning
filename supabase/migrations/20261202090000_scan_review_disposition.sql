@@ -197,21 +197,23 @@ begin
         and old.page_id=target.id and c.state='refused';
     select s.* into candidate from public.scan_photos s where s.id=p_id;
   end if;
+  update public.scan_photos set state='processing',terminal_at=null,reject_reason=null,page_id=null,workbook_id=null,
+    printed_revision=null,lease_until=now()+interval '1 minute',reserved_bytes=candidate.stored_bytes,stored_bytes=0 where id=p_id;
   if candidate.page_id=target.id and exists(select 1 from public.scan_photos old
     where old.id=candidate.retake_of and old.parent_id=family and old.state='saved') then
-    select x.old_photo_id into previous from public.place_scan_manual_review(p_id,p_actor) x;
-    if not found then raise sqlstate 'U0002'; end if;
-    delete from public.scan_calibrations where photo_id=p_id and state='refused';
+    if public.commit_scan_retake(family,p_id,candidate.retake_of,target.id,'refused',target.qr_token,
+      candidate.width,candidate.height,candidate.stored_bytes)<>'pending' then raise sqlstate 'U0002'; end if;
+    previous := candidate.retake_of;
   else
-    update public.scan_photos set state='processing',terminal_at=null,reject_reason=null,page_id=null,workbook_id=null,
-      printed_revision=null,lease_until=now()+interval '1 minute',reserved_bytes=candidate.stored_bytes,stored_bytes=0 where id=p_id;
     if public.identify_scan_photo(family,p_id,target.qr_token,candidate.width,candidate.height)<>'identified' then raise sqlstate 'U0002'; end if;
-    if not exists(select 1 from public.scan_photos s where s.id=p_id and s.page_id=target.id and s.child_id=candidate.child_id) then raise sqlstate 'U0002'; end if;
     if public.finish_scan_photo(family,p_id,candidate.stored_bytes)<>'pending' then raise sqlstate 'U0002'; end if;
-    if public.change_scan_photo(family,p_id,'save')<>'saved' then raise sqlstate 'U0002'; end if;
-    update public.scan_manual_reviews set placed_at=now(),placed_by=p_actor where photo_id=p_id;
   end if;
-  update public.scan_manual_reviews set mark_after_placement=true where photo_id=p_id;
+  -- A submitted review can outlive the normal pending-upload window. Preserve its
+  -- upload time and original expiry, and save only the binding verified above.
+  update public.scan_photos s set state='saved' where s.id=p_id and s.parent_id=family and s.child_id=candidate.child_id
+    and s.page_id=target.id and s.state='pending' and s.expires_at>now();
+  if not found then raise sqlstate 'U0002'; end if;
+  update public.scan_manual_reviews set placed_at=now(),placed_by=p_actor,mark_after_placement=true where photo_id=p_id;
   return query select family,previous,candidate.child_id,false;
 exception when no_data_found or too_many_rows or unique_violation or sqlstate 'U0002' then return;
 end $$;

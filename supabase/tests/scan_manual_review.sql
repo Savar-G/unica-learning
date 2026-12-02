@@ -8,6 +8,7 @@ create function public.assert_family_writable(uuid) returns void language plpgsq
 create function public.fence_family_write() returns trigger language plpgsql as $$ begin return new; end $$;
 \i supabase/migrations/20261102_scan_page_photos.sql
 \i supabase/migrations/20261105_scan_crops.sql
+\i supabase/migrations/20261109211638_scan_photo_save_window.sql
 \i supabase/migrations/20261105_scan_stack.sql
 \i supabase/migrations/20261105_scan_sent_check.sql
 \i supabase/migrations/20261114082700_scan_photo_sibling_filing.sql
@@ -104,6 +105,9 @@ begin
  if not request_scan_manual_review(parent,candidate) then raise exception 'request unmatched'; end if;
  if exists(select 1 from place_review_on_page(candidate,actor,3,1)) then raise exception 'placed on sibling'; end if;
  if exists(select 1 from place_review_on_page(candidate,gen_random_uuid(),1,1)) then raise exception 'unauthorized'; end if;
+ -- Advance the age of the submitted fixture past the abandoned-upload window.
+ update scan_photos set created_at=now()-interval '2 days' where id=candidate;
+ if not exists(select 1 from scan_manual_review_queue(candidate,true)) then raise exception 'lost submitted photo after 24 hours'; end if;
  update workbook_pages set page_number=1 where id=page;
  if exists(select 1 from place_review_on_page(candidate,actor,1,1)) then raise exception 'overwrote accepted photo'; end if;
  insert into workbook_pages(id,workbook_id,parent_id,page_number,qr_token) values(gen_random_uuid(),book,parent,2,'synthetic-two');
