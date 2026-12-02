@@ -5,6 +5,7 @@ import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { PageModel } from "@/lib/workbook-v2/contract";
+import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
@@ -37,8 +38,15 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** The scan conformance book: the full-size book of the publish route, with the same snapshot and plan. */
-export const scanConformanceRequest = (): PublishRequest => fullRequest();
+/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
+export function scanConformanceRequest(): PublishRequest {
+  const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
+    if (sheet.id !== "add-and-take-away") return sheet;
+    const rows = [...sheet.back.rows.filter(row => row.id !== "reduce-once"), ...decimalConformanceRows];
+    return { ...sheet, back: { ...sheet.back, instruction: "Answer each question.", template: "expressions-wide-1x10", rows } };
+  });
+  return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
+}
 
 /** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
 export const drawnPages: PageModel[] = [];

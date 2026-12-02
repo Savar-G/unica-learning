@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
+import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
 import { fakeBookSupabase } from "@/lib/workbook-v2-results/book-store.fixtures";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
@@ -399,9 +400,13 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect(q?.answers).toEqual([{ part: 1, value: `${a.answerValue} ${a.unit}`, alternatives: [] }]);
     }
+    const placeName = fake.memory.store.tables.books[0].payload.itemAnswers.find(a => a.answerKind === "place-name");
+    expect(placeName?.answerValue).toBe("thousandths");
+    const placeQuestion = answers!.find(p => p.number === placeName?.pageNumber)?.questions.find(q => q.number === placeName?.questionNumber);
+    expect(placeQuestion?.answers).toEqual([{ part: 1, value: "thousandths", alternatives: [] }]);
     // ... and show a fraction, an improper fraction and a mixed number as the child writes it.
     const fractionAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "fraction" || a.answerKind === "improper-fraction");
-    expect(fractionAnswers).toHaveLength(70);
+    expect(fractionAnswers).toHaveLength(68);
     for (const a of fractionAnswers) {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect([a.answerValue, q?.answers]).toEqual([a.answerValue, [{ part: 1, value: a.answerValue, alternatives: [] }]]);
@@ -427,9 +432,9 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(marks.includes("right")).toBe(false);
   });
 
-  it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity, a fraction and an improper fraction", async () => {
+  it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction"]));
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
@@ -442,6 +447,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       ["mixed number", item => item.answerKind === "fraction" && item.parts[0].value.includes(" ")],
       ["proper fraction", item => item.answerKind === "fraction" && /^\d+\/\d+$/.test(item.parts[0].value)],
       ["improper fraction", item => item.answerKind === "improper-fraction"],
+      ["decimal place name", item => item.answerKind === "place-name"],
+      ["exact decimal", item => item.answerKind === "decimal" && item.answerValue.includes(".")],
     ];
     for (const [layout, matches] of layouts) {
       const item = payload.itemAnswers.find(matches);
