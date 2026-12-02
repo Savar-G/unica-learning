@@ -14,7 +14,7 @@ export const maxDuration = 300;
 
 type Context = RouteContext<"/api/admin/scans/manual-review/[id]">;
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   const admin = scanManualReviewEnabled() && await adminSession();
   const { id } = await params;
   if (!admin || !isUuid(id)) return new Response(null, { status: 404 });
@@ -26,13 +26,20 @@ export async function GET(_request: Request, { params }: Context) {
   if (!row) return new Response(null, { status: 404 });
   const image = await db.storage.from(SCAN_BUCKET).download(scanPath(row.parent_id, id));
   if (image.error) return new Response(null, { status: 404 });
+  let body = image.data;
+  if (new URL(request.url).searchParams.get("size") === "thumbnail") {
+    const { default: sharp } = await import("sharp");
+    const bytes = await sharp(await body.arrayBuffer(), { limitInputPixels: 48_000_000 })
+      .autoOrient().resize({ width: 720, height: 960, fit: "inside", withoutEnlargement: true }).jpeg().toBuffer();
+    body = new Blob([new Uint8Array(bytes)], { type: "image/jpeg" });
+  }
   const [currentAdmin, currentItem] = await Promise.all([
     adminSession(), db.rpc("scan_manual_review_queue", { p_id: id }),
   ]);
   if (currentAdmin?.userId !== admin.userId || currentItem.data?.[0]?.parent_id !== row.parent_id) {
     return new Response(null, { status: 404 });
   }
-  return new Response(image.data, {
+  return new Response(body, {
     headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
   });
 }

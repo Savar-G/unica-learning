@@ -1,6 +1,7 @@
+import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const db = vi.hoisted(() => ({ rpc: vi.fn() }));
+const db = vi.hoisted(() => ({ rpc: vi.fn(), storage: { from: vi.fn() } }));
 const deps = vi.hoisted(() => ({
   session: vi.fn(), clean: vi.fn(), crops: vi.fn(), mark: vi.fn(), after: vi.fn(),
 }));
@@ -11,7 +12,7 @@ vi.mock("@/lib/scan-crops", () => ({ runScanCrops: deps.crops }));
 vi.mock("@/lib/scan-crops-store", () => ({ scanCropStore: () => ({}) }));
 vi.mock("@/lib/scan-send-marking", () => ({ markSentPhotos: deps.mark }));
 vi.mock("next/server", () => ({ after: deps.after }));
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const base = "http://localhost";
@@ -66,4 +67,18 @@ it("keeps an incomplete sheet check out of marking", async () => {
   expect((await post()).status).toBe(503);
   expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(deps.after).not.toHaveBeenCalled();
+});
+
+it("serves a bounded private thumbnail while preserving the original on request", async () => {
+  const bytes = await sharp({ create: { width: 1440, height: 960, channels: 3, background: "white" } }).jpeg().toBuffer();
+  const data = new Blob([new Uint8Array(bytes)]);
+  db.storage.from.mockReturnValue({ download: async () => ({ data }) });
+  db.rpc.mockResolvedValue({ data: [placed] });
+  const get = (query: string) => GET(new Request(base + "/" + id + query), { params: Promise.resolve({ id }) });
+  const preview = await get("?size=thumbnail");
+  expect(preview.headers.get("cache-control")).toBe("private, no-store");
+  expect(await sharp(await preview.arrayBuffer()).metadata()).toMatchObject({ width: 720, height: 480 });
+  expect(Buffer.from(await (await get("")).arrayBuffer())).toEqual(bytes);
+  db.rpc.mockResolvedValueOnce({ data: [placed] }).mockResolvedValueOnce({ data: [] });
+  expect((await get("?size=thumbnail")).status).toBe(404);
 });

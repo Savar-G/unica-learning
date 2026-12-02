@@ -24,7 +24,7 @@ export default async function ScanManualReviewQueue() {
         <h2>{row.page_number === null ? "Unmatched photo" : `Workbook ${row.book_number}, page ${row.page_number}`}</h2>
         <p>{row.child_name} · {row.reason === "qr" ? "Unreadable page code" : row.reason === "page" ? "Unmatched page code" : row.placed ? "Placed" : "Placement refused"}</p>
         <p>Uploaded {when(row.created_at)} · Received {when(row.requested_at)}</p>
-        <Image unoptimized src={path} alt="Photo submitted for placement" width={360} height={480} style={{ width: "min(360px, 100%)", height: "auto" }} />
+        <a href={path}><Image unoptimized loading="lazy" src={`${path}?size=thumbnail`} alt="Photo submitted for placement" width={360} height={480} style={{ width: "min(360px, 100%)", height: "auto" }} /></a>
         <form method="post" action={path}>
           <label>Workbook number <input type="number" name="book" min="1" required readOnly={row.placed} defaultValue={row.book_number ?? ""} /></label>
           <label>Page number <input type="number" name="page" min="1" required readOnly={row.placed} defaultValue={row.page_number ?? ""} /></label>
