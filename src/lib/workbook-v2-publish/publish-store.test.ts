@@ -469,6 +469,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
+      ["cubic derivative", item => item.shape === "function.value"],
       ["fractional roots", item => item.shape === "eq.rational-roots"],
       ["quadratic roots", item => item.shape === "eq.quadratic"],
       ["complex product", item => item.answerKind === "complex-number"],
