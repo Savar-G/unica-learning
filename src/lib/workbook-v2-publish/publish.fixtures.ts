@@ -42,7 +42,9 @@ export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => 
 export function scanConformanceRequest(): PublishRequest {
   const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
     if (sheet.id !== "add-and-take-away") return sheet;
-    const rows = [...sheet.back.rows.filter(row => row.id !== "reduce-once"), ...decimalConformanceRows];
+    const rows = [...sheet.back.rows.filter(row => row.id !== "reduce-once" && row.id !== "reduce"),
+      { id: "grouped-fractions", shape: "frac.expression", items: 2, limits: { expressions: ["(1/2 + 1/4) ÷ 2", "(1/4 + 1/8) × 2"] } },
+      ...decimalConformanceRows];
     return { ...sheet, back: { ...sheet.back, instruction: "Answer each question.", template: "expressions-wide-1x10", rows } };
   });
   return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });

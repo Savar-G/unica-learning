@@ -17,7 +17,7 @@ type Alias = { item: string; region: string; kind: string; box: { x: number; y: 
  * names the item and part whose answer area holds the centre of the box. The published regions are never read, so a
  * swap of two published boxes reads the other question's answer.
  */
-function answerAt(payload: PublishPayload, number: number): (box: Alias["box"]) => string | null {
+function answerAt(payload: PublishPayload, number: number, handwriting: ReadonlyMap<string, string>): (box: Alias["box"]) => string | null {
   const page = payload.pages[number - 1];
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
   const ids = new Set(items.map(a => a.itemId));
@@ -34,17 +34,20 @@ function answerAt(payload: PublishPayload, number: number): (box: Alias["box"]) 
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     const found = areas.filter(a => x >= a.box.x && x <= a.box.x + a.box.width && y >= a.box.y && y <= a.box.y + a.box.height);
     if (found.length !== 1) return null;
-    return items.find(a => a.itemId === found[0].item)?.parts.find(p => p.name === found[0].part)?.value ?? null;
+    const item = items.find(a => a.itemId === found[0].item);
+    const part = item?.parts.find(p => p.name === found[0].part);
+    if (!item || !part) return null;
+    return handwriting.get(`${item.itemId}/${part.name}`) ?? part.value;
   };
 }
 
-export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult) {
+export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult, handwriting: ReadonlyMap<string, string> = new Map()) {
   const published = rowsOf(payload, PARENT);
   const page = published.workbook_pages[number - 1];
   const questions = published.workbook_questions.filter(q => q.page_id === page.id);
   const { id, childId, printedRevision } = payload.workbook;
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
-  const read = answerAt(payload, number);
+  const read = answerAt(payload, number, handwriting);
   const now = "2026-11-28T20:00:00Z", photo = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const calls: string[] = [], requests: { metadata: Alias[]; content: unknown[]; auth: string | null; serialized: string }[] = [];
   let rows: MarkRow[] = [], extraction: Observation[] = [], timeLog: unknown, events: unknown;

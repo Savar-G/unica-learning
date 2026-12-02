@@ -29,7 +29,7 @@ type Operator = keyof typeof operations;
 const priority = (op: string) => op === "(" ? 0 : op === "+" || op === "-" ? 1 : 2;
 
 /** Bound every literal and preserve the written operand spacing used by the question and reader. */
-export function decimalTokens(text: string): string[] | null {
+export function expressionTokens(text: string): string[] | null {
   if (!text || text.length > 100) return null;
   const tokens: string[] = [];
   for (let i = 0; i < text.length;) {
@@ -44,8 +44,8 @@ export function decimalTokens(text: string): string[] | null {
 }
 
 /** Evaluate with two stacks. Reject malformed expressions, unsafe arithmetic and zero divisors. */
-export function evaluateExpression(text: string): Fraction | null {
-  const tokens = decimalTokens(text);
+export function evaluateExpression(text: string, onOperation?: (left: Fraction, op: Operator, right: Fraction, value: Fraction) => void): Fraction | null {
+  const tokens = expressionTokens(text);
   if (!tokens) return null;
   const values: Fraction[] = [], operators: string[] = [];
   function apply() {
@@ -53,7 +53,9 @@ export function evaluateExpression(text: string): Fraction | null {
     if (!right || !left || !Object.hasOwn(operations, op) || (op === "÷" && right.top === 0)) return false;
     if ((op === "+" || op === "-") &&
         (!Number.isSafeInteger(left.top * right.bottom) || !Number.isSafeInteger(right.top * left.bottom))) return false;
-    values.push(operations[op](left, right));
+    const value = operations[op](left, right);
+    onOperation?.(left, op, right, value);
+    values.push(value);
     return true;
   }
   let expectingOperand = true;

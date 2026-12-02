@@ -57,15 +57,17 @@ function piecesOf(text: string): string[] | null {
 }
 
 /** The exact value of a printed expression, or null. Brackets first, then × and ÷, then + and -, each from the left. */
-export function evaluate(text: string): Pair | null {
+export function evaluate(text: string, onOperation?: (left: Pair, sign: string, right: Pair, result: Pair) => void): Pair | null {
   const pieces = piecesOf(text.trim());
   if (!pieces || pieces.length === 0) return null;
   const values: Pair[] = [];
   const signs: string[] = [];
   const reduce = (): boolean => {
     const sign = signs.pop()!, b = values.pop(), a = values.pop();
-    const value = a && b ? OPERATIONS[sign].apply(a, b) : null;
+    if (!a || !b) return false;
+    const value = OPERATIONS[sign].apply(a, b);
     if (!value) return false;
+    onOperation?.(a, sign, b, value);
     values.push(value);
     return true;
   };
@@ -116,7 +118,7 @@ export const said = (text: string): Step => ({ text, marks: [] });
 export function fractionStepProblem(text: string): { unread: string } | { wrong: string } | null {
   const sides = text.split(" = ");
   if (sides.length < 2) return { unread: text };
-  const values = sides.map(evaluate);
+  const values = sides.map((side) => evaluate(side));
   const unread = sides.find((_, i) => values[i] === null);
   if (unread !== undefined) return { unread };
   const first = values[0]!;
