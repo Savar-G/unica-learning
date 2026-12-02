@@ -216,6 +216,29 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(marks.includes("right")).toBe(false);
   });
 
+  it("saves the reduction note for an equivalent answer to a grouped fraction expression", async () => {
+    const { payload } = fake.memory.store.tables.books[0];
+    const items = payload.itemAnswers.filter(item => item.shape === "frac.expression");
+    expect(items.map(item => item.answerValue).sort()).toEqual(["3/4", "3/8"]);
+    const unreduced = items.find(item => item.answerValue === "3/4")!;
+    const page = payload.pages[unreduced.pageNumber - 1];
+    const image = await fake.memory.files.get(page.image.path);
+    if (!image) throw new Error("missing published file");
+    const result = await markPublishedPage(payload, page.number, image, {
+      parts: ["straight"], sheetCheck: 1, calibration: {
+        version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
+        marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+      },
+    }, new Map([[`${unreduced.itemId}/answer`, "6/8"]]));
+    expect(result.status).toBe("finished");
+    for (const item of items) {
+      const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
+      const region = saved?.observation.regions?.[0];
+      expect(saved?.observation.result).toBe("right");
+      expect([region?.value, region?.note]).toEqual(item === unreduced ? ["6/8", "reduce"] : ["3/8", undefined]);
+    }
+  });
+
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
     expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS));
