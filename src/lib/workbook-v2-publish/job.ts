@@ -1,23 +1,28 @@
 // The v2 book job (UNI-141, architecture 10.3 "Book job order"):
-// 1. Check that the child's family is a test family, plan the book (every check that needs no drawing), and save the
-//    allocation (ids, QR tokens, date) and the input file under the input hash, before the build. A retry with the same
+// 1. Check the family and plan the book. Reserve its allocation before saving the immutable input file.
+//    A retry with the same
 //    request key reuses them. A book that is published under that input hash already is given back with no build.
 // 2. Build with buildBook.
 // 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
 //    input hash before one retry: a book that was written is given back, never written twice.
 // The record of each run says the time of each step and the bytes and rows it wrote.
+import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
-import { allocationOf, bookInput, pagesPerDayOf, reasonsOf, REQUEST_KEY, type SavedInput } from "./input";
-import { allocatePacedBook } from "./pace-plan";
-import type { AllocateResult, Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
+import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
+import { planPace, preparePace, reservedPace, type PaceIntent } from "./pace-plan";
+import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
+import { readSavedInput } from "./replay";
+import type { Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
+  /** Format for new reservations. Existing keys always resume with their saved format. */
+  historyWriter: "legacy" | "compact";
   store: V2PublishStore;
   files: V2Storage;
   /** Opened only when a book is built. */
@@ -98,85 +103,211 @@ function sameBook(request: PublishRequest, a: Allocation): boolean {
   if (request.sheets.some((sheet, i) => sheet.day !== a.allocation.days[i])) return false;
   const savedReasons = a.allocation.reasons;
   if (savedReasons !== undefined && canonicalJson(savedReasons) !== canonicalJson(reasonsOf(request))) return false;
-  const asked = bookInput(request, a.workbookId, a.allocation.qrTokens);
+  const { book, qrTokens, regionFromFamily } = a.allocation;
+  const asked = bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined);
   if (canonicalJson(asked) !== canonicalJson(a.allocation.book)) return false;
   const snapshot = plainCopy("The snapshot", request.snapshot);
   if (!snapshot.ok) return false;
   const hash = sha256(canonicalJson(snapshot.value));
-  return bookInputHash(hash, asked) === a.inputHash;
-}
-
-type Invalid = Extract<JobResult, { status: "invalid" }>;
-type PreparedAllocation = (AllocateResult & { replayProblems?: string[] }) | Invalid;
-
-async function allocatePreplannedBook(deps: JobDeps, request: PublishRequest, parentId: string): Promise<PreparedAllocation> {
-  const workbookId = deps.uuid();
-  const qrTokens = Array.from({ length: request.sheets.length * 2 }, () => deps.token());
-  const planned = allocationOf(request, { workbookId, qrTokens, allocatedAt: deps.now().toISOString(), parentId });
-  // A published book can predate a stricter check. Only read the allocation and the published book on this path.
-  let allocation: AllocateResult;
-  if (planned.ok) allocation = await deps.store.allocate(planned.candidate);
-  else {
-    const previous = REQUEST_KEY.test(request.requestKey) ? await deps.store.findAllocation(request.requestKey, request.childId, parentId) : null;
-    if (!previous) return { status: "invalid", problems: planned.problems };
-    allocation = { ...previous, status: "existing" };
-  }
-  if (allocation.status === "existing" && !sameBook(request, allocation)) return { status: "invalid", problems: ["the request key was used for another book"] };
-  return planned.ok ? allocation : { ...allocation, replayProblems: planned.problems };
+  return a.allocation.historyVersion === undefined ? bookInputHash(hash, asked) === a.inputHash : hash === a.allocation.snapshotHash;
 }
 
 const NO_COUNTS = { pages: 0, questions: 0, itemAnswers: 0, sheets: 0, timeLogs: 0 };
+const ALLOCATION_CHANGED = "the book does not match its allocation";
+const INPUT_CHANGED: JobResult = { status: "failed", problems: ["the saved input does not match its allocation"] };
+type TestFamily = { parentId: string; region?: string };
+type InputPlan = ReturnType<typeof allocationOf>;
+
+function recordBook(deps: JobDeps, active: Allocation, started: number, status: "published" | "existing", ref: PublishedRef, counts: TimingRecord["counts"], pdf: number, images: number, inputBytes: number, t: Omit<TimingRecord["timingMs"], "overhead" | "total">): TimingRecord {
+  const total = Math.max(0, Math.ceil(deps.clock() - started));
+  // (Each step rounds down and the total up, so the overhead is never below 0.)
+  const steps = { allocate: Math.floor(t.allocate), build: Math.floor(t.build), upload: Math.floor(t.upload), publish: Math.floor(t.publish) };
+  const overhead = total - steps.allocate - steps.build - steps.upload - steps.publish;
+  return {
+    httpStatus: status === "published" ? 201 : 200, status, workbookId: ref.workbookId, printedRevision: ref.printedRevision,
+    inputHash: active.inputHash, inputPath: active.inputPath, counts,
+    bytes: { pdf, images, input: inputBytes, total: pdf + images + inputBytes }, timingMs: { ...steps, overhead, total },
+  };
+}
+
+function alreadyPublished(deps: JobDeps, allocation: Allocation, ref: PublishedRef, started: number): JobResult {
+  return {
+    status: "existing",
+    record: recordBook(deps, allocation, started, "existing", ref, NO_COUNTS, 0, 0, 0,
+      { allocate: deps.clock() - started, build: 0, upload: 0, publish: 0 }),
+  };
+}
 
 export async function publishV2Book(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
   const started = deps.clock();
+  if ("position" in request && !isUuid(request.childId)) return { status: "invalid", problems: ["The book request needs a valid child ID."] };
   const family = await deps.store.family(request.childId);
   if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
 
-  let snapshot = request.snapshot;
-  let allocated: PreparedAllocation;
+  let intent: PublishRequest | PaceIntent;
   if ("position" in request) {
-    const frozen = plainCopy("The snapshot", snapshot);
-    if (!frozen.ok) return { status: "invalid", problems: frozen.problems };
-    snapshot = frozen.value;
-    allocated = await allocatePacedBook(deps, { ...request, snapshot }, family.parentId);
+    const checked = preparePace(request);
+    if (!checked.ok) return { status: "invalid", problems: checked.problems };
+    intent = checked.request;
   } else {
-    allocated = await allocatePreplannedBook(deps, request, family.parentId);
+    intent = request;
+    const problem = requestProblem(request);
+    if (problem) return replayLegacyRequest(deps, request, family, started, problem);
   }
-  if (allocated.status === "invalid") return allocated;
-  if (allocated.status === "refused") return { status: "refused", reason: "database", detail: allocated.reason };
-  const allocation: Allocation = allocated;
-  if (allocation.parentId !== family.parentId || allocation.childId !== request.childId) {
-    return { status: "invalid", problems: ["the request key was used for another book"] };
+  // A stale plan can lose to another job again. Give the caller its key back if this request cannot converge.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const result = await publishAttempt(deps, intent, family, started);
+    if (result) return result;
   }
-  const record = (status: "published" | "existing", ref: PublishedRef, counts: TimingRecord["counts"], pdf: number, images: number, inputBytes: number, t: Omit<TimingRecord["timingMs"], "overhead" | "total">): TimingRecord => {
-    const total = Math.max(0, Math.ceil(deps.clock() - started));
-    // (Each step rounds down and the total up, so the overhead is never below 0.)
-    const steps = { allocate: Math.floor(t.allocate), build: Math.floor(t.build), upload: Math.floor(t.upload), publish: Math.floor(t.publish) };
-    const overhead = total - steps.allocate - steps.build - steps.upload - steps.publish;
-    return {
-      httpStatus: status === "published" ? 201 : 200, status, workbookId: ref.workbookId, printedRevision: ref.printedRevision,
-      inputHash: allocation.inputHash, inputPath: allocation.inputPath, counts,
-      bytes: { pdf, images, input: inputBytes, total: pdf + images + inputBytes }, timingMs: { ...steps, overhead, total },
-    };
+  return { status: "failed", problems: [STALE_HISTORY] };
+}
+
+async function replayLegacyRequest(deps: JobDeps, request: PublishRequest, family: TestFamily, started: number, problem: string): Promise<JobResult> {
+  // Only a matching, published allocation from before queue reasons can use this read-only path.
+  if (!requestProblem(request, true)) {
+    const prior = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
+    if (prior && prior.allocation.reasons === undefined && prior.allocation.historyVersion === undefined && sameBook(request, prior)) {
+      const issued = await deps.store.findByInputHash(prior.inputHash);
+      if (issued?.workbookId === prior.workbookId) return alreadyPublished(deps, prior, issued, started);
+    }
+  }
+  return { status: "invalid", problems: [problem] };
+}
+
+async function planInput(deps: JobDeps, request: PublishRequest, family: TestFamily, active: Allocation | null, compact: boolean, options: { previousCompactFormat?: boolean; paceRequestHash?: string } = {}): Promise<InputPlan> {
+  const region = active ? (active.allocation.regionFromFamily ? active.allocation.book.region : undefined) : family.region;
+  const missingPack = familyPackProblem(request.snapshot, region);
+  if (missingPack) return { ok: false, problems: [missingPack] };
+  let issued: IssuedHistory | undefined;
+  if (compact) {
+    const scope = historyScope(request, region, options.previousCompactFormat);
+    if (Array.isArray(scope)) return { ok: false, problems: scope };
+    issued = await deps.store.history(request.childId, family.parentId, scope);
+  }
+  return allocationOf(request, {
+    workbookId: active?.workbookId ?? deps.uuid(),
+    qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
+    allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),
+    parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
+    familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
+  });
+}
+
+function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash" | "inputPath" | "allocation">): boolean {
+  return a.workbookId === b.workbookId && a.inputHash === b.inputHash && a.inputPath === b.inputPath
+    && a.allocation.inputDigest === b.allocation.inputDigest && a.allocation.historyVersion === b.allocation.historyVersion
+    && a.allocation.paceRequestHash === b.allocation.paceRequestHash;
+}
+
+async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number): Promise<JobResult | null> {
+  const changedRequest = { status: "invalid" as const, problems: ["the request key was used for another book"] };
+  const { childId, requestKey } = intent;
+  const find = () => deps.store.findAllocation(requestKey, childId, family.parentId);
+  const matchingRequest = (a: Allocation): PublishRequest | null => {
+    if (a.parentId !== family.parentId || a.childId !== childId) return null;
+    const request = "position" in intent ? reservedPace(intent, a) : intent;
+    return request && sameBook(request, a) ? request : null;
   };
-  const existing = await deps.store.findByInputHash(allocation.inputHash);
-  if (existing) {
-    const allocate = deps.clock() - started;
-    return { status: "existing", record: record("existing", existing, NO_COUNTS, 0, 0, 0, { allocate, build: 0, upload: 0, publish: 0 }) };
+  let active = await find();
+  const rejectPlan = async (problems: string[]): Promise<JobResult | null> => {
+    if ("position" in intent && !active) {
+      const winner = await find();
+      if (winner) return matchingRequest(winner) ? null : changedRequest;
+    }
+    return { status: "invalid", problems };
+  };
+  const existing = async (a: Allocation) => {
+    const issued = await deps.store.findByInputHash(a.inputHash);
+    return issued?.workbookId === a.workbookId ? alreadyPublished(deps, a, issued, started) : null;
+  };
+  let request: PublishRequest;
+  if (active) {
+    const pinned = matchingRequest(active);
+    if (!pinned) return changedRequest;
+    request = pinned;
+    const issued = await existing(active);
+    if (issued) return issued;
+  } else if ("position" in intent) {
+    const planned = await planPace(intent, () => deps.store.paceHistory(childId, family.parentId));
+    if (!planned.ok) return rejectPlan(planned.problems);
+    request = planned.request;
+  } else request = intent;
+  let inputPlan: Uint8Array | undefined;
+  const compact = active ? active.allocation.historyVersion !== undefined : deps.historyWriter === "compact";
+  if (!active || compact && active.allocation.historyVersion !== await deps.store.historyVersion(request.childId, family.parentId)) {
+    const paceRequestHash = "position" in intent ? intent.paceRequestHash : undefined;
+    const planned = await planInput(deps, request, family, active, compact, { paceRequestHash });
+    if (!planned.ok) return rejectPlan(planned.problems);
+    const allocated = await deps.store.allocate(planned.candidate);
+    if (allocated.status === "refused") {
+      return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
+    }
+    const reserved = matchingRequest(allocated);
+    if (!reserved) return changedRequest;
+    request = reserved;
+    active = allocated;
+    const issued = await existing(active);
+    if (issued) return issued;
+    if (sameInput(active, planned.candidate)) inputPlan = planned.input;
   }
-  if (allocated.replayProblems) return { status: "invalid", problems: allocated.replayProblems };
-  const checks = wholeBook(allocation.allocation.pagesPerDay);
-  const saved: SavedInput = { format: 1, snapshot, book: allocation.allocation.book, checks };
-  const input = new TextEncoder().encode(canonicalJson(saved));
-  await deps.files.put({ path: allocation.inputPath, contentType: "application/json", bytes: input });
+  const pinned = active;
+  const checks = wholeBook(pinned.allocation.pagesPerDay);
+  const digest = pinned.allocation.inputDigest;
+  const versioned = pinned.allocation.historyVersion !== undefined;
+  if (versioned && !digest) return INPUT_CHANGED;
+  // Recheck the full preflight of an unfinished legacy request before it writes a file.
+  if (!versioned && !inputPlan) {
+    const planned = await planInput(deps, request, family, pinned, false);
+    if (!planned.ok) return { status: "invalid", problems: planned.problems };
+    if (!sameInput(pinned, planned.candidate)) return changedRequest;
+    inputPlan = planned.input;
+  }
+
+  let input = await deps.files.get(pinned.inputPath);
+  if (input === null) {
+    if (!inputPlan) {
+      // A reservation can survive an interrupted upload. Rebuild the exact input from its pinned values.
+      const planned = await planInput(deps, request, family, pinned, true, { previousCompactFormat: pinned.allocation.historyFormat === undefined });
+      if (!planned.ok) return { status: "invalid", problems: planned.problems };
+      if (planned.candidate.allocation.historyVersion !== pinned.allocation.historyVersion) return null;
+      if (!sameInput(pinned, planned.candidate)) return INPUT_CHANGED;
+      inputPlan = planned.input;
+    }
+    const current = async () => {
+      const owner = await deps.store.findAllocation(pinned.requestKey, pinned.childId, pinned.parentId);
+      return owner !== null && sameInput(owner, pinned);
+    };
+    if (!await current()) return null;
+    try {
+      const wrote = await deps.files.put({ path: pinned.inputPath, contentType: "application/json", bytes: inputPlan });
+      input = wrote === "stored" ? inputPlan : await deps.files.get(pinned.inputPath);
+    } catch (error) {
+      if (!await current()) return null;
+      throw error;
+    }
+  }
+
+  if (!input || digest && sha256(input) !== digest) return INPUT_CHANGED;
+  const json = new TextDecoder().decode(input);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return INPUT_CHANGED;
+  }
+  const saved = readSavedInput(raw);
+  if (typeof saved === "string") return { status: "failed", problems: [saved] };
+  if (!versioned && (canonicalJson(saved.book) !== canonicalJson(pinned.allocation.book) ||
+    canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot))) return INPUT_CHANGED;
   const allocate = deps.clock() - started;
 
   const buildStart = deps.clock();
   // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
-  const built = await buildBook({ snapshot, book: allocation.allocation.book }, await deps.renderer(), checks);
+  const built = await buildBook(saved, await deps.renderer(), checks);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
-  if (built.record.inputHash !== allocation.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
+  if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
   const build = deps.clock() - buildStart;
 
   const currentFamily = await deps.store.family(request.childId);
@@ -185,15 +316,22 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
   if (currentFamily.parentId !== family.parentId) return { status: "refused", reason: "database", detail: "the child's family changed" };
 
   const uploadStart = deps.clock();
-  const { payload, files } = writeBook(built, allocation);
+  const { payload, files } = writeBook(built, pinned);
   await uploadAll(deps.files, files);
   const upload = deps.clock() - uploadStart;
 
   const publishStart = deps.clock();
   const result = await publishOnce(deps.store, payload);
-  if (result.status === "refused") return { status: "refused", reason: "database", detail: result.reason };
+  if (result.status === "refused") {
+    if (result.reason === STALE_HISTORY) return null;
+    if (result.reason === ALLOCATION_CHANGED) {
+      const current = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
+      if (current && current.inputHash !== pinned.inputHash) return null;
+    }
+    return { status: "refused", reason: "database", detail: result.reason };
+  }
   const publish = deps.clock() - publishStart;
   const counts = { pages: payload.pages.length, questions: payload.questions.length, itemAnswers: payload.itemAnswers.length, sheets: payload.sheets.length, timeLogs: payload.timeLogs.length };
   const images = files.filter((f) => f.contentType === "image/png").reduce((n, f) => n + f.bytes.length, 0);
-  return { status: result.status, record: record(result.status, result.ref, counts, built.pdf.length, images, input.length, { allocate, build, upload, publish }) };
+  return { status: result.status, record: recordBook(deps, pinned, started, result.status, result.ref, counts, built.pdf.length, images, input.length, { allocate, build, upload, publish }) };
 }

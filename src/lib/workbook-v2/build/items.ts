@@ -5,8 +5,9 @@ import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
+import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
-import { historyKey, type LastAttempt, type SheetHistory } from "./book-history";
+import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -41,7 +42,7 @@ const NO_PENALTY: Penalty = { of: () => 0, weight: 1 };
 
 function penaltyOf(history: SheetHistory | null): Penalty {
   if (!history || history.recency.size === 0) return NO_PENALTY;
-  const ranks = new Map([...new Set(history.recency.values())].sort((a, b) => a - b).map((r, i) => [r, i + 1]));
+  const ranks = new Map([...new Set(history.recency.values())].sort(compareRank).map((r, i) => [r, i + 1]));
   return { of: (key) => ranks.get(history.recency.get(key) ?? -1) ?? 0, weight: ranks.size + 1 };
 }
 
@@ -114,14 +115,20 @@ function nextSpaceItem(
   return best!.item;
 }
 
-function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, historySize: number): Item<unknown>[] {
+function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, history: SheetHistory | null, phrasings?: string[]): Item<unknown>[] {
   const used: Used = [sheetUsed, sideUsed, new Set()];
-  const space = penalty !== NO_PENALTY && row.shape.space ? row.shape.space(row.limits) : null;
+  const hasIndex = row.shape.id !== skipCount.id || history?.selection === 2;
+  const space = hasIndex && (history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
   return Array.from({ length: row.items }, (_, place) => {
     const { question, answer } = space
-      ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, historySize)
+      ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0)
       : nextItem(row, (attempt) => seedOf(place, attempt), used, met, penalty);
     for (const on of used) on.add(keyOf(row.shape, question));
+    const phrasing = phrasings && phrasingOf({ shape: row.shape.id, question });
+    if (phrasing && phrasings) {
+      const id = `${phrasing.question}/${phrasing.phrasing}`;
+      if (!phrasings.includes(id)) phrasings.push(id);
+    }
     return { question, answer };
   });
 }
@@ -133,13 +140,33 @@ interface SideRow { row: SnapshotRow; asked: AskedRow; items: Item<unknown>[] }
  * What the rows of one shape with a list need of a history: the keys of that shape, the last questions of each row, and
  * whether this attempt is a repeat.
  */
-function seenOf(shape: Shape, history: SheetHistory | null, attempt: number): SeenBefore {
+function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attempt: number): SeenBefore {
   if (!history) return NOTHING_SEEN;
+  const rows = sides.flat();
+  const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
-  const recency = new Map([...history.recency].filter(([key]) => key.startsWith(prefix)).map(([key, r]) => [key.slice(prefix.length), r]));
+  const recency = new Map<string, ExposureRank>();
+  if (history.bookWide) {
+    for (const { row } of rows) for (const question of shape.list?.(row.limits) ?? []) {
+      const key = questionKey(shape, question);
+      const rank = history.recency.get(historyKey(shape.id, key));
+      if (rank !== undefined) recency.set(key, rank);
+    }
+  } else {
+    for (const [key, rank] of history.recency) if (key.startsWith(prefix)) recency.set(key.slice(prefix.length), rank);
+  }
   const lastOfRow = new Map<string, string[]>();
-  for (const item of history.last?.items ?? []) if (item.shape === shape.id) lastOfRow.set(item.rowId, [...(lastOfRow.get(item.rowId) ?? []), item.key]);
-  return { recency, lastOfRow, repeat: attempt >= 2 };
+  const priorKeys = new Set<string>();
+  const sideOf = new Map(sides.flatMap((own, index) => own.map(({ row }) => [row.id, SIDES[index]] as const)));
+  for (const item of history.last?.items ?? []) {
+    if (item.shape !== shape.id) continue;
+    priorKeys.add(item.key);
+    if (history.selection === 2 && sideOf.get(item.rowId) !== item.side) continue;
+    const prior = lastOfRow.get(item.rowId) ?? [];
+    prior.push(item.key);
+    lastOfRow.set(item.rowId, prior);
+  }
+  return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
 }
 
 const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.orderedRuns?.(limits, items) ?? null) !== null;
@@ -150,7 +177,7 @@ const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.ord
  * its table. The rows of a shape with a list have their printed forms from `chooseQuestions` already, which chooses the
  * runs of a later side with them.
  */
-function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt): void {
+function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?: ReadonlyMap<string, ExposureRank>): void {
   const before = new Set(last.items.map((item) => historyKey(item.shape, item.key)));
   const all = SIDES.flatMap((side) => rows[side]);
   const onSheet = new Set(all.flatMap(({ row, items }) => items.map((item) => keyOf(row.shape, item.question))));
@@ -158,30 +185,49 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt): void {
     const { shape, limits } = one.row;
     if (!shape.swapped || shape.list || isOrdered(one.row)) continue;
     one.items = one.items.map((item) => {
-      const turned = before.has(keyOf(shape, item.question)) ? shape.swapped?.(item.question, limits) : null;
-      if (!turned?.inLimits || before.has(keyOf(shape, turned.question)) || onSheet.has(keyOf(shape, turned.question))) return item;
-      onSheet.add(keyOf(shape, turned.question));
+      const key = keyOf(shape, item.question);
+      const turned = before.has(key) ? shape.swapped?.(item.question, limits) : null;
+      if (!turned?.inLimits) return item;
+      const swapped = keyOf(shape, turned.question);
+      if (before.has(swapped) || onSheet.has(swapped) || (recency?.get(swapped) ?? -1) > (recency?.get(key) ?? -1)) return item;
+      onSheet.add(swapped);
       return { question: turned.question, answer: shape.answer(turned.question) };
     });
   }
 }
 
-function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null): Record<Side, SideRow[]> {
+function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
     row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
   }));
-  const rows = { front: rowsOf("front"), back: rowsOf("back") };
+  return { front: rowsOf("front"), back: rowsOf("back") };
+}
+
+function chooseListed(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number): void {
   const all = SIDES.flatMap((side) => rows[side]);
   const listed = [...new Map(all.filter(({ row }) => row.shape.list).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
     const own = SIDES.map((side) => rows[side].filter(({ row }) => row.shape.id === shape.id));
-    const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(shape, history, attempt));
+    const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own, history, attempt));
     for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => ({ question, answer: shape.answer(question) }));
   }
+}
+
+/** The listed rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
+export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory) {
+  const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
+  chooseListed(rows, history, attempt);
+  return SIDES.flatMap((side) => rows[side].filter(({ row }) => row.shape.list).map(({ row, items }) => ({
+    side, row, keys: items.map(({ question }) => keyOf(row.shape, question)),
+  })));
+}
+
+function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
+  const rows = askedRows(sheet, seed);
+  chooseListed(rows, history, attempt);
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();
   const penalty = penaltyOf(history);
-  const historySize = history?.recency.size ?? 0;
   for (const side of SIDES) {
     const sideUsed = new Set<string>();
     for (const one of rows[side].filter(({ row }) => !row.shape.list)) {
@@ -189,10 +235,10 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const key = `${shape.id} ${canonicalJson(limits)}`;
       const met = metOf.get(key) ?? { keys: new Set(), count: null };
       metOf.set(key, met);
-      one.items = triedItems(one.row, one.asked.seedOf, sheetUsed, sideUsed, met, penalty, historySize);
+      one.items = triedItems(one.row, one.asked.seedOf, sheetUsed, sideUsed, met, penalty, history, phrasings);
     }
   }
-  if (history?.last) swapRepeats(rows, history.last);
+  if (history?.last) swapRepeats(rows, history.last, history.bookWide ? history.recency : undefined);
   return rows;
 }
 
@@ -251,8 +297,8 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
  * The questions of one sheet, with the answers of the first computation (checks/printed-answers.ts has the second). With
  * no history, they are the same as before histories were known.
  */
-export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null): BookItem[] {
-  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history);
+export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[]): BookItem[] {
+  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
     sideItems(sheet.id, side, rows[side], lastForms(side)).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));

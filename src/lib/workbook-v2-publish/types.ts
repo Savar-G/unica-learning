@@ -7,6 +7,8 @@ import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { LevelConfig } from "@/lib/workbook-v2/assemble/level-config";
 import type { ChildPosition, QueueReason } from "@/lib/workbook-v2/assemble/position";
+import type { HistoryScope, IssuedHistory } from "./printed-history";
+import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { PlannedBookSheet } from "./full-book";
 
@@ -34,11 +36,12 @@ export interface PaceHistory {
   readDays: ReadPracticeDay[];
 }
 
-/** Server-side plan request. The caller supplies the policy and the child's position. */
+/** Server-side plan request. The caller supplies the sample minimum, estimator and child's position. */
 export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay"> {
   position: ChildPosition;
   levelConfig: LevelConfig;
   minimumReadDays: number;
+  /** If no permitted pace fits this estimate, the job returns invalid before it reserves a book. */
   estimateMinutesPerPage: (days: readonly ReadPracticeDay[]) => number;
 }
 
@@ -49,16 +52,24 @@ export interface BookInputJson {
   sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string } }[];
   region?: string;
   scenario?: string;
+  history?: BookHistory;
 }
 
 /** What an allocation saves before the build, so that a retry builds the same book. */
 export interface AllocationRecord {
   format: 1;
+  /** Version of the issued books used by this plan and SHA-256 of the saved input bytes. */
+  historyVersion?: string;
+  /** Absent on the first compact input format. */
+  historyFormat?: 2;
+  inputDigest?: string;
   snapshotId: string;
   snapshotHash: string;
   levels: number[];
   pagesPerDay: number;
   book: BookInputJson;
+  /** The book uses its family's region, pinned at allocation. */
+  regionFromFamily?: true;
   /** Absent on allocations saved before the level limit. */
   maxItems?: number;
   itemCount?: number;
@@ -88,7 +99,7 @@ export interface Allocation extends AllocationCandidate { parentId: string; work
 export type AllocateResult = ({ status: "allocated" | "existing" } & Allocation) | { status: "refused"; reason: string };
 
 /** A child's family for the job: a test family may get v2 books; any other family gets none. */
-export type FamilyCheck = { status: "test"; parentId: string } | { status: "not-test" } | { status: "unknown-child" };
+export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
 
 export interface PublishedRef { workbookId: string; printedRevision: string | null }
 
@@ -179,6 +190,9 @@ export interface V2PublishStore {
   family(childId: string): Promise<FamilyCheck>;
   /** Time and printed practice pages of the child's previously issued books. A read failure throws. */
   paceHistory(childId: string, parentId: string): Promise<PaceHistory>;
+  /** The child's published v2 answer rows, in book and page order. */
+  history(childId: string, parentId: string, scope?: HistoryScope): Promise<IssuedHistory>;
+  historyVersion(childId: string, parentId: string): Promise<string>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
   /** Reads a previous request for this family without reserving a new book. */

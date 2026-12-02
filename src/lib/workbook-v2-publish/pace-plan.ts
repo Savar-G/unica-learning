@@ -1,19 +1,23 @@
-import { isUuid } from "@/lib/workbook-content";
 import { readLevelConfig, type ReadLevelConfig } from "@/lib/workbook-v2/assemble/level-config";
 import { dayLengths, MAX_SHEETS, planBookDays } from "@/lib/workbook-v2/assemble/plan-book";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
-import { allocationOf, itemsPerBookFor, MOST_PAGES_A_DAY, REQUEST_KEY } from "./input";
-import type { JobDeps } from "./job";
-import type { AllocateResult, PacedPublishRequest, PaceHistory } from "./types";
+import { itemsPerBookFor, MOST_PAGES_A_DAY, REQUEST_KEY } from "./input";
+import type { Allocation, PacedPublishRequest, PaceHistory, PublishRequest } from "./types";
 
 const DAY_LIMIT_MINUTES = 25;
 
-type Invalid = { status: "invalid"; problems: string[] };
-const invalid = (...problems: string[]): Invalid => ({ status: "invalid", problems });
+type Checked<T> = { ok: true; request: T } | { ok: false; problems: string[] };
+const invalid = (...problems: string[]) => ({ ok: false as const, problems });
 
-function planAtPace(request: PacedPublishRequest, config: ReadLevelConfig, bank: Snapshot, history: PaceHistory) {
+export interface PaceIntent extends PacedPublishRequest {
+  levelConfig: ReadLevelConfig;
+  paceRequestHash: string;
+}
+
+function planAtPace(request: PaceIntent, bank: Snapshot, history: PaceHistory) {
+  const { levelConfig: config } = request;
   const { days } = config;
   const maxPace = Math.min(MOST_PAGES_A_DAY, Math.floor(MAX_SHEETS / days) * 2);
   const maxItems = Math.min(config.maxItemsPerBook, itemsPerBookFor(Number(bank.level.name)));
@@ -56,10 +60,10 @@ function planAtPace(request: PacedPublishRequest, config: ReadLevelConfig, bank:
   return { ok: false as const, problems: ["No permitted pace fits the book and keeps each day under 25 predicted minutes."] };
 }
 
-/** Resolve the pace once for this request key. A retry takes its schedule and pace from the allocation. */
-export async function allocatePacedBook(deps: JobDeps, request: PacedPublishRequest, parentId: string): Promise<AllocateResult | Invalid> {
+/** Identify the caller's fixed inputs before reading the child's time logs. */
+export function preparePace(request: PacedPublishRequest): Checked<PaceIntent> {
   const { requestKey, childId, levelConfig, minimumReadDays, position, region, scenario } = request;
-  if (typeof requestKey !== "string" || !REQUEST_KEY.test(requestKey) || !isUuid(childId)) return invalid("The book request needs a valid key and child ID.");
+  if (typeof requestKey !== "string" || !REQUEST_KEY.test(requestKey)) return invalid("The book request needs a valid request key.");
   if (position?.ok !== true || position.childId !== childId) return invalid("The position must belong to this child.");
   if ((region !== undefined && typeof region !== "string") || (scenario !== undefined && typeof scenario !== "string")) return invalid("The region and scenario must be text.");
   if (!Number.isSafeInteger(minimumReadDays) || minimumReadDays < 1 || typeof request.estimateMinutesPerPage !== "function") {
@@ -67,38 +71,34 @@ export async function allocatePacedBook(deps: JobDeps, request: PacedPublishRequ
   }
   const read = readLevelConfig(levelConfig);
   if (!read.ok) return invalid(...read.problems);
+  const snapshot = plainCopy("The snapshot", request.snapshot);
+  if (!snapshot.ok) return snapshot;
   const queue = plainCopy("The book queue", position.queue);
   if (!queue.ok) return invalid(...queue.problems);
   if (!Array.isArray(queue.value)) return invalid("The position must have a queue list.");
   const paceRequestHash = sha256(canonicalJson({
-    snapshot: request.snapshot, levelConfig: read.config, minimumReadDays, queue: queue.value, region: region ?? null, scenario: scenario ?? null,
+    snapshot: snapshot.value, levelConfig: read.config, minimumReadDays, queue: queue.value, region: region ?? null, scenario: scenario ?? null,
   }));
-  const matches = (saved: Extract<AllocateResult, { status: "existing" | "allocated" }>) =>
-    saved.parentId === parentId && saved.childId === childId && saved.requestKey === requestKey && saved.allocation.paceRequestHash === paceRequestHash;
+  const fixedPosition = { ...position, queue: queue.value as typeof position.queue };
+  return { ok: true, request: { ...request, levelConfig: read.config, snapshot: snapshot.value, position: fixedPosition, paceRequestHash } };
+}
 
-  const savedPlan = async () => {
-    const previous = await deps.store.findAllocation(requestKey, childId, parentId);
-    if (!previous) return null;
-    const saved = { ...previous, status: "existing" as const };
-    return matches(saved) ? saved : invalid("the request key was used for another book");
-  };
-  const previous = await savedPlan();
-  if (previous) return previous;
-  const rejectPlan = async (problems: string[]) => await savedPlan() ?? invalid(...problems);
-
+/** Choose the schedule before reserving a book. A failure leaves the pace decision with the caller. */
+export async function planPace(request: PaceIntent, readHistory: () => Promise<PaceHistory>): Promise<Checked<PublishRequest>> {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
-  const fixedPosition = { ...position, queue: queue.value as typeof position.queue };
-  const plan = planAtPace({ ...request, position: fixedPosition }, read.config, bank.snapshot, await deps.store.paceHistory(childId, parentId));
-  if (!plan.ok) return rejectPlan(plan.problems);
+  const plan = planAtPace(request, bank.snapshot, await readHistory());
+  if (!plan.ok) return plan;
   const sheets = plan.sheets.map((sheet, i) => ({ ...sheet, day: plan.days[i], startsDay: plan.starts[i] }));
-  const planned = allocationOf({ ...request, sheets, pagesPerDay: plan.pagesPerDay }, {
-    workbookId: deps.uuid(), qrTokens: Array.from({ length: sheets.length * 2 }, () => deps.token()),
-    allocatedAt: deps.now().toISOString(), parentId,
-  });
-  if (!planned.ok) return rejectPlan(planned.problems);
-  planned.candidate.allocation.paceRequestHash = paceRequestHash;
-  const saved = await deps.store.allocate(planned.candidate);
-  if (saved.status === "refused") return saved;
-  return matches(saved) ? saved : invalid("the request key was used for another book");
+  return { ok: true, request: { ...request, sheets, pagesPerDay: plan.pagesPerDay } };
+}
+
+/** Both retries and compact history replacements use the schedule already reserved for this intent. */
+export function reservedPace(request: PaceIntent, active: Allocation): PublishRequest | null {
+  const { book, days, reasons, pagesPerDay, paceRequestHash } = active.allocation;
+  if (active.requestKey !== request.requestKey || paceRequestHash !== request.paceRequestHash) return null;
+  const sheets = book.sheets.map(({ sheetId, attempt, startsDay }, i) => ({
+    sheetId, attempt, startsDay, day: days[i], reason: reasons?.[i],
+  }));
+  return { ...request, sheets, pagesPerDay };
 }
