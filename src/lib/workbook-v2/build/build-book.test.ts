@@ -4,6 +4,8 @@ import rawBook from "../fixtures/book.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
+import placesSnapshot from "../fixtures/snapshot-place-value.json";
+import placesBook from "../fixtures/book-place-value.json";
 import { canonicalJson, sha256 } from "../hash";
 import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
 import { validateSnapshot } from "../bank/snapshot";
@@ -57,6 +59,113 @@ let plainBook: Promise<BuiltBook> | undefined;
 const plain = () => (plainBook ??= built(input()));
 /** A book whose bytes are hashes, because a list of bytes takes long to compare. */
 const hashed = (book: BuiltBook) => ({ ...book, pdf: sha256(book.pdf), pages: book.pages.map((p) => ({ ...p, image: sha256(p.image) })) });
+
+it("uses the last eligible numbers across sheets, then the least recent number after exhaustion", async () => {
+  const limits = { ...placesSnapshot.sheets[1].front.rows[0].limits, zeroInOnes: "allowed", number: { min: 100, max: 999 } };
+  const front = { ...placesSnapshot.sheets[1].front, rows: [{ id: "numbers", shape: "place.value", items: 1, limits }] };
+  const back = { ...front, rows: [{ ...front.rows[0], id: "one-number", limits: { ...limits, number: { min: 101, max: 101 } } }] };
+  const snapshot = { ...placesSnapshot, sheets: placesSnapshot.sheets.map((sheet) => ({ ...sheet, front, back })) };
+  const build = async (history: ReturnType<typeof historyFromBooks>) => {
+    const result = await buildBook({ snapshot, book: { ...placesBook, history } }, fake(), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    return result;
+  };
+  const point = (number: number) => ({ shape: "place.value", key: canonicalJson({ number }) });
+  const target = 961;
+  const other = 583;
+  const pool = Array.from({ length: 900 }, (_, i) => i + 100).filter((n) => n !== target && n !== other).map(point);
+  const history = { childId: placesBook.childId, books: [{ bookId: "old", items: pool }], lastAttempts: [], seenPhrasings: [] };
+  const first = await build(history);
+  const fronts = (book: BuiltBook) => book.items.filter((i) => i.side === "front").map((i) => i.question);
+  expect(fronts(first)).toEqual(expect.arrayContaining([{ number: target }, { number: other }]));
+  expect(first.items.filter((i) => i.side === "back").map((i) => i.question)).toEqual([{ number: 101 }, { number: 101 }]);
+  expect(hashed(await build(history))).toEqual(hashed(first));
+
+  const exhausted = { ...history, books: [
+    { bookId: "oldest", items: [point(target)] },
+    { bookId: "newer", items: [point(other)] },
+    { bookId: "latest", items: pool },
+  ] };
+  expect(fronts(await build(exhausted))).toEqual([{ number: target }, { number: other }]);
+  const legacy = { books: exhausted.books, lastAttempts: [], seenPhrasings: [] };
+  expect(fronts(await build(legacy))).toEqual([{ number: target }, { number: target }]);
+  expect(planBook({ snapshot, book: { ...placesBook, history: { ...history, childId: "a-sibling" } } }))
+    .toEqual({ ok: false, problems: ["The book: the history belongs to another child."] });
+});
+
+it.each([1, 4])("repeats an exhausted fact row of %i with a legal swap or a different order", async (count) => {
+  const source = input(({ snapshot }) => {
+    const { front, back } = snapshot.sheets[0];
+    const limits = { tables: [5, 7], second: { min: 5, max: 7 }, result: { min: 35, max: 35 }, order: "mixed" };
+    if (count === 4) Object.assign(limits, { tables: [5, 6], second: { min: 5, max: 6 }, result: { min: 25, max: 36 } });
+    put(front, "template", "facts-2x10");
+    put(front, "rows", [{ id: "multiply", shape: "fact.mul", items: count, limits }]);
+    put(back, "template", "facts-2x10");
+    put(back, "rows", [{ id: "subtract", shape: "fact.sub", items: 1, limits: { tables: [7], second: { min: 2, max: 2 }, result: { min: 5, max: 5 }, order: "mixed" } }]);
+  });
+  const first = await built(source);
+  const history = { childId: source.book.childId, ...historyFromBooks([first]) };
+  if (count === 1) {
+    const { a, b } = first.items[0].question as { a: number; b: number };
+    history.books[0].items.push({ shape: "fact.mul", key: canonicalJson({ a: b, b: a }) });
+  }
+  const repeat = await buildBook({
+    ...source, book: { ...source.book, bookId: "repeat-facts", sheets: source.book.sheets.map((s) => ({ ...s, attempt: 2 })), history },
+  }, fake(), PART_OF_BOOK);
+  if (repeat.status !== "built") throw new Error(repeat.problems.join("\n"));
+  const prior = first.items.filter((i) => i.side === "front").map((i) => i.question);
+  const now = repeat.items.filter((i) => i.side === "front").map((i) => i.question);
+  expect(now).not.toEqual(prior);
+  if (count === 1) {
+    const { a, b } = prior[0] as { a: number; b: number };
+    expect(now).toEqual([{ a: b, b: a }]);
+  } else {
+    expect(new Set(now.map(canonicalJson))).toEqual(new Set(prior.map(canonicalJson)));
+  }
+  expect(repeat.items.at(-1)?.question).toEqual({ a: 7, b: 2 });
+  expect(repeat.items.at(-1)?.answer.parts[0].value).toBe("5");
+});
+
+it("uses the only unused fact on the next sheet before reusing any", async () => {
+  const source = input(({ snapshot, book }) => {
+    const [sheet] = snapshot.sheets;
+    const limits = { tables: [5], second: { min: 1, max: 6 }, result: { min: 5, max: 30 }, order: "mixed" };
+    put(sheet.front, "template", "facts-2x10");
+    put(sheet.front, "rows", [{ id: "facts", shape: "fact.mul", items: 5, limits }]);
+    const second = { ...sheet, id: "more-facts", firstPage: sheet.firstPage + 2 };
+    snapshot.sheets.push(second);
+    snapshot.topics[0].sheets.push(second.id);
+    book.sheets.push({ sheetId: second.id, attempt: 1, qr: { front: "more-facts-front", back: "more-facts-back" } });
+    put(book, "history", { childId: book.childId, books: [], lastAttempts: [], seenPhrasings: [] });
+  });
+  const book = await built(source);
+  const [front, next] = source.book.sheets.map(({ sheetId }) => book.items.filter((i) => i.sheetId === sheetId && i.side === "front").map((i) => (i.question as { b: number }).b));
+  expect(new Set(front).size).toBe(5);
+  expect(new Set(next).size).toBe(5);
+  expect([...new Set([...front, ...next])].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+it("uses the ordered run with an unseen fact even if its other fact is more recent", async () => {
+  const source = input(({ snapshot, book }) => {
+    const { front } = snapshot.sheets[0];
+    put(front, "template", "facts-2x10");
+    put(front, "rows", [{
+      id: "ordered", shape: "fact.mul", items: 2,
+      limits: { tables: [3, 6], second: { min: 1, max: 2 }, result: { min: 0, max: 100 }, order: "up" },
+    }]);
+    const fact = (a: number, b: number) => ({ shape: "fact.mul", key: canonicalJson({ a, b }) });
+    put(book, "history", {
+      childId: book.childId, lastAttempts: [], seenPhrasings: [],
+      books: [
+        { bookId: "old", items: [fact(3, 1), fact(3, 2)] },
+        { bookId: "middle", items: [fact(9, 1)] },
+        { bookId: "latest", items: [fact(6, 1)] },
+      ],
+    });
+  });
+  const book = await built(source);
+  expect(book.items.filter((i) => i.side === "front").map((i) => i.question)).toEqual([{ a: 6, b: 1 }, { a: 6, b: 2 }]);
+});
 
 describe("a good input", () => {
   it("gives the pages, the answers and the record of what made them", async () => {

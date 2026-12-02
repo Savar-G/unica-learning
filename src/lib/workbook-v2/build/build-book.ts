@@ -16,7 +16,7 @@ import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
-import { seenPhrasingIds, sheetHistory, type BookHistory } from "./book-history";
+import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, readBookRequest } from "./book-input";
 import { repeatNotices, sheetItems } from "./items";
 
@@ -161,9 +161,13 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const { stories } = bank.snapshot;
   const { history } = book;
   const seen = seenPhrasingIds(history);
+  const exposure = history && bookExposure(history);
   const sheets = book.sheets.map((s) => {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
-    return { ...s, sheet, items: sheetItems(sheet, book.childId, s.attempt, history && sheetHistory(history, s.sheet.id)), levelName: bank.snapshot.level.name };
+    const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
+    const items = sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
+    return { ...s, sheet, items, levelName: bank.snapshot.level.name };
   });
   const layout = planPages(sheets, shapes);
   if (!layout.ok) return layout;

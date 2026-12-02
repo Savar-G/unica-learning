@@ -3,8 +3,11 @@
 // that the child has not seen, then those seen longest ago. A book with no history is built as before.
 import type { FieldReader } from "../bank/fields";
 import { isId } from "../bank/fields";
-import type { Side } from "../contract";
+import type { BookItem, Side } from "../contract";
 import { canonicalJson } from "../hash";
+import { SHAPES, type ShapeLibrary } from "../shapes";
+import { questionKey } from "../shapes/shape";
+import { STORY_SHAPE_ID, storyShape, type StoryQuestion } from "../shapes/story";
 
 /** One printed question: its shape and canonical-JSON `questionKey` (e.g. 35 ÷ 7 in a line and in a bracket share a key, while 35 ÷ 5 has a different key). */
 export interface HistoryItem { shape: string; key: string }
@@ -18,6 +21,8 @@ export interface LastAttempt { sheetId: string; attempt: number; items: LastAtte
 export interface SeenPhrasing { question: string; phrasing: string }
 
 export interface BookHistory {
+  /** Present on a child's saved answer history. Earlier inputs have no child id. */
+  childId?: string;
   /** The earlier books, oldest first. */
   books: HistoryBook[];
   lastAttempts: LastAttempt[];
@@ -103,8 +108,9 @@ function readPhrasing(r: FieldReader, raw: unknown, index: number): SeenPhrasing
 /** The history of a book request, or null with a problem for each place that is wrong. */
 export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   const before = r.problems.length;
-  const fields = r.object("The history", raw, ["books", "lastAttempts", "seenPhrasings"]);
+  const fields = r.object("The history", raw, ["books", "lastAttempts", "seenPhrasings"], ["childId"]);
   if (!fields) return null;
+  if (Object.hasOwn(fields, "childId") && !isName(fields.childId)) r.problem("The history", "childId must use only letters, digits and dashes");
   const books = listOf(r, "The history", fields, "books", MOST.books).map((b, i) => readBook(r, b, i));
   const lastAttempts = listOf(r, "The history", fields, "lastAttempts", MOST.items).map((a, i) => readLastAttempt(r, a, i));
   const seenPhrasings = listOf(r, "The history", fields, "seenPhrasings", MOST.items).map((p, i) => readPhrasing(r, p, i));
@@ -112,7 +118,10 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   r.unique("sheet of a last attempt", lastAttempts.map((a) => a?.sheetId ?? null), "The history");
   r.unique("seen phrasing", seenPhrasings.map((p) => (p ? `${p.question}/${p.phrasing}` : null)), "The history");
   if (r.problems.length > before) return null;
-  return { books: books as HistoryBook[], lastAttempts: lastAttempts as LastAttempt[], seenPhrasings: seenPhrasings as SeenPhrasing[] };
+  return {
+    ...(isName(fields.childId) ? { childId: fields.childId } : {}),
+    books: books as HistoryBook[], lastAttempts: lastAttempts as LastAttempt[], seenPhrasings: seenPhrasings as SeenPhrasing[],
+  };
 }
 
 /** What one sheet needs of a history: how recent each question is, and its last attempt. */
@@ -120,15 +129,46 @@ export interface SheetHistory {
   /** For each `<shape> <key>`, the place of the last earlier book that printed it: more is more recent. */
   recency: ReadonlyMap<string, number>;
   last: LastAttempt | null;
+  /** For a child-scoped input, recency also covers the sheets printed earlier in this book. */
+  bookWide?: boolean;
 }
 
 export const historyKey = (shape: string, key: string): string => `${shape} ${key}`;
 
-export function sheetHistory(history: BookHistory, sheetId: string): SheetHistory {
-  const recency = new Map<string, number>();
-  history.books.forEach((book, place) => { for (const { shape, key } of book.items) recency.set(historyKey(shape, key), place); });
-  return { recency, last: history.lastAttempts.find((a) => a.sheetId === sheetId) ?? null };
+export function historyItems(items: readonly Pick<BookItem, "shape" | "question">[], shapes: ShapeLibrary = SHAPES): HistoryItem[] {
+  return items.map(({ shape, question }) => {
+    const definition = shape === STORY_SHAPE_ID ? storyShape : shapes.get(shape);
+    if (!definition) throw new Error(`a book has a question of the unknown shape "${shape}"`);
+    return { shape, key: questionKey(definition, question) };
+  });
 }
+
+export function phrasingOf(item: Pick<BookItem, "shape" | "question">): SeenPhrasing | null {
+  if (item.shape !== STORY_SHAPE_ID) return null;
+  const { question, phrasing } = item.question as StoryQuestion;
+  return { question, phrasing };
+}
+
+export function bookExposure(history: BookHistory) {
+  const recency = new Map<string, number>();
+  const last = new Map(history.lastAttempts.map((a) => [a.sheetId, a]));
+  const bookWide = history.childId !== undefined;
+  let place = 0;
+  const record = (items: Iterable<HistoryItem>) => {
+    for (const { shape, key } of items) recency.set(historyKey(shape, key), place);
+    place++;
+  };
+  for (const book of history.books) record(book.items);
+  return {
+    forSheet: (sheetId: string, attempt: number): SheetHistory => {
+      const prior = last.get(sheetId);
+      return { recency, last: prior && (!bookWide || prior.attempt < attempt) ? prior : null, bookWide };
+    },
+    afterSheet: (items: Iterable<HistoryItem>) => { if (bookWide) record(items); },
+  };
+}
+
+export const sheetHistory = (history: BookHistory, sheetId: string): SheetHistory => bookExposure(history).forSheet(sheetId, Infinity);
 
 /** The seen phrasings in the form of `StoryLimits.seen`: `<question>/<phrasing>`. */
 export const seenPhrasingIds = (history: BookHistory | null): string[] => (history ? history.seenPhrasings.map((p) => `${p.question}/${p.phrasing}`) : []);

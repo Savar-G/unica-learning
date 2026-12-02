@@ -64,7 +64,7 @@ describe("the full-size invented book", () => {
 
 it("allocates all 2,000 items at the level limit and refuses the next full book above it", async () => {
   const { allocationOf } = await import("./input");
-  const { PARENT, deps, fakeSupabase } = await import("./publish.fixtures");
+  const { CHILD, PARENT, SECOND_CHILD, deps, fakeSupabase } = await import("./publish.fixtures");
   const { publishV2Book } = await import("./job");
   const { v2PublishStore, v2Files } = await import("./supabase-store");
   const { workbookStore } = await import("@/lib/workbook-store");
@@ -83,9 +83,15 @@ it("allocates all 2,000 items at the level limit and refuses the next full book 
   expect(allocate(50, 5)).toMatchObject({ ok: true, candidate: { allocation: { itemCount: 2000, maxItems: 2000 } } });
   expect(allocate(52, 4)).toEqual({ ok: false, problems: ["Level 3 allows 2000 items per book. This book has 2080."] });
   const fake = fakeSupabase();
-  const written = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), makeRequest(50, 5));
+  const store = v2PublishStore(fake.db);
+  const written = await publishV2Book(deps(store, v2Files(fake.db)), makeRequest(50, 5));
   if (written.status !== "published") throw new Error(JSON.stringify(written));
   expect(written.record.counts).toMatchObject({ pages: 100, questions: 2000, itemAnswers: 2000 });
   const saved = await workbookStore(fake.db).workbook(written.record.workbookId);
   expect(saved?.pages.reduce((total, page) => total + page.questions.length, 0)).toBe(2000);
+  const history = await store.history(CHILD, PARENT);
+  expect(history.books[0].items).toHaveLength(2000);
+  expect(history.lastAttempts).toHaveLength(50);
+  expect(await store.history(SECOND_CHILD, PARENT)).toMatchObject({ books: [], lastAttempts: [] });
+  expect(fake.calls.filter((call) => call === "GET /rest/v1/workbook_item_answers")).toHaveLength(2);
 }, 30_000);

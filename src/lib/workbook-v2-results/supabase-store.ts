@@ -14,7 +14,7 @@ export const BOOK_PAGE_ROWS = 1000;
 type Page<T> = PromiseLike<{ data: T[] | null; count?: number | null; error: { message: string } | null }>;
 
 /** Keyset pagination over a strictly ascending cursor key so concurrent inserts cannot shift page offsets. */
-async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false): Promise<T[]> {
+export async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false): Promise<T[]> {
   const rows: T[] = [];
   let after: K | null = null;
   let remaining: number | null = null;

@@ -13,7 +13,7 @@ import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
-import { allocationOf, bookInput, pagesPerDayOf, reasonsOf, REQUEST_KEY, type SavedInput } from "./input";
+import { allocationOf, bookInput, pagesPerDayOf, reasonsOf, requestProblem, REQUEST_KEY, type SavedInput } from "./input";
 import type { AllocateResult, Allocation, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
@@ -97,7 +97,8 @@ function sameBook(request: PublishRequest, a: Allocation): boolean {
   if (request.sheets.some((sheet, i) => sheet.day !== a.allocation.days[i])) return false;
   const savedReasons = a.allocation.reasons;
   if (savedReasons !== undefined && canonicalJson(savedReasons) !== canonicalJson(reasonsOf(request))) return false;
-  const asked = bookInput(request, a.workbookId, a.allocation.qrTokens);
+  const { book, qrTokens, regionFromFamily } = a.allocation;
+  const asked = bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined);
   if (canonicalJson(asked) !== canonicalJson(a.allocation.book)) return false;
   const snapshot = plainCopy("The snapshot", request.snapshot);
   if (!snapshot.ok) return false;
@@ -113,16 +114,21 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest): Pro
   if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
 
-  const workbookId = deps.uuid();
-  const qrTokens = Array.from({ length: request.sheets.length * 2 }, () => deps.token());
-  const planned = allocationOf(request, { workbookId, qrTokens, allocatedAt: deps.now().toISOString(), parentId: family.parentId });
+  const previous = REQUEST_KEY.test(request.requestKey) ? await deps.store.findAllocation(request.requestKey, request.childId, family.parentId) : null;
   let allocated: AllocateResult;
-  if (planned.ok) allocated = await deps.store.allocate(planned.candidate);
+  if (previous) allocated = { ...previous, status: "existing" };
   else {
-    // A published book can predate a stricter check. Only read the allocation and the published book on this path.
-    const previous = REQUEST_KEY.test(request.requestKey) ? await deps.store.findAllocation(request.requestKey, request.childId, family.parentId) : null;
-    if (!previous) return { status: "invalid", problems: planned.problems };
-    allocated = { ...previous, status: "existing" };
+    const problem = requestProblem(request);
+    if (problem) return { status: "invalid", problems: [problem] };
+    const workbookId = deps.uuid();
+    const qrTokens = Array.from({ length: request.sheets.length * 2 }, () => deps.token());
+    const history = await deps.store.history(request.childId, family.parentId);
+    const planned = allocationOf(request, {
+      workbookId, qrTokens, allocatedAt: deps.now().toISOString(), parentId: family.parentId,
+      history, familyRegion: family.region,
+    });
+    if (!planned.ok) return { status: "invalid", problems: planned.problems };
+    allocated = await deps.store.allocate(planned.candidate);
   }
   if (allocated.status === "refused") return { status: "refused", reason: "database", detail: allocated.reason };
   const allocation: Allocation = allocated;
@@ -145,7 +151,14 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest): Pro
     const allocate = deps.clock() - started;
     return { status: "existing", record: record("existing", existing, NO_COUNTS, 0, 0, 0, { allocate, build: 0, upload: 0, publish: 0 }) };
   }
-  if (!planned.ok) return { status: "invalid", problems: planned.problems };
+  if (allocated.status === "existing") {
+    const { book, qrTokens, regionFromFamily } = allocation.allocation;
+    const planned = allocationOf(request, {
+      workbookId: allocation.workbookId, qrTokens, allocatedAt: allocation.allocatedAt, parentId: allocation.parentId,
+      history: book.history, familyRegion: regionFromFamily ? book.region : undefined,
+    });
+    if (!planned.ok) return { status: "invalid", problems: planned.problems };
+  }
   const checks = wholeBook(allocation.allocation.pagesPerDay);
   const saved: SavedInput = { format: 1, snapshot: request.snapshot, book: allocation.allocation.book, checks };
   const input = new TextEncoder().encode(canonicalJson(saved));

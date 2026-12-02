@@ -4,7 +4,7 @@
 // A row in order prints one whole run of its table. It decides from the items, the rows and the history alone, with no code
 // of the build that chose the questions.
 import type { SnapshotRow } from "../bank/snapshot";
-import { historyKey, sheetHistory, type BookHistory, type LastAttempt } from "../build/book-history";
+import { bookExposure, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
 import type { BookItem, Side } from "../contract";
 import { canonicalJson } from "../hash";
 import type { Shape } from "../shapes";
@@ -21,7 +21,7 @@ const SEED = "repeat-check";
 
 const keyOf = (shape: Shape, question: unknown): string => historyKey(shape.id, questionKey(shape, question));
 
-interface Printed { item: BookItem; row: SnapshotRow; key: string; form: string }
+interface Printed { item: BookItem; row: SnapshotRow; key: string; form: string; identity: HistoryItem }
 
 /** The legal runs of a row in order, each as its question keys and its printed forms, or null for a row that mixes its questions. */
 interface Run { keys: string[]; forms: string }
@@ -86,7 +86,9 @@ function printedOf({ sheet, attempt }: CheckedSheet, items: readonly BookItem[])
   const rows = new Map(SIDES.flatMap((side) => sheet[side].rows.map((row) => [`${side}/${row.id}`, row] as const)));
   return items.flatMap((item) => {
     const row = item.sheetId === sheet.id && attemptOf(item) === attempt ? rows.get(`${item.side}/${item.rowId}`) : undefined;
-    return row ? [{ item, row, key: keyOf(row.shape, item.question), form: canonicalJson(item.question) }] : [];
+    if (!row) return [];
+    const identity = { shape: row.shape.id, key: questionKey(row.shape, item.question) };
+    return [{ item, row, key: historyKey(identity.shape, identity.key), form: canonicalJson(item.question), identity }];
   });
 }
 
@@ -109,10 +111,11 @@ function byRow(printed: readonly Printed[]): Map<string, Printed[]> {
 }
 
 /** How a run of a row in order compares with the other legal runs of its table: each number is better when it is less. */
-interface RunCost { twice: number; seen: number; last: number }
+interface RunCost { twice: number; seen: number; age: number; last: number }
 const RUN_RULES: readonly { cost: keyof RunCost; rule: string; says: string }[] = [
   { cost: "twice", rule: "no-repeat", says: "prints questions that another row in order of the sheet prints, and its table has a run with fewer of them" },
   { cost: "seen", rule: "unseen-first", says: "prints questions from an earlier book, and its table has a run with fewer of them" },
+  { cost: "age", rule: "oldest-first", says: "prints recent questions, and its table has a run with older ones" },
   { cost: "last", rule: "new-order", says: "prints the run of the last attempt, and its table has another run" },
 ];
 
@@ -125,10 +128,9 @@ const RUN_RULES: readonly { cost: keyof RunCost; rule: string; says: string }[] 
  * other rows of its side print, and no more that the other rows of the sheet print (rows that mix their questions too).
  * The rules of repeats come before a seen question, so a run that would repeat one more question does not beat.
  */
-function orderedRunFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Printed[]>, history: BookHistory | null, placeOf: (item: BookItem) => Place): BookFinding[] {
+function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHistory | null, placeOf: (item: BookItem) => Place): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
-  const own = history && checked.attempt >= 2 ? sheetHistory(history, checked.sheet.id) : null;
   const seen = (key: string) => own?.recency.has(key) === true;
   for (const run of rows.values()) {
     const [first] = run;
@@ -152,11 +154,16 @@ function orderedRunFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Pri
     const costOf = (keys: readonly string[]): RunCost => ({
       twice: keys.filter((key) => others.has(key)).length,
       seen: keys.filter(seen).length,
+      age: own?.bookWide ? keys.reduce((sum, key) => sum + (own.recency.get(key) ?? -1) + 1, 0) : 0,
       last: lastKeys !== undefined && lastKeys !== "" && keys.join("\n") === lastKeys ? 1 : 0,
     });
     const now = costOf(printedKeys);
     const costs = runs.filter((r) => fits(r.keys)).map((r) => costOf(r.keys));
-    const beats = (cost: RunCost) => RUN_RULES.every(({ cost: c }) => cost[c] <= now[c]) && RUN_RULES.some(({ cost: c }) => cost[c] < now[c]);
+    const beats = (cost: RunCost) => {
+      if (!own?.bookWide) return RUN_RULES.every(({ cost: c }) => cost[c] <= now[c]) && RUN_RULES.some(({ cost: c }) => cost[c] < now[c]);
+      const exposure = (cost.seen - now.seen) || (cost.age - now.age) || (cost.last - now.last);
+      return cost.twice <= now.twice && exposure <= 0 && (cost.twice < now.twice || exposure < 0);
+    };
     const better = costs.filter(beats);
     const broken = RUN_RULES.find(({ cost }) => better.some((b) => b[cost] < now[cost]));
     if (broken) tell(broken.rule, placeOf(first.item), `the row "${first.row.id}" in order ${broken.says}`);
@@ -169,8 +176,13 @@ export function repeatFindings({ sheets, items, history }: Pick<BookCheckData, "
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const cache = new Map<string, Pool | null>();
+  const exposure = history && bookExposure(history);
+  let previous: HistoryItem[] = [];
   for (const checked of sheets) {
+    if (previous.length > 0) exposure?.afterSheet(previous);
+    const own = exposure?.forSheet(checked.sheet.id, checked.attempt) ?? null;
     const printed = printedOf(checked, items);
+    if (own?.bookWide) previous = printed.map(({ identity }) => identity);
     const onSheet = new Map<string, number>();
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
@@ -182,7 +194,7 @@ export function repeatFindings({ sheets, items, history }: Pick<BookCheckData, "
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
     }
 
-    for (const finding of orderedRunFindings(checked, rows, history, placeOf)) found.push(finding);
+    for (const finding of orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf)) found.push(finding);
 
     // A question twice on a sheet only when its row has no question that the sheet does not print.
     const met = new Set<string>();
@@ -193,8 +205,7 @@ export function repeatFindings({ sheets, items, history }: Pick<BookCheckData, "
       if (twice && pool && hasOther(pool, onSheet, () => true, [])) tell("no-repeat", placeOf(one.item), `question ${one.item.number} is on the sheet more than once, and its row "${one.row.id}" has questions that the sheet does not print`);
     }
 
-    const own = history ? sheetHistory(history, checked.sheet.id) : null;
-    if (!own || checked.attempt < 2) continue;
+    if (!own || (!own.bookWide && checked.attempt < 2)) continue;
     const before = own.last ? keysOf(own.last) : new Set<string>();
     const seen = (key: string) => own.recency.has(key);
 
@@ -212,7 +223,9 @@ export function repeatFindings({ sheets, items, history }: Pick<BookCheckData, "
     for (const one of printed) {
       if (!before.has(one.key) || runsOf(one.row) !== null) continue;
       const turned = turnedKey(one);
-      if (turned !== null && turned !== one.key && !before.has(turned) && !onSheet.has(turned)) tell("swapped-form", placeOf(one.item), `question ${one.item.number} prints as in the last attempt, and its limits allow its swapped form`);
+      if (turned === null || turned === one.key || before.has(turned) || onSheet.has(turned)) continue;
+      if (own.bookWide && (own.recency.get(turned) ?? -1) > (own.recency.get(one.key) ?? -1)) continue;
+      tell("swapped-form", placeOf(one.item), `question ${one.item.number} prints as in the last attempt, and its limits allow its swapped form`);
     }
 
     // A side does not print the last attempt's questions in the same order when two questions of one row and difficulty can change places.

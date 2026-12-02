@@ -3,6 +3,7 @@
 // key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
 // writes nothing. publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { payloadProblem } from "./contract-writer";
+import { printedHistory } from "./printed-history";
 import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface MemoryTables {
@@ -29,6 +30,12 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       const parentId = parentOf(childId);
       if (!parentId) return { status: "unknown-child" };
       return o.testParents.includes(parentId) ? { status: "test", parentId } : { status: "not-test" };
+    },
+    async history(childId, parentId) {
+      return printedHistory(childId, tables.books.flatMap(({ payload, parentId: owner }) => {
+        const { id, number } = payload.workbook;
+        return payload.workbook.childId === childId && owner === parentId ? [{ bookId: id, number, answers: payload.itemAnswers }] : [];
+      }));
     },
     async allocate(c: AllocationCandidate): Promise<AllocateResult> {
       const parentId = parentOf(c.childId);

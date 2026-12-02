@@ -96,9 +96,14 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   };
 }
 
-/** PostgREST's answer to a read: eq filters, order by one column, offset and limit, at most 1000 rows. */
+/** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
-  let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
+  let out = rows.filter((r) => [...params].every(([k, v]) => {
+    if (["select", "order", "limit", "offset"].includes(k)) return true;
+    if (v.startsWith("eq.")) return String(r[k]) === v.slice(3);
+    if (v.startsWith("gt.")) return typeof r[k] === "number" ? r[k] > Number(v.slice(3)) : String(r[k]) > v.slice(3);
+    return false;
+  }));
   const order = params.get("order");
   if (order) {
     const [col, dir] = order.split(".");
@@ -117,14 +122,14 @@ export interface FakeSupabase {
   loseNext: Set<string>;
 }
 
-export function fakeSupabase(): FakeSupabase {
+export function fakeSupabase(postal: string | null = null): FakeSupabase {
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[],
+      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -133,6 +138,12 @@ export function fakeSupabase(): FakeSupabase {
       rows.workbooks.push(...r.workbooks);
       rows.workbook_pages.push(...r.workbook_pages);
       rows.workbook_questions.push(...r.workbook_questions);
+      const { workbook, itemAnswers } = book.payload;
+      rows.workbook_item_answers.push(...itemAnswers.map((a) => ({
+        id: `${workbook.id}-${a.itemId}`, workbook_id: workbook.id, child_id: workbook.childId, parent_id: book.parentId,
+        printed_revision: workbook.printedRevision, item_id: a.itemId, sheet_id: a.sheetId, row_id: a.rowId, attempt: a.attempt,
+        page_number: a.pageNumber, question_number: a.questionNumber, shape: a.shape, params: a.params,
+      })));
     }
     return rows as Record<string, Row[]>;
   };

@@ -252,7 +252,7 @@ The queue has the repeats first, then the sheets that were never issued, each in
 
 **The next book** (`assemble/plan-book.ts`): `planNextBook` takes the first sheets of the queue, `pagesPerDay × days / 2` of them (or `sheetsCount`, which must agree with `pagesPerDay` and `days` when both are given), at most 58 (116 interior pages plus 4 cover pages = 120 in all). A book has an even number of sheets, so that its pages and the 4 pages of the cover are a multiple of 4 with no blank page: an odd count takes one more sheet of the queue (it belongs to the last day), and refuses when the queue has no more sheets to make an even book. The first sheet of each day starts the day. It needs exactly 2 QR texts for each sheet, runs `plainCopy` and checks frame layout rules (QR fit, spine/margin zones, marks, footer, and time-log slots), and gives a request that `planBook` accepts, with the region, the scenario and the history when it has them.
 
-**The history** (`history` in the book, `build/book-history.ts`) is plain JSON with three lists, which `historyFromBooks` makes from earlier built books, oldest first:
+**The history** (`history` in the book, `build/book-history.ts`) is plain JSON. The publish job reads the child's answer rows for each published revision, oldest book first. It saves the history with the child id at allocation. Retries use that saved history. The history has three lists:
 
 | List | What it holds |
 |---|---|
@@ -260,10 +260,10 @@ The queue has the repeats first, then the sheets that were never issued, each in
 | `lastAttempts` | the last attempt of each sheet: for each question its side, row, shape, key and `form` (the printed question as canonical JSON) |
 | `seenPhrasings` | each phrasing of a word problem that the child read: question and phrasing |
 
-Every field is checked, and an unknown or missing one stops the book. The input hash covers the history. With it, the build:
+Every field is checked. The book rejects a history with another child's id. The input hash covers the history. Earlier inputs without a child id keep their original selection. With a child id, the build also counts questions and phrasings from earlier sheets of the same book.
 
 - takes a question that the child has not seen first, then one seen longest ago (the books are the age). A sheet never repeats a question to avoid a seen one: that comes after the rules of "Repeats". A row in order takes the run with the fewest seen questions, and the run of its last attempt last. A shape with no list counts how recently the child saw a question after how often the sheet has it. A book is never refused for lack of unseen questions.
-- prints a question of the last attempt in its swapped form (7 × 5 for 5 × 7, 35 ÷ 5 for 35 ÷ 7) when the limits of its row allow it, the last attempt did not print that form, and the sheet does not print it yet. A row in order keeps its table.
+- prints a question of the last attempt in its swapped form (7 × 5 for 5 × 7, 35 ÷ 5 for 35 ÷ 7) when the limits of its row allow it, the last attempt did not print that form, and the sheet does not print it yet. With a child id, the swapped form must also be at least as old as the selected form. A row in order keeps its table.
 - changes the order of a side that would print exactly what the last attempt printed, in the same order: in the first group of questions of one row with equal difficulty that can change, the first goes to the end. The order from easy to hard stays, so a side whose questions all differ in difficulty keeps its one order.
 - passes the seen phrasings to `bindSheet` (`StoryLimits.seen`, each `<question>/<phrasing>`), so `choosePhrasing` takes one that the child has not read while there is one. A word problem is one question whatever its numbers, so an unseen defined question comes first too.
 
@@ -406,7 +406,7 @@ Measured on 2026-11-26 from a laptop against the hosted project, for the full-si
 ## Where the next parts connect
 
 - The freeze of a level is `freezeBank`; the bank tables and the admin tool (B1, B8) call it. The questions, scenarios and region packs of a snapshot are the rows of `bank_questions`, `bank_scenarios` and `bank_region_packs`.
-- The book job gives `region` from the family and, when themes come, `scenario` from the interest of the child. It does not pass a history yet: UNI-258 reads it from `workbook_item_answers` across books, and UNI-243 stores the sheet results (`child_sheet_results`, `child_bank_state`).
+- The book job uses the region from the family's postal code when available. The current database accepts Canadian postal codes. For test families without a postal code, the job can use a requested pack or the snapshot default. The builder uses the default scenario when none is set. UNI-243 stores the sheet results (`child_sheet_results`, `child_bank_state`).
 - Marking reads the captures of a page (B6): the time log is the first.
 - The book job for real families (UNI-260) uses the job of "Publishing" with the family's plan.
 - More shapes: follow "Adding a shape" above. A new look of a question is a new `Face` and a template that takes it.

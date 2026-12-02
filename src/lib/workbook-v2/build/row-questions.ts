@@ -23,7 +23,7 @@ const NONE: Keys = new Set();
  * for the first attempt of a sheet: the check of a book then compares the runs of a row in order by their shared
  * questions alone, so the build does too. Left out, it is true.
  */
-export interface SeenBefore { recency: ReadonlyMap<string, number>; lastOfRow: ReadonlyMap<string, readonly string[]>; repeat?: boolean }
+export interface SeenBefore { recency: ReadonlyMap<string, number>; lastOfRow: ReadonlyMap<string, readonly string[]>; repeat?: boolean; bookWide?: boolean }
 export const NOTHING_SEEN: SeenBefore = { recency: new Map(), lastOfRow: new Map() };
 
 const sameKeys = (a: Keys, b: Keys): boolean => a.size === b.size && [...a].every((key) => b.has(key));
@@ -85,12 +85,11 @@ function runsInOrder({ id, runs, seedOf }: Row, stale: Keys, seen: SeenBefore): 
   const turned = [...runs.slice(start), ...runs.slice(0, start)];
   const last = seen.lastOfRow.get(id)?.join("\n");
   if (stale.size === 0 && seen.recency.size === 0 && last === undefined) return turned;
-  const scoreOf = (run: Question[]) => [
-    count(run, stale),
-    run.filter((q) => seen.recency.has(q.key)).length,
-    last !== undefined && run.map((q) => q.key).join("\n") === last ? 1 : 0,
-    run.reduce((sum, q) => sum + (seen.recency.get(q.key) ?? -1) + 1, 0),
-  ];
+  const scoreOf = (run: Question[]) => {
+    const age = run.reduce((sum, q) => sum + (seen.recency.get(q.key) ?? -1) + 1, 0);
+    const same = last !== undefined && run.map((q) => q.key).join("\n") === last ? 1 : 0;
+    return [count(run, stale), run.filter((q) => seen.recency.has(q.key)).length, ...(seen.bookWide ? [age, same] : [same, age])];
+  };
   const before = (a: number[], b: number[]) => a.findIndex((n, i) => n !== b[i]);
   return turned.map((run) => ({ run, score: scoreOf(run) })).sort((a, b) => { const i = before(a.score, b.score); return i < 0 ? 0 : a.score[i] - b.score[i]; }).map(({ run }) => run);
 }
@@ -112,7 +111,7 @@ function chooseRuns(ordered: readonly Row[], mixed: readonly Row[], taken: Keys,
     const state = `${index} ${[...used].sort().join()}`;
     if (failed.has(state)) return null;
     for (const run of candidates[index]) {
-      if (++tries > MOST_TRIES) return null;
+      if (!seen.bookWide && ++tries > MOST_TRIES) return null;
       if (count(run, used) > 0) continue;
       const next = new Set([...used, ...run.map((q) => q.key)]);
       const rest = candidates.slice(index + 1);
@@ -132,9 +131,13 @@ function chooseRuns(ordered: readonly Row[], mixed: readonly Row[], taken: Keys,
  * the questions that the other rows in order of its side (and of the front, for a row of the back) print too, then on a
  * repeat the questions that the child has seen, then whether it is the run of the last attempt. Less is better.
  */
-interface RunCost { twice: number; seen: number; last: number }
-const RUN_COSTS = ["twice", "seen", "last"] as const;
-const beats = (a: RunCost, b: RunCost): boolean => RUN_COSTS.every((c) => a[c] <= b[c]) && RUN_COSTS.some((c) => a[c] < b[c]);
+interface RunCost { twice: number; seen: number; age: number; last: number }
+const RUN_COSTS = ["twice", "seen", "age", "last"] as const;
+function beats(a: RunCost, b: RunCost, bookWide?: boolean): boolean {
+  if (!bookWide) return RUN_COSTS.every((c) => a[c] <= b[c]) && RUN_COSTS.some((c) => a[c] < b[c]);
+  const exposure = (a.seen - b.seen) || (a.age - b.age) || (a.last - b.last);
+  return a.twice <= b.twice && exposure <= 0 && (a.twice < b.twice || exposure < 0);
+}
 const lessThan = (a: RunCost, b: RunCost): boolean => { const c = RUN_COSTS.find((k) => a[k] !== b[k]); return c !== undefined && a[c] < b[c]; };
 /** At most this many changes of a run: each one makes the sum of all counts smaller, so far fewer are ever needed. */
 const MOST_CHANGES = 1_000;
@@ -145,6 +148,7 @@ function runCost(row: Row, run: readonly Question[], others: Keys, seen: SeenBef
   return {
     twice: count(run, others),
     seen: repeat ? run.filter((q) => seen.recency.has(q.key)).length : 0,
+    age: seen.bookWide ? run.reduce((sum, q) => sum + (seen.recency.get(q.key) ?? -1) + 1, 0) : 0,
     last: last !== undefined && last !== "" && run.map((q) => q.key).join("\n") === last ? 1 : 0,
   };
 }
@@ -213,9 +217,8 @@ const repeatsOf = (printing: SidePrinting, mixedOf: (runs: ReadonlyMap<Row, Ques
  * the order of `runsInOrder` (so a run seen longer ago before one seen lately). This is the choice that the check of a
  * book wants, also when a row in order comes after the row that it shares questions with. With `repeats`, a change
  * that makes the side or the sheet repeat more questions (the mixed rows chosen again) is not taken, and the next best
- * run is tried: fewer repeats come before fewer seen questions. Each change makes the sum of the counts of all rows
- * smaller (the counts of the front never depend on the back), so it ends. A choice that no run beats stays as it is: a
- * book that passed the check prints the same.
+ * run is tried. With book-wide history, a run with fewer seen items is better even if those items are more recent.
+ * The counts of the front never depend on the back.
  */
 function settleRuns(runs: Map<Row, Question[]>, stale: Keys, seen: SeenBefore, front: Keys, legal: (row: Row, run: readonly Question[]) => boolean, repeats?: Repeats): Map<Row, Question[]> {
   const rows = [...runs.keys()];
@@ -235,7 +238,7 @@ function settleRuns(runs: Map<Row, Question[]>, stale: Keys, seen: SeenBefore, f
         runs.set(row, kept);
         return side <= before[0] && sheet <= before[1];
       };
-      const better = (options.get(row) ?? []).map((run) => ({ run, cost: runCost(row, run, others, seen) })).filter(({ cost }) => beats(cost, now));
+      const better = (options.get(row) ?? []).map((run) => ({ run, cost: runCost(row, run, others, seen) })).filter(({ cost }) => beats(cost, now, seen.bookWide));
       better.sort((a, b) => (lessThan(a.cost, b.cost) ? -1 : lessThan(b.cost, a.cost) ? 1 : 0));
       const best = better.find(({ run }) => legal(row, run) && noMore(run));
       if (best && changes < MOST_CHANGES) { runs.set(row, best.run); changes++; changed = true; }
@@ -294,11 +297,14 @@ function byRow(runs: ReadonlyMap<AskedRow, Question[]>, places: readonly Place[]
  */
 function firstRuns(ordered: readonly Row[], mixed: readonly Row[], taken: Keys, stale: Keys, seen: SeenBefore): Map<Row, Question[]> | null {
   const hasLast = ordered.some((row) => seen.lastOfRow.has(row.id));
-  for (const avoidLast of hasLast ? [true, false] : [false]) {
-    for (const ban of bansOf(stale, seen)) {
-      const runs = chooseRuns(ordered, mixed, taken, stale, seen, ban, avoidLast);
-      if (runs) return runs;
-    }
+  const passes = hasLast ? [true, false] : [false];
+  const bans = bansOf(stale, seen);
+  const tiers = seen.bookWide
+    ? bans.flatMap((ban) => passes.map((avoidLast) => ({ ban, avoidLast })))
+    : passes.flatMap((avoidLast) => bans.map((ban) => ({ ban, avoidLast })));
+  for (const { ban, avoidLast } of tiers) {
+    const runs = chooseRuns(ordered, mixed, taken, stale, seen, ban, avoidLast);
+    if (runs) return runs;
   }
   return null;
 }
@@ -367,7 +373,7 @@ function chooseWithRepeats(rows: readonly Row[], stale: Keys, seen: SeenBefore, 
  * when the limits of its row allow that form, the last attempt did not print that form, and the sheet does not print it
  * yet. A row in order keeps the order of its table. The rows go in the order of the sheet, the front first.
  */
-function printedForms(order: readonly Row[], chosen: Chosen, before: Keys): Chosen {
+function printedForms(order: readonly Row[], chosen: Chosen, before: Keys, seen: SeenBefore): Chosen {
   if (before.size === 0) return chosen;
   const onSheet = new Set(keysOf(chosen));
   const shown: Chosen = new Map(chosen);
@@ -380,6 +386,7 @@ function printedForms(order: readonly Row[], chosen: Chosen, before: Keys): Chos
       if (!turned?.inLimits) return question;
       const swapped = asked(shape)(turned.question);
       if (before.has(swapped.key) || onSheet.has(swapped.key)) return question;
+      if (seen.bookWide && (seen.recency.get(swapped.key) ?? -1) > (seen.recency.get(question.key) ?? -1)) return question;
       onSheet.add(swapped.key);
       return swapped;
     }));
@@ -397,7 +404,7 @@ function printedForms(order: readonly Row[], chosen: Chosen, before: Keys): Chos
 export function chooseQuestions(sides: readonly (readonly AskedRow[])[], seen: SeenBefore = NOTHING_SEEN): Map<AskedRow, unknown[]> {
   const rows = sides.map((side, s) => side.map((row) => prepared(row, s === 0)));
   const before: Keys = new Set([...seen.lastOfRow.values()].flat());
-  const printed = (chosen: Chosen) => printedForms(rows.flat(), chosen, before);
+  const printed = (chosen: Chosen) => printedForms(rows.flat(), chosen, before, seen);
   const whole = chooseDifferent(rows.flat(), NONE, NONE, seen);
   let earlier: Chosen = whole ?? new Map();
   const front = new Set<string>();

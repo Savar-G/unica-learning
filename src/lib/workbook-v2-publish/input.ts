@@ -6,6 +6,8 @@ import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
 import { planBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
+import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
@@ -21,12 +23,14 @@ export const V2_QR_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 export const pageLink = (token: string) => `https://unicalearning.com/tutor/p/${token}`;
 
 /** The engine's book request for an allocation. */
-export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[]): BookInputJson {
+export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string): BookInputJson {
+  const region = familyRegion ?? request.region;
   return {
     bookId: workbookId, childId: request.childId,
     sheets: request.sheets.map((s, i) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay, qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) } })),
-    ...(request.region === undefined ? {} : { region: request.region }),
+    ...(region === undefined ? {} : { region }),
     ...(request.scenario === undefined ? {} : { scenario: request.scenario }),
+    ...(history === undefined ? {} : { history }),
   };
 }
 
@@ -76,7 +80,14 @@ function levelsOf(levelName: string): number[] | null {
   return Number.isInteger(n) && n >= 1 && n <= 30 ? [n] : null;
 }
 
-export interface AllocationSource { workbookId: string; qrTokens: string[]; allocatedAt: string; parentId: string }
+export interface AllocationSource {
+  workbookId: string;
+  qrTokens: string[];
+  allocatedAt: string;
+  parentId: string;
+  history?: BookHistory;
+  familyRegion?: string;
+}
 
 /**
  * The allocation of a request, with every check of the book that needs no drawing: a book that cannot be built is refused
@@ -88,7 +99,8 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   if (source.qrTokens.length !== request.sheets.length * 2 || !source.qrTokens.every((t) => V2_QR_TOKEN.test(t)) || new Set(source.qrTokens).size !== source.qrTokens.length) {
     return { ok: false, problems: ["each page needs its own QR token"] };
   }
-  const book = bookInput(request, source.workbookId, source.qrTokens);
+  const familyRegion = isRecord(request.snapshot) && Object.hasOwn(request.snapshot, "regionPacks") ? source.familyRegion : undefined;
+  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion);
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const snapshot = request.snapshot as { level: { name: string } };
@@ -103,6 +115,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
     book, days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
   return {
     ok: true,
