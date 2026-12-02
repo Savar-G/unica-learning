@@ -154,37 +154,36 @@
         ]
       },
       "back": {
-        "instruction": "Reduce in one step: divide by the largest common factor.",
+        "instruction": "Write each fraction as a decimal.",
         "template": "expressions-1x10",
         "rows": [
           {
-            "id": "factor-up-to-12",
-            "shape": "frac.reduce-once",
-            "items": 6,
+            "id": "terminating-decimals",
+            "shape": "decimal.from-fraction",
+            "items": 10,
             "limits": {
-              "bottom": {
-                "min": 4,
-                "max": 100
-              },
-              "factor": {
-                "min": 2,
-                "max": 12
-              }
-            }
-          },
-          {
-            "id": "factor-over-12",
-            "shape": "frac.reduce-once",
-            "items": 4,
-            "limits": {
-              "bottom": {
-                "min": 26,
-                "max": 100
-              },
-              "factor": {
-                "min": 13,
-                "max": 50
-              }
+              "expressions": [
+                "1/2",
+                "1/20",
+                "1/25",
+                "1/4",
+                "1/5",
+                "1/8",
+                "11/20",
+                "13/20",
+                "17/20",
+                "19/20",
+                "2/5",
+                "3/20",
+                "3/4",
+                "3/5",
+                "3/8",
+                "4/5",
+                "5/8",
+                "7/20",
+                "7/8",
+                "9/20"
+              ]
             }
           }
         ]
