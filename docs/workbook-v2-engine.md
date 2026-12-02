@@ -407,6 +407,6 @@ Measured on 2026-11-26 from a laptop against the hosted project, for the full-si
 
 - The freeze of a level is `freezeBank`; the bank tables and the admin tool (B1, B8) call it. The questions, scenarios and region packs of a snapshot are the rows of `bank_questions`, `bank_scenarios` and `bank_region_packs`.
 - The book job gives `region` from the family and, when themes come, `scenario` from the interest of the child. It does not pass a history yet: UNI-258 reads it from `workbook_item_answers` across books, and UNI-243 stores the sheet results (`child_sheet_results`, `child_bank_state`).
-- Marking reads the captures of a page (B6): the time log is the first. The level-test booklet (UNI-254) reads its start and end times with the same function, `readTimeLogCapture`.
+- Marking reads the captures of a page (B6): the time log is the first. When UNI-254 adds the level-test booklet, use `readTimeLogCapture` for its start and end times.
 - The book job for real families (UNI-260) uses the job of "Publishing" with the family's plan.
 - More shapes: follow "Adding a shape" above. A new look of a question is a new `Face` and a template that takes it.

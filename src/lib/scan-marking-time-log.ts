@@ -3,7 +3,10 @@ import type { Box, PagePrintContract, PrintedCapture } from "@/lib/workbook-prin
 export type TimeLogFields = readonly [PrintedCapture["fields"][number], PrintedCapture["fields"][number]];
 export type TimeLogVisibility = TimeLogFields | "cut-off";
 export type TimeLogAlias = { item: "c1"; region: string; kind: "time"; box: Box; reach: Box };
-/** Plausible minutes for the work of one book day (UNI-246). A reading outside this range is `unclear`. */
+/**
+ * Plausible minutes for the work of one book day (UNI-246). A reading outside this range is `unclear`.
+ * `recover_scan_time_log` (migration 20261202045436) copies this range, and its test fails when the two differ.
+ */
 export const TIME_LOG_MINUTES = { min: 1, max: 90 } as const;
 export type TimeLogRange = { readonly min: number; readonly max: number };
 /** What a child wrote in each time box: the text, "" for an empty box, or null when the box could not be read. */
@@ -50,17 +53,22 @@ function clockTimes(text: string): number[] | null {
  * minutes outside `range` give `unclear`.
  */
 export function readTimeLogCapture(capture: TimeLogCapture, range: TimeLogRange = TIME_LOG_MINUTES): TimeLogReading {
-  const start = capture.start?.trim() ?? null, finish = capture.finish?.trim() ?? null;
-  if (start === "" && finish === "") return { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
-  const first = start ? clockTimes(start) : null, last = finish ? clockTimes(finish) : null;
+  if (capture.start === "" && capture.finish === "") return { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
+  const start = transcription(capture.start), finish = transcription(capture.finish);
+  const first = start ? clockTimes(start.trim()) : null, last = finish ? clockTimes(finish.trim()) : null;
   let best: { startMinutes: number; endMinutes: number; minutes: number } | null = null;
   for (const s of first ?? []) for (const e of last ?? []) {
     const minutes = (((e - s) % DAY) + DAY) % DAY;
     if (minutes > 0 && (!best || minutes < best.minutes)) best = { startMinutes: s, endMinutes: e, minutes };
   }
-  const text = { start: first ? start : null, finish: last ? finish : null };
+  const text = { start, finish };
   if (!best || best.minutes < range.min || best.minutes > range.max) return { state: "unclear", ...text, startMinutes: null, endMinutes: null, minutes: null };
   return { state: "read", ...text, ...best };
+}
+
+// Postgres JSON cannot store NUL or an unpaired surrogate. Ignore that box and keep the other box's text.
+function transcription(text: string | null): string | null {
+  return text && text.length <= 20 && text.trim() && !text.includes("\0") && text.isWellFormed() ? text : null;
 }
 
 function timeField(output: unknown, alias: TimeLogAlias): string | null {
@@ -70,8 +78,7 @@ function timeField(output: unknown, alias: TimeLogAlias): string | null {
   const [r] = rows;
   if (r.issue !== null || r.verdict !== null || r.reason !== null) return null;
   if (r.state === "blank" && r.text === "") return "";
-  if (r.state !== "written" || typeof r.text !== "string" || r.text.length > 20 || r.text.trim() === "") return null;
-  return r.text;
+  return r.state === "written" && typeof r.text === "string" && r.text !== "" ? r.text : null;
 }
 
 /** Reads the two time boxes of the model's answer with the shared rules. */

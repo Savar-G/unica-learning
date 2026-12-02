@@ -126,7 +126,8 @@ begin
     reply := public.scan_marking_command('claim',p,ph,tok,args);
     if reply->>'token' is distinct from tok::text then raise exception 'v2_claim_failed %',reply; end if;
     duration := case n when 1 then '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb
-      when 2 then '{"state":"unclear","start":"9:05","finish":null,"minutes":null}'::jsonb
+      -- UNI-246: a read outside 1 to 90 minutes is saved as unclear.
+      when 2 then '{"state":"read","start":"9:00","finish":"10:31","minutes":91}'::jsonb
       when 3 then '{"state":"read","start":"9:05","finish":"9:23","minutes":9999}'::jsonb
       when 4 then null
       when 6 then '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb

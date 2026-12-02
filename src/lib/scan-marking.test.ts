@@ -1857,7 +1857,9 @@ it("reads the two time fields in the answer request and leaves answer effects in
     { fields: [null, "9:23"], result: { ...unclear, finish: "9:23" } },
     { fields: ["09:23", "09:05"], result: { ...unclear, start: "09:23", finish: "09:05" } },
     { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" } },
-    { fields: ["9:O5", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["9:5", "9:23"], result: { ...unclear, start: "9:5", finish: "9:23" } },
+    { fields: ["9:\0", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["9:\ud800", "9:23"], result: { ...unclear, finish: "9:23" } },
     { fields: ["09:05"], result: { ...unclear, start: "09:05" } },
     { fields: ["09:05", "09:23"], result: undefined, absent: true },
     ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: unclear })),
@@ -1894,6 +1896,54 @@ it("reads the two time fields in the answer request and leaves answer effects in
     expect(writeCapture).toHaveBeenCalledTimes(row.absent ? 0 : 1);
     expect([...store.items.values()][0].observation.result).toBe("right");
     expect(store.events).toHaveLength(1);
+  }
+});
+
+it("reads the time boxes on a first page whose answers need no reading and never changes its marks", async () => {
+  const first = { x: 10, y: 300, width: 40, height: 25 }, last = { ...first, x: 80 };
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "capture", kind: "time-log", box: first, fields: [{ name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last }] }],
+  } as PagePrintContract;
+  const times = { readings: [["c1-1", "11:50"], ["c1-2", "12:10"]].map(([region, text]) => ({ ...reading(region, text), item: "c1" })) };
+  const read: TimeLogReading = { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 };
+  const unclear: TimeLogReading = { state: "unclear", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
+  const all = new Map([[1, "covered"], [2, "covered"], [3, "covered"]] as const);
+  // Each case runs a second photo of the page (or a covered one) with and without its time boxes: the marks must match.
+  const cases: { name: string; held?: typeof all; scoredFirst: boolean; ai: (requests: AiJsonRequest[]) => MarkingClientFactory;
+    timeLog: TimeLogReading; sent: boolean; refuseSettle?: boolean; short?: boolean }[] = [
+    { name: "answers already scored", scoredFirst: true, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "every answer covered", held: all, scoredFirst: false, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "marking client off", scoredFirst: true, ai: () => () => null, timeLog: unclear, sent: false },
+    { name: "admission refuses", scoredFirst: true, ai: requests => client(times, requests, null, "unpriced"), timeLog: unclear, sent: false },
+    { name: "time is short", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, short: true },
+    { name: "provider failure", scoredFirst: true, ai: requests => client(async () => { throw Error("PRIVATE"); }, requests), timeLog: unclear, sent: true },
+    { name: "settlement failure", scoredFirst: true, ai: requests => client(times, requests, 321), timeLog: read, sent: true, refuseSettle: true },
+  ];
+  for (const row of cases) {
+    const outcome = async (withTimes: boolean) => {
+      const later: MarkingFrame = { ...frame("photo-later"), ...(row.held ? { held: row.held } : {}),
+        ...(withTimes ? { timeLogFields: timeLogFields(contract, () => true) } : {}) };
+      const store = new Store(frame("photo-first"), later), requests: AiJsonRequest[] = [];
+      if (row.scoredFirst) expect(await run(store, "photo-first", client(output(["0", "12", "9"])))).toBe("finished");
+      store.clock += 181_000;
+      const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
+      const before = store.settles.length;
+      if (withTimes && row.refuseSettle) store.settleFails.add(`d${store.spend.size}`);
+      const ai = withTimes ? row.ai(requests) : () => { throw Error("no call without time boxes"); };
+      const status = await runScanMarking(store, { parent: P, photo: later.photo }, later.photo, ai,
+        () => new Date(store.clock).toISOString(), { aiTimeLeftMs: row.short ? () => 1 : undefined });
+      return { status, items: [...store.items.values()].map(m => m.observation), events: store.events.length, pauses: store.pauses,
+        timeLog: extract.mock.calls[0]?.[5], requests, settles: store.settles.length - before };
+    };
+    const without = await outcome(false), withTimes = await outcome(true);
+    expect(withTimes, row.name).toMatchObject({ status: without.status, items: without.items, events: without.events, pauses: without.pauses, timeLog: row.timeLog });
+    expect(withTimes.settles, row.name).toBe(row.refuseSettle ? 2 : Number(row.sent));
+    expect(withTimes.requests, row.name).toHaveLength(Number(row.sent));
+    if (row.sent) {
+      const metadata = withTimes.requests[0].content[0];
+      if (metadata.type !== "text") throw Error("request metadata");
+      expect(JSON.parse(metadata.text).items.map((i: { region: string }) => i.region), row.name).toEqual(["c1-1", "c1-2"]);
+    }
   }
 });
 

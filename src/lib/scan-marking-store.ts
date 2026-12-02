@@ -122,8 +122,9 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
     },
     async extract(ref, token, observations, model, escalation, timeLog) {
       const prompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const capture = timeLog && { state: timeLog.state, start: timeLog.start, finish: timeLog.finish, minutes: timeLog.minutes };
       return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt, ...v2Args(ref),
-        ...(escalation ? { escalation } : {}), ...(timeLog ? { timeLog } : {}) })) === true;
+        ...(escalation ? { escalation } : {}), ...(capture ? { timeLog: capture } : {}) })) === true;
     },
     async apply(ref, token, _observations, pendingEvents, at) { return await command("apply", ref.parent, ref.photo, token, toJson({ events: pendingEvents, at, ...v2Args(ref) })) === true; },
     async pause(ref, token, status) { await command("pause", ref.parent, ref.photo, token, { status }); },

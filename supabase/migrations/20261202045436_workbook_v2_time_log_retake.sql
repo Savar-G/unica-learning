@@ -3,14 +3,17 @@
 -- rules: a read replaces either, a blank replaces an unclear, and an unclear fills only a pending day.
 -- Only the newest photo can write: scan_one_active_page allows one active photo per page, and recovery needs
 -- state='saved', so the capture of a replaced photo is cleared without a write.
--- The same checks, locks and retry as 20261129024811 and 20261129033302. Only the target rule differs: a read row
--- now accepts a later read.
+-- A queued read outside TIME_LOG_MINUTES (src/lib/scan-marking-time-log.ts, 1 to 90 minutes) is stored as unclear,
+-- so it never replaces a read. scan-marking-time-log.test.ts fails when the two ranges differ.
+-- The same checks, locks and retry as 20261129024811 and 20261129033302. Only the range and the target rule differ:
+-- a read row now accepts a later read.
 create or replace function public.recover_scan_time_log(p_parent uuid, p_photo uuid) returns boolean
 language plpgsql security definer set search_path = '' set lock_timeout = '100ms' as $$
 declare
   s public.scan_photos;
   j public.scan_marking_jobs;
   page record;
+  reading jsonb;
   saved boolean := false;
 begin
   -- The family row orders both deletion fences before scan, photo, job and time-log locks.
@@ -29,6 +32,12 @@ begin
     and (s.child_id,s.workbook_id,s.page_id,s.printed_revision)=(j.child_id,j.workbook_id,j.page_id,j.printed_revision)
   then
     begin
+      reading := j.pending_time_log;
+      if reading->>'state'='read' and not (case when coalesce(reading->>'minutes','') ~ '^[0-9]{1,4}$'
+        then (reading->>'minutes')::integer between 1 and 90 else false end)
+      then
+        reading := jsonb_build_object('state','unclear','start',reading->'start','finish',reading->'finish','minutes',null);
+      end if;
       select p.page_number,p.print_contract into page
         from public.workbook_pages p join public.workbooks w on w.id=p.workbook_id and w.parent_id=p.parent_id
         where p.id=j.page_id and p.workbook_id=j.workbook_id and p.parent_id=p_parent and w.child_id=j.child_id
@@ -50,13 +59,13 @@ begin
           where tl.workbook_id=j.workbook_id and tl.parent_id=p_parent and tl.child_id=j.child_id and tl.page_id=j.page_id
             and to_jsonb(tl.day)=page.print_contract->'day'
             and (tl.reading_state='pending'
-              or j.pending_time_log->>'state'='read'
-              or (tl.reading_state='unclear' and j.pending_time_log->>'state'='blank'))
+              or reading->>'state'='read'
+              or (tl.reading_state='unclear' and reading->>'state'='blank'))
           for update of tl nowait
         )
         update public.workbook_time_logs tl
-          set reading_state=j.pending_time_log->>'state', start_time=j.pending_time_log->>'start',
-              end_time=j.pending_time_log->>'finish', minutes=(j.pending_time_log->>'minutes')::smallint
+          set reading_state=reading->>'state', start_time=reading->>'start',
+              end_time=reading->>'finish', minutes=(reading->>'minutes')::smallint
           from target where tl.id=target.id;
         saved := found;
       end if;

@@ -401,12 +401,14 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   if (!observations) {
     const pending = job.items.filter(toRead);
     const local = aliases(frame, expected).filter((a) => !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
-    // A capture shares the answer request and its admission. It never creates another dispatch.
     const captures = frame.review ? [] : timeLogAliases(frame.timeLogFields, frame.limitReach);
-    // A box the photo cut off cannot be read: the shared reading gives `unclear`.
-    let timeLog: TimeLogReading | undefined = !frame.review && frame.timeLogFields === "cut-off"
+    // Missing evidence for a printed time log is unclear, including a cut-off box or a failed capture-only call.
+    let timeLog = !frame.review && frame.timeLogFields
       ? readTimeLogCapture({ start: null, finish: null }) : undefined;
-    if (local.length) {
+    // A capture shares the answer request. With no answer to read, a capture-only request is optional: when it cannot
+    // run or fails, its dispatch is settled and the page's marks go on exactly as without it.
+    const captureOnly = local.length === 0;
+    if (local.length || captures.length) {
       let dispatch: string | null = null;
       let transport: MarkingTransport | null = null;
       let deadline = Infinity;
@@ -449,67 +451,72 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         dispatch = admitted.dispatch;
       };
       transport = makeClient(beforeAttempt);
-      if (!transport) { await store.pause(ref, token, "off"); return "off"; }
-      model = transport.client.model;
+      if (!captureOnly && !transport) { await store.pause(ref, token, "off"); return "off"; }
+      if (!captureOnly && transport) model = transport.client.model;
       try {
+        if (!transport) throw new RetryLater();
         image = await store.image(ref);
         // Too little time left for a whole call and its commit: no call, so no charge. A later run takes the photo.
         const timeout = markingAiTimeout(options.aiTimeLeftMs ? options.aiTimeLeftMs() : null);
-        if (timeout === null) { await store.pause(ref, token, "pending"); return "pending"; }
+        if (timeout === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + timeout;
         const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach);
         const remaining = markingAiTimeout(Math.min(deadline - clockMs(), options.aiTimeLeftMs?.() ?? Infinity));
-        if (remaining === null) { await store.pause(ref, token, "pending"); return "pending"; }
+        if (remaining === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + remaining;
         callSignal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(remaining)]) : AbortSignal.timeout(remaining);
         const output = await transport.client.json(prepared, callSignal);
         // Use the complete local alias set when reading: aliases do not change when only pending items were requested.
-        observations = readMarkingOutput(frame, output);
+        observations = readMarkingOutput(frame, captureOnly ? null : output);
         timeLog = readTimeLog(output, captures) ?? timeLog;
       } catch (e) {
-        // #868: a refusal right after a clean 429 the store confirmed is still the provider limiting us: the caller hears of
-        // it before the refusal pauses the photo.
-        if (e instanceof AdmissionRefusal) {
-          // Only a dispatch-count refusal is caused by the rate limit; budget, price, lease and switch refusals are not.
-          if (e.status === "attempts" && confirmedRetryAfter() !== undefined) options.onRateLimit?.(confirmedRetryAfter()!);
-          await store.pause(ref, token, e.status);
-          monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: e.status });
-          return e.status;
+        if (!captureOnly) {
+          // #868: a refusal right after a clean 429 the store confirmed is still the provider limiting us: the caller hears of
+          // it before the refusal pauses the photo.
+          if (e instanceof AdmissionRefusal) {
+            // Only a dispatch-count refusal is caused by the rate limit; budget, price, lease and switch refusals are not.
+            if (e.status === "attempts" && confirmedRetryAfter() !== undefined) options.onRateLimit?.(confirmedRetryAfter()!);
+            await store.pause(ref, token, e.status);
+            monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: e.status });
+            return e.status;
+          }
+          // #868: defer only on a clean 429 the store confirmed (the last attempt, or one whose wait did not fit). A
+          // settle that fails, or any other failure, counts: the photo waits as `pending` as before.
+          let clean = false;
+          if (!(e instanceof SettleFailure)) {
+            try { clean = e instanceof RetryLater || await settleOpen(); } catch { clean = false; }
+          }
+          if (clean) {
+            options.onRateLimit?.(confirmedRetryAfter()!);
+            try {
+              const deferred = await store.defer(ref, token);
+              if (deferred !== "terminal") monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: deferred });
+              return deferred;
+            } catch { monitorProduct("scan.recovery_failed", { photoId: ref.photo, step: "marking" }); }
+          }
+          monitorProduct(clean ? "scan.marking_deferred" : "scan.marking_failed", { photoId: ref.photo, status: "pending" });
+          // No provider output or exception text is logged or stored.
+          await store.pause(ref, token, "pending");
+          return "pending";
         }
-        // #868: defer only on a clean 429 the store confirmed (the last attempt, or one whose wait did not fit). A
-        // settle that fails, or any other failure, counts: the photo waits as `pending` as before.
-        let clean = false;
-        if (!(e instanceof SettleFailure)) {
-          try { clean = e instanceof RetryLater || await settleOpen(); } catch { clean = false; }
-        }
-        if (clean) {
-          options.onRateLimit?.(confirmedRetryAfter()!);
-          try {
-            const deferred = await store.defer(ref, token);
-            if (deferred !== "terminal") monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: deferred });
-            return deferred;
-          } catch { monitorProduct("scan.recovery_failed", { photoId: ref.photo, step: "marking" }); }
-        }
-        monitorProduct(clean ? "scan.marking_deferred" : "scan.marking_failed", { photoId: ref.photo, status: "pending" });
-        // No provider output or exception text is logged or stored.
-        await store.pause(ref, token, "pending");
-        return "pending";
       } finally {
-        // Only the answered path still has an open dispatch here: every failure path settled (or tried to settle) it once.
-        if (dispatch) { const open = dispatch; dispatch = null; await store.settle(open, transport.costMicros()); }
-        // One more try of a settle that threw. If it throws again the full hold stays, and the photo is already paused.
+        // A failed settle on an optional capture must not stop marking. settleOpen records it for the retry below.
+        if (captureOnly) await settleOpen().catch(() => false);
+        else if (dispatch) { const open = dispatch; dispatch = null; await store.settle(open, transport!.costMicros()); }
+        // One more try of a settle that threw. If it throws again the full hold stays.
         if (unsettled) {
           const { open, cost } = unsettled; unsettled = null;
           // Counts only: no dispatch, family or photo id.
           await store.settle(open, cost).catch(() => { console.error("[scan-marking] a dispatch could not be settled twice; its full hold stays"); });
         }
       }
-      if (options.escalate && image) {
+      if (!captureOnly && options.escalate && image && observations) {
         const second = await secondLook(store, ref, token, frame, image, observations, local.map((a) => a.expected.identity.itemId), claimedAt, options.escalate, options);
         observations = second.observations;
         escalation = second.escalation;
       }
-    } else observations = readMarkingOutput(frame, null);
+    }
+    observations ??= readMarkingOutput(frame, null);
     if (!await store.extract(ref, token, observations, model, escalation, timeLog)) return "terminal";
   }
   // Every answer blank (a page photographed before it was done, or the facing page of a spread): no marks, no events.

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { readTimeLogCapture, TIME_LOG_MINUTES, type TimeLogCapture } from "@/lib/scan-marking-time-log";
@@ -23,13 +25,15 @@ describe("readTimeLogCapture", () => {
       // Across midnight with written meridiems.
       { capture: { start: "11:50 pm", finish: "12:10 am" }, want: { state: "read", start: "11:50 pm", finish: "12:10 am", startMinutes: 1430, endMinutes: 10, minutes: 20 } },
       { capture: { start: "", finish: "" }, want: { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null } },
-      { capture: { start: "  ", finish: "" }, want: { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null } },
+      { capture: { start: "  ", finish: "" }, want: unclear(null, null) },
       { capture: { start: "", finish: "9:23" }, want: unclear(null, "9:23") },
       { capture: { start: null, finish: "9:23" }, want: unclear(null, "9:23") },
       { capture: { start: null, finish: null }, want: unclear(null, null) },
-      { capture: { start: "9:0S", finish: "9:23" }, want: unclear(null, "9:23") },
-      { capture: { start: "13:05 pm", finish: "14:00" }, want: unclear(null, "14:00") },
-      { capture: { start: "24:00", finish: "9:23" }, want: unclear(null, "9:23") },
+      // A box that does not parse keeps its text as read.
+      { capture: { start: "9:0S", finish: "9:23" }, want: unclear("9:0S", "9:23") },
+      { capture: { start: "9:5", finish: " 9:23 " }, want: unclear("9:5", " 9:23 ") },
+      { capture: { start: "13:05 pm", finish: "14:00" }, want: unclear("13:05 pm", "14:00") },
+      { capture: { start: "24:00", finish: "9:23" }, want: unclear("24:00", "9:23") },
       // An end before the start, the same time, and minutes outside the plausible range.
       { capture: { start: "9:23", finish: "9:05" }, want: unclear("9:23", "9:05") },
       { capture: { start: "9:23 am", finish: "9:05 am" }, want: unclear("9:23 am", "9:05 am") },
@@ -85,7 +89,17 @@ describe("readTimeLogCapture", () => {
       } else {
         expect([r.minutes, r.startMinutes, r.endMinutes]).toEqual([null, null, null]);
       }
-      expect(r.state === "blank").toBe(start?.trim() === "" && finish?.trim() === "");
+      expect(r.state === "blank").toBe(start === "" && finish === "");
+      // Each box keeps its text as read; an empty or unread box has none.
+      if (r.state !== "blank") expect([r.start, r.finish]).toEqual([start?.trim() ? start : null, finish?.trim() ? finish : null]);
     }));
   });
+});
+
+// The database stores a read outside the range as unclear. It copies TIME_LOG_MINUTES, so the two must not drift.
+it("the time-log recovery in the database uses TIME_LOG_MINUTES", () => {
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261202045436_workbook_v2_time_log_retake.sql"), "utf8");
+  const ranges = [...sql.matchAll(/then \(reading->>'minutes'\)::integer between (\d+) and (\d+) else false end/g)];
+  expect(ranges).toHaveLength(1);
+  expect({ min: Number(ranges[0][1]), max: Number(ranges[0][2]) }).toEqual(TIME_LOG_MINUTES);
 });
