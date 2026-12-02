@@ -1,4 +1,6 @@
-# Founder questions for Level 12
+# Founder decisions for Level 12
+
+All eight proposals below and all 20 proposed topic titles and ladders were approved on 2026-12-01. The 12-3 reference photo check is required before freeze. Proposed internal standards tags are in [approvals.json](approvals.json).
 
 ## 1. Keep the proposed order and titles?
 

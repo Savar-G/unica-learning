@@ -9,7 +9,11 @@ Level 12 follows the Level L sequence for logarithms, limits, derivatives, integ
 | [Missing pages](missing-pages.md) | Missing openers, unverified or absent sides and exercise families the classifier cannot identify |
 | [Evidence notes](method-evidence.md) | What the evidence supports and which checks to prioritize |
 | [Shape map](shape-map.md) and [shape list](shape-list.md) | Verified reference forms against B2 and proposed print and answer requirements |
-| [Founder questions](founder-questions.md) | Eight decisions for the Level 12 review before bank drafting |
+| [Founder decisions](founder-questions.md) | Eight approved general decisions |
+| [Approvals](approvals.json) | Approved titles and ladders, proposed standards tags and the 12-3 freeze condition |
+| [Standards](standards.md) | Curriculum sources and partial or unmatched coverage |
+
+The December 1 review approved all eight general decisions and all 20 proposed titles and ladders. Use the approved titles from `approvals.json` for bank drafting. Check topic 12-3 against a contents or opener photo before freezing Level 12 (UNI-220).
 
 ## Reference coverage
 
@@ -17,7 +21,7 @@ The topic map uses a stand-in chart derived from captured sheet labels and conse
 
 The private input snapshot preserves all 84 settled side records and their source statuses. A person checked the core questions and answers. Covered questions remain skipped. Three sides qualify for the prep tool's verified evidence category. It withholds method facts for 81 machine-read sides. Another 316 sides lack a record. The classifier cannot infer a method from the three verified notation and application pages, so the private method records keep their procedures as proposals. The ladder uses one observed front, three interpolated fronts and 396 original sides. One original story back cites its reference for difficulty.
 
-The 20 method records remain private, with no approvals or imports. The public reports contain page codes, evidence counts and original teaching plans.
+The 20 method records remain private. The founder review approved the drafted teaching approach. The method records retain their individual tool status and remain outside the bank. The public reports contain page codes, evidence counts and original teaching plans.
 
 ## Validation
 
