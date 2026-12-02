@@ -14,7 +14,8 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { allocationOf, bookInput, pagesPerDayOf, reasonsOf, REQUEST_KEY, type SavedInput } from "./input";
-import type { AllocateResult, Allocation, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
+import { allocatePacedBook } from "./pace-plan";
+import type { AllocateResult, Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
   store: V2PublishStore;
@@ -105,28 +106,47 @@ function sameBook(request: PublishRequest, a: Allocation): boolean {
   return bookInputHash(hash, asked) === a.inputHash;
 }
 
+type Invalid = Extract<JobResult, { status: "invalid" }>;
+type PreparedAllocation = (AllocateResult & { replayProblems?: string[] }) | Invalid;
+
+async function allocatePreplannedBook(deps: JobDeps, request: PublishRequest, parentId: string): Promise<PreparedAllocation> {
+  const workbookId = deps.uuid();
+  const qrTokens = Array.from({ length: request.sheets.length * 2 }, () => deps.token());
+  const planned = allocationOf(request, { workbookId, qrTokens, allocatedAt: deps.now().toISOString(), parentId });
+  // A published book can predate a stricter check. Only read the allocation and the published book on this path.
+  let allocation: AllocateResult;
+  if (planned.ok) allocation = await deps.store.allocate(planned.candidate);
+  else {
+    const previous = REQUEST_KEY.test(request.requestKey) ? await deps.store.findAllocation(request.requestKey, request.childId, parentId) : null;
+    if (!previous) return { status: "invalid", problems: planned.problems };
+    allocation = { ...previous, status: "existing" };
+  }
+  if (allocation.status === "existing" && !sameBook(request, allocation)) return { status: "invalid", problems: ["the request key was used for another book"] };
+  return planned.ok ? allocation : { ...allocation, replayProblems: planned.problems };
+}
+
 const NO_COUNTS = { pages: 0, questions: 0, itemAnswers: 0, sheets: 0, timeLogs: 0 };
 
-export async function publishV2Book(deps: JobDeps, request: PublishRequest): Promise<JobResult> {
+export async function publishV2Book(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
   const started = deps.clock();
   const family = await deps.store.family(request.childId);
   if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
 
-  const workbookId = deps.uuid();
-  const qrTokens = Array.from({ length: request.sheets.length * 2 }, () => deps.token());
-  const planned = allocationOf(request, { workbookId, qrTokens, allocatedAt: deps.now().toISOString(), parentId: family.parentId });
-  let allocated: AllocateResult;
-  if (planned.ok) allocated = await deps.store.allocate(planned.candidate);
-  else {
-    // A published book can predate a stricter check. Only read the allocation and the published book on this path.
-    const previous = REQUEST_KEY.test(request.requestKey) ? await deps.store.findAllocation(request.requestKey, request.childId, family.parentId) : null;
-    if (!previous) return { status: "invalid", problems: planned.problems };
-    allocated = { ...previous, status: "existing" };
+  let snapshot = request.snapshot;
+  let allocated: PreparedAllocation;
+  if ("position" in request) {
+    const frozen = plainCopy("The snapshot", snapshot);
+    if (!frozen.ok) return { status: "invalid", problems: frozen.problems };
+    snapshot = frozen.value;
+    allocated = await allocatePacedBook(deps, { ...request, snapshot }, family.parentId);
+  } else {
+    allocated = await allocatePreplannedBook(deps, request, family.parentId);
   }
+  if (allocated.status === "invalid") return allocated;
   if (allocated.status === "refused") return { status: "refused", reason: "database", detail: allocated.reason };
   const allocation: Allocation = allocated;
-  if (allocated.status === "existing" && !sameBook(request, allocation)) {
+  if (allocation.parentId !== family.parentId || allocation.childId !== request.childId) {
     return { status: "invalid", problems: ["the request key was used for another book"] };
   }
   const record = (status: "published" | "existing", ref: PublishedRef, counts: TimingRecord["counts"], pdf: number, images: number, inputBytes: number, t: Omit<TimingRecord["timingMs"], "overhead" | "total">): TimingRecord => {
@@ -145,16 +165,16 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest): Pro
     const allocate = deps.clock() - started;
     return { status: "existing", record: record("existing", existing, NO_COUNTS, 0, 0, 0, { allocate, build: 0, upload: 0, publish: 0 }) };
   }
-  if (!planned.ok) return { status: "invalid", problems: planned.problems };
+  if (allocated.replayProblems) return { status: "invalid", problems: allocated.replayProblems };
   const checks = wholeBook(allocation.allocation.pagesPerDay);
-  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book: allocation.allocation.book, checks };
+  const saved: SavedInput = { format: 1, snapshot, book: allocation.allocation.book, checks };
   const input = new TextEncoder().encode(canonicalJson(saved));
   await deps.files.put({ path: allocation.inputPath, contentType: "application/json", bytes: input });
   const allocate = deps.clock() - started;
 
   const buildStart = deps.clock();
   // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
-  const built = await buildBook({ snapshot: request.snapshot, book: allocation.allocation.book }, await deps.renderer(), checks);
+  const built = await buildBook({ snapshot, book: allocation.allocation.book }, await deps.renderer(), checks);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== allocation.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
   const build = deps.clock() - buildStart;
@@ -162,6 +182,7 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest): Pro
   const currentFamily = await deps.store.family(request.childId);
   if (currentFamily.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (currentFamily.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
+  if (currentFamily.parentId !== family.parentId) return { status: "refused", reason: "database", detail: "the child's family changed" };
 
   const uploadStart = deps.clock();
   const { payload, files } = writeBook(built, allocation);

@@ -147,11 +147,11 @@ export const dayOf = (index: number, pagesPerDay: number, days: number): number 
 /** Whether a sheet starts a day: the first sheet of its day. */
 const startsDay = (index: number, pagesPerDay: number, days: number): boolean => index === 0 || dayOf(index, pagesPerDay, days) !== dayOf(index - 1, pagesPerDay, days);
 
-/** The request of the next book, which `planBook` accepts, or every problem. */
-export function planNextBook(input: NextBookInput): NextBook {
+/** The queue prefix and day boundaries before the caller makes QR texts. */
+export function planBookDays(position: ChildPosition, input: BookSize): { ok: true; sheets: QueueEntry[]; days: number[]; starts: boolean[] } | { ok: false; problems: string[] } {
   const size = readBookSize(input);
   if (Array.isArray(size)) return { ok: false, problems: size };
-  const sheets = nextBookSheets(input.position, input);
+  const sheets = nextBookSheets(position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
   const chosen = sheets as QueueEntry[];
   // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size.
@@ -160,8 +160,16 @@ export function planNextBook(input: NextBookInput): NextBook {
   const wrong = wrongDay(lengths, input.pagesPerDay);
   if (wrong >= 0) {
     const perDay = input.pagesPerDay / 2;
-    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day each day has ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${input.position.queue.length} ${input.position.queue.length === 1 ? "sheet" : "sheets"}.`] };
+    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day each day has ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
   }
+  return { ok: true, sheets: chosen, days: chosen.map((_, i) => dayOf(i, input.pagesPerDay, size.days)), starts };
+}
+
+/** The request of the next book, which `planBook` accepts, or every problem. */
+export function planNextBook(input: NextBookInput): NextBook {
+  const scheduled = planBookDays(input.position, input);
+  if (!scheduled.ok) return scheduled;
+  const { sheets: chosen, starts } = scheduled;
   const tokens = input.qrTokens;
   if (!Array.isArray(tokens) || tokens.length !== 2 * chosen.length) {
     return { ok: false, problems: [`The book has ${chosen.length} sheets, so it needs exactly ${2 * chosen.length} QR texts, and it has ${Array.isArray(tokens) ? tokens.length : 0}.`] };

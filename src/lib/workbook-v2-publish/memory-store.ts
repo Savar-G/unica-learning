@@ -3,7 +3,7 @@
 // key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
 // writes nothing. publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { payloadProblem } from "./contract-writer";
-import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
+import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface MemoryTables {
   allocations: Allocation[];
@@ -16,6 +16,7 @@ export interface MemoryStoreOptions {
   testParents: string[];
   /** Workbook numbers the child has already (v1 books). */
   numbers?: Record<string, number[]>;
+  issuedPaceBooks?: { childId: string; parentId: string; number: number; pagesPerDay: number | null; readDays: ReadPracticeDay[] }[];
 }
 
 export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { tables: MemoryTables } {
@@ -30,6 +31,11 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       if (!parentId) return { status: "unknown-child" };
       return o.testParents.includes(parentId) ? { status: "test", parentId } : { status: "not-test" };
     },
+    async paceHistory(childId, parentId) {
+      const books = (o.issuedPaceBooks ?? []).filter((book) => book.childId === childId && book.parentId === parentId)
+        .sort((a, b) => b.number - a.number);
+      return { priorPaces: books.map((book) => book.pagesPerDay), readDays: structuredClone(books.flatMap((book) => book.readDays)) };
+    },
     async allocate(c: AllocationCandidate): Promise<AllocateResult> {
       const parentId = parentOf(c.childId);
       if (!parentId) return { status: "refused", reason: "the child is not known" };
@@ -42,7 +48,8 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       const [folderParent, folderBook] = c.inputPath.split("/");
       if (folderParent !== parentId || folderBook !== c.workbookId) return { status: "refused", reason: "the input file is not in the workbook's folder" };
       if (tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
-      const used = [...(o.numbers?.[c.childId] ?? []), ...tables.allocations.filter((a) => a.childId === c.childId).map((a) => a.workbookNumber)];
+      const used = [...(o.numbers?.[c.childId] ?? []), ...tables.allocations.filter((a) => a.childId === c.childId).map((a) => a.workbookNumber),
+        ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
       const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: Math.max(0, ...used) + 1 };
       tables.allocations.push(allocation);
       return { status: "allocated", ...structuredClone(allocation) };

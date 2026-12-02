@@ -5,7 +5,8 @@ import type { Json } from "@/lib/database.types";
 import type { PagePrintContract, PrintedRegion, ScanManifest } from "@/lib/workbook-print-contract";
 import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
-import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
+import type { LevelConfig } from "@/lib/workbook-v2/assemble/level-config";
+import type { ChildPosition, QueueReason } from "@/lib/workbook-v2/assemble/position";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { PlannedBookSheet } from "./full-book";
 
@@ -23,6 +24,22 @@ export interface PublishRequest {
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
   scenario?: string;
+}
+
+export interface ReadPracticeDay { minutes: number; pages: number }
+
+export interface PaceHistory {
+  /** Stored paces of issued books, newest first. */
+  priorPaces: (number | null)[];
+  readDays: ReadPracticeDay[];
+}
+
+/** Server-side plan request. The caller supplies the policy and the child's position. */
+export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay"> {
+  position: ChildPosition;
+  levelConfig: LevelConfig;
+  minimumReadDays: number;
+  estimateMinutesPerPage: (days: readonly ReadPracticeDay[]) => number;
 }
 
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
@@ -49,6 +66,8 @@ export interface AllocationRecord {
   days: number[];
   /** One queue reason per sheet, in book order. Absent on allocations saved before queue reasons. */
   reasons?: QueueReason[];
+  /** The inputs of the planning request, before the job reads time logs. Absent on preplanned requests. */
+  paceRequestHash?: string;
   /** The QR token of each page, in page order (the front, then the back of each sheet). */
   qrTokens: string[];
 }
@@ -158,6 +177,8 @@ export interface StoredV2Book {
 
 export interface V2PublishStore {
   family(childId: string): Promise<FamilyCheck>;
+  /** Time and printed practice pages of the child's previously issued books. A read failure throws. */
+  paceHistory(childId: string, parentId: string): Promise<PaceHistory>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
   /** Reads a previous request for this family without reserving a new book. */

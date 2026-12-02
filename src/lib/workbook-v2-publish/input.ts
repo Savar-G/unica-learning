@@ -58,7 +58,7 @@ export function requestProblem(r: PublishRequest): string | null {
 }
 
 /** A day has at most 10 sheets (20 pages). */
-const MOST_PAGES_A_DAY = 20;
+export const MOST_PAGES_A_DAY = 20;
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;

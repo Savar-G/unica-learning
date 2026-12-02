@@ -96,9 +96,10 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   };
 }
 
-/** PostgREST's answer to a read: eq filters, order by one column, offset and limit, at most 1000 rows. */
+/** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
-  let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
+  let out = rows.filter((r) => [...params].every(([k, v]) => k.includes(".") || ["select", "order", "limit", "offset"].includes(k)
+    || (v.startsWith("eq.") && String(r[k]) === v.slice(3)) || (v.startsWith("lt.") && Number(r[k]) < Number(v.slice(3)))));
   const order = params.get("order");
   if (order) {
     const [col, dir] = order.split(".");
@@ -109,6 +110,13 @@ function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   return out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000));
 }
 
+function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[] {
+  const fields = [...params].flatMap(([k, v]) => k.startsWith(`${alias}.`) ? [[k.slice(alias.length + 1), v]] : []);
+  return select(rows, new URLSearchParams(fields));
+}
+
+export type IssuedBookFixture = Row & { times: Row[]; pages: Row[] };
+
 export interface FakeSupabase {
   db: ReturnType<typeof createClient<Database>>;
   memory: ReturnType<typeof memory>;
@@ -117,14 +125,14 @@ export interface FakeSupabase {
   loseNext: Set<string>;
 }
 
-export function fakeSupabase(): FakeSupabase {
+export function fakeSupabase(issuedBooks: IssuedBookFixture[] = []): FakeSupabase {
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[],
+      workbooks: [...issuedBooks] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -165,7 +173,13 @@ export function fakeSupabase(): FakeSupabase {
     const table = path.replace("/rest/v1/", "");
     const all = tables();
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
+    const fields = url.searchParams.get("select") ?? "";
+    const rows = select(all[table], url.searchParams).map((r) => {
+      if (fields.includes("times:workbook_time_logs") && fields.includes("pages:workbook_pages")) {
+        return { ...r, times: selectEmbed(r.times as Row[] ?? [], url.searchParams, "times"), pages: selectEmbed(r.pages as Row[] ?? [], url.searchParams, "pages") };
+      }
+      return r;
+    });
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }

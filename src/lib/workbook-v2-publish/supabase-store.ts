@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
+import { readPaceHistory } from "./pace-history";
 import type { AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -47,6 +48,8 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       if (testError) throw new Error(`v2 family check: ${testError.message}`);
       return test ? { status: "test", parentId: child.parent_id } : { status: "not-test" };
     },
+
+    paceHistory: (childId, parentId) => readPaceHistory(db, childId, parentId),
 
     async allocate(candidate) {
       const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: toJson(candidate) });
