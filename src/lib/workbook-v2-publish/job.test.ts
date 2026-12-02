@@ -268,6 +268,81 @@ describe("the v2 book job", () => {
     }
   });
 
+  it.each(["before", "during"] as const)("drains history when a page fails %s the legacy input download", async (timing) => {
+    const peerPage = deferred(), failPage = deferred(), legacyPage = deferred(), releasePage = deferred();
+    const storage = deferred(), releaseStorage = deferred();
+    let peerId = "", inject = true, failed = false, settled = false, active = 0;
+    const legacy = legacyIssued.payload.workbook;
+    const downloads: boolean[] = [];
+    const fake = fakeSupabase(null, async (url, respond) => {
+      if (!inject || url.pathname !== "/rest/v1/workbook_pages") return respond();
+      const book = url.searchParams.get("workbook_id");
+      if (book === `eq.${peerId}`) {
+        peerPage.open();
+        await failPage.promise;
+        failed = true;
+        return Response.json({ message: "peer page failed" }, { status: 400 });
+      }
+      if (timing === "before" && book === `eq.${legacy.id}`) {
+        legacyPage.open();
+        await releasePage.promise;
+      }
+      return respond();
+    });
+    await seedLegacyEvidence(fake);
+    const peer = await publishV2Book(deps(fake.memory.store, fake.memory.files, { seed: "b" }), request());
+    if (peer.status !== "published") throw new Error(JSON.stringify(peer));
+    peerId = peer.record.workbookId;
+
+    const get = fake.memory.files.get;
+    fake.memory.files.get = async (path) => {
+      if (path !== legacy.inputPath) return get(path);
+      downloads.push(failed);
+      active++;
+      storage.open();
+      try {
+        if (inject && timing === "during") await releaseStorage.promise;
+        return await get(path);
+      } finally {
+        active--;
+      }
+    };
+    const d = deps(v2PublishStore(fake.db), v2Files(fake.db), { seed: "c" });
+    const next = repeatRequest(2);
+    const job = publishV2Book(d, next);
+    const done = job.then(
+      () => { settled = true; },
+      () => { settled = true; },
+    );
+    try {
+      await reached(peerPage, job, "the peer page");
+      await reached(timing === "before" ? legacyPage : storage, job, "the legacy read");
+      failPage.open();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(failed).toBe(true);
+      expect(settled).toBe(false);
+      expect(active).toBe(timing === "before" ? 0 : 1);
+      releasePage.open();
+      releaseStorage.open();
+      await expect(job).rejects.toThrow("book store read issued pages: peer page failed");
+      expect(active).toBe(0);
+      expect(downloads).toEqual(timing === "before" ? [] : [false]);
+      expect(fake.calls.every((call) => call.startsWith("GET "))).toBe(true);
+      expect(d.opened()).toBe(0);
+    } finally {
+      failPage.open();
+      releasePage.open();
+      releaseStorage.open();
+      await done;
+    }
+
+    inject = failed = false;
+    const beforeRetry = downloads.length;
+    await expect(publishV2Book(d, next)).resolves.toMatchObject({ status: "published" });
+    expect(downloads.slice(beforeRetry)).toEqual([false]);
+    expect(active).toBe(0);
+  });
+
   it("keeps a stale compact reservation pending when disjoint legacy evidence is missing, then recovers the same key", async () => {
     const fake = fakeSupabase();
     const store = v2PublishStore(fake.db), files = v2Files(fake.db);

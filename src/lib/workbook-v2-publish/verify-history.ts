@@ -145,7 +145,7 @@ export async function verifiedAnswers(
     if (contract.fingerprints.items !== undefined) {
       if (contract.fingerprints.items !== fingerprint) return failed("the answers disagree with the printed membership");
     } else {
-      legacy ??= await legacyPlan(book, childId, files);
+      legacy ??= await read(() => legacyPlan(book, childId, files));
       const model = legacy.pages[number - 1];
       if (!model || model.id !== contract.label || !book.engineVersion) return failed("the saved input does not match the issued page");
       const expected = legacy.items.filter((item) => item.id.startsWith(`${model.id}/`))
