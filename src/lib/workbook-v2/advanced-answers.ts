@@ -27,18 +27,20 @@ export function complexValue(raw: string): string | null {
   return (a ? String(a) : "") + (b < 0 ? "-" : a ? "+" : "") + size;
 }
 
-export function quadraticSolutions(raw: string): string | null {
-  const text = normalized(raw).replace(/^x\s*=\s*/, "");
-  const paired = /^(?:([+-]?\d{1,8})\s*)?(?:±|\+\/-)\s*(\d{1,8})$/.exec(text);
-  const symmetric = /^(?:±|\+\/-)\s*(\d{1,9}\s*\/\s*[1-9]\d{0,8})$/.exec(text);
+export function quadraticSolutions(raw: string): { value: string; reduce: boolean } | null {
+  const text = normalized(raw).replace(/⁄/g, "/");
+  const paired = /^(?:([+-]?\d{1,8})\s*)?(?:±|\+\/-)\s*(\d{1,8})$/.exec(text.replace(/^x\s*=\s*/, ""));
+  const symmetric = /^(?:±|\+\/-)\s*(\d{1,9}\s*\/\s*[1-9]\d{0,8})$/.exec(text.replace(/^x\s*=\s*/, ""));
   const terms = paired ? [String(Number(paired[1] ?? 0) - Number(paired[2])), String(Number(paired[1] ?? 0) + Number(paired[2]))]
     : symmetric ? ["-" + symmetric[1], symmetric[1]] : text.split(/\s*(?:,|\bor\b)\s*/);
   if (terms.length > 2) return null;
   const roots = [];
+  let reduce = false;
   for (const term of terms) {
     const match = /^(?:x\s*=\s*)?([+-]?\d{1,9})(?:\s*[⁄/]\s*([1-9]\d{0,8}))?$/.exec(term);
     if (!match) return null;
     const n = Number(match[1]), d = Number(match[2] ?? 1), gcd = greatestCommonDivisor(n,d);
+    reduce ||= gcd > 1;
     roots.push({ n: n/gcd, d: d/gcd });
   }
   roots.sort((a,b) => {
@@ -46,7 +48,7 @@ export function quadraticSolutions(raw: string): string | null {
     return difference < 0 ? -1 : Number(difference > 0);
   });
   const values = roots.map(({ n, d }) => d === 1 ? String(n) : `${n}/${d}`);
-  return values.length === 2 && values[0] === values[1] ? null : values.join(", ");
+  return values.length === 2 && values[0] === values[1] ? null : { value: values.join(", "), reduce };
 }
 
 const reverse: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };

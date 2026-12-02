@@ -156,7 +156,17 @@ export const ANSWER_RULES = {
     match: (text, part) => matchExpression(text, part.value),
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
-  "quadratic-solutions": exactWrittenRule("set of rational roots", quadraticSolutions),
+  "quadratic-solutions": {
+    name: "set of rational roots", unit: false, region: "box", reading: "text",
+    isValue: value => quadraticSolutions(value)?.value === value,
+    acceptedForms: part => [part.value],
+    match(text, part) {
+      const roots = quadraticSolutions(text);
+      if (!roots) return null;
+      const right = roots.value === part.value;
+      return { value: roots.value, right, ...(right && roots.reduce && { note: "reduce" as const }) };
+    },
+  },
   "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
   radical: radicalRule(false),
   "simplest-radical": radicalRule(true),
