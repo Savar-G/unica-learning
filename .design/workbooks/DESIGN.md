@@ -259,6 +259,8 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
    what goes in it when it is not obvious.
 6. No school grade, no scan or Teaching Assistant prompt on a day page, no answer key in the book.
 7. One page type per page; its colour shows only in the day label, chips and panels.
+8. Every level uses this one design language. A new level, topic or page layout prints for a family only after the
+   founder design audit in `docs/agents/design-review.md` section 3 (D-347).
 
 ## 9. Where the samples differ, and the value this file uses
 

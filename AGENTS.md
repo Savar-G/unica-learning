@@ -55,7 +55,7 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 ## Copy, brand & SEO
 
-- **Prototyping & review:** Non-website/print/visual -> FigJam + Figma MCP; live web UI -> Vercel Preview + Toolbar + Vercel MCP (`docs/agents/design-review.md`).
+- **Prototyping & review:** Non-website/print/visual -> FigJam + Figma MCP; live web UI -> Vercel Preview + Toolbar + Vercel MCP (`docs/agents/design-review.md`). One workbook look for all levels; new levels/topics/layouts get a founder audit before print (D-347).
 - Copy & visual rules in `DESIGN.md` are binding (present-tense, <300 lines; flows in `docs/<topic>.md`, history in `.design/decisions.md`). Customer claims come from `docs/facts.md`—add a sourced fact before using a new one.
 - Plain language in customer text; no dev/draft labels; provider names only in `/privacy`.
 - Marketing copy (ads, social, headlines, kickers): say **"a personalized math learning program"**—not "workbooks". No competitor names outside `/resources` and `/blog`.
