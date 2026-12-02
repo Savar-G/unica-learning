@@ -58,6 +58,7 @@ All switches fail closed unless set to the exact value documented below. Do not 
 |---|---|
 | `PARENT_DASHBOARD_ENABLED` | Exact `on` opens the parent dashboard to all families (`docs/parent-dashboard.md`). Otherwise open only to `test_accounts`, `admin_users`, and children with an open plan (`src/lib/plan-access.ts`). |
 | `PROGRESS_TAB_ENABLED` | Exact `on` shows the Progress tab and `/account/progress/<child>` to dashboard-eligible families; otherwise hidden/404. Keep off until skill map review (#194). |
+| `PARENT_SHEET_PROGRESS` | Exact `on` enables sheet progress for shipped v2 workbooks on the Progress tab. Defaults off pending copy approval. |
 | `MONTHLY_SUMMARY_EMAIL_ENABLED` | Exact `on` lets `/api/reminders` send monthly summaries (only to `dashboardSwitchOpen` families, never plan-gate-only). Off by default. |
 | `FIRST_PAGES_ENABLED` | Exact `on` lets the report job queue Workbook 1 first pages for eligible BC tests (`docs/first-pages.md`). On in Production since 2026-11-11. |
 | `FIRST_PAGES_EMAIL_ENABLED` | Exact `on` lets `/api/reminders` send the first-pages sample PDF email. On in Production since 2026-11-11. |

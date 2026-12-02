@@ -132,9 +132,10 @@ export interface ShapeRegistration {
   id: string;
   /**
    * How a child works the answer: in columns or as a division, so that the steps draw each digit, in lines that draw
-   * nothing, or by places: the value of each place of a printed number, then their sum.
+   * nothing, by places: the value of each place of a printed number, then their sum, or in fractions: lines that draw
+   * nothing, each a true chain of exact values (testing/fraction-facts.ts).
    */
-  working: "columns" | "division" | "lines" | "places";
+  working: "columns" | "division" | "lines" | "places" | "fractions" | "place-name" | "polynomial";
   limits: Readonly<Record<string, LimitRule>>;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;

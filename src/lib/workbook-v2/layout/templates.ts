@@ -251,6 +251,28 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
 
+/**
+ * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
+ * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
+ */
+const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
+function expressions(id: string, answerCharacters = EXPRESSION.characters): PageTemplate<TokenPlace> {
+  const { answer, reach } = PRINT_RULES;
+  const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
+  const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const place = (s: Side, i: number): TokenPlace => {
+    const [x, y] = [liveLeft(s), rowTop(i)];
+    const [left, textTop] = [x + LABEL, y + (LINE.pitch - TEXT_HEIGHT) / 2];
+    const form: TokenCell[] = [
+      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null },
+      { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
+      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (LINE.pitch - AREA.h) / 2, areaWidth, AREA.h)) },
+    ];
+    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+  };
+  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(LINE.rows, place) };
+}
+
 /** The brackets of a side: where they start, the room for a text between two areas, and the room above the work. */
 const BRACKET = { ...PRINT_RULES.bracket, top: 82, height: 616, between: 16, gap: 2 };
 const CLEAR_HEIGHT = PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom;
@@ -376,6 +398,8 @@ const ALL: readonly PageTemplate[] = [
   ladders("sequences-2x2", 5, 2),
   ladders("sequences-2x1", 10, 1),
   twoBlanks("remainders-1x10"),
+  expressions("expressions-1x10"),
+  expressions("expressions-wide-1x10", "thousandths".length),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
@@ -396,7 +420,10 @@ export function needsOf(face: Face, { parts }: Answer): Needs {
   if (face.kind === "story") return { "characters in an answer": answer };
   if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
   const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), answer);
-  return face.kind === "equation" ? { "places in its line": face.tokens.length, "characters in a number": characters } : { terms: face.tokens.length, "characters in a number": characters };
+  if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
+  const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
+  // A row of place names needs room for every place it can ask for in that row.
+  return parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
 }
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */

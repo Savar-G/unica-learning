@@ -2,7 +2,9 @@
 // publish_v2_workbook (migration 20261127023500_workbook_v2_publish): test families only, one allocation for a request
 // key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
 // writes nothing. publish-store.test.ts runs the same tests on this store and on the Supabase store.
+import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { payloadProblem } from "./contract-writer";
+import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
 import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface MemoryTables {
@@ -18,11 +20,34 @@ export interface MemoryStoreOptions {
   numbers?: Record<string, number[]>;
 }
 
+/** PostgreSQL stores ISO timestamps to microsecond precision. */
+function sameAllocatedAt(a: string, b: string): boolean {
+  const subMillisecond = (iso: string) => (/:\d{2}\.\d{3}(\d{1,3})/.exec(iso)?.[1] ?? "").padEnd(3, "0");
+  return Date.parse(a) === Date.parse(b) && subMillisecond(a) === subMillisecond(b);
+}
+
+/** The fields that allocate_v2_workbook pins during stale replacement. */
+function sameReservation(previous: Allocation, next: AllocationCandidate): boolean {
+  const { allocation: old } = previous;
+  const { allocation: candidate } = next;
+  const book = { ...old.book };
+  delete book.history;
+  const { snapshotHash, pagesPerDay, qrTokens, days, reasons } = old;
+  return canonicalJson({ snapshotHash, pagesPerDay, qrTokens, days, reasons, book }) === canonicalJson({
+    snapshotHash: candidate.snapshotHash, pagesPerDay: candidate.pagesPerDay, qrTokens: candidate.qrTokens, days: candidate.days,
+    reasons: reasons === undefined ? undefined : candidate.reasons, book: candidate.book,
+  }) && sameAllocatedAt(previous.allocatedAt, next.allocatedAt);
+}
+
 export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { tables: MemoryTables } {
   const tables: MemoryTables = { allocations: [], books: [] };
   const parentOf = (childId: string) => o.children.find((c) => c.id === childId)?.parentId ?? null;
   const ref = (book: MemoryTables["books"][number]): PublishedRef => ({ workbookId: book.payload.workbook.id, printedRevision: book.payload.workbook.printedRevision });
   const byHash = (hash: string) => tables.books.find((b) => b.payload.workbook.inputHash === hash);
+  const issued = (childId: string, parentId: string) => tables.books
+    .filter(({ payload, parentId: owner }) => owner === parentId && payload.workbook.childId === childId)
+    .map(({ payload }) => ({ workbookId: payload.workbook.id, number: payload.workbook.number, printedRevision: payload.workbook.printedRevision, answers: payload.itemAnswers }))
+    .sort((a, b) => a.number - b.number);
   return {
     tables,
     async family(childId): Promise<FamilyCheck> {
@@ -30,21 +55,35 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       if (!parentId) return { status: "unknown-child" };
       return o.testParents.includes(parentId) ? { status: "test", parentId } : { status: "not-test" };
     },
+    async history(childId, parentId, scope) {
+      const books = issued(childId, parentId);
+      const fold = historyFold(childId, scope);
+      for (const book of books) fold.add(book.answers, book.number);
+      return fold.finish(books);
+    },
+    async historyVersion(childId, parentId) {
+      return issuedVersion(issued(childId, parentId));
+    },
     async allocate(c: AllocationCandidate): Promise<AllocateResult> {
       const parentId = parentOf(c.childId);
       if (!parentId) return { status: "refused", reason: "the child is not known" };
       if (!o.testParents.includes(parentId)) return { status: "refused", reason: "v2 books are only for test families" };
       const found = tables.allocations.find((a) => a.requestKey === c.requestKey || a.inputHash === c.inputHash);
-      if (found) {
-        if (found.childId !== c.childId) return { status: "refused", reason: "the request key belongs to another child" };
-        return { status: "existing", ...structuredClone(found) };
-      }
+      const books = issued(c.childId, parentId);
+      const current = issuedVersion(books);
+      if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
+      const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
+        && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+      if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
+      if (found && !replaces) return { status: "existing", ...structuredClone(found) };
+      if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
       const [folderParent, folderBook] = c.inputPath.split("/");
       if (folderParent !== parentId || folderBook !== c.workbookId) return { status: "refused", reason: "the input file is not in the workbook's folder" };
-      if (tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
-      const used = [...(o.numbers?.[c.childId] ?? []), ...tables.allocations.filter((a) => a.childId === c.childId).map((a) => a.workbookNumber)];
-      const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: Math.max(0, ...used) + 1 };
-      tables.allocations.push(allocation);
+      if (!replaces && tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
+      const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...tables.allocations.filter((a) => a.childId === c.childId).map((a) => a.workbookNumber)];
+      const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
+      if (replaces) tables.allocations[tables.allocations.indexOf(found)] = allocation;
+      else tables.allocations.push(allocation);
       return { status: "allocated", ...structuredClone(allocation) };
     },
     async findAllocation(requestKey, childId, parentId) {
@@ -71,6 +110,9 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
           return { status: "refused", reason: "the book does not match its allocation" };
         }
         return { status: "existing", ...ref(existing) };
+      }
+      if (a.allocation.historyVersion !== undefined && a.allocation.historyVersion !== issuedVersion(issued(w.childId, parentId))) {
+        return { status: "refused", reason: STALE_HISTORY };
       }
       const problem = payloadProblem(payload, parentId, a.allocation);
       if (problem) return { status: "refused", reason: `the book does not pass the database check (${problem})` };

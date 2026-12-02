@@ -1,6 +1,16 @@
-import { answerLine, exactAmount, exactNumber, isPrintable, type AnswerKind, type AnswerPart } from "./contract";
+import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
+import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
+// Compare decimal digits as written so rounding cannot turn a nearby value into the key.
+function decimalValue(text: string): string | null {
+  if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(text)) return null;
+  const [integer, fraction = ""] = text.split(".");
+  const whole = integer.replace(/^0+/, "") || "0";
+  const places = fraction.replace(/0+$/, "");
+  return places ? `${whole}.${places}` : whole;
+}
+
 const DIGIT = /^[0-9]$/;
 
 /** The text of a whole number, or null. Every kind reads its number with `exactNumber`, and nothing else. */
@@ -9,35 +19,162 @@ const whole = (value: number | null): string | null => (value === null ? null : 
 const REMAINDER_SIGN = /^[Rr] ?/;
 const remainderForms = (value: string): string[] => [value, `R${value}`, `R ${value}`, `r${value}`, `r ${value}`];
 
+/**
+ * Why a written answer of the right value is not in the form of its key, so that a child learns the form: "reduce" (a
+ * fraction not in lowest terms), "mixed" (an improper fraction where a mixed number was expected) or "whole" (a fraction
+ * where a whole number was expected). Such an answer is right, and counts as right (decision of 2026-11-29).
+ */
+export type AnswerNote = "reduce" | "mixed" | "whole";
+interface Matched { value: string; right: boolean; note?: AnswerNote }
+
 interface AnswerRule {
-  value: RegExp;
+  /** Whether a stored value is one of this kind, in its one canonical form. */
+  isValue(value: string): boolean;
   name: string;
   unit: boolean;
   region: "box";
   reading: "number" | "text";
   acceptedForms(part: AnswerPart): string[];
-  matchAnswer(text: string, part: AnswerPart): string | null;
+  /** What a child wrote, read: its value in the canonical form of the kind, and whether it is right. Null when a person must decide. */
+  match(text: string, part: AnswerPart): Matched | null;
+}
+
+/** A value matches the key, with a whole number read as one canonical text. */
+const exactly = (value: string | null, part: AnswerPart): Matched | null => (value === null ? null : { value, right: value === part.value });
+
+const isLowest = (top: number, bottom: number) => greatestCommonDivisor(top, bottom) === 1;
+/** The canonical text of a fraction in its simplest form: a whole number, a proper fraction or a mixed number. */
+function simplestText({ top, bottom }: WrittenFraction["value"]): string {
+  const whole = Math.floor(top / bottom), rest = top % bottom;
+  if (rest === 0) return String(whole);
+  return whole === 0 ? `${rest}/${bottom}` : `${whole} ${rest}/${bottom}`;
+}
+const FRACTION_FORM = /^(?:(0|[1-9]\d*)|(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d*))$/;
+function isSimplest(value: string): boolean {
+  const found = FRACTION_FORM.exec(value);
+  if (!found) return false;
+  if (found[1] !== undefined) return Number.isSafeInteger(Number(found[1]));
+  const read = writtenFraction(value);
+  return read !== null && simplestText(read.value) === value;
+}
+function isImproper(value: string): boolean {
+  const found = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
+  const [top, bottom] = found ? [Number(found[1]), Number(found[2])] : [0, 0];
+  return found !== null && Number.isSafeInteger(top) && Number.isSafeInteger(bottom) && bottom > 1 && top > bottom && isLowest(top, bottom);
+}
+const sameValue = (a: WrittenFraction["value"], b: WrittenFraction["value"]) => a.top === b.top && a.bottom === b.bottom;
+
+/**
+ * A fraction in its simplest form. Any written form of the same value is right; a form that is not the simplest one gets
+ * the note that says what to change. A whole number written as a fraction says "whole", any improper fraction "mixed",
+ * and a fraction that is only not in lowest terms "reduce".
+ */
+function matchSimplest(text: string, part: AnswerPart): Matched | null {
+  const written = writtenFraction(text), key = writtenFraction(part.value);
+  if (!written || !key) return null;
+  if (!sameValue(written.value, key.value)) return { value: written.text, right: false };
+  if (written.text === part.value) return { value: written.text, right: true };
+  const fraction = written.fraction!;
+  const note: AnswerNote = key.fraction === null ? "whole" : fraction.top >= fraction.bottom ? "mixed" : "reduce";
+  return { value: written.text, right: true, note };
+}
+
+/** An improper fraction: a whole number or a mixed number is the form that the question asked to leave, and is wrong. */
+function matchImproper(text: string, part: AnswerPart): Matched | null {
+  const written = writtenFraction(text), key = writtenFraction(part.value);
+  if (!written || !key) return null;
+  if (written.fraction === null || written.whole !== null || !sameValue(written.value, key.value)) return { value: written.text, right: false };
+  return written.text === part.value ? { value: written.text, right: true } : { value: written.text, right: true, note: "reduce" };
+}
+
+const SIGNED = /^(0|-?[1-9]\d*)$/;
+/**
+ * A whole number with or without a sign, as a child writes it: -7, −7, – 7, (−7), +7 and 7. One pair of brackets around
+ * it and spaces after the sign do not count. A decimal point, a fraction or any other word stays unread.
+ */
+function signedValue(text: string): string | null {
+  let written = text.trim().replace(/[−–]/g, "-");
+  const bracketed = /^\((.*)\)$/.exec(written);
+  if (bracketed) written = bracketed[1].trim();
+  written = written.replace(/^([+-]) +/, "$1");
+  if (!/^[+-]?\d/.test(written) || written.includes(".")) return null;
+  const value = exactNumber(written, false);
+  return value === null ? null : String(value === 0 ? 0 : value);
+}
+
+/** An ordered pair, or both labelled coordinates in either order. */
+function solutionPair(text: string): string | null {
+  const value = text.trim().replace(/[−–]/g, "-");
+  const ordered = /^\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)$/.exec(value);
+  const labelled = /^([xy])\s*=\s*([+-]?\d+)\s*,\s*([xy])\s*=\s*([+-]?\d+)$/.exec(value);
+  const coordinates = ordered ? ordered.slice(1) : labelled && labelled[1] !== labelled[3]
+    ? (labelled[1] === "x" ? [labelled[2], labelled[4]] : [labelled[4], labelled[2]]) : null;
+  if (!coordinates) return null;
+  const [x, y] = coordinates.map(signedValue);
+  return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
 export const ANSWER_RULES = {
   "whole-number": {
-    value: WHOLE, name: "whole-number", unit: false, region: "box", reading: "number",
+    isValue: (v) => WHOLE.test(v), name: "whole-number", unit: false, region: "box", reading: "number",
     acceptedForms: (part) => (part.name === "remainder" ? remainderForms(part.value) : [part.value]),
-    matchAnswer: (text, part) => whole(exactNumber(part.name === "remainder" ? text.replace(REMAINDER_SIGN, "") : text, true)),
+    match: (text, part) => exactly(whole(exactNumber(part.name === "remainder" ? text.replace(REMAINDER_SIGN, "") : text, true)), part),
   },
   digit: {
-    value: DIGIT, name: "digit", unit: false, region: "box", reading: "number",
+    isValue: (v) => DIGIT.test(v), name: "digit", unit: false, region: "box", reading: "number",
     acceptedForms: (part) => [part.value],
-    matchAnswer: (text) => {
+    match: (text, part) => {
       const value = exactNumber(text, true);
-      return value !== null && value <= 9 ? String(value) : null;
+      return exactly(value !== null && value <= 9 ? String(value) : null, part);
     },
   },
   quantity: {
-    value: WHOLE, name: "whole-number", unit: true, region: "box", reading: "text",
+    isValue: (v) => WHOLE.test(v), name: "whole-number", unit: true, region: "box", reading: "text",
     acceptedForms: (part) => [part.value, `${part.value} ${part.unit}`],
-    matchAnswer: (text, part) => whole(exactAmount(text, part.unit ?? "")),
+    match: (text, part) => exactly(whole(exactAmount(text, part.unit ?? "")), part),
+  },
+  fraction: {
+    isValue: isSimplest, name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => [part.value],
+    match: matchSimplest,
+  },
+  "place-name": {
+    name: "decimal place name", unit: false, region: "box", reading: "text",
+    isValue: (value) => ["tenths", "hundredths", "thousandths"].includes(value),
+    acceptedForms: (part) => [part.value],
+    match(text, part) {
+      const name = text.toLowerCase();
+      return exactly(this.isValue(name) ? name : null, part);
+    },
+  },
+  decimal: {
+    isValue: (value) => decimalValue(value) === value && exactNumber(value, false) !== null, name: "exact decimal", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => [part.value],
+    match: (text, part) => exactly(decimalValue(text), part),
+  },
+  "improper-fraction": {
+    isValue: isImproper, name: "improper fraction in lowest terms", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => [part.value],
+    match: matchImproper,
+  },
+  "simplified-expression": {
+    isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
+    acceptedForms: part => expressionForms(part.value),
+    match: (text, part) => matchExpression(text, part.value),
+  },
+  "solution-pair": {
+    isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
+    acceptedForms: part => {
+      const [x, y] = part.value.slice(1, -1).split(", ");
+      return [part.value, `x = ${x}, y = ${y}`, `y = ${y}, x = ${x}`];
+    },
+    match: (text, part) => exactly(solutionPair(text), part),
+  },
+  "signed-number": {
+    isValue: (v) => SIGNED.test(v) && Number.isSafeInteger(Number(v)), name: "whole number with or without a minus sign", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => part.name === "x" ? [part.value, `x = ${part.value}`] : [part.value],
+    match: (text, part) => exactly(signedValue(part.name === "x" ? text.trim().replace(/^x\s*=\s*/, "") : text), part),
   },
 } satisfies Record<AnswerKind, AnswerRule>;
 
@@ -45,7 +182,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
   return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
 }
 
-const PART_NAME = /^(answer|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PART_NAME = /^(answer|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 /**
@@ -54,7 +191,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
  */
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
-  if (line === "answer" || line === "quotient,remainder") return true;
+  if (line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }
@@ -67,7 +204,7 @@ export function answerPartProblem(part: unknown, kind: AnswerKind): string | nul
   if (typeof name !== "string" || !PART_NAME.test(name)) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!registeredAnswerKind(kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
   const rule = ANSWER_RULES[kind];
-  if (typeof value !== "string" || !rule.value.test(value)) return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
+  if (typeof value !== "string" || !rule.isValue(value)) return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   if (Object.hasOwn(part, "unit") !== rule.unit) return `the part "${name}" of the kind "${kind}" ${rule.unit ? "has no unit" : "has a unit"}`;
   if (rule.unit && (typeof unit !== "string" || !unit || unit.trim() !== unit || !isPrintable(unit))) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which cannot be printed`;
   // A digit in a unit could join the number that a child writes before it.
@@ -83,9 +220,14 @@ export function acceptedAnswerForms(parts: readonly AnswerPart[]): string[] {
   return parts.length === 1 ? ANSWER_RULES[parts[0].kind].acceptedForms(parts[0]) : [storedAnswerValue(parts)];
 }
 
-export function matchAnswer(text: string, part: AnswerPart): { value: string; result: "right" | "wrong" } | null {
-  const value = ANSWER_RULES[part.kind].matchAnswer(text, part);
-  return value === null ? null : { value, result: value === part.value ? "right" : "wrong" };
+/**
+ * What a child wrote in one answer area, read against its key: the value as read, right or wrong, and for a right answer
+ * in another form than the key, the note that says what to change. Null when a person must decide.
+ */
+export function matchAnswer(text: string, part: AnswerPart): { value: string; result: "right" | "wrong"; note?: AnswerNote } | null {
+  const found = ANSWER_RULES[part.kind].match(text, part);
+  if (found === null) return null;
+  return { value: found.value, result: found.right ? "right" : "wrong", ...(found.note && { note: found.note }) };
 }
 
 /** The mark of one answer area: blank, right or wrong, or null when a person must decide. */

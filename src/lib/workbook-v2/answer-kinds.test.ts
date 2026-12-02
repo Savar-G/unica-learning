@@ -16,6 +16,9 @@ describe("matchAnswer", () => {
       ["9007199254740993", null], ["9007199254740994", null], ["one thousand", null], ["", null]]],
     [part("answer", "whole-number", "73"), [["073", right("73")], ["0073", right("73")], ["73", right("73")], ["37", wrong("37")]]],
     [part("answer", "whole-number", "0"), [["0", right("0")], ["00", right("0")], ["O", null]]],
+    [part("answer", "decimal", "0.3"), [[".30", right("0.3")], ["00.300", right("0.3")],
+      ["0.30000000000000001", wrong("0.30000000000000001")], ["3/10", null], ["0,3", null], ["3e-1", null]]],
+    [part("answer", "place-name", "hundredths"), [["Hundredths", right("hundredths")], ["tenths", wrong("tenths")], ["?", null]]],
     // a quotient takes a number only
     [part("quotient", "whole-number", "4"), [["4", right("4")], ["04", right("4")], ["5", wrong("5")], ["R4", null], ["4 R1", null], ["4R1", null]]],
     // a remainder may carry the R of the page
@@ -88,6 +91,77 @@ describe("whole numbers as written", () => {
   });
 });
 
+describe("fractions as written", () => {
+  const right = (value: string, note?: string) => ({ value, result: "right", ...(note && { note }) });
+  const wrong = (value: string) => ({ value, result: "wrong" });
+
+  it.each([
+    // the simplest form is right with no note; the same value in another form is right with the note of what to change
+    [part("answer", "fraction", "3/4"), [["3/4", right("3/4")], ["3 / 4", right("3/4")], ["3⁄4", right("3/4")], ["6/8", right("6/8", "reduce")],
+      ["1/4", wrong("1/4")], ["4/3", wrong("4/3")], ["0.75", null], ["3/0", null], ["03/4", null], ["-3/4", null], ["3/4 cups", null], ["", null]]],
+    [part("answer", "fraction", "2 1/2"), [["2 1/2", right("2 1/2")], ["2  1/2", right("2 1/2")], ["5/2", right("5/2", "mixed")], ["10/4", right("10/4", "mixed")],
+      ["2 2/4", right("2 2/4", "reduce")], ["1 3/2", right("1 3/2", "mixed")], ["2", wrong("2")], ["2 1/3", wrong("2 1/3")], ["21/2", wrong("21/2")], ["0 5/2", null]]],
+    [part("answer", "fraction", "3"), [["3", right("3")], ["6/2", right("6/2", "whole")], ["2 2/2", right("2 2/2", "whole")], ["3/1", right("3/1", "whole")], ["03", null], ["3.0", null]]],
+    [part("answer", "fraction", "0"), [["0", right("0")], ["0/5", right("0/5", "whole")], ["1/5", wrong("1/5")]]],
+    // a question that teaches the improper form wants it: a mixed or a whole number of the same value is wrong
+    [part("answer", "improper-fraction", "11/4"), [["11/4", right("11/4")], ["22/8", right("22/8", "reduce")], ["2 3/4", wrong("2 3/4")], ["11/5", wrong("11/5")], ["eleven/4", null]]],
+    [part("answer", "improper-fraction", "7/2"), [["7/2", right("7/2")], ["3 1/2", wrong("3 1/2")], ["3.5", null]]],
+    // a signed number: any minus sign, a space after it and one pair of brackets do not count; the sign itself does
+    [part("answer", "signed-number", "-7"), [["-7", right("-7")], ["−7", right("-7")], ["– 7", right("-7")], ["(−7)", right("-7")], ["( -7 )", right("-7")],
+      ["7", wrong("7")], ["+7", wrong("7")], ["-8", wrong("-8")], ["-7.0", null], ["--7", null], ["-7/1", null], ["((-7))", null], ["-", null], ["", null]]],
+    [part("answer", "signed-number", "12"), [["12", right("12")], ["+12", right("12")], ["(+12)", right("12")], ["-12", wrong("-12")], ["012", right("12")]]],
+    [part("answer", "signed-number", "0"), [["0", right("0")], ["-0", right("0")], ["+0", right("0")]]],
+    [part("answer", "signed-number", "-1200"), [["-1,200", right("-1200")], ["−1 200", right("-1200")], ["-1200", right("-1200")]]],
+  ] as const)("reads each written form of %o", (p, rows) => {
+    for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
+  });
+
+  it("stores a fraction and an improper fraction only in its one canonical form", () => {
+    const valid = (kind: AnswerPart["kind"], value: string) => answerPartProblem(part("answer", kind, value), kind) === null;
+    for (const value of ["3/4", "2 1/3", "7", "0", "12 5/12"]) expect([value, valid("fraction", value)]).toEqual([value, true]);
+    for (const value of ["6/8", "5/2", "2 2/4", "1 3/2", "3/1", "0/4", "0 1/2", "2 0/3", " 3/4", "3 /4", "1/0"]) expect([value, valid("fraction", value)]).toEqual([value, false]);
+    for (const value of ["11/4", "7/2"]) expect([value, valid("improper-fraction", value)]).toEqual([value, true]);
+    for (const value of ["22/8", "3/4", "2 3/4", "4/4", "4/1", "4"]) expect([value, valid("improper-fraction", value)]).toEqual([value, false]);
+    for (const value of ["-7", "0", "7", "-120"]) expect([value, valid("signed-number", value)]).toEqual([value, true]);
+    for (const value of ["+7", "-0", "07", "−7", "- 7", "(-7)", "-7.0", "-3/4", "99999999999999999"]) expect([value, valid("signed-number", value)]).toEqual([value, false]);
+  });
+
+  it("marks a signed number right in each way a child writes its sign, and wrong with the other sign", () => {
+    fc.assert(fc.property(fc.integer({ min: -100_000, max: 100_000 }).filter((n) => n !== 0), fc.constantFrom("-", "−", "–", "- ", "− "), fc.boolean(), (n, minus, brackets) => {
+      const key = part("answer", "signed-number", String(n));
+      const written = n < 0 ? `${minus}${-n}` : String(n);
+      expect(read(brackets ? `(${written})` : written, key)).toEqual({ value: String(n), result: "right" });
+      expect(read(String(-n), key)).toEqual({ value: String(-n), result: "wrong" });
+    }));
+  });
+
+  it("marks every accepted form of a fraction and an improper fraction as right with no note", () => {
+    for (const p of [part("answer", "fraction", "2 1/3"), part("answer", "improper-fraction", "7/3")]) {
+      for (const form of ANSWER_RULES[p.kind].acceptedForms(p)) expect([form, read(form, p)]).toEqual([form, { value: p.value, result: "right" }]);
+    }
+  });
+
+  it("marks a fraction of the same value right and of another value wrong, and a right one in another form always has a note", () => {
+    const fraction = fc.record({ top: fc.integer({ min: 0, max: 200 }), bottom: fc.integer({ min: 1, max: 60 }) });
+    const simplest = ({ top, bottom }: { top: number; bottom: number }) => {
+      const g = gcd(top, bottom), [t, b] = [top / g, bottom / g];
+      const whole = Math.floor(t / b), rest = t % b;
+      return rest === 0 ? String(whole) : whole === 0 ? `${rest}/${b}` : `${whole} ${rest}/${b}`;
+    };
+    fc.assert(fc.property(fraction, fraction, fc.boolean(), (key, written, mixed) => {
+      const k = part("answer", "fraction", simplest(key));
+      const whole = Math.floor(written.top / written.bottom);
+      const text = mixed && whole > 0 ? `${whole} ${written.top - whole * written.bottom}/${written.bottom}` : `${written.top}/${written.bottom}`;
+      const found = read(text, k);
+      const same = key.top * written.bottom === written.top * key.bottom;
+      expect(found?.result).toBe(same ? "right" : "wrong");
+      if (same) expect(found?.note === undefined).toBe(text === k.value);
+    }));
+  });
+});
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
 describe("itemResult", () => {
   const division = (remainder: string) => [part("quotient", "whole-number", "4"), part("remainder", "whole-number", remainder)];
   const R: PartResult[] = ["right", "wrong", "blank", null];
@@ -126,4 +200,48 @@ describe("canonicalPartOrder", () => {
     [["remainder", "quotient"], false], [["quotient"], false], [["blank-2", "blank-1"], false], [["blank-1", "blank-3"], false],
     [["ones", "tens"], false], [["hundreds", "ones"], false], [["thousands", "hundreds"], false], [["answer", "answer"], false], [[], false],
   ] as const)("%o is %o", (names, expected) => expect(canonicalPartOrder(names)).toBe(expected));
+});
+
+describe("algebra answer boxes", () => {
+  it("marks collected terms and monomial factors in any order", () => {
+    expect(read("x × -3", part("answer", "simplified-expression", "-3x"))?.result).toBe("right");
+    expect(read("2 - x × -3", part("answer", "simplified-expression", "3x+2"))?.result).toBe("right");
+    const key = part("answer", "simplified-expression", "3/4xy - 2");
+    expect(read("-2 + 3/4yx", key)?.result).toBe("right");
+    expect(read("3yx/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3/4 × x - 2", key)?.result).toBe("right");
+    expect(read("y × x × 3/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3 × 4x - 2", key)).toBeNull();
+    expect(read("3/4yx/4 - 2", key)).toBeNull();
+    expect(read("-2 + 3/4 y × x", key)?.result).toBe("right");
+    expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
+    expect(read("1/4xy + 1/2xy - 2", key)?.result).toBe("wrong");
+    expect(read("3/4xy + 2", key)?.result).toBe("wrong");
+    expect(read("3/0xy - 2", key)).toBeNull();
+  });
+
+  it("requires the common factor and accepts reordered factors or terms", () => {
+    const key = part("answer", "simplified-expression", "4(x+3)");
+    for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("4(2/2x+3)", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("2(2x+6)", key)?.result).toBe("wrong");
+    expect(read("4x+12", key)?.result).toBe("wrong");
+    const variable = part("answer", "simplified-expression", "3x(x+2)");
+    expect(read("(2+x) × 3x", variable)?.result).toBe("right");
+    expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
+  });
+
+  it("reads the optional label in the box for x", () => {
+    const key = part("x", "signed-number", "-3");
+    expect(read("x = −3", key)).toEqual({ result: "right", value: "-3" });
+    expect(read("y = -3", key)).toBeNull();
+    expect(read("x=-3", { ...key, name: "answer" })).toBeNull();
+  });
+
+  it("honours coordinate order and reads named solutions in either order", () => {
+    const key = part("answer", "solution-pair", "(3, -2)");
+    for (const text of ["(3, −2)", "x = 3, y = -2", "y=-2, x=3"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(-2, 3)", key)?.result).toBe("wrong");
+    expect(read("x=3, x=-2", key)).toBeNull();
+  });
 });

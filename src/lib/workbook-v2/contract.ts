@@ -11,8 +11,12 @@ export type Side = "front" | "back";
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
  * one place of a number. A "quantity" is a whole number with the unit that prints beside its answer area (24 muffins).
+ * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
+ * fraction is proper and in lowest terms (3, 3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
+ * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
+ * may be below 0, stored with a hyphen-minus and no plus sign (-7, 0, 7).
  */
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity"] as const;
+export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */
@@ -65,6 +69,48 @@ export function exactAmount(text: string, unit: string): number | null {
   if (!unit || text.length <= unit.length || tail.toLowerCase() !== unit.toLowerCase()) return null;
   const number = text.slice(0, text.length - unit.length);
   return exactNumber(number.endsWith(" ") ? number.slice(0, -1) : number, true);
+}
+
+/** A fraction as a child writes it: a whole number, a fraction, or a whole number and a fraction. Its value is `top/bottom` of the whole. */
+export interface WrittenFraction {
+  /** The written form with one space after the whole number, and none around the bar: 2 3/4, 6/8, 3. */
+  text: string;
+  whole: number | null;
+  fraction: { top: number; bottom: number } | null;
+  /** The value in lowest terms, with a bottom of 1 or more. */
+  value: { top: number; bottom: number };
+}
+
+const WRITTEN_FRACTION = /^(?:(0|[1-9]\d*)|(?:([1-9]\d*) )?(0|[1-9]\d*)\/([1-9]\d*))$/;
+
+/**
+ * The one reader of a written fraction or mixed number. A slash, the fraction slash of print (⁄) and the division slash
+ * (∕) are one bar; spaces around the bar do not count, and the whole number stands one or more spaces before the fraction.
+ * A sign, a decimal point, a leading zero, a bottom of 0, a whole number of 0 before a fraction and any other word are
+ * null, as is a number past the safe integer limit. The fraction may be improper or not in lowest terms: the answer kind
+ * decides whether that form is right.
+ */
+export function writtenFraction(raw: string): WrittenFraction | null {
+  const text = raw.trim().replace(/[⁄∕]/g, "/").replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ");
+  const found = WRITTEN_FRACTION.exec(text);
+  if (!found) return null;
+  const [, alone, before, top, bottom] = found;
+  const numbers = [alone, before, top, bottom].map((n) => (n === undefined ? null : Number(n)));
+  if (numbers.some((n) => n !== null && !Number.isSafeInteger(n))) return null;
+  const [whole, , t, b] = numbers;
+  if (whole !== null) return { text, whole, fraction: null, value: { top: whole, bottom: 1 } };
+  const [w, fractionTop, fractionBottom] = [numbers[1] ?? 0, t!, b!];
+  const valueTop = w * fractionBottom + fractionTop;
+  if (!Number.isSafeInteger(valueTop)) return null;
+  const common = greatestCommonDivisor(valueTop, fractionBottom);
+  return { text, whole: numbers[1], fraction: { top: fractionTop, bottom: fractionBottom }, value: { top: valueTop / common, bottom: fractionBottom / common } };
+}
+
+/** The greatest common divisor of two whole numbers that are not both 0. */
+export function greatestCommonDivisor(a: number, b: number): number {
+  let [x, y] = [Math.abs(a), Math.abs(b)];
+  while (y !== 0) [x, y] = [y, x % y];
+  return x;
 }
 
 /** What a question looks like, with no knowledge of its math: the layout draws it, and nothing else reads it. */

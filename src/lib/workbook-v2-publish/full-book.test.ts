@@ -1,23 +1,32 @@
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-book";
+import { historyItems, type RankedHistoryItem } from "@/lib/workbook-v2/build/book-history";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
 import { bookInput, requestProblem } from "./input";
-import { request } from "./publish.fixtures";
+import { CHILD, PARENT, deps, fullRequest, memory, request } from "./publish.fixtures";
+import { publishV2Book } from "./job";
+import { readSavedInput } from "./replay";
 
-// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,306 questions.
+// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,166 questions.
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
-  const plan = planBook({ snapshot: structuredClone(FULL_BOOK_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
+  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan;
 };
 
 describe("the full-size invented book", () => {
+  it("preserves the publish input for requests allocated before fraction marking", () => {
+    expect(sha256(canonicalJson(FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
+  });
+
   it("has a snapshot that the engine accepts", () => {
-    const result = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
+    const result = validateSnapshot(structuredClone(CONFORMANCE_SNAPSHOT));
     expect(result.ok ? [] : result.problems).toEqual([]);
   });
 
@@ -38,15 +47,15 @@ describe("the full-size invented book", () => {
     for (const sheets of [2, 4, 6, 12, 48]) expect(wholeBookFindings(planned("CA", fullBookPlan(sheets)), 2 * Math.min(sheets, 6))).toEqual([]);
   });
 
-  it("makes a book of 108 pages and 1,306 questions of every template and answer layout of it, in both region packs", () => {
+  it("makes a book of 108 pages and 1,166 questions of every template and answer layout of it, in both region packs", () => {
     for (const region of ["CA", "US"]) {
       const plan = planned(region);
       expect(plan.pages).toHaveLength(108);
-      expect(plan.items).toHaveLength(1306);
-      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3"]));
-      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+      expect(plan.items).toHaveLength(1166);
+      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3", "expressions-1x10"]));
+      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair"]));
       // One area, a quotient and a remainder (some with the remainder 0), a row of blanks and the digits of places.
-      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
+      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "x", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
       expect(plan.items.some((i) => i.answer.parts[1]?.name === "remainder" && i.answer.parts[1].value === "0")).toBe(true);
       expect(plan.pages.filter((p) => p.captures.length > 0)).toHaveLength(9);
     }
@@ -64,14 +73,13 @@ describe("the full-size invented book", () => {
 
 it("allocates all 2,000 items at the level limit and refuses the next full book above it", async () => {
   const { allocationOf } = await import("./input");
-  const { PARENT, deps, fakeSupabase } = await import("./publish.fixtures");
-  const { publishV2Book } = await import("./job");
+  const { SECOND_CHILD, fakeSupabase } = await import("./publish.fixtures");
   const { v2PublishStore, v2Files } = await import("./supabase-store");
   const { workbookStore } = await import("@/lib/workbook-store");
   const facts = FULL_BOOK_SNAPSHOT.sheets[0];
   const sheets = Array.from({ length: 52 }, (_, i) => ({ ...facts, id: `facts-${i + 1}`, firstPage: i * 2 + 1 }));
-  const topic = FULL_BOOK_SNAPSHOT.topics[0];
-  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
+  const topic = CONFORMANCE_SNAPSHOT.topics[0];
+  const snapshot = { ...CONFORMANCE_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
     ...topic, id: `topic-${i + 1}`, code: `3-${i + 1}`, sheets: sheets.slice(i * 4, i * 4 + 4).map(sheet => sheet.id),
   })) };
   const makeRequest = (count: number, perDay: number) => request({
@@ -83,9 +91,82 @@ it("allocates all 2,000 items at the level limit and refuses the next full book 
   expect(allocate(50, 5)).toMatchObject({ ok: true, candidate: { allocation: { itemCount: 2000, maxItems: 2000 } } });
   expect(allocate(52, 4)).toEqual({ ok: false, problems: ["Level 3 allows 2000 items per book. This book has 2080."] });
   const fake = fakeSupabase();
-  const written = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), makeRequest(50, 5));
+  const store = v2PublishStore(fake.db);
+  const written = await publishV2Book(deps(store, v2Files(fake.db)), makeRequest(50, 5));
   if (written.status !== "published") throw new Error(JSON.stringify(written));
   expect(written.record.counts).toMatchObject({ pages: 100, questions: 2000, itemAnswers: 2000 });
   const saved = await workbookStore(fake.db).workbook(written.record.workbookId);
   expect(saved?.pages.reduce((total, page) => total + page.questions.length, 0)).toBe(2000);
+  const { history } = await store.history(CHILD, PARENT);
+  expect(history.exposures?.length).toBeGreaterThan(0);
+  expect(history.lastAttempts).toHaveLength(50);
+  expect(await store.history(SECOND_CHILD, PARENT)).toMatchObject({ history: { exposures: [], lastAttempts: [] } });
+  expect(fake.calls.filter((call) => call === "GET /rest/v1/workbook_item_answers")).toHaveLength(2);
 }, 30_000);
+
+it("publishes a third full book from a compact saved history after two 1,306-item books", async () => {
+  const { store, files } = memory();
+  const d = deps(store, files);
+  for (let book = 0; book < 3; book++) {
+    const sheets = fullBookPlan().map((s) => book === 0 ? s : ({ ...s, attempt: book + 2, reason: "repeat" as const }));
+    const result = await publishV2Book(d, fullRequest({ requestKey: `full-history-${book}`, sheets, snapshot: FULL_BOOK_SNAPSHOT }));
+    expect(result).toMatchObject({ status: "published", record: { counts: { itemAnswers: 1306 } } });
+  }
+  const allocation = store.tables.allocations[2];
+  expect(allocation.allocation.book.history).toBeUndefined();
+  expect(new TextEncoder().encode(canonicalJson(allocation.allocation)).length).toBeLessThan(30_000);
+  const input = await files.get(allocation.inputPath);
+  const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
+  if (typeof saved === "string") throw new Error(saved);
+  expect(saved.book.history?.selection).toBe(2);
+  expect(saved.book.history?.lastAttempts).toHaveLength(FULL_BOOK_SHEETS);
+  // The prior books have the same snapshot, sheets and region. Every printed identity is eligible.
+  const expected = new Map<string, RankedHistoryItem>();
+  for (const { payload } of store.tables.books.slice(0, 2)) {
+    for (const identity of historyItems(payload.itemAnswers.map((answer) => ({ shape: answer.shape, question: answer.params })))) {
+      expected.set(`${identity.shape} ${identity.key}`, { ...identity, rank: payload.workbook.number });
+    }
+  }
+  expect(expected.size).toBeGreaterThan(0);
+  expect(expected.size).toBeLessThan(2 * 1306);
+  expect(saved.book.history?.exposures).toEqual([...expected.values()]);
+}, 30_000);
+
+it("retains the uniquely oldest eligible fact after 201 prior books", async () => {
+  const { store, files } = memory();
+  const makeSnapshot = (max: number) => {
+    const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [0], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const copy = structuredClone(FULL_BOOK_SNAPSHOT);
+    return { ...copy, sheets: copy.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
+      ...sheet, front: { ...sheet.front, rows: [addition, ...sheet.front.rows.map((row, i) => ({ ...row, items: row.items - Number(i === 0) }))] },
+    }) };
+  };
+  const sheets = request().sheets.slice(0, 2);
+  const first = await publishV2Book(deps(store, files), request({ snapshot: makeSnapshot(1), sheets }));
+  if (first.status !== "published") throw new Error(JSON.stringify(first));
+  const prior = store.tables.books[0];
+  const recent = structuredClone(prior);
+  const recentFact = recent.payload.itemAnswers.find((item) => item.rowId === "target-fact")!;
+  recentFact.params = { a: 0, b: 2 };
+  for (let i = 1; i <= 200; i++) {
+    const next = structuredClone(recent);
+    next.payload.workbook.number = i + 3;
+    next.payload.workbook.id = `prior-book-${i}`;
+    next.payload.workbook.inputHash = `old-input-${i}`;
+    store.tables.books.push(next);
+  }
+  const result = await publishV2Book(deps(store, files, { seed: "b" }), request({
+    snapshot: makeSnapshot(2), requestKey: "after-201-books", sheets: sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })),
+  }));
+  expect(result).toMatchObject({ status: "published" });
+  expect(store.tables.books).toHaveLength(202);
+  expect(store.tables.books.at(-1)?.payload.workbook.number).toBe(204);
+  expect(store.tables.books.at(-1)!.payload.itemAnswers.find((item) => item.rowId === "target-fact")?.params).toEqual({ a: 0, b: 1 });
+  const input = await files.get(store.tables.allocations.at(-1)!.inputPath);
+  const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
+  if (typeof saved === "string") throw new Error(saved);
+  expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add")).toEqual([
+    { shape: "fact.add", key: '{"a":0,"b":1}', rank: 3 },
+    { shape: "fact.add", key: '{"a":0,"b":2}', rank: 203 },
+  ]);
+}, 15_000);
