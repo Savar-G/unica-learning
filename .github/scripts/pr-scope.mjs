@@ -37,6 +37,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^src\/lib\/database.*\.ts$/,
   /^src\/lib\/workbook-curriculum\//,
   /^src\/lib\/question-package.*\.ts$/,
+  // The answer registry reaches both workbook publication and scan marking. Use the sharded suite.
+  /^src\/lib\/workbook-v2\/answer-kinds\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
