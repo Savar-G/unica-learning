@@ -772,6 +772,25 @@ describe("rows in order that choose among the runs of their tables", () => {
     }
   });
 
+  it.each([[undefined, 3], [10, 4]] as const)("uses the latest issued book %s to score current-sheet facts", async (latestIssuedBook, table) => {
+    const history = { ...seenHistory("fact.mul", []), exposures: [
+      { shape: "fact.mul", key: '{"a":3,"b":2}', rank: 1 },
+      { shape: "fact.mul", key: '{"a":4,"b":1}', rank: 3 },
+      { shape: "fact.mul", key: '{"a":4,"b":2}', rank: 3 },
+    ], ...(latestIssuedBook === undefined ? {} : { latestIssuedBook }) };
+    const snapshot = snapshotOf([
+      { id: "earlier", front: side([mul("forced", [3], 1, "mixed", { min: 1, max: 1 })]) },
+      { id: "current", front: side([mul("choice", [3, 4], 2, "up", { min: 1, max: 2 })]) },
+    ]);
+    const book = bookOf("issued-gap", "child-a", "earlier", 1, history);
+    const current = bookOf("issued-gap-current", "child-a", "current", 1).sheets[0];
+    const result = await buildBook({ snapshot, book: { ...book, sheets: [...book.sheets, current] } }, fake(), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    expect(run(result, "forced")).toEqual([{ a: 3, b: 1 }]);
+    // Without the field the costs are 4+1 and 3+3. With book 10 issued, they are 11+1 and 3+3.
+    expect(run(result, "choice")).toEqual([{ a: table, b: 1 }, { a: table, b: 2 }]);
+  });
+
   it("keeps advancing current-sheet exposure after the largest saved rank", async () => {
     const max = Number.MAX_SAFE_INTEGER;
     const rank = (a: number, b: number) => ({ shape: "fact.add", key: canonicalJson({ a, b }), rank: max });

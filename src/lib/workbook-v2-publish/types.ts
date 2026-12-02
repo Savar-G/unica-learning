@@ -42,6 +42,8 @@ export interface AllocationRecord {
   format: 1;
   /** Version of the issued books used by this plan and SHA-256 of the saved input bytes. */
   historyVersion?: string;
+  /** Absent on the first compact input format. */
+  historyFormat?: 2;
   inputDigest?: string;
   snapshotId: string;
   snapshotHash: string;

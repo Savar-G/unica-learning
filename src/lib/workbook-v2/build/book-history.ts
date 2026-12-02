@@ -34,6 +34,8 @@ export interface BookHistory {
   selection?: 2;
   exposures?: RankedHistoryItem[];
   issuedVersion?: string;
+  /** Highest issued book number, even when none of that book's items is eligible. Zero means no issued books. */
+  latestIssuedBook?: number;
   /** Present on a child's saved answer history. Earlier inputs have no child id. */
   childId?: string;
   /** The earlier books, oldest first. */
@@ -121,7 +123,7 @@ function readPhrasing(r: FieldReader, raw: unknown, index: number): SeenPhrasing
 /** The history of a book request, or null with a problem for each place that is wrong. */
 export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   const before = r.problems.length;
-  const fields = r.object("The history", raw, ["books", "lastAttempts", "seenPhrasings"], ["childId", "selection", "exposures", "issuedVersion"]);
+  const fields = r.object("The history", raw, ["books", "lastAttempts", "seenPhrasings"], ["childId", "selection", "exposures", "issuedVersion", "latestIssuedBook"]);
   if (!fields) return null;
   if (Object.hasOwn(fields, "childId") && !isName(fields.childId)) r.problem("The history", "childId must use only letters, digits and dashes");
   const selection = fields.selection === 2 ? 2 : undefined;
@@ -129,6 +131,10 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   if (selection === undefined && Object.hasOwn(fields, "exposures")) r.problem("The history", "exposures need selection 2");
   const issuedVersion = typeof fields.issuedVersion === "string" && /^[0-9a-f]{64}$/.test(fields.issuedVersion) ? fields.issuedVersion : undefined;
   if (Object.hasOwn(fields, "issuedVersion") && (!issuedVersion || !selection)) r.problem("The history", "issuedVersion needs selection 2 and a SHA-256 hash");
+  const { latestIssuedBook } = fields;
+  if (Object.hasOwn(fields, "latestIssuedBook") && (!selection || typeof latestIssuedBook !== "number" || !Number.isSafeInteger(latestIssuedBook) || latestIssuedBook < 0)) {
+    r.problem("The history", "latestIssuedBook needs selection 2 and a nonnegative safe integer");
+  }
   const exposures = Object.hasOwn(fields, "exposures") ? listOf(r, "The history", fields, "exposures", Number.MAX_SAFE_INTEGER).flatMap((raw, i) => {
     const place = `The history, exposure ${i + 1}`;
     const fields = r.object(place, raw, ["shape", "key", "rank"]);
@@ -139,6 +145,9 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
     return item && typeof rank === "number" ? [{ ...item, rank }] : [];
   }) : undefined;
   if (exposures && Array.isArray(fields.books) && fields.books.length > 0) r.problem("The history", "use exposures or books");
+  if (typeof latestIssuedBook === "number" && exposures?.some(({ rank }) => rank > latestIssuedBook)) {
+    r.problem("The history", "an exposure is newer than the latest issued book");
+  }
   if (exposures) r.unique("exposure", exposures.map((item) => historyKey(item.shape, item.key)), "The history");
   const books = listOf(r, "The history", fields, "books", MOST.books).map((b, i) => readBook(r, b, i));
   const lastAttempts = listOf(r, "The history", fields, "lastAttempts", MOST.items).map((a, i) => readLastAttempt(r, a, i));
@@ -151,6 +160,7 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
     ...(isName(fields.childId) ? { childId: fields.childId } : {}),
     ...(selection ? { selection } : {}),
     ...(issuedVersion ? { issuedVersion } : {}),
+    ...(typeof latestIssuedBook === "number" ? { latestIssuedBook } : {}),
     ...(exposures ? { exposures } : {}),
     books: books as HistoryBook[], lastAttempts: lastAttempts as LastAttempt[], seenPhrasings: seenPhrasings as SeenPhrasing[],
   };
@@ -202,6 +212,7 @@ export function bookExposure(history: BookHistory) {
     recency.set(historyKey(shape, key), rank);
     if (rank >= place) place = nextRank(rank);
   }
+  if (history.latestIssuedBook && history.latestIssuedBook >= place) place = nextRank(history.latestIssuedBook);
   return {
     forSheet: (sheetId: string, attempt: number): SheetHistory => {
       const prior = last.get(sheetId)?.find((previous) => !bookWide || previous.attempt < attempt);

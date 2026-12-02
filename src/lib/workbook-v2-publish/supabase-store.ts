@@ -39,21 +39,32 @@ export function publishAnswer(data: unknown): PublishResult {
 const fontMap = (v: unknown): Record<string, string> =>
   (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => isText(e[1]))) : {});
 
-/** A history call shares its read slots across every book and every page. */
-function limitHistoryReads(limit: number) {
+/** A batch shares its slots across every book and page. The first failure closes admission. */
+function historyReadBatch(limit: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
-  return async <T>(read: () => PromiseLike<T>): Promise<T> => {
+  let failure: { error: unknown } | undefined;
+  const stop = (error: unknown): never => {
+    failure ??= { error };
+    throw failure.error;
+  };
+  const check = () => { if (failure) throw failure.error; };
+  const read = async <T>(page: () => Promise<T>): Promise<T> => {
+    check();
     if (active < limit) active++;
     else await new Promise<void>((resume) => waiting.push(resume));
     try {
-      return await read();
+      check();
+      return await page();
+    } catch (error) {
+      return stop(error);
     } finally {
       const next = waiting.shift();
       if (next) next();
       else active--;
     }
   };
+  return { read, stop };
 }
 
 export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
@@ -77,10 +88,14 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       const fold = historyFold(childId, scope);
       const files = v2Files(db);
       const batchSize = 6;
-      const read = limitHistoryReads(batchSize);
       for (let start = 0; start < books.length; start += batchSize) {
         const batch = books.slice(start, start + batchSize);
-        const verified = await Promise.all(batch.map((book) => verifiedAnswers(db, files, childId, book, read)));
+        const { read, stop } = historyReadBatch(batchSize);
+        const jobs = batch.map((book) => verifiedAnswers(db, files, childId, book, read).catch(stop));
+        const verified = await Promise.all(jobs).catch(async (error: unknown) => {
+          await Promise.allSettled(jobs);
+          throw error;
+        });
         verified.forEach((answers, i) => fold.add(answers, batch[i].number));
       }
       return fold.finish(books);

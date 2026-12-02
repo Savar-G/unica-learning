@@ -11,6 +11,7 @@ import { workbookStore } from "@/lib/workbook-store";
 import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
+import { issuedVersion } from "./printed-history";
 import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
 import { allocateAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
 import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } from "./types";
@@ -123,6 +124,96 @@ describe("the Supabase issued history reader", () => {
     expect(finished(newer)).toBeLessThan(finished(older));
     expect(reversed.result).toEqual(forward.result);
   });
+
+  it("stops admission on the first failure, drains active reads and then allows a retry", async () => {
+    const firstFailure = Promise.withResolvers<void>(), laterFailure = Promise.withResolvers<void>();
+    const nextPage = Promise.withResolvers<void>(), slow = Promise.withResolvers<void>(), full = Promise.withResolvers<void>();
+    let failing = true, entered = 0, active = 0, peak = 0, settled = false;
+    const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const fake = fakeSupabase(null, async (url, respond) => {
+      const table = url.pathname.split("/").at(-1)!;
+      const size = pageSizes.get(table);
+      if (!size || !url.searchParams.has("workbook_id")) return respond();
+      url.searchParams.set("limit", String(size));
+      const at = entered++;
+      active++;
+      peak = Math.max(peak, active);
+      if (entered === 6) full.resolve();
+      try {
+        if (failing) {
+          if (at === 0 || at === 1) {
+            await (at === 0 ? firstFailure : laterFailure).promise;
+            return Response.json({ message: at === 0 ? "first history failure" : "later history failure" }, { status: 400 });
+          }
+          await (at === 2 ? nextPage : slow).promise;
+        } else await yieldTurn();
+        return respond();
+      } finally {
+        active--;
+      }
+    });
+    fake.memory.store.tables.books.push(...issued.slice(0, 2));
+    const store = v2PublishStore(fake.db);
+    const history = store.history(CHILD, PARENT);
+    const done = history.then(
+      () => { settled = true; return ""; },
+      (error: Error) => { settled = true; return error.message; },
+    );
+    try {
+      await Promise.race([full.promise, done.then(() => { throw new Error("history finished before the first six reads"); })]);
+      firstFailure.resolve();
+      await yieldTurn();
+      expect({ settled, entered, active }).toEqual({ settled: false, entered: 6, active: 5 });
+      laterFailure.resolve();
+      nextPage.resolve();
+      await yieldTurn();
+      expect({ settled, entered, active }).toEqual({ settled: false, entered: 6, active: 3 });
+      slow.resolve();
+      expect(await done).toMatch(/first history failure$/);
+      expect(active).toBe(0);
+    } finally {
+      firstFailure.resolve();
+      laterFailure.resolve();
+      nextPage.resolve();
+      slow.resolve();
+      await done;
+    }
+    failing = false;
+    entered = peak = 0;
+    const result = await store.history(CHILD, PARENT);
+    expect({ entered, peak, active }).toEqual({ entered: 16, peak: 6, active: 0 });
+    expect(result.history.latestIssuedBook).toBe(issued[1].payload.workbook.number);
+  });
+});
+
+it.each(["grows once", "keeps growing", "truncated", "duplicate", "denied"] as const)("reads 1,001 issued books when the list %s between pages", async (caseName) => {
+  const books = Array.from({ length: 1004 }, (_, i) => ({ workbookId: `issued-${i + 1}`, number: i + 1, printedRevision: `revision-${i + 1}` }));
+  const cursors: (string | null)[] = [];
+  let visible = 1001;
+  const fake = fakeSupabase(null, (url, respond) => {
+    if (url.pathname !== "/rest/v1/workbooks") return respond();
+    expect(url.searchParams.get("child_id")).toBe(`eq.${CHILD}`);
+    expect(url.searchParams.get("parent_id")).toBe(`eq.${PARENT}`);
+    expect(url.searchParams.get("generator")).toBe("eq.v2");
+    const cursor = url.searchParams.get("number");
+    cursors.push(cursor);
+    const after = cursor ? Number(cursor.slice(3)) : 0;
+    if (cursor && caseName === "denied") return Response.json({ message: "access denied" }, { status: 403 });
+    if (cursor && (caseName === "keeps growing" || caseName === "grows once" && visible === 1001)) visible++;
+    const page = cursor && caseName === "truncated" ? []
+      : books.slice(cursor && caseName === "duplicate" ? after - 1 : after, after + (cursor && caseName === "duplicate" ? 0 : 1000))
+        .filter((book) => book.number <= visible);
+    return Response.json(page.map((book) => ({ id: book.workbookId, number: book.number, parent_id: PARENT, printed_revision: book.printedRevision })),
+      { headers: { "Content-Range": `*/${visible - after}` } });
+  });
+  const read = v2PublishStore(fake.db).historyVersion(CHILD, PARENT);
+  if (caseName === "grows once") {
+    expect(await read).toBe(issuedVersion(books.slice(0, 1002)));
+    expect(cursors).toEqual([null, "gt.1000", null, "gt.1000"]);
+  } else {
+    await expect(read).rejects.toThrow(caseName === "denied" ? "access denied" : caseName === "duplicate" ? "invalid row order" : "incomplete rows");
+    expect(cursors).toEqual(Array.from({ length: caseName === "keeps growing" ? 3 : 1 }, () => [null, "gt.1000"]).flat());
+  }
 });
 
 it("keeps a stale reservation when a replacement changes a field pinned by the allocator", async () => {

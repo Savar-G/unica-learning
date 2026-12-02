@@ -12,23 +12,43 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type C
 export const BOOK_PAGE_ROWS = 1000;
 
 type Page<T> = PromiseLike<{ data: T[] | null; count?: number | null; error: { message: string } | null }>;
+export type RunPage = <T>(page: () => Promise<T>) => Promise<T>;
+
+/** The visible remainder grew between requests. Other count mismatches still fail as incomplete. */
+export class KeysetCountGrew extends Error {
+  constructor(what: string) { super(`book store read ${what}: incomplete rows (count grew)`); }
+}
 
 /** Keyset pagination over a strictly ascending cursor key so concurrent inserts cannot shift page offsets. */
-export async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false): Promise<T[]> {
+export async function allKeysetPages<T, K extends string | number>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false, run: RunPage = (read) => read()): Promise<T[]> {
   const rows: T[] = [];
   let after: K | null = null;
   let remaining: number | null = null;
   for (;;) {
-    const { data, error, count } = await page(after);
-    if (error) throw new Error(`book store read ${what}: ${error.message}`);
-    const chunk = data ?? [];
-    rows.push(...chunk);
-    if (counted) {
-      if (!data || count == null || !Number.isSafeInteger(count) || remaining !== null && count !== remaining || chunk.length > count || !chunk.length && count > 0) throw new Error(`book store read ${what}: incomplete rows`);
+    const done = await run(async () => {
+      const { data, error, count } = await page(after);
+      if (error) throw new Error(`book store read ${what}: ${error.message}`);
+      const chunk = data ?? [];
+      for (const row of chunk) {
+        const key = keyOf(row);
+        if ((typeof key !== "string" && !Number.isSafeInteger(key)) || (after !== null && key <= after)) {
+          throw new Error(`book store read ${what}: invalid row order`);
+        }
+        after = key;
+      }
+      rows.push(...chunk);
+      if (!counted) return chunk.length < BOOK_PAGE_ROWS;
+      if (!data || count == null || !Number.isSafeInteger(count) || chunk.length > count || !chunk.length && count > 0) {
+        throw new Error(`book store read ${what}: incomplete rows`);
+      }
+      if (remaining !== null && count !== remaining) {
+        if (count > remaining) throw new KeysetCountGrew(what);
+        throw new Error(`book store read ${what}: incomplete rows`);
+      }
       remaining = count - chunk.length;
-      if (remaining === 0) return rows;
-    } else if (chunk.length < BOOK_PAGE_ROWS) return rows;
-    after = keyOf(chunk[chunk.length - 1]);
+      return remaining === 0;
+    });
+    if (done) return rows;
   }
 }
 

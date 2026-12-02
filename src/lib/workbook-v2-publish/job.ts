@@ -13,7 +13,7 @@ import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
-import { allocationOf, bookInput, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
+import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { readSavedInput } from "./replay";
 import type { Allocation, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
@@ -162,11 +162,13 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest): Pro
   return { status: "failed", problems: [STALE_HISTORY] };
 }
 
-async function planInput(deps: JobDeps, request: PublishRequest, family: TestFamily, active: Allocation | null, compact: boolean): Promise<InputPlan> {
-  const region = active ? (active.allocation.regionFromFamily ? active.allocation.book.region : undefined) : compact ? family.region : undefined;
+async function planInput(deps: JobDeps, request: PublishRequest, family: TestFamily, active: Allocation | null, compact: boolean, previousCompactFormat = false): Promise<InputPlan> {
+  const region = active ? (active.allocation.regionFromFamily ? active.allocation.book.region : undefined) : family.region;
+  const missingPack = familyPackProblem(request.snapshot, region);
+  if (missingPack) return { ok: false, problems: [missingPack] };
   let issued: IssuedHistory | undefined;
   if (compact) {
-    const scope = historyScope(request, region);
+    const scope = historyScope(request, region, previousCompactFormat);
     if (Array.isArray(scope)) return { ok: false, problems: scope };
     issued = await deps.store.history(request.childId, family.parentId, scope);
   }
@@ -174,7 +176,8 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     workbookId: active?.workbookId ?? deps.uuid(),
     qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
     allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),
-    parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version, familyRegion: region,
+    parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
+    familyRegion: region,
   });
 }
 
@@ -227,7 +230,7 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
   if (input === null) {
     if (!inputPlan) {
       // A reservation can survive an interrupted upload. Rebuild the exact input from its pinned values.
-      const planned = await planInput(deps, request, family, pinned, true);
+      const planned = await planInput(deps, request, family, pinned, true, pinned.allocation.historyFormat === undefined);
       if (!planned.ok) return { status: "invalid", problems: planned.problems };
       if (planned.candidate.allocation.historyVersion !== pinned.allocation.historyVersion) return null;
       if (!sameInput(pinned, planned.candidate)) return INPUT_CHANGED;

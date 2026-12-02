@@ -21,9 +21,10 @@ export interface HistoryScope {
   attempts: Map<string, number[]>;
   accepts(answer: AnswerMembership): boolean;
   phrasings: Set<string>;
+  previousCompactFormat?: boolean;
 }
 
-export function historyScope(request: PublishRequest, region: string | undefined): HistoryScope | string[] {
+export function historyScope(request: PublishRequest, region: string | undefined, previousCompactFormat = false): HistoryScope | string[] {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return bank.problems;
   const { snapshot } = bank;
@@ -34,7 +35,7 @@ export function historyScope(request: PublishRequest, region: string | undefined
   const rows = new Map<string, SnapshotRow[]>();
   const phrasings = new Set<string>();
   const stories = new Set<string>();
-  const rowHas = rowMembership();
+  const rowHas = rowMembership(!previousCompactFormat);
   const seenRows = new Set<string>();
   for (const { sheet: raw, attempt } of book.sheets) {
     const own = attempts.get(raw.id) ?? [];
@@ -59,7 +60,7 @@ export function historyScope(request: PublishRequest, region: string | undefined
     }
   }
   return {
-    attempts, phrasings,
+    attempts, phrasings, previousCompactFormat,
     accepts(answer) {
       if (answer.shape === STORY_SHAPE_ID) return answer.questionId !== null && stories.has(answer.questionId);
       return rows.get(answer.shape)?.some((row) => rowHas(row, answer.params) !== false) ?? false;
@@ -107,8 +108,10 @@ export function historyFold(childId: string, scope?: HistoryScope) {
     finish(books: readonly IssuedBook[]): IssuedHistory {
       const attempts = new Map([...last.values()].map((attempt) => [`${attempt.sheetId}/${attempt.attempt}`, attempt]));
       const version = issuedVersion(books);
+      const latestIssuedBook = books.reduce((highest, { number }) => Math.max(highest, number), 0);
       return { version, history: {
         selection: 2, issuedVersion: version, childId, books: [], exposures: [...exposures.values()], lastAttempts: [...attempts.values()], seenPhrasings: [...phrasings.values()],
+        ...(scope?.previousCompactFormat ? {} : { latestIssuedBook }),
       } };
     },
   };

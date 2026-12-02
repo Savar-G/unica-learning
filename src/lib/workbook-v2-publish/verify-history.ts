@@ -3,7 +3,7 @@ import type { Database } from "@/lib/database";
 import { pageContentFingerprint, printedRevision, storedPrintContract, type ScanManifest } from "@/lib/workbook-print-contract";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
-import { allKeysetPages, BOOK_PAGE_ROWS } from "@/lib/workbook-v2-results/supabase-store";
+import { allKeysetPages, BOOK_PAGE_ROWS, KeysetCountGrew, type RunPage } from "@/lib/workbook-v2-results/supabase-store";
 import { answerFingerprint, itemAnswer, type AnswerMembership } from "./contract-writer";
 import { readSavedInput } from "./replay";
 import type { IssuedBook } from "./printed-history";
@@ -19,12 +19,23 @@ type PriorBook = IssuedBook & {
   printManifest: ScanManifest | null;
 };
 
+const ISSUED_LIST_ATTEMPTS = 3;
+
 export async function readIssuedBooks(db: SupabaseClient<Database>, childId: string, parentId: string): Promise<PriorBook[]> {
-  const rows = await allKeysetPages("issued books", (after: number | null) => {
+  const collect = () => allKeysetPages("issued books", (after: number | null) => {
     const query = db.from("workbooks").select("id, number, parent_id, printed_revision, pdf_path, pdf_sha256, print_manifest, input_hash, input_path, engine_version", { count: "exact" })
       .eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").order("number").limit(BOOK_PAGE_ROWS);
     return after === null ? query : query.gt("number", after);
   }, (row) => row.number, true);
+  let rows: Awaited<ReturnType<typeof collect>>;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rows = await collect();
+      break;
+    } catch (error) {
+      if (!(error instanceof KeysetCountGrew) || attempt === ISSUED_LIST_ATTEMPTS) throw error;
+    }
+  }
   return rows.map((row) => ({
     workbookId: row.id, number: row.number, parentId: row.parent_id, printedRevision: row.printed_revision,
     pdfPath: row.pdf_path, pdfSha256: row.pdf_sha256, printManifest: row.print_manifest as ScanManifest | null,
@@ -54,34 +65,38 @@ async function legacyPlan(book: PriorBook, childId: string, files: V2Storage) {
 /** Read one issued revision. The contract supplies membership for new books. Older contracts need their saved input. */
 export async function verifiedAnswers(
   db: SupabaseClient<Database>, files: V2Storage, childId: string, book: PriorBook,
-  read: <T>(query: () => PromiseLike<T>) => Promise<T>,
+  read: RunPage,
 ): Promise<AnswerMembership[]> {
   const { workbookId, parentId } = book;
   if (!book.printedRevision) return failed("the issued book has no print revision");
-  const readPages = allKeysetPages("issued pages", (after: number | null) => read(() => {
+  const readPages = allKeysetPages("issued pages", (after: number | null) => {
     const query = db.from("workbook_pages").select("id, page_number, day_label, page_type, qr_token, image_width, image_height, print_contract", { count: "exact" })
       .eq("workbook_id", workbookId).eq("parent_id", parentId).order("page_number").limit(BOOK_PAGE_ROWS);
     return after === null ? query : query.gt("page_number", after);
-  }), (row) => row.page_number, true);
-  const readSheets = allKeysetPages("issued sheets", (after: string | null) => read(() => {
+  }, (row) => row.page_number, true, read);
+  const readSheets = allKeysetPages("issued sheets", (after: string | null) => {
     const query = db.from("workbook_sheets").select("id, sheet_id, attempt, front_page_number, back_page_number, snapshot_id", { count: "exact" })
       .eq("workbook_id", workbookId).eq("parent_id", parentId).eq("child_id", childId).order("id").limit(BOOK_PAGE_ROWS);
     return after === null ? query : query.gt("id", after);
-  }), (row) => row.id, true);
-  const readQuestions = allKeysetPages("issued questions", (after: string | null) => read(() => {
+  }, (row) => row.id, true, read);
+  const readQuestions = allKeysetPages("issued questions", (after: string | null) => {
     const query = db.from("workbook_questions").select("id, page_id, question_number, package, box_x, box_y, box_width, box_height, regions, teaching", { count: "exact" })
       .eq("workbook_id", workbookId).eq("parent_id", parentId).order("id").limit(BOOK_PAGE_ROWS);
     return after === null ? query : query.gt("id", after);
-  }), (row) => row.id, true);
-  const readAnswers = allKeysetPages("answer history", (after: string | null) => read(() => {
+  }, (row) => row.id, true, read);
+  const readAnswers = allKeysetPages("answer history", (after: string | null) => {
     const query = db.from("workbook_item_answers")
       .select("id, page_id, printed_revision, item_id, sheet_id, row_id, attempt, page_number, question_number, shape, shape_version, params, question_id, phrasing_id, scenario_id, snapshot_id, engine_version", { count: "exact" })
       .eq("child_id", childId).eq("parent_id", parentId).eq("workbook_id", workbookId)
       .order("id").limit(BOOK_PAGE_ROWS);
     return after === null ? query : query.gt("id", after);
-  }), (row) => row.id, true);
+  }, (row) => row.id, true, read);
 
-  const [pages, sheets, questions, answers] = await Promise.all([readPages, readSheets, readQuestions, readAnswers]);
+  const streams = [readPages, readSheets, readQuestions, readAnswers] as const;
+  const [pages, sheets, questions, answers] = await Promise.all(streams).catch(async (error: unknown) => {
+    await Promise.allSettled(streams);
+    throw error;
+  });
 
   const pageById = new Map(pages.map((p) => [p.id, p]));
   const uniqueItems = new Set(answers.map((a) => a.item_id));

@@ -2,6 +2,7 @@
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
 import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
@@ -23,9 +24,21 @@ export const V2_QR_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 /** The text of a page's QR code: the desk link of the page, as a v1 page prints it. */
 export const pageLink = (token: string) => `https://unicalearning.com/tutor/p/${token}`;
 
+const hasStoryPacks = (snapshot: unknown): snapshot is Record<string, unknown> =>
+  isRecord(snapshot) && Object.hasOwn(snapshot, "regionPacks");
+
+export function familyPackProblem(snapshot: unknown, region: string | undefined): string | undefined {
+  if (region === undefined || !hasStoryPacks(snapshot)) return;
+  const packs = plainCopy("Region packs", Object.getOwnPropertyDescriptor(snapshot, "regionPacks")?.value);
+  if (!packs.ok || !Array.isArray(packs.value)) return;
+  if (!packs.value.some((pack) => isRecord(pack) && pack.id === region)) {
+    return `The snapshot has no approved story pack for the family's region "${region}".`;
+  }
+}
+
 /** The engine's book request for an allocation. */
 export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string): BookInputJson {
-  const region = familyRegion ?? request.region;
+  const region = hasStoryPacks(request.snapshot) ? familyRegion ?? request.region : undefined;
   return {
     bookId: workbookId, childId: request.childId,
     sheets: request.sheets.map((s, i) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay, qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) } })),
@@ -102,7 +115,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   if (source.qrTokens.length !== request.sheets.length * 2 || !source.qrTokens.every((t) => V2_QR_TOKEN.test(t)) || new Set(source.qrTokens).size !== source.qrTokens.length) {
     return { ok: false, problems: ["each page needs its own QR token"] };
   }
-  const familyRegion = isRecord(request.snapshot) && Object.hasOwn(request.snapshot, "regionPacks") ? source.familyRegion : undefined;
+  const familyRegion = hasStoryPacks(request.snapshot) ? source.familyRegion : undefined;
   const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion);
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
@@ -122,6 +135,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
+    ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
     days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
     ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
