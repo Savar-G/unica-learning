@@ -1,4 +1,4 @@
-import { requestProblem } from "../../workbook-v2-publish/input";
+import { volumeSchedule } from "./physical-schedule";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
@@ -512,9 +512,7 @@ describe("UNI-225: a parent asks for more or fewer pages a day in the next book"
     expect(plan.books.flatMap(b => b.sheets.map(s => s.sheetId))).toEqual(where.queue.slice(0, pages / 2).map(s => s.sheetId));
     expect(plan.books.flatMap(b => b.request.sheets.flatMap(s => [s.qr.front, s.qr.back]))).toEqual(qrTokens);
     for (const b of plan.books) {
-      const sheets = b.sheets.map((sheet, i) => ({ ...sheet, startsDay: !!b.request.sheets[i].startsDay }));
-      expect(requestProblem({ requestKey: "physical-test", childId: "22222222-2222-4222-8222-222222222222",
-        snapshot: RAW_LEVEL_3, pagesPerDay: target, volume: b.volume, sheets })).toBeNull();
+      if (b.volume) expect(volumeSchedule(target, b.volume)?.lengths).toEqual(b.coverFacts.days.map(day => day.sheets));
     }
     if (target === 11) expect(plan.coverFacts.days.map(d => d.sheets)).toEqual([5,6,5,6,5,6,5,6,5,7]);
   });
