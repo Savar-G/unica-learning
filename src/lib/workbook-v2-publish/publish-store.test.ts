@@ -305,7 +305,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       .toMatchObject({ status: "written", written: 54, problems: [] });
     const fromResults = await results.sheetResults(CHILD);
     expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1166);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(63);
+    const scannedItems = payload.itemAnswers.filter(item => savedPages.includes(item.pageNumber));
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(scannedItems.length);
     expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
   });
 
