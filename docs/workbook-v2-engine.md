@@ -406,6 +406,26 @@ The production route uses the existing `WORKBOOK_V2_TEST_PUBLISH` gate. The brid
 
 A legacy print contract has no item membership fingerprint. Page and sheet counts, topic labels, and the remaining answer rows cannot prove that a book supplies no eligible facts, story phrasings, or prior attempts. The history reader verifies the complete printed chain and the saved input for these books, including when the rows it can see appear irrelevant. If verification fails during a stale compact retry, the reservation stays pending and the job stops before a replacement or upload. Restore access to the original saved input and printed records, verify their hashes, and retry the same request key. If that evidence cannot be recovered, the request stays blocked. Changing the writer switch does not change this retry.
 
+### Retire an unrecoverable reservation
+
+First retry the original request with the same key. If the request failed on issued evidence, restore and verify that evidence before the retry. Retirement leaves the issued evidence checks in force.
+
+Use retirement only when the reservation cannot be recovered and its writer has stopped. The database operator reads the exact row and records the reason for retirement. Use the observed row ID and input hash in the operator call.
+
+Run the operator call in a `READ COMMITTED` transaction.
+
+```sql
+select id, input_hash, workbook_id, workbook_number
+from public.workbook_v2_allocations
+where child_id = '<child ID>'::uuid and request_key = '<request key>';
+
+select workbook_ops.retire_v2_workbook_allocation('<observed row ID>'::uuid, '<observed input hash>');
+```
+
+`retired` records retirement. `existing` reports that the same row was already retired. A refusal for a changed reservation or an issued workbook requires a review of the current state.
+
+Retirement releases that row's claim on unissued sheet attempts. Other active reservations and issued attempts keep their claims. The original key, workbook ID and number stay reserved. Publication and new writes to that workbook folder stop. Existing files stay in the folder for family deletion. Use a new request key only when the child can be planned from verified evidence.
+
 Measured on 2026-11-26 from a laptop against the hosted project, for the full-size book (1,990 questions, PDF 0.92 MB, images 8.9 MB, input 29 KB): allocate 1.3 s, build 4.5 s, upload 3.2 s, publish 8.6 s, total 17.5 s. In the database `publish_v2_workbook` takes 1.1 to 1.4 s (the triggers of the tables are most of it), and the call through PostgREST with its 4.3 MB argument took 5.2 s the first time. A second run gave back the book in 3.6 s and wrote nothing. A function in `sfo1` is near the database; its time is not measured yet.
 
 **Replay:** `npm run workbook:v2:replay -- --workbook <uuid>` (with `SUPABASE_URL` and `SUPABASE_SECRET_KEY`) reads the book's identity and fingerprints, downloads its input file, and compares the input hash, the engine version, the renderer version and each font and drawing file hash before it builds; a difference is named and nothing is built. Then it proves that the PDF and every page image are the same bytes. `--bundle <folder>` (with `input.json` and `expected.json`) and `--input-file` with the expected hashes work offline. The full-size book replayed on a laptop in 4.4 s, the same bytes.
