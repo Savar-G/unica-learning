@@ -25,7 +25,7 @@ alter table scan_photos add column photo_check jsonb;
 \i supabase/migrations/20261130083056_commit_scan_retake.sql
 \i supabase/migrations/20261124065111_scan_photo_reject_reason.sql
 \i supabase/migrations/20261130083746_scan_manual_review.sql
-\i supabase/migrations/20261202090000_scan_review_disposition.sql
+\i supabase/migrations/20261202175129_scan_review_disposition.sql
 do $$
 declare
  parent uuid := gen_random_uuid();
