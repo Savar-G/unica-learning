@@ -1898,6 +1898,11 @@ it("uses the v2 registry for each supported kind and keeps undecidable readings 
     { kind: "whole-number", value: "1200", right: "1,200", wrong: "1201", unclear: "1,20" },
     { kind: "digit", value: "7", right: "7", wrong: "8", unclear: "10" },
     { kind: "quantity", value: "12", unit: "litres", right: "12 litres", wrong: "13", unclear: "12 grams" },
+    { kind: "radical", value: "2sqrt(3)", right: "√12", wrong: "√18", unclear: "√" },
+    { kind: "simplest-radical", value: "2sqrt(3)", right: "2√3", wrong: "√12", unclear: "2√" },
+    { kind: "complex-number", value: "2-3i", right: "-3i+2", wrong: "3i+2", unclear: "2-i?" },
+    { kind: "linear-inequality", value: "x<=-3", right: "-3≥x", wrong: "-3>x", unclear: "x-3" },
+    { kind: "quadratic-solutions", value: "-3, 3", right: "±3", wrong: "3", unclear: "±" },
   ] as const;
   for (const sample of examples) {
     const f = frame("registry-photo", [999]);

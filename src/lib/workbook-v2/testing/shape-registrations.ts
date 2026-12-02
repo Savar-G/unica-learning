@@ -1,4 +1,5 @@
-import { simplifyRootRegistration, productRootRegistration } from "./registrations/roots";
+import { simplifyRootRegistration } from "./registrations/root-simplify";
+import { productRootRegistration } from "./registrations/root-product";
 // The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";

@@ -6,7 +6,7 @@ import { smallSpace } from "./small-space";
 
 interface Limits { factor: Range }
 interface Question { factor: number; base: number }
-const bounds = { min: 2, max: 9 };
+const bounds = { min: 2, max: 15 };
 const bases = [2, 3, 5, 7];
 const key = (kind: "radical" | "simplest-radical", factor: number, base: number): Answer =>
   ({ parts: [{ name: "answer", kind, value: `${factor}sqrt(${base})` }] });
@@ -32,7 +32,7 @@ function radicalShape(simplify: boolean): Shape<Limits, Question> {
     },
     solveAgain(rows) {
       const text = expressionOf(rows) ?? "";
-      const m = (simplify ? /^Simplify sqrt\(([1-9]\d{0,2})\)$/ : /^sqrt\(([1-9]\d?)\) × sqrt\(([2357])\)$/).exec(text);
+      const m = (simplify ? /^Simplify sqrt\(([1-9]\d{0,3})\)$/ : /^sqrt\(([1-9]\d{0,2})\) × sqrt\(([2357])\)$/).exec(text);
       if (!m) return null;
       const radicand = Number(m[1]) * Number(m[2] ?? 1);
       // Remove the largest square divisor and check that squaring restores the operand.
