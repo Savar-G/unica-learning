@@ -367,8 +367,8 @@ export interface MarkingRunOptions {
    */
   aiTimeLeftMs?: () => number;
   /**
-   * Called when the run defers the photo on a clean 429 the store confirmed, with its Retry-After (ms, or null): the
-   * provider is limiting us, so the recovery run stops there instead of spending every queued photo's deferrals.
+   * Reports a clean 429 the store confirmed when it ends the read, with its Retry-After (ms or null).
+   * Recovery stops before it starts another photo. A photo with only a time log can still finish.
    */
   onRateLimit?: (retryAfterMs: number | null) => void;
   /** Cancels the model call, and with it any 429 wait, at once. */
@@ -425,8 +425,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       let confirmed: MarkingFailure | null = null;
       // A dispatch whose settle threw: tried once more at the end with its cost only (never as clean), as before #868.
       let unsettled: { open: string; cost: number | null } | null = null;
-      /** The confirmed clean 429's Retry-After (ms or null); undefined when the last settle confirmed none. */
-      const confirmedRetryAfter = () => confirmed ? confirmed.retryAfterMs : undefined;
+      const reportRateLimit = () => { if (confirmed) options.onRateLimit?.(confirmed.retryAfterMs); };
       /** Settles the open dispatch once (it is closed before the call, so no path settles it twice). True: a clean 429 the store confirmed. */
       const settleOpen = async () => {
         if (!dispatch) return false;
@@ -448,6 +447,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         }
         const admitted = await store.admit(ref, token, transport!.client.model);
         if (typeof admitted === "string") throw new AdmissionRefusal(admitted);
+        confirmed = null;
         dispatch = admitted.dispatch;
       };
       transport = makeClient(beforeAttempt);
@@ -470,24 +470,17 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         observations = readMarkingOutput(frame, captureOnly ? null : output);
         timeLog = readTimeLog(output, captures) ?? timeLog;
       } catch (e) {
+        // A dispatch-count refusal can end a retry after a clean 429. Other admission refusals do not report it.
+        const clean = e instanceof AdmissionRefusal ? e.status === "attempts" && confirmed !== null
+          : e instanceof RetryLater || (!(e instanceof SettleFailure) && await settleOpen().catch(() => false));
+        if (clean) reportRateLimit();
         if (!captureOnly) {
-          // #868: a refusal right after a clean 429 the store confirmed is still the provider limiting us: the caller hears of
-          // it before the refusal pauses the photo.
           if (e instanceof AdmissionRefusal) {
-            // Only a dispatch-count refusal is caused by the rate limit; budget, price, lease and switch refusals are not.
-            if (e.status === "attempts" && confirmedRetryAfter() !== undefined) options.onRateLimit?.(confirmedRetryAfter()!);
             await store.pause(ref, token, e.status);
             monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: e.status });
             return e.status;
           }
-          // #868: defer only on a clean 429 the store confirmed (the last attempt, or one whose wait did not fit). A
-          // settle that fails, or any other failure, counts: the photo waits as `pending` as before.
-          let clean = false;
-          if (!(e instanceof SettleFailure)) {
-            try { clean = e instanceof RetryLater || await settleOpen(); } catch { clean = false; }
-          }
           if (clean) {
-            options.onRateLimit?.(confirmedRetryAfter()!);
             try {
               const deferred = await store.defer(ref, token);
               if (deferred !== "terminal") monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: deferred });

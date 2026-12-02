@@ -531,6 +531,47 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     expect(s.pauses).toEqual(["pending"]);
   });
 
+  const timeAnswer: Step = { answer: { readings: [
+    { ...reading("c1-1", "11:50"), item: "c1" },
+    { ...reading("c1-2", "12:10"), item: "c1" },
+  ] }, cost: 321 };
+  const limit = (ms: number | null): Step => ({ failure: rateLimit(ms) });
+  const unknown: Step = { unknown: true };
+  const captureCases: {
+    name: string; steps: Step[]; notices: (number | null)[]; settles: string[]; charges: (number | null)[];
+    refusal?: "attempts" | "budget" | "price-unverified" | "terminal"; failSettle?: string; refuseClean?: boolean;
+  }[] = [
+    { name: "wait over the cap", steps: [limit(60_000)], notices: [60_000], settles: ["d0"], charges: [0] },
+    { name: "last 429 without Retry-After", steps: [limit(1_000), limit(null)], notices: [null], settles: ["d0", "d1"], charges: [0, 0] },
+    { name: "last settlement throws", steps: [limit(1_000), limit(60_000)], notices: [], settles: ["d0", "d1", "d1"], charges: [0, null], failSettle: "d1" },
+    { name: "first settlement throws", steps: [limit(60_000)], notices: [], settles: ["d0", "d0"], charges: [null], failSettle: "d0" },
+    { name: "store rejects clean evidence", steps: [limit(60_000), unknown], notices: [], settles: ["d0", "d1"], charges: [null, null], refuseClean: true },
+    { name: "retry fails without a 429", steps: [limit(1_000), unknown], notices: [], settles: ["d0", "d1"], charges: [0, null] },
+    { name: "retry succeeds", steps: [limit(1_000), timeAnswer], notices: [], settles: ["d0", "d1"], charges: [0, 321] },
+    { name: "dispatch-count refusal after a clean 429", steps: [limit(1_000)], notices: [1_000], settles: ["d0"], charges: [0], refusal: "attempts" },
+    ...(["budget", "price-unverified", "terminal"] as const).map(refusal => ({
+      name: `${refusal} refusal after a clean 429`, steps: [limit(1_000)], notices: [], settles: ["d0"], charges: [0], refusal,
+    })),
+  ];
+  it.each(captureCases)("finishes an optional time reading and reports only its last confirmed rate limit: $name", async (row) => {
+    const f = frame();
+    f.held = new Map([[1, "covered"], [2, "covered"], [3, "covered"]]);
+    const start = { x: 10, y: 300, width: 40, height: 25 }, finish = { ...start, x: 80 };
+    f.timeLogFields = [{ name: "start", box: start, reach: start }, { name: "finish", box: finish, reach: finish }];
+    const s = new Store(f), notices = vi.fn(), admit = s.admit.bind(s);
+    if (row.failSettle) s.settleFails.add(row.failSettle);
+    s.refuseClean = row.refuseClean ?? false;
+    let admission = 0;
+    s.admit = async (ref, token, model) => ++admission === 2 && row.refusal ? row.refusal : admit(ref, token, model);
+    expect(await timedRun(s, f.photo, scripted([...row.steps]), "capture", [], { onRateLimit: notices })).toBe("finished");
+    expect(notices.mock.calls).toEqual(row.notices.map(ms => [ms]));
+    expect(s.settles).toEqual(row.settles);
+    expect([...s.spend.values()].map(receipt => receipt.charged)).toEqual(row.charges);
+    expect(s.jobs.get(f.photo)).toMatchObject({ done: true, deferrals: 0 });
+    expect(s.pauses).toEqual([]);
+    expect(s.events).toEqual([]);
+  });
+
   it("tells the caller about a confirmed rate limit with its Retry-After, and about nothing else", async () => {
     const limits: (number | null)[] = [];
     const onRateLimit = (ms: number | null) => { limits.push(ms); };
