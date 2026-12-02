@@ -27,7 +27,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.to-improper": "a mixed number w a/b = □ on one line in lowest terms, a bottom of 2 to 16 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
-  "int.signed": "two whole numbers of 1 to 20 with + - × or ÷ on one line, a number below 0 in brackets ((-3) + 5 = □), a division exact; answered as a whole number that may be below 0",
+  "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 
