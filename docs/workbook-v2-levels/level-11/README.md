@@ -4,6 +4,7 @@ Level 11 follows the 20 topic blocks of reference Level K. Each block has ten fr
 
 | File | Use in UNI-214 |
 | --- | --- |
+| [Approvals](approvals.json) | Approved Unica titles, internal BC and US standards tags, ladder sign-off and bank drafting decisions |
 | [Topic map](topic-map.md) | Topic order, working titles, Unica page ranges and evidence inventory |
 | [Ladders](ladders.md) | 400 proposed sides, with a worked opener and a two-sided, same-topic word sheet |
 | [Missing pages](missing-pages.md) | Side-by-side inventory and next step for every opener, front and back without verified method evidence |
@@ -13,7 +14,16 @@ Level 11 follows the 20 topic blocks of reference Level K. Each block has ten fr
 
 The compare records contain 95 captured sides with checked questions and answers. The page descriptions remain single-read, so these records retain their original status and the method tool withholds method facts for all 95. Another 305 sides have no record. The 20 private method records each propose one teaching approach and mark it as a guess. Every ladder line is `own`. Covered questions contribute no inferred text, answer or method.
 
-Every second side begins with same-topic recall and continues at the front's difficulty with less help. Sheet 10 applies the topic to a word problem and progresses to a second step on the back. The first two topics review earlier work. Their placement and any shortening go to founder review before bank drafting.
+Every second side begins with same-topic recall and continues at the front's difficulty with less help. Sheet 10 applies the topic to a word problem and progresses to a second step on the back. The first two topics review earlier work. The approval keeps both review topics at full length.
+
+## Standards tags
+
+The BC tags use course and content names for upper secondary. The US tags use Common Core high school identifiers. A `standardsNote` identifies partial coverage where the ladder combines standards or extends their expectations. The partial topics are **11-6, 11-7, 11-9, 11-10, 11-12, 11-14, 11-15, 11-17 and 11-20**. The tag still identifies the closest applicable content in each pack.
+
+- BC curriculum. [Foundations of Mathematics and Pre-calculus 10](https://curriculum.gov.bc.ca/curriculum/mathematics/10/foundations-of-mathematics-and-pre-calculus), [Pre-calculus 11](https://curriculum.gov.bc.ca/curriculum/mathematics/11/pre-calculus), [Pre-calculus 12](https://curriculum.gov.bc.ca/curriculum/mathematics/12/pre-calculus).
+- US Common Core. [Interpreting Functions](https://www.thecorestandards.org/Math/Content/HSF/IF/), [Building Functions](https://www.thecorestandards.org/Math/Content/HSF/BF/), [Reasoning with Equations and Inequalities](https://www.thecorestandards.org/Math/Content/HSA/REI/), [Arithmetic with Polynomials and Rational Expressions](https://www.thecorestandards.org/Math/Content/HSA/APR/), [The Real Number System](https://www.thecorestandards.org/Math/Content/HSN/RN/).
+
+## Validation
 
 The raw pages, worked examples, method records and interactive founder review stay private. Set the two input paths to the private prep snapshot and method folder before running the checks. The stand-in contents record belongs to that snapshot alone.
 
