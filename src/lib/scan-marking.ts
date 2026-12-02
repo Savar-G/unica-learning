@@ -94,6 +94,7 @@ export interface MarkingFrame extends PageForObservation {
   contentBounds?: Box;
   limitReach?: (box: Box, reach: Box) => Box;
   timeLogFields?: TimeLogVisibility;
+  cropTimeBox?: MarkingReachCrop;
   questions: (PageForObservation["questions"][number] & { regions: readonly PrintedRegion[] | null })[];
   /** Questions at the photo edge and questions held for team review. */
   cutOff?: readonly number[];
@@ -408,7 +409,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
     // A capture shares the answer request. With no answer to read, a capture-only request is optional: when it cannot
     // run or fails, its dispatch is settled and the page's marks go on exactly as without it.
     const captureOnly = local.length === 0;
-    if (local.length || captures.length) {
+    if (local.length || (captures.length && frame.cropTimeBox)) {
       let dispatch: string | null = null;
       let transport: MarkingTransport | null = null;
       let deadline = Infinity;
@@ -460,7 +461,8 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         const timeout = markingAiTimeout(options.aiTimeLeftMs ? options.aiTimeLeftMs() : null);
         if (timeout === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + timeout;
-        const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach);
+        const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach, frame.cropTimeBox);
+        if (!prepared) throw new RetryLater();
         const remaining = markingAiTimeout(Math.min(deadline - clockMs(), options.aiTimeLeftMs?.() ?? Infinity));
         if (remaining === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + remaining;

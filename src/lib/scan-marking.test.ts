@@ -546,6 +546,7 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     { name: "last settlement throws", steps: [limit(1_000), limit(60_000)], notices: [], settles: ["d0", "d1", "d1"], charges: [0, null], failSettle: "d1" },
     { name: "first settlement throws", steps: [limit(60_000)], notices: [], settles: ["d0", "d0"], charges: [null], failSettle: "d0" },
     { name: "store rejects clean evidence", steps: [limit(60_000), unknown], notices: [], settles: ["d0", "d1"], charges: [null, null], refuseClean: true },
+    { name: "both attempts fail without known cost", steps: [unknown, unknown], notices: [], settles: ["d0", "d1"], charges: [null, null] },
     { name: "retry fails without a 429", steps: [limit(1_000), unknown], notices: [], settles: ["d0", "d1"], charges: [0, null] },
     { name: "retry succeeds", steps: [limit(1_000), timeAnswer], notices: [], settles: ["d0", "d1"], charges: [0, 321] },
     { name: "dispatch-count refusal after a clean 429", steps: [limit(1_000)], notices: [1_000], settles: ["d0"], charges: [0], refusal: "attempts" },
@@ -558,6 +559,7 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     f.held = new Map([[1, "covered"], [2, "covered"], [3, "covered"]]);
     const start = { x: 10, y: 300, width: 40, height: 25 }, finish = { ...start, x: 80 };
     f.timeLogFields = [{ name: "start", box: start, reach: start }, { name: "finish", box: finish, reach: finish }];
+    f.cropTimeBox = async () => new Uint8Array([1]);
     const s = new Store(f), notices = vi.fn(), admit = s.admit.bind(s);
     if (row.failSettle) s.settleFails.add(row.failSettle);
     s.refuseClean = row.refuseClean ?? false;
@@ -566,7 +568,7 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     expect(await timedRun(s, f.photo, scripted([...row.steps]), "capture", [], { onRateLimit: notices })).toBe("finished");
     expect(notices.mock.calls).toEqual(row.notices.map(ms => [ms]));
     expect(s.settles).toEqual(row.settles);
-    expect([...s.spend.values()].map(receipt => receipt.charged)).toEqual(row.charges);
+    expect([...s.spend.values()].map(receipt => [receipt.reserved, receipt.charged])).toEqual(row.charges.map(charge => [10_000, charge]));
     expect(s.jobs.get(f.photo)).toMatchObject({ done: true, deferrals: 0 });
     expect(s.pauses).toEqual([]);
     expect(s.events).toEqual([]);
@@ -1951,35 +1953,48 @@ it("reads the time boxes on a first page whose answers need no reading and never
   const all = new Map([[1, "covered"], [2, "covered"], [3, "covered"]] as const);
   // Each case runs a second photo of the page (or a covered one) with and without its time boxes: the marks must match.
   const cases: { name: string; held?: typeof all; scoredFirst: boolean; ai: (requests: AiJsonRequest[]) => MarkingClientFactory;
-    timeLog: TimeLogReading; sent: boolean; refuseSettle?: boolean; short?: boolean }[] = [
+    timeLog: TimeLogReading; sent: boolean; refuseSettle?: boolean; short?: boolean; fullBudget?: boolean;
+    crop?: "missing" | "start" | "finish" | "invalid" | "throws" | "cut-off" }[] = [
     { name: "answers already scored", scoredFirst: true, ai: requests => client(times, requests), timeLog: read, sent: true },
     { name: "every answer covered", held: all, scoredFirst: false, ai: requests => client(times, requests), timeLog: read, sent: true },
     { name: "marking client off", scoredFirst: true, ai: () => () => null, timeLog: unclear, sent: false },
     { name: "admission refuses", scoredFirst: true, ai: requests => client(times, requests, null, "unpriced"), timeLog: unclear, sent: false },
+    { name: "the shared monthly budget is full", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, fullBudget: true },
     { name: "time is short", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, short: true },
+    ...(["missing", "start", "finish", "invalid", "throws", "cut-off"] as const).map(crop => ({
+      name: `crop unavailable: ${crop}`, scoredFirst: true, ai: (requests: AiJsonRequest[]) => client(times, requests), timeLog: unclear, sent: false, crop,
+    })),
     { name: "provider failure", scoredFirst: true, ai: requests => client(async () => { throw Error("PRIVATE"); }, requests), timeLog: unclear, sent: true },
     { name: "settlement failure", scoredFirst: true, ai: requests => client(times, requests, 321), timeLog: read, sent: true, refuseSettle: true },
   ];
   for (const row of cases) {
     const outcome = async (withTimes: boolean) => {
+      const cropTimeBox: MarkingFrame["cropTimeBox"] = row.crop === "missing" ? undefined : async (_image, box) => {
+        if (row.crop === "throws") throw Error("unreadable crop");
+        if ((row.crop === "start" && box === first) || (row.crop === "finish" && box === last)) return null;
+        return new Uint8Array(row.crop === "invalid" ? [] : [1]);
+      };
       const later: MarkingFrame = { ...frame("photo-later"), ...(row.held ? { held: row.held } : {}),
-        ...(withTimes ? { timeLogFields: timeLogFields(contract, () => true) } : {}) };
+        ...(withTimes ? { timeLogFields: timeLogFields(contract, () => row.crop !== "cut-off"), cropTimeBox } : {}) };
       const store = new Store(frame("photo-first"), later), requests: AiJsonRequest[] = [];
       if (row.scoredFirst) expect(await run(store, "photo-first", client(output(["0", "12", "9"])))).toBe("finished");
       store.clock += 181_000;
       const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
-      const before = store.settles.length;
+      const before = store.settles.length, priorAdmissions = store.roles.length;
       if (withTimes && row.refuseSettle) store.settleFails.add(`d${store.spend.size}`);
+      if (withTimes && row.fullBudget) store.spend.set("shared", { period: new Date(store.clock).toISOString().slice(0, 7), reserved: MARKING_CAP_MICROS, charged: null });
       const ai = withTimes ? row.ai(requests) : () => { throw Error("no call without time boxes"); };
       const status = await runScanMarking(store, { parent: P, photo: later.photo }, later.photo, ai,
         () => new Date(store.clock).toISOString(), { aiTimeLeftMs: row.short ? () => 1 : undefined });
       return { status, items: [...store.items.values()].map(m => m.observation), events: store.events.length, pauses: store.pauses,
-        timeLog: extract.mock.calls[0]?.[5], requests, settles: store.settles.length - before };
+        timeLog: extract.mock.calls[0]?.[5], requests, settles: store.settles.length - before, admissions: store.roles.length - priorAdmissions };
     };
     const without = await outcome(false), withTimes = await outcome(true);
     expect(withTimes, row.name).toMatchObject({ status: without.status, items: without.items, events: without.events, pauses: without.pauses, timeLog: row.timeLog });
     expect(withTimes.settles, row.name).toBe(row.refuseSettle ? 2 : Number(row.sent));
     expect(withTimes.requests, row.name).toHaveLength(Number(row.sent));
+    if (row.crop) expect(withTimes.admissions, row.name).toBe(0);
+    if (row.fullBudget) expect(withTimes.admissions, row.name).toBe(1);
     if (row.sent) {
       const metadata = withTimes.requests[0].content[0];
       if (metadata.type !== "text") throw Error("request metadata");
