@@ -35,12 +35,12 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 - **PRs & merges:** Open a PR yourself when done—do not ask first. **Never merge to `main` unless Savar asks** (merging deploys production).
 - **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, optional preview link, and technical/agent details inside `<details>`.
 - **Post-merge ("merge and clean up"):** Delete merged remote & local branches, remove task worktree, fast-forward local `main`, verify `test` CI + prod (and LiveKit deploy if `worker/maya-voice/` changed).
-- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`npx vercel@latest redeploy <url>` for infra failures). Manual preview only when needed (`vercel deploy`).
+- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`vercel redeploy` on infra failures). Manual preview only when needed (`vercel deploy`).
 - **Git LFS:** `.design/` media uses LFS (`git lfs install`; `git add --renormalize .design` if dirty after merge). Never put `src/` or `public/` assets in LFS (Vercel builds with LFS off).
 
 ## Verification & done gate
 
-- **Done gate:** Run `npm run check:fast` in the inner loop; run `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` once before pushing. Never raise CI `timeout-minutes`; speed up or shard the job.
+- **Done gate:** Run `npm run check:fast` in the inner loop; run `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` once before pushing. Never raise CI `timeout-minutes`; justify and offset new CI time (`docs/ci/`).
 - **Maya / worker:** When touching `src/lib/maya/` or `worker/`, also run `npm run voice:test && npm run voice:typecheck` and `src/lib/maya-text*.test.ts`. Maya changes merge on green CI; run `npm run maya:practice` after a batch lands on `main` (`docs/maya-practice.md`).
 - **Evidence before confidence:** Green builds aren't proof for routes, webhooks, crons, or UI. Verify runtime behavior (401 vs 200, browser, DB probe) and state anything unverified.
 - **Browser checks:** Use `aside --account u0` (`aside exec`/`repl`; `aside guide repl` once) for auth, email, E2E, and local checks—no Playwright/Puppeteer (except `print-engine-chromium.ts`). Use T3 `preview_*` when asked.
