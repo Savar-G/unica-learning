@@ -410,7 +410,11 @@ A legacy print contract has no item membership fingerprint. Page and sheet count
 
 First retry the original request with the same key. If the request failed on issued evidence, restore and verify that evidence before the retry. Retirement leaves the issued evidence checks in force.
 
-Use retirement only when the reservation cannot be recovered and its writer has stopped. The database operator reads the exact row and records the reason for retirement. Use the observed row ID and input hash in the operator call.
+Use retirement only when the reservation cannot be recovered and its writer has stopped. Find each attempt for the exact child and request key. For an HTTP attempt, record the matching server invocation ID and its terminal status. For a local job, record the matching process or job ID and its exit. Confirm with the caller that no retry is queued or running for that key.
+
+A client timeout or the age of a reservation gives no evidence that the writer stopped. If the activity of any attempt is uncertain, leave the reservation alone.
+
+The database operator reads the exact row and records the reason and evidence for retirement. Use the observed row ID and input hash in the operator call.
 
 Run the operator call in a `READ COMMITTED` transaction.
 
