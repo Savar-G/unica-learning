@@ -4,7 +4,7 @@ import { expressionOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral"] as const;
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { mode: Mode | "any"; coefficient: Range; input: Range }
 interface Question { mode: Mode; a: number; b: number }
@@ -20,6 +20,8 @@ function list(limits: Limits): Question[] {
 }
 function prompt({ mode, a, b }: Question) {
   switch (mode) {
+    case "pythagoras": return `Right legs ${a*a + 2*a*b}, ${2*b*(a+b)}. Hypotenuse`;
+    case "logarithm": return `log base ${a} of ${a**b}`;
     case "quadratic": return `f(x)=${a}x^2+1, f(${b})`;
     case "remainder": return `Remainder: (${a}x^2+1)/(x-${b})`;
     case "limit": return `lim x->${b}: ${a}(x^2-${b*b})/(x-${b})`;
@@ -28,6 +30,8 @@ function prompt({ mode, a, b }: Question) {
   }
 }
 function arithmetic({ mode, a, b }: Question) {
+  if (mode === "pythagoras") return { expression: `(${a+b} × ${a+b}) + (${b} × ${b})`, value: (a+b)**2+b*b };
+  if (mode === "logarithm") return { expression: Array.from({length:b}, () => String(a)).join(" × "), value: b };
   if (mode === "quadratic" || mode === "remainder") return { expression: `${a} × ${b} × ${b} + 1`, value: a*b*b+1 };
   if (mode === "integral") return { expression: `${a} × ${b} × ${b} - 0`, value: a*b*b };
   return { expression: mode === "derivative" ? `2 × ${a} × ${b}` : `${a} × (${b} + ${b})`, value: 2*a*b };
@@ -35,6 +39,8 @@ function arithmetic({ mode, a, b }: Question) {
 const key = (v: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(v) }] });
 const answer = (q: Question) => key(arithmetic(q).value);
 const readers: Record<Mode, RegExp> = {
+  pythagoras: /^Right legs (\d+), (\d+)\. Hypotenuse$/,
+  logarithm: /^log base ([2-9]) of ([1-9]\d{0,8})$/,
   quadratic: /^f\(x\)=([2-9])x\^2\+1, f\(([2-9])\)$/,
   remainder: /^Remainder: \(([2-9])x\^2\+1\)\/\(x-([2-9])\)$/,
   derivative: /^f\(x\)=([2-9])x\^2, f'\(([2-9])\)$/,
@@ -47,6 +53,19 @@ function read(rows: readonly string[]) {
     const found = readers[mode].exec(text);
     if (!found) continue;
     const [first, second, square, last] = found.slice(1).map(Number);
+    if (mode === "logarithm") {
+      let power = second, exponent = 0;
+      while (power > 1 && power % first === 0) { power /= first; exponent++; }
+      if (power !== 1 || exponent < bounds.min || exponent > bounds.max) return null;
+      return { question: { mode, a: first, b: exponent }, answer: key(exponent) };
+    }
+    if (mode === "pythagoras") {
+      const hypotenuse = Math.sqrt(first**2 + second**2);
+      if (!Number.isInteger(hypotenuse)) return null;
+      const b = Math.sqrt((hypotenuse-first)/2), a = Math.sqrt((hypotenuse+first)/2)-b;
+      if (![a,b].every(n => Number.isInteger(n) && n >= bounds.min && n <= bounds.max)) return null;
+      return { question: { mode, a, b }, answer: key(hypotenuse) };
+    }
     const a = mode === "integral" ? first / 2 : mode === "limit" ? second : first;
     const b = mode === "limit" ? first : second;
     if (mode === "limit" && (last !== b || square !== b*b)) return null;
@@ -69,6 +88,10 @@ export const functionValues: Shape<Limits, Question> = {
   answer, face: q => expressionFace(prompt(q)), solveAgain: read,
   steps(q) {
     const { expression, value } = arithmetic(q);
+    if (q.mode === "logarithm") {
+      // Divide by the base repeatedly and count those divisions.
+      return [`${expression} = ${q.a**q.b}`, `${Array.from({ length: q.b }, () => "1").join(" + ")} = ${value}`, String(value)].map(text => ({ text, marks: [] }));
+    }
     return [`${expression} = ${value}`, String(value)].map(text => ({ text, marks: [] }));
   },
 };

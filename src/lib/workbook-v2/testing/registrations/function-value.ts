@@ -1,12 +1,14 @@
 import type { Answer } from "../../contract";
 import { line, expressionIn, said } from "../fraction-facts";
 import { rangeLimit, choiceLimit, type ShapeRegistration } from "../shape-registration";
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral"];
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm"];
 const limits = { coefficient: { min: 2, max: 9 }, input: { min: 2, max: 9 }, mode: "any" };
 const key = (n: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(n) }] });
 function forms(a: number, b: number) {
   const f = (x: number) => a*x*x;
   return [
+    ["logarithm", `log base ${a} of ${a**b}`, Array.from({length:b}, () => String(a)).join(" × "), b],
+    ["pythagoras", `Right legs ${(a+b)**2-b*b}, ${2*b*(a+b)}. Hypotenuse`, `(${a+b} × ${a+b}) + (${b} × ${b})`, Math.sqrt(((a+b)**2-b*b)**2+(2*b*(a+b))**2)],
     ["quadratic", `f(x)=${a}x^2+1, f(${b})`, `${a} × ${b} × ${b} + 1`, f(b)+1],
     ["remainder", `Remainder: (${a}x^2+1)/(x-${b})`, `${a} × ${b} × ${b} + 1`, f(b)+1],
     ["limit", `lim x->${b}: ${a}(x^2-${b*b})/(x-${b})`, `${a} × (${b} + ${b})`, a*(b+b)],
@@ -20,11 +22,11 @@ const byText = new Map<string, (typeof questions)[number]>(questions.map(q => [q
 export const functionRegistration: ShapeRegistration = {
   id: "function.value", working: "fractions",
   limits: { coefficient: rangeLimit(2, 9), input: rangeLimit(2, 9), mode: choiceLimit(modes, "any") },
-  space: questions.map(q => line(q.text)), cases: [{ name: "all five calculations", limits }],
+  space: questions.map(q => line(q.text)), cases: [{ name: "all calculations", limits }],
   read(rows) {
     const q = byText.get(expressionIn(rows) ?? "");
     return q ? { answer: key(q.value), widths: { characters: q.text.length }, features: { coefficient: q.a, input: q.b, mode: q.mode },
-      steps: [`${q.calculation} = ${q.value}`, String(q.value)].map(said) } : null;
+      steps: (q.mode === "logarithm" ? [`${q.calculation} = ${q.a**q.b}`, `${Array(q.b).fill("1").join(" + ")} = ${q.b}`, String(q.b)] : [`${q.calculation} = ${q.value}`, String(q.value)]).map(said) } : null;
   },
   smallSpaces: [{ name: "one quadratic at two inputs", limits: { coefficient: {min:2,max:2}, input:{min:2,max:3}, mode:"quadratic" }, questions: [line("f(x)=2x^2+1, f(2)"), line("f(x)=2x^2+1, f(3)")] }],
   witnesses: [
