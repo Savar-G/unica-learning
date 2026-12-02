@@ -1,3 +1,4 @@
+import { simplifyRootRegistration, productRootRegistration } from "./registrations/roots";
 // The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
@@ -59,4 +60,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   squareRootRegistration,
   functionRegistration,
   quadraticRegistration,
+  simplifyRootRegistration,
+  productRootRegistration,
 ];

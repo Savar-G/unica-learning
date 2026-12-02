@@ -1,3 +1,4 @@
+import { simplifyRadical, radicalProduct } from "./radical";
 import { addColumn } from "./add-column";
 import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
@@ -67,4 +68,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   squareRoot,
   functionValues,
   quadratic,
+  simplifyRadical,
+  radicalProduct,
 ]);
