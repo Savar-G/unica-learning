@@ -20,8 +20,8 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
       .eq("parent_id", parent).eq("child_id", child).eq("status", "shipped").order("number", { ascending: false }).limit(1).maybeSingle(),
     readRevision(),
   ]);
-  if (error) throw new Error("Workbook lookup failed");
-  if (book?.generator !== "v2") return null;
+  // Without a confirmed v2 workbook, let the independent history reader serve this tab.
+  if (error || book?.generator !== "v2") return null;
   const level = bookLevelLabel({ levelData: book });
   if (!level || !book.bank_snapshot_id) throw new Error("Missing workbook level");
   if (!book.bank_snapshot_hash) throw new Error("Missing workbook snapshot hash");
@@ -52,6 +52,7 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const daily = book.pages_per_day ?? pace?.pagesPerDay;
   if (!daily || daily < 2 || daily % 2) throw new Error("Missing workbook pace");
   const next = nextBookSheets(position, { pagesPerDay: daily, days: pace?.days ?? DEFAULT_DAYS });
+  if (position.queue.length && typeof next[0] === "string") throw new Error("Next book unavailable");
   const pages = next.flatMap(entry => {
     if (typeof entry === "string" || entry.reason === "new") return [];
     const sheet = snapshot.sheets.get(entry.sheetId)!;

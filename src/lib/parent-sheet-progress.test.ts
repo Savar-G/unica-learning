@@ -12,8 +12,8 @@ vi.mock("./workbook-v2-bank/snapshot-read", () => ({
   readSnapshot: async (_store: unknown, id: string) => ({ ok: id === "frozen-row", snapshot }),
 }));
 
-function database(generator: string, pending = false, reads: string[] = []) {
-  const [first, second] = snapshot.sheets;
+function database(generator: string, pending = false, reads: string[] = [], issued = 2, repeatIndex = 1) {
+  const sheets = snapshot.sheets.slice(0, issued);
   const book = { id: "book", generator, levels: [3], bank_snapshot_id: snapshot.id, bank_snapshot_hash: "hash",
     number: 1, pages_per_day: 4, parent_id: "family", printed_revision: "rev" };
   const rows: Record<string, object[]> = {
@@ -21,10 +21,10 @@ function database(generator: string, pending = false, reads: string[] = []) {
     bank_snapshots: [{ id: "frozen-row" }],
     scan_marking_revisions: [{ revision: 2, sheet_results_revision: pending ? 1 : 2 }],
     child_bank_state: [], workbook_scan_receipts: [], workbook_pages: [],
-    workbook_sheets: [first, second].map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
+    workbook_sheets: sheets.map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
       attempt: 1, front_page_number: i * 2 + 1, back_page_number: i * 2 + 2, queue_reason: "new" })),
-    child_sheet_results: [first, second].map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
-      attempt: 1, printed_revision: "rev", items_total: 10, items_scored: 10, mistakes: i * 3, result: i ? "repeat" : "mastered", marks_version: 2 })),
+    child_sheet_results: sheets.map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
+      attempt: 1, printed_revision: "rev", items_total: 10, items_scored: 10, mistakes: i === repeatIndex ? 3 : 0, result: i === repeatIndex ? "repeat" : "mastered", marks_version: 2 })),
   };
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -54,6 +54,13 @@ describe("parent sheet progress", () => {
       level: "Level 3", mastered: 1, topic: { code: snapshot.topics[0].code, title: snapshot.topics[0].title },
       pages: [`Pages ${firstPage}–${firstPage + 1}`], notices: [],
     });
+  });
+
+  it("distinguishes a final pending repeat from a completed level", async () => {
+    const count = snapshot.sheets.length;
+    await expect(parentSheetProgress(database("v2", false, [], count), "family", "child")).rejects.toThrow("Next book unavailable");
+    expect(await parentSheetProgress(database("v2", false, [], count, -1), "family", "child"))
+      .toMatchObject({ mastered: count, pages: [] });
   });
 
   it("leaves v1 history available and withholds a v2 count while marks are rebuilding", async () => {
