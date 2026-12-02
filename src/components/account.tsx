@@ -1,7 +1,7 @@
 "use client";
 
-// Parent account screens for the online assessment (#62, D-082): signup, sign-in, the children list.
 // Server writes go through /api/account/*; the browser holds only the publishable key and the parent's own session.
+import { interestPickerOpen } from "@/lib/learning-style";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -114,7 +114,7 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
           {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{CURRICULA[k]}</option>)}
         </select>
       </Field>
-      <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />
+      {interestPickerOpen() && <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />}
     </>
   );
 }

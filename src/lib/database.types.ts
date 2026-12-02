@@ -11612,6 +11612,21 @@ export type Database = {
             }
             Returns: Json
           }
+        | {
+            Args: {
+              p_child_grade: number
+              p_child_name: string
+              p_child_province: string
+              p_email: string
+              p_interests: string[]
+              p_name: string
+              p_parent: string
+              p_phone: string
+              p_postal: string
+              p_source: Json
+            }
+            Returns: Json
+          }
       decide_family_deletion: {
         Args: { keep_family: boolean; p: string; token: string }
         Returns: boolean

@@ -17,7 +17,7 @@ import {
   cardAnswered,
   feelingLabel,
   goalLabel,
-  INTEREST_MAX,
+  INTEREST_MAX, interestPickerOpen, LEGACY_INTERESTS,
   interestLabel,
   LEARNING_ROUTE,
   LEARNING_STYLES,
@@ -183,7 +183,19 @@ export function LearningStep({ childId, name, start, place, editInterests = fals
           </div>
         </fieldset>
 
-        <div id="child-interests"><InterestPicker selected={form.interests} onChange={(interests) => setForm((f) => ({ ...f, interests }))} /></div>
+        {interestPickerOpen() ? <div id="child-interests"><InterestPicker selected={form.interests} onChange={(interests) => setForm((f) => ({ ...f, interests }))} /></div> : (
+        <fieldset className="lrn-q">
+          <legend>What is {name} interested in? <span>Optional. We set the story problems in these.</span></legend>
+          <div className="lrn-picks">
+            {LEGACY_INTERESTS.map((i) => (
+              <label key={i.id} className="lrn-pick is-small">
+                <input type="checkbox" disabled={!form.interests.includes(i.id) && form.interests.length >= INTEREST_MAX} checked={form.interests.includes(i.id)} onChange={() => setForm((f) => ({ ...f, interests: toggle(f.interests, i.id) }))} />
+                {i.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        )}
 
         <div className="lrn-q fld">
           <label htmlFor={`lrn-note-${childId}`}>What does {name} find hard in math? <span>Optional.</span></label>

@@ -22,6 +22,19 @@ export const STYLE_MAX = 2;
 
 /** The settings of the story problems. */
 export const INTEREST_QUESTION = "What is your child interested in?";
+export const LEGACY_INTERESTS = [
+  { id: "animals", label: "Animals" },
+  { id: "sports", label: "Sports" },
+  { id: "space", label: "Space" },
+  { id: "cooking", label: "Cooking" },
+  { id: "games", label: "Games" },
+  { id: "music", label: "Music" },
+  { id: "art", label: "Art and drawing" },
+  { id: "nature", label: "Nature" },
+  { id: "vehicles", label: "Cars and trains" },
+  { id: "building", label: "Building things" },
+] as const;
+export const interestPickerOpen = () => process.env.NEXT_PUBLIC_CHILD_INTEREST_PICKER === "on";
 export const INTEREST_MAX = 3;
 export const INTERESTS = [
   { id: "animals", label: "Animals" },
