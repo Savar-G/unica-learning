@@ -41,5 +41,5 @@ A new level, and any new topic or page layout (for example long division, fracti
 4. A change the audit makes to a shared element (header, note, footer, cover) applies to every level, not only the new one.
 
 ## Completion Criteria
-- Every off-site/print prototype hands founders individual drag-and-drop PNGs (not only one monolithic sheet) when FigJam review is requested, and every next round accounts for every sticky note, unresolved comment, and freehand mark seen in `get_figjam` (including node screenshots) and `get_comments`.
+- Every off-site/print prototype puts each variation on the board as its own native frame when FigJam review is requested (PNG files only when someone asks for them), and every next round accounts for every sticky note, unresolved comment, and freehand mark seen in `get_figjam` (including node screenshots) and `get_comments`.
 - Every live web UI review round accounts for every unresolved thread returned by `list_toolbar_threads` before requesting re-review.
