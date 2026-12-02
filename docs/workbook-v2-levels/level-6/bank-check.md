@@ -6,9 +6,9 @@ The private authoring draft covers 20 topics and 200 two-sided sheets. It has 21
 
 | Scope | Result |
 | --- | --- |
-| Topic 6-17, sheets 1–10 | Imported and exported the same draft through the local Level 6 working-copy store. The native bank check passed 10 sheets, 32 rows, 200 seeds, and 24,000 generated questions. All 20 sample sides rendered. |
+| Topic 6-17, sheets 1–10 | Imported and exported the same draft through the local Level 6 working-copy store. The native bank check passed 10 sheets, 34 rows, 200 seeds, and 24,000 generated questions. All 20 sample sides rendered. |
 | All 20 topics | The native importer refused the full draft before writing. The bank check found 1,086 missing-shape and missing-layout entries. |
-| Worked examples | 21 examples appear in the authoring review. The print engine needs a Solution area on the opening front of each topic. |
+| Worked examples | 21 examples appear in the authoring review. The print engine needs a Solution area on the opening front of each topic. Topic 6-17 sheet 2 also needs a place for a started equation on the front. |
 
 The remaining layouts need full-width maths practice (300 sides), column working (42 sides), and story working with non-whole-number answers (38 sides). The practice review checks that recall appears first and follows the approved steps. Engine difficulty, answer reading, and print fit still need verification once the missing shapes are available. Six print headings were shortened to fit the 44-character limit. The approved headings are retained with the draft.
 
@@ -16,7 +16,7 @@ The remaining layouts need full-width maths practice (300 sides), column working
 
 | Rows | Capacity for one full unseen repeat |
 | --- | --- |
-| Topic 6-17, all 32 rows | Native capacity reaches two attempts on all ten sheets. |
+| Topic 6-17, all 34 rows | Native capacity reaches two attempts on all ten sheets. |
 | Topics 6-1 to 6-16 and 6-18 to 6-20, practice sheets 1–9 | The draft pools can supply two attempts with distinct items across both sides after widening the chains with cancellation, common multiples, and familiar terminating conversions. Recheck with the registered generators. |
 | Topics 6-1 to 6-16 and 6-18 to 6-20, sheet 10, both sides | All 38 story rows have three defined questions for three positions. Each side needs three more distinct questions for a full unseen repeat. Four wording options for a question count as one question. |
 
