@@ -1,4 +1,4 @@
-import { validExpression, matchExpression } from "./polynomial-answer";
+import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -137,12 +137,15 @@ export const ANSWER_RULES = {
   },
   "simplified-expression": {
     isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
-    acceptedForms: part => [part.value],
+    acceptedForms: part => expressionForms(part.value),
     match: (text, part) => matchExpression(text, part.value),
   },
   "solution-pair": {
     isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
-    acceptedForms: part => [part.value],
+    acceptedForms: part => {
+      const [x, y] = part.value.slice(1, -1).split(", ");
+      return [part.value, `x = ${x}, y = ${y}`, `y = ${y}, x = ${x}`];
+    },
     match: (text, part) => exactly(solutionPair(text), part),
   },
   "signed-number": {

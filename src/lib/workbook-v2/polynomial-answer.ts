@@ -86,3 +86,13 @@ export function matchExpression(text: string, expected: string) {
   const right = actual.complete && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
   return { value: text.trim(), right };
 }
+
+/** Representative alternatives for the stored key. The reader checks all term and factor orders. */
+export function expressionForms(value: string): string[] {
+  const factored = /^([+-]?(?:\d+x?|x))(\([^()]+\))$/.exec(value);
+  if (factored) return [value, `${factored[2]} × ${factored[1]}`];
+  const terms = value.replace(/\s+/g, "").match(/[+-]?[^+-]+/g);
+  if (!terms || terms.length < 2 || value.includes("(")) return [value];
+  const reversed = terms.map(term => /^[+-]/.test(term) ? term : "+" + term).reverse().join("").replace(/^\+/, "");
+  return reversed !== value && matchPolynomial(reversed, value)?.right ? [value, reversed] : [value];
+}
