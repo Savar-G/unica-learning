@@ -77,7 +77,7 @@ describe("the contract writer", () => {
     }
     // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach. Maya does
     // not teach a signed number yet: its package keeps the answer for the parent answer key.
-    const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair"].includes(p.kind))).length;
+    const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"].includes(p.kind))).length;
     expect(algebra).toBeGreaterThan(0);
     expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 5);
     expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 6);

@@ -224,11 +224,16 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity, a fraction, an improper fraction and a signed number", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair"]));
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"]));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
+      ["quadratic roots", item => item.answerKind === "quadratic-solutions"],
+      ["complex product", item => item.answerKind === "complex-number"],
+      ["linear inequality", item => item.answerKind === "linear-inequality"],
+      ["square root product", item => item.answerKind === "radical"],
+      ["simplified radical", item => item.answerKind === "simplest-radical"],
       ["collected expression", item => item.answerKind === "simplified-expression" && item.answerValue.includes("^")],
       ["common factor", item => item.answerKind === "simplified-expression" && item.answerValue.includes("(")],
       ["solution pair", item => item.answerKind === "solution-pair"],

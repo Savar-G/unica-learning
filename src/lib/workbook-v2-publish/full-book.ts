@@ -1,3 +1,4 @@
+import { upperAlgebraSide } from "../workbook-v2/testing/upper-algebra-side";
 import { algebraSide } from "../workbook-v2/testing/algebra-side";
 // A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (7 copies of eight invented
 // sheets, written here as TypeScript data) and the plan of a whole book of 54 sheets (108 pages and the 4 of the cover, 112
@@ -166,6 +167,7 @@ export const FULL_BOOK_SNAPSHOT = {
   }))).flat(),
   sheets: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.sheets.map((sheet, i) => {
     const firstPage = 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1;
+    if (sheet.id === "times-facts" && copy === 1) return { ...sheet, id: idOf(sheet.id, copy), firstPage, back: upperAlgebraSide };
     return idOf(sheet.id, copy) === REPLACED ? { ...PLACE_VALUES, firstPage } : { ...sheet, id: idOf(sheet.id, copy), firstPage };
   })).flat(),
 };

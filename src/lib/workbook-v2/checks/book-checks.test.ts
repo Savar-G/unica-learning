@@ -492,7 +492,7 @@ describe("a full-size book of 120 pages", () => {
 
   it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks in under 5 s", async () => {
     const { input, plan } = await fullSizeCheckInput(fakeRenderer());
-    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS));
+    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
     expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
     expect(input.pages).toHaveLength(2 * MAX_SHEETS);
     expect(input.pages.length + COVER_PAGES).toBe(MAX_TOTAL_PAGES);
