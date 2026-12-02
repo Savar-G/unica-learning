@@ -22,7 +22,7 @@ interface Edge { to: number; capacity: number; cost: Cost; reverse: number }
  * Minimum-cost assignment. The first uses of a key have no repeat cost, up to the free capacity
  * for its side and for the sheet. Residual paths can move earlier choices between rows.
  */
-export function match<T>(demands: readonly Demand<T>[], free: (key: number, side?: number) => number) {
+function minimumCost<T>(demands: readonly Demand<T>[], free: (key: number, side?: number) => number, repeats: boolean) {
   const source = 0, sink = 1;
   const graph: Edge[][] = [[], []];
   const node = () => graph.push([]) - 1;
@@ -43,12 +43,12 @@ export function match<T>(demands: readonly Demand<T>[], free: (key: number, side
       sheet = node();
       shared.set(key, sheet);
       connect(sheet, sink, free(key), ZERO);
-      connect(sheet, sink, total, again(0, 1));
+      if (repeats) connect(sheet, sink, total, again(0, 1));
     }
     const own = node();
     bySide[side].set(key, own);
     connect(own, sheet, free(key, side), ZERO);
-    connect(own, sheet, total, again(1, 0));
+    if (repeats) connect(own, sheet, total, again(1, 0));
     return own;
   }
 
@@ -78,7 +78,7 @@ export function match<T>(demands: readonly Demand<T>[], free: (key: number, side
         pending.add(edge.to);
       }
     }
-    if (!distance[sink]) throw new Error("a listed row has too few questions");
+    if (!distance[sink]) return null;
     cost = add(cost, distance[sink]);
     for (let at = sink; at !== source; at = previous[at]) {
       const edge = edges[at]!;
@@ -87,4 +87,15 @@ export function match<T>(demands: readonly Demand<T>[], free: (key: number, side
     }
   }
   return { cost, values: links.map((row) => row.filter(({ edge }) => edge.capacity === 0).map(({ value }) => value)) };
+}
+
+export function match<T>(demands: readonly Demand<T>[], free: (key: number, side?: number) => number) {
+  const result = minimumCost(demands, free, true);
+  if (!result) throw new Error("a listed row has too few questions");
+  return result;
+}
+
+/** Each key denotes one slot. A full assignment must use each slot at most once. */
+export function matchDistinct<T>(demands: readonly Demand<T>[]) {
+  return minimumCost(demands, () => 1, false);
 }

@@ -666,6 +666,92 @@ describe("rows in order that choose among the runs of their tables", () => {
     expect(check(assignment(10))).toContainEqual(expect.objectContaining({ rule: "unseen-first" }));
   });
 
+  it.each([
+    ["reported", 0, 584, 200_000],
+    ["shuffled", 0, 584, 200_000],
+    ["Hall shortfall", 0, 596, 1_600_000],
+    ["disjoint domains", 0, 614, 500_000],
+    ["row history cost", 1, 584, 400_000],
+  ])("proves the 40-item ordered and mixed assignment with %s", async (variant, unchanged, age, maxStates) => {
+    const shape = SHAPES.get("fact.add")!;
+    const tables = (n: number) => Array.from({ length: n }, (_, i) => i);
+    const row = (id: string, allowed: number[], count = 2, second = { min: 0, max: 2 }, order = "up") => ({
+      ...mul(id, allowed, count, order, second), shape: shape.id,
+      limits: { tables: allowed, second, result: { min: 0, max: 20 }, order },
+    });
+    const front = tables(10).map((i) => {
+      let allowed = tables(11).filter((a) => a !== 10 - i);
+      if (variant === "Hall shortfall" && i >= 8) allowed = [9, 10];
+      if (variant === "disjoint domains") allowed = i < 5 ? tables(6) : [6, 7, 8, 9, 10];
+      if (variant === "row history cost" && i === 0) allowed = [0];
+      return row(`irregular-${i}`, allowed);
+    });
+    front.sort((x, y) => {
+      const a = shape.difficultyRange(x.limits), b = shape.difficultyRange(y.limits);
+      return a.easiest - b.easiest || a.hardest - b.hardest || (variant === "shuffled" ? y.id.localeCompare(x.id) : 0);
+    });
+    const back = [
+      row("fixed-ordered", [0], 2, { min: 0, max: variant === "row history cost" ? 1 : 2 }),
+      row("middle-facts-a", tables(11), 9, { min: 1, max: 1 }, "mixed"),
+      row("middle-facts-b", tables(12), 9, { min: 1, max: 1 }, "mixed"),
+    ];
+    const previous = variant === "row history cost" ? [1, 2].map((b) => ({ a: 0, b })) : [];
+    const past = previous.length ? [{ sheetId: "current", attempt: 1, items: previous.map((q) => ({
+      shape: shape.id, rowId: "irregular-0", side: "front", key: canonicalJson(q), form: canonicalJson(q),
+    })) }] : [];
+    const seen = tables(12).flatMap((a) => [0, 1, 2].map((b) => ({ a, b })));
+    const history = seenHistory(shape.id, seen, past);
+    const key = (q: unknown) => questionKey(shape, q);
+    const recency = new Map(seen.map((q, i) => [key(q), i]));
+    const lastOfRow = new Map(previous.length ? [["irregular-0", previous.map(key)]] : []);
+    const score = (questions: (row: string) => unknown[]) => {
+      const bySide = [front, back].map((side) => side.flatMap(({ id }) => questions(id).map(key)));
+      const keys = bySide.flat();
+      const repeats = (values: string[]) => values.length - new Set(values).size;
+      const same = previous.length > 0 && questions("irregular-0").map(key).join() === previous.map(key).join();
+      return [bySide.reduce((sum, side) => sum + repeats(side), 0), repeats(keys),
+        keys.filter((k) => recency.has(k)).length, Number(same), keys.reduce((sum, k) => sum + (recency.get(k) ?? -1) + 1, 0)];
+    };
+    // The back can cover 12 middle facts and one outer fact. The front adds ten outer facts.
+    // Mixed age is 279. The cheapest ordered age is 305, plus 12 if both 9 and 10 are
+    // required, or plus 30 if the second domain needs all five tables from 6 to 10.
+    const optimum = [7, 17, 40, unchanged, age];
+    const work = { states: 0 };
+    const asked = [front, back].map((side) => side.map((r): AskedRow => ({
+      ...r, shape, seedOf: (place, attempt) => `${r.id}-${place}-${attempt}`,
+    })));
+    const chosen = chooseQuestions(asked, { selection: 2, recency, lastOfRow, bookWide: true }, work);
+    const answers = new Map([...chosen].map(([row, items]) => [row.id, items]));
+    expect(score((id) => answers.get(id)!)).toEqual(optimum);
+    expect(work.states).toBeLessThan(maxStates);
+
+    const subtraction = { ...ADD_SIDE, rows: [{
+      ...row("control-subtraction", [10, 11, 12, 13], 20, { min: 0, max: 5 }, "mixed"),
+      shape: "fact.sub",
+    }] };
+    const snapshot = snapshotOf([{ id: "current", front: side(front), back: side(back) },
+      { id: "control", front: subtraction, back: { ...subtraction, rows: [{ ...subtraction.rows[0], id: "control-back" }] } }]);
+    const book = bookOf("ordered-certificate", history.childId, "current", 2, history);
+    const control = bookOf("certificate-control", history.childId, "control", 1).sheets[0];
+    const input = { snapshot, book: { ...book, sheets: [{ ...book.sheets[0], startsDay: true }, control] } };
+    const result = await buildBook(input, fake(), wholeBook(4));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    expect(score((id) => run(result, id))).toEqual(optimum);
+
+    if (variant === "reported") {
+      const plan = planBook(input);
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      const older = front.find(({ id }) => run(result, id)[0].a !== 0)!.id;
+      const items = plan.items.map((item) => {
+        if (item.rowId !== older) return item;
+        const { a, b } = item.question as { a: number; b: number };
+        return { ...item, question: { a, b: b + 1 } };
+      });
+      expect(repeatFindings({ ...plan.source, items }, (item) => ({ sheet: item.sheetId, page: 1, slot: "page" }), rowMembership()))
+        .toContainEqual(expect.objectContaining({ rule: "oldest-first" }));
+    }
+  });
+
   it("changes the prior legal run before using age and keeps it when there is no other run", async () => {
     const lastItems = [{ a: 3, b: 1 }, { a: 3, b: 2 }];
     const lastAttempts = [{ sheetId: "current", attempt: 1, items: lastItems.map((q) => ({
@@ -783,15 +869,21 @@ describe("rows in order that choose among the runs of their tables", () => {
     const second = make("second", [0, 1], 3, 2, "down");
     const mixed = make("mixed", [0, 1], 2, 2, "mixed");
     const fixed = make("fixed", [0], 2, 2, "up");
+    const fixedHigh = make("fixed-high", [1], 2, 2, "up");
+    const short = make("short", [0, 1], 1, 1, "up");
     const key = (question: unknown) => questionKey(shape, question);
     const runs = [0, 1].flatMap((a) => [1, 2].map((b) => [key({ a, b }), key({ a, b: b + 1 })]));
     const single = [0, 1].flatMap((a) => [1, 2].map((b) => key({ a, b })));
     const pairs = single.flatMap((a, i) => single.slice(i + 1).map((b) => [a, b]));
     const legal = new Map([
-      [first, runs], [second, runs.map(([a, b]) => [b, a])], [mixed, pairs], [fixed, [runs[0]]],
+      [first, runs], [second, runs.map(([a, b]) => [b, a])], [mixed, pairs], [fixed, [runs[0]]], [fixedHigh, [runs[2]]],
+      [short, [0, 1].map((a) => [key({ a, b: 1 })])],
     ]);
     const all = [...new Set(runs.flat())];
-    const layouts = [[[first, mixed], [second]], [[mixed, second, first], []], [[fixed, mixed, first], [second]]];
+    const layouts = [
+      [[first, mixed], [second]], [[mixed, second, first], []], [[fixed, mixed, first], [second]],
+      [[fixed, fixedHigh, mixed], [short]], [[short, mixed, first], [second]],
+    ];
     const lastOfRow = new Map([["first", runs[0]], ["second", [...runs[2]].reverse()]]);
     const copies = (keys: string[]) => keys.length - new Set(keys).size;
     const compare = (a: number[], b: number[]) => a.reduce((order, n, i) => order || n - b[i], 0);
@@ -810,7 +902,12 @@ describe("rows in order that choose among the runs of their tables", () => {
         }
         const wanted = possible.map(score).sort(compare)[0];
         const actual = chooseQuestions(sides, { selection: 2, bookWide: true, recency, lastOfRow });
-        expect(score(rows.map((row) => actual.get(row)!.map(key)))).toEqual(wanted);
+        const selected = rows.map((row) => actual.get(row)!.map(key));
+        rows.forEach((row, i) => {
+          const order = (keys: string[]) => row === mixed ? [...keys].sort().join() : keys.join();
+          expect(legal.get(row)!.map(order)).toContain(order(selected[i]));
+        });
+        expect(score(selected)).toEqual(wanted);
       }
     }
   });

@@ -1,7 +1,7 @@
 import { pick } from "../hash";
 import { questionKey } from "../shapes/shape";
 import type { AskedRow, Question, Row, SeenBefore } from "./row-questions";
-import { matchPools } from "./ordered-pools";
+import { groupsBySharedKeys, matchPools } from "./ordered-pools";
 import { add, again, compare, match, ZERO, type Cost, type Demand } from "./selection-matching";
 
 type Choice = Map<AskedRow, Question[]>;
@@ -14,31 +14,6 @@ const EMPTY = BigInt(0), ONE = BigInt(1);
 
 function rotate<T>(values: readonly T[], at: number): T[] {
   return [...values.slice(at), ...values.slice(0, at)];
-}
-
-/** Split rows (or runs) whose eligible question keys do not intersect. */
-function groups<T, K>(values: readonly T[], keysOf: (value: T) => Iterable<K>): T[][] {
-  const parents = values.map((_, i) => i);
-  const root = (i: number): number => {
-    while (parents[i] !== i) i = parents[i] = parents[parents[i]];
-    return i;
-  };
-  const owner = new Map<K, number>();
-  values.forEach((value, i) => {
-    for (const key of keysOf(value)) {
-      const previous = owner.get(key);
-      if (previous === undefined) owner.set(key, i);
-      else parents[root(i)] = root(previous);
-    }
-  });
-  const components = new Map<number, T[]>();
-  values.forEach((value, i) => {
-    const id = root(i);
-    const group = components.get(id) ?? [];
-    group.push(value);
-    components.set(id, group);
-  });
-  return [...components.values()];
 }
 
 function demand(row: Row, facts: Fact[]): Demand<Fact> {
@@ -98,7 +73,7 @@ function matchFacts(rows: readonly Demand<Fact>[], used: Mask) {
 }
 
 function runPools(ordered: readonly Ordered[]) {
-  const groupsOfRuns = groups(ordered.flatMap(({ runs }) => runs), (run) => run.facts.map(({ key }) => key));
+  const groupsOfRuns = groupsBySharedKeys(ordered.flatMap(({ runs }) => runs), (run) => run.facts.map(({ key }) => key));
   return groupsOfRuns.map((runs, pool) => {
     const keys = new Set<bigint>();
     let shortest = Infinity;
@@ -212,15 +187,23 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
     const factsFloor = matchFacts([...suffix.map(({ facts }) => facts), ...mixedDemands], used).cost;
     const floor = add(cost, add(factsFloor, [0, 0, 0, exposureFloor[index][3], 0]));
     if (compare(floor, best.cost) >= 0) return;
-    if (index === 0) {
-      const byPool = matchPools(ordered, pools, best.cost[0], mixedDemands);
-      if (byPool) {
-        work.states += byPool.states;
-        best = { cost: byPool.cost, runs: byPool.runs, mixed: byPool.mixed };
-        return;
+    const bounds = [poolFloor, sharedFloor, floor];
+    const byPool = matchPools(suffix, pools, best.cost[0] - cost[0], mixedDemands, used);
+    if (byPool) {
+      work.states += byPool.states;
+      if (!byPool.bound) return;
+      const bound = add(cost, byPool.bound);
+      const assigned = byPool.assignment;
+      if (assigned) {
+        const score = add(cost, assigned.cost);
+        if (compare(score, best.cost) < 0) best = { cost: score, runs: [...chosen, ...assigned.runs], mixed: assigned.mixed };
       }
+      if (compare(bound, best.cost) >= 0) return;
+      bounds.push(bound);
     }
 
+    // A relaxed choice can fail matching or cost more on real rows. Fix one real row
+    // at a time, and apply the same bound to the remaining domains and occupied keys.
     const { side, runs } = ordered[index];
     const next = runs.map((run) => ({ run, ...take(used, cost, side, run) }));
     next.sort((a, b) => compare(a.cost, b.cost) || Number(b.run === guide[0]) - Number(a.run === guide[0]));
@@ -228,7 +211,7 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
       chosen.push(option.run);
       search(index + 1, option.used, option.cost);
       chosen.pop();
-      if ([poolFloor, sharedFloor, floor].some((bound) => compare(bound, best!.cost) >= 0)) break;
+      if (bounds.some((bound) => compare(bound, best!.cost) >= 0)) break;
     }
   }
 
@@ -242,6 +225,6 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
 }
 
 export function selectRuns(rows: readonly Row[], seen: SeenBefore, work: SelectionWork = { states: 0 }): Choice {
-  const components = groups(rows, (row) => row.runs?.flatMap((run) => run.map((q) => q.key)) ?? row.list.map((q) => q.key));
+  const components = groupsBySharedKeys(rows, (row) => row.runs?.flatMap((run) => run.map((q) => q.key)) ?? row.list.map((q) => q.key));
   return new Map(components.flatMap((group) => [...selectGroup(group, seen, work)]));
 }
