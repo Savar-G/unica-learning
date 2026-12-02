@@ -2,7 +2,9 @@
 // words, and the two forms in which a row prints. The form and the number of answer areas come from the limits of the row
 // and never from the numbers, so a page does not say which questions leave nothing.
 import type { Answer, Face, FaceToken, Step, StepMark } from "../contract";
-import { emptyLimitsProblem, isRecord, readRange, wholeNumber, type Range, type ReadLimit, type Swapped } from "./shape";
+import { emptyLimitsProblem, isRecord, readRange, type Range, type ReadLimit, type Swapped } from "./shape";
+
+import { divisionAnswer } from "./whole-arithmetic";
 
 /** 37 ÷ 4 = in a line, or 4)37 in a bracket. */
 export type DivisionForm = "line" | "bracket";
@@ -37,10 +39,7 @@ export function placesOf(dividend: number, divisor: number): Place[] {
 }
 
 export function answerOf({ dividend, divisor, parts }: DivisionQuestion): Answer {
-  const places = placesOf(dividend, divisor);
-  const quotient = places.map((p) => p.times).join("");
-  const part = (name: string, value: string) => ({ name, kind: "whole-number" as const, value });
-  return parts === 1 ? wholeNumber(quotient) : { parts: [part("quotient", quotient), part("remainder", String(places[places.length - 1].rest))] };
+  return divisionAnswer(dividend, divisor, parts);
 }
 
 export const identity = ({ dividend, divisor }: DivisionQuestion): unknown => ({ dividend, divisor });
