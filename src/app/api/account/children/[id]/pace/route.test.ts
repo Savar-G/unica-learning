@@ -108,8 +108,10 @@ describe("saving the pages-a-day choice for the next workbook", () => {
     expect(child(MINE)).toMatchObject({ next_pace_choice: "more", next_pace_book: 3 });
   });
 
-  it("says nothing was changed at the edge of the level's range, and has no choice before a v2 book", async () => {
-    expect(await (await send(MINE, { choice: "more", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 8 });
+  it("adds two at the edge of the level's range, and has no choice before a v2 book", async () => {
+    expect(await (await send(MINE, { choice: "more", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 10 });
+    store.tables.workbooks = [{ ...book1, pages_per_day: 19 }];
+    expect((await send(MINE, { choice: "more", book: 2 })).status).toBe(404);
     store.tables.workbooks = [{ ...book1, generator: "v1", pages_per_day: null }];
     expect((await send(MINE, { choice: "more", book: 2 })).status).toBe(404);
     store.tables.workbooks = [];

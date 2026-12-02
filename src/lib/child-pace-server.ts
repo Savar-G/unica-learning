@@ -1,4 +1,5 @@
 import "server-only";
+import { MOST_PAGES_A_DAY } from "@/lib/workbook-v2/assemble/level-config";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { paceChoiceState, type PaceChoiceState } from "@/lib/child-pace";
@@ -52,6 +53,7 @@ export type SavePaceResult = { ok: true; state: PaceChoiceState } | { ok: false;
 export async function savePaceChoice(admin: Db, parent: string, childId: string, choice: PaceChoice, book: number): Promise<SavePaceResult> {
   const state = await readPaceChoice(admin, parent, childId);
   if (!state) return { ok: false, error: "unavailable" };
+  if (state.options[choice].pagesPerDay > MOST_PAGES_A_DAY) return { ok: false, error: "unavailable" };
   if (state.book !== book) return { ok: false, error: "stale" };
   const { data, error } = await admin.from("children").update({ next_pace_choice: choice, next_pace_book: book }).eq("id", childId).eq("parent_id", parent).select("id");
   if (error || (data ?? []).length !== 1) {

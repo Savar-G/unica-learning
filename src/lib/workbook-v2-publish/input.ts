@@ -2,7 +2,7 @@ import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
-import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
@@ -81,8 +81,7 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
   return null;
 }
 
-/** A day has at most 10 sheets (20 pages). */
-const MOST_PAGES_A_DAY = 20;
+
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;

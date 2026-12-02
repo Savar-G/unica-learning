@@ -71,3 +71,6 @@ export function readLevelConfig(raw: unknown): { ok: true; config: ReadLevelConf
   if (problems.length > 0) return { ok: false, problems };
   return { ok: true, config: { pagesPerDay, minutesPerPage, masteryPercent, days, maxItemsPerBook } as ReadLevelConfig };
 }
+
+/** Maximum daily target supported by the publisher and stored workbooks. */
+export const MOST_PAGES_A_DAY = 20;

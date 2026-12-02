@@ -5,6 +5,7 @@
 // PACE_CHOICE_ENABLED is on). The server checks the choice and the book again (src/app/api/account/children/[id]/pace).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MOST_PAGES_A_DAY } from "@/lib/workbook-v2/assemble/level-config";
 import type { PaceChoiceState } from "@/lib/child-pace";
 import { PACE_CHOICE_COPY as COPY } from "@/lib/child-pace-copy";
 import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
@@ -29,6 +30,7 @@ export function PaceChoiceCard({ childId, name, state }: { childId: string; name
     setBusy(false);
     if (status === 401) { router.push(`/sign-in?next=${encodeURIComponent(location.pathname)}`); return; }
     if (status === 200) { setSaved(choice); router.refresh(); return; }
+    setSaved(null);
     if (status === 409) { setFailed(true); router.refresh(); return; } // A book was planned since this page opened: the page shows the newer one.
     setFailed(true);
   };
@@ -40,6 +42,7 @@ export function PaceChoiceCard({ childId, name, state }: { childId: string; name
       <fieldset className="pc-set" disabled={busy}>
         <legend>{COPY.legend(name)}</legend>
         {Object.values(state.options).map((o) => {
+          if (o.pagesPerDay > MOST_PAGES_A_DAY) return null;
           const c = o.choice;
           return (
             <label key={c} className={`pc-row${choice === c ? " is-on" : ""}`}>
@@ -55,7 +58,7 @@ export function PaceChoiceCard({ childId, name, state }: { childId: string; name
       </fieldset>
       <p className="pc-note">{COPY.effect(state.book, name)}</p>
       <div className="pc-foot">
-        <button type="button" className="pc-save" onClick={() => void save()} disabled={busy || choice === saved} aria-busy={busy}>{busy ? COPY.saving : COPY.save}</button>
+        <button type="button" className="pc-save" onClick={() => void save()} disabled={busy || choice === saved || state.options[choice].pagesPerDay > MOST_PAGES_A_DAY} aria-busy={busy}>{busy ? COPY.saving : COPY.save}</button>
         {saved !== null && choice === saved && !failed && <p className="pc-ok" role="status">{COPY.saved(state.book, state.options[saved].pagesPerDay)}</p>}
         {failed && <p className="pc-err" role="alert">{COPY.failed}</p>}
       </div>
