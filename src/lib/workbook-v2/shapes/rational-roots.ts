@@ -34,7 +34,13 @@ export const rationalRoots: Shape<Limits, Question> = {
     const coefficient = Number(m[1]), scale = Number(m[2]);
     for (let d = bounds.min; d <= bounds.max; d++) {
       // Clearing the denominator after substituting either root gives this equality.
-      if (coefficient === scale * d ** 2) return { question: { denominator: d, scale }, answer: key(d) };
+      if (coefficient === scale * d ** 2) {
+        const roots = [-1, 1].map(numerator => `${numerator}/${d}`);
+        return {
+          question: { denominator: d, scale },
+          answer: { parts: [{ name: "answer", kind: "quadratic-solutions", value: roots.join(", ") }] },
+        };
+      }
     }
     return null;
   },
