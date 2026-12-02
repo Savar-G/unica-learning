@@ -4,6 +4,7 @@
 import { LEVEL_MASTERY_PERCENTS } from "@/lib/workbook-v2/assemble/level-config";
 import { sheetResults, type ResultConfig } from "@/lib/workbook-v2/results/sheet-results";
 import { firstIssuedAttempts, sheetAttemptKey } from "./issuance";
+import { matchesPrintedItem } from "./marks";
 import type { BookRow, BookStore, MarkSource, SheetResultWrite } from "./types";
 
 export interface RebuildDeps {
@@ -62,9 +63,7 @@ export async function rebuildSheetResults(deps: RebuildDeps, childId: string): P
     const ownMarks = marks
       .filter(m => {
         const item = byItem.get(m.itemId);
-        return item && m.workbookId === book.workbookId && m.printedRevision === printedRevision
-          && (m.pageId === undefined || m.pageId === item.pageId)
-          && (!m.teaching || m.teaching.sheetId === item.sheetId && m.teaching.attempt === item.attempt);
+        return item && matchesPrintedItem(m, item);
       })
       .map((m) => ({ itemId: m.itemId, firstTry: m.firstTry }));
     const outcome = sheetResults(ownMarks, own.map((i) => ({ id: i.itemId, sheetId: i.sheetId, attempt: i.attempt })), config);

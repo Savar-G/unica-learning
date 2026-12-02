@@ -15,6 +15,7 @@ import { divLong } from "./div-long";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
+import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
@@ -63,6 +64,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   toImproper,
   reduce,
   reduceOnce,
+  decimalPlaceName,
+  decimalPlace,
+  decimalToFraction,
+  decimalExpression,
+  decimalColumn,
+  decimalFromFraction,
+  fractionExpression,
   signed,
   substitute,
   linearEquation,

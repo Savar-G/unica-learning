@@ -36,6 +36,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^public\//,
   /^src\/lib\/database.*\.ts$/,
   /^src\/lib\/workbook-curriculum\//,
+  // Scan marking and workbook planning share this module. The affected tests include pinned Git fixtures.
+  /^src\/lib\/workbook-v2-results\/marks\.ts$/,
   /^src\/lib\/question-package.*\.ts$/,
   // The answer registry reaches both workbook publication and scan marking. Use the sharded suite.
   /^src\/lib\/workbook-v2\/answer-kinds\.ts$/,

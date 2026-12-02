@@ -135,7 +135,7 @@ export interface ShapeRegistration {
    * nothing, by places: the value of each place of a printed number, then their sum, or in fractions: lines that draw
    * nothing, each a true chain of exact values (testing/fraction-facts.ts).
    */
-  working: "columns" | "division" | "lines" | "places" | "fractions" | "polynomial" | "root" | "radical" | "inequality" | "complex";
+  working: "columns" | "division" | "lines" | "places" | "fractions" | "place-name" | "polynomial" | "root" | "radical" | "inequality" | "complex";
   limits: Readonly<Record<string, LimitRule>>;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;

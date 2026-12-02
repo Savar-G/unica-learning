@@ -1,11 +1,13 @@
 // Shared pieces of the v2 publish tests: invented ids, small and full-size requests, deterministic job seams, and a fake
 // Supabase (PostgREST and Storage) whose two functions keep the rules of the memory store, so the Supabase adapter is
 // tested through the wire it really uses.
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { PageModel } from "@/lib/workbook-v2/contract";
+import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
+import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import type { PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
@@ -31,13 +33,22 @@ export const SMALL_PLAN: PlannedBookSheet[] = [
 ];
 
 export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
-  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
+  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(CONFORMANCE_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** The scan conformance book: the full-size book of the publish route, with the same snapshot and plan. */
-export const scanConformanceRequest = (): PublishRequest => fullRequest();
+/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
+export function scanConformanceRequest(): PublishRequest {
+  const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
+    if (sheet.id !== "add-and-take-away") return sheet;
+    const rows = [...sheet.back.rows.filter(row => row.id !== "reduce-once" && row.id !== "reduce"),
+      { id: "grouped-fractions", shape: "frac.expression", items: 2, limits: { expressions: ["(1/2 + 1/4) ÷ 2", "(1/4 + 1/8) × 2"] } },
+      ...decimalConformanceRows];
+    return { ...sheet, back: { ...sheet.back, instruction: "Answer each question.", template: "expressions-wide-1x10", rows } };
+  });
+  return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
+}
 
 /** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
 export const drawnPages: PageModel[] = [];
@@ -52,13 +63,13 @@ function recording(renderer: FakeRenderer): FakeRenderer {
 }
 
 /** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
-export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string } = {}): JobDeps & { opened: () => number } {
+export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string; historyWriter?: JobDeps["historyWriter"] } = {}): JobDeps & { opened: () => number } {
   let n = 0;
   let t = 1000;
   let opened = 0;
   const seed = o.seed ?? "a";
   return {
-    store, files,
+    store, files, historyWriter: o.historyWriter ?? "compact",
     renderer: o.renderer ?? (async () => { opened++; return recording(fakeRenderer()); }),
     opened: () => opened,
     now: () => new Date("2026-11-27T02:35:00.000Z"),
@@ -96,9 +107,14 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   };
 }
 
-/** PostgREST's answer to a read: eq filters, order by one column, offset and limit, at most 1000 rows. */
+/** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
-  let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
+  let out = rows.filter((r) => [...params].every(([k, v]) => {
+    if (["select", "order", "limit", "offset"].includes(k)) return true;
+    if (v.startsWith("eq.")) return String(r[k]) === v.slice(3);
+    if (v.startsWith("gt.")) return typeof r[k] === "number" ? r[k] > Number(v.slice(3)) : String(r[k]) > v.slice(3);
+    return false;
+  }));
   const order = params.get("order");
   if (order) {
     const [col, dir] = order.split(".");
@@ -117,14 +133,17 @@ export interface FakeSupabase {
   loseNext: Set<string>;
 }
 
-export function fakeSupabase(): FakeSupabase {
+export function fakeSupabase(
+  postal: string | null = null,
+  tableRead?: (url: URL, respond: () => Response) => Response | Promise<Response>,
+): FakeSupabase {
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[],
+      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -133,6 +152,18 @@ export function fakeSupabase(): FakeSupabase {
       rows.workbooks.push(...r.workbooks);
       rows.workbook_pages.push(...r.workbook_pages);
       rows.workbook_questions.push(...r.workbook_questions);
+      const { workbook, itemAnswers, sheets } = book.payload;
+      rows.workbook_sheets.push(...sheets.map((s, i) => ({
+        id: `${workbook.id}-${i}`, workbook_id: workbook.id, parent_id: book.parentId, child_id: workbook.childId,
+        sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPageNumber, back_page_number: s.backPageNumber,
+        snapshot_id: s.snapshotId,
+      })));
+      rows.workbook_item_answers.push(...itemAnswers.map((a, i) => ({
+        id: `${workbook.id}-${String(i).padStart(5, "0")}`, workbook_id: workbook.id, child_id: workbook.childId, parent_id: book.parentId,
+        printed_revision: workbook.printedRevision, item_id: a.itemId, sheet_id: a.sheetId, row_id: a.rowId, attempt: a.attempt,
+        page_id: r.workbook_pages[a.pageNumber - 1]?.id, page_number: a.pageNumber, question_number: a.questionNumber, shape: a.shape, params: a.params,
+        shape_version: a.shapeVersion, question_id: a.questionId, phrasing_id: a.phrasingId, scenario_id: a.scenarioId, snapshot_id: a.snapshotId, engine_version: a.engineVersion,
+      })));
     }
     return rows as Record<string, Row[]>;
   };
@@ -162,14 +193,17 @@ export function fakeSupabase(): FakeSupabase {
       const stored = await m.files.put({ path: key, contentType: new Headers(init?.headers).get("content-type") as never, bytes });
       return stored === "stored" ? json(200, { Key: `workbook-pages/${key}` }) : json(400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
     }
-    const table = path.replace("/rest/v1/", "");
-    const all = tables();
-    if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
-    if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
-      return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
-    }
-    return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
+    const respond = () => {
+      const table = path.replace("/rest/v1/", "");
+      const all = tables();
+      if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
+      const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
+      if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
+        return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
+      }
+      return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
+    };
+    return tableRead ? tableRead(url, respond) : respond();
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
   return { db, memory: m, calls, loseNext };

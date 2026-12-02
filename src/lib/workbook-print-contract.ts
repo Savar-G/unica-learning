@@ -78,6 +78,8 @@ export interface PagePrintContract {
     content: string;
     /** SHA-256 of the page image's bytes. */
     image: string;
+    /** V2 issued answer membership for this page, bound to the printed revision. */
+    items?: string;
   };
 }
 
@@ -316,7 +318,7 @@ export function printContractProblem(c: unknown, at: { workbookId: string; page:
   if (!near(p.tl.x, p.bl.x) || !near(p.tr.x, p.br.x) || !near(p.tl.y, p.tr.y) || !near(p.bl.y, p.br.y) || p.tl.x >= p.tr.x || p.tl.y >= p.bl.y) {
     return "the scan marks do not form a rectangle";
   }
-  if (typeof fingerprints.content !== "string" || !isSha256(fingerprints.image)) return "the print contract has no fingerprints";
+  if (typeof fingerprints.content !== "string" || !isSha256(fingerprints.image) || (fingerprints.items !== undefined && !isSha256(fingerprints.items))) return "the print contract has no fingerprints";
   return null;
 }
 

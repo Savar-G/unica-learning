@@ -4,7 +4,8 @@
 // at 6 pages a day: 19 days of 3 sheets, and the last day one more sheet so the book has an even number of sheets.
 // All content is invented; the sheets are copies of the sheets of the invented fixtures under new ids, so the book holds
 // every answer kind and layout: one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity,
-// a fraction, an improper fraction and a signed number.
+// a fraction, an improper fraction, an exact decimal and a decimal place name.
+import { decimalConformanceRows } from "./decimal-conformance";
 import { historyFromBooks, MAX_SHEETS, planNextBook, type BookRequestJson } from "../assemble/plan-book";
 import { levelOrder, position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
@@ -29,12 +30,16 @@ const CHILD = "synthetic-weak";
 /** Book 1: two days of 4 pages; the child fails the 2nd, 4th and 6th sheets. */
 const BOOK_ONE = { pagesPerDay: 4, days: 3, fails: new Set([1, 3, 5]) };
 
-type RawSheet = (typeof factsSnapshot.sheets)[number] | (typeof divisionSnapshot.sheets)[number] | (typeof inventedSnapshot.sheets)[number]
-  | (typeof placeValueSnapshot.sheets)[number] | (typeof fractionsSnapshot.sheets)[number] | (typeof signedSnapshot.sheets)[number] | { id: string; front: typeof algebraSide; back: typeof upperAlgebraSide; firstPage: number };
-
 /** The invented level: 16 topics of 4 sheets, each sheet a copy of an invented sheet, with the word problems of the invented topic. */
 export function fullSizeSnapshot(): unknown {
-  const designs: RawSheet[] = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide, back: upperAlgebraSide }];
+  const decimalSide = { instruction: "Answer each question.", template: "expressions-wide-1x10", rows: [
+    ...decimalConformanceRows,
+    { id: "decimal-conversions", shape: "decimal.to-fraction", items: 8, limits: { expressions: [
+      "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.1",
+    ] } },
+  ] };
+  const decimalSheet = { id: "decimal-answers", front: decimalSide, back: fractionsSnapshot.sheets[0].back };
+  const designs = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, decimalSheet, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide, back: upperAlgebraSide }];
   const sheets = Array.from({ length: SHEETS_OF_LEVEL }, (_, i) => {
     const design = structuredClone(designs[i % designs.length]);
     return { ...design, id: `${design.id}-${i + 1}`, firstPage: 2 * i + 1 };
