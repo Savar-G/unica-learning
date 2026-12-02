@@ -8,6 +8,14 @@ CI uses a two-tier model while keeping the repository on personal account `Savar
 - **`main` push & release gate (full suite):** Every `push` to `main` and every `workflow_dispatch` runs the complete suite across 8 duration-balanced unit shards plus `engine` and all check jobs. Vercel's Deployment Check requires `main`'s `test` check to pass before promoting a build to production, so a cross-PR regression on `main` is held out of production until fixed forward.
 - Do not retry tests, raise timeouts, or skip tests to meet a speed target.
 
+## Adding CI time
+
+Savar decided on 2026-12-01 that CI time is a budget. More tests and checks are welcome when they earn their time.
+
+- Never raise a `timeout-minutes` value. A job that runs too long gets faster or is split into shards.
+- Justify new CI time. A PR that adds a job, step or slow test says in its description what failure the new check catches and about how much time it adds.
+- Offset new CI time. In the same PR, remove a check that no longer protects anything, or make another part of CI faster, so the PR run does not get slower overall. If neither is possible, the PR says why, and a founder approves the extra time before merge.
+
 ## Measured progress (2026-11-19)
 
 1. **PR #1187 (5 duration-balanced unit shards, parallel checks, workflow cleanup):**
