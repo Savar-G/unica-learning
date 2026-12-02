@@ -8,7 +8,7 @@ describe("the pages-a-day choice a parent sees", () => {
   it("is for the book after the last planned one, and starts on keep as is", () => {
     const state = paceChoiceState(inputs())!;
     expect(state).toMatchObject({ book: 2, current: 8, selected: "keep", saved: false });
-    expect(Object.values(state.options).map((o) => [o.choice, o.pagesPerDay, o.outcome])).toEqual([["more", 8, "at-most"], ["fewer", 6, "fewer"], ["keep", 8, "kept"]]);
+    expect(Object.values(state.options).map((o) => [o.choice, o.pagesPerDay, o.outcome])).toEqual([["more", 10, "more"], ["fewer", 6, "fewer"], ["keep", 8, "kept"]]);
   });
 
   it("shows the saved choice only for the book it was made for", () => {
@@ -20,10 +20,10 @@ describe("the pages-a-day choice a parent sees", () => {
     expect(savedChoiceFor({ next_pace_choice: null, next_pace_book: null }, 2)).toBe("keep");
   });
 
-  it("moves one sheet from the last book's pace, within the level's range", () => {
-    const state = paceChoiceState(inputs({ levelName: "4", lastPagesPerDay: 8 }))!;
-    expect([state.options.more.pagesPerDay, state.options.fewer.pagesPerDay, state.options.keep.pagesPerDay]).toEqual([10, 8, 8]);
-    expect(paceChoiceState(inputs({ levelName: "11", lastPagesPerDay: 4 }))!.options.fewer.outcome).toBe("at-least");
+  it("moves one sheet from the last book's pace, even beyond the starting range", () => {
+    const state = paceChoiceState(inputs({ levelName: "4", lastPagesPerDay: 9 }))!;
+    expect([state.options.more.pagesPerDay, state.options.fewer.pagesPerDay, state.options.keep.pagesPerDay]).toEqual([11, 7, 9]);
+    expect(paceChoiceState(inputs({ levelName: "11", lastPagesPerDay: 4 }))!.options.fewer.outcome).toBe("fewer");
   });
 
   it("flags a day that more pages would take over 25 minutes", () => {
@@ -36,7 +36,7 @@ describe("the pages-a-day choice a parent sees", () => {
     expect(paceChoiceState(inputs({ levelName: "1" }))).toBeNull();
     expect(paceChoiceState(inputs({ levelName: "Calc 1" }))).toBeNull();
     expect(paceChoiceState(inputs({ lastBook: 0 }))).toBeNull();
-    expect(paceChoiceState(inputs({ lastPagesPerDay: 9 }))).toBeNull();
+    expect(paceChoiceState(inputs({ lastPagesPerDay: 0 }))).toBeNull();
   });
 
   it("reads only an exact body, and opens only on the exact switch value", () => {
@@ -48,7 +48,7 @@ describe("the pages-a-day choice a parent sees", () => {
 
   it("has wording for every outcome as a sentence with no leftover placeholder", () => {
     for (const choice of ["more", "fewer", "keep"] as const) {
-      for (const outcome of ["more", "fewer", "kept", "shortened", "at-most", "at-least"] as const) {
+      for (const outcome of ["more", "fewer", "kept", "shortened", "at-least"] as const) {
         expect(PACE_CHOICE_COPY.detail(choice, outcome, 8, 8)).toMatch(/^[A-Z0-9][^{}]*\.$/);
       }
     }

@@ -53,7 +53,7 @@ describe("the next book", () => {
 
   it("refuses a short queue that leaves a day with fewer sheets than the pages a day, which a whole book's build refuses too", async () => {
     expect(problemsOf(planNextBook(input({ position: positionOf(newSheets(2)), pagesPerDay: 6, days: 1, qrTokens: tokens(4) }))))
-      .toMatch(/^Day 1 of the book has 2 sheets, and at 6 pages a day each day has 3 sheets \(the last day may have one more/);
+      .toMatch(/^Day 1 of the book has 2 sheets, and at 6 pages a day this day needs 3 sheets \(the last day may have one more/);
     expect(problemsOf(planNextBook(input({ position: positionOf(newSheets(4)), pagesPerDay: 6, days: 2, qrTokens: tokens(8) })))).toMatch(/^Day 2 of the book has 1 sheet/);
     // The same two sheets planned at 4 pages a day are a day of 4 pages: a whole book of 6 pages a day stops at its level check.
     const two = planNextBook(input({ position: positionOf(newSheets(2)), pagesPerDay: 4, days: 1, qrTokens: tokens(4) }));
@@ -110,8 +110,7 @@ describe("the next book", () => {
     ["a QR text twice", { qrTokens: [...tokens(7), tokens(1)[0]] }, /QR text .* is used more than once/],
     ["a QR text with a space", { qrTokens: [...tokens(7), "a b"] }, /must be printable text with no space/],
     ["a QR text that is too long to scan", { qrTokens: [...tokens(7), "x".repeat(100)] }, /needs squares that are too small to scan/],
-    ["pages a day of 0", { pagesPerDay: 0 }, /Pages a day must be an even whole number, 2 or more, not 0/],
-    ["an odd number of pages a day", { pagesPerDay: 3 }, /not 3/],
+    ["pages a day of 0", { pagesPerDay: 0 }, /Pages a day must be a whole number, 2 or more, not 0/],
     ["pages a day that are not whole", { pagesPerDay: 2.5 }, /not 2.5/],
     ["0 days", { days: 0 }, /Days must be a whole number, 1 or more, not 0/],
     ["neither days nor sheetsCount", { days: undefined, sheetsCount: undefined }, /Either days or sheetsCount must be given/],

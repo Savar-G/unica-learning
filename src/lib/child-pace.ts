@@ -56,7 +56,7 @@ export interface PaceChoiceState {
   options: Record<PaceChoice, PaceOption>;
 }
 
-/** Null when the child has no pace to move: a level with no confirmed pace or range, or a last book that is not whole sheets. */
+/** Null when the child has no pace to move: a level with no confirmed pace or range, or an invalid previous daily target. */
 export function paceChoiceState(inputs: PaceInputs): PaceChoiceState | null {
   const config = WORKBOOK_1_PACES.find((p) => p.names.includes(inputs.levelName))?.config;
   const range = PACE_RANGES.find((r) => r.names.includes(inputs.levelName))?.range;

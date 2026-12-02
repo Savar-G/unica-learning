@@ -10,8 +10,7 @@ export const PACE_CHOICE_COPY = {
   legend: (name: string) => `How many pages should ${name} do each day?`,
   labels: { more: "More pages", fewer: "Fewer pages", keep: "Keep as is" } satisfies Record<PaceChoice, string>,
   detail: (choice: PaceChoice, outcome: PaceOutcome, n: number, current: number): string => {
-    if (outcome === "at-most") return `Already the most for this level. This stays at ${pages(n)}.`;
-    if (outcome === "at-least") return `Already the fewest for this level. This stays at ${pages(n)}.`;
+    if (outcome === "at-least") return `A day needs at least one whole sheet. This stays at ${pages(n)}.`;
     if (outcome === "shortened") return `${pages(n)}. One sheet fewer a day keeps each day under 25 minutes.`;
     if (choice === "more") return `${pages(n)}, one more sheet a day than now (${current}).`;
     if (choice === "fewer") return `${pages(n)}, one less sheet a day than now (${current}).`;
