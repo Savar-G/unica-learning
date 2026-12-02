@@ -52,13 +52,13 @@ function recording(renderer: FakeRenderer): FakeRenderer {
 }
 
 /** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
-export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string } = {}): JobDeps & { opened: () => number } {
+export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string; historyWriter?: JobDeps["historyWriter"] } = {}): JobDeps & { opened: () => number } {
   let n = 0;
   let t = 1000;
   let opened = 0;
   const seed = o.seed ?? "a";
   return {
-    store, files,
+    store, files, historyWriter: o.historyWriter ?? "compact",
     renderer: o.renderer ?? (async () => { opened++; return recording(fakeRenderer()); }),
     opened: () => opened,
     now: () => new Date("2026-11-27T02:35:00.000Z"),

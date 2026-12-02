@@ -22,6 +22,13 @@ export interface SeenPhrasing { question: string; phrasing: string }
 
 export interface RankedHistoryItem extends HistoryItem { rank: number }
 
+/** Saved ranks are numbers. Sheet ranks can advance past the largest saved rank. */
+export type ExposureRank = number | bigint;
+export const compareRank = (a: ExposureRank, b: ExposureRank): number => Number(a > b) - Number(a < b);
+export const ageOf = (rank: ExposureRank | undefined): bigint => BigInt(rank ?? -1) + BigInt(1);
+const nextRank = (rank: ExposureRank): ExposureRank =>
+  typeof rank === "bigint" || rank === Number.MAX_SAFE_INTEGER ? BigInt(rank) + BigInt(1) : rank + 1;
+
 export interface BookHistory {
   /** Explicit rule version. Saved inputs without it keep their original selection. */
   selection?: 2;
@@ -152,7 +159,7 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
 /** What one sheet needs of a history: how recent each question is, and its last attempt. */
 export interface SheetHistory {
   /** For each `<shape> <key>`, the place of the last earlier book that printed it: more is more recent. */
-  recency: ReadonlyMap<string, number>;
+  recency: ReadonlyMap<string, ExposureRank>;
   last: LastAttempt | null;
   /** For a child-scoped input, recency also covers the sheets printed earlier in this book. */
   bookWide?: boolean;
@@ -176,7 +183,7 @@ export function phrasingOf(item: Pick<BookItem, "shape" | "question">): SeenPhra
 }
 
 export function bookExposure(history: BookHistory) {
-  const recency = new Map<string, number>();
+  const recency = new Map<string, ExposureRank>();
   const last = new Map<string, LastAttempt[]>();
   for (const attempt of history.lastAttempts) {
     const attempts = last.get(attempt.sheetId) ?? [];
@@ -185,15 +192,15 @@ export function bookExposure(history: BookHistory) {
   }
   for (const attempts of last.values()) attempts.sort((a, b) => b.attempt - a.attempt);
   const bookWide = history.childId !== undefined;
-  let place = 0;
+  let place: ExposureRank = 0;
   const record = (items: Iterable<HistoryItem>) => {
     for (const { shape, key } of items) recency.set(historyKey(shape, key), place);
-    place++;
+    place = nextRank(place);
   };
   for (const book of history.books) record(book.items);
   for (const { shape, key, rank } of history.exposures ?? []) {
     recency.set(historyKey(shape, key), rank);
-    place = Math.max(place, rank + 1);
+    if (rank >= place) place = nextRank(rank);
   }
   return {
     forSheet: (sheetId: string, attempt: number): SheetHistory => {

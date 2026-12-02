@@ -38,7 +38,7 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
 const isWhole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** What is wrong with a request's own fields, or null. The engine checks the snapshot and the sheets. */
-export function requestProblem(r: PublishRequest): string | null {
+export function requestProblem(r: PublishRequest, legacyMissingReason = false): string | null {
   if (typeof r.requestKey !== "string" || !REQUEST_KEY.test(r.requestKey)) return "the request key is not 8 to 120 letters, digits, :, _ or -";
   if (!isUuid(r.childId)) return "the child id is not a UUID";
   if (!Array.isArray(r.sheets) || r.sheets.length === 0) return "the book has no sheets";
@@ -48,7 +48,8 @@ export function requestProblem(r: PublishRequest): string | null {
   for (const [i, s] of r.sheets.entries()) {
     if (!isWhole(s.day, 1, 100) || typeof s.startsDay !== "boolean") return `sheet ${i + 1} has no day`;
     if (s.startsDay !== (s.day !== day) || (s.startsDay && s.day !== day + 1)) return `sheet ${i + 1}: each day starts with its first sheet, and the days follow in order`;
-    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : s.reason !== "repeat" && s.reason !== "unscanned") {
+    const missingLegacyReason = legacyMissingReason && s.reason === undefined && isWhole(s.attempt, 2, Number.MAX_SAFE_INTEGER);
+    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned") {
       return `sheet ${i + 1}: the queue reason does not match the attempt`;
     }
     day = s.day;

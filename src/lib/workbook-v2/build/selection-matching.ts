@@ -1,14 +1,14 @@
 /** Compare side repeats, sheet repeats, seen facts, unchanged runs, then age. */
-export type Cost = readonly [number, number, number, number, number];
-export const ZERO: Cost = [0, 0, 0, 0, 0];
+export type Cost = readonly [number, number, number, number, bigint];
+export const ZERO: Cost = [0, 0, 0, 0, BigInt(0)];
 
 export function compare(a: Cost, b: Cost): number {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
-  return 0;
+  for (let i = 0 as 0 | 1 | 2 | 3; i < 4; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return Number(a[4] > b[4]) - Number(a[4] < b[4]);
 }
 
 export const add = (a: Cost, b: Cost): Cost => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]];
-export const again = (side: number, sheet: number): Cost => [side, sheet, 0, 0, 0];
+export const again = (side: number, sheet: number): Cost => [side, sheet, 0, 0, ZERO[4]];
 
 export interface Demand<T> {
   side: number;

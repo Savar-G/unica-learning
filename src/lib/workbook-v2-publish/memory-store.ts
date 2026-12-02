@@ -2,6 +2,7 @@
 // publish_v2_workbook (migration 20261127023500_workbook_v2_publish): test families only, one allocation for a request
 // key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
 // writes nothing. publish-store.test.ts runs the same tests on this store and on the Supabase store.
+import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { payloadProblem } from "./contract-writer";
 import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
 import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
@@ -17,6 +18,25 @@ export interface MemoryStoreOptions {
   testParents: string[];
   /** Workbook numbers the child has already (v1 books). */
   numbers?: Record<string, number[]>;
+}
+
+/** PostgreSQL stores ISO timestamps to microsecond precision. */
+function sameAllocatedAt(a: string, b: string): boolean {
+  const subMillisecond = (iso: string) => (/:\d{2}\.\d{3}(\d{1,3})/.exec(iso)?.[1] ?? "").padEnd(3, "0");
+  return Date.parse(a) === Date.parse(b) && subMillisecond(a) === subMillisecond(b);
+}
+
+/** The fields that allocate_v2_workbook pins during stale replacement. */
+function sameReservation(previous: Allocation, next: AllocationCandidate): boolean {
+  const { allocation: old } = previous;
+  const { allocation: candidate } = next;
+  const book = { ...old.book };
+  delete book.history;
+  const { snapshotHash, pagesPerDay, qrTokens, days, reasons } = old;
+  return canonicalJson({ snapshotHash, pagesPerDay, qrTokens, days, reasons, book }) === canonicalJson({
+    snapshotHash: candidate.snapshotHash, pagesPerDay: candidate.pagesPerDay, qrTokens: candidate.qrTokens, days: candidate.days,
+    reasons: reasons === undefined ? undefined : candidate.reasons, book: candidate.book,
+  }) && sameAllocatedAt(previous.allocatedAt, next.allocatedAt);
 }
 
 export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { tables: MemoryTables } {
@@ -51,9 +71,10 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       const found = tables.allocations.find((a) => a.requestKey === c.requestKey || a.inputHash === c.inputHash);
       const books = issued(c.childId, parentId);
       const current = issuedVersion(books);
-      if (found && found.childId !== c.childId) return { status: "refused", reason: "the request key belongs to another child" };
+      if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
       const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
         && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+      if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
       if (found && !replaces) return { status: "existing", ...structuredClone(found) };
       if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
       const [folderParent, folderBook] = c.inputPath.split("/");

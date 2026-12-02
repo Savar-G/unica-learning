@@ -3,6 +3,7 @@
 // question that the child has not seen comes first, then one seen longest ago. A sheet never repeats a question to avoid
 // a seen one. A question of the last attempt prints in its swapped form when it can, and the sides after the first are
 // chosen and counted with the questions of the sides before them as they print.
+import { compareRank, type ExposureRank } from "./book-history";
 import { pick } from "../hash";
 import type { Shape } from "../shapes";
 import { questionKey } from "../shapes/shape";
@@ -24,7 +25,7 @@ const NONE: Keys = new Set();
  * for the first attempt of a sheet: the check of a book then compares the runs of a row in order by their shared
  * questions alone, so the build does too. Left out, it is true.
  */
-export interface SeenBefore { recency: ReadonlyMap<string, number>; lastOfRow: ReadonlyMap<string, readonly string[]>; priorKeys?: Keys; repeat?: boolean; bookWide?: boolean; selection?: 2 }
+export interface SeenBefore { recency: ReadonlyMap<string, ExposureRank>; lastOfRow: ReadonlyMap<string, readonly string[]>; priorKeys?: Keys; repeat?: boolean; bookWide?: boolean; selection?: 2 }
 export const NOTHING_SEEN: SeenBefore = { recency: new Map(), lastOfRow: new Map() };
 
 const sameKeys = (a: Keys, b: Keys): boolean => a.size === b.size && [...a].every((key) => b.has(key));
@@ -35,7 +36,7 @@ const sameKeys = (a: Keys, b: Keys): boolean => a.size === b.size && [...a].ever
  * With nothing seen, this is the stale ones and then none, as before history.
  */
 function bansOf(stale: Keys, { recency }: SeenBefore): Keys[] {
-  const since = [...new Set(recency.values())].sort((a, b) => a - b).map((oldest) => new Set([...recency].filter(([, r]) => r >= oldest).map(([key]) => key)));
+  const since = [...new Set(recency.values())].sort(compareRank).map((oldest) => new Set([...recency].filter(([, r]) => r >= oldest).map(([key]) => key)));
   const all = [...since.map((seen) => new Set([...stale, ...seen])), stale, ...since, NONE];
   return all.filter((keys, i) => !all.slice(0, i).some((before) => sameKeys(before, keys)));
 }
@@ -44,7 +45,7 @@ function bansOf(stale: Keys, { recency }: SeenBefore): Keys[] {
 function freshest(questions: readonly Question[], { recency }: SeenBefore): Question[] {
   const unseen = questions.filter((q) => !recency.has(q.key));
   if (unseen.length > 0 || questions.length === 0) return unseen;
-  const oldest = Math.min(...questions.map((q) => recency.get(q.key) ?? 0));
+  const oldest = questions.map((q) => recency.get(q.key)!).sort(compareRank)[0];
   return questions.filter((q) => recency.get(q.key) === oldest);
 }
 /** How many choices of a row in order one search looks at. More than ten such rows on a sheet could need more. */
@@ -87,7 +88,7 @@ function runsInOrder({ id, runs, seedOf }: Row, stale: Keys, seen: SeenBefore): 
   const last = seen.lastOfRow.get(id)?.join("\n");
   if (stale.size === 0 && seen.recency.size === 0 && last === undefined) return turned;
   const scoreOf = (run: Question[]) => {
-    const age = run.reduce((sum, q) => sum + (seen.recency.get(q.key) ?? -1) + 1, 0);
+    const age = run.reduce((sum, q) => sum + Number(seen.recency.get(q.key) ?? -1) + 1, 0);
     const same = last !== undefined && run.map((q) => q.key).join("\n") === last ? 1 : 0;
     return [count(run, stale), run.filter((q) => seen.recency.has(q.key)).length, ...(seen.bookWide ? [age, same] : [same, age])];
   };
@@ -112,7 +113,7 @@ function chooseRuns(ordered: readonly Row[], mixed: readonly Row[], taken: Keys,
     const state = `${index} ${[...used].sort().join()}`;
     if (failed.has(state)) return null;
     for (const run of candidates[index]) {
-      if (!seen.bookWide && ++tries > MOST_TRIES) return null;
+      if (++tries > MOST_TRIES) return null;
       if (count(run, used) > 0) continue;
       const next = new Set([...used, ...run.map((q) => q.key)]);
       const rest = candidates.slice(index + 1);
@@ -149,7 +150,7 @@ function runCost(row: Row, run: readonly Question[], others: Keys, seen: SeenBef
   return {
     twice: count(run, others),
     seen: repeat ? run.filter((q) => seen.recency.has(q.key)).length : 0,
-    age: seen.bookWide ? run.reduce((sum, q) => sum + (seen.recency.get(q.key) ?? -1) + 1, 0) : 0,
+    age: seen.bookWide ? run.reduce((sum, q) => sum + Number(seen.recency.get(q.key) ?? -1) + 1, 0) : 0,
     last: last !== undefined && last !== "" && run.map((q) => q.key).join("\n") === last ? 1 : 0,
   };
 }

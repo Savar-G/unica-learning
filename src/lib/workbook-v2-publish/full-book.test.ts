@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-book";
+import { historyItems, type RankedHistoryItem } from "@/lib/workbook-v2/build/book-history";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
@@ -114,8 +115,16 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
   if (typeof saved === "string") throw new Error(saved);
   expect(saved.book.history?.selection).toBe(2);
   expect(saved.book.history?.lastAttempts).toHaveLength(FULL_BOOK_SHEETS);
-  const priorItems = store.tables.books.slice(0, 2).flatMap(({ payload }) => payload.itemAnswers.map((item) => `${item.shape} ${canonicalJson(item.params)}`));
-  expect(saved.book.history?.exposures?.length).toBeLessThan(priorItems.length);
+  // The prior books have the same snapshot, sheets and region. Every printed identity is eligible.
+  const expected = new Map<string, RankedHistoryItem>();
+  for (const { payload } of store.tables.books.slice(0, 2)) {
+    for (const identity of historyItems(payload.itemAnswers.map((answer) => ({ shape: answer.shape, question: answer.params })))) {
+      expected.set(`${identity.shape} ${identity.key}`, { ...identity, rank: payload.workbook.number });
+    }
+  }
+  expect(expected.size).toBeGreaterThan(0);
+  expect(expected.size).toBeLessThan(2 * 1306);
+  expect(saved.book.history?.exposures).toEqual([...expected.values()]);
 }, 30_000);
 
 it("retains the uniquely oldest eligible fact after 201 prior books", async () => {

@@ -7,7 +7,7 @@ import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
-import { historyKey, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
+import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -42,7 +42,7 @@ const NO_PENALTY: Penalty = { of: () => 0, weight: 1 };
 
 function penaltyOf(history: SheetHistory | null): Penalty {
   if (!history || history.recency.size === 0) return NO_PENALTY;
-  const ranks = new Map([...new Set(history.recency.values())].sort((a, b) => a - b).map((r, i) => [r, i + 1]));
+  const ranks = new Map([...new Set(history.recency.values())].sort(compareRank).map((r, i) => [r, i + 1]));
   return { of: (key) => ranks.get(history.recency.get(key) ?? -1) ?? 0, weight: ranks.size + 1 };
 }
 
@@ -145,7 +145,7 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const rows = sides.flat();
   const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
-  const recency = new Map<string, number>();
+  const recency = new Map<string, ExposureRank>();
   if (history.bookWide) {
     for (const { row } of rows) for (const question of shape.list?.(row.limits) ?? []) {
       const key = questionKey(shape, question);
@@ -177,7 +177,7 @@ const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.ord
  * its table. The rows of a shape with a list have their printed forms from `chooseQuestions` already, which chooses the
  * runs of a later side with them.
  */
-function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?: ReadonlyMap<string, number>): void {
+function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?: ReadonlyMap<string, ExposureRank>): void {
   const before = new Set(last.items.map((item) => historyKey(item.shape, item.key)));
   const all = SIDES.flatMap((side) => rows[side]);
   const onSheet = new Set(all.flatMap(({ row, items }) => items.map((item) => keyOf(row.shape, item.question))));

@@ -5,7 +5,8 @@
 // of the original choice for legacy inputs. Selection 2 also compares complete assignments.
 import type { SnapshotRow } from "../bank/snapshot";
 import { listedQuestions } from "../build/items";
-import { bookExposure, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
+import { ZERO, type Cost } from "../build/selection-matching";
+import { ageOf, bookExposure, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
 import type { BookItem, Side } from "../contract";
 import { canonicalJson } from "../hash";
 import type { Shape } from "../shapes";
@@ -157,7 +158,7 @@ function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHist
     const costOf = (keys: readonly string[]): RunCost => ({
       twice: keys.filter((key) => others.has(key)).length,
       seen: keys.filter(seen).length,
-      age: own?.bookWide ? keys.reduce((sum, key) => sum + (own.recency.get(key) ?? -1) + 1, 0) : 0,
+      age: own?.bookWide ? keys.reduce((sum, key) => sum + Number(own.recency.get(key) ?? -1) + 1, 0) : 0,
       last: lastKeys !== undefined && lastKeys !== "" && keys.join("\n") === lastKeys ? 1 : 0,
     });
     const now = costOf(printedKeys);
@@ -176,7 +177,7 @@ function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHist
 
 interface ListedRow { side: Side; row: SnapshotRow; keys: string[] }
 
-function listedCost(rows: ListedRow[], history: SheetHistory): number[] {
+function listedCost(rows: ListedRow[], history: SheetHistory): Cost {
   const keys = rows.flatMap((row) => row.keys);
   const repeats = (values: string[]) => values.length - new Set(values).size;
   const sideRepeats = SIDES.reduce((sum, side) => sum + repeats(rows.filter((row) => row.side === side).flatMap((row) => row.keys)), 0);
@@ -186,7 +187,7 @@ function listedCost(rows: ListedRow[], history: SheetHistory): number[] {
     return keys.join("\n") === prior.join("\n");
   }).length;
   return [sideRepeats, repeats(keys), keys.filter((key) => history.recency.has(key)).length, sameRun,
-    keys.reduce((sum, key) => sum + (history.recency.get(key) ?? -1) + 1, 0)];
+    keys.reduce((sum, key) => sum + ageOf(history.recency.get(key)), ZERO[4])];
 }
 
 function listedFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Printed[]>, childId: string, history: SheetHistory, placeOf: (item: BookItem) => Place): BookFinding[] {

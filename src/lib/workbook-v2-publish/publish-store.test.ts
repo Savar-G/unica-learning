@@ -125,6 +125,47 @@ describe("the Supabase issued history reader", () => {
   });
 });
 
+it("keeps a stale reservation when a replacement changes a field pinned by the allocator", async () => {
+  const { store, files } = fakeSupabase().memory;
+  const previousRequest = request({
+    requestKey: "stale-pinned-fields", sheets: request().sheets.map((sheet) => ({ ...sheet, attempt: 2, reason: "repeat" })),
+  });
+  const { allocationOf } = await import("./input");
+  const d = deps(store, files);
+  const pinned = {
+    parentId: PARENT, workbookId: d.uuid(), allocatedAt: d.now().toISOString(), qrTokens: previousRequest.sheets.flatMap(() => [d.token(), d.token()]),
+  };
+  const old = await store.history(CHILD, PARENT);
+  const reserved = allocationOf(previousRequest, { ...pinned, history: old.history, historyVersion: old.version });
+  if (!reserved.ok) throw new Error(reserved.problems.join("\n"));
+  expect(await store.allocate(reserved.candidate)).toMatchObject({ status: "allocated" });
+  await expect(publishV2Book(deps(store, files, { seed: "b" }), request())).resolves.toMatchObject({ status: "published" });
+  const original = await store.findAllocation(previousRequest.requestKey, CHILD, PARENT);
+  const fresh = await store.history(CHILD, PARENT);
+  const planned = allocationOf(previousRequest, { ...pinned, history: fresh.history, historyVersion: fresh.version });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const changed: ((candidate: AllocationCandidate) => void)[] = [
+    (next) => { next.allocation.snapshotHash = "a".repeat(64); },
+    (next) => { next.allocation.pagesPerDay += 2; },
+    (next) => { next.allocation.qrTokens.reverse(); },
+    (next) => { next.allocation.days.reverse(); },
+    (next) => { next.allocation.reasons![0] = "unscanned"; },
+    (next) => { next.allocation.book.scenario = "space"; },
+    (next) => { next.allocatedAt = "2026-11-28T00:00:00Z"; },
+    (next) => { next.allocatedAt = next.allocatedAt.replace(/Z$/, "001Z"); },
+  ];
+  for (const change of changed) {
+    const next = structuredClone(planned.candidate);
+    change(next);
+    expect(await store.allocate(next)).toEqual({ status: "refused", reason: "the request key was used for another book" });
+    expect(await store.findAllocation(previousRequest.requestKey, CHILD, PARENT)).toEqual(original);
+  }
+  planned.candidate.allocatedAt = planned.candidate.allocatedAt.replace(/Z$/, "000+00:00");
+  expect(await store.allocate(planned.candidate)).toMatchObject({
+    status: "allocated", workbookNumber: original?.workbookNumber, inputHash: planned.candidate.inputHash,
+  });
+});
+
 describe.each(adapters)("the %s v2 publish store", (_name, make) => {
   it("says which family may get a v2 book", async () => {
     const { store } = make();

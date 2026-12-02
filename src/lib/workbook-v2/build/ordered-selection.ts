@@ -1,6 +1,7 @@
 import { pick } from "../hash";
 import { questionKey } from "../shapes/shape";
 import type { AskedRow, Question, Row, SeenBefore } from "./row-questions";
+import { ageOf, compareRank } from "./book-history";
 import { groupsBySharedKeys, matchPools } from "./ordered-pools";
 import { add, again, compare, match, ZERO, type Cost, type Demand } from "./selection-matching";
 
@@ -27,7 +28,7 @@ function optionsOf(rows: readonly Row[], seen: SeenBefore) {
     const key = prior ?? keys.size;
     if (prior === undefined) keys.set(question.key, key);
     const rank = seen.recency.get(question.key);
-    return { question, key, bit: ONE << BigInt(key), cost: [0, 0, Number(rank !== undefined), 0, (rank ?? -1) + 1] };
+    return { question, key, bit: ONE << BigInt(key), cost: [0, 0, Number(rank !== undefined), 0, ageOf(rank)] };
   };
   const ordered: Ordered[] = [];
   const mixed: { row: Row; facts: Demand<Fact> }[] = [];
@@ -133,8 +134,9 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
   });
   const domainFloor = domainBounds(ordered, mixedDemands);
   const minimum = (options: readonly Cost[], count: number): Cost => {
-    const least = (i: number) => options.map((cost) => cost[i]).sort((a, b) => a - b).slice(0, count).reduce((sum, n) => sum + n, 0);
-    return [0, 0, least(2), least(3), least(4)];
+    const least = (i: 2 | 3) => options.map((cost) => cost[i]).sort((a, b) => a - b).slice(0, count).reduce((sum, n) => sum + n, 0);
+    const age = options.map((cost) => cost[4]).sort(compareRank).slice(0, count).reduce((sum, n) => sum + n, ZERO[4]);
+    return [0, 0, least(2), least(3), age];
   };
   const exposureFloor = [mixedDemands.reduce((sum, row) => add(sum, minimum(row.options.map(({ cost }) => cost), row.count)), ZERO)];
   for (const { runs } of [...ordered].reverse()) {
@@ -185,7 +187,7 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
     // constraint but counts competing uses of every key, including between mixed and ordered rows.
     const suffix = ordered.slice(index);
     const factsFloor = matchFacts([...suffix.map(({ facts }) => facts), ...mixedDemands], used).cost;
-    const floor = add(cost, add(factsFloor, [0, 0, 0, exposureFloor[index][3], 0]));
+    const floor = add(cost, add(factsFloor, [0, 0, 0, exposureFloor[index][3], ZERO[4]]));
     if (compare(floor, best.cost) >= 0) return;
     const bounds = [poolFloor, sharedFloor, floor];
     const byPool = matchPools(suffix, pools, best.cost[0] - cost[0], mixedDemands, used);
