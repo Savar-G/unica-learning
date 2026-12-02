@@ -74,6 +74,20 @@ export function supabaseStruggleStore(db: SupabaseClient<Database>): StruggleSto
       if (error) throw new Error(`struggle list parent: ${error.message}`);
       return data?.parent_id ?? null;
     },
+    async completedResultsRevision(parentId, childId) {
+      const { data, error } = await db.from("scan_marking_revisions").select("sheet_results_revision")
+        .eq("parent_id", parentId).eq("child_id", childId).maybeSingle();
+      if (error) throw new Error(`struggle list results revision: ${error.message}`);
+      if (!data || data.sheet_results_revision === -1) return null;
+      if (!Number.isSafeInteger(data.sheet_results_revision) || data.sheet_results_revision < 0) throw new Error("struggle list: invalid results revision");
+      return data.sheet_results_revision;
+    },
+    async hasSheetResults(parentId, childId) {
+      const { data, error } = await db.from("child_sheet_results").select("id")
+        .eq("parent_id", parentId).eq("child_id", childId).limit(1);
+      if (error || !data) throw new Error(`struggle list results lookup: ${error?.message ?? "missing rows"}`);
+      return data.length > 0;
+    },
     async printedLevelIds(childId, books) {
       const frozen = new Map<string, string | null>();
       const levels = new Map<string, string>();

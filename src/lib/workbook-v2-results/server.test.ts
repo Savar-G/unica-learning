@@ -3,7 +3,8 @@ import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { FirstTry } from "@/lib/workbook-v2/results/sheet-results";
 import { fakeBookSupabase, seedRows, type FakeBookSupabase, type SeedBook, type SeedFamily, type SeedSheet } from "./book-store.fixtures";
-import { readV2StruggleList, rebuildV2SheetResults } from "./server";
+import { rebuildV2SheetResults } from "./server";
+import { readV2StruggleList } from "./struggle-server";
 import type { BookItemRow } from "./types";
 
 vi.mock("server-only", () => ({}));
@@ -51,7 +52,9 @@ function publication(fake: FakeBookSupabase, family: SeedFamily, book: SeedBook,
   return { metadata, allocationRow, saved: { format: 1, snapshot, book: savedBook } };
 }
 
-async function history({ lateFail = false, savedReason = null }: { lateFail?: boolean; savedReason?: SeedSheet["reason"] } = {}) {
+async function history({ lateFail = false, savedReason = null, neverMarked = false }: {
+  lateFail?: boolean; savedReason?: SeedSheet["reason"]; neverMarked?: boolean;
+} = {}) {
   const fake = fakeBookSupabase();
   const parentId = "synthetic-parent";
   const childId = "synthetic-child";
@@ -85,9 +88,9 @@ async function history({ lateFail = false, savedReason = null }: { lateFail?: bo
     if (item.sheetId === UNSCANNED && item.attempt === 2 && item.itemId.endsWith("/front/1")) return "blank";
     return item.sheetId !== MASTERED && item.itemId.includes("/front/") && item.questionNumber <= 2 ? "wrong" : "right";
   };
-  const observations = rows.map((item, i) => effectiveRow(item, String(i + 1).padStart(5, "0"), firstTry(item)));
+  const observations = neverMarked ? [] : rows.map((item, i) => effectiveRow(item, String(i + 1).padStart(5, "0"), firstTry(item)));
   const siblingMark = effectiveRow(seedRows(sibling, sibling.books[0]).items[0], "00001", "wrong");
-  let childVersion = 1;
+  let childVersion = neverMarked ? 0 : 1;
   let copies: ReturnType<typeof effectiveRow>[] = [];
   fake.markingCommand = ({ p_action, p_parent, p_data }) => {
     expect(p_parent).toEqual(parentId);
@@ -98,9 +101,10 @@ async function history({ lateFail = false, savedReason = null }: { lateFail?: bo
   };
   const read = () => readV2StruggleList(fake.db, childId, LEVEL);
   const rebuild = async (written = 8) => expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({ status: "written", written, problems: [] });
-  const publish = async (book: SeedBook, snapshot = baseSnapshot) => {
+  const publish = async (book: SeedBook, snapshot = baseSnapshot, graded = true) => {
     await fake.seeder.seed({ ...family, books: [book] });
     const issued = publication(fake, family, book, snapshot);
+    if (!graded) return issued;
     const items = seedRows(family, book).items;
     for (const [index, item] of items.entries()) {
       observations.push(effectiveRow(item, String(observations.length + 1).padStart(5, "0"), index < items.length - 3 ? "right" : "wrong"));
@@ -129,9 +133,23 @@ async function history({ lateFail = false, savedReason = null }: { lateFail?: bo
       effectiveRow({ ...pending, attempt: 4 }, "90004", "wrong"),
     ];
   };
-  await rebuild();
+  if (!neverMarked) await rebuild();
   return { fake, family, level, otherLevel, read, rebuild, publish, reviewUnreadable, lateFirstAttemptFail, addUntrustedEvidence, allocationRow };
 }
+
+it("loads and runs the marking rebuild without loading book replay", async () => {
+  vi.resetModules();
+  const replay = vi.fn(() => { throw new Error("book replay is unavailable"); });
+  vi.doMock("@/lib/workbook-v2-publish/replay", replay);
+  try {
+    const { rebuildV2SheetResults: rebuild } = await import("./server");
+    expect(await rebuild(fakeBookSupabase().db, "no-books")).toEqual({ status: "no-v2-books" });
+    expect(replay).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock("@/lib/workbook-v2-publish/replay");
+    vi.resetModules();
+  }
+});
 
 describe("the server's current-level struggle list", () => {
   it("reads first tries from several books and counts each issued attempt and printed question once", async () => {
@@ -147,7 +165,12 @@ describe("the server's current-level struggle list", () => {
       items: [{ shape: "divide", wrongCount: 3 }],
       sheetsFailedAtLeastThreeTimes: 1,
     });
-    expect(fake.calls.slice(start).filter((call) => call.startsWith("POST ")).every((call) => call.startsWith("POST /rest/v1/rpc/scan_marking_command?"))).toBe(true);
+    const reads = fake.calls.slice(start);
+    expect(reads.filter((call) => call.startsWith("POST ")).every((call) => call.startsWith("POST /rest/v1/rpc/scan_marking_command?"))).toBe(true);
+    const completion = reads.findIndex((call) => call.startsWith("GET /rest/v1/scan_marking_revisions?"));
+    const results = reads.findIndex((call) => call.startsWith("GET /rest/v1/child_sheet_results?"));
+    expect(completion).toBeGreaterThanOrEqual(0);
+    expect(results).toBeGreaterThan(completion);
   });
 
   it("uses the level thresholds and keeps the three-fail count independent", async () => {
@@ -170,6 +193,61 @@ describe("the server's current-level struggle list", () => {
     await expect(read()).rejects.toThrow(/sheet results are pending/);
     await rebuild();
     expect((await read()).items).toEqual([{ shape: "divide", wrongCount: 3 }, { shape: "needs-team", wrongCount: 3 }]);
+  });
+
+  it.each([false, true])("refuses a partial rebuild with an unmarked failed book (prior result: %s)", async (priorResult) => {
+    const { fake, family, read, rebuild, publish, reviewUnreadable } = await history();
+    const { childId, parentId } = family;
+    const { items, results, resultsRevision } = fake.memory.tables;
+    const workbookId = "ungraded-book";
+    await publish({ workbookId, number: 6, levels: [3], printedRevision: REV, sheets: [sheet(REPEATED, 4, "repeat")] }, baseSnapshot, false);
+    if (priorResult) await rebuild(9);
+    const attempt = async () => (await read()).sheets.find((row) => row.sheetId === REPEATED)?.attempts.at(-1);
+    expect(await attempt()).toMatchObject({ workbookId, attempt: 4, result: priorResult ? "unknown" : null });
+
+    const printed = items.get(childId)!;
+    printed.push({ ...printed.find((row) => row.workbookId === workbookId)! });
+    reviewUnreadable();
+    expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({
+      status: "written", marksVersion: 2, written: 8, problems: [expect.stringContaining("more than once")],
+    });
+    expect(resultsRevision.get(childId)).toBe(1);
+    expect(results.get(childId)?.filter((row) => row.workbookId === workbookId).map((row) => row.marksVersion)).toEqual(priorResult ? [1] : []);
+    expect(results.get(childId)?.filter((row) => row.workbookId !== workbookId).every((row) => row.marksVersion === 2)).toBe(true);
+    resultsRevision.set("synthetic-sibling", 2);
+    fake.onRequest = (_method, path, params) => {
+      if (path !== "/rest/v1/scan_marking_revisions") return;
+      expect(params.get("parent_id")).toBe(`eq.${parentId}`);
+      expect(params.get("child_id")).toBe(`eq.${childId}`);
+    };
+    await expect(read()).rejects.toThrow(/sheet results are pending/);
+
+    printed.pop();
+    await rebuild(9);
+    expect(resultsRevision.get(childId)).toBe(2);
+    expect(await attempt()).toMatchObject({ workbookId, attempt: 4, result: "unknown" });
+    expect((await read()).items).toEqual([{ shape: "divide", wrongCount: 3 }, { shape: "needs-team", wrongCount: 3 }]);
+  });
+
+  it.each([null, -1])("keeps never-marked history before its first results rebuild (completion: %s)", async (completion) => {
+    const { fake, family, read, rebuild } = await history({ neverMarked: true });
+    const { childId } = family;
+    const { items, resultsRevision } = fake.memory.tables;
+    if (completion !== null) resultsRevision.set(childId, completion);
+    const attemptResults = async () => (await read()).sheets[0].attempts.map((attempt) => attempt.result);
+    expect(await attemptResults()).toEqual([null, null, null]);
+
+    const printed = items.get(childId)!;
+    printed.push({ ...printed[0] });
+    expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({
+      status: "written", marksVersion: 0, written: 5, problems: [expect.stringContaining("more than once")],
+    });
+    await expect(read()).rejects.toThrow(/sheet results are pending/);
+
+    printed.pop();
+    await rebuild();
+    expect(resultsRevision.get(childId)).toBe(0);
+    expect(await attemptResults()).toEqual(["unknown", "unknown", "unknown"]);
   });
 
   it("rejects mixed revisions when a mark changes during the read", async () => {
@@ -321,7 +399,7 @@ describe("the server's current-level struggle list", () => {
     }
   });
 
-  it.each(["bank_levels", "bank_snapshots", "workbooks", "workbook_sheets", "workbook_v2_allocations", "child_sheet_results", "workbook_item_answers", "rpc/scan_marking_command"])("propagates a failed %s read", async (relation) => {
+  it.each(["bank_levels", "bank_snapshots", "workbooks", "workbook_sheets", "workbook_v2_allocations", "child_sheet_results", "workbook_item_answers", "scan_marking_revisions", "rpc/scan_marking_command"])("propagates a failed %s read", async (relation) => {
     const { fake, read } = await history();
     fake.onRequest = (_method, path) => {
       if (path === `/rest/v1/${relation}`) return Response.json({ message: "fixture read failure" }, { status: 403 });

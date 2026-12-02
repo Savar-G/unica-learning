@@ -142,8 +142,11 @@ export function fakeBookSupabase(): FakeBookSupabase {
         id: rowId(r), child_id: childId, workbook_id: r.workbookId, page_id: pageId(r.workbookId, r.pageNumber), status: "accepted",
         printed_revision: (t.books.get(childId) ?? []).find((b) => b.workbookId === r.workbookId)?.printedRevision,
       })),
+      scan_marking_revisions: [...t.resultsRevision].map(([childId, revision]) => ({
+        child_id: childId, parent_id: t.children.get(childId), sheet_results_revision: revision,
+      })),
       child_sheet_results: all(t.results).map(({ childId, row: r }) => ({
-        id: rowId(r), child_id: childId, workbook_id: r.workbookId, printed_revision: r.printedRevision, sheet_id: r.sheetId, attempt: r.attempt,
+        id: rowId(r), child_id: childId, parent_id: t.children.get(childId), workbook_id: r.workbookId, printed_revision: r.printedRevision, sheet_id: r.sheetId, attempt: r.attempt,
         items_total: r.itemsTotal, items_scored: r.itemsScored, mistakes: r.mistakes, result: r.result, marks_version: r.marksVersion,
       })),
       child_bank_state: [...t.states.values()].map((s) => ({ child_id: s.childId, level_id: s.levelId, start_sheet_id: s.startSheetId, level_test_state: s.levelTestState, pages_request: s.pagesRequest })),

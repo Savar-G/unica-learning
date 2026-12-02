@@ -9,6 +9,8 @@ export interface StruggleLevel { id: string; thresholds: StruggleThresholds }
 
 export interface StruggleStore extends Pick<BookStore, "books" | "issuedSheets" | "bookItems" | "sheetResults"> {
   parentId(childId: string): Promise<string | null>;
+  completedResultsRevision(parentId: string, childId: string): Promise<number | null>;
+  hasSheetResults(parentId: string, childId: string): Promise<boolean>;
   printedLevelIds(childId: string, books: readonly BookRow[]): Promise<ReadonlyMap<string, string>>;
   legacyReasons(childId: string, books: readonly BookRow[], issued: readonly IssuedSheetRow[]): Promise<ReadonlyMap<string, QueueReason>>;
 }
@@ -44,6 +46,8 @@ export async function childStruggleList(books: StruggleStore, marks: MarkSource,
   const parentId = await books.parentId(childId);
   if (parentId === null) return output;
   const marksVersion = await marks.version(parentId, childId);
+  // Check completion before reading the rows that the rebuild saved.
+  const completed = await books.completedResultsRevision(parentId, childId);
   const history = await books.books(childId);
   if (history.some((book) => book.parentId !== parentId)) throw new Error("struggle list: conflicting parents");
   const first = firstIssuedAttempts(await books.issuedSheets(childId, history), history);
@@ -52,18 +56,20 @@ export async function childStruggleList(books: StruggleStore, marks: MarkSource,
   const own = history.filter((book) => printedLevels.get(book.workbookId) === level.id);
   const revisionOf = new Map(own.map((book) => [book.workbookId, book.printedRevision]));
   const issued = first.filter((row) => revisionOf.has(row.workbookId));
-  const verifyRevision = async () => {
+  const verifyRead = async () => {
+    const neverMarked = marksVersion === 0 && completed === null && !await books.hasSheetResults(parentId, childId);
     if (await marks.version(parentId, childId) !== marksVersion) throw new Error("struggle list: marks changed during read");
+    if (completed !== marksVersion && !neverMarked) throw new Error("struggle list: sheet results are pending");
   };
   if (!issued.length) {
-    await verifyRevision();
+    await verifyRead();
     return output;
   }
   const byAttempt = new Map(issued.map((row) => [sheetAttemptKey(row), row.workbookId]));
   const [results, items, effective, legacyReasons] = await Promise.all([
     books.sheetResults(childId, own), books.bookItems(childId, own), marks.marks(parentId, childId), books.legacyReasons(childId, own, issued),
   ]);
-  await verifyRevision();
+  await verifyRead();
 
   const belongs = (row: { workbookId: string; printedRevision: string; sheetId: string; attempt: number }) =>
     revisionOf.get(row.workbookId) === row.printedRevision && byAttempt.get(sheetAttemptKey(row)) === row.workbookId;

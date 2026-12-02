@@ -45,7 +45,7 @@ A v2 question's package id is `v2:<engine item id>`. `childMarksFrom` (`marks.ts
 
 ## Struggle list for level-test review
 
-UNI-244 implements the read decision in architecture spec 9.3. `readV2StruggleList(db, childId, currentLevelId)` is the server service for the team view and the level-test review. The caller authorizes the child and supplies the current bank level from server-side placement or planning. `child_bank_state` stores a row for each level and has no current-level pointer. See [the architecture decision](adr/0008-struggle-list-is-computed.md).
+UNI-244 implements the read decision in architecture spec 9.3. `readV2StruggleList(db, childId, currentLevelId)` in `workbook-v2-results/struggle-server.ts` is the server service for the team view and the level-test review. The caller authorizes the child and supplies the current bank level from server-side placement or planning. `child_bank_state` stores a row for each level and has no current-level pointer. See [the architecture decision](adr/0008-struggle-list-is-computed.md).
 
 | Key under `bank_levels.config.struggle` | Default | Counts toward the list |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ UNI-244 implements the read decision in architecture spec 9.3. `readV2StruggleLi
 
 Both settings take positive whole numbers. An omitted setting uses its default. An invalid setting stops the read. The service also returns `sheetsFailedAtLeastThreeTimes`, a count of distinct sheets with at least three stored failed attempts. The count uses the fixed three-fail rule even if either list setting changes.
 
-The service captures the marks revision before it reads the workbook history. The same book set scopes the issuance, item and result reads. The service checks the revision again before it returns.
+The service captures the marks revision and checks the child's clean sheet-result rebuild revision before it reads the workbook history. The same book set scopes the issuance, item and result reads. The service checks the marks revision again before it returns. A child at revision zero with no stored sheet results can get a report before the first rebuild.
 
 Each workbook's printed snapshot identifies the level, including sheets that the bank has since retired. Match the snapshot name and hash to frozen bank metadata. If there is no match, check the saved input against the workbook and snapshot hashes. Return an error if the level ID is unavailable.
 
