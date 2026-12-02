@@ -18,7 +18,7 @@ Use the level number from the workbook when naming a v2 level, for example `Leve
 
 Previously printed v1 workbooks keep their original U-level labels in history. The parent dashboard and Workbooks tab read `workbooks.generator` and `workbooks.levels` for each shipped book. The number alone cannot tell which label to use.
 
-The practice-page footer uses the level from the v2 snapshot. The physical cover and shipping emails belong to the v2 print flow (UNI-262). The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
+The practice-page footer uses the level from the v2 snapshot. The cover plan carries the snapshot level name for physical printing (UNI-262). With `WORKBOOK_EMAIL_LEVEL=on`, ready and dispatch notices show the saved v2 book’s level. The switch defaults off. The regular run and plan tools are admin-only. UNI-260 owns the v2 run and book job, and UNI-263 owns the rest of the parent workbook views and schedule. The cutover email, inside-cover note and dashboard notice depend on identifying the first updated book and approval of the final copy (UNI-169, UNI-265).
 
 ## Fraction answers
 

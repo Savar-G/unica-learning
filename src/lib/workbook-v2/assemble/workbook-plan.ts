@@ -37,6 +37,7 @@ export interface DayCoverFact {
 }
 
 export interface CoverFacts {
+  levelLabel: string;
   coverPages: typeof COVER_PAGES;
   /** Two pages for each sheet. */
   interiorPages: number;
@@ -79,7 +80,7 @@ export function coverFactsOf(sheets: readonly WorkbookSheet[], snapshot: Snapsho
     if (!fact.topics.some((t) => t.id === id)) fact.topics.push({ id, code, title });
   });
   const interiorPages = 2 * sheets.length;
-  return { coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
+  return { levelLabel: `Level ${snapshot.level.name}`, coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
 }
 
 /**
