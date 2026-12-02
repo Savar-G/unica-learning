@@ -102,7 +102,7 @@ function readLimit(r: FieldReader, at: string, raw: unknown): NumberRange | null
 
 function readScenario(r: FieldReader, raw: unknown, index: number): Scenario | null {
   const place = isRecord(raw) && isId(raw.id) ? `Scenario "${raw.id}"` : `Scenario ${index + 1}`;
-  const fields = r.object(place, raw, ["id", "interest", "kind", "place", "container", "thing", "verb", "unit", "quantityLimits"]);
+  const fields = r.object(place, raw, ["id", "interest", "kind", "place", "container", "thing", "verb", "unit", "quantityLimits"], ["words"]);
   if (!fields) return null;
   const id = r.id(place, fields);
   const [interest, kind] = (["interest", "kind"] as const).map((name) => {
@@ -113,8 +113,10 @@ function readScenario(r: FieldReader, raw: unknown, index: number): Scenario | n
   const [where, verb] = [storyText(r, place, fields, "place"), storyText(r, place, fields, "verb")];
   const [container, thing, unit] = (["container", "thing", "unit"] as const).map((name) => wordForms(r, `${place}, ${name}`, fields[name]));
   const quantityLimits = named(r, `${place}, quantityLimits`, fields.quantityLimits, (at, value) => readLimit(r, at, value));
-  if (id === null || interest === null || kind === null || where === null || verb === null || !container || !thing || !unit || !quantityLimits) return null;
-  return { id, interest, kind, place: where, container, thing, verb, unit, quantityLimits };
+  const hasWords = Object.hasOwn(fields, "words");
+  const words = hasWords ? named(r, `${place}, words`, fields.words, (at, value) => wordForms(r, at, value)) : null;
+  if (id === null || interest === null || kind === null || where === null || verb === null || !container || !thing || !unit || !quantityLimits || (hasWords && !words)) return null;
+  return { id, interest, kind, place: where, container, thing, verb, unit, quantityLimits, ...(words ? { words } : {}) };
 }
 
 /** The checks that join the parts: each question has its scenarios and packs, and each phrasing fills with all of them. */

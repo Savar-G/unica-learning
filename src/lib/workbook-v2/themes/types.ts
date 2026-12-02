@@ -13,7 +13,9 @@ export interface SlotRange extends NumberRange { multipleOf: number }
 
 /**
  * One approved set of words that fit together (B0): a place, a container, a thing, a verb and a unit, with the numbers
- * that make sense there for each slot. `interest` is "default" for the one theme of the launch.
+ * that make sense there for each slot. `interest` is "default" for the one theme of the launch. `words` holds the other
+ * words of the theme that its questions name, such as who acts or what a thing is for (`[word.worker]`, `[words.worker]`):
+ * every scenario of a kind needs each word that the questions of its kind name, so that another theme can fill them.
  */
 export interface Scenario {
   id: string;
@@ -25,6 +27,7 @@ export interface Scenario {
   verb: string;
   unit: WordForms;
   quantityLimits: Readonly<Record<string, NumberRange>>;
+  words?: Readonly<Record<string, WordForms>>;
 }
 
 export interface Coin { id: string; one: string; many: string; cents: number }
