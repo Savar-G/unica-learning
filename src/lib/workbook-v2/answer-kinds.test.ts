@@ -103,6 +103,12 @@ describe("fractions as written", () => {
     // a question that teaches the improper form wants it: a mixed or a whole number of the same value is wrong
     [part("answer", "improper-fraction", "11/4"), [["11/4", right("11/4")], ["22/8", right("22/8", "reduce")], ["2 3/4", wrong("2 3/4")], ["11/5", wrong("11/5")], ["eleven/4", null]]],
     [part("answer", "improper-fraction", "7/2"), [["7/2", right("7/2")], ["3 1/2", wrong("3 1/2")], ["3.5", null]]],
+    // a signed number: any minus sign, a space after it and one pair of brackets do not count; the sign itself does
+    [part("answer", "signed-number", "-7"), [["-7", right("-7")], ["−7", right("-7")], ["– 7", right("-7")], ["(−7)", right("-7")], ["( -7 )", right("-7")],
+      ["7", wrong("7")], ["+7", wrong("7")], ["-8", wrong("-8")], ["-7.0", null], ["--7", null], ["-7/1", null], ["((-7))", null], ["-", null], ["", null]]],
+    [part("answer", "signed-number", "12"), [["12", right("12")], ["+12", right("12")], ["(+12)", right("12")], ["-12", wrong("-12")], ["012", right("12")]]],
+    [part("answer", "signed-number", "0"), [["0", right("0")], ["-0", right("0")], ["+0", right("0")]]],
+    [part("answer", "signed-number", "-1200"), [["-1,200", right("-1200")], ["−1 200", right("-1200")], ["-1200", right("-1200")]]],
   ] as const)("reads each written form of %o", (p, rows) => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
   });
@@ -113,6 +119,17 @@ describe("fractions as written", () => {
     for (const value of ["6/8", "5/2", "2 2/4", "1 3/2", "3/1", "0/4", "0 1/2", "2 0/3", " 3/4", "3 /4", "1/0"]) expect([value, valid("fraction", value)]).toEqual([value, false]);
     for (const value of ["11/4", "7/2"]) expect([value, valid("improper-fraction", value)]).toEqual([value, true]);
     for (const value of ["22/8", "3/4", "2 3/4", "4/4", "4/1", "4"]) expect([value, valid("improper-fraction", value)]).toEqual([value, false]);
+    for (const value of ["-7", "0", "7", "-120"]) expect([value, valid("signed-number", value)]).toEqual([value, true]);
+    for (const value of ["+7", "-0", "07", "−7", "- 7", "(-7)", "-7.0", "-3/4", "99999999999999999"]) expect([value, valid("signed-number", value)]).toEqual([value, false]);
+  });
+
+  it("marks a signed number right in each way a child writes its sign, and wrong with the other sign", () => {
+    fc.assert(fc.property(fc.integer({ min: -100_000, max: 100_000 }).filter((n) => n !== 0), fc.constantFrom("-", "−", "–", "- ", "− "), fc.boolean(), (n, minus, brackets) => {
+      const key = part("answer", "signed-number", String(n));
+      const written = n < 0 ? `${minus}${-n}` : String(n);
+      expect(read(brackets ? `(${written})` : written, key)).toEqual({ value: String(n), result: "right" });
+      expect(read(String(-n), key)).toEqual({ value: String(-n), result: "wrong" });
+    }));
   });
 
   it("marks every accepted form of a fraction and an improper fraction as right with no note", () => {

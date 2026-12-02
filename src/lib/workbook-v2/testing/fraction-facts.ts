@@ -56,14 +56,27 @@ function piecesOf(text: string): string[] | null {
   return pieces;
 }
 
-/** The exact value of a printed expression, or null. Brackets first, then × and ÷, then + and -, each from the left. */
+/** A minus sign where a number stands: the opposite of what follows it (-3, -(3 + 5)). It binds before × and ÷. */
+const NEGATE = "neg";
+const rankOf = (sign: string): number => (sign === NEGATE ? 3 : OPERATIONS[sign].rank);
+
+/**
+ * The exact value of a printed expression, or null. Brackets and a minus sign in front of a number or a bracket first,
+ * then × and ÷, then + and -, each from the left.
+ */
 export function evaluate(text: string): Pair | null {
   const pieces = piecesOf(text.trim());
   if (!pieces || pieces.length === 0) return null;
   const values: Pair[] = [];
   const signs: string[] = [];
   const reduce = (): boolean => {
-    const sign = signs.pop()!, b = values.pop(), a = values.pop();
+    const sign = signs.pop()!;
+    if (sign === NEGATE) {
+      const a = values.pop();
+      if (a) values.push([-a[0], a[1]]);
+      return a !== undefined;
+    }
+    const b = values.pop(), a = values.pop();
     const value = a && b ? OPERATIONS[sign].apply(a, b) : null;
     if (!value) return false;
     values.push(value);
@@ -72,7 +85,7 @@ export function evaluate(text: string): Pair | null {
   let wantNumber = true;
   for (const piece of pieces) {
     if (wantNumber) {
-      if (piece === "(") { signs.push(piece); continue; }
+      if (piece === "(" || piece === "-") { signs.push(piece === "-" ? NEGATE : piece); continue; }
       const value = numberOf(piece);
       if (!value) return null;
       values.push(value);
@@ -83,7 +96,7 @@ export function evaluate(text: string): Pair | null {
     } else {
       const operation = OPERATIONS[piece];
       if (!operation) return null;
-      while (signs.length > 0 && signs.at(-1) !== "(" && OPERATIONS[signs.at(-1)!].rank >= operation.rank) if (!reduce()) return null;
+      while (signs.length > 0 && signs.at(-1) !== "(" && rankOf(signs.at(-1)!) >= operation.rank) if (!reduce()) return null;
       signs.push(piece);
       wantNumber = true;
     }

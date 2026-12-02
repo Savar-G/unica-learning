@@ -77,6 +77,21 @@ function matchImproper(text: string, part: AnswerPart): Matched | null {
   return written.text === part.value ? { value: written.text, right: true } : { value: written.text, right: true, note: "reduce" };
 }
 
+const SIGNED = /^(0|-?[1-9]\d*)$/;
+/**
+ * A whole number with or without a sign, as a child writes it: -7, −7, – 7, (−7), +7 and 7. One pair of brackets around
+ * it and spaces after the sign do not count. A decimal point, a fraction or any other word stays unread.
+ */
+function signedValue(text: string): string | null {
+  let written = text.trim().replace(/[−–]/g, "-");
+  const bracketed = /^\((.*)\)$/.exec(written);
+  if (bracketed) written = bracketed[1].trim();
+  written = written.replace(/^([+-]) +/, "$1");
+  if (!/^[+-]?\d/.test(written) || written.includes(".")) return null;
+  const value = exactNumber(written, false);
+  return value === null ? null : String(value === 0 ? 0 : value);
+}
+
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
 export const ANSWER_RULES = {
   "whole-number": {
@@ -106,6 +121,11 @@ export const ANSWER_RULES = {
     isValue: isImproper, name: "improper fraction in lowest terms", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match: matchImproper,
+  },
+  "signed-number": {
+    isValue: (v) => SIGNED.test(v) && Number.isSafeInteger(Number(v)), name: "whole number with or without a minus sign", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => [part.value],
+    match: (text, part) => exactly(signedValue(text), part),
   },
 } satisfies Record<AnswerKind, AnswerRule>;
 
