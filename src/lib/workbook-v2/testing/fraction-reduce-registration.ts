@@ -15,8 +15,9 @@ export function reduceRegistration(id: string, working: (top: number, bottom: nu
     const found = /^([1-9]\d*)\/([1-9]\d*)$/.exec(expression);
     if (!found) return null;
     const [top, bottom] = [Number(found[1]), Number(found[2])];
+    if (bottom < 4 || bottom > 100 || top >= bottom) return null;
     const factor = factorOf(top, bottom);
-    if (bottom < 4 || bottom > 100 || top >= bottom || factor < 2) return null;
+    if (factor < 2) return null;
     const answer = simplest(evaluate(expression)!);
     return { answer: fractionAnswer("fraction", answer), features: { bottom, factor }, widths: { characters: expression.length }, steps: [...working(top, bottom, factor), answer].map(said) };
   }
@@ -57,7 +58,7 @@ export function reduceRegistration(id: string, working: (top: number, bottom: nu
       { name: "a common factor too large for the bottoms", raw: { bottom: { min: 4, max: 20 }, factor: { min: 11, max: 50 } }, problem: "no question meets these limits" },
       { name: "a limit of another shape", raw: { ...WIDE, whole: { min: 1, max: 2 } }, problem: 'unknown limit "whole"' },
     ],
-    refusedRows: ([["nothing", []], ["lowest terms already", ["3/4=□"]], ["an improper fraction", ["6/4=□"]], ["a bottom of 101", ["2/102=□"]], ["a mixed number", ["1 2/4=□"]],
+    refusedRows: ([["nothing", []], ["lowest terms already", ["3/4=□"]], ["an improper fraction", ["6/4=□"]], ["a bottom of 101", ["2/102=□"]], ["a bottom past the safe numbers", [`2/${"9".repeat(400)}=□`]], ["a mixed number", ["1 2/4=□"]],
       ["no answer area", ["2/4="]], ["a zero in front", ["02/4=□"]], ["two rows", ["2/4", "=□"]]] as const).map(([name, rows]) => ({ name, rows })),
   };
 }
