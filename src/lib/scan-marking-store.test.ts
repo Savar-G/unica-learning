@@ -51,6 +51,20 @@ it("defer passes on the database's answer and throws (and logs) on any other ans
   expect(JSON.stringify(log.mock.calls)).not.toContain(ref.photo);
 });
 
+it("sends the literal time log and elapsed minutes without resolved clock times", async () => {
+  const store = scanMarkingStore(db);
+  for (const timeLog of [
+    { state: "read", start: "11:50", finish: "12:10", minutes: 20, startMinutes: 710, endMinutes: 730 },
+    { state: "unclear", start: "9:5", finish: "9:23", minutes: null, startMinutes: null, endMinutes: null },
+  ] as const) {
+    answers.push(true);
+    expect(await store.extract(ref, "token", [], "model", null, timeLog)).toBe(true);
+    const { state, start, finish, minutes } = timeLog;
+    expect(calls.at(-1)).toMatchObject({ action: "extract" });
+    expect(calls.at(-1)?.data.timeLog).toEqual({ state, start, finish, minutes });
+  }
+});
+
 it("scores the exact published v2 item instead of a conflicting compatibility answer", async () => {
   const { deps, memory, request, rowsOf, CHILD } = await import("./workbook-v2-publish/publish.fixtures");
   const { publishV2Book } = await import("./workbook-v2-publish/job");
@@ -107,14 +121,25 @@ it("scores the exact published v2 item instead of a conflicting compatibility an
   }
 });
 
+it("keeps the note of a v2 fraction answer that is right in another form", async () => {
+  const { readV2Region } = await import("./scan-marking-v2");
+  const region = { kind: "v2-answer" as const, id: "answer", box: { x: 0, y: 0, width: 1, height: 1 }, printedReach: { x: 0, y: 0, width: 1, height: 1 },
+    part: { name: "answer", kind: "fraction" as const, value: "3/4" } };
+  const read = (text: string) => readV2Region(region, { issue: null, state: "written" }, text, null);
+  expect(read("6/8")).toMatchObject({ value: "6/8", result: "right", note: "reduce", certainty: "certain" });
+  expect(read("3/4")).toEqual(expect.not.objectContaining({ note: expect.anything() }));
+  expect(read("3/4").result).toBe("right");
+  expect(read("1/4")).toMatchObject({ result: "wrong" });
+});
+
 it("binds v2 answers by geometry: each area inside its own question, parts in their canonical order and in reading order", async () => {
   const { v2MarkingQuestions } = await import("./scan-marking-v2");
-  type Part = { name: string; kind: "whole-number" | "digit"; value: string };
+  type Part = import("./workbook-v2/contract").AnswerPart;
   type Box = { x: number; y: number; width: number; height: number };
   const key = { parent: ref.parent, child: "22222222-2222-4222-8222-222222222222", workbook: "33333333-3333-4333-8333-333333333333", page: "page-3", revision: "rev", number: 3 };
   const rowOf = (number: number, parts: Part[]) => ({ parent_id: key.parent, child_id: key.child, workbook_id: key.workbook, page_id: key.page,
     printed_revision: key.revision, page_number: key.number, question_number: number, item_id: `sheet/1/front/${number}`, sheet_id: "sheet", attempt: 1,
-    snapshot_id: "snapshot", parts, answer_kind: parts[0].kind, answer_value: parts.length === 1 ? parts[0].value : "x", accepted_forms: [], unit: null });
+    snapshot_id: "snapshot", parts, answer_kind: parts[0].name === "discriminant" ? "solution-kind" : parts[0].kind, answer_value: parts.length === 1 ? parts[0].value : "x", accepted_forms: [], unit: null });
   const division: Part[] = [{ name: "quotient", kind: "whole-number", value: "9" }, { name: "remainder", kind: "whole-number", value: "1" }];
   const single: Part[] = [{ name: "answer", kind: "whole-number", value: "7" }];
   const box = (x: number, y: number): Box => ({ x, y, width: 30, height: 30 });
@@ -127,7 +152,7 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
       auth: { persistSession: false },
       global: { fetch: async () => Response.json(rows, { headers: { "Content-Range": `0-${rows.length - 1}/${rows.length}` } }) },
     });
-    const regions = (list: { id: string; box: Box }[]) => list.map(r => ({ ...r, kind: "box" as const }));
+    const regions = (list: { id: string; box: Box }[]) => list.map(r => ({ ...r, kind: r.id === "solution-kind" ? "choice" as const : "box" as const }));
     return v2MarkingQuestions(api, key, questions.map(q => ({ number: q.number, package: null, teaching: null, printedItemId: `v2:sheet/1/front/${q.number}`,
       regions: regions(q.placed ?? q.printed), printed: { box: q.slot, regions: regions(q.printed) } })));
   }
@@ -147,6 +172,10 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
   const chain: Part[] = [1, 2, 3].map(n => ({ name: `blank-${n}`, kind: "whole-number", value: String(n * 3) }));
   const chainBoxes = (parts: Part[]) => parts.map((p, n) => ({ id: p.name, box: { x: 2 + n * 38, y: 30, width: 30, height: 30 } }));
   expect(await one(chain, chainBoxes(chain))).not.toBeNull();
+
+  const discriminant: Part[] = [{ name: "discriminant", kind: "signed-number", value: "-8" }, { name: "solution-kind", kind: "solution-kind", value: "two complex solutions" }];
+  expect(await one(discriminant, chainBoxes(discriminant))).toMatchObject([{ v2: { parts: discriminant } }]);
+  expect(await one([discriminant[0], { ...discriminant[1], value: "one repeated solution" }], chainBoxes(discriminant))).toBeNull();
 
   const refused: [string, () => ReturnType<typeof bind>][] = [
     ["swapped stored coordinates of two questions", () => bind([{ ...good[0], printed: [{ id: "quotient", box: box(10, 110) }, { id: "remainder", box: box(60, 110) }] },
@@ -172,4 +201,22 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
     ["two parts on one box", () => one(division, [{ id: "quotient", box: box(10, 30) }, { id: "remainder", box: box(10, 30) }])],
   ];
   for (const [name, attempt] of refused) expect([name, await attempt()]).toEqual([name, null]);
+});
+
+it("reads the single selected quadratic solution kind and leaves ambiguous ticks for review", async () => {
+  const { request } = await import("./scan-marking-request");
+  const { readV2Region } = await import("./scan-marking-v2");
+  const box = { x: 5, y: 5, width: 100, height: 30 };
+  const choices = ["two different real solutions", "one repeated solution", "two complex solutions"];
+  for (const expected of choices) {
+    const region = { kind: "v2-answer" as const, id: "answer", box, printedReach: box,
+      part: { name: "answer", kind: "solution-kind" as const, value: expected } };
+    const prompt = request(new Uint8Array(), [{ ...region, item: "q1", region: "r1" }]).content[0];
+    if (prompt.type !== "text") throw new Error("missing reading request");
+    expect(JSON.parse(prompt.text).items[0]).toEqual({ item: "q1", region: "r1", kind: "choice", box, mark: "tick", choices });
+    for (const selected of choices) {
+      expect(readV2Region(region, { state: "written", issue: null }, selected, null).result).toBe(selected === expected ? "right" : "wrong");
+    }
+    expect(readV2Region(region, { state: "uncertain", issue: "multiple-marks" }, null, "multiple-marks")).toMatchObject({ result: null, certainty: "uncertain" });
+  }
 });

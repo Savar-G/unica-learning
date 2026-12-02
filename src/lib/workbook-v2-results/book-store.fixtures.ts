@@ -3,12 +3,13 @@
 // through the wire it really uses, with PostgREST's cap of 1,000 rows a read.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { memoryBookStore, type MemoryBookStore } from "./memory-store";
 import type { BookItemRow, BookRow, IssuedSheetRow, StoredSheetResult } from "./types";
 
 /** One issued sheet attempt of an invented book, with `items` questions: the first half on its front, the rest on its back. */
-export interface SeedSheet { sheetId: string; attempt: number; items: number; reason?: QueueReason | null }
+export interface SeedSheet { sheetId: string; attempt: number; items: number; reason?: QueueReason | null; shapes?: readonly string[] }
 export interface SeedBook { workbookId: string; number: number; printedRevision: string; levels: number[]; sheets: SeedSheet[] }
 export interface SeedFamily { parentId: string; childId: string; books: SeedBook[] }
 
@@ -20,7 +21,7 @@ export const itemIdOf = (sheetId: string, attempt: number, i: number, items: num
 export const pagesOf = (k: number): [number, number] => [2 * k + 1, 2 * k + 2];
 
 /** A seeded question as the BookStore reads it: without its page and number. */
-export const bookItemOf = ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt }: BookItemRow): BookItemRow => ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt });
+export const bookItemOf = ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt, shape }: BookItemRow): BookItemRow => ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt, shape });
 
 export interface SeedRows { book: BookRow; sheets: IssuedSheetRow[]; items: (BookItemRow & { pageNumber: number; questionNumber: number })[] }
 
@@ -37,6 +38,7 @@ export function seedRows(family: SeedFamily, book: SeedBook): SeedRows {
       items.push({
         workbookId: book.workbookId, printedRevision: book.printedRevision, itemId: itemIdOf(s.sheetId, s.attempt, i, s.items), sheetId: s.sheetId, attempt: s.attempt,
         pageId: `${book.workbookId}-page-${front ? frontPage : backPage}`, pageNumber: front ? frontPage : backPage, questionNumber: front ? i : i - Math.ceil(s.items / 2),
+        shape: s.shapes?.[i - 1] ?? "synth-shape",
       });
     }
   });
@@ -97,8 +99,15 @@ export interface FakeBookSupabase {
   memory: MemoryBookStore;
   seeder: BookSeeder;
   calls: string[];
-  /** Optional hook invoked right before serving a request (e.g. to simulate concurrent inserts between keyset pages). */
-  onRequest?: (method: string, path: string, params: URLSearchParams) => void;
+  bankLevels?: Row[];
+  bankSheets?: Row[];
+  bankSnapshots?: Row[];
+  allocations?: Row[];
+  bookMetadata?: Record<string, Row>;
+  files?: Map<string, string>;
+  markingCommand?: (args: { p_action: string; p_parent: string; p_data: { child: string; after?: string | null } }) => unknown;
+  /** Optional hook before a request, for concurrent writes or a custom response. */
+  onRequest?: (method: string, path: string, params: URLSearchParams) => Response | void | Promise<Response | void>;
 }
 
 /** A fake PostgREST whose tables are the memory store's, and whose RPCs keep its rules. */
@@ -120,17 +129,24 @@ export function fakeBookSupabase(): FakeBookSupabase {
   const tables = (): Record<string, Row[]> => {
     const all = <T extends object>(m: Map<string, T[]>) => [...m.entries()].flatMap(([childId, rows]) => rows.map((row) => ({ childId, row })));
     return {
+      bank_levels: fake.bankLevels ?? [],
+      bank_sheets: fake.bankSheets ?? [],
+      bank_snapshots: fake.bankSnapshots ?? [],
+      workbook_v2_allocations: fake.allocations ?? [],
       children: [...t.children.entries()].map(([childId, parentId]) => ({ id: childId, parent_id: parentId })),
-      workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2" })),
+      workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2", ...fake.bookMetadata?.[b.workbookId] })),
       workbook_sheets: all(t.sheets).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, workbook_id: s.workbookId, sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPage, back_page_number: s.backPage, queue_reason: s.reason })),
-      workbook_item_answers: all(t.items).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, parent_id: t.children.get(childId), page_id: s.pageId, workbook_id: s.workbookId, printed_revision: s.printedRevision, item_id: s.itemId, sheet_id: s.sheetId, attempt: s.attempt })),
+      workbook_item_answers: all(t.items).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, parent_id: t.children.get(childId), page_id: s.pageId, workbook_id: s.workbookId, printed_revision: s.printedRevision, item_id: s.itemId, sheet_id: s.sheetId, attempt: s.attempt, shape: s.shape })),
       workbook_pages: all(t.sheets).flatMap(({ row: s }) => [s.frontPage, s.backPage].map((n) => ({ id: pageId(s.workbookId, n), workbook_id: s.workbookId, page_number: n }))),
       workbook_scan_receipts: all(t.receipts).map(({ childId, row: r }) => ({
         id: rowId(r), child_id: childId, workbook_id: r.workbookId, page_id: pageId(r.workbookId, r.pageNumber), status: "accepted",
         printed_revision: (t.books.get(childId) ?? []).find((b) => b.workbookId === r.workbookId)?.printedRevision,
       })),
+      scan_marking_revisions: [...t.resultsRevision].map(([childId, revision]) => ({
+        child_id: childId, parent_id: t.children.get(childId), sheet_results_revision: revision,
+      })),
       child_sheet_results: all(t.results).map(({ childId, row: r }) => ({
-        id: rowId(r), child_id: childId, workbook_id: r.workbookId, printed_revision: r.printedRevision, sheet_id: r.sheetId, attempt: r.attempt,
+        id: rowId(r), child_id: childId, parent_id: t.children.get(childId), workbook_id: r.workbookId, printed_revision: r.printedRevision, sheet_id: r.sheetId, attempt: r.attempt,
         items_total: r.itemsTotal, items_scored: r.itemsScored, mistakes: r.mistakes, result: r.result, marks_version: r.marksVersion,
       })),
       child_bank_state: [...t.states.values()].map((s) => ({ child_id: s.childId, level_id: s.levelId, start_sheet_id: s.startSheetId, level_test_state: s.levelTestState, pages_request: s.pagesRequest })),
@@ -142,9 +158,18 @@ export function fakeBookSupabase(): FakeBookSupabase {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
-    fake.onRequest?.(method, path, url.searchParams);
     calls.push(`${method} ${path}?${url.searchParams.get("id") ?? url.searchParams.get("number") ?? ""}`);
+    const response = await fake.onRequest?.(method, path, url.searchParams);
+    if (response) return response;
+    const bucket = `/storage/v1/object/${WORKBOOK_FILES_BUCKET}/`;
+    if (method === "GET" && path.startsWith(bucket)) {
+      const file = fake.files?.get(path.slice(bucket.length));
+      return file === undefined ? json(404, { message: "Object not found" }) : new Response(file);
+    }
     const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (method === "POST" && path === "/rest/v1/rpc/scan_marking_command" && fake.markingCommand) {
+      return Response.json(fake.markingCommand(body));
+    }
     if (method === "POST" && path === "/rest/v1/rpc/write_child_sheet_results") {
       return json(200, await memory.writeSheetResults(body.p_child, body.p_marks_version, body.p_results));
     }
@@ -167,7 +192,10 @@ export function fakeBookSupabase(): FakeBookSupabase {
     const table = path.replace("/rest/v1/", "");
     const all = tables();
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams);
+    const selected = url.searchParams.get("select");
+    const columns = selected && selected !== "*" ? selected.split(",") : null;
+    const rows = select(all[table], url.searchParams).map((row) =>
+      columns ? Object.fromEntries(columns.map((key) => [key, row[key]])) : row);
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }

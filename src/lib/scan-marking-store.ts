@@ -3,7 +3,10 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "@/lib/database";
 import { storedQuestion } from "@/lib/workbook-content";
-import { printContractForPhoto, storedScanPrintContract } from "@/lib/workbook-print-contract";
+import { printContractForPhoto, storedScanPrintContract, type PagePrintContract } from "@/lib/workbook-print-contract";
+import { printedPixels } from "@/lib/workbook-print-layout";
+import { SCAN_LAYOUTS } from "@/lib/workbook-v2/contract";
+import type { MarkingReachCrop } from "@/lib/scan-marking-request";
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { limitReachToPhoto } from "@/lib/scan-answer-crops";
 import { placedRegions, scanContentBounds } from "@/lib/scan-answer-reach";
@@ -15,7 +18,7 @@ import { learningEventStore } from "@/lib/learning-events-store";
 import { currentSheetCheck, initialMarkingObservation, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, type EffectiveMark, type MarkingFrame, type MarkingRef, type MarkingStore } from "@/lib/scan-marking";
 import { markingCommand, scanMarkingReader, mark, observation, type MarkingCommand } from "@/lib/scan-marking-reader";
 export { markingCommand, type MarkingCommand } from "@/lib/scan-marking-reader";
-import { timeLogFields } from "@/lib/scan-marking-time-log";
+import { timeLogFields, type TimeLogFields } from "@/lib/scan-marking-time-log";
 import { v2MarkingQuestions } from "@/lib/scan-marking-v2";
 import { digestOf } from "@/lib/workbook-digest";
 
@@ -26,6 +29,19 @@ const record = (v: unknown): Record<string, unknown> => {
 const list = (v: unknown): unknown[] => { if (!Array.isArray(v)) throw new Error("marking_shape"); return v; };
 const str = (v: unknown): string => { if (typeof v !== "string") throw new Error("marking_shape"); return v; };
 const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("marking_shape"); return v; };
+/** Permit only the two printed field rectangles on the lease's straightened v2 page. */
+function timeBoxCrop(contract: PagePrintContract, fields: TimeLogFields): MarkingReachCrop | undefined {
+  if (contract.layout?.side !== "front") return;
+  const { paper, timeLog } = SCAN_LAYOUTS[contract.layout.version].front;
+  if (!timeLog) return;
+  const size = contract.coordinates.image;
+  const matchesPrint = timeLog.fields.every((field, i) => {
+    const printed = printedPixels(field.box, paper, size), { box } = fields[i];
+    return printed.x === box.x && printed.y === box.y && printed.width === box.width && printed.height === box.height;
+  });
+  if (matchesPrint) return (image, box) => zoomScanAnswerReach(image, box, size);
+}
+
 export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
   const command = markingCommand(db), frames = new Map<string, { frame: MarkingFrame; path: string; hash: string }>();
   const refKey = (ref: MarkingRef) => `${ref.parent}:${ref.photo}`;
@@ -78,7 +94,8 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
         if (issue === "covered" || issue === "alignment") held.set(num(number), issue);
       }
       const capture = v2 && !review && calibration ? timeLogFields(usable.contract, box => cropInPhoto(calibration, usable.contract, box, true)) : undefined;
-      const frame: MarkingFrame = { parentId: ref.parent, childId, photo: ref.photo, workbookId, printedRevision, pageId, pageNumber, ready: true, questions, contentBounds: scanContentBounds(usable.contract), limitReach: calibration ? (box, reach) => limitReachToPhoto(calibration, usable.contract, box, reach) : undefined, ...(capture ? { timeLogFields: capture } : {}), ...(cutOff.length ? { cutOff } : {}), ...(held.size ? { held } : {}), ...(review ? { review: true } : {}) };
+      const cropTimeBox = capture && capture !== "cut-off" ? timeBoxCrop(usable.contract, capture) : undefined;
+      const frame: MarkingFrame = { parentId: ref.parent, childId, photo: ref.photo, workbookId, printedRevision, pageId, pageNumber, ready: true, questions, contentBounds: scanContentBounds(usable.contract), limitReach: calibration ? (box, reach) => limitReachToPhoto(calibration, usable.contract, box, reach) : undefined, ...(capture ? { timeLogFields: capture, cropTimeBox } : {}), ...(cutOff.length ? { cutOff } : {}), ...(held.size ? { held } : {}), ...(review ? { review: true } : {}) };
       frames.set(refKey(ref), { frame, path: scanPartPath(ref.parent, ref.photo, str(c.lease_token), "straight"), hash: digestOf(JSON.stringify({ contract, questions, ...(held.size ? { held: [...held] } : {}), ...(review ? { review } : {}) })) });
       return frame;
     },
@@ -122,8 +139,9 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
     },
     async extract(ref, token, observations, model, escalation, timeLog) {
       const prompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const capture = timeLog && { state: timeLog.state, start: timeLog.start, finish: timeLog.finish, minutes: timeLog.minutes };
       return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt, ...v2Args(ref),
-        ...(escalation ? { escalation } : {}), ...(timeLog ? { timeLog } : {}) })) === true;
+        ...(escalation ? { escalation } : {}), ...(capture ? { timeLog: capture } : {}) })) === true;
     },
     async apply(ref, token, _observations, pendingEvents, at) { return await command("apply", ref.parent, ref.photo, token, toJson({ events: pendingEvents, at, ...v2Args(ref) })) === true; },
     async pause(ref, token, status) { await command("pause", ref.parent, ref.photo, token, { status }); },
