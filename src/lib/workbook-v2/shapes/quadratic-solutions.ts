@@ -6,7 +6,7 @@ import { smallSpace } from "./small-space";
 
 interface Limits { roots: Range }
 interface Question { sum: number; product: number }
-const bounds = { min: -5, max: 5 };
+const bounds = { min: -7, max: 7 };
 const signedTerm = (n: number, suffix: string) => n < 0 ? `-${-n}${suffix}` : `+${n}${suffix}`;
 const prompt = (q: Question) => `x^2${signedTerm(-q.sum, "x")}${signedTerm(q.product,"")}=0, x`;
 function list({ roots }: Limits): Question[] {
