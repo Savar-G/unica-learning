@@ -13,13 +13,20 @@ export const PAGES_REQUESTS = ["fewer", "same", "more"] as const;
 export type PagesRequest = (typeof PAGES_REQUESTS)[number];
 
 /** A v2 book of the child (workbooks with generator 'v2'). */
-export interface BookRow { workbookId: string; parentId: string; number: number; printedRevision: string | null; levels: number[] }
+export interface BookRow {
+  workbookId: string;
+  parentId: string;
+  number: number;
+  printedRevision: string | null;
+  levels: number[];
+  publication?: { snapshotId: string; snapshotHash: string; inputHash: string | null; inputPath: string | null };
+}
 
 /** One issued sheet attempt (workbook_sheets). `reason` is persisted at publication (null only on legacy rows). */
 export interface IssuedSheetRow { workbookId: string; sheetId: string; attempt: number; frontPage: number; backPage: number; reason: QueueReason | null }
 
 /** One printed question (workbook_item_answers): the engine's item id and the sheet attempt it is on. */
-export interface BookItemRow { workbookId: string; printedRevision: string; pageId: string; itemId: string; sheetId: string; attempt: number }
+export interface BookItemRow { workbookId: string; printedRevision: string; pageId: string; itemId: string; sheetId: string; attempt: number; shape: string }
 
 /** An accepted scan of a page (workbook_scan_receipts). The same page scanned again is one more row. */
 export interface ReceiptRow { workbookId: string; pageNumber: number }
@@ -54,13 +61,13 @@ export interface ChildBankState {
 export interface BookStore {
   /** The child's v2 books, by number. Empty for a child with v1 books only: one read, and a rebuild stops there. */
   books(childId: string): Promise<BookRow[]>;
-  /** The issued sheet attempts of the child's v2 books. */
-  issuedSheets(childId: string): Promise<IssuedSheetRow[]>;
+  /** A supplied book set fixes the scope of the read. */
+  issuedSheets(childId: string, scope?: readonly BookRow[]): Promise<IssuedSheetRow[]>;
   /** Every printed question of the child's v2 books. A full book has about 2,000, so a read pages past 1,000 rows. */
-  bookItems(childId: string): Promise<BookItemRow[]>;
+  bookItems(childId: string, scope?: readonly BookRow[]): Promise<BookItemRow[]>;
   /** The accepted page scans of the child's v2 books. */
   receipts(childId: string): Promise<ReceiptRow[]>;
-  sheetResults(childId: string): Promise<StoredSheetResult[]>;
+  sheetResults(childId: string, scope?: readonly BookRow[]): Promise<StoredSheetResult[]>;
   /** Writes the rows in one transaction. A row whose stored marks version is newer than `marksVersion` is left as it is. */
   writeSheetResults(childId: string, marksVersion: number, rows: SheetResultWrite[]): Promise<WriteResultsOutcome>;
   /** Records that sheet results for this child have been rebuilt cleanly through `marksVersion`. */

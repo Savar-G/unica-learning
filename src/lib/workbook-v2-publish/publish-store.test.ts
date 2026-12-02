@@ -334,7 +334,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     // Use the publisher's exact item ids and page identities in the result store.
     resultsDatabase.memory.tables.items.set(CHILD, payload.itemAnswers.map(a => ({
       workbookId, printedRevision: payload.workbook.printedRevision, pageId: String(pages[a.pageNumber - 1].id),
-      itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt,
+      itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt, shape: a.shape,
     })));
     for (const page of savedPages) await resultsDatabase.seeder.scan(family, workbookId, page);
     expect((await results.receipts(CHILD)).map(r => r.pageNumber).sort((a, b) => a - b)).toEqual([...savedPages].sort((a, b) => a - b));
