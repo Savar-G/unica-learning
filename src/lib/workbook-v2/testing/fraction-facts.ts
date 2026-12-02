@@ -149,6 +149,9 @@ export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer, 
   if (parts.length === 1 && parts[0].kind === "quadratic-solutions") {
     const roots = parts[0].value.split(", ");
     const checked = steps.slice(0, -1);
+    const scaled = /^(\d+)x\^2=([1-4]), x$/.exec(expressionIn(rows) ?? "");
+    if (scaled) return checked.length === roots.length && roots.every((root, i) =>
+      checked[i].text === `${scaled[1]} × (${root}) × (${root}) = ${scaled[2]}`) ? null : "substitute both fractional roots";
     const equation = /^x\^2([+-]\d{1,2})x([+-]\d{1,2})=0, x$/.exec(expressionIn(rows) ?? "");
     return equation && roots.length === checked.length && roots.every((root, i) =>
       checked[i].text === `(${root}) × (${root}) - (${-Number(equation[1])}) × (${root}) + (${Number(equation[2])}) = 0`)

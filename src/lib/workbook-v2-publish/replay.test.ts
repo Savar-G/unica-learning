@@ -39,20 +39,20 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s13 word-problem layout.
+    // The repeat input is unchanged. The output hashes pin the s14 word-problem layout.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("54802dc36cfcf0bf5aa7ea1808230d73b5de0dd228cf0ce93dc43084b7e601e7");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("5376c838276c6d0fab3c0a831b1b6ea80835f85f9d031eaa839af6e3afdbea88");
     expect(sha256(result.pdf)).toBe("4f6d157ce8dee271909fc76b12ea194e7640273a001f285adf7b13b16cccb006");
   });
 
-  it.each(["2.0.0-s11", "2.0.0-s12"])("names the archived engine before drawing a book saved with %s", async (version) => {
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
     const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s13" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s14" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });

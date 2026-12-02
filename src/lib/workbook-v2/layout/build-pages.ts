@@ -2,7 +2,7 @@
 import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { qrSquares } from "./qr";
-import { cellsFor, placeProblem, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -195,7 +195,7 @@ function timeLogOf(frame: PageFrame, id: string): { region: Region; capture: Cap
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction } = sheet[side];
-  const { frame, places } = template.sides[side];
+  const { frame, places: fullPlaces } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
   const at = (name: string) => `${id}/${name}`;
@@ -204,7 +204,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
-  if (onSide.length > places.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${places.length} places`);
+  if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
+  const places = placesForPage(template, side, onSide.length);
   for (const [i, { number, face, answer }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);

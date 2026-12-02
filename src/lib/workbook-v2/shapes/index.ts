@@ -1,3 +1,4 @@
+import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
 import { inequality } from "./inequality";
 import { simplifyRadical, radicalProduct } from "./radical";
@@ -82,4 +83,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   radicalProduct,
   inequality,
   complexProduct,
+  rationalRoots,
 ]);

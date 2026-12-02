@@ -23,6 +23,15 @@ it("the pages of the example book break no rule", () => {
   expect(book.pages.flatMap((p) => checkPage(p, book.items))).toEqual([]);
 });
 
+it("rejects a facts page that leaves the other half unused", () => {
+  const { pages: [full], items } = factsBook();
+  const firstColumn = new Set(items.filter((item) => item.id.startsWith(`${full.id}/`)).slice(0, 10).map((item) => item.id));
+  const page = { ...full, regions: full.regions.filter((region) => region.item === null || firstColumn.has(region.item)) };
+  expect(checkPage(page, items.filter((item) => firstColumn.has(item.id)))).toEqual([
+    `Page ${page.page}: the facts leave a large unused side margin.`,
+  ]);
+});
+
 describe("a page that breaks a rule", () => {
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["an answer area in the spine zone", (p) => move(find(p, "answer"), -60, 0), /"answer-1" enters the spine zone/],

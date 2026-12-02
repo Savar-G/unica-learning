@@ -53,12 +53,31 @@ jobs:
           # Depth 2 fetches the commit and its parents: on pull_request HEAD^1 is the base and HEAD^2 the PR head, on a
           # push HEAD^1 is the commit before.
           fetch-depth: 2
-      - id: classify
+      - id: initial-scope
+        run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
+      - name: Measure affected test workload
+        id: workload
+        if: steps.initial-scope.outputs.run_changed_unit == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
         run: |
-          out=$(node .github/scripts/pr-scope.mjs)
+          npm ci --ignore-scripts --no-audit --no-fund
+          node .github/scripts/pr-scope.mjs --measure-affected > "$RUNNER_TEMP/ci-scope"
+      - id: classify
+        env:
+          WORKLOAD_OUTCOME: ${{ steps.workload.outcome }}
+          RUN_CHANGED_UNIT: ${{ steps.initial-scope.outputs.run_changed_unit }}
+        run: |
+          if [[ "$WORKLOAD_OUTCOME" == success ]]; then
+            out=$(cat "$RUNNER_TEMP/ci-scope")
+          elif [[ "$RUN_CHANGED_UNIT" == true ]]; then
+            out=$(node .github/scripts/pr-scope.mjs --affected-workload-unavailable)
+          else
+            out=$(node .github/scripts/pr-scope.mjs)
+          fi
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
-      # This job always runs and has the base, which the engine tests do not. The script needs no package.
+      # This job always runs and has the base, which the engine tests do not.
       - name: Stored shape fingerprints are unchanged
         env:
           EVENT_BEFORE: ${{ github.event.before }}
