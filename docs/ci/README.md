@@ -103,6 +103,16 @@ The gate's own work is the cost of `src/lib/maya-gate` in the unit shard, and it
 
 The test now budgets each behaviour: `ms / BEHAVIOURS.length < 150` ms, four times the 36 ms median. A behaviour added to the gate no longer spends the budget, and a gate made ten times slower measures about 360 ms a behaviour, which fails with the measurement in the message ("332 ms a behaviour, over 564: expected 332 to be less than 150" when a 300 ms spin was put in `runBehaviour`). The hook that wraps the block is now 240 s and is a hang guard, not the speed gate, so a budget failure reports the number instead of a hook timeout. The test logs `perBehaviourMs` beside `wallMs` and `cpuMs` on CI; read that line before moving this budget.
 
+## The book-checks budget: 2026-11-30
+
+`src/lib/workbook-v2/checks/book-checks.test.ts` timed the three checks of the full-size 120-page book in `process.cpuUsage()` and asked for less than 5,000 ms from both variants. Two `engine` runs on 2026-11-29 failed it and passed on a re-run of the same commit: 5,231 ms on `site/uni-221-upper-grades` and 5,350 ms on `site/uni-221-v2-placement`. That is 1.05 and 1.07 times the budget, not a regression.
+
+The delta could have been someone else's work. It is not. Vitest runs the default `forks` pool here, so every test file has its own process, and `process.cpuUsage()` in that process cannot see a sibling file's CPU: the book test run beside a file that burned 4 s of CPU read 3,756 ms against 2,908 to 3,655 ms on its own, and the same run under `--pool=threads` (which this job does not use) read 3,161 ms for the cheaper variant that normally costs about 1,950 ms. Sibling forks on the same cores inflate the reading by about 5%, from 3,500 to 3,704 ms when four busy workers shared the machine, which is the width of the spread below. The budget was simply under the honest cost.
+
+The engine job's own log line (`120-page book, Typst: {...}`) over 23 runs from 2026-11-29 to 2026-11-30, including the two failures: 2,722 to 5,350 ms of processor time, median 3,684, which is 23.5 to 46.1 ms a page over the 116 pages the checks read, median 31.8. The fake typesetter over 20 runs: 1,652 to 3,157 ms, 14.2 to 27.2 ms a page, median 18.7. The old 5,000 ms line was 43.1 ms a page, under the slowest run's 46.1. The reading can exceed the time on the clock (`cpuMs` 2,908 against `totalMs` 2,381 locally), because the process's other threads add to it, which is why the budget is on it and the clock is only printed.
+
+Each variant now budgets its own processor time a page: 90 ms for the page images of Typst (1.95 times its slowest run) and 55 ms for the fake typesetter (2.0 times its own). The failure message carries the measurement: with the page image loop of `checkLayout` made ten times slower, the fake variant failed at 79.5 ms a page and Typst's at 190.9 ms a page, both within the 60 s and 120 s hook timeouts that remain as hang guards. A slower machine is not a failure and a slower check is, because the budgets scale with the pages rather than with the size of the book.
+
 ## Remaining acceptance work
 
 The targets remain unmet. No hosted after-change distribution exists yet.
