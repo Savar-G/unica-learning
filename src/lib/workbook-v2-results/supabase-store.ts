@@ -7,6 +7,7 @@ import type { Database } from "@/lib/database";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookStore, type ChildBankState, type LevelTestState, type PagesRequest, type WriteResultsOutcome } from "./types";
+import { readStruggleThresholds, type StruggleLevel } from "./struggle";
 
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
 export const BOOK_PAGE_ROWS = 1000;
@@ -48,6 +49,19 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
   throw new Error("child sheet results: unexpected answer");
 }
 
+/** Read the current level's settings and sheet identities, including retired sheets from earlier books. */
+export async function readStruggleLevel(db: SupabaseClient<Database>, levelId: string): Promise<StruggleLevel> {
+  const { data, error } = await db.from("bank_levels").select("display_name, config").eq("id", levelId).maybeSingle();
+  if (error) throw new Error(`struggle level: ${error.message}`);
+  if (!data || !/^[1-9][0-9]?$/.test(data.display_name)) throw new Error("struggle level: current level unavailable");
+  const thresholds = readStruggleThresholds(data.config.struggle);
+  const sheets = await allKeysetPages("level sheets", (after: string | null) => {
+    const q = db.from("bank_sheets").select("sheet_id", { count: "exact" }).eq("level_id", levelId).order("sheet_id").limit(BOOK_PAGE_ROWS);
+    return after === null ? q : q.gt("sheet_id", after);
+  }, (r) => r.sheet_id, true);
+  return { number: Number(data.display_name), sheetIds: new Set(sheets.map((s) => s.sheet_id)), thresholds };
+}
+
 export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
   const books = async (childId: string) => (await allKeysetPages("books", (after: number | null) => {
     const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels", { count: "exact" })
@@ -82,12 +96,12 @@ export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
       if (own.some(book => book.parentId !== parent)) throw new Error("book store read items: conflicting parents");
       const rows = await allKeysetPages("items", (after: string | null) => {
         const query = db.from("workbook_item_answers")
-          .select("id, workbook_id, page_id, printed_revision, item_id, sheet_id, attempt", { count: "exact" })
+          .select("id, workbook_id, page_id, printed_revision, item_id, sheet_id, attempt, shape", { count: "exact" })
           .eq("parent_id", parent).eq("child_id", childId).in("workbook_id", ids).order("id").limit(BOOK_PAGE_ROWS);
         return after === null ? query : query.gt("id", after);
       }, row => row.id, true);
       return rows.flatMap(i => revisionOf.get(i.workbook_id) === i.printed_revision
-        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, pageId: i.page_id, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt }]
+        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, pageId: i.page_id, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt, shape: i.shape }]
         : []);
     },
 

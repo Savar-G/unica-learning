@@ -6,7 +6,8 @@ import type { Database } from "@/lib/database";
 import { markingCommand, scanMarkingReader } from "@/lib/scan-marking-reader";
 import { childMarksFrom } from "./marks";
 import { rebuildSheetResults, type RebuildOutcome } from "./rebuild";
-import { supabaseBookStore } from "./supabase-store";
+import { childStruggleList, type StruggleList } from "./struggle";
+import { readStruggleLevel, supabaseBookStore } from "./supabase-store";
 import type { MarkSource } from "./types";
 
 /** Marking's per-child marks version (scan_marking_revisions.revision, which only goes up) and its effective set. */
@@ -33,4 +34,10 @@ export async function hasV2Books(db: SupabaseClient<Database>, childId: string):
 /** Rebuilds the child's v2 sheet results from the current marks. Pass a client with the secret key. */
 export function rebuildV2SheetResults(db: SupabaseClient<Database>, childId: string): Promise<RebuildOutcome> {
   return rebuildSheetResults({ books: supabaseBookStore(db), marks: scanMarkSource(db) }, childId);
+}
+
+/** Pass the authorized child and their current level from server-side placement or planning. Requires a service-role client. */
+export async function readV2StruggleList(db: SupabaseClient<Database>, childId: string, currentLevelId: string): Promise<StruggleList> {
+  const level = await readStruggleLevel(db, currentLevelId);
+  return childStruggleList(supabaseBookStore(db), scanMarkSource(db), childId, level);
 }

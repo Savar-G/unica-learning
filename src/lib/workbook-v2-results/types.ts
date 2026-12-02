@@ -19,7 +19,7 @@ export interface BookRow { workbookId: string; parentId: string; number: number;
 export interface IssuedSheetRow { workbookId: string; sheetId: string; attempt: number; frontPage: number; backPage: number; reason: QueueReason | null }
 
 /** One printed question (workbook_item_answers): the engine's item id and the sheet attempt it is on. */
-export interface BookItemRow { workbookId: string; printedRevision: string; pageId: string; itemId: string; sheetId: string; attempt: number }
+export interface BookItemRow { workbookId: string; printedRevision: string; pageId: string; itemId: string; sheetId: string; attempt: number; shape: string }
 
 /** An accepted scan of a page (workbook_scan_receipts). The same page scanned again is one more row. */
 export interface ReceiptRow { workbookId: string; pageNumber: number }

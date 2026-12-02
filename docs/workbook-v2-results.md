@@ -43,6 +43,19 @@ A v2 question's package id is `v2:<engine item id>`. `childMarksFrom` (`marks.ts
 
 `rebuild.test.ts` runs invented marks on an invented book through `BookStore`, `sheetResults` and `position` on both adapters. It covers both sides of the half-book scan rule, a late fail, a team mark change and a slow, stale rebuild.
 
+## Struggle list for level-test review
+
+UNI-244 implements the read decision in architecture spec 9.3. `readV2StruggleList(db, childId, currentLevelId)` is the server service for the team view and the level-test review. The caller authorizes the child and supplies the current bank level from server-side placement or planning. `child_bank_state` stores a row for each level and has no current-level pointer. See [the architecture decision](adr/0008-struggle-list-is-computed.md).
+
+| Key under `bank_levels.config.struggle` | Default | Counts toward the list |
+| --- | --- | --- |
+| `sheetRepeats` | 2 | Issued repeats due to a fail. A sheet with its original issue and two such repeats qualifies. |
+| `itemWrongAnswers` | 3 | Wrong first tries of the same printed shape across the current level. A confirmed blank counts as wrong. |
+
+Both settings take positive whole numbers. An omitted setting uses its default. An invalid setting stops the read. The service also returns `sheetsFailedAtLeastThreeTimes`, a count of distinct sheets with at least three stored failed attempts. The count uses the fixed three-fail rule even if either list setting changes.
+
+The first issued workbook supplies a legacy duplicate attempt. A sheet on the list includes all its attempts, with their saved or inferred queue reasons and current results. An attempt without a result has `result: null`. `server.test.ts` uses synthetic books and marking responses to exercise the server service, including corrections, invalid reads, and the separate three-fail count.
+
 ## Checks on the hosted database
 
 `supabase/tests/child_sheet_results_hosted.sql` runs in one transaction and rolls back. It proves the grants, the monotonic marks version, the readers (a parent who is not an admin reads no row, anon reads nothing), the family and child write fences, and the cascades (0 rows left after a child or family deletion). Last run: 27 November 2026, passed.
