@@ -631,6 +631,47 @@ describe("the v2 book job", () => {
     expect(store.tables.books).toHaveLength(0);
   });
 
+  it("refuses truncated JSON on a pending legacy reservation and resumes after restoration", async () => {
+    const fake = fakeSupabase();
+    const store = v2PublishStore(fake.db), files = v2Files(fake.db);
+    const d = deps(store, files);
+    const next = request();
+    const planned = allocationOf(next, {
+      parentId: PARENT, workbookId: d.uuid(), allocatedAt: d.now().toISOString(),
+      qrTokens: next.sheets.flatMap(() => [d.token(), d.token()]),
+    });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const { inputPath, inputHash, workbookId, allocation } = planned.candidate;
+    expect(allocation.inputDigest).toBeUndefined();
+    await expect(store.allocate(planned.candidate)).resolves.toMatchObject({ status: "allocated" });
+    expect(fake.memory.store.tables.books).toHaveLength(0);
+    const original = structuredClone(fake.memory.store.tables.allocations);
+    const truncated = planned.input.slice(0, -1);
+    await files.put({ path: inputPath, contentType: "application/json", bytes: truncated });
+    const stored = fake.memory.files.files.get(inputPath)!;
+    const start = fake.calls.length;
+    await expect(publishV2Book(d, next)).resolves.toEqual({
+      status: "failed", problems: ["the saved input does not match its allocation"],
+    });
+    expect(stored.bytes).toEqual(truncated);
+    stored.bytes = new TextEncoder().encode("{}");
+    await expect(publishV2Book(d, next)).resolves.toEqual({
+      status: "failed", problems: ["the saved input is not a v2 book input of format 1"],
+    });
+    const unavailable = new SyntaxError("saved input download unavailable");
+    await expect(publishV2Book({ ...d, files: { ...files, get: async () => { throw unavailable; } } }, next))
+      .rejects.toBe(unavailable);
+    expect(fake.calls.slice(start).every((call) => call.startsWith("GET "))).toBe(true);
+    expect(fake.memory.store.tables.allocations).toEqual(original);
+    expect(fake.memory.store.tables.books).toHaveLength(0);
+    expect(d.opened()).toBe(0);
+
+    stored.bytes = planned.input;
+    await expect(publishV2Book(d, next)).resolves.toMatchObject({ status: "published", record: { workbookId, inputHash, inputPath } });
+    expect(fake.memory.store.tables.books).toHaveLength(1);
+    expect(fake.memory.store.tables.allocations).toEqual(original);
+  });
+
   it("allocates and saves the input before the build, then uploads, then writes once (P1)", async () => {
     const { log, wrappedStore, wrappedFiles, store, files } = logged();
     const d = deps(wrappedStore, wrappedFiles);

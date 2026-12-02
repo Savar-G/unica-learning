@@ -251,7 +251,15 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
   }
 
   if (!input || digest && sha256(input) !== digest) return INPUT_CHANGED;
-  const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input)));
+  const json = new TextDecoder().decode(input);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return INPUT_CHANGED;
+  }
+  const saved = readSavedInput(raw);
   if (typeof saved === "string") return { status: "failed", problems: [saved] };
   if (!versioned && (canonicalJson(saved.book) !== canonicalJson(pinned.allocation.book) ||
     canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot))) return INPUT_CHANGED;
