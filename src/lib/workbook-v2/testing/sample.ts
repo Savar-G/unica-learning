@@ -47,9 +47,11 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 /** The example book of the invented topic: a sheet of stacks that starts a day, with the time log, and a sheet of bar models. */
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
+export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
+
 /** The checked snapshot of the invented topic: three invented sheets in one topic, for tests of results and position. */
 export function inventedTopicSnapshot(): Snapshot {
-  const result = validateSnapshot(structuredClone(inventedSnapshot));
+  const result = validateSnapshot(inventedSnapshotFile());
   if (!result.ok) throw new Error(result.problems.join("\n"));
   return result.snapshot;
 }

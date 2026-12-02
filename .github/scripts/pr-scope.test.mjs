@@ -155,6 +155,25 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
   assert.equal(large.runEngine, true);
 });
 
+test("shared workbook marks run full CI while isolated struggle report changes stay scoped", () => {
+  const marks = "src/lib/workbook-v2-results/marks.ts";
+  const report = ["struggle.ts", "struggle-history.ts", "struggle-server.ts", "server.test.ts"]
+    .map((file) => `src/lib/workbook-v2-results/${file}`);
+
+  const shared = classifyScope({ eventName: "pull_request", changedFiles: [marks, ...report] });
+  assert.equal(shared.mode, "full");
+  assert.equal(shared.reason, `high-blast-radius:${marks}`);
+  assert.equal(shared.runPrUnit, false);
+  assert.equal(shared.runEngine, true);
+  assert.equal(shared.needsFullHistory, true);
+
+  const isolated = classifyScope({ eventName: "pull_request", changedFiles: report });
+  assert.equal(isolated.mode, "affected");
+  assert.equal(isolated.runChangedUnit, true);
+  assert.equal(isolated.runEngine, false);
+  assert.equal(isolated.needsFullHistory, false);
+});
+
 test("bulk skill-only updates over MAX_AFFECTED_FILES still skip CI", () => {
   const manySkills = Array.from({ length: MAX_AFFECTED_FILES + 20 }, (_, i) => `.agents/skills/s${i}/SKILL.md`);
   const scope = classifyScope({

@@ -80,7 +80,7 @@ const storyIds = (question: unknown) => {
 /** The answer as one text, with no unit: "32", or "9 R1" for a quotient and a remainder, or "4, 3, 0, 7" for places. */
 export const answerValueOf = storedAnswerValue;
 
-function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: string, engine: string): PayloadItemAnswer {
+export function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: string, engine: string): PayloadItemAnswer {
   const parts = item.answer.parts;
   const unit = parts.find((p) => p.kind === "quantity")?.unit ?? null;
   return {
@@ -92,6 +92,15 @@ function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: s
     itemHash: sha256(canonicalJson({ id: item.id, sheetId: item.sheetId, side: item.side, rowId: item.rowId, number: item.number, shape: item.shape, shapeVersion: item.shapeVersion, question: item.question, face: item.face, answer: item.answer, steps: item.steps, difficulty: item.difficulty })),
   };
 }
+
+/** The shape, location and approved story used for a question in the printed artifact. */
+function answerMembership({ pageNumber, itemId, questionNumber, snapshotId, sheetId, rowId, attempt, questionId, phrasingId, scenarioId, engineVersion, shape, shapeVersion, params }: Pick<PayloadItemAnswer, "pageNumber" | "itemId" | "questionNumber" | "snapshotId" | "sheetId" | "rowId" | "attempt" | "questionId" | "phrasingId" | "scenarioId" | "engineVersion" | "shape" | "shapeVersion" | "params">) {
+  return { pageNumber, itemId, questionNumber, snapshotId, sheetId, rowId, attempt, questionId, phrasingId, scenarioId, engineVersion, shape, shapeVersion, params };
+}
+
+export type AnswerMembership = ReturnType<typeof answerMembership>;
+
+export const answerFingerprint = (items: readonly AnswerMembership[]): string => sha256(canonicalJson(items.map((item) => answerMembership(item))));
 
 export interface WrittenBook { payload: PublishPayload; files: V2File[] }
 
@@ -134,6 +143,7 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
       const ref = { source: "workbook" as const, workbookId, page: number, question: item.number };
       return { pageNumber: number, number: item.number, package: copiedPackage(item, ref, level), box: boxOf(slot.rect), regions: printedRegions(model, item, size) };
     });
+    const answers = items.map((item) => itemAnswer(item, number, model.attempt, built.record.snapshot.id, built.record.engine));
     const dayStart = allocation.days.findIndex((d) => d === day) * 2;
     const printContract: PagePrintContract = {
       version: PRINT_CONTRACT_VERSION, workbookId, page: number, label: model.id, day, pageOfDay: i - dayStart + 1,
@@ -148,11 +158,12 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
       fingerprints: {
         content: pageContentFingerprint({ number, dayLabel, type: "practice", qrToken, questions: pageQuestions, content: { model: model.id, template: model.template } }),
         image: imageSha,
+        ...(allocation.historyVersion === undefined ? {} : { items: answerFingerprint(answers) }),
       },
     };
     pages.push({ number, dayLabel, type: "practice", image: { path, ...IMAGE }, qrToken, printContract });
     questions.push(...pageQuestions);
-    itemAnswers.push(...items.map((item) => itemAnswer(item, number, model.attempt, built.record.snapshot.id, built.record.engine)));
+    itemAnswers.push(...answers);
   });
   if (itemAnswers.length !== built.items.length) throw new Error("a question of the book is on no page");
 
