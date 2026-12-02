@@ -18,7 +18,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
-import { BRACKET_SIGN, tokenText, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
+import { BRACKET_SIGN, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
 
 /** The printed blank of an answer area in a prompt. */
@@ -50,6 +50,14 @@ export function answerKindOf(item: BookItem): AnswerKind {
   const kinds = [...new Set(item.answer.parts.map((p) => p.kind))];
   if (kinds.length !== 1) throw new Error(`question ${item.id}: its answer parts have ${kinds.length} kinds`);
   return kinds[0];
+}
+
+/** A stored value as the package holds it: a whole number or a decimal, a fraction (3/4, 11/4) or a mixed number (2 3/4). */
+function valueOf(value: string): AnswerValue {
+  const written = value.includes("/") ? writtenFraction(value) : null;
+  if (!written?.fraction) return { type: "number", value: Number(value) };
+  const { top, bottom } = written.fraction;
+  return written.whole === null ? { type: "fraction", numerator: top, denominator: bottom } : { type: "mixed", whole: written.whole, numerator: top, denominator: bottom };
 }
 
 /** The region id of a part: an id of small letters, digits and dashes, as an item region needs. */
@@ -190,7 +198,7 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
     const unit = p.kind === "quantity" ? p.unit ?? null : null;
-    const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : { type: "number", value: Number(p.value) };
+    const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value);
     return { id: regionId(p.name), kind: "box", label: unit, answer };
   });
   const packageItem: Item = { format: regions.length === 1 ? "write-number" : "boxes", scorable: false, parentChecked: false, regions, checks: [], error: null };
