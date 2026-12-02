@@ -7,7 +7,8 @@ import { markingCommand, scanMarkingReader } from "@/lib/scan-marking-reader";
 import { childMarksFrom } from "./marks";
 import { rebuildSheetResults, type RebuildOutcome } from "./rebuild";
 import { childStruggleList, type StruggleList } from "./struggle";
-import { readStruggleLevel, supabaseBookStore } from "./supabase-store";
+import { readStruggleLevel, supabaseStruggleStore } from "./struggle-history";
+import { supabaseBookStore } from "./supabase-store";
 import type { MarkSource } from "./types";
 
 /** Marking's per-child marks version (scan_marking_revisions.revision, which only goes up) and its effective set. */
@@ -39,5 +40,5 @@ export function rebuildV2SheetResults(db: SupabaseClient<Database>, childId: str
 /** Pass the authorized child and their current level from server-side placement or planning. Requires a service-role client. */
 export async function readV2StruggleList(db: SupabaseClient<Database>, childId: string, currentLevelId: string): Promise<StruggleList> {
   const level = await readStruggleLevel(db, currentLevelId);
-  return childStruggleList(supabaseBookStore(db), scanMarkSource(db), childId, level);
+  return childStruggleList(supabaseStruggleStore(db), scanMarkSource(db), childId, level);
 }

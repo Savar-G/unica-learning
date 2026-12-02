@@ -3,6 +3,7 @@
 // through the wire it really uses, with PostgREST's cap of 1,000 rows a read.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { memoryBookStore, type MemoryBookStore } from "./memory-store";
 import type { BookItemRow, BookRow, IssuedSheetRow, StoredSheetResult } from "./types";
@@ -100,9 +101,13 @@ export interface FakeBookSupabase {
   calls: string[];
   bankLevels?: Row[];
   bankSheets?: Row[];
+  bankSnapshots?: Row[];
+  allocations?: Row[];
+  bookMetadata?: Record<string, Row>;
+  files?: Map<string, string>;
   markingCommand?: (args: { p_action: string; p_parent: string; p_data: { child: string; after?: string | null } }) => unknown;
   /** Optional hook before a request, for concurrent writes or a custom response. */
-  onRequest?: (method: string, path: string, params: URLSearchParams) => Response | void;
+  onRequest?: (method: string, path: string, params: URLSearchParams) => Response | void | Promise<Response | void>;
 }
 
 /** A fake PostgREST whose tables are the memory store's, and whose RPCs keep its rules. */
@@ -126,8 +131,10 @@ export function fakeBookSupabase(): FakeBookSupabase {
     return {
       bank_levels: fake.bankLevels ?? [],
       bank_sheets: fake.bankSheets ?? [],
+      bank_snapshots: fake.bankSnapshots ?? [],
+      workbook_v2_allocations: fake.allocations ?? [],
       children: [...t.children.entries()].map(([childId, parentId]) => ({ id: childId, parent_id: parentId })),
-      workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2" })),
+      workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2", ...fake.bookMetadata?.[b.workbookId] })),
       workbook_sheets: all(t.sheets).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, workbook_id: s.workbookId, sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPage, back_page_number: s.backPage, queue_reason: s.reason })),
       workbook_item_answers: all(t.items).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, parent_id: t.children.get(childId), page_id: s.pageId, workbook_id: s.workbookId, printed_revision: s.printedRevision, item_id: s.itemId, sheet_id: s.sheetId, attempt: s.attempt, shape: s.shape })),
       workbook_pages: all(t.sheets).flatMap(({ row: s }) => [s.frontPage, s.backPage].map((n) => ({ id: pageId(s.workbookId, n), workbook_id: s.workbookId, page_number: n }))),
@@ -149,8 +156,13 @@ export function fakeBookSupabase(): FakeBookSupabase {
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
     calls.push(`${method} ${path}?${url.searchParams.get("id") ?? url.searchParams.get("number") ?? ""}`);
-    const response = fake.onRequest?.(method, path, url.searchParams);
+    const response = await fake.onRequest?.(method, path, url.searchParams);
     if (response) return response;
+    const bucket = `/storage/v1/object/${WORKBOOK_FILES_BUCKET}/`;
+    if (method === "GET" && path.startsWith(bucket)) {
+      const file = fake.files?.get(path.slice(bucket.length));
+      return file === undefined ? json(404, { message: "Object not found" }) : new Response(file);
+    }
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     if (method === "POST" && path === "/rest/v1/rpc/scan_marking_command" && fake.markingCommand) {
       return Response.json(fake.markingCommand(body));
@@ -177,7 +189,10 @@ export function fakeBookSupabase(): FakeBookSupabase {
     const table = path.replace("/rest/v1/", "");
     const all = tables();
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams);
+    const selected = url.searchParams.get("select");
+    const columns = selected && selected !== "*" ? selected.split(",") : null;
+    const rows = select(all[table], url.searchParams).map((row) =>
+      columns ? Object.fromEntries(columns.map((key) => [key, row[key]])) : row);
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }

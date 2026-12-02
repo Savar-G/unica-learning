@@ -54,7 +54,11 @@ UNI-244 implements the read decision in architecture spec 9.3. `readV2StruggleLi
 
 Both settings take positive whole numbers. An omitted setting uses its default. An invalid setting stops the read. The service also returns `sheetsFailedAtLeastThreeTimes`, a count of distinct sheets with at least three stored failed attempts. The count uses the fixed three-fail rule even if either list setting changes.
 
-The first issued workbook supplies a legacy duplicate attempt. A sheet on the list includes all its attempts, with their saved or inferred queue reasons and current results. An attempt without a result has `result: null`. `server.test.ts` uses synthetic books and marking responses to exercise the server service, including corrections, invalid reads, and the separate three-fail count.
+The service captures the marks revision before it reads the workbook history. The same book set scopes the issuance, item and result reads. The service checks the revision again before it returns.
+
+Each workbook's printed snapshot identifies the level, including sheets that the bank has since retired. Match the snapshot name and hash to frozen bank metadata. If there is no match, check the saved input against the workbook and snapshot hashes. Return an error if the level ID is unavailable.
+
+The first issued workbook supplies a legacy duplicate attempt. A sheet on the list includes all its attempts, with their issue reasons and current results. The read uses the saved queue reason or the allocation reason for the same workbook, sheet, attempt and page pair. A legacy reissue without either value has `reason: "unknown"` and does not count as a repeat. An attempt without a result has `result: null`.
 
 ## Checks on the hosted database
 
@@ -64,7 +68,7 @@ The first issued workbook supplies a legacy duplicate attempt. A sheet on the li
 
 ## Limits
 
-- New books store each sheet's queue reason at publication. Older rows with a null reason use the previous attempt's result to infer the reason. A late mark can change that inference for an older book. Scan coverage always uses all the issued pages in the book, including pages for retired sheets.
+- New books store each sheet's queue reason at publication. For position, older rows with a null reason use the previous attempt's result to infer the reason. A late mark can change that inference for an older book. Scan coverage always uses all the issued pages in the book, including pages for retired sheets.
 - If older books issued the same sheet attempt, the earliest workbook number supplies that attempt's result and position. All issued pages still count for scan coverage.
 - A sheet result is only for books with a printed revision.
 - `child_bank_state` has no writer in the product yet. The book job reads it when position drives the next book.

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { FirstTry } from "@/lib/workbook-v2/results/sheet-results";
-import { fakeBookSupabase, seedRows, type SeedFamily, type SeedSheet } from "./book-store.fixtures";
+import { fakeBookSupabase, seedRows, type FakeBookSupabase, type SeedBook, type SeedFamily, type SeedSheet } from "./book-store.fixtures";
 import { readV2StruggleList, rebuildV2SheetResults } from "./server";
 import type { BookItemRow } from "./types";
 
@@ -11,7 +13,10 @@ const REPEATED = "repeated";
 const UNSCANNED = "started-unscanned";
 const MASTERED = "first-try";
 const OTHER_LEVEL_SHEET = "other-level-sheet";
+const OTHER_LEVEL = "other-level";
 const REV = "abcdefabcdefabcdefabcdefabcd";
+const baseSnapshot = { format: 1, id: "frozen-three", level: { id: LEVEL, name: "3" } };
+const otherSnapshot = { format: 1, id: "frozen-other", level: { id: OTHER_LEVEL, name: "4" } };
 const sheet = (sheetId: string, attempt: number, reason: SeedSheet["reason"], ...shapes: string[]): SeedSheet =>
   ({ sheetId, attempt, reason, items: 10, shapes });
 
@@ -30,29 +35,51 @@ function effectiveRow(item: BookItemRow, id: string, result: FirstTry | null, re
   };
 }
 
-async function history() {
+function publication(fake: FakeBookSupabase, family: SeedFamily, book: SeedBook, snapshot = baseSnapshot) {
+  const savedBook = {
+    bookId: book.workbookId, childId: family.childId,
+    sheets: book.sheets.map(({ sheetId, attempt }, i) => ({ sheetId, attempt, startsDay: true, qr: { front: `front-${i}`, back: `back-${i}` } })),
+  };
+  const snapshotHash = sha256(canonicalJson(snapshot));
+  const inputHash = bookInputHash(snapshotHash, savedBook);
+  const inputPath = `${family.parentId}/${book.workbookId}/${inputHash}.json`;
+  const metadata = { bank_snapshot_id: snapshot.id, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath };
+  (fake.bookMetadata ??= {})[book.workbookId] = metadata;
+  const allocation = { format: 1, snapshotId: snapshot.id, snapshotHash, book: savedBook, reasons: ["repeat", "unscanned"] };
+  const allocationRow = { workbook_id: book.workbookId, child_id: family.childId, parent_id: family.parentId, workbook_number: book.number,
+    input_hash: inputHash, input_path: inputPath, allocation };
+  return { metadata, allocationRow, saved: { format: 1, snapshot, book: savedBook } };
+}
+
+async function history({ lateFail = false, savedReason = null }: { lateFail?: boolean; savedReason?: SeedSheet["reason"] } = {}) {
   const fake = fakeBookSupabase();
   const parentId = "synthetic-parent";
   const childId = "synthetic-child";
   const otherChildId = "synthetic-sibling";
   const level = { id: LEVEL, display_name: "3", config: {} as Record<string, unknown> };
-  fake.bankLevels = [level, { id: "other-level", display_name: "2", config: {} }];
+  const otherLevel = { id: OTHER_LEVEL, display_name: "3", config: {} };
+  fake.bankLevels = [level, otherLevel];
+  fake.bankSnapshots = [baseSnapshot, otherSnapshot].map((s) => ({ name: s.id, content_hash: sha256(canonicalJson(s)), level_id: s.level.id }));
   fake.bankSheets = [REPEATED, UNSCANNED, MASTERED].map((sheet_id) => ({ sheet_id, level_id: LEVEL }));
   fake.bankSheets.push({ sheet_id: OTHER_LEVEL_SHEET, level_id: "other-level" });
   const makeBook = (number: number, ...sheets: SeedSheet[]) => ({ workbookId: `book-${number}`, number, levels: [3], printedRevision: REV, sheets });
   const family: SeedFamily = { parentId, childId, books: [
     makeBook(1, sheet(REPEATED, 1, "new", "divide", "needs-team"), sheet(UNSCANNED, 1, "new"), sheet(MASTERED, 1, "new", "divide", "needs-team")),
-    makeBook(2, sheet(REPEATED, 2, null, "divide", "needs-team"), sheet(UNSCANNED, 2, "unscanned", "divide", "b2")),
+    makeBook(2, sheet(REPEATED, 2, savedReason, "divide", "needs-team"), sheet(UNSCANNED, 2, "unscanned", "divide", "b2")),
     makeBook(3, sheet(REPEATED, 3, "repeat", "a3", "a3", "needs-team"), sheet(UNSCANNED, 3, "repeat", "b3", "b3")),
     makeBook(4, sheet(REPEATED, 2, "repeat", "divide", "needs-team")),
-    { ...makeBook(5, sheet(OTHER_LEVEL_SHEET, 1, "new", "divide", "needs-team")), levels: [2] },
+    { ...makeBook(5, sheet(OTHER_LEVEL_SHEET, 1, "new", "divide", "needs-team")), levels: [4] },
   ] };
   const sibling = { parentId, childId: otherChildId, books: [{ ...makeBook(1, sheet(REPEATED, 1, "new", "divide")), workbookId: "sibling-book" }] };
   await fake.seeder.seed(family);
   await fake.seeder.seed(sibling);
+  const publications = family.books.map((book) => publication(fake, family, book, book.number === 5 ? otherSnapshot : baseSnapshot));
+  const { allocationRow } = publications[1];
+  fake.allocations = [allocationRow];
 
   const rows = family.books.flatMap((book) => seedRows(family, book).items);
   const firstTry = (item: typeof rows[number]): FirstTry | null => {
+    if (lateFail && item.sheetId === REPEATED && item.attempt === 1) return null;
     if (item.sheetId === UNSCANNED && item.attempt === 1) return null;
     if (item.sheetId === REPEATED && item.attempt === 3 && item.itemId.endsWith("/front/3")) return null;
     if (item.sheetId === UNSCANNED && item.attempt === 2 && item.itemId.endsWith("/front/1")) return "blank";
@@ -70,7 +97,23 @@ async function history() {
     return marks.filter((row) => row.id > (p_data.after ?? "")).slice(0, 100);
   };
   const read = () => readV2StruggleList(fake.db, childId, LEVEL);
-  const rebuild = async () => expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({ status: "written", written: 8, problems: [] });
+  const rebuild = async (written = 8) => expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({ status: "written", written, problems: [] });
+  const publish = async (book: SeedBook, snapshot = baseSnapshot) => {
+    await fake.seeder.seed({ ...family, books: [book] });
+    const issued = publication(fake, family, book, snapshot);
+    const items = seedRows(family, book).items;
+    for (const [index, item] of items.entries()) {
+      observations.push(effectiveRow(item, String(observations.length + 1).padStart(5, "0"), index < items.length - 3 ? "right" : "wrong"));
+    }
+    childVersion++;
+    return issued;
+  };
+  const lateFirstAttemptFail = () => {
+    for (const [index, item] of rows.entries()) {
+      if (item.sheetId === REPEATED && item.attempt === 1) observations[index] = effectiveRow(item, observations[index].id, "wrong");
+    }
+    childVersion++;
+  };
   const reviewUnreadable = () => {
     const index = observations.findIndex((row) => row.observation.result === null && row.expected.teaching.sheetId === REPEATED);
     observations[index] = effectiveRow(rows[index], observations[index].id, "wrong", true);
@@ -87,7 +130,7 @@ async function history() {
     ];
   };
   await rebuild();
-  return { fake, level, read, rebuild, reviewUnreadable, addUntrustedEvidence };
+  return { fake, family, level, otherLevel, read, rebuild, publish, reviewUnreadable, lateFirstAttemptFail, addUntrustedEvidence, allocationRow };
 }
 
 describe("the server's current-level struggle list", () => {
@@ -137,12 +180,153 @@ describe("the server's current-level struggle list", () => {
     await expect(read()).rejects.toThrow(/marks changed during read/);
   });
 
-  it.each(["bank_levels", "bank_sheets", "workbooks", "workbook_sheets", "child_sheet_results", "workbook_item_answers", "rpc/scan_marking_command"])("propagates a failed %s read", async (relation) => {
+  it("includes a book published and marked before the initial revision is observed", async () => {
+    const { fake, read, rebuild, publish, reviewUnreadable } = await history();
+    const atRevision = Promise.withResolvers<void>();
+    const releaseRevision = Promise.withResolvers<void>();
+    let paused = false;
+    const start = fake.calls.length;
+    fake.onRequest = async (_method, path) => {
+      if (path.endsWith("/rpc/scan_marking_command") && !paused) {
+        paused = true;
+        atRevision.resolve();
+        await releaseRevision.promise;
+      }
+    };
+    const reading = read();
+    await atRevision.promise;
+    try {
+      await publish({ workbookId: "newly-published", number: 6, levels: [3], printedRevision: REV,
+        sheets: [sheet("new-sheet", 1, "new", ...Array<string>(10).fill("new-shape"))] });
+      reviewUnreadable();
+      await rebuild(9);
+      fake.calls.length = start;
+    } finally {
+      releaseRevision.resolve();
+    }
+    expect((await reading).items).toEqual([
+      { shape: "divide", wrongCount: 3 }, { shape: "needs-team", wrongCount: 3 }, { shape: "new-shape", wrongCount: 3 },
+    ]);
+    expect(fake.calls.slice(start).filter((call) => call.startsWith("GET /rest/v1/workbooks?"))).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "saved repeat", saved: "repeat", allocated: "unscanned", expected: "repeat" },
+    { name: "saved unscanned", saved: "unscanned", allocated: "repeat", expected: "unscanned" },
+    { name: "allocation repeat", allocated: "repeat", expected: "repeat" },
+    { name: "allocation unscanned", allocated: "unscanned", expected: "unscanned" },
+    { name: "no allocation", absent: true, expected: "unknown" },
+    { name: "no allocation reasons", expected: "unknown" },
+    { name: "a different book", allocated: "repeat", mismatch: "workbook_id", expected: "unknown" },
+    { name: "a different sheet", allocated: "repeat", mismatch: "sheet", expected: "unknown" },
+    { name: "a different attempt", allocated: "repeat", mismatch: "attempt", expected: "unknown" },
+    { name: "a different page pair", allocated: "repeat", mismatch: "pages", expected: "unknown" },
+  ] as const)("reads the reason after a late fail with $name", async (test) => {
+    const { fake, family, level, read, rebuild, lateFirstAttemptFail, allocationRow } = await history({
+      lateFail: true, savedReason: "saved" in test ? test.saved : null,
+    });
+    if ("absent" in test) fake.allocations = [];
+    if (test.allocated !== undefined) allocationRow.allocation.reasons[0] = test.allocated;
+    else if (fake.allocations?.length) delete (allocationRow.allocation as Partial<typeof allocationRow.allocation>).reasons;
+    if ("mismatch" in test) {
+      const { book } = allocationRow.allocation;
+      if (test.mismatch === "workbook_id") allocationRow.workbook_id = "different-book";
+      if (test.mismatch === "sheet") book.sheets[0].sheetId = "different-sheet";
+      if (test.mismatch === "attempt") book.sheets[0].attempt = 3;
+      if (test.mismatch === "pages") {
+        const issued = fake.memory.tables.sheets.get(family.childId)!.find((row) => row.workbookId === "book-2" && row.sheetId === REPEATED)!;
+        issued.frontPage = 3;
+        issued.backPage = 4;
+      }
+      if (test.mismatch === "sheet" || test.mismatch === "attempt") {
+        const hash = bookInputHash(allocationRow.allocation.snapshotHash, book);
+        allocationRow.input_hash = hash;
+        fake.bookMetadata!["book-2"].input_hash = hash;
+      }
+    }
+    lateFirstAttemptFail();
+    await rebuild();
+    const result = await read();
+    expect(result.sheets.map((row) => [row.sheetId, row.repeatCount])).toEqual(test.expected === "repeat" ? [[REPEATED, 2]] : []);
+    expect(result.sheetsFailedAtLeastThreeTimes).toBe(1);
+    level.config = { struggle: { sheetRepeats: 1 } };
+    expect((await read()).sheets.find((row) => row.sheetId === REPEATED)?.attempts[1]).toEqual({
+      workbookId: "book-2", attempt: 2, reason: test.expected, result: "repeat",
+    });
+  });
+
+  it("keeps retired printed history after a level rename and excludes the other level with the same number", async () => {
+    const { fake, level, otherLevel, read, publish, rebuild } = await history();
+    level.display_name = "4";
+    otherLevel.display_name = "4";
+    fake.bankSheets = [
+      { sheet_id: REPEATED, level_id: LEVEL, status: "retired" },
+      { sheet_id: OTHER_LEVEL_SHEET, level_id: LEVEL, status: "approved" },
+    ];
+    for (const attempt of [2, 3]) {
+      await publish({ workbookId: `other-level-${attempt}`, number: 4 + attempt, levels: [4], printedRevision: REV,
+        sheets: [sheet(OTHER_LEVEL_SHEET, attempt, "repeat", ...Array<string>(10).fill("other-level-shape"))] }, otherSnapshot);
+    }
+    await rebuild(10);
+    expect(await read()).toMatchObject({
+      sheets: [{ sheetId: REPEATED, repeatCount: 2 }],
+      items: [{ shape: "divide", wrongCount: 3 }],
+      sheetsFailedAtLeastThreeTimes: 1,
+    });
+  });
+
+  it("uses only verified saved input when the printed name and hash have no frozen match", async () => {
+    const { fake, read, rebuild, publish } = await history();
+    const { metadata, saved } = await publish({ workbookId: "saved-input-book", number: 6, levels: [3], printedRevision: REV,
+      sheets: [sheet("saved-input-sheet", 1, "new", ...Array<string>(10).fill("saved-input-shape"))] },
+    { ...baseSnapshot, level: { ...baseSnapshot.level, name: "4" } });
+    await rebuild(9);
+    const path = metadata.input_path;
+    fake.files = new Map([[path, canonicalJson(saved)]]);
+    expect((await read()).items).toContainEqual({ shape: "saved-input-shape", wrongCount: 3 });
+    for (const changed of [
+      { ...saved, snapshot: { ...saved.snapshot, level: { ...saved.snapshot.level, id: OTHER_LEVEL } } },
+      { ...saved, book: { ...saved.book, bookId: "different-book" } },
+    ]) {
+      fake.files.set(path, canonicalJson(changed));
+      await expect(read()).rejects.toThrow(/printed level unavailable/);
+    }
+    fake.files.delete(path);
+    await expect(read()).rejects.toThrow(/printed level unavailable/);
+    fake.onRequest = (_method, url) => {
+      if (url.startsWith("/storage/v1/")) return Response.json({ message: "saved input read denied" }, { status: 403 });
+    };
+    await expect(read()).rejects.toThrow(/saved input read denied/);
+  });
+
+  it("reads qualifying books and items past the page limits and propagates later page errors", async () => {
+    const { fake, read, rebuild, publish } = await history();
+    const largeBook = {
+      workbookId: "paged-book", number: 6, levels: [3], printedRevision: REV,
+      sheets: [...Array.from({ length: 52 }, (_, i) => ({ sheetId: `filler-${i}`, attempt: 1, items: 20 })),
+        sheet("last-paged-sheet", 1, "new", ...Array<string>(10).fill("paged-shape"))],
+    };
+    await publish(largeBook);
+    await rebuild(61);
+    for (const failOn of [null, "workbooks", "workbook_sheets", "child_sheet_results", "workbook_item_answers"]) {
+      fake.onRequest = (_method, path, params) => {
+        if (path.endsWith("/workbooks") && params.get("limit") !== "1") params.set("limit", "2");
+        if (path.endsWith("/workbook_sheets") || path.endsWith("/child_sheet_results")) params.set("limit", "20");
+        if (path === `/rest/v1/${failOn}` && (params.has("number") || params.has("id"))) {
+          return Response.json({ message: "later page unavailable" }, { status: 403 });
+        }
+      };
+      if (failOn) await expect(read()).rejects.toThrow(/later page unavailable/);
+      else expect((await read()).items).toContainEqual({ shape: "paged-shape", wrongCount: 3 });
+    }
+  });
+
+  it.each(["bank_levels", "bank_snapshots", "workbooks", "workbook_sheets", "workbook_v2_allocations", "child_sheet_results", "workbook_item_answers", "rpc/scan_marking_command"])("propagates a failed %s read", async (relation) => {
     const { fake, read } = await history();
     fake.onRequest = (_method, path) => {
       if (path === `/rest/v1/${relation}`) return Response.json({ message: "fixture read failure" }, { status: 403 });
     };
-    await expect(read()).rejects.toThrow();
+    await expect(read()).rejects.toThrow(relation === "rpc/scan_marking_command" ? "marking_store" : "fixture read failure");
   });
 
   it("refuses invalid level settings and distinguishes an empty history from a read failure", async () => {
