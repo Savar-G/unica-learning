@@ -7,9 +7,10 @@ function substitute(side: string, x: number) {
   const terms = /^\d+x (?:×|\+) \d+x$/;
   const brackets = /^\(x \+ \d+\)\(x \+ \d+\)$/;
   const linear = /^\d+x \+ \d+$/;
-  const factored = /^\d+\(x\+\d+\)$/;
-  if (![collected, terms, brackets, linear, factored].some(re => re.test(side))) return null;
-  const numeric = side.replace(/(\d)\(/g, "$1×(").replace(/(\d)x/g, "$1×x").replaceAll("x^2", "(x × x)").replaceAll(")(", ") × (").replaceAll("x", String(x));
+  const commonLetter = /^\d+x\^2 \+ \d+x$/;
+  const factored = /^\d+x?\(x\+\d+\)$/;
+  if (![collected, terms, brackets, linear, factored, commonLetter].some(re => re.test(side))) return null;
+  const numeric = side.replace(/x\(/g, "x×(").replace(/(\d)\(/g, "$1×(").replace(/(\d)x/g, "$1×x").replaceAll("x^2", "(x × x)").replaceAll(")(", ") × (").replaceAll("x", String(x));
   return evaluate(numeric);
 }
 export function polynomialStepProblem(text: string) {

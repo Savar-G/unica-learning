@@ -2,12 +2,13 @@ import type { Answer } from "../../contract";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type ShapeRegistration } from "../shape-registration";
 
-const operations = ["collect", "monomials", "polynomials", "factor"];
+const operations = ["collect", "monomials", "polynomials", "factor", "factor-letter"];
 const limits = { first: { min: 2, max: 4 }, second: { min: 2, max: 4 }, operation: "any" };
 const answer = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
 const questions = Array.from({ length: 3 }, (_, i) => Array.from({ length: 3 }, (_, j) => {
   const a = i + 2, b = j + 2;
   return [
+    { a, b, operation: "factor-letter", text: `Factor ${a}x^2 + ${a*b}x`, value: `${a}x(x+${b})` },
     { a, b, operation: "factor", text: `Factor ${a}x + ${a * b}`, value: `${a}(x+${b})` },
     { a, b, operation: "collect", text: `${a}x + ${b}x`, value: `${a + b}x` },
     { a, b, operation: "monomials", text: `${a}x × ${b}x`, value: `${a * b}x^2` },
