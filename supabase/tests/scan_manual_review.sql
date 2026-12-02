@@ -118,6 +118,15 @@ begin
  if send_scan_photos(parent,child,array[candidate]) <> array[candidate] then raise exception 'not sent'; end if;
  if exists(select 1 from scan_manual_review_queue(candidate,true)) then raise exception 'still queued'; end if;
  if not (select already_sent from place_review_on_page(candidate,actor,1,2)) then raise exception 'lost receipt retry'; end if;
+ candidate := gen_random_uuid();
+ insert into scan_photos(id,parent_id,child_id,state,reserved_bytes) values(candidate,parent,child,'processing',100);
+ if not stage_scan_retake(parent,candidate,earlier) then raise exception 'matched staging'; end if;
+ insert into storage.objects(bucket_id,name,metadata) values('scan-photos',parent::text||'/'||candidate::text||'/photo.jpg','{"size":12}');
+ if not retain_scan_manual_review(parent,candidate,earlier,page,'synthetic-code',10,20,12) then raise exception 'matched retention'; end if;
+ if not request_scan_manual_review(parent,candidate) then raise exception 'matched consent'; end if;
+ update scan_photos set created_at=now()-interval '2 days' where id=candidate;
+ if (select old_photo_id from place_review_on_page(candidate,actor,1,1)) is distinct from earlier then raise exception 'late matched retake'; end if;
+ if not exists(select 1 from scan_photos where id=earlier and state='deleted') then raise exception 'old refused photo survived swap'; end if;
  insert into scan_photos(id,parent_id,child_id,state,reserved_bytes,created_at)
    values(abandoned,parent,child,'processing',100,now()-interval '23 hours 15 minutes');
  if not stage_unmatched_scan(parent,abandoned,'page',10,20,12) then raise exception 'stage abandonment fixture'; end if;
