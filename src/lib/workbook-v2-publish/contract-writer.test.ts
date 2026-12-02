@@ -6,11 +6,11 @@ import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
 import { checkQuestionPackage } from "@/lib/question-package";
 import { storedContent, storedQuestion, type Workbook } from "@/lib/workbook-content";
-import { calibratePhoto, cropMargin, photoPoint, sheetChecker } from "@/lib/scan-calibration";
-import { runScanCrops, scanPartPath } from "@/lib/scan-crops";
+import { CALIBRATION_VERSION, calibratePhoto, cropMargin, photoPoint, sheetChecker, straightenedPage, type Calibration } from "@/lib/scan-calibration";
+import { runScanCrops, scanPartPath, type ScanCalibrationResult } from "@/lib/scan-crops";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import { normalizeScanPhoto } from "@/lib/scan-photo-image";
-import { fillBox, greyRaster, pagePng } from "@/lib/scan-synthetic";
+import { blankPage, fillBox, greyRaster, pagePng } from "@/lib/scan-synthetic";
 import { printContractProblem, printContractForPhoto, printedRevision, regionsProblem, storedPrintContract, storedScanPrintContract, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
 import { buildBook, wholeBook, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
@@ -139,6 +139,69 @@ describe("the contract writer", () => {
     expect(payloadProblem(payload, PARENT)).toBeNull();
     expect(files.map((f) => f.contentType)).toEqual(["application/pdf", ...Array(8).fill("image/png")]);
     expect(payload.workbook).toMatchObject({ number: 3, levels: [3], pagesPerDay: 4, engineVersion: built.record.engine, inputHash: allocation.inputHash });
+  });
+
+  it("sends only calibrated Start and Finish crops after the page already has marks", async () => {
+    const { payload } = writeBook(built, allocation);
+    const contract = payload.pages[0].printContract, [capture] = contract.captures!;
+    const [start, finish] = capture.fields.map(field => field.box);
+    const raw = blankPage(IMAGE.width + 260, IMAGE.height + 120);
+    const { width, height } = raw;
+    const geometry: Calibration = {
+      version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: { width, height },
+      marks: contract.marks.points, transform: [1, 0.12, 20, 0.02, 1, 30, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+    };
+    const ink = (x: number, y: number, grey: number) => {
+      const p = photoPoint(geometry, IMAGE, { x, y });
+      fillBox(raw, p.x - 12, p.y - 12, 24, 24, grey);
+    };
+    const greys = [64, 144];
+    [start, finish].forEach((box, i) => ink(box.x + box.width / 2, box.y + box.height / 2, greys[i]));
+    ink(start.x + start.width / 2, start.y - 28, 0);
+    const straight = straightenedPage(raw, geometry, contract);
+    expect(straight.data.some(pixel => pixel < 16)).toBe(true);
+    const image = await pagePng(straight);
+    const calibration: ScanCalibrationResult = { calibration: geometry, parts: ["straight"], sheetCheck: 1 };
+    const first = await markPublishedPage(payload, 1, image, calibration, true);
+    expect(first.status).toBe("finished");
+    expect(first.requests).toHaveLength(1);
+    const [wire] = first.requests;
+    expect(wire.metadata).toEqual([{ item: "c1", region: "c1-1", image: 1 }, { item: "c1", region: "c1-2", image: 2 }]);
+    expect(wire.content).toEqual([
+      { type: "text", text: JSON.stringify({ items: wire.metadata }) },
+      ...[1, 2].map(() => ({ type: "image_url", image_url: { url: expect.stringMatching(/^data:image\/jpeg;base64,/) } })),
+    ]);
+    expect(JSON.parse(wire.serialized).messages[0].content).toContain("Image 1 is the Start box. Image 2 is the Finish box.");
+    for (const [i, box] of [start, finish].entries()) {
+      const part = wire.content[i + 1] as { image_url: { url: string } };
+      const jpg = Buffer.from(part.image_url.url.split(",")[1], "base64");
+      const { data, info } = await sharp(jpg).greyscale().raw().toBuffer({ resolveWithObject: true });
+      expect(info).toMatchObject({
+        width: Math.round((Math.floor(box.x + box.width) - Math.ceil(box.x)) * 2.5),
+        height: Math.round((Math.floor(box.y + box.height) - Math.ceil(box.y)) * 2.5),
+      });
+      expect(data[Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)]).toBeCloseTo(greys[i], -1);
+      expect(data.some(pixel => pixel < 16)).toBe(false);
+    }
+    expect(first.timeLog).toEqual({ state: "read", start: "9:05", finish: "9:23", minutes: 18 });
+    expect(first.calls.filter(action => action === "admit" || action === "settle")).toEqual(["admit", "settle"]);
+    expect(first.events).toEqual([]);
+    expect(first.rows.every(r => r.observation.result === "right" && r.observation.resultVersion === 2)).toBe(true);
+
+    const cutoff = structuredClone(calibration);
+    cutoff.calibration!.photo.width = Math.floor(photoPoint(geometry, IMAGE, { x: finish.x + finish.width / 2, y: finish.y }).x);
+    const wrongSize = await sharp(image).extract({ left: 0, top: 0, width: IMAGE.width - 1, height: IMAGE.height }).png().toBuffer();
+    const wrongBoxes = structuredClone(payload);
+    const [a, b] = wrongBoxes.pages[0].printContract.captures![0].fields;
+    [a.box, b.box] = [b.box, a.box];
+    for (const [book, bytes, calibrated] of [[payload, image, cutoff], [payload, wrongSize, calibration], [wrongBoxes, image, calibration]] as const) {
+      const rejected = await markPublishedPage(book, 1, bytes, calibrated, true);
+      expect(rejected.status).toBe("finished");
+      expect(rejected.requests).toEqual([]);
+      expect(rejected.calls).not.toContain("admit");
+      expect(rejected.timeLog).toEqual({ state: "unclear", start: null, finish: null, minutes: null });
+      expect(rejected.rows).toEqual(first.rows);
+    }
   });
 
   it("refuses a page image of another size and a book with another count of pages than its tokens", () => {
