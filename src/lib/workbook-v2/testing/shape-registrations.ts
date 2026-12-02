@@ -15,6 +15,19 @@ import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
+import { toMixedRegistration } from "./registrations/frac-to-mixed";
+import { toImproperRegistration } from "./registrations/frac-to-improper";
+import { reduceStepsRegistration } from "./registrations/frac-reduce";
+import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+
+import { decimalPlaceNameRegistration } from "./registrations/decimal-place-name";
+import { decimalPlaceRegistration } from "./registrations/decimal-place";
+import { decimalToFractionRegistration } from "./registrations/decimal-to-fraction";
+import { decimalExpressionRegistration } from "./registrations/decimal-expression";
+import { decimalColumnRegistration } from "./registrations/decimal-column";
+import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
+
+import { fractionExpressionRegistration } from "./registrations/frac-expression";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -35,4 +48,15 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   divLongRegistration,
   placeValueRegistration,
   figureBarRegistration,
+  toMixedRegistration,
+  toImproperRegistration,
+  reduceStepsRegistration,
+  reduceOnceRegistration,
+  decimalPlaceRegistration,
+  decimalToFractionRegistration,
+  decimalExpressionRegistration,
+  decimalColumnRegistration,
+  fromFractionRegistration,
+  decimalPlaceNameRegistration,
+  fractionExpressionRegistration,
 ];

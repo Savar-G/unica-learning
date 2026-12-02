@@ -23,6 +23,17 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
+  "frac.to-mixed": "an improper fraction a/b = □ on one line, a bottom of 2 to 16 and a whole number of 1 to 12, answered as a mixed or a whole number",
+  "frac.to-improper": "a mixed number w a/b = □ on one line in lowest terms, a bottom of 2 to 16 and a whole number of 1 to 12, answered as an improper fraction",
+  "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
+  "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
+  "decimal.place": "the value of the last decimal place as a fraction",
+  "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
+  "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
+  "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
+  "decimal.from-fraction": "a fraction converted to a terminating decimal",
+  "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 
