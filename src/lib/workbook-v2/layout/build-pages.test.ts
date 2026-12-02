@@ -470,7 +470,7 @@ describe("the template of word problems", () => {
     expect(lowest).toBeLessThan(700);
   });
 
-  it("puts the number beside the first line of the text, the text across the place, the work below it and the unit after the area", () => {
+  it("puts the number beside the first line of the text, the text across the place, the work below it and the unit beneath the area", () => {
     for (const [page, x] of [[front, 90], [back, 36]] as const) {
       [82, 287, 492].forEach((y, i) => {
         const n = i + 1;
@@ -479,7 +479,7 @@ describe("the template of word problems", () => {
         expect(own(page, n, "work").map((w) => [w.rect, w.ink])).toEqual([[r(x + 22, y + 82, 220, 104), []]]);
         expect(own(page, n, "answer")[0].rect).toEqual(r(x + 267.2, y + 91.6, 72, 42));
         expect(own(page, n, "reach")[0].rect).toEqual(r(x + 248, y + 82, 120, 61.2));
-        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 368, y + 98.6, 118, 28), size: 16, weight: 400, align: "left" });
+        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 267.2, y + 146, 218.8, 28), size: 16, weight: 400, align: "left" });
         expect(own(page, n, "question")[0].rect).toEqual(r(x + 22, y, 464, 186));
       });
     }

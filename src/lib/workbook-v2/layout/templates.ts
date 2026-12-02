@@ -57,7 +57,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 
 /**
  * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
- * the right of the work area with the unit after its reach. The question holds them all; only the text and the unit ink it.
+ * the right of the work area with the unit below its reach. The question holds them all; only the text and the unit ink it.
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
@@ -411,11 +411,10 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
     const left = x + LABEL;
     const flow = rect(left, y + STORY.top, LIVE - LABEL, STORY.flow.h);
     const work = rect(left, flow.y + flow.h + STORY.gap, PRINT_RULES.storyWork.w, PRINT_RULES.storyWork.h);
-    const unitLeft = x + LIVE - STORY.unit.w;
-    const area = areaAt(rect(unitLeft - PRINT_RULES.reach.right - AREA.w, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
+    const area = areaAt(rect(x + STORY.answerOffset, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
     return {
       slot: rect(x, y, LIVE, STORIES.pitch), label: rect(x, flow.y, PRINT_RULES.label.w, STORY.label), flow, work,
-      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(unitLeft, area.answer.y + (AREA.h - TEXT_HEIGHT) / 2, STORY.unit.w, TEXT_HEIGHT), ...area,
+      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(area.answer.x, y + STORY.unit.top, LIVE - STORY.answerOffset, TEXT_HEIGHT), ...area,
     };
   };
   return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };

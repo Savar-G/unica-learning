@@ -68,7 +68,9 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-This release records engine `2.0.0-s12` because question selection can change the printed pages. A replay of a book saved with `2.0.0-s11` reports the engine difference before rendering. Use Git commit `d94c3932a4db052c26d6e33ce2d68dc17c48aa68` and its pinned Typst and fonts to replay that book. The same replay command accepts a saved bundle offline.
+Engine `2.0.0-s14` prints word-problem units beneath the answer box. Replay `2.0.0-s13` with commit `1ceaf7b3ed7e2e5cdcbf11f06922ef348a874cbe`. For `2.0.0-s12`, use commit `ed42c34c14ded6a623d4c3ffdef28479130612af` with its pinned Typst and fonts.
+
+The previous release recorded engine `2.0.0-s12` because question selection can change the printed pages. A replay of a book saved with `2.0.0-s11` reports the engine difference before rendering. Use Git commit `d94c3932a4db052c26d6e33ce2d68dc17c48aa68` and its pinned Typst and fonts to replay that book. The same replay command accepts a saved bundle offline.
 
 ## Timing (target: under 5 s)
 

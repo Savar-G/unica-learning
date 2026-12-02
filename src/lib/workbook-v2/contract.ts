@@ -2,7 +2,7 @@
 // it, so it imports nothing. All lengths are points (72 to the inch) from the top left corner of the page.
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s13";
+export const ENGINE_VERSION = "2.0.0-s14";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -10,7 +10,7 @@ export type Side = "front" | "back";
 
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
- * one place of a number. A "quantity" is a whole number with the unit that prints beside its answer area (24 muffins).
+ * one place of a number. A "quantity" is a whole number with the unit that prints below its answer area (24 muffins).
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
  * fraction is proper and in lowest terms (3, 3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
@@ -137,7 +137,7 @@ export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel
 export type FigureData = BarModelFigure;
 /** A drawn figure, and below it a prompt and the answer area of the part with the name `blank`. */
 export interface FigureFace { kind: "figure"; figure: FigureData; prompt: string; blank: string }
-/** A word problem: flow text of words and math, an answer area with the unit after it, and a work area below the text. */
+/** A word problem: flow text of words and math, an answer area with the unit beneath it, and a work area below the text. */
 export interface StoryFace { kind: "story"; tokens: FlowToken[]; unit: string; blank: string }
 export type Face = ColumnFace | EquationFace | SequenceFace | BracketFace | FieldsFace | FigureFace | StoryFace;
 
@@ -312,7 +312,7 @@ export const PRINT_RULES = {
    * stands at the left of the first line in a box of `label` points; the unit stands right of the reach of the answer
    * area, in the middle of its height; the work area starts `gap` below the text.
    */
-  story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, unit: { w: 118, size: 16, weight: 400 }, gap: 6 },
+  story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, answerOffset: 267.2, unit: { top: 146, size: 16, weight: 400 }, gap: 6 },
   timeLog: { top: 700, h: 36, label: { w: 40, size: 11, weight: 600 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
   maxAnswerColumns: 2,
   maxInstructionCharacters: 60,
