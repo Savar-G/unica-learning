@@ -122,7 +122,10 @@ export interface FakeSupabase {
   loseNext: Set<string>;
 }
 
-export function fakeSupabase(postal: string | null = null): FakeSupabase {
+export function fakeSupabase(
+  postal: string | null = null,
+  tableRead?: (url: URL, respond: () => Response) => Response | Promise<Response>,
+): FakeSupabase {
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
@@ -179,14 +182,17 @@ export function fakeSupabase(postal: string | null = null): FakeSupabase {
       const stored = await m.files.put({ path: key, contentType: new Headers(init?.headers).get("content-type") as never, bytes });
       return stored === "stored" ? json(200, { Key: `workbook-pages/${key}` }) : json(400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
     }
-    const table = path.replace("/rest/v1/", "");
-    const all = tables();
-    if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
-    if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
-      return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
-    }
-    return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
+    const respond = () => {
+      const table = path.replace("/rest/v1/", "");
+      const all = tables();
+      if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
+      const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
+      if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
+        return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
+      }
+      return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
+    };
+    return tableRead ? tableRead(url, respond) : respond();
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
   return { db, memory: m, calls, loseNext };

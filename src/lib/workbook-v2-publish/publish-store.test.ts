@@ -45,6 +45,86 @@ const candidate = (o: Partial<AllocationCandidate> = {}): AllocationCandidate =>
   };
 };
 
+describe("the Supabase issued history reader", () => {
+  const pageSizes = new Map([
+    ["workbooks", 3], ["workbook_pages", 4], ["workbook_sheets", 2], ["workbook_questions", 39], ["workbook_item_answers", 39],
+  ]);
+  type Read = { table: string; book: string | null; cursor: string | null; end: number | null };
+  let delayFor: (book: string | null) => number = () => 10;
+  let reads: Read[] = [], peak = 0, withinBook = 0;
+  const fake = fakeSupabase(null, async (url, respond) => {
+    const table = url.pathname.split("/").at(-1)!;
+    const size = pageSizes.get(table);
+    if (size === undefined) return respond();
+    url.searchParams.set("limit", String(size));
+    const book = url.searchParams.get("workbook_id")?.slice(3) ?? null;
+    const cursor = [...url.searchParams.values()].find((value) => value.startsWith("gt.")) ?? null;
+    const entry: Read = { table, book, cursor, end: null };
+    reads.push(entry);
+    const pending = reads.filter((read) => read.end === null);
+    peak = Math.max(peak, pending.length);
+    if (book) withinBook = Math.max(withinBook, pending.filter((read) => read.book === book).length);
+    await new Promise((resolve) => setTimeout(resolve, delayFor(book)));
+    entry.end = Date.now();
+    return respond();
+  });
+  const { store, files } = fake.memory;
+  const issued: typeof store.tables.books = [];
+  beforeAll(async () => {
+    for (let i = 0; i < 12; i++) {
+      const seeded = request({
+        requestKey: `history-probe-${i}`, sheets: request().sheets.map((s) => ({ ...s, attempt: i + 1, reason: i === 0 ? "new" : "repeat" })),
+      });
+      const result = await publishV2Book(deps(store, files, { seed: i.toString(16) }), seeded);
+      expect(result).toMatchObject({ status: "published" });
+    }
+    issued.push(...store.tables.books);
+  });
+
+  async function readHistory(count: number, delay: typeof delayFor = () => 10) {
+    store.tables.books.splice(0, store.tables.books.length, ...issued.slice(0, count));
+    delayFor = delay;
+    reads = [];
+    peak = withinBook = 0;
+    vi.useFakeTimers();
+    try {
+      const start = Date.now();
+      const read = v2PublishStore(fake.db).history(CHILD, PARENT);
+      await vi.runAllTimersAsync();
+      return { result: await read, elapsed: Date.now() - start };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each([[1, 30], [2, 40], [6, 100], [12, 200]])("reads all pages for %i issued books in %i ms of synthetic time", async (count, elapsed) => {
+    const { result, elapsed: actual } = await readHistory(count);
+    expect(peak).toBe(count === 1 ? 4 : 6);
+    expect(withinBook).toBeGreaterThan(1);
+    expect(actual).toBe(elapsed);
+    expect(reads.filter(({ table }) => table === "workbooks")).toHaveLength(Math.ceil(count / 3));
+    const books = issued.slice(0, count).map(({ payload }) => payload.workbook);
+    for (const { id } of books) {
+      for (const table of [...pageSizes.keys()].slice(1)) {
+        const pages = reads.filter((read) => read.book === id && read.table === table);
+        expect(pages.map(({ cursor }) => cursor?.startsWith("gt.") ?? false)).toEqual([false, true]);
+      }
+    }
+    expect(result.history.lastAttempts.map(({ attempt }) => attempt)).toEqual([count, count, count, count]);
+    expect(result.history.exposures).toContainEqual({ shape: "fact.mul", key: '{"a":5,"b":1}', rank: books[count - 1].number });
+  });
+
+  it("folds the same history when the older book finishes last", async () => {
+    const [older, newer] = issued.map(({ payload }) => payload.workbook.id);
+    const finished = (book: string) => Math.max(...reads.filter((read) => read.book === book).map(({ end }) => end!));
+    const forward = await readHistory(2, (book) => book === newer ? 100 : 10);
+    expect(finished(older)).toBeLessThan(finished(newer));
+    const reversed = await readHistory(2, (book) => book === older ? 100 : 10);
+    expect(finished(newer)).toBeLessThan(finished(older));
+    expect(reversed.result).toEqual(forward.result);
+  });
+});
+
 describe.each(adapters)("the %s v2 publish store", (_name, make) => {
   it("says which family may get a v2 book", async () => {
     const { store } = make();

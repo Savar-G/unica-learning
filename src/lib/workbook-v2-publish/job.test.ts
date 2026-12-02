@@ -131,6 +131,28 @@ describe("the v2 book job", () => {
     expect(fake.memory.files.files.size).toBe(previousFiles);
   });
 
+  it.each([
+    ["workbooks", "issued books"], ["workbook_pages", "issued pages"], ["workbook_sheets", "issued sheets"],
+    ["workbook_questions", "issued questions"], ["workbook_item_answers", "answer history"],
+  ])("stops publication before any write when a %s history read fails", async (table, context) => {
+    const fake = fakeSupabase(null, async (url, respond) => {
+      const name = url.pathname.split("/").at(-1);
+      if (name !== table) return respond();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (table === "workbooks" || [...url.searchParams.values()].some((value) => value.startsWith("gt."))) {
+        return Response.json({ message: "synthetic history read error" }, { status: 400 });
+      }
+      url.searchParams.set("limit", "1");
+      return respond();
+    });
+    await expect(publishV2Book(deps(fake.memory.store, fake.memory.files), request())).resolves.toMatchObject({ status: "published" });
+    const d = deps(v2PublishStore(fake.db), v2Files(fake.db), { seed: "b" });
+    await expect(publishV2Book(d, repeatRequest(2))).rejects.toThrow(`book store read ${context}: synthetic history read error`);
+    expect(fake.calls.filter((call) => call === `GET /rest/v1/${table}`)).toHaveLength(table === "workbooks" ? 1 : 2);
+    expect(fake.calls.every((call) => call.startsWith("GET "))).toBe(true);
+    expect(d.opened()).toBe(0);
+  });
+
   it("verifies a legacy issued book against the saved input and the printed questions", async () => {
     const fake = fakeSupabase("V6D 1D1");
     const store = v2PublishStore(fake.db);
