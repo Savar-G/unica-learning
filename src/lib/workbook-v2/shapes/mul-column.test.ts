@@ -1,5 +1,6 @@
 // What the harness (testing/shape-harness.ts) does not say of mul.column: what version 1 gave, how hard whole kinds of
 // questions are, and which question a seed picks.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import rawSnapshot from "../fixtures/snapshot.json";
@@ -10,6 +11,7 @@ import { mulColumnQuestions, mulColumnRegistration } from "../testing/registrati
 import type { Limits } from "../testing/shape-registration";
 import { mulColumn, type MulColumnLimits, type MulColumnQuestion } from "./mul-column";
 import { chooseQuestion } from "./mul-column-count";
+import { productAnswer, solveProductRows } from "./whole-arithmetic";
 
 const r = (min: number, max: number) => ({ min, max });
 const WIDE: MulColumnLimits = {
@@ -106,4 +108,18 @@ describe("a book of 120 pages of 4-digit questions", () => {
     if (plan.ok) expect([plan.pages.length, plan.items.length]).toEqual([120, 960]);
     expect(taken).toBeLessThan(5000);
   });
+});
+
+describe("two-digit product answers", () => {
+  it("keys the product as a single whole number and checks it independently from the question rows", () => {
+    fc.assert(fc.property(fc.integer({ min: 10, max: 99 }), fc.integer({ min: 10, max: 99 }), (a, b) => {
+      const expected = { parts: [{ name: "answer", kind: "whole-number", value: String(a * b) }] };
+      expect(productAnswer(a, b)).toEqual(expected);
+      expect(solveProductRows([String(a), "×" + b])).toEqual({ question: { a, b }, answer: expected });
+    }), { seed: 274, numRuns: 150, examples: [[10, 10], [90, 20], [99, 99]] });
+  });
+
+  it.each([["012", "×12"], ["12", "×012"], ["10", "×100"], ["100", "×10"], ["99", "×99", "9801"]])(
+    "rejects malformed or oversized product rows (%s, %s)", (...rows) => expect(solveProductRows(rows)).toBeNull(),
+  );
 });
