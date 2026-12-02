@@ -9,7 +9,13 @@ function readPolynomial(raw: string): Polynomial | null {
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/²/g, "^2").replace(/³/g, "^3");
   // Spaces can surround operations. A space must never join two digits into a number.
   if (/\d\s+\d/.test(text)) return null;
-  const compact = text.replace(/\s+/g, "").replace(/([a-z])(?:[×·*])(?=[a-z])/g, "$1").replace(/(\d)(?:[×·*])(?=[a-z])/g, "$1");
+  // A numeric coefficient may also be an explicit factor after one or more letters.
+  // Move only a single written coefficient; arithmetic left between numbers is unfinished.
+  const ordered = text.replace(/\s+/g, "").replace(
+    /(^|[+-])((?:[a-z](?:\^[1-9]\d?)?(?:[×·*](?=[a-z]))?)+)[×·*](\d+(?:\/\d+)?)(?=[×·*][a-z]|[+-]|$)/g,
+    "$1$3$2",
+  );
+  const compact = ordered.replace(/([a-z])(?:[×·*])(?=[a-z])/g, "$1").replace(/(\d)(?:[×·*])(?=[a-z])/g, "$1");
   if (!compact) return null;
   const token = /([+-]?)(?:(\d+)(?:\/(\d+))?)?((?:[a-z](?:\^[1-9]\d?)?)*)(?:\/(\d+))?/gy;
   const terms = new Map<string, string>();

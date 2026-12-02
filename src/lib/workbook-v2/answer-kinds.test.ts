@@ -204,6 +204,9 @@ describe("algebra answer boxes", () => {
     const key = part("answer", "simplified-expression", "3/4xy - 2");
     expect(read("-2 + 3/4yx", key)?.result).toBe("right");
     expect(read("3yx/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3/4 × x - 2", key)?.result).toBe("right");
+    expect(read("y × x × 3/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3 × 4x - 2", key)).toBeNull();
     expect(read("3/4yx/4 - 2", key)).toBeNull();
     expect(read("-2 + 3/4 y × x", key)?.result).toBe("right");
     expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
