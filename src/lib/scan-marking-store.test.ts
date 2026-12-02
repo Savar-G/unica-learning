@@ -107,6 +107,17 @@ it("scores the exact published v2 item instead of a conflicting compatibility an
   }
 });
 
+it("keeps the note of a v2 fraction answer that is right in another form", async () => {
+  const { readV2Region } = await import("./scan-marking-v2");
+  const region = { kind: "v2-answer" as const, id: "answer", box: { x: 0, y: 0, width: 1, height: 1 }, printedReach: { x: 0, y: 0, width: 1, height: 1 },
+    part: { name: "answer", kind: "fraction" as const, value: "3/4" } };
+  const read = (text: string) => readV2Region(region, { issue: null, state: "written" }, text, null);
+  expect(read("6/8")).toMatchObject({ value: "6/8", result: "right", note: "reduce", certainty: "certain" });
+  expect(read("3/4")).toEqual(expect.not.objectContaining({ note: expect.anything() }));
+  expect(read("3/4").result).toBe("right");
+  expect(read("1/4")).toMatchObject({ result: "wrong" });
+});
+
 it("binds v2 answers by geometry: each area inside its own question, parts in their canonical order and in reading order", async () => {
   const { v2MarkingQuestions } = await import("./scan-marking-v2");
   type Part = { name: string; kind: "whole-number" | "digit"; value: string };

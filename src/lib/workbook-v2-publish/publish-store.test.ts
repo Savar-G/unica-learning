@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
+import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
 import { fakeBookSupabase } from "@/lib/workbook-v2-results/book-store.fixtures";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
@@ -160,23 +161,24 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     fake = fakeSupabase();
     const result = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), scanConformanceRequest());
     if (result.status !== "published") throw new Error(JSON.stringify(result));
-    expect(result.record.counts).toEqual({ pages: 108, questions: 1306, itemAnswers: 1306, sheets: 54, timeLogs: 9 });
+    expect(result.record.counts).toEqual({ pages: 108, questions: 1236, itemAnswers: 1236, sheets: 54, timeLogs: 9 });
     workbookId = result.record.workbookId;
   }, 60_000);
 
-  it("reads back every one of its 1,306 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
+  it("reads back every one of its 1,236 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
     const book = await workbookStore(fake.db).workbook(workbookId);
     const questions = book?.pages.flatMap((p) => p.questions) ?? [];
     expect(book?.pages).toHaveLength(108);
-    expect(questions).toHaveLength(1306);
+    expect(questions).toHaveLength(1236);
     expect(questions.every((q) => q.content.status === "found" && q.regions !== null)).toBe(true);
     expect(book?.pages.every((p) => p.printContract !== null)).toBe(true);
     expect(book?.printedRevision).toMatch(/^[0-9a-f]{28}$/);
-    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1306);
-    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder or a row of blanks.
+    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1236);
+    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder, a
+    // row of blanks or a fraction (their package copy keeps the fraction or mixed-number answer for the parent answer key).
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
-    expect(teachable).toBe(1180);
+    expect(teachable).toBe(1040);
     // Parent answer keys preserve units on all 36 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();
@@ -185,6 +187,13 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     for (const a of quantityAnswers) {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect(q?.answers).toEqual([{ part: 1, value: `${a.answerValue} ${a.unit}`, alternatives: [] }]);
+    }
+    // ... and show a fraction, an improper fraction and a mixed number as the child writes it.
+    const fractionAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "fraction" || a.answerKind === "improper-fraction");
+    expect(fractionAnswers).toHaveLength(68);
+    for (const a of fractionAnswers) {
+      const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
+      expect([a.answerValue, q?.answers]).toEqual([a.answerValue, [{ part: 1, value: a.answerValue, alternatives: [] }]]);
     }
   });
 
@@ -207,9 +216,32 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(marks.includes("right")).toBe(false);
   });
 
-  it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity", async () => {
+  it("saves the reduction note for an equivalent answer to a grouped fraction expression", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+    const items = payload.itemAnswers.filter(item => item.shape === "frac.expression");
+    expect(items.map(item => item.answerValue).sort()).toEqual(["3/4", "3/8"]);
+    const unreduced = items.find(item => item.answerValue === "3/4")!;
+    const page = payload.pages[unreduced.pageNumber - 1];
+    const image = await fake.memory.files.get(page.image.path);
+    if (!image) throw new Error("missing published file");
+    const result = await markPublishedPage(payload, page.number, image, {
+      parts: ["straight"], sheetCheck: 1, calibration: {
+        version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
+        marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+      },
+    }, new Map([[`${unreduced.itemId}/answer`, "6/8"]]));
+    expect(result.status).toBe("finished");
+    for (const item of items) {
+      const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
+      const region = saved?.observation.regions?.[0];
+      expect(saved?.observation.result).toBe("right");
+      expect([region?.value, region?.note]).toEqual(item === unreduced ? ["6/8", "reduce"] : ["3/8", undefined]);
+    }
+  });
+
+  it("marks every answer kind and layout from a published full-size book", async () => {
+    const { payload } = fake.memory.store.tables.books[0];
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
@@ -219,6 +251,10 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       ["row of blanks", item => item.parts.length > 1 && item.parts.every((p, n) => p.name === `blank-${n + 1}`)],
       ["digits of places", item => item.answerKind === "digit" && item.parts.length > 1],
       ["quantity", item => item.answerKind === "quantity"],
+      ["mixed number", item => item.answerKind === "fraction" && item.parts[0].value.includes(" ")],
+      ["proper fraction", item => item.answerKind === "fraction" && /^\d+\/\d+$/.test(item.parts[0].value)],
+      ["improper fraction", item => item.answerKind === "improper-fraction"],
+      ["exact decimal", item => item.answerKind === "decimal" && item.answerValue.includes(".")],
     ];
     for (const [layout, matches] of layouts) {
       const item = payload.itemAnswers.find(matches);
@@ -262,8 +298,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(await rebuildSheetResults({ books: results, marks: { async version() { return 3; }, async marks() { return marks; } } }, CHILD))
       .toMatchObject({ status: "written", written: 54, problems: [] });
     const fromResults = await results.sheetResults(CHILD);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1306);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(43);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1236);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(53);
     expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
   });
 
