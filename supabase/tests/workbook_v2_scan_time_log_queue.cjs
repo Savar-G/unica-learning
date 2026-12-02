@@ -75,9 +75,21 @@ async function claim(worker, fixture) {
   const { expected, observation, lease } = fixture;
   assert.equal((await marking(worker, fixture, "claim", { hash: "synthetic", items: [{ expected, observation }] })).token, lease);
 }
-function extract(worker, fixture) {
+function extract(worker, fixture, timeLog = reading) {
   const answer = { ...fixture.observation, state: "scored", result: "right", readAnswerText: "2" };
-  return marking(worker, fixture, "extract", { observations: [answer], model, prompt: "synthetic", timeLog: reading });
+  return marking(worker, fixture, "extract", { observations: [answer], model, prompt: "synthetic", timeLog });
+}
+// A retake: the earlier photo leaves the page's one active slot, then a new photo of the same page is sent.
+async function retakePhoto(owner, earlier, child) {
+  const [photo, lease] = [randomUUID(), randomUUID()];
+  const book = earlier.expected.identity.workbookId;
+  await owner.query("update scan_photos set state='deleted',terminal_at=now() where id=$1", [earlier.photo]);
+  await owner.query(`insert into scan_photos(id,parent_id,child_id,workbook_id,page_id,printed_revision,state,
+    reserved_bytes,width,height,sent_at) values($1,$2,$3,$4,$5,$6,'saved',0,1000,1400,now())`,
+  [photo, earlier.parent, child, book, earlier.page, revision]);
+  await owner.query(`insert into scan_calibrations(photo_id,parent_id,printed_revision,state,lease_token,lease_until,result)
+    values($1,$2,$3,'ready',gen_random_uuid(),now(),'{"parts":["straight"],"sheetCheck":1}')`, [photo, earlier.parent, revision]);
+  return { ...earlier, photo, lease };
 }
 async function finish(worker, fixture) {
   assert.equal(await marking(worker, fixture, "apply", { at: new Date().toISOString(), events: [] }), true);
@@ -168,6 +180,80 @@ async function cancellation(owner, worker, blocker, createFamily) {
   console.log("GREEN ledger: one synthetic dispatch, 1000 reserved and 321 charged micros before and after recovery");
 }
 
+async function retake(owner, worker, createFamily) {
+  const home = await createFamily();
+  const recover = (f) => worker.query("select public.recover_scan_time_log($1,$2) saved", [f.parent, f.photo]).then(({ rows }) => rows[0].saved);
+  const entries = (f) => owner.query(`select day,reading_state,start_time,end_time,minutes from workbook_time_logs
+    where workbook_id=$1 order by day`, [f.expected.identity.workbookId]).then(({ rows }) => rows);
+  const addOtherDay = async (f, child) => {
+    const book = f.expected.identity.workbookId, page = randomUUID();
+    await owner.query(`insert into workbook_pages(id,workbook_id,parent_id,page_number,print_contract,image_width,image_height)
+      values($1,$2,$3,3,$4,1000,1400)`, [page, book, f.parent, { ...printed, day: 2 }]);
+    await owner.query(`insert into workbook_sheets(workbook_id,parent_id,child_id,sheet_id,attempt,day,
+      front_page_number,back_page_number,snapshot_id,starts_day) values($1,$2,$3,'other-sheet',1,2,3,4,'s',true)`, [book, f.parent, child]);
+    await owner.query(`insert into workbook_time_logs(workbook_id,parent_id,child_id,day,first_sheet_id,page_id,
+      reading_state,start_time,end_time,minutes) values($1,$2,$3,2,'other-sheet',$4,'read','10:00','10:01',1)`, [book, f.parent, child, page]);
+  };
+  const send = async (f, timeLog) => {
+    await claim(worker, f);
+    assert.equal(await extract(worker, f, timeLog), true);
+    await finish(worker, f);
+  };
+  const blank = { state: "blank", start: null, finish: null, minutes: null };
+  const unclear = { state: "unclear", start: "9:5", finish: "9:23", minutes: null };
+  const later = { state: "read", start: "3:15", finish: "4:45", minutes: 90 };
+  // An older worker can queue a read outside TIME_LOG_MINUTES. The database stores it as unclear.
+  const long = { state: "read", start: "9:00", finish: "10:31", minutes: 91 };
+  const longUnclear = { ...long, state: "unclear", minutes: null };
+  const rows = (r) => [
+    { day: 1, reading_state: r.state, start_time: r.start, end_time: r.finish, minutes: r.minutes },
+    { day: 2, reading_state: "read", start_time: "10:00", end_time: "10:01", minutes: 1 },
+  ];
+  // Each step: the capture of a new photo of the day's first page, whether it is saved, and the day's one row after it.
+  const days = [[
+    { capture: unclear, saved: true, kept: unclear },
+    { capture: reading, saved: true, kept: reading },
+  ], [
+    { capture: long, saved: true, kept: longUnclear },
+    { capture: blank, saved: true, kept: blank },
+    { capture: reading, saved: true, kept: reading },
+    { capture: blank, saved: false, kept: reading },
+    { capture: unclear, saved: false, kept: reading },
+    // Before 20261202045436 a read day refused a later read.
+    { capture: later, saved: true, kept: later },
+    { capture: long, saved: false, kept: later },
+  ]];
+  // The last day's final photo carries on below.
+  let photo;
+  for (const [d, steps] of days.entries()) {
+    const family = d === days.length - 1 ? home : await createFamily();
+    photo = undefined;
+    for (const [n, step] of steps.entries()) {
+      const name = `day ${d + 1} step ${n + 1}`;
+      photo = photo ? await retakePhoto(owner, photo, family.child) : await photoFixture(owner, family);
+      if (n === 0) await addOtherDay(photo, family.child);
+      await send(photo, step.capture);
+      assert.equal(await recover(photo), step.saved, `${name} saved`);
+      assert.equal((await job(owner, photo)).pending_time_log, null, `${name} cleared its capture`);
+      assert.equal(await recover(photo), false, `${name} rejected a duplicate recovery`);
+      assert.deepEqual(await entries(photo), rows(step.kept), `${name} rows`);
+    }
+  }
+
+  // A photo whose capture waits when the parent replaces it never writes, even a read.
+  const waiting = await retakePhoto(owner, photo, home.child);
+  await send(waiting, reading);
+  const newest = await retakePhoto(owner, waiting, home.child);
+  await send(newest, unclear);
+  assert.equal(await recover(newest), false);
+  assert.equal(await recover(waiting), false);
+  assert.equal((await job(owner, waiting)).pending_time_log, null);
+  assert.deepEqual(await entries(newest), rows(later));
+  const { rows: marks } = await owner.query(`select observation->>'result' result from scan_marking_items where page_id=$1`, [newest.page]);
+  assert.deepEqual(marks, [{ result: "right" }]);
+  console.log("GREEN retake: one row for the day; read replaced blank, unclear and read; blank, unclear and a 91-minute read never replaced read; a replaced photo and duplicate recovery wrote nothing, and the other day stayed the same");
+}
+
 async function fairness(owner, worker, blocker, createFamily, lock) {
   const locked = await createFamily();
   const fixtures = [];
@@ -241,6 +327,8 @@ async function main() {
         for each row execute function public.uni143_test_cancel()`);
     await worker.query("set role service_role");
     await cancellation(owner, worker, blocker, createFamily);
+    // The prior extraction saves its capture inline, so the retake recovery applies only to the current schema.
+    if (!prior) await retake(owner, worker, createFamily);
     await fairness(owner, worker, blocker, createFamily, "family advisory");
     if (!prior) await fairness(owner, worker, blocker, createFamily, "job row");
   } finally {

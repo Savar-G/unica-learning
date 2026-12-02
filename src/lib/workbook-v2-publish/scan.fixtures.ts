@@ -38,13 +38,13 @@ function answerAt(payload: PublishPayload, number: number): (box: Alias["box"]) 
   };
 }
 
-export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult) {
+export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult, alreadyScored = false) {
   const published = rowsOf(payload, PARENT);
   const page = published.workbook_pages[number - 1];
   const questions = published.workbook_questions.filter(q => q.page_id === page.id);
   const { id, childId, printedRevision } = payload.workbook;
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
-  const read = answerAt(payload, number);
+  const read = alreadyScored ? () => null : answerAt(payload, number);
   const now = "2026-11-28T20:00:00Z", photo = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const calls: string[] = [], requests: { metadata: Alias[]; content: unknown[]; auth: string | null; serialized: string }[] = [];
   let rows: MarkRow[] = [], extraction: Observation[] = [], timeLog: unknown, events: unknown;
@@ -74,7 +74,10 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
         });
         case "claim":
           rows = data.items.map(({ expected, observation }: Pick<MarkRow, "expected" | "observation">, i: number) => ({
-            id: String(i + 1), expected, observation, original_event: null, event_id: null, model: null, prompt: null, evidence_at: now,
+            id: String(i + 1), expected,
+            observation: alreadyScored ? { ...observation, state: "scored", certainty: "certain", result: "right", resultVersion: 2, readAnswerText: "2",
+              regions: expected.scoredRegions.map(regionId => ({ regionId, text: "2", value: "2", certainty: "certain", result: "right" })) } : observation,
+            original_event: null, event_id: null, model: null, prompt: null, evidence_at: now,
           }));
           return Response.json({ token, items: rows, extraction: null });
         case "admit": return Response.json({ dispatch: "dispatch" });
@@ -84,7 +87,9 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
           return Response.json(true);
         case "apply":
           events = data.events;
-          rows = rows.map(row => ({ ...row, observation: { ...extraction.find(o => o.identity.itemId === row.expected.identity.itemId)!, resultVersion: 2 } }));
+          rows = rows.map(row => row.observation.state === "pending"
+            ? { ...row, observation: { ...extraction.find(o => o.identity.itemId === row.expected.identity.itemId)!, resultVersion: 2 } }
+            : row);
           return Response.json(true);
         case "outbox": return Response.json([]);
         case "effective": return Response.json(data.after == null ? rows : []);
