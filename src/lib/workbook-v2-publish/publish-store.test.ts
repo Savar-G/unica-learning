@@ -261,6 +261,11 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
       if (layout === "solution pair") text = text.replace(/^\(([^,]+), ([^)]+)\)$/, "y=$2, x=$1");
       if (layout === "equation solution") text = `x = ${text}`;
+      if (layout === "quadratic roots") text = text.split(", ").reverse().map(root => `x = ${root}`).join(" or ");
+      if (layout === "complex product") text = text.replace(/^(-\d+)\+(\d+i)$/, "$2$1");
+      if (layout === "linear inequality") text = text.replace(/^x([<>])(=?)(-?\d+)$/, (_, sign, equal, n) => `${n}${sign === "<" ? ">" : "<"}${equal}x`);
+      if (layout === "square root product") text = text.replace(/^(\d+)sqrt\((\d+)\)$/, (_, coefficient, base) => `√${Number(coefficient) ** 2 * Number(base)}`);
+      if (layout === "simplified radical") text = text.replace(/sqrt\((\d+)\)/, "√$1");
       const written = text === item.answerValue ? undefined : { itemId: item.itemId, part: item.parts[0].name, text };
       const result = await markPublishedPage(payload, page.number, image, {
         parts: ["straight"], sheetCheck: 1, calibration: {
@@ -272,8 +277,9 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
       expect([layout, saved?.observation]).toMatchObject([layout, {
         result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
-        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.kind === "simplified-expression" ? text : part.value })),
+        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: ["simplified-expression", "radical", "simplest-radical"].includes(part.kind) ? text : part.value })),
       }]);
+      if (layout === "square root product") expect(saved?.observation.regions?.[0]?.note).toBe("simplify");
       if (savedPages.includes(page.number)) continue;
       effective.push(...result.rows);
       savedPages.push(page.number);
