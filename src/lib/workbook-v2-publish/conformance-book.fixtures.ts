@@ -1,3 +1,4 @@
+import { upperAlgebraSide } from "../workbook-v2/testing/upper-algebra-side";
 import { algebraSide } from "../workbook-v2/testing/algebra-side";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 
@@ -13,5 +14,5 @@ export const CONFORMANCE_SNAPSHOT = {
   ...FULL_BOOK_SNAPSHOT,
   sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet => sheet.id === "add-and-take-away" || sheet.id.startsWith("add-and-take-away-")
     ? { ...sheet, back: fractionSide }
-    : sheet.id === "times-facts" || sheet.id.startsWith("times-facts-") ? { ...sheet, back: algebraSide } : sheet),
+    : sheet.id === "times-facts" || sheet.id.startsWith("times-facts-") ? { ...sheet, back: sheet.id === "times-facts-2" ? upperAlgebraSide : algebraSide } : sheet),
 };

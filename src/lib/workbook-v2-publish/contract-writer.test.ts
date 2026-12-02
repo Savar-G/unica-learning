@@ -1,3 +1,5 @@
+import { copiedPackage } from "./package-copy";
+import { discriminantAnswer } from "../workbook-v2/discriminant";
 import fc from "fast-check";
 import sharp from "sharp";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -45,6 +47,12 @@ beforeAll(async () => {
 });
 
 describe("the contract writer", () => {
+  it("copies a discriminant as a valid tick-and-number package", () => {
+    const item = { ...built.items[0], answer: discriminantAnswer(1, 3, 0)! };
+    const pkg = copiedPackage(item, { source: "workbook", workbookId: WORKBOOK, page: 1, question: 1 }, 10);
+    expect(pkg.item?.format).toBe("tick-and-number");
+    expect(checkQuestionPackage(pkg).status).toBe("not-checked");
+  });
   it("writes a print contract for each page that the scan code reads, with the marks at their outer corners in image pixels", () => {
     const { payload } = writeBook(built, allocation);
     expect(payload.pages.map((p) => [p.number, p.dayLabel, p.printContract.day, p.printContract.pageOfDay])).toEqual([
@@ -77,7 +85,7 @@ describe("the contract writer", () => {
     }
     // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach. Maya does
     // not teach a signed number yet: its package keeps the answer for the parent answer key.
-    const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair"].includes(p.kind))).length;
+    const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"].includes(p.kind))).length;
     expect(algebra).toBeGreaterThan(0);
     expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 5);
     expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 6);

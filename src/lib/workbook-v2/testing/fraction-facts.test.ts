@@ -12,6 +12,14 @@ describe("fraction steps", () => {
     for (const text of ["", "1 +", "(1/2", "1/0", "1/2 ÷ 0", "01/2", "1  1/2", "1/2 x 3", "1/2)"]) expect([text, evaluate(text)]).toEqual([text, null]);
   });
 
+  it("requires each root to be substituted into the printed quadratic", () => {
+    const key = { parts: [{ name: "answer", kind: "quadratic-solutions" as const, value: "1, 2" }] };
+    const rows = ["x^2-3x+2=0, x=□"];
+    const work = ["(1) × (1) - (3) × (1) + (2) = 0", "(2) × (2) - (3) × (2) + (2) = 0", "1, 2"].map(said);
+    expect(fractionLinesProblem(work, key, rows)).toBeNull();
+    expect(fractionLinesProblem([said("(1) × (1) - 1 = 0"), ...work.slice(1)], key, rows)).toBeTruthy();
+  });
+
   it("accepts a true chain and names a false or unreadable one", () => {
     expect(fractionStepProblem("11/4 = 8/4 + 3/4 = 2 3/4")).toBeNull();
     expect(fractionStepProblem("24 ÷ 12 = 2")).toBeNull();

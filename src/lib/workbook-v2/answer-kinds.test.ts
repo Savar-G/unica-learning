@@ -245,3 +245,34 @@ describe("algebra answer boxes", () => {
     expect(read("x=3, x=-2", key)).toBeNull();
   });
 });
+
+describe("upper-level exact answers", () => {
+  it("reads equivalent solution sets, including the plus-or-minus form", () => {
+    const key = part("answer", "quadratic-solutions", "-1, 5");
+    for (const text of ["5, -1", "2 ± 3", "x=5 or x=-1"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("5", key)?.result).toBe("wrong");
+    expect(read("5,, -1", key)).toBeNull();
+  });
+  it("reads the real and imaginary parts in either order", () => {
+    const key = part("answer", "complex-number", "2-3i");
+    expect(read("-3i + 2", key)?.result).toBe("right");
+    expect(read("3i + 2", key)?.result).toBe("wrong");
+    expect(read("2i+3i", key)).toBeNull();
+  });
+  it("preserves the strictness and direction of an inequality", () => {
+    const key = part("answer", "linear-inequality", "x<=-3");
+    expect(read("-3 ≥ x", key)?.result).toBe("right");
+    expect(read("-3 > x", key)?.result).toBe("wrong");
+  });
+  it("checks radical simplification when the question requires it", () => {
+    const rational = part("answer", "radical", "3/2");
+    expect(read("√9/2", rational)).toMatchObject({ result: "right", note: "simplify" });
+    expect(read("√9/2", { ...rational, kind: "simplest-radical" })?.result).toBe("wrong");
+    expect(read("3/2", { ...rational, kind: "simplest-radical" })?.result).toBe("right");
+    const key = part("answer", "radical", "2sqrt(3)");
+    expect(read("√12", key)).toMatchObject({ result: "right", note: "simplify" });
+    expect(read("√12", { ...key, kind: "simplest-radical" })?.result).toBe("wrong");
+    expect(read("2√3", key)?.result).toBe("right");
+    expect(read("√13", key)?.result).toBe("wrong");
+  });
+});

@@ -14,6 +14,7 @@ import type { BookCheckInput } from "../checks/book-input";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import fractionsSnapshot from "../fixtures/snapshot-fractions.json";
+import { upperAlgebraSide } from "./upper-algebra-side";
 import { algebraSide } from "./algebra-side";
 import signedSnapshot from "../fixtures/snapshot-signed.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
@@ -38,7 +39,7 @@ export function fullSizeSnapshot(): unknown {
     ] } },
   ] };
   const decimalSheet = { id: "decimal-answers", front: decimalSide, back: fractionsSnapshot.sheets[0].back };
-  const designs = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, decimalSheet, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide }];
+  const designs = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, decimalSheet, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide, back: upperAlgebraSide }];
   const sheets = Array.from({ length: SHEETS_OF_LEVEL }, (_, i) => {
     const design = structuredClone(designs[i % designs.length]);
     return { ...design, id: `${design.id}-${i + 1}`, firstPage: 2 * i + 1 };

@@ -1,4 +1,6 @@
+import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
+import { complexValue, quadraticSolutions, inequalityValue, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -24,7 +26,7 @@ const remainderForms = (value: string): string[] => [value, `R${value}`, `R ${va
  * fraction not in lowest terms), "mixed" (an improper fraction where a mixed number was expected) or "whole" (a fraction
  * where a whole number was expected). Such an answer is right, and counts as right (decision of 2026-11-29).
  */
-export type AnswerNote = "reduce" | "mixed" | "whole";
+export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify";
 interface Matched { value: string; right: boolean; note?: AnswerNote }
 
 interface AnswerRule {
@@ -32,8 +34,8 @@ interface AnswerRule {
   isValue(value: string): boolean;
   name: string;
   unit: boolean;
-  region: "box";
-  reading: "number" | "text";
+  region: "box" | "choice";
+  reading: "number" | "text" | "choice";
   acceptedForms(part: AnswerPart): string[];
   /** What a child wrote, read: its value in the canonical form of the kind, and whether it is right. Null when a person must decide. */
   match(text: string, part: AnswerPart): Matched | null;
@@ -114,6 +116,19 @@ function solutionPair(text: string): string | null {
   return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
+function exactWrittenRule(name: string, canonical: (v: string) => string | null): AnswerRule {
+  return { name, unit: false, region: "box", reading: "text", isValue: value => canonical(value) === value,
+    acceptedForms: part => [part.value], match: (text, part) => exactly(canonical(text), part) };
+}
+
+function radicalRule(simplestRequired: boolean): AnswerRule {
+  return { name: "simplest square root", unit: false, region: "box", reading: "text", isValue: validRadical,
+    acceptedForms: part => [part.value], match: (text, part) => matchRadical(text, part.value, simplestRequired) };
+}
+
+
+const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
+
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
 export const ANSWER_RULES = {
   "whole-number": {
@@ -163,6 +178,16 @@ export const ANSWER_RULES = {
     acceptedForms: part => expressionForms(part.value),
     match: (text, part) => matchExpression(text, part.value),
   },
+  "complex-number": exactWrittenRule("complex number", complexValue),
+  "quadratic-solutions": exactWrittenRule("set of integer roots", quadraticSolutions),
+  "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
+  radical: radicalRule(false),
+  "simplest-radical": radicalRule(true),
+  "solution-kind": {
+    isValue: value => solutionKind(value) === value, name: "quadratic solution kind", unit: false, region: "choice", reading: "choice",
+    acceptedForms: part => [part.value],
+    match: (text, part) => exactly(solutionKind(text), part),
+  },
   "solution-pair": {
     isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
     acceptedForms: part => {
@@ -182,7 +207,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
   return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
 }
 
-const PART_NAME = /^(answer|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PART_NAME = /^(answer|discriminant|solution-kind|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 /**
@@ -191,7 +216,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
  */
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
-  if (line === "x" || line === "answer" || line === "quotient,remainder") return true;
+  if (line === "discriminant,solution-kind" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }

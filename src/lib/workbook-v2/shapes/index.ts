@@ -1,3 +1,6 @@
+import { complexProduct } from "./complex";
+import { inequality } from "./inequality";
+import { simplifyRadical, radicalProduct } from "./radical";
 import { addColumn } from "./add-column";
 import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
@@ -13,6 +16,9 @@ import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { quadratic } from "./quadratic-solutions";
+import { functionValues } from "./function-values";
+import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
 import { linearEquation } from "./linear-equation";
@@ -69,4 +75,11 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearEquation,
   polynomial,
   equationPair,
+  squareRoot,
+  functionValues,
+  quadratic,
+  simplifyRadical,
+  radicalProduct,
+  inequality,
+  complexProduct,
 ]);

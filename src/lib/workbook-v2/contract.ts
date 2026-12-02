@@ -16,7 +16,7 @@ export type Side = "front" | "back";
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
  * may be below 0, stored with a hyphen-minus and no plus sign (-7, 0, 7).
  */
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair"] as const;
+export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */

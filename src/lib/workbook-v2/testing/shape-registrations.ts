@@ -1,3 +1,7 @@
+import { complexRegistration } from "./registrations/complex-product";
+import { inequalityRegistration } from "./registrations/ineq-linear";
+import { simplifyRootRegistration } from "./registrations/root-simplify";
+import { productRootRegistration } from "./registrations/root-product";
 // The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
@@ -19,6 +23,9 @@ import { toMixedRegistration } from "./registrations/frac-to-mixed";
 import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { quadraticRegistration } from "./registrations/eq-quadratic";
+import { functionRegistration } from "./registrations/function-value";
+import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { linearRegistration } from "./registrations/eq-linear";
@@ -69,4 +76,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linearRegistration,
   polynomialRegistration,
   pairRegistration,
+  squareRootRegistration,
+  functionRegistration,
+  quadraticRegistration,
+  simplifyRootRegistration,
+  productRootRegistration,
+  inequalityRegistration,
+  complexRegistration,
 ];

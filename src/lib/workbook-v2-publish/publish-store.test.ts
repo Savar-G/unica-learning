@@ -464,11 +464,16 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS));
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
+      ["quadratic roots", item => item.answerKind === "quadratic-solutions"],
+      ["complex product", item => item.answerKind === "complex-number"],
+      ["linear inequality", item => item.answerKind === "linear-inequality"],
+      ["square root product", item => item.answerKind === "radical"],
+      ["simplified radical", item => item.answerKind === "simplest-radical"],
       ["collected expression", item => item.answerKind === "simplified-expression" && item.answerValue.includes("^")],
       ["common factor", item => item.answerKind === "simplified-expression" && item.answerValue.includes("(")],
       ["solution pair", item => item.answerKind === "solution-pair"],
@@ -498,6 +503,11 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
       if (layout === "solution pair") text = text.replace(/^\(([^,]+), ([^)]+)\)$/, "y=$2, x=$1");
       if (layout === "equation solution") text = `x = ${text}`;
+      if (layout === "quadratic roots") text = text.split(", ").reverse().map(root => `x = ${root}`).join(" or ");
+      if (layout === "complex product") text = text.replace(/^(-\d+)\+(\d+i)$/, "$2$1");
+      if (layout === "linear inequality") text = text.replace(/^x([<>])(=?)(-?\d+)$/, (_, sign, equal, n) => `${n}${sign === "<" ? ">" : "<"}${equal}x`);
+      if (layout === "square root product") text = text.replace(/^(\d+)sqrt\((\d+)\)$/, (_, coefficient, base) => `√${Number(coefficient) ** 2 * Number(base)}`);
+      if (layout === "simplified radical") text = text.replace(/sqrt\((\d+)\)/, "√$1");
       const handwriting = text === item.answerValue ? undefined : new Map([[`${item.itemId}/${item.parts[0].name}`, text]]);
       const result = await markPublishedPage(payload, page.number, image, {
         parts: ["straight"], sheetCheck: 1, calibration: {
@@ -509,8 +519,9 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
       expect([layout, saved?.observation]).toMatchObject([layout, {
         result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
-        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.kind === "simplified-expression" ? text : part.value })),
+        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: ["simplified-expression", "radical", "simplest-radical"].includes(part.kind) ? text : part.value })),
       }]);
+      if (layout === "square root product") expect(saved?.observation.regions?.[0]?.note).toBe("simplify");
       if (savedPages.includes(page.number)) continue;
       effective.push(...result.rows);
       savedPages.push(page.number);
@@ -536,7 +547,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       .toMatchObject({ status: "written", written: 54, problems: [] });
     const fromResults = await results.sheetResults(CHILD);
     expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1166);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(63);
+    const scannedItems = payload.itemAnswers.filter(item => savedPages.includes(item.pageNumber));
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(scannedItems.length);
     expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
   });
 

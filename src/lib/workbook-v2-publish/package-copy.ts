@@ -1,3 +1,4 @@
+import { isDiscriminantAnswer, SOLUTION_KINDS } from "../workbook-v2/discriminant";
 // The copy of a v2 question as a question package (#298), for the readers that do not read workbook_item_answers yet
 // (Maya, the parent answer view). The answer of record is the item answer row; this copy is written in the same
 // transaction. Single-answer arithmetic and story items carry a checked Operation, worked steps, and an easier example
@@ -45,8 +46,9 @@ function standardOf(shape: string): string {
   return "3.5";
 }
 
-/** The one kind of all parts of an answer; a question whose parts have two kinds is refused. */
+/** Stored kind for the complete answer, including the two-part discriminant question. */
 export function answerKindOf(item: BookItem): AnswerKind {
+  if (isDiscriminantAnswer(item.answer.parts)) return "solution-kind";
   const kinds = [...new Set(item.answer.parts.map((p) => p.kind))];
   if (kinds.length !== 1) throw new Error(`question ${item.id}: its answer parts have ${kinds.length} kinds`);
   return kinds[0];
@@ -201,12 +203,13 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   const checked = checkedCopy(item, ref, level);
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
+    if (p.kind === "solution-kind") return { id: regionId(p.name), kind: "choice", mark: "tick", label: null, choices: [...SOLUTION_KINDS], answer: p.value };
     const unit = p.kind === "quantity" ? p.unit ?? null : null;
     const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value, p.kind);
     return { id: regionId(p.name), kind: "box", label: unit, answer };
   });
-  const format = item.answer.parts[0].kind === "place-name" ? "write-words" : "write-number";
-  const packageItem: Item = { format: regions.length === 1 ? format : "boxes", scorable: false, parentChecked: false, regions, checks: [], error: null };
+  const format = isDiscriminantAnswer(item.answer.parts) ? "tick-and-number" : regions.length !== 1 ? "boxes" : item.answer.parts[0].kind === "place-name" ? "write-words" : "write-number";
+  const packageItem: Item = { format, scorable: false, parentChecked: false, regions, checks: [], error: null };
   return {
     id: `v2:${item.id}`, ref, templateId: null, textSource: "code", text: promptOf(item.face), item: packageItem,
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
