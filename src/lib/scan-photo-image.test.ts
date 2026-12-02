@@ -33,6 +33,9 @@ describe("scan photo normalization", () => {
   it("asks for a retake for absent QR, another host and forged page paths", async () => {
     const blank = await sharp({ create: { width: 300, height: 300, channels: 3, background: "white" } }).png().toBuffer();
     await expect(normalizeScanPhoto(blank)).rejects.toThrow("qr");
+    const offered = await normalizeScanPhoto(blank, undefined, undefined, true);
+    expect(offered.token).toBe("");
+    expect(await sharp(offered.bytes).metadata()).toMatchObject({ format: "jpeg", width: 300, height: 300 });
     for (const url of [`https://other.example/tutor/p/${token}`, `https://unicalearning.com/tutor/p/${token}?other=1`, "https://unicalearning.com/account"]) {
       await expect(normalizeScanPhoto(await page(url))).rejects.toThrow("qr");
     }

@@ -8,7 +8,7 @@ import { readScanPreview, runScanCrops } from "@/lib/scan-crops";
 import { startPhotoCheck } from "@/lib/scan-photo-check-start";
 import { scanCropStore } from "@/lib/scan-crops-store";
 import { normalizeScanPhoto, readScanBody, type SpreadPage } from "@/lib/scan-photo-image";
-import { discardScanManualReview, offerScanManualReview } from "@/lib/scan-manual-review";
+import { discardScanManualReview, offerScanManualReview, offerUnmatchedScan, scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { retakeCandidate, retakePlacement } from "@/lib/scan-retake";
 import { SCAN_REJECT_REASONS, type ScanRejectReason } from "@/lib/scan-states";
 import type { Database } from "@/lib/database";
@@ -54,16 +54,17 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
       if (!data) return null;
       const image = data.image_width && data.image_height ? { width: data.image_width, height: data.image_height } : null;
       return storedScanPrintContract(data.print_contract, { workbookId: data.workbook_id, page: data.page_number, image }, data.workbooks.generator);
-    });
+    }, scanManualReviewEnabled());
     // A photo of an open book (#915) has two pages: this photo takes the first one its own code binds, and the other
     // becomes a photo of its own below. A single page is one page, exactly as before.
     const candidates = normalized.alternateToken ? [normalized.token, normalized.alternateToken] : [normalized.token];
     const pages: SpreadPage[] = normalized.spread ?? candidates.map((token) => ({
       bytes: normalized.bytes, token, width: normalized.width, height: normalized.height,
     }));
-    let bound = false;
+    let bound = false, unmatchedCodes = 0;
     let mine = -1, refusal: string | null = null, refusedToken: string | null = null, replaces: Awaited<ReturnType<typeof retakeCandidate>> = null;
     for (const [i, page] of pages.entries()) {
+      if (!page.token) { refusal = "qr"; break; }
       // Skip a closed sibling before binding. Unfinished-photo replacement needs an unbound reservation.
       if (pages.length > 1) {
         const { data } = await admin.from("workbook_pages").select("workbooks!inner(child_id)")
@@ -72,6 +73,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
       }
       const identified = await admin.rpc("identify_scan_photo", { p_parent: parent, p_id: id, p_token: page.token, p_width: page.width, p_height: page.height });
       if (identified.error) throw new Error("unavailable");
+      if (identified.data === "page") unmatchedCodes++;
       if (identified.data === "identified") {
         bound = true;
         if (await filedChildOpen(admin, parent, id, session.childOpen)) { mine = i; break; }
@@ -87,6 +89,10 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
       if (!["duplicate", "page"].includes(identified.data)) break;
     }
     if (mine < 0 && refusal === "duplicate" && refusedToken) duplicate = await duplicateOf(admin, parent, refusedToken);
+    if (mine < 0 && !bound && scanManualReviewEnabled() && (refusal === "qr" || (refusal === "page" && unmatchedCodes === pages.length))) {
+      const kept = await offerUnmatchedScan(admin, parent, id, normalized, refusal, isUuid(replace) ? replace : undefined);
+      if (kept) return scanJson({ error: refusal }, 422);
+    }
     if (mine < 0) throw new Error(refusal ?? "image");
     const page = pages[mine];
     if (replaces) {
@@ -217,6 +223,7 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
     if (started.error || started.data !== "started") return fail(started.error ? "unavailable" : started.data);
     const identified = await admin.rpc("identify_scan_photo", { p_parent: parent, p_id: id, p_token: page.token, p_width: page.width, p_height: page.height });
     if (identified.error) return fail("unavailable");
+    if (identified.data === "page" && scanManualReviewEnabled() && await offerUnmatchedScan(admin, parent, id, page, "page")) return { id, state: "page" };
     const replaces = identified.data === "duplicate" ? await retakeCandidate(admin, parent, page.token, childOpen, null) : null;
     if (!replaces) {
       if (identified.data !== "identified") return fail(identified.data);

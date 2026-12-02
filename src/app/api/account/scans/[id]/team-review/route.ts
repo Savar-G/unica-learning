@@ -1,5 +1,6 @@
 import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
-import { scanJson, scanSession } from "@/lib/scan-photo-server";
+import { deliverScanFile } from "@/lib/scan-image-delivery";
+import { scanJson, scanPath, scanSession } from "@/lib/scan-photo-server";
 import { isUuid } from "@/lib/workbook-content";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/account/scans/[id]/team-review">) {
@@ -11,4 +12,16 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
   const result = await session.admin.rpc("request_scan_manual_review", { p_parent: session.parent, p_id: id });
   return result.error ? scanJson({ error: "unavailable" }, 503)
     : result.data ? scanJson({ status: "received" }) : scanJson({ error: "refused" }, 404);
+}
+
+export async function GET(_request: Request, { params }: RouteContext<"/api/account/scans/[id]/team-review">) {
+  if (!scanManualReviewEnabled()) return scanJson({ error: "refused" }, 404);
+  const { id } = await params;
+  if (!isUuid(id)) return scanJson({ error: "refused" }, 404);
+  const session = await scanSession();
+  return deliverScanFile(session, id, () => scanPath(session.parent, id), async (photo) => {
+    if (!photo || photo.parent_id !== session.parent || photo.state !== "rejected" || !await session.childOpen(photo.child_id)) return false;
+    const offers = await session.admin.rpc("scan_review_offers", { p_parent: session.parent, p_child: photo.child_id });
+    return !offers.error && offers.data.some(offer => offer.photo_id === id);
+  });
 }

@@ -207,8 +207,16 @@ type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns
   discard_scan_manual_review: { Args: { p_parent: string; p_id: string }; Returns: boolean };
   scan_manual_review_queue: {
     Args: { p_id?: string; p_with_tests?: boolean };
-    Returns: { photo_id: string; parent_id: string; page_number: number; book_number: number; requested_at: string }[];
+    Returns: { photo_id: string; parent_id: string; page_number: number | null; book_number: number | null; requested_at: string }[];
   };
+  scan_review_admin_items: {
+    Args: { p_with_tests: boolean };
+    Returns: { photo_id: string; child_name: string; page_number: number | null; book_number: number | null; reason: string | null; created_at: string; requested_at: string; placed: boolean }[];
+  };
+  stage_unmatched_scan: { Args: { p_parent: string; p_id: string; p_width: number; p_height: number; p_bytes: number; p_reason: string; p_hint?: string }; Returns: boolean };
+  finish_unmatched_scan: { Args: { p_parent: string; p_id: string; p_bytes: number; p_reason: string }; Returns: boolean };
+  place_review_on_page: { Args: { p_id: string; p_actor: string; p_book: number; p_page: number }; Returns: { parent_id: string; old_photo_id: string | null; child_id: string; already_sent: boolean }[] };
+  dismiss_scan_manual_review: { Args: { p_id: string; p_actor: string }; Returns: string | null };
   place_scan_manual_review: { Args: { p_id: string; p_actor: string }; Returns: { parent_id: string; old_photo_id: string }[] };
   retained_scan_manual_reviews: { Args: { p_ids: string[] }; Returns: string[] };
   commit_scan_retake: {

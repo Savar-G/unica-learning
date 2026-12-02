@@ -271,7 +271,7 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
  * Makes the photo's straightened page and crops, once, under a lease. A second caller finds the first's work or waits.
  * Throws on a failure outside the rules (a Storage or database error): the lease runs out, and a later call tries again.
  */
-export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: string, o: { sheetCheckMs?: number } = {}): Promise<ScanPreview> {
+export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: string, o: { sheetCheckMs?: number; manualPlacement?: boolean } = {}): Promise<ScanPreview> {
   const started = Date.now(), deadline = started + (o.sheetCheckMs ?? SHEET_CHECK_MS);
   const begin = await store.begin({ ...ref, token });
   if (begin.status === "unavailable") return { status: "unavailable", reason: begin.reason };
@@ -323,12 +323,12 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   const writing = frame.page.questions.flatMap((q) => (q.regions ?? []).flatMap((r) => (r.box ? [r.box] : [])));
   for (const capture of captures ?? []) for (const field of capture.fields) writing.push(field.box);
   const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
-  const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing });
+  const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();
   if (result.status === "unavailable") return { status: "unavailable", reason: result.reason };
-  if (result.status === "refused") return finished("refused", { reason: result.reason, details: result.details }, 0);
+  if (result.status === "refused" && !o.manualPlacement) return finished("refused", { reason: result.reason, details: result.details }, 0);
   const calibration = result.status === "calibrated" ? result.calibration : null;
-  let review: ScanCalibrationResult["review"] = result.status === "review" ? result.reason : undefined;
+  let review: ScanCalibrationResult["review"] = result.status === "review" || result.status === "refused" ? result.reason : undefined;
   const planned = cropPlan(frame.page.questions, v2);
   const cutOff: number[] = [];
   const held = new Map<number, QuestionHold>();

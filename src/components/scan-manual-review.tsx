@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
-import { SCAN_MANUAL_REVIEW_COPY as COPY, type ScanReviewOffer } from "@/lib/scan-manual-review-copy";
+import { SCAN_MANUAL_REVIEW_COPY as COPY, UNMATCHED_SCAN_REVIEW_COPY as UNMATCHED, type ScanReviewOffer } from "@/lib/scan-manual-review-copy";
 
 type ReviewActions = {
   refresh: () => Promise<unknown>;
@@ -14,7 +15,9 @@ function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffe
   const [error, setError] = useState<string | null>(null);
   if (local === "deleted") return null;
   const received = offer.requested || local === "received";
-  const message = offer.placed ? COPY.placed : received ? COPY.received : COPY.offer;
+  const message = offer.page_number === null
+    ? received ? UNMATCHED.received : UNMATCHED.offer
+    : offer.placed ? COPY.placed : received ? COPY.received : COPY.offer;
 
   async function change(action: "request" | "delete") {
     const version = getViewVersion();
@@ -39,6 +42,7 @@ function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffe
   }
 
   return <section className="scan-need">
+    {offer.page_number === null && <Image unoptimized src={`/api/account/scans/${offer.photo_id}/team-review`} alt={UNMATCHED.photo} width={160} height={120} style={{ objectFit: "contain" }} />}
     <p role={received ? "status" : undefined}>{message.replace("{page}", String(offer.page_number))}</p>
     <div className="scan-check-actions">
       {!received && <button type="button" className="btn" disabled={busy} onClick={() => void change("request")}>{COPY.send}</button>}
