@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase-auth", () => ({
       select: (_columns: string, options?: { head: boolean }) => ({
         eq: (_field: string, parent: string) => options?.head ? Promise.resolve({ count }) : ({
           eq: (_key: string, id: string) => ({
-            maybeSingle: async () => ({ data: rows.get(id)?.parent_id === parent ? { id } : null }),
+            maybeSingle: async () => ({ data: rows.get(id)?.parent_id === parent ? rows.get(id) : null }),
           }),
         }),
       }),
@@ -37,9 +37,11 @@ beforeEach(() => { rows.clear(); count = 0; });
 
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
   expect((await create(["games", "fashion"])).status).toBe(200);
-  expect((await create(["dance"])).status).toBe(200);
+  expect((await create(["dance"])).status).toBe(409);
+  expect((await create(["fashion", "games"])).status).toBe(200);
   count = MAX_CHILDREN;
-  expect((await create([])).status).toBe(200);
+  expect((await create([])).status).toBe(409);
+  expect((await create(["games", "fashion"])).status).toBe(200);
   expect(rows.size).toBe(1);
   expect(rows.get(creationId)?.interests).toEqual(["games", "fashion"]);
 });
