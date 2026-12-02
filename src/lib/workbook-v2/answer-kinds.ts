@@ -1,3 +1,4 @@
+import { validExpression, matchExpression } from "./polynomial-answer";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -92,6 +93,18 @@ function signedValue(text: string): string | null {
   return value === null ? null : String(value === 0 ? 0 : value);
 }
 
+/** An ordered pair, or both labelled coordinates in either order. */
+function solutionPair(text: string): string | null {
+  const value = text.trim().replace(/[−–]/g, "-");
+  const ordered = /^\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)$/.exec(value);
+  const labelled = /^([xy])\s*=\s*([+-]?\d+)\s*,\s*([xy])\s*=\s*([+-]?\d+)$/.exec(value);
+  const coordinates = ordered ? ordered.slice(1) : labelled && labelled[1] !== labelled[3]
+    ? (labelled[1] === "x" ? [labelled[2], labelled[4]] : [labelled[4], labelled[2]]) : null;
+  if (!coordinates) return null;
+  const [x, y] = coordinates.map(signedValue);
+  return x === null || y === null ? null : `(${x}, ${y})`;
+}
+
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
 export const ANSWER_RULES = {
   "whole-number": {
@@ -122,10 +135,20 @@ export const ANSWER_RULES = {
     acceptedForms: (part) => [part.value],
     match: matchImproper,
   },
+  "simplified-expression": {
+    isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
+    acceptedForms: part => [part.value],
+    match: (text, part) => matchExpression(text, part.value),
+  },
+  "solution-pair": {
+    isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
+    acceptedForms: part => [part.value],
+    match: (text, part) => exactly(solutionPair(text), part),
+  },
   "signed-number": {
     isValue: (v) => SIGNED.test(v) && Number.isSafeInteger(Number(v)), name: "whole number with or without a minus sign", unit: false, region: "box", reading: "text",
-    acceptedForms: (part) => [part.value],
-    match: (text, part) => exactly(signedValue(text), part),
+    acceptedForms: (part) => part.name === "x" ? [part.value, `x = ${part.value}`] : [part.value],
+    match: (text, part) => exactly(signedValue(part.name === "x" ? text.trim().replace(/^x\s*=\s*/, "") : text), part),
   },
 } satisfies Record<AnswerKind, AnswerRule>;
 
@@ -133,7 +156,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
   return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
 }
 
-const PART_NAME = /^(answer|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PART_NAME = /^(answer|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 /**
@@ -142,7 +165,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
  */
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
-  if (line === "answer" || line === "quotient,remainder") return true;
+  if (line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }

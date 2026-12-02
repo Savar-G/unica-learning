@@ -198,3 +198,21 @@ describe("canonicalPartOrder", () => {
     [["ones", "tens"], false], [["hundreds", "ones"], false], [["thousands", "hundreds"], false], [["answer", "answer"], false], [[], false],
   ] as const)("%o is %o", (names, expected) => expect(canonicalPartOrder(names)).toBe(expected));
 });
+
+describe("algebra answer boxes", () => {
+  it("marks collected terms and monomial factors in any order", () => {
+    const key = part("answer", "simplified-expression", "3/4xy - 2");
+    expect(read("-2 + 3/4yx", key)?.result).toBe("right");
+    expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
+    expect(read("1/4xy + 1/2xy - 2", key)?.result).toBe("wrong");
+    expect(read("3/4xy + 2", key)?.result).toBe("wrong");
+    expect(read("3/0xy - 2", key)).toBeNull();
+  });
+
+  it("honours coordinate order and reads named solutions in either order", () => {
+    const key = part("answer", "solution-pair", "(3, -2)");
+    for (const text of ["(3, −2)", "x = 3, y = -2", "y=-2, x=3"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(-2, 3)", key)?.result).toBe("wrong");
+    expect(read("x=3, x=-2", key)).toBeNull();
+  });
+});

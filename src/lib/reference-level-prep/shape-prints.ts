@@ -27,8 +27,11 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.to-improper": "a mixed number w a/b = □ on one line in lowest terms, a bottom of 2 to 16 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
-  "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
+  "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "sys2.solve": "solve a pair of equations and write the ordered pair",
+  "eq.linear": "solve a linear equation for x",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
+  "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 

@@ -224,11 +224,15 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity, a fraction, an improper fraction and a signed number", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number"]));
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair"]));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
+      ["collected expression", item => item.answerKind === "simplified-expression" && item.answerValue.includes("^")],
+      ["common factor", item => item.answerKind === "simplified-expression" && item.answerValue.includes("(")],
+      ["solution pair", item => item.answerKind === "solution-pair"],
+      ["equation solution", item => item.parts[0].name === "x"],
       ["one area", item => item.answerKind === "whole-number" && item.parts.length === 1],
       ["quotient and remainder", item => item.parts.map(p => p.name).join() === "quotient,remainder"],
       ["row of blanks", item => item.parts.length > 1 && item.parts.every((p, n) => p.name === `blank-${n + 1}`)],

@@ -144,6 +144,10 @@ export function fractionStepProblem(text: string): { unread: string } | { wrong:
 export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer): string | null {
   const drawn = steps.find((s) => !Array.isArray(s.marks) || s.marks.length > 0);
   if (drawn) return `the step "${drawn.text}" draws something`;
+  if (parts.length === 1 && parts[0].kind === "solution-pair") {
+    const values = steps.slice(-3, -1).map(s => s.text.split(" = ").at(-1));
+    return values.length === 2 && `(${values.join(", ")})` === parts[0].value ? null : "the steps do not solve both coordinates in order";
+  }
   const ends = new Set(steps.slice(0, -1).map(({ text }) => text.split(" = ").at(-1)));
   const missing = parts.find((p) => !ends.has(p.value));
   return missing ? `no step ends in "${missing.value}", the value of the part "${missing.name}"` : null;

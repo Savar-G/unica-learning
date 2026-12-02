@@ -1,0 +1,80 @@
+// A collected polynomial with rational coefficients. Compare monomials exactly, and keep
+// form errors separate from value: a repeated like term still needs collecting.
+import { greatestCommonDivisor } from "./contract";
+
+interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
+
+function readPolynomial(raw: string): Polynomial | null {
+  if (raw.length > 256) return null;
+  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/²/g, "^2").replace(/³/g, "^3");
+  // Spaces can surround operations. A space must never join two digits into a number.
+  if (/\d\s+\d/.test(text)) return null;
+  const compact = text.replace(/\s+/g, "");
+  if (!compact) return null;
+  const token = /([+-]?)(?:(\d+)(?:\/(\d+))?)?((?:[a-z](?:\^[1-9]\d?)?)*)/gy;
+  const terms = new Map<string, string>();
+  let collected = true, reduce = false;
+  while (token.lastIndex < compact.length) {
+    const start = token.lastIndex;
+    const match = token.exec(compact);
+    if (!match || (!match[2] && !match[4]) || (start > 0 && !match[1])) return null;
+    const numerator = Number(match[2] ?? 1), denominator = Number(match[3] ?? 1);
+    if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator === 0) return null;
+    const divisor = greatestCommonDivisor(numerator, denominator);
+    reduce ||= divisor > 1;
+    const powers = new Map<string, number>();
+    for (const [, letter, exponent] of match[4].matchAll(/([a-z])(?:\^([1-9]\d?))?/g)) {
+      if (powers.has(letter)) collected = false;
+      powers.set(letter, (powers.get(letter) ?? 0) + Number(exponent ?? 1));
+    }
+    const key = [...powers.keys()].sort().map(letter => letter + powers.get(letter)).join("");
+    if (terms.has(key) || (numerator === 0 && compact !== "0")) collected = false;
+    terms.set(key, String((match[1] === "-" ? -1 : 1) * numerator / divisor) + "/" + denominator / divisor);
+  }
+  return { terms, collected, reduce };
+}
+
+export function validPolynomial(value: string): boolean {
+  const polynomial = readPolynomial(value);
+  return Boolean(polynomial?.collected && !polynomial.reduce);
+}
+
+export function matchPolynomial(text: string, expected: string) {
+  const actual = readPolynomial(text), key = readPolynomial(expected);
+  if (!actual || !key) return null;
+  const right = actual.collected && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
+  return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+}
+
+// A greatest common integer factor times a collected primitive polynomial.
+// The same two factors can be written in either order.
+function factorization(text: string) {
+  const raw = text.trim().replace(/[−–]/g, "-");
+  const left = /^([+-]?\d+)\s*[×·*]?\s*\(([^()]+)\)$/.exec(raw);
+  const right = /^\(([^()]+)\)\s*[×·*]?\s*([+-]?\d+)$/.exec(raw);
+  if (!left && !right) return null;
+  const factor = Number(left ? left[1] : right![2]);
+  const polynomial = readPolynomial(left ? left[2] : right![1]);
+  if (!polynomial || !Number.isSafeInteger(factor) || Math.abs(factor) < 2) return null;
+  let gcd = 0;
+  const terms = new Map<string, bigint>();
+  for (const [monomial, coefficient] of polynomial.terms) {
+    const [top, bottom] = coefficient.split("/").map(Number);
+    if (bottom !== 1) return null;
+    gcd = greatestCommonDivisor(gcd, top);
+    terms.set(monomial, BigInt(factor) * BigInt(top));
+  }
+  return { terms, complete: gcd === 1 && polynomial.collected };
+}
+
+export function validExpression(value: string): boolean {
+  return validPolynomial(value) || factorization(value)?.complete === true;
+}
+export function matchExpression(text: string, expected: string) {
+  const key = factorization(expected);
+  if (!key) return matchPolynomial(text, expected);
+  const actual = factorization(text);
+  if (!actual) return readPolynomial(text) ? { value: text.trim(), right: false } : null;
+  const right = actual.complete && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
+  return { value: text.trim(), right };
+}

@@ -19,6 +19,9 @@ import { toMixedRegistration } from "./registrations/frac-to-mixed";
 import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { pairRegistration } from "./registrations/sys2-solve";
+import { polynomialRegistration } from "./registrations/alg-polynomial";
+import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
@@ -47,4 +50,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceOnceRegistration,
   signedRegistration,
   substituteRegistration,
+  linearRegistration,
+  polynomialRegistration,
+  pairRegistration,
 ];

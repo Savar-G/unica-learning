@@ -12,6 +12,9 @@ import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { equationPair } from "./equation-pair";
+import { polynomial } from "./polynomial";
+import { linearEquation } from "./linear-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
@@ -55,4 +58,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceOnce,
   signed,
   substitute,
+  linearEquation,
+  polynomial,
+  equationPair,
 ]);

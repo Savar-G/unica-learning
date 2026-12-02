@@ -4,6 +4,7 @@ import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
+import { polynomialStepProblem } from "./polynomial-steps";
 import { fractionLinesProblem, fractionStepProblem } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
@@ -32,7 +33,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
-  if (working === "fractions") return fractionLinesProblem(steps, answer);
+  if (working === "fractions" || working === "polynomial") return fractionLinesProblem(steps, answer);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
@@ -52,10 +53,11 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
-  const read = question.working === "fractions" ? [] : before.map(({ text }) => parseStep(text));
-  if (question.working === "fractions") {
+  const exact = question.working === "fractions" || question.working === "polynomial";
+  const read = exact ? [] : before.map(({ text }) => parseStep(text));
+  if (exact) {
     for (const { text } of before) {
-      const problem = fractionStepProblem(text);
+      const problem = question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);
       if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
       else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
     }
