@@ -33,6 +33,7 @@ function sameAllocatedAt(a: string, b: string): boolean {
 function sameReservation(previous: Allocation, next: AllocationCandidate): boolean {
   const { allocation: old } = previous;
   const { allocation: candidate } = next;
+  if (candidate.paceRequestHash !== undefined && candidate.paceRequestHash !== old.paceRequestHash) return false;
   const book = { ...old.book };
   delete book.history;
   const { snapshotHash, pagesPerDay, qrTokens, days, reasons } = old;
@@ -101,8 +102,11 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...childAllocations.map((a) => a.workbookNumber),
         ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
       const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
-      if (replaces) tables.allocations[tables.allocations.indexOf(found)] = allocation;
-      else tables.allocations.push(allocation);
+      if (replaces) {
+        // Older compact writers omit the pace identity. Only the reservation can supply it.
+        if (found.allocation.paceRequestHash !== undefined) allocation.allocation.paceRequestHash = found.allocation.paceRequestHash;
+        tables.allocations[tables.allocations.indexOf(found)] = allocation;
+      } else tables.allocations.push(allocation);
       return { status: "allocated", ...structuredClone(allocation) };
     },
     async findAllocation(requestKey, childId, parentId) {

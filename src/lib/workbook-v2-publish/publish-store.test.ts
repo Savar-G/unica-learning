@@ -258,6 +258,55 @@ it("keeps a stale reservation when a replacement changes a field pinned by the a
 });
 
 describe.each(adapters)("the %s v2 publish store", (_name, make) => {
+  it.each([
+    { name: "an older writer omits a paced hash", original: "a", proposed: undefined, compact: true, refused: false },
+    { name: "the paced writer supplies the same hash", original: "a", proposed: "a", compact: true, refused: false },
+    { name: "the writer supplies a different hash", original: "a", proposed: "b", compact: true, refused: true },
+    { name: "the writer supplies null for a paced hash", original: "a", proposed: null, compact: true, refused: true },
+    { name: "a preplanned compact reservation has no pace hash", original: undefined, proposed: undefined, compact: true, refused: false },
+    { name: "a legacy reservation has no pace hash", original: undefined, proposed: undefined, compact: false, refused: false },
+    { name: "the writer adds a hash to a preplanned reservation", original: undefined, proposed: "b", compact: true, refused: true },
+  ])("protects pace identity during stale replacement when $name", async ({ original, proposed, compact, refused }) => {
+    const { store, files, counts } = make();
+    const { allocationOf } = await import("./input");
+    const previous = request({
+      requestKey: "pace-identity-key", sheets: request().sheets.map((sheet) => ({ ...sheet, attempt: 2, reason: "repeat" })),
+    });
+    const d = deps(store, files);
+    const pinned = { parentId: PARENT, workbookId: d.uuid(), qrTokens: previous.sheets.flatMap(() => [d.token(), d.token()]), allocatedAt: d.now().toISOString() };
+    const beforeHistory = await store.history(CHILD, PARENT);
+    const plan = allocationOf(previous, {
+      ...pinned, paceRequestHash: original?.repeat(64),
+      ...(compact ? { history: beforeHistory.history, historyVersion: beforeHistory.version } : {}),
+    });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const before = await store.allocate(plan.candidate);
+    if (before.status !== "allocated") throw new Error(JSON.stringify(before));
+    const originalReservation = await store.findAllocation(previous.requestKey, CHILD, PARENT);
+    expect(await publishV2Book(deps(store, files, { seed: "b", historyWriter: "legacy" }), request())).toMatchObject({ status: "published" });
+    const history = await store.history(CHILD, PARENT);
+    const next = allocationOf(previous, { ...pinned, history: history.history, historyVersion: history.version });
+    if (!next.ok) throw new Error(next.problems.join("\n"));
+    if (proposed !== undefined) Object.assign(next.candidate.allocation, { paceRequestHash: proposed?.repeat(64) ?? null });
+
+    const replaced = await store.allocate(next.candidate);
+    if (refused) {
+      expect(replaced).toEqual({ status: "refused", reason: "the request key was used for another book" });
+      expect(await store.findAllocation(previous.requestKey, CHILD, PARENT)).toEqual(originalReservation);
+    } else {
+      expect(replaced).toMatchObject({
+        status: "allocated", workbookId: before.workbookId, workbookNumber: before.workbookNumber, inputPath: next.candidate.inputPath,
+        allocation: { book: before.allocation.book, days: before.allocation.days, qrTokens: before.allocation.qrTokens,
+          pagesPerDay: before.allocation.pagesPerDay, inputDigest: next.candidate.allocation.inputDigest },
+      });
+      if (replaced.status !== "allocated") throw new Error(JSON.stringify(replaced));
+      if (original === undefined) expect(replaced.allocation).not.toHaveProperty("paceRequestHash");
+      else expect(replaced.allocation.paceRequestHash).toBe(original.repeat(64));
+      expect(await store.allocate(next.candidate)).toEqual({ ...replaced, status: "existing" });
+    }
+    expect(counts().allocations).toBe(2);
+  });
+
   it("says which family may get a v2 book", async () => {
     const { store } = make();
     expect(await store.family(CHILD)).toEqual({ status: "test", parentId: PARENT });
