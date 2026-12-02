@@ -18,6 +18,7 @@ describe("matchAnswer", () => {
     [part("answer", "whole-number", "0"), [["0", right("0")], ["00", right("0")], ["O", null]]],
     [part("answer", "decimal", "0.3"), [[".30", right("0.3")], ["00.300", right("0.3")],
       ["0.30000000000000001", wrong("0.30000000000000001")], ["3/10", null], ["0,3", null], ["3e-1", null]]],
+    [part("answer", "place-name", "hundredths"), [["Hundredths", right("hundredths")], ["tenths", wrong("tenths")], ["?", null]]],
     // a quotient takes a number only
     [part("quotient", "whole-number", "4"), [["4", right("4")], ["04", right("4")], ["5", wrong("5")], ["R4", null], ["4 R1", null], ["4R1", null]]],
     // a remainder may carry the R of the page

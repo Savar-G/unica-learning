@@ -20,18 +20,22 @@ function decimalText(pair: Pair): string | null {
   return String(top / bottom) + (digits ? "." + digits : "");
 }
 
-interface DecimalCase {
+type DecimalCase = {
   id: string;
-  kind: AnswerKind;
   operands: readonly string[];
-  /** Return the calculation the child uses, or null for a different question. */
-  calculation(text: string): string | null;
   prefix?: string;
   example: { text: string; result: string; calculation?: string };
   invalid: string;
-}
+} & ({
+  kind: Exclude<AnswerKind, "place-name">;
+  calculation(text: string): string | null;
+} | {
+  kind: "place-name";
+  readPlace(text: string): Pick<Printed, "steps" | "answer"> | null;
+});
 
-export function decimalRegistration({ id, kind, operands, calculation, prefix = "", example, invalid }: DecimalCase): ShapeRegistration {
+export function decimalRegistration(config: DecimalCase): ShapeRegistration {
+  const { id, kind, operands, prefix = "", example, invalid } = config;
   const all = [...operands].sort();
   const rowsOf = (expression: string) => line(prefix + expression);
   const small = all.slice(0, 2);
@@ -41,7 +45,11 @@ export function decimalRegistration({ id, kind, operands, calculation, prefix = 
     if (!printed?.startsWith(prefix)) return null;
     const text = printed.slice(prefix.length);
     if (text.length > 100) return null;
-    const work = calculation(text);
+    if (config.kind === "place-name") {
+      const result = config.readPlace(text);
+      return result && { ...result, features: { expressions: text }, widths: { characters: Math.max(printed.length, result.answer.parts[0].value.length) } };
+    }
+    const work = config.calculation(text);
     const pair = work && evaluate(work);
     if (!pair || pair[0] < BigInt(0)) return null;
     const value = kind === "decimal" ? decimalText(pair) : simplest(pair);

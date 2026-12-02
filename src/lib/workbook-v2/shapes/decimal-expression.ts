@@ -5,10 +5,11 @@ import { add, divide, fraction, multiply, subtract, type Fraction } from "./frac
 const integer = "(?:0|[1-9][0-9]{0,2})";
 const positive = "[1-9][0-9]{0,2}";
 const decimal = integer + "\\.\\d{1,3}";
-const ratio = "(?:" + positive + " )?" + positive + "/" + positive;
+const ratio = "(?:" + positive + " )?" + positive + "/(?:1000|" + positive + ")";
 const number = "(?:" + ratio + "|" + decimal + "|" + integer + ")";
 const token = new RegExp(number + "|[()+×÷-]", "gy");
 export const decimalLiteral = new RegExp("^" + decimal + "$");
+export const wholeLiteral = new RegExp("^" + integer + "$");
 export const fractionLiteral = new RegExp("^" + ratio + "$");
 export const columnCalculation = new RegExp("^(" + integer + "(?:\\.\\d{1,3})?) ([-+×]) (" + integer + "(?:\\.\\d{1,3})?)$");
 
@@ -50,7 +51,6 @@ export function evaluateExpression(text: string): Fraction | null {
   function apply() {
     const op = operators.pop() as Operator, right = values.pop(), left = values.pop();
     if (!right || !left || !Object.hasOwn(operations, op) || (op === "÷" && right.top === 0)) return false;
-    if ((op === "+" || op === "-") && (!Number.isSafeInteger(left.top * right.bottom) || !Number.isSafeInteger(right.top * left.bottom))) return false;
     if ((op === "+" || op === "-") &&
         (!Number.isSafeInteger(left.top * right.bottom) || !Number.isSafeInteger(right.top * left.bottom))) return false;
     values.push(operations[op](left, right));

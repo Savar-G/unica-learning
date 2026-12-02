@@ -15,7 +15,7 @@ export type Side = "front" | "back";
  * fraction is proper and in lowest terms (3, 3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form.
  */
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal"] as const;
+export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */

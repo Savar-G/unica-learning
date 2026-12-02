@@ -111,6 +111,15 @@ export const ANSWER_RULES = {
     acceptedForms: (part) => [part.value],
     match: matchSimplest,
   },
+  "place-name": {
+    name: "decimal place name", unit: false, region: "box", reading: "text",
+    isValue: (value) => ["tenths", "hundredths", "thousandths"].includes(value),
+    acceptedForms: (part) => [part.value],
+    match(text, part) {
+      const name = text.toLowerCase();
+      return exactly(this.isValue(name) ? name : null, part);
+    },
+  },
   decimal: {
     isValue: (value) => decimalValue(value) === value && exactNumber(value, false) !== null, name: "exact decimal", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],

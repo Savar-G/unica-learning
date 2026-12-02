@@ -5,6 +5,7 @@ import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { PageModel } from "@/lib/workbook-v2/contract";
+import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
@@ -41,10 +42,8 @@ export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => 
 export function scanConformanceRequest(): PublishRequest {
   const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
     if (sheet.id !== "add-and-take-away") return sheet;
-    const rows = sheet.back.rows.map(row => row.id === "reduce-once"
-      ? { id: "exact-decimals", shape: "decimal.from-fraction", items: row.items, limits: { expressions: ["1/2", "1/4", "3/4"] } }
-      : row);
-    return { ...sheet, back: { ...sheet.back, rows } };
+    const rows = [...sheet.back.rows.filter(row => row.id !== "reduce-once"), ...decimalConformanceRows];
+    return { ...sheet, back: { ...sheet.back, instruction: "Answer each question.", template: "expressions-wide-1x10", rows } };
   });
   return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
 }

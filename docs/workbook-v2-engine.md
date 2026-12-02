@@ -392,7 +392,7 @@ The book job (UNI-141) puts a v2 book into today's workbook tables, so that the 
 | `package-copy.ts` | the copy of a question as a question package: the printed prompt and a box for each answer part with its exact value (its unit as the label). It has no operation and is not scored by code ("not-checked"), so every reader finds it and none marks from it |
 | `memory-store.ts`, `supabase-store.ts` | the store of allocations and books, and the file store; `publish-store.test.ts` runs the same tests on both |
 | `replay.ts` | rebuilds a book from its saved input and compares the bytes |
-| `full-book.ts` | an invented Level 3 snapshot and the plan of a full-size book: 54 sheets, 112 pages, 9 days, 1,236 questions, with all seven answer layouts (one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity, a fraction and an improper fraction). The scan conformance fixture adds fraction and exact decimal rows. The publish route keeps its original 1,306-question snapshot so saved requests replay with identical inputs |
+| `full-book.ts` | an invented Level 3 snapshot and the plan of a full-size book: 54 sheets, 112 pages, 9 days, 1,236 questions, with all seven answer layouts (one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity, a fraction and an improper fraction). The scan conformance fixture adds rows for fractions, exact decimals and decimal place names. The publish route keeps its original 1,306-question snapshot so saved requests replay with identical inputs |
 
 **The order of the job:**
 

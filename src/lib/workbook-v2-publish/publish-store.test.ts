@@ -188,6 +188,10 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect(q?.answers).toEqual([{ part: 1, value: `${a.answerValue} ${a.unit}`, alternatives: [] }]);
     }
+    const placeName = fake.memory.store.tables.books[0].payload.itemAnswers.find(a => a.answerKind === "place-name");
+    expect(placeName?.answerValue).toBe("thousandths");
+    const placeQuestion = answers!.find(p => p.number === placeName?.pageNumber)?.questions.find(q => q.number === placeName?.questionNumber);
+    expect(placeQuestion?.answers).toEqual([{ part: 1, value: "thousandths", alternatives: [] }]);
     // ... and show a fraction, an improper fraction and a mixed number as the child writes it.
     const fractionAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "fraction" || a.answerKind === "improper-fraction");
     expect(fractionAnswers).toHaveLength(68);
@@ -231,6 +235,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       ["mixed number", item => item.answerKind === "fraction" && item.parts[0].value.includes(" ")],
       ["proper fraction", item => item.answerKind === "fraction" && /^\d+\/\d+$/.test(item.parts[0].value)],
       ["improper fraction", item => item.answerKind === "improper-fraction"],
+      ["decimal place name", item => item.answerKind === "place-name"],
       ["exact decimal", item => item.answerKind === "decimal" && item.answerValue.includes(".")],
     ];
     for (const [layout, matches] of layouts) {

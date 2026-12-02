@@ -1,19 +1,25 @@
 // Decimal item semantics are independent of the eventual column and stacked-fraction drawers.
 import type { Answer } from "../contract";
-import { columnCalculation, decimalLiteral, decimalTokens, evaluateExpression, fractionLiteral, terminatingDecimal } from "./decimal-expression";
+import { columnCalculation, decimalLiteral, decimalTokens, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./decimal-expression";
 import { expressionFace, simplestText } from "./fraction";
 import { expressionOf, simplestOf, valueOf, type Exact } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-type DecimalFamily = "place" | "to-fraction" | "expression" | "column" | "from-fraction";
+type DecimalFamily = "place-name" | "place" | "to-fraction" | "expression" | "column" | "from-fraction";
 interface Question { expression: string }
 interface Limits { expressions: string[] }
-const placePrompt = "Value of last digit in ";
+const PLACE_NAMES = ["tenths", "hundredths", "thousandths"] as const;
+
+function sumOfDecimalAnd(text: string, other: RegExp): boolean {
+  const terms = text.split(" + ");
+  return terms.length === 2 && ((decimalLiteral.test(terms[0]) && other.test(terms[1])) || (other.test(terms[0]) && decimalLiteral.test(terms[1])));
+}
 
 function fitsFamily(family: DecimalFamily, text: string): boolean {
-  if (family === "place" || family === "to-fraction") return decimalLiteral.test(text);
-  if (family === "from-fraction") return fractionLiteral.test(text);
+  if (family === "place" || family === "place-name") return decimalLiteral.test(text);
+  if (family === "to-fraction") return decimalLiteral.test(text) || sumOfDecimalAnd(text, wholeLiteral);
+  if (family === "from-fraction") return fractionLiteral.test(text) || sumOfDecimalAnd(text, fractionLiteral);
   if (family === "column") return columnCalculation.test(text) && text.includes(".");
   return text.includes("/") && text.includes(".") && / [-+×÷] /.test(text);
 }
@@ -27,14 +33,16 @@ function exactDecimal(value: Exact): string | null {
 }
 
 function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
-  const answerKind = family === "from-fraction" || family === "column" ? "decimal" : "fraction";
+  const answerKind = family === "place-name" ? "place-name" : family === "from-fraction" || family === "column" ? "decimal" : "fraction";
   const part = (value: string): Answer => ({ parts: [{ name: "answer", kind: answerKind, value }] });
-  const prompt = (expression: string) => family === "place" ? placePrompt + expression : expression;
+  const prefix = family === "place" ? "Value of last digit in " : family === "place-name" ? "Place of last digit in " : "";
+  const prompt = (expression: string) => prefix + expression;
   const calculation = (expression: string) => family === "place"
     ? expression.slice(-1) + "/" + 10 ** expression.split(".")[1].length
     : expression;
   const result = (expression: string) => {
     if (!fitsFamily(family, expression)) return null;
+    if (family === "place-name") return PLACE_NAMES[expression.split(".")[1].length - 1];
     const value = evaluateExpression(expression);
     if (!value) return null;
     if (family === "place") return simplestText({ top: Number(expression.slice(-1)), bottom: 10 ** expression.split(".")[1].length });
@@ -71,14 +79,22 @@ function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
     answer,
     steps(q) {
       const value = answer(q).parts[0].value;
+      if (family === "place-name") {
+        const places = q.expression.split(".")[1].length;
+        return [`The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`, value].map(text => ({ text, marks: [] }));
+      }
       return [calculation(q.expression) + " = " + value, value].map(text => ({ text, marks: [] }));
     },
     face: q => expressionFace(prompt(q.expression)),
     solveAgain(rows) {
       const row = expressionOf(rows);
-      if (!row || (family === "place" && !row.startsWith(placePrompt))) return null;
-      const expression = family === "place" ? row.slice(placePrompt.length) : row;
+      if (!row || !row.startsWith(prefix)) return null;
+      const expression = row.slice(prefix.length);
       if (!decimalTokens(expression) || !fitsFamily(family, expression)) return null;
+      if (family === "place-name") {
+        const name = expression.at(-2) === "." ? "tenths" : expression.at(-3) === "." ? "hundredths" : "thousandths";
+        return { question: { expression }, answer: part(name) };
+      }
       let input = expression;
       if (family === "place") {
         const digits = expression.split(".")[1];
@@ -91,6 +107,7 @@ function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
   };
 }
 
+export const decimalPlaceName = makeDecimalShape("place-name");
 export const decimalPlace = makeDecimalShape("place");
 export const decimalToFraction = makeDecimalShape("to-fraction");
 export const decimalExpression = makeDecimalShape("expression");

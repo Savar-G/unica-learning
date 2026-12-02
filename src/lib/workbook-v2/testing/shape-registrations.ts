@@ -20,6 +20,7 @@ import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 
+import { decimalPlaceNameRegistration } from "./registrations/decimal-place-name";
 import { decimalPlaceRegistration } from "./registrations/decimal-place";
 import { decimalToFractionRegistration } from "./registrations/decimal-to-fraction";
 import { decimalExpressionRegistration } from "./registrations/decimal-expression";
@@ -54,4 +55,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   decimalExpressionRegistration,
   decimalColumnRegistration,
   fromFractionRegistration,
+  decimalPlaceNameRegistration,
 ];
