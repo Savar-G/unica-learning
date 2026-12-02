@@ -1,0 +1,709 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "D",
+  "unicaLevel": "4",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "4-1",
+      "title": "Review up to C",
+      "stdTimeMin": [
+        2,
+        3
+      ],
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:1a",
+        "kumon:D:5a",
+        "kumon:D:10a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 8,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-1",
+        "status": "drafted",
+        "digest": "2f7302df3685cb29ea5f1b42f2a7fe80ef865f96d47c587260585f25765f6003"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "4-2",
+      "title": "Multiplication: 2 Digits × 2 Digits 1",
+      "stdTimeMin": [
+        2,
+        4
+      ],
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:15a",
+        "kumon:D:20a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 3,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-2",
+        "status": "drafted",
+        "digest": "9a206349d9f5f91ecc95e25ee40524c1dd8214ce1a563413b24abf290b3f6527"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "4-3",
+      "title": "Multiplication: 2 Digits × 2 Digits 2",
+      "stdTimeMin": [
+        2,
+        4
+      ],
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:25a",
+        "kumon:D:30a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-3",
+        "status": "drafted",
+        "digest": "ec9a8ad4566f6de13311a9d3a6977d788266efa58bfebbe6f02f5d205363e504"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "4-4",
+      "title": "Multiplication: 2 Digits × 2 Digits 3",
+      "stdTimeMin": [
+        3,
+        4
+      ],
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:35a",
+        "kumon:D:40a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 4,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-4",
+        "status": "drafted",
+        "digest": "ca46b75d8fd8a738b6cc591eccd32e487771234bfe00f462b550b5323b116e2d"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "4-5",
+      "title": "Multiplication: 3 Digits × 2 Digits",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:45a",
+        "kumon:D:50a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 6,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-5",
+        "status": "drafted",
+        "digest": "b0e110eba16b2fc817fe37cffc564f1ba022f3671b2bd35843a0d95149fb7117"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "4-6",
+      "title": "Addition and Subtraction",
+      "stdTimeMin": [
+        2,
+        4
+      ],
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:55a",
+        "kumon:D:60a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 10,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-6",
+        "status": "drafted",
+        "digest": "605d4076fabfe12de0678c680f57a25a121aa0ad35983b4ff4d86d6522eeba65"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "4-7",
+      "title": "Multiplication and Division 1",
+      "stdTimeMin": [
+        3,
+        4
+      ],
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:65a",
+        "kumon:D:70a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 6,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-7",
+        "status": "drafted",
+        "digest": "a7c546965ba118ba6b5847da5c67867105517011ef50fd9afeeeca0bcb8d2344"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "4-8",
+      "title": "Multiplication and Division 2",
+      "stdTimeMin": [
+        3,
+        4
+      ],
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:75a",
+        "kumon:D:80a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 11,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-8",
+        "status": "drafted",
+        "digest": "06eba81a93729b978c180e9dda63c8ca8f165b2bcf58857afea86b0a023c6162"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "4-9",
+      "title": "Division by 2-Digit Numbers 1",
+      "stdTimeMin": [
+        3,
+        4
+      ],
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:81a",
+        "kumon:D:85a",
+        "kumon:D:90a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-9",
+        "status": "drafted",
+        "digest": "7e144ed4ea026b126cfefd4c0cdea9e95dc9830ab29e9eeeab8e94d78cbdedd7"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "4-10",
+      "title": "Division by 2-Digit Numbers 2",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:95a",
+        "kumon:D:100a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-10",
+        "status": "drafted",
+        "digest": "3f7d4206dea5fc06c2ab2dc21db582510d79be4a34750b5ecf8598922d3b01f7"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "4-11",
+      "title": "Division by 2-Digit Numbers 3",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:105a",
+        "kumon:D:110a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-11",
+        "status": "drafted",
+        "digest": "eac1576774b00bbf035580dab5fb529ccb1be2bd93cd3f2b8080aa97feefe5b7"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "4-12",
+      "title": "Division by 2-Digit Numbers 4",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:115a",
+        "kumon:D:120a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 3,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-12",
+        "status": "drafted",
+        "digest": "7415d8b8968f568c6a7e9225c48e409455d3a07bef2c7f96dd39b06b8619b397"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "4-13",
+      "title": "Division by 2-Digit Numbers 5",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:125a",
+        "kumon:D:129a",
+        "kumon:D:130a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 4,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-13",
+        "status": "drafted",
+        "digest": "2767f5723f28a815314fdc91f491d2cf7b8068c2a69ad04866e88127544d24a3"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "4-14",
+      "title": "Division: Quotients of 2-or-More Digits 1",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:131a",
+        "kumon:D:135a",
+        "kumon:D:140a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-14",
+        "status": "drafted",
+        "digest": "17dc5a5f3e9185b44179bbb8d8f76075a269118ae2694a5954941f5944ca4da8"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "4-15",
+      "title": "Division: Quotients of 2-or-More Digits 2",
+      "stdTimeMin": [
+        4,
+        6
+      ],
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:145a",
+        "kumon:D:150a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 3,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-15",
+        "status": "drafted",
+        "digest": "eaef29e0c3ed5c2a16bed4bb45a236ee424ba9aef12030d403ccf066cac1876f"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "4-16",
+      "title": "Fractions",
+      "stdTimeMin": [
+        3,
+        5
+      ],
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:155a",
+        "kumon:D:160a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:D:topic-16",
+        "status": "drafted",
+        "digest": "98ec552bfeb048b898cebef160b06ca4c885329b1cae9c6f5842c9be2faa6c33"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "4-17",
+      "title": "Reduction 1",
+      "stdTimeMin": [
+        2,
+        3
+      ],
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:165a",
+        "kumon:D:170a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:D:topic-17",
+        "status": "drafted",
+        "digest": "3c931b1ca084261e510d8a59459f8e22c18bfa5b59549e114f87ba9968059ad7"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "4-18",
+      "title": "Reduction 2",
+      "stdTimeMin": [
+        2,
+        3
+      ],
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:175a",
+        "kumon:D:180a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:D:topic-18",
+        "status": "drafted",
+        "digest": "26e93874bde90225aa39b93a06d99001f1a9d628a60ff04f42551d8fc15f340f"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "4-19",
+      "title": "Reduction 3",
+      "stdTimeMin": [
+        2,
+        4
+      ],
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:D:185a",
+        "kumon:D:190a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:D:topic-19",
+        "status": "drafted",
+        "digest": "c3691889dcbb9b2e72e08c7ab4bbcd1ac1eaf67aded6499ec10b8d43e1a5b9de"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "4-20",
+      "title": "Reduction 4",
+      "stdTimeMin": [
+        2,
+        4
+      ],
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [],
+      "notVerified": [],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:D:topic-20",
+        "status": "drafted",
+        "digest": "1910444c6545ad479edc03882547720ae622418f4faae84a0673fec1ec022eb0"
+      }
+    }
+  ]
+}

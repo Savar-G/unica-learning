@@ -58,7 +58,11 @@ describe("the view", () => {
   it("starts with every opener needed, every step missing, and nothing signed", () => {
     const v = buildCurriculumView(L3, EMPTY);
     expect(v.counts).toEqual({ openers: 9, methods: 69, savar: 0, cedric: 0, ready: 0, topics: 20 });
-    expect(v.priorReview).toEqual({ first: "3-1", last: "3-5", steps: 17 });
+    expect(v.priorReview).toMatchObject({ topics: "3-1 to 3-5", photosMissing: false });
+    expect(v.priorReview?.items).toEqual(L3.steps
+      .filter((s) => s.priorLevelReview && L3.reviewTopics.includes(s.topic))
+      .map(({ topic, words, pages }) => ({ topic, words, pages })));
+    expect(v.priorReview?.items).toHaveLength(17);
     expect(v.topics.every((t) => t.method.status === "missing")).toBe(true);
   });
 

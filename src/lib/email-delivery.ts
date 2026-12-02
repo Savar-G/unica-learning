@@ -30,6 +30,8 @@ export interface EmailMessage {
   headers?: Record<string, string>;
   /** Files sent with the email (the first pages' PDF, docs/first-pages.md). The stored copy keeps only their description. */
   attachments?: EmailAttachment[];
+  /** Stable provider request key for a caller that retries an uncertain send inside the provider's retention window. */
+  idempotencyKey?: string;
   /**
    * The send log tag (public.email_sends, src/lib/email-sends.ts): set on every email that has no other durable row, so
    * the admin Emails page shows it. Each attempt then writes one row. Never sent to the provider.

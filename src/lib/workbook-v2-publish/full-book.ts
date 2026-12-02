@@ -1,6 +1,7 @@
-// A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (8 copies of seven invented
+// A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (7 copies of eight invented
 // sheets, written here as TypeScript data) and the plan of a whole book of 54 sheets (108 pages and the 4 of the cover, 112
-// in all; 9 days of 6 sheets) with 1,378 questions. The plan is a whole book (UNI-259): its repeats come first, then
+// in all; 9 days of 6 sheets). It is the scan conformance book, so it holds each answer layout that marking reads: one
+// area, a quotient and a remainder in two areas, a row of blanks, the digits of places and a quantity. The plan is a whole book (UNI-259): its repeats come first, then
 // its new sheets, each part in level order. All content is invented. App code may not name the engine's data files
 // (scripts/engine-guard.mjs, engine-asset-use), so the rows are written out here; validateSnapshot checks them like any
 // other snapshot.
@@ -10,8 +11,8 @@ import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
 /** One sheet of a book plan. The first sheet of each day starts it, so its front page has the time log. */
 export interface PlannedBookSheet { sheetId: string; attempt: number; startsDay: boolean; day: number; reason?: QueueReason }
 
-/** The seven invented sheets: facts, brackets, columns, bar models and word problems with the CA and US packs. */
-const SEVEN_SHEETS = {
+/** The eight invented sheets: facts, brackets, remainders, skip counts, columns, bar models and word problems with the CA and US packs. */
+const EIGHT_SHEETS = {
   format: 1,
   id: "invented-full-level-3-v1",
   level: { id: "level-3", name: "3" },
@@ -40,7 +41,7 @@ const SEVEN_SHEETS = {
   ],
   topics: [
     {"id": "topic-1", "code": "3-1", "title": "Number facts", "sheets": ["times-facts", "add-and-take-away", "division-facts"]},
-    {"id": "topic-2", "code": "3-2", "title": "Dividing in brackets", "sheets": ["division-brackets"]},
+    {"id": "topic-2", "code": "3-2", "title": "Dividing in brackets", "sheets": ["division-brackets", "remainders-and-counts"]},
     {"id": "topic-3", "code": "3-3", "title": "Multiplying 2 digits by 1 digit", "sheets": ["column-multiplication", "equal-groups", "story-problems"]},
   ],
   sheets: [
@@ -89,7 +90,17 @@ const SEVEN_SHEETS = {
       ] },
     },
     {
-      id: "column-multiplication", firstPage: 9,
+      id: "remainders-and-counts", firstPage: 9,
+      front: { instruction: "Divide. Write 0 after R when nothing is left.", template: "remainders-1x10", rows: [
+        {"id": "maybe-none-left", "shape": "div.remainder", "items": 10, "limits": {"dividend": {"min": 1, "max": 89}, "divisors": [2, 3, 4, 5, 6, 7, 8, 9], "quotient": {"min": 1, "max": 9}, "remainder": "any", "form": "line"}},
+      ] },
+      back: { instruction: "The step stays the same. Write the missing numbers.", template: "sequences-2x2", rows: [
+        {"id": "count-up", "shape": "count.skip", "items": 2, "limits": {"step": {"min": 2, "max": 5}, "direction": "up", "start": {"min": 0, "max": 30}, "offStep": "never", "terms": {"min": 5, "max": 5}, "blanks": {"min": 1, "max": 3}, "places": {"min": 3, "max": 10}}},
+        {"id": "count-down", "shape": "count.skip", "items": 2, "limits": {"step": {"min": 2, "max": 10}, "direction": "down", "start": {"min": 20, "max": 100}, "offStep": "never", "terms": {"min": 5, "max": 5}, "blanks": {"min": 2, "max": 3}, "places": {"min": 3, "max": 10}}},
+      ] },
+    },
+    {
+      id: "column-multiplication", firstPage: 11,
       front: { instruction: "Multiply. Start with the ones.", template: "columns-2x4", rows: [
         {"id": "no-carry", "shape": "mul.column", "items": 4, "limits": {"digits": {"min": 2, "max": 2}, "a": {"min": 11, "max": 43}, "b": {"min": 2, "max": 4}, "carries": {"min": 0, "max": 0}, "carryIntoTens": {"min": 0, "max": 0}, "carryIntoHundreds": {"min": 0, "max": 0}, "carryIntoThousands": {"min": 0, "max": 0}, "product": {"min": 10, "max": 99}, "zeroInProduct": "never", "wholeTens": "allowed"}},
         {"id": "one-carry", "shape": "mul.column", "items": 4, "limits": {"digits": {"min": 2, "max": 2}, "a": {"min": 12, "max": 49}, "b": {"min": 2, "max": 4}, "carries": {"min": 1, "max": 1}, "carryIntoTens": {"min": 0, "max": 8}, "carryIntoHundreds": {"min": 0, "max": 0}, "carryIntoThousands": {"min": 0, "max": 0}, "product": {"min": 10, "max": 99}, "zeroInProduct": "never", "wholeTens": "allowed"}},
@@ -100,7 +111,7 @@ const SEVEN_SHEETS = {
       ] },
     },
     {
-      id: "equal-groups", firstPage: 11,
+      id: "equal-groups", firstPage: 13,
       front: { instruction: "Each bar is one group. Find the total.", template: "figures-1x4", rows: [
         {"id": "two-or-three-bars", "shape": "figure.bar", "items": 2, "limits": {"groups": {"min": 2, "max": 3}, "size": {"min": 2, "max": 20}, "product": {"min": 4, "max": 60}}},
         {"id": "four-to-six-bars", "shape": "figure.bar", "items": 2, "limits": {"groups": {"min": 4, "max": 6}, "size": {"min": 2, "max": 25}, "product": {"min": 8, "max": 150}}},
@@ -111,7 +122,7 @@ const SEVEN_SHEETS = {
       ] },
     },
     {
-      id: "story-problems", firstPage: 13,
+      id: "story-problems", firstPage: 15,
       front: { instruction: "Read each story. Write the answer in the box.", template: "stories-1x3", rows: [
         {"id": "one-step", "shape": "story", "items": 3, "limits": {"questions": ["muffin-boxes", "half-of-them", "ribbon-cut"]}},
       ] },
@@ -123,22 +134,39 @@ const SEVEN_SHEETS = {
 
 } as const;
 
-/** How many copies of the seven sheets the level has: 56 sheets, enough for a whole book of new sheets in level order. */
-const COPIES = 8;
+/** How many copies of the eight sheets the level has: 56 sheets, enough for a whole book of new sheets in level order. */
+const COPIES = 7;
 const idOf = (id: string, copy: number): string => (copy === 0 ? id : `${id}-${copy + 1}`);
 
+/** Place value, the digit of each place: it takes the place of the second copy of the bar models. */
+const placeSide = (rows: { id: string; items: number; zeros: number; zeroInOnes: string }[]) => ({
+  instruction: "Write the digit of each place. A zero is 0.", template: "places-2x3",
+  rows: rows.map(({ id, items, zeros, zeroInOnes }) => ({ id, shape: "place.value", items, limits: {
+    digits: { min: 2, max: 2 }, number: { min: 10, max: 9999 }, zeros: { min: 0, max: zeros }, zeroInOnes, zeroInTens: "allowed", zeroInHundreds: "allowed",
+  } })),
+});
+const PLACE_VALUES = {
+  id: "place-values-2",
+  front: placeSide([{ id: "two-digits-no-zero", items: 3, zeros: 0, zeroInOnes: "allowed" }, { id: "two-digits-end-zero", items: 3, zeros: 3, zeroInOnes: "only" }]),
+  back: placeSide([{ id: "any-two-digits", items: 6, zeros: 3, zeroInOnes: "allowed" }]),
+};
+const REPLACED = "equal-groups-2";
+const sheetIdOf = (id: string, copy: number): string => (idOf(id, copy) === REPLACED ? PLACE_VALUES.id : idOf(id, copy));
+
 /**
- * The invented Level 3 snapshot: the seven sheets, then copies of them under new ids, each copy with its own topics. The
- * first copy keeps the ids of the seven sheets.
+ * The invented Level 3 snapshot: the eight sheets, then copies of them under new ids, each copy with its own topics. The
+ * first copy keeps the ids of the eight sheets. The publish route and every test use this one snapshot, so the book holds
+ * all five answer layouts: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity.
  */
 export const FULL_BOOK_SNAPSHOT = {
-  ...SEVEN_SHEETS,
-  topics: Array.from({ length: COPIES }, (_, copy) => SEVEN_SHEETS.topics.map((topic, t) => ({
-    ...topic, id: idOf(topic.id, copy), code: `3-${copy * SEVEN_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => idOf(id, copy)),
+  ...EIGHT_SHEETS,
+  topics: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.topics.map((topic, t) => ({
+    ...topic, id: idOf(topic.id, copy), code: `3-${copy * EIGHT_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => sheetIdOf(id, copy)),
   }))).flat(),
-  sheets: Array.from({ length: COPIES }, (_, copy) => SEVEN_SHEETS.sheets.map((sheet, i) => ({
-    ...sheet, id: idOf(sheet.id, copy), firstPage: 2 * (copy * SEVEN_SHEETS.sheets.length + i) + 1,
-  }))).flat(),
+  sheets: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.sheets.map((sheet, i) => {
+    const firstPage = 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1;
+    return idOf(sheet.id, copy) === REPLACED ? { ...PLACE_VALUES, firstPage } : { ...sheet, id: idOf(sheet.id, copy), firstPage };
+  })).flat(),
 };
 
 /** The sheets of a whole book of 9 days of 6 sheets. */

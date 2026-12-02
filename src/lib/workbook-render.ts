@@ -29,7 +29,8 @@ import type {
   WorkbookStore,
   WorkbookWrite,
 } from "@/lib/workbook-content";
-import type { PageContent } from "@/lib/workbook-page";
+import type { DraftPage, DraftQuestion, RenderProblem, WorkbookDraft } from "@/lib/stored-workbook";
+export type { DraftPage, DraftQuestion, RenderProblem, WorkbookDraft } from "@/lib/stored-workbook";
 import { packageItem, type AnswerRegion } from "@/lib/question-package";
 import {
   buildPrintContract,
@@ -40,25 +41,6 @@ import {
   type PrintedRegion,
   type ScanMark,
 } from "@/lib/workbook-print-contract";
-
-// ---------- Content in ----------
-
-/** A question to render: its number on the page and its package; the renderer measures its box. */
-export type DraftQuestion = Omit<QuestionInput, "box">;
-
-/**
- * A page to render: the renderer makes its image. `content` is what the page's named slots hold (titles, worked
- * examples, which questions sit in which slot; src/lib/workbook-page.ts): the template lays it out; it is not stored.
- */
-export interface DraftPage extends Omit<PageInput, "image" | "questions"> {
-  questions: DraftQuestion[];
-  content?: PageContent;
-}
-
-/** A workbook to render: its content, with no files or boxes yet. */
-export interface WorkbookDraft extends Omit<WorkbookInput, "pdfPath" | "pages"> {
-  pages: DraftPage[];
-}
 
 // ---------- Templates ----------
 
@@ -192,14 +174,6 @@ export interface PrintEngine {
 // ---------- Result ----------
 
 /** Why a page failed: the page and, when it is one question, the question; the slot when the template names one. */
-export interface RenderProblem {
-  page: number;
-  question: number | null;
-  slot?: string;
-  reason: string;
-  kind?: "layout";
-}
-
 export type RenderResult =
   | {
     status: "rendered";

@@ -8,6 +8,8 @@ import { isSourceRef } from "./validate";
 // status.json, because status.json is a map of text that import and older kits read. The name does
 // not end in ".json": older kits treat each other .json file in that folder as a page record.
 export const CHECKED_DIGESTS_FILE = "checked-pages.digests";
+export const AI_CHECKED_DIGESTS_FILE = "ai-checked-pages.digests";
+type DigestFile = typeof CHECKED_DIGESTS_FILE | typeof AI_CHECKED_DIGESTS_FILE;
 
 export const CHECK_RECORD_CHANGED_REASON = "record changed after the check" as const;
 export const CHECK_PHOTO_CHANGED_REASON = "photo changed after the check" as const;
@@ -71,9 +73,9 @@ function parseCheckedDigests(raw: unknown): CheckedDigests {
 }
 
 // A missing file is an older folder (no digests). A damaged file is an error that names the file.
-export function readCheckedDigests(finalDir: string): CheckedDigests {
+export function readCheckedDigests(finalDir: string, file: DigestFile = CHECKED_DIGESTS_FILE): CheckedDigests {
   return (
-    readJsonNote(join(finalDir, CHECKED_DIGESTS_FILE), parseCheckedDigests) ?? {
+    readJsonNote(join(finalDir, file), parseCheckedDigests) ?? {
       pages: new Map(),
       checkedBefore: new Set(),
     }
@@ -93,13 +95,14 @@ export function writeCheckedDigests(
   finalDir: string,
   digests: CheckedDigests,
   repoRoot: string,
+  file: DigestFile = CHECKED_DIGESTS_FILE,
 ): void {
   // A page id that the next read would refuse never enters the file.
   const badRef = [...digests.pages.keys(), ...digests.checkedBefore].find((ref) => !isSourceRef(ref));
   if (badRef !== undefined) {
-    throw new Error(`Refusing to write ${CHECKED_DIGESTS_FILE}: ${JSON.stringify(badRef)} is not a page id`);
+    throw new Error(`Refusing to write ${file}: ${JSON.stringify(badRef)} is not a page id`);
   }
-  writeSafeOutputFile(join(finalDir, CHECKED_DIGESTS_FILE), formatCheckedDigests(digests), repoRoot);
+  writeSafeOutputFile(join(finalDir, file), formatCheckedDigests(digests), repoRoot);
 }
 
 // The photo of a page now: its digest, or why the page has no photo.

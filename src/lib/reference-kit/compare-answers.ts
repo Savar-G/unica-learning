@@ -12,7 +12,7 @@ import {
 } from "@/lib/reference-record";
 import { isAnswerBearingResponse } from "./answers";
 import { pairedSection } from "./compare-align";
-import type { RecordDifference } from "./compare-parts";
+import { isDescriptionOnly, type RecordDifference } from "./compare-parts";
 
 export const ANSWER_DISAGREEMENT_REASON = "readers disagree on an answer" as const;
 export const EXPRESSION_DISAGREEMENT_REASON = "readers disagree on an expression" as const;
@@ -357,7 +357,7 @@ export function findExpressionDisagreements(diffs: readonly RecordDifference[]):
   };
 
   for (const d of diffs) {
-    if (d.kind === "empty_answer" || d.kind === "wording") continue;
+    if (d.kind === "empty_answer" || isDescriptionOnly(d)) continue;
 
     if (ITEM_EXPR_RE.test(d.path) || EXAMPLE_PART_EXPR_RE.test(d.path)) {
       add(d.path);

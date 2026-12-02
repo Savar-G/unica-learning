@@ -12,8 +12,8 @@
 // Pure TypeScript: no Next.js, React, network, database or clock.
 import { canonical, digestOf } from "@/lib/workbook-digest";
 import { packageItem, type QuestionPackage } from "@/lib/question-package";
-import type { PageContent } from "@/lib/workbook-page";
-import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan";
+import type { PageContent } from "@/lib/workbook-page-content";
+import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan-data";
 import { isScanLayout, printedCapture, printedPixels } from "@/lib/workbook-print-layout";
 import { CAPTURE_KINDS, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, timeLogCapture, type Capture, type ScanLayoutId } from "@/lib/workbook-v2/contract";
 

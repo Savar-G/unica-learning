@@ -34,11 +34,16 @@ function storyText(r: FieldReader, place: string, fields: Fields, name: string):
   return problem ? null : (fields[name] as string);
 }
 
-function wordForms(r: FieldReader, place: string, raw: unknown): WordForms | null {
-  const fields = r.object(place, raw, ["one", "many"]);
+/** A word in its two forms. A word of a scenario may also name its article (`withArticle`); a region pack's may not. */
+function wordForms(r: FieldReader, place: string, raw: unknown, withArticle = false): WordForms | null {
+  const fields = r.object(place, raw, ["one", "many"], withArticle ? ["article"] : []);
   if (!fields) return null;
   const [one, many] = [storyText(r, place, fields, "one"), storyText(r, place, fields, "many")];
-  return one !== null && many !== null ? { one, many } : null;
+  const { article } = fields;
+  const hasArticle = Object.hasOwn(fields, "article");
+  if (hasArticle && article !== "a" && article !== "an") r.problem(place, 'article must be "a" or "an"');
+  if (one === null || many === null || (hasArticle && article !== "a" && article !== "an")) return null;
+  return hasArticle ? { one, many, article: article as "a" | "an" } : { one, many };
 }
 
 /** An object of named entries, each read by `read`. The names start with a small letter and use small letters, digits and dashes. */
@@ -102,7 +107,7 @@ function readLimit(r: FieldReader, at: string, raw: unknown): NumberRange | null
 
 function readScenario(r: FieldReader, raw: unknown, index: number): Scenario | null {
   const place = isRecord(raw) && isId(raw.id) ? `Scenario "${raw.id}"` : `Scenario ${index + 1}`;
-  const fields = r.object(place, raw, ["id", "interest", "kind", "place", "container", "thing", "verb", "unit", "quantityLimits"]);
+  const fields = r.object(place, raw, ["id", "interest", "kind", "place", "container", "thing", "verb", "unit", "quantityLimits"], ["words"]);
   if (!fields) return null;
   const id = r.id(place, fields);
   const [interest, kind] = (["interest", "kind"] as const).map((name) => {
@@ -111,10 +116,12 @@ function readScenario(r: FieldReader, raw: unknown, index: number): Scenario | n
     return null;
   });
   const [where, verb] = [storyText(r, place, fields, "place"), storyText(r, place, fields, "verb")];
-  const [container, thing, unit] = (["container", "thing", "unit"] as const).map((name) => wordForms(r, `${place}, ${name}`, fields[name]));
+  const [container, thing, unit] = (["container", "thing", "unit"] as const).map((name) => wordForms(r, `${place}, ${name}`, fields[name], true));
   const quantityLimits = named(r, `${place}, quantityLimits`, fields.quantityLimits, (at, value) => readLimit(r, at, value));
-  if (id === null || interest === null || kind === null || where === null || verb === null || !container || !thing || !unit || !quantityLimits) return null;
-  return { id, interest, kind, place: where, container, thing, verb, unit, quantityLimits };
+  const hasWords = Object.hasOwn(fields, "words");
+  const words = hasWords ? named(r, `${place}, words`, fields.words, (at, value) => wordForms(r, at, value, true)) : null;
+  if (id === null || interest === null || kind === null || where === null || verb === null || !container || !thing || !unit || !quantityLimits || (hasWords && !words)) return null;
+  return { id, interest, kind, place: where, container, thing, verb, unit, quantityLimits, ...(words ? { words } : {}) };
 }
 
 /** The checks that join the parts: each question has its scenarios and packs, and each phrasing fills with all of them. */

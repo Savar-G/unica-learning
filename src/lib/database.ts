@@ -9,16 +9,16 @@ import type { KnownPlan } from "@/lib/parent-plan";
 import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
 import type { PlanId } from "@/lib/site";
+import type { SheetHelpEmailState } from "@/lib/sheet-help-state";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
 import type { TestDevice } from "@/lib/test-context";
 import type { StoredReview } from "@/lib/work-review";
 import type { WorkbookStatus } from "@/lib/workbook-content";
-import type { GeneratedPage, GeneratedWorkbook, StoredCall } from "@/lib/workbook-generator";
-import type { DraftRendering, RunError, RunFrame, RunRunner, RunSolve, RunStatus, RunStep } from "@/lib/workbook-job";
+import type { DraftRendering, RenderProblem, StoredPage, StoredWorkbook, StoredCall } from "@/lib/stored-workbook";
+import type { RunError, RunFrame, RunRunner, RunSolve, RunStatus, RunStep } from "@/lib/workbook-run-record";
 import type { AiCallRecord, AiProvider } from "@/lib/ai-fallback";
 import type { AiCallKind } from "@/lib/workbook-ai";
-import type { RenderProblem } from "@/lib/workbook-render";
 import type { PagePrintContract, PrintedRegion, ScanManifest, TeachingContext } from "@/lib/workbook-print-contract";
 import type { BoardHistory } from "@/lib/board-history";
 import type { Outcome, WordingHistory } from "@/lib/maya";
@@ -82,6 +82,7 @@ type ColumnTypes = KnownColumns<{
   skill_state_history: { state: SkillState; reason: SkillStateReason; evidence_source: SkillEvidence };
   work_reviews: { kind: StoredReview["kind"]; confidence: StoredReview["confidence"] };
   scan_calibrations: { state: ScanCalibrationState; result: ScanCalibrationResult | null };
+  sheet_help_notices: { email_state: SheetHelpEmailState };
   scan_photos: { state: ScanPhotoState; reject_reason: ScanRejectReason | null };
   scan_marking_jobs: { state: ScanJobState; blocked_reason: ScanBlockedReason | null };
   workbooks: { status: WorkbookStatus; print_manifest: ScanManifest | null; generator: WorkbookGenerator; font_hashes: Record<string, string> | null };
@@ -90,14 +91,14 @@ type ColumnTypes = KnownColumns<{
   workbook_v2_allocations: { allocation: AllocationRecord };
   workbook_pages: { print_contract: PagePrintContract | null };
   workbook_questions: { regions: PrintedRegion[] | null; teaching: TeachingContext | null };
-  workbook_drafts: { draft: GeneratedWorkbook };
+  workbook_drafts: { draft: StoredWorkbook };
   workbook_comments: { route: CommentRoute };
   workbook_edits: { edit_kind: "question" | "layout"; layout_plan: LayoutEditPlan | null };
   workbook_emails: { kind: WorkbookEmailKind; status: WorkbookEmailStatus; delivery: WorkbookDelivery | Record<string, never> };
   workbook_runs: { status: RunStatus; step: RunStep | null; errors: RunError[]; runner: RunRunner };
-  workbook_draft_revisions: { kind: "generated" | "edit" | "redo-page"; content: GeneratedWorkbook | null; rendering: DraftRendering | null; render_problems: RenderProblem[] };
+  workbook_draft_revisions: { kind: "generated" | "edit" | "redo-page"; content: StoredWorkbook | null; rendering: DraftRendering | null; render_problems: RenderProblem[] };
   workbook_audit: { detail: Record<string, Json | undefined> };
-  workbook_run_pages: { page: GeneratedPage };
+  workbook_run_pages: { page: StoredPage };
   workbook_run_calls: { call: StoredCall };
   workbook_run_solves: { verdict: RunSolve["verdict"]; log: RunSolve["log"] };
   workbook_run_gates: { outcome: GateOutcome; flags: (QuestionGate | PageGate)[]; probabilities: Partial<Record<QuestionGate | PageGate, number>> };
@@ -194,7 +195,13 @@ type NullArgs = KnownArgs<{
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
   : never;
-type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] };
+type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] } & {
+  stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
+  commit_scan_retake: {
+    Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
+    Returns: string;
+  };
+};
 
 export type Database = {
   [S in keyof Generated]: S extends "public"

@@ -106,3 +106,70 @@ it("scores the exact published v2 item instead of a conflicting compatibility an
     expect((await read("9999")).some(o => o.result !== null)).toBe(false);
   }
 });
+
+it("binds v2 answers by geometry: each area inside its own question, parts in their canonical order and in reading order", async () => {
+  const { v2MarkingQuestions } = await import("./scan-marking-v2");
+  type Part = { name: string; kind: "whole-number" | "digit"; value: string };
+  type Box = { x: number; y: number; width: number; height: number };
+  const key = { parent: ref.parent, child: "22222222-2222-4222-8222-222222222222", workbook: "33333333-3333-4333-8333-333333333333", page: "page-3", revision: "rev", number: 3 };
+  const rowOf = (number: number, parts: Part[]) => ({ parent_id: key.parent, child_id: key.child, workbook_id: key.workbook, page_id: key.page,
+    printed_revision: key.revision, page_number: key.number, question_number: number, item_id: `sheet/1/front/${number}`, sheet_id: "sheet", attempt: 1,
+    snapshot_id: "snapshot", parts, answer_kind: parts[0].kind, answer_value: parts.length === 1 ? parts[0].value : "x", accepted_forms: [], unit: null });
+  const division: Part[] = [{ name: "quotient", kind: "whole-number", value: "9" }, { name: "remainder", kind: "whole-number", value: "1" }];
+  const single: Part[] = [{ name: "answer", kind: "whole-number", value: "7" }];
+  const box = (x: number, y: number): Box => ({ x, y, width: 30, height: 30 });
+  const slot = (y: number): Box => ({ x: 0, y, width: 120, height: 60 });
+  type Q = { number: number; parts: Part[]; slot: Box; printed: { id: string; box: Box }[]; placed?: { id: string; box: Box }[] };
+  async function bind(questions: Q[], answerValues = true) {
+    const rows = questions.map(q => rowOf(q.number, q.parts)).map(r => answerValues ? { ...r, answer_value: r.parts.length === 1 ? r.parts[0].value
+      : r.parts[0].name === "quotient" ? `${r.parts[0].value} R${r.parts[1].value}` : r.parts.map(p => p.value).join(", ") } : r);
+    const api = createClient<Database>("https://marking-v2-parts.example.test", "synthetic-key", {
+      auth: { persistSession: false },
+      global: { fetch: async () => Response.json(rows, { headers: { "Content-Range": `0-${rows.length - 1}/${rows.length}` } }) },
+    });
+    const regions = (list: { id: string; box: Box }[]) => list.map(r => ({ ...r, kind: "box" as const }));
+    return v2MarkingQuestions(api, key, questions.map(q => ({ number: q.number, package: null, teaching: null, printedItemId: `v2:sheet/1/front/${q.number}`,
+      regions: regions(q.placed ?? q.printed), printed: { box: q.slot, regions: regions(q.printed) } })));
+  }
+  const one = (parts: Part[], printed: { id: string; box: Box }[], o: Partial<Q> = {}) => bind([{ number: 1, parts, slot: slot(20), printed, ...o }]);
+  const good: Q[] = [
+    { number: 1, parts: division, slot: slot(20), printed: [{ id: "quotient", box: box(10, 30) }, { id: "remainder", box: box(60, 30) }] },
+    { number: 2, parts: single, slot: slot(100), printed: [{ id: "answer", box: box(10, 110) }] },
+  ];
+  expect(await bind(good)).toMatchObject([{ v2: { parts: division } }, { v2: { parts: single } }]);
+  // A remainder on the next line of its question still comes after its quotient; a small snap inside the question binds.
+  expect(await one(division, [{ id: "quotient", box: box(10, 25) }, { id: "remainder", box: { x: 10, y: 57, width: 30, height: 20 } }])).not.toBeNull();
+  expect(await bind([{ ...good[0], placed: [{ id: "quotient", box: box(14, 33) }, { id: "remainder", box: box(57, 28) }] }, good[1]])).not.toBeNull();
+  const places: Part[] = ["thousands", "hundreds", "tens", "ones"].map((name, n) => ({ name, kind: "digit", value: String(n) }));
+  const placeBoxes = (parts: Part[]) => parts.map((p, n) => ({ id: p.name, box: { x: 2 + n * 28, y: 30, width: 24, height: 30 } }));
+  expect(await one(places, placeBoxes(places))).not.toBeNull();
+  expect(await one(places.slice(2), placeBoxes(places.slice(2)))).not.toBeNull();
+  const chain: Part[] = [1, 2, 3].map(n => ({ name: `blank-${n}`, kind: "whole-number", value: String(n * 3) }));
+  const chainBoxes = (parts: Part[]) => parts.map((p, n) => ({ id: p.name, box: { x: 2 + n * 38, y: 30, width: 30, height: 30 } }));
+  expect(await one(chain, chainBoxes(chain))).not.toBeNull();
+
+  const refused: [string, () => ReturnType<typeof bind>][] = [
+    ["swapped stored coordinates of two questions", () => bind([{ ...good[0], printed: [{ id: "quotient", box: box(10, 110) }, { id: "remainder", box: box(60, 110) }] },
+      { ...good[1], printed: [{ id: "answer", box: box(10, 30) }] }])],
+    ["snaps that move two questions' areas into each other", () => bind([{ ...good[0], placed: [{ id: "quotient", box: box(10, 110) }, { id: "remainder", box: box(60, 110) }] },
+      { ...good[1], placed: [{ id: "answer", box: box(10, 30) }] }])],
+    ["reversed boxes and reversed parts", () => one([division[1], division[0]], [{ id: "quotient", box: box(60, 30) }, { id: "remainder", box: box(10, 30) }])],
+    ["snaps that swap the two areas of one question", () => bind([{ ...good[0], placed: [{ id: "quotient", box: box(60, 30) }, { id: "remainder", box: box(10, 30) }] }])],
+    ["a snap that moves an area off its own stored area", () => bind([{ ...good[0], placed: [{ id: "quotient", box: box(30, 30) }, { id: "remainder", box: box(60, 30) }] }])],
+    ["swapped quotient and remainder boxes", () => one(division, [{ id: "quotient", box: box(60, 30) }, { id: "remainder", box: box(10, 30) }])],
+    ["a quotient below its remainder", () => one(division, [{ id: "quotient", box: { x: 10, y: 57, width: 30, height: 20 } }, { id: "remainder", box: box(10, 25) }])],
+    ["an area that crosses its question's edge", () => one(division, [{ id: "quotient", box: box(10, 30) }, { id: "remainder", box: box(100, 30) }])],
+    ["no question box", () => one(division, good[0].printed, { slot: null as unknown as Box })],
+    ["places in the wrong order", () => one([places[3], places[2]], placeBoxes([places[3], places[2]]))],
+    ["places that skip one", () => one([places[1], places[3]], placeBoxes([places[1], places[3]]))],
+    ["places that do not end with the ones", () => one(places.slice(0, 2), placeBoxes(places.slice(0, 2)))],
+    ["blanks in the wrong order", () => one([chain[1], chain[0]], chainBoxes([chain[1], chain[0]]))],
+    ["blanks that skip one", () => one([chain[0], chain[2]], chainBoxes([chain[0], chain[2]]))],
+    ["blanks whose boxes run right to left", () => one(chain, chainBoxes(chain).reverse().map((r, n) => ({ ...r, id: chain[n].name })))],
+    ["a part whose name is not printed", () => one(division, [{ id: "quotient", box: box(10, 30) }, { id: "answer", box: box(60, 30) }])],
+    ["two areas of one name", () => one(division, [{ id: "quotient", box: box(10, 30) }, { id: "quotient", box: box(60, 30) }])],
+    ["one area for two parts", () => one(division, [{ id: "quotient", box: box(10, 30) }])],
+    ["two parts on one box", () => one(division, [{ id: "quotient", box: box(10, 30) }, { id: "remainder", box: box(10, 30) }])],
+  ];
+  for (const [name, attempt] of refused) expect([name, await attempt()]).toEqual([name, null]);
+});

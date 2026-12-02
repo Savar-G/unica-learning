@@ -6,6 +6,7 @@ import {
   type ValidationError,
 } from "@/lib/reference-record";
 import { KIT_REF_SEGMENT_RE } from "./answers";
+import { canonicalizeReferenceRecord } from "./canonical-record";
 import { normalizeProseText } from "./normalize";
 import { REFERENCE_READ_PROMPT } from "./read-prompt";
 
@@ -256,7 +257,7 @@ export function validateModelAnswer(
   if (notStatedErrors.length > 0) {
     return { ok: false, errors: notStatedErrors };
   }
-  return { ok: true, record: check.record };
+  return { ok: true, record: canonicalizeReferenceRecord(check.record) };
 }
 
 export function buildRetryPrompt(errors: ValidationError[]): string {

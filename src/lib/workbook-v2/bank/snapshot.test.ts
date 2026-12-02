@@ -337,6 +337,13 @@ describe("the word problems of a snapshot", () => {
     }, /Question "half-of-them", solver: with count 6: 7 ÷ 2 is not a whole number/],
     ["a pack with another rounding", (s) => { s.regionPacks[0].coins.rounding = "nearest-dime"; }, /Region pack "CA", coins: rounding must be "none" or "nearest-5-cents"/],
     // T3: every placeholder fills with every scenario and region pack that a question can meet.
+    ["a word that another theme of the kind does not have", (s) => {
+      Object.assign(s.scenarios[0], { words: { worker: { one: "baker", many: "bakers" } } });
+      question(s, "muffin-boxes").phrasings[0].tokens.push({ word: "[Words.worker]" });
+    }, /^Question "muffin-boxes", scenario "station-crates", region "CA": phrasing "packs": the scenario "station-crates" has no \[words\.worker\]\.$/m],
+    ["an article that is neither a nor an", (s) => { Object.assign(s.scenarios[0], { words: { worker: { one: "baker", many: "bakers", article: "the" } } }); }, /^Scenario "bakery-boxes", words, "worker": article must be "a" or "an"\.$/m],
+    ["an article on a word of a region pack", (s) => { Object.assign(s.regionPacks[0].units.length, { article: "a" }); }, /Region pack "CA", units, "length"/],
+    ["another word of a scenario with a digit", (s) => { Object.assign(s.scenarios[0], { words: { worker: { one: "baker", many: "bakers 2" } } }); }, /^Scenario "bakery-boxes", words, "worker": many has a digit, and only a slot prints a number\.$/m],
     ["a spelling that one region pack does not have", (s) => { Reflect.deleteProperty(s.regionPacks[1].spelling, "colour"); }, /^Question "ribbon-cut", scenario "craft-ribbon", region "US": phrasing "cuts": the region pack "US" has no \[spell\.colour\]\.$/m],
     ["a coin that a region of the question does not have", (s) => { question(s, "toonie-savings").regions = ["CA", "US"]; }, /^Question "toonie-savings", scenario "piggy-bank", region "US": phrasing "saves": the region pack "US" has no \[coins\.toonie\]\.$/m],
     ["a unit of the answer that a region pack does not have", (s) => { question(s, "ribbon-cut").unit = "[unit.area]"; }, /^Question "ribbon-cut", scenario "craft-ribbon", region "CA": the region pack "CA" has no \[unit\.area\]\.$/m],

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { bookCheckInput, PART_OF_BOOK, planBook, wholeBook } from "../build/build-book";
-import { tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Region } from "../contract";
+import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
 import { openRenderer } from "../render/typst";
@@ -223,6 +223,19 @@ const regionOf = (page: PageModel, role: Region["role"]) => page.regions.find((r
 const layout = (input: BookCheckInput) => BOOK_CHECK_STEPS.layout(input);
 
 describe("the layout check", () => {
+  it("locates quiet-zone ink on the sheet, page and QR rectangle", () => {
+    const pages = structuredClone(weak.pages);
+    const [page] = pages;
+    const qr = page.regions.find(({ role }) => role === "qr")!;
+    const [first] = qr.ink;
+    qr.ink.push({ ...first, rect: { ...first.rect, x: qr.rect.x } });
+
+    const finding = named(layout({ ...weak, pages }), "layout", "page-rule", {
+      sheet: page.sheetId, page: page.page, slot: "qr",
+    });
+    expect(finding.message).toContain('ink enters the quiet zone of "qr" at');
+  });
+
   it("stops a fit assertion that fired: a text wider than its place", () => {
     const texts = weak.drawn.texts.map((t, i) => (i === 0 ? { ...t, natural: { ...t.natural, w: 500 } } : t));
     const finding = named(layout({ ...weak, drawn: { ...weak.drawn, texts } }), "layout", "fit", { page: weak.pages[0].page, slot: "heading" });
@@ -505,7 +518,9 @@ describe("a full-size book of 120 pages", () => {
   }
 
   it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
-    const { input } = await fullSizeCheckInput(fakeRenderer());
+    const { input, plan } = await fullSizeCheckInput(fakeRenderer());
+    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS));
+    expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
     expect(input.pages).toHaveLength(2 * MAX_SHEETS);
     expect(input.pages.length + COVER_PAGES).toBe(MAX_TOTAL_PAGES);
     expect(pagesPerDayOf(input)).toBe(FULL_SIZE_PAGES_A_DAY);

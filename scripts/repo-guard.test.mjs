@@ -168,6 +168,24 @@ test("preserves string and regex literals when stripping comments", () => {
 });
 
 const ENGINE = "src/lib/workbook-v2";
+
+test("printed-book readers and fixtures cannot import v1 writer modules", () => {
+  const files = {
+    "src/lib/parent-schedule.ts": "import type { GeneratedWorkbook } from './workbook-generator';",
+    "src/lib/workbook-solve-check.ts": "export { buildQuestion } from '@/lib/workbook-generator-items';",
+    "src/lib/maya-practice/generated.ts": "type T = import('../workbook-plan.ts').WorkbookPlan;",
+    "src/lib/scan-crops-chromium.test.ts": "const fixture = await import('./workbook-sample-book');",
+    "src/lib/admin-store.ts": "import { readPaged } from '@/lib/workbook-run-record';",
+    "src/lib/report-book-one-v1.ts": "import { planWorkbook } from '@/lib/workbook-plan';",
+    "src/lib/workbook-generator.test.ts": "import { generateWorkbook } from './workbook-generator';",
+  };
+  assert.deepEqual(engineViolations(files).filter(v => v.startsWith("printed-book-imports ")).sort(), [
+    "printed-book-imports src/lib/maya-practice/generated.ts",
+    "printed-book-imports src/lib/parent-schedule.ts",
+    "printed-book-imports src/lib/scan-crops-chromium.test.ts",
+    "printed-book-imports src/lib/workbook-solve-check.ts",
+  ]);
+});
 const ENGINE_CLEAN = {
   ...CLEAN_FILES,
   [`${ENGINE}/contract.ts`]: "export interface Rect { x: number }\nexport const EDGE = 36;\n",

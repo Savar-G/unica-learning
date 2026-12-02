@@ -23,12 +23,23 @@ const SCENARIO_WORDS: Readonly<Record<string, (s: Scenario) => string>> = {
 const PLURAL_WORDS = ["containers", "things", "units"];
 const SINGULAR_WORDS = ["container", "thing", "unit"];
 const REGION_WORD = /^(unit|units|coin|coins|spell)\.([a-z][a-z0-9-]*)$/;
+/** One of the other words of a scenario (`Scenario.words`): `[word.<name>]` for one, `[words.<name>]` for more. */
+const THEME_WORD = /^(word|words)\.([a-z][a-z0-9-]*)$/;
 
-export const isScenarioWord = (name: string): boolean => Object.hasOwn(SCENARIO_WORDS, name);
+/** A word of a scenario with a capital first letter, for the start of a sentence: `[Words.helper]` prints "Students". */
+const lowered = (name: string): string | null => (/^[A-Z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : null);
+const isLowerScenarioWord = (name: string): boolean => Object.hasOwn(SCENARIO_WORDS, name) || THEME_WORD.test(name);
+/** The name of a placeholder without its capital, when it is a word of a scenario that may take one. */
+const baseOf = (name: string): string => {
+  const lower = lowered(name);
+  return lower !== null && isLowerScenarioWord(lower) ? lower : name;
+};
+
+export const isScenarioWord = (name: string): boolean => isLowerScenarioWord(baseOf(name));
 export const isRegionWord = (name: string): boolean => REGION_WORD.test(name);
 /** Whether a placeholder names a word in its plural form, or in its singular form. */
-export const isPlural = (name: string): boolean => PLURAL_WORDS.includes(name) || /^(units|coins)\./.test(name);
-export const isSingular = (name: string): boolean => SINGULAR_WORDS.includes(name) || /^(unit|coin)\./.test(name);
+export const isPlural = (name: string): boolean => PLURAL_WORDS.includes(baseOf(name)) || /^(units|coins|words)\./.test(baseOf(name));
+export const isSingular = (name: string): boolean => SINGULAR_WORDS.includes(baseOf(name)) || /^(unit|coin|word)\./.test(baseOf(name));
 
 const formOf = (forms: WordForms | undefined, many: boolean): string | undefined => (forms === undefined ? undefined : many ? forms.many : forms.one);
 
@@ -40,6 +51,36 @@ function regionWord(pack: RegionPack, name: string): string | undefined {
   return formOf(Object.hasOwn(pack.units, key) ? pack.units[key] : undefined, group === "units");
 }
 
+/** The text of a word of a scenario, or undefined when the scenario has none. */
+function scenarioWord(scenario: Scenario, name: string): string | undefined {
+  if (Object.hasOwn(SCENARIO_WORDS, name)) return SCENARIO_WORDS[name](scenario);
+  const [, group, key] = THEME_WORD.exec(name) ?? [];
+  const words = scenario.words ?? {};
+  return formOf(Object.hasOwn(words, key) ? words[key] : undefined, group === "words");
+}
+
+/** The article that a word of a scenario names for its one form, if it names one. */
+function namedArticle(scenario: Scenario, name: string): "a" | "an" | undefined {
+  const fixed: Readonly<Record<string, WordForms>> = { container: scenario.container, thing: scenario.thing, unit: scenario.unit };
+  if (Object.hasOwn(fixed, name)) return fixed[name].article;
+  const [, group, key] = THEME_WORD.exec(name) ?? [];
+  const words = scenario.words ?? {};
+  return group === "word" && Object.hasOwn(words, key) ? words[key].article : undefined;
+}
+
+/**
+ * Why "a" or "an" before a word of a scenario does not fit it, or null: another theme fills the same phrasing with its
+ * own words. The word's own article decides when it names one ("an hour"); otherwise its first letter does.
+ */
+function articleProblem(article: string, word: string, named: "a" | "an" | undefined): string | null {
+  const lower = article.toLowerCase();
+  if (named !== undefined) return lower === named ? null : `"${article}" comes before "${word}", which takes "${named}"`;
+  const vowel = /^[aeiou]/i.test(word);
+  if (lower === "a" && vowel) return `"${article}" comes before "${word}", which starts with a vowel`;
+  if (lower === "an" && !vowel) return `"${article}" comes before "${word}", which does not start with a vowel`;
+  return null;
+}
+
 export type Filled = { ok: true; tokens: FlowToken[]; unit: string } | { ok: false; problem: string };
 
 /** The text of one placeholder, or why it has none. */
@@ -48,7 +89,12 @@ function resolve(name: string, question: DefinedQuestion, params: Readonly<Recor
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
     return typeof value === "number" && Number.isSafeInteger(value) ? String(value) : { problem: `the slot "${name}" has no number` };
   }
-  if (isScenarioWord(name)) return SCENARIO_WORDS[name](scenario);
+  if (isScenarioWord(name)) {
+    const base = baseOf(name);
+    const word = scenarioWord(scenario, base);
+    if (word === undefined) return { problem: `the scenario "${scenario.id}" has no [${base}]` };
+    return base === name ? word : word[0].toUpperCase() + word.slice(1);
+  }
   if (!isRegionWord(name)) return { problem: `the placeholder [${name}] is not known` };
   return regionWord(pack, name) ?? { problem: `the region pack "${pack.id}" has no [${name}]` };
 }
@@ -72,6 +118,8 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
   const phrasing = question.phrasings[phrasingIndex];
   if (!phrasing) return stop(`the question "${question.id}" has no phrasing ${phrasingIndex + 1}`);
   const tokens: FlowToken[] = [];
+  // The last word as it prints, so that an article that a placeholder fills is checked too.
+  let previous = "";
   for (const { kind, text } of phrasing.tokens) {
     let problem: string | null = null;
     const filled = text.replace(PLACEHOLDER, (_all, name: string) => {
@@ -82,6 +130,10 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
     });
     if (problem !== null) return stop(`phrasing "${phrasing.id}": ${problem}`);
     if (/[[\]]/.test(filled)) return stop(`phrasing "${phrasing.id}": the token "${text}" still has a bracket`);
+    const [, lead] = /^\[([^[\]]*)\]/.exec(text) ?? [];
+    const article = lead !== undefined && isScenarioWord(lead) && /^(a|an)$/i.test(previous) ? articleProblem(previous, filled, namedArticle(scenario, baseOf(lead))) : null;
+    if (article !== null) return stop(`phrasing "${phrasing.id}": ${article}`);
+    previous = filled.split(" ").at(-1) ?? "";
     if (kind === "math") tokens.push(mathToken(filled));
     else tokens.push(...filled.split(" ").map(wordToken));
   }

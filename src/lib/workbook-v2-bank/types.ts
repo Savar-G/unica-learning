@@ -86,7 +86,7 @@ export interface ScenarioRow extends Revised {
   interest: string;
   level_band: string | null;
   kind: string;
-  /** place, container, thing, verb, unit and quantityLimits. */
+  /** place, container, thing, verb, unit, quantityLimits and the optional other words. */
   content: JsonObject;
   basis: JsonObject | null;
 }

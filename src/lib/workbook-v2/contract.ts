@@ -25,6 +25,48 @@ const partValue = (part: AnswerPart): string => (part.kind === "quantity" ? `${p
 /** The line that ends the worked steps: the value of each part (20, 30). A remainder says that it is one: 9 R1. */
 export const answerLine = ({ parts }: Answer): string => parts.map((p, i) => (i === 0 ? partValue(p) : p.name === "remainder" ? ` R${p.value}` : `, ${partValue(p)}`)).join("");
 
+/**
+ * Thousands groups (scan edge sweep, 2026-11-14): "2,520", "2 520" and "12,345,678" are one whole number. The first group
+ * has 1 to 3 digits with no leading zero, every later group exactly 3, and one kind of separator (one comma or one
+ * space) throughout. A decimal point never mixes with groups, so "1,5", "1,234.5", "12 13", "1,23" and "12 or 13" stay
+ * unread and go to our team.
+ */
+const GROUPED = /^([+-]?)([1-9]\d{0,2})((?:,\d{3})+|(?: \d{3})+)$/;
+
+/**
+ * The one reader of a written number, for v1 marking and every v2 answer kind. Never let floating-point rounding turn a
+ * different written number into the key: a number past the safe integer limit, or one whose digits do not survive, is null.
+ * The caller keeps the raw text.
+ */
+export function exactNumber(text: string, wholeOnly: boolean): number | null {
+  const grouped = text.match(GROUPED);
+  if (grouped && wholeOnly && grouped[1]) return null;
+  if (grouped) text = `${grouped[1]}${grouped[2]}${grouped[3].replace(/[, ]/g, "")}`;
+  if (!(wholeOnly ? /^\d+$/ : /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/).test(text)) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return null;
+  const normalize = (raw: string) => {
+    const [integer, fraction = ""] = raw.replace(/^[+-]/, "").split(".");
+    const digits = `${(integer || "0").replace(/^0+(?=\d)/, "")}${fraction.replace(/0+$/, "") ? `.${fraction.replace(/0+$/, "")}` : ""}`;
+    return `${raw.startsWith("-") && digits !== "0" ? "-" : ""}${digits}`;
+  };
+  return normalize(text) === normalize(String(value)) ? value : null;
+}
+
+/**
+ * A written amount: a whole number with the printed unit, or with no unit (24 muffins, 24muffins, 24 Muffins, 24). A valid
+ * bare number is read first, so a unit is never cut out of a number. The case of the unit does not count, and one space or
+ * none stands before it. Any other word, or a second space, is null.
+ */
+export function exactAmount(text: string, unit: string): number | null {
+  const bare = exactNumber(text, true);
+  if (bare !== null) return bare;
+  const tail = text.slice(text.length - unit.length);
+  if (!unit || text.length <= unit.length || tail.toLowerCase() !== unit.toLowerCase()) return null;
+  const number = text.slice(0, text.length - unit.length);
+  return exactNumber(number.endsWith(" ") ? number.slice(0, -1) : number, true);
+}
+
 /** What a question looks like, with no knowledge of its math: the layout draws it, and nothing else reads it. */
 export const FACE_KINDS = ["column", "equation", "sequence", "bracket", "fields", "figure", "story"] as const;
 export interface ColumnFace { kind: "column"; top: string; sign: string; bottom: string }

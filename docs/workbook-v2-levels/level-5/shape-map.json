@@ -1,0 +1,555 @@
+{
+  "kind": "level_shape_map",
+  "source": "kumon",
+  "level": "E",
+  "unicaLevel": "5",
+  "shapes": [
+    "add.column",
+    "mul.column",
+    "sub.column",
+    "fact.add",
+    "fact.sub",
+    "fact.mul",
+    "add.repeated",
+    "count.skip",
+    "missing.factor",
+    "missing.addend",
+    "div.fact",
+    "div.remainder",
+    "div.long",
+    "place.value",
+    "figure.bar",
+    "story"
+  ],
+  "totalItems": 273,
+  "mappedItems": 3,
+  "missingItems": 270,
+  "forms": [
+    {
+      "form": "arith div 2x1 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "div.long solves these numbers, but its bracket face reserves 2 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 2,
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "examples": [
+        "5a item 1",
+        "5a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "prints"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith div 2x1 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 3,
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "examples": [
+        "5a item 3",
+        "5a item 4",
+        "5a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "prints"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 3x1 bracket remainder=no",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "div.long solves these numbers, but its bracket face prints 1 blank(s), while the reference asks for 2 answer areas. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 1,
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "examples": [
+        "5a item 6"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "prints"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 3x1 bracket remainder=no",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 3,
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "examples": [
+        "5a item 7",
+        "5a item 8",
+        "5a item 9"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "prints"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 3x1 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 1,
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "examples": [
+        "5a item 10"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "prints"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 4",
+        "1a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 6",
+        "1a item 7"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 8",
+        "1a item 9"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 horizontal carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 10"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 1x1 horizontal carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          1,
+          1
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "fact.mul",
+      "reason": "fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 2,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 1",
+        "1a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "prints"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": []
+      },
+      "status": "mapped",
+      "shape": "fact.mul",
+      "reason": "fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 1,
+      "pages": [
+        "kumon:E:1a"
+      ],
+      "examples": [
+        "1a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "prints"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "step not known",
+      "features": "not_stated",
+      "status": "missing_shape",
+      "shape": null,
+      "reason": "Code cannot tell the step of this question (notation, an unclear value or a number that is not whole), so no shape is matched. Check the record.",
+      "items": 253,
+      "pages": [
+        "kumon:E:11a",
+        "kumon:E:15a",
+        "kumon:E:20a",
+        "kumon:E:25a",
+        "kumon:E:30a",
+        "kumon:E:35a",
+        "kumon:E:40a",
+        "kumon:E:45a",
+        "kumon:E:50a",
+        "kumon:E:55a",
+        "kumon:E:60a",
+        "kumon:E:65a",
+        "kumon:E:70a",
+        "kumon:E:75a",
+        "kumon:E:80a",
+        "kumon:E:85a",
+        "kumon:E:90a",
+        "kumon:E:95a",
+        "kumon:E:100a",
+        "kumon:E:105a",
+        "kumon:E:110a",
+        "kumon:E:115a",
+        "kumon:E:120a",
+        "kumon:E:125a",
+        "kumon:E:130a",
+        "kumon:E:135a",
+        "kumon:E:140a",
+        "kumon:E:145a",
+        "kumon:E:151a",
+        "kumon:E:155a",
+        "kumon:E:161a",
+        "kumon:E:165a",
+        "kumon:E:170a",
+        "kumon:E:175a",
+        "kumon:E:180a",
+        "kumon:E:185a",
+        "kumon:E:190a",
+        "kumon:E:195a",
+        "kumon:E:200a"
+      ],
+      "examples": [
+        "11a item 1",
+        "11a item 2",
+        "11a item 3"
+      ],
+      "tried": []
+    }
+  ],
+  "pageFeatures": [
+    {
+      "kind": "answer_boxes",
+      "what": "scaffold",
+      "pages": [
+        "kumon:E:5a",
+        "kumon:E:11a",
+        "kumon:E:45a",
+        "kumon:E:151a",
+        "kumon:E:161a",
+        "kumon:E:185a"
+      ],
+      "reason": "B2 prints one answer area for each part of an answer. It has no box for each digit (a place guide)."
+    },
+    {
+      "kind": "caption",
+      "what": "scaffold",
+      "pages": [
+        "kumon:E:5a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "partial_working",
+      "what": "scaffold",
+      "pages": [
+        "kumon:E:11a",
+        "kumon:E:40a",
+        "kumon:E:161a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "example_compare",
+      "what": "worked_example",
+      "pages": [
+        "kumon:E:11a",
+        "kumon:E:151a"
+      ],
+      "reason": "The B2 page contract prints questions and their answer areas. The steps of a shape are worked steps for the parent, not a worked example on the page of the child."
+    },
+    {
+      "kind": "equation_frame",
+      "what": "scaffold",
+      "pages": [
+        "kumon:E:35a",
+        "kumon:E:151a",
+        "kumon:E:185a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "arrow",
+      "what": "scaffold",
+      "pages": [
+        "kumon:E:45a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "example_sequence",
+      "what": "worked_example",
+      "pages": [
+        "kumon:E:145a",
+        "kumon:E:161a",
+        "kumon:E:165a"
+      ],
+      "reason": "The B2 page contract prints questions and their answer areas. The steps of a shape are worked steps for the parent, not a worked example on the page of the child."
+    }
+  ]
+}

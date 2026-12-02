@@ -21,9 +21,10 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   const db = await sessionClient();
   const parent = await parentId(db);
   if (!parent) redirect("/sign-in?next=/account/maya-notice");
-  const { child, w, p, from, saved, changed, error } = await searchParams;
+  const { child, w, p, from, sheetHelp, saved, changed, error } = await searchParams;
   const going = {
     ...(isUuid(child) ? { child } : {}),
+    ...(isUuid(sheetHelp) ? { sheetHelp } : {}),
     ...(isUuid(w) ? { w } : {}),
     ...(typeof p === "string" && /^\d{1,4}$/.test(p) ? { p } : {}),
     ...(from === "qr" ? { from: "qr" } : {}),

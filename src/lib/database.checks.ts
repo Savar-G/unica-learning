@@ -565,6 +565,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"scan_team_email_days","name":"scan_team_email_days_state_check","definition":"CHECK ((state = ANY (ARRAY['claimed'::text, 'sent'::text])))"},
   {"table":"scan_team_email_days","name":"scan_team_email_days_waiting_check","definition":"CHECK ((waiting > 0))"},
   {"table":"scan_time_log_queue_cursor","name":"scan_time_log_queue_cursor_singleton_check","definition":"CHECK (singleton)"},
+  {"table":"sheet_help_notices","name":"sheet_help_notices_email_state_check","definition":"CHECK ((email_state = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'unknown'::text, 'skipped'::text])))"},
   {"table":"sign_in_links","name":"sign_in_links_token_hash_check","definition":"CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))"},
   {"table":"signup_heard","name":"signup_heard_channel_check","definition":"CHECK ((channel = ANY (ARRAY['friend'::text, 'search'::text, 'ai'::text, 'social'::text, 'other'::text])))"},
   {"table":"signup_heard","name":"signup_heard_detail_check","definition":"CHECK ((char_length(detail) <= 80))"},

@@ -1,3 +1,5 @@
+import { type BookIssue, type DayQuality, type BookQuality } from "./stored-workbook";
+export { type BookIssue, type DayQuality, type BookQuality } from "./stored-workbook";
 import { printedInstruction, workbookWorkLine } from "@/lib/workbook-page-instructions";
 import { mixedTemplateSign, stepTemplateOf } from "./workbook-step-items";
 import { warmUpProgressionProblem } from "./workbook-warm-up";
@@ -21,29 +23,6 @@ import { printedWorkbookQuestion } from "./workbook-maya-operation";
 import { dayDifficulty } from "./workbook-plan";
 import { circleProblem, repeatedInstruction } from "./workbook-layout-check";
 import { introIssues } from "./workbook-taught";
-import type { Intro } from "./workbook-page";
-
-export interface BookIssue {
-  page: number; kind: "repeat" | "progress" | "variety" | "time" | "coverage" | "challenge" | "step" | "range" | "intro"; reason: string;
-  /** An intro issue: the strips to print above this block of the page (workbook-taught.ts). */
-  fix?: { block: number; intro: Intro[]; drop?: string[] };
-}
-export interface DayQuality { day: number; minutes: number; formats: number; largestNumber: number; requiredMinutes?: number; requiredTimeTarget?: number }
-export interface BookQuality {
-  /**
-   * #489: the average step rank of each day's step template questions (the progression check: the last day above the
-   * first), and where the book's questions come from: step templates, #482's hand-built builders, the existing writer.
-   */
-  steps?: { day: number; average: number }[];
-  sources?: { template: number; handBuilt: number; existing: number; total: number };
-  /** Extra practice questions that ask a task of the book once more (the U4 to U9 rule, D-226). */
-  extraRepeats?: number;
-  failedRate: number;
-  dropped: number;
-  days: DayQuality[];
-  issues: BookIssue[];
-  ready: boolean;
-}
 
 /** Planning estimate, not a claim about a child's measured completion time. */
 /** A Challenge page whose step keeps fewer than 3 templates for it: it may repeat their forms and frames (#489). */

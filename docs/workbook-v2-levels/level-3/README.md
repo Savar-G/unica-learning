@@ -1,4 +1,4 @@
-# Level 3 (LV3a) preparation
+# Level 3 preparation and approvals
 
 Unica Level 3: 20 topics (`3-1` to `3-20`), Unica pages 1 to 400. Tool and rules: `docs/reference-level-prep.md`.
 
@@ -9,31 +9,31 @@ These files hold only Unica's own words: topic codes and working titles, page an
 | File | What it holds | Made by |
 | --- | --- | --- |
 | `topic-map.json` / `.md` | The 20 topics, their Unica pages, and the photographed sheets of each topic | `build-reports` |
-| `ladders.json` | 400 basis lines (20 topics x 10 sheets x front and back). Topics 6 and 11 are the UNI-136 pilot lines, unchanged | a person |
+| `ladders.json` | 400 approved basis lines (20 topics × 10 sheets × front and back) | LV3a and LV3b |
 | `ladders.md` | The page of the ladder | `build-reports` |
 | `missing-pages.json` / `.md` | The steps with no worked method, the missing openers, and the sides with no photo, each with the action to fill it | `build-reports` |
 | `shape-map.json` / `.md` | Each of the 740 source items checked against the B2 shapes and faces of today | `build-reports` |
+| `approvals.json` | Approved titles, standards tags, ladder decisions, and the resolution for each missing method and opener | LV3b |
 
 ## What stays private
 
 The page records (`--records`) and the method records (`--methods`) stay outside every git checkout. They hold the printed text and the printed math of the photographed pages and the method sentences. Never copy them, or text or math from them, into this folder. `check-private` reads every file of this folder in full (working tree, git index and HEAD) and stops on any such text or math.
 
-## What to decide
+## Inputs for the bank draft (UNI-183)
 
-- 69 steps have no worked method in the photographed pages. Topics 1 to 5 review an earlier level: you may skip their steps if both founders confirm.
-- 9 topics have no photographed first sheet (topics 11 and 13 to 20). The ladder gives each a Unica opener (`own`). Photograph the first sheet, or approve the opener.
-- 142 fronts and 200 backs have no photo. Each back side in the ladder is `own`: no example, less support, and review of the same topic at the top of the page.
-- 646 of 740 items print with a B2 shape and face today. 94 need build work (see `shape-map.md`).
-- Two people approve each method record with `npm run reference:method -- approve`.
+- Use `approvals.json` for the approved title and BC and US standards tags keyed by topic code. Use the same title for the child-facing bank title. `ladders.json` already includes the approved changes. Each topic's approval lists the affected sides and reasons.
+- Join `missingMethods` to the audit by topic code and step. Use the written method or approved choice recorded for that step. The audit reports the available evidence from photographed pages.
+- Use the nine approved own opening examples. The binder photos are optional and still open. The other 133 unphotographed fronts and all 200 backs use the approved ladder. The backs start with earlier steps in the order taught and finish with the newest step.
+- The remaining 94 shape gaps are in `shape-map.md`. The bank draft accounts for those gaps and uses the private source records for observed steps.
 
 ## Check it again
 
-Give the private folders in place of `<records>` and `<methods>`, and the reviewed pilot ladder in place of `<pilot>`.
+Give the private folders in place of `<records>` and `<methods>`. Use the current ladder for validation. The pilot lines in topics 6 and 11 include the approved update to the last word side.
 
 ```sh
 O=docs/workbook-v2-levels/level-3
-npm run reference:prep -- validate --records <records> --methods <methods> --out $O --source kumon --level C --unica-level 3 --review-topics 1,2,3,4,5 --reviewed <pilot> --reviewed-topics 6,11
+npm run reference:prep -- validate --records <records> --methods <methods> --out $O --source kumon --level C --unica-level 3 --review-topics 1,2,3,4,5
 npm run reference:prep -- check-private --out $O --source kumon --records <records> --methods <methods>
 ```
 
-After a change to `ladders.json` or to the records, run `build-reports` with the same options as `validate` (no `--reviewed` options), then `validate` and `check-private` again.
+After a change to `ladders.json` or to the records, run `build-reports` with the same options as `validate`, then `validate` and `check-private` again.

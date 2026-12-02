@@ -55,3 +55,11 @@ A v2 question's package id is `v2:<engine item id>`. `childMarksFrom` (`marks.ts
 - If older books issued the same sheet attempt, the earliest workbook number supplies that attempt's result and position. All issued pages still count for scan coverage.
 - A sheet result is only for books with a printed revision.
 - `child_bank_state` has no writer in the product yet. The book job reads it when position drives the next book.
+
+## Parent notice after three failed attempts
+
+The sheet-result transaction records a notice when it stores the third `repeat` result for one child's sheet. The notice keeps the topic title from the issued snapshot and points to a question on that attempt for Maya. A unique child and sheet key keeps later results from creating another notice.
+
+With `SHEET_HELP_NOTICES=on`, the parent dashboard reads the saved notice. Marking attempts the email after the results commit and the scan-marking cron retries refusals and interrupted claims with their original provider key while its deduplication window is open. After that window, an unconfirmed claim stays held. Admission checks the live notice and child again immediately before the provider request. The switch pauses display and delivery. Recording the third failed attempt continues while it is off so the same sheet can be deduplicated across result rebuilds.
+
+Both actions go to the authenticated parent account. The parent opens the desk with the question selected, then uses Maya's standard microphone check and call. The desk still requires a PIN and Maya consent. Leave the switch off until the copy in `src/lib/sheet-help-copy.ts` is approved.

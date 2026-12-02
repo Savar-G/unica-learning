@@ -98,6 +98,32 @@ describe("the filler of a question", () => {
     expect(us.ok && us.tokens.find((t) => t.kind === "math")).toEqual({ kind: "math", pieces: ["½"] });
   });
 
+  it("fills the other words of a scenario, one or more, with a capital at the start of a sentence", () => {
+    const phrase = (text: string) => ({ ...QUESTION, phrasings: [{ id: "a", tokens: words(text).map(toToken) }, QUESTION.phrasings[1]] });
+    const question = phrase("A [word.maker] cuts [length] [units.length] for [words.gift]. [Words.maker] cut [cut] [units.length] at the [place].");
+    const craft = { ...SCENARIO, words: { maker: { one: "student", many: "students" }, gift: { one: "gift bag", many: "gift bags" } } };
+    const space = { ...SCENARIO, id: "station-cable", words: { maker: { one: "pilot", many: "pilots" }, gift: { one: "supply kit", many: "supply kits" } } };
+    const text = (scenario: Scenario) => { const f = fill(question, { length: 45, cut: 12 }, scenario, CA, 0); return f.ok ? textOf(f.tokens) : f.problem; };
+    expect(text(craft)).toBe("A student cuts 45 centimetres for gift bags. Students cut 12 centimetres at the craft table.");
+    expect(text(space)).toBe("A pilot cuts 45 centimetres for supply kits. Pilots cut 12 centimetres at the craft table.");
+    expect(text(SCENARIO)).toMatch(/the scenario "craft-ribbon" has no \[word\.maker\]/);
+    expect(text({ ...space, words: { ...space.words, maker: { one: "astronaut", many: "astronauts" } } })).toMatch(/"A" comes before "astronaut", which starts with a vowel/);
+    const an = fill(phrase("An [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, craft, CA, 0);
+    expect(an.ok || an.problem).toMatch(/"An" comes before "student", which does not start with a vowel/);
+    const filledArticle = { ...craft, words: { ...craft.words, article: { one: "an", many: "an" } } };
+    const viaWord = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, filledArticle, CA, 0);
+    expect(viaWord.ok || viaWord.problem).toMatch(/"An" comes before "student", which does not start with a vowel/);
+    const astronaut = { ...filledArticle, words: { ...filledArticle.words, maker: { one: "astronaut", many: "astronauts" } } };
+    const fits = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, astronaut, CA, 0);
+    expect(fits.ok && textOf(fits.tokens)).toBe("An astronaut cuts 45 centimetres and 12 centimetres.");
+    // A word that names its article is checked by it, not by its first letter.
+    const hour = { ...craft, words: { ...craft.words, maker: { one: "honest maker", many: "honest makers", article: "an" as const } } };
+    const named = fill(phrase("An [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
+    expect(named.ok && textOf(named.tokens)).toBe("An honest maker cuts 45 centimetres and 12 centimetres.");
+    const wrong = fill(phrase("A [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
+    expect(wrong.ok || wrong.problem).toMatch(/"A" comes before "honest maker", which takes "an"/);
+  });
+
   it("splits a word only after its hyphens", () => {
     const question = { ...QUESTION, phrasings: [{ id: "a", tokens: [toToken({ word: "[length]-centimetre-long" })] }, QUESTION.phrasings[1]] };
     const filled = fill(question, { length: 45, cut: 12 }, SCENARIO, CA, 0);

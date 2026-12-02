@@ -1,3 +1,14 @@
+import { type DraftRendering, draftPage } from "./stored-workbook";
+export { type DraftRendering, draftPage } from "./stored-workbook";
+import {
+  STALE_SECONDS, type RunStep, type RunActor, type WorkbookRun, type RunRunner, RUN_FRAME_VERSION,
+  type RunFrame, type RunPlanningCapture, type RunSolve,
+} from "./workbook-run-record";
+export {
+  STALE_SECONDS, type RunStatus, type RunStep, type RunError, type RunActor, type WorkbookRun,
+  type RunRunner, RUN_FRAME_VERSION, type RunFrame, type RunPlanningCapture, type RunSolve, READ_PAGE,
+  readPaged, type RunState, runState,
+} from "./workbook-run-record";
 import { WORKBOOK_COUNTS_CALL_EVENTS } from "@/lib/workbook-call-policy";
 // "Prepare next workbook" (#312, spec #296): the background job that makes a child's next draft workbook, the same
 // pattern as the report job (src/lib/report-job.ts): the admin route starts a run and answers at once, and the job runs
@@ -43,7 +54,7 @@ import { isGrade, type Grade } from "@/lib/assessment";
 import type { AiClient } from "@/lib/ai-client";
 import { WorkbookAiUnavailable } from "@/lib/workbook-ai-unavailable";
 import type { ChildLearnerProfile } from "@/lib/child-profile";
-import type { RenderedPage, WorkbookFiles } from "@/lib/workbook-content";
+import type { WorkbookFiles } from "@/lib/workbook-content";
 import { curriculumFor, curriculumVersion } from "@/lib/workbook-curriculum";
 import {
   bookOutline,
@@ -70,13 +81,12 @@ import { skillUnits } from "@/lib/workbook-teaching-frame";
 import type { WorkbookPlan, PlanInput } from "@/lib/workbook-plan";
 import type { SolveLog, Solver, SolveVerdict } from "@/lib/workbook-solve-check";
 import { openQuestionGateRun, type QuestionGateChecker, type StoredQuestionGate } from "@/lib/workbook-run-gates";
-import { checkRenderedPages, pageGateMark, type PageGateChecker, type PageGateMark, type StoredPageGate } from "@/lib/workbook-page-gates";
+import { checkRenderedPages, pageGateMark, type PageGateChecker, type StoredPageGate } from "@/lib/workbook-page-gates";
 import { IMAGE_SCALE, PRINT_PAGE, proofPages, renderedPages, renderWorkbook, type DraftPage, type PrintEngine, type RenderProblem, type WorkbookTemplate } from "@/lib/workbook-render";
 
 /** Attempts of one run in all: the first and one retry. */
 export const RUN_ATTEMPTS = 2;
-/** A run whose holder made no progress for this long has stopped: past the 300 s function limit, with a margin. */
-export const STALE_SECONDS = 360;
+
 /** Day pages written at the same time when the caller does not say. */
 export const PAGE_CONCURRENCY = 4;
 /** How long one job call works before it hands the run on (the function stops at 300 s). */
@@ -87,66 +97,6 @@ export const STOP_CHECK_MS = 10_000;
 const PAGE_MARGIN_MS = 150_000;
 /** The render starts only with at least this much of the budget left; else it runs in the next call. */
 const RENDER_MS = 150_000;
-
-export type RunStatus = "queued" | "running" | "done" | "failed" | "stale";
-export type RunStep = "plan" | "write" | "render" | "save";
-
-export interface RunError {
-  attempt: number;
-  at: string;
-  error: string;
-}
-
-export interface WorkbookRun {
-  id: string;
-  createdAt: string;
-  parentId: string;
-  childId: string;
-  /** The workbook number the run makes: the child's highest stored workbook number plus 1. */
-  number: number;
-  status: RunStatus;
-  step: RunStep | null;
-  attempts: number;
-  maxAttempts: number;
-  /** Day pages written, of all; null before the writing starts. */
-  donePages: number | null;
-  totalPages: number | null;
-  heartbeatAt: string | null;
-  startedAt: string | null;
-  finishedAt: string | null;
-  error: string | null;
-  errors: RunError[];
-  draftId: string | null;
-  /** The id of the draft the run writes, fixed when it starts. */
-  draftKey: string;
-  /** How many times a new job call took the run up again. */
-  resumes: number;
-  startedBy: { id: string | null; email: string | null };
-  /** Where the run is made (D-200): on the server (Vercel, the API) or by the workbook worker on Savar's Mac. */
-  runner: RunRunner;
-  /** The admin who stopped the run with the Stop button; its time is `finishedAt`. */
-  stoppedBy?: string | null;
-  /**
-   * The next-book snapshot the run was admitted from (#476, admit_next_book_run): its first job call makes the book from
-   * the snapshot's saved plan input, never from the child read now. Absent or null: an ordinary run.
-   */
-  snapshotId?: string | null;
-}
-
-/** Where a run is made: "server" (the site, on Vercel) or "mac" (the workbook worker, src/lib/workbook-worker.ts). */
-export type RunRunner = "server" | "mac";
-
-/**
- * A draft revision's rendering: the PDF of the pages that rendered, and each page's image with its question boxes. A
- * page that did not render has a proof image (`proof`): its failure marked on it, no boxes, never printed. Each rendered
- * page keeps its print contract and each question its regions (#536); `contractProblem` says why a page has no contract.
- * A revision stored before #536 has none of these.
- */
-export interface DraftRendering {
-  pdfPath: string | null;
-  pdfSha256?: string | null;
-  pages: (RenderedPage & { proof?: boolean; contractProblem?: string | null; layoutGate?: PageGateMark })[];
-}
 
 export type StartResult =
   | { status: "started"; runId: string }
@@ -160,12 +110,6 @@ export type StartResult =
  * otherwise, so a stop that lost the race to a finish says the run is done.
  */
 export type StopResult = "stopped" | "already" | "done" | "failed" | "stale" | "not_found";
-
-/** Who starts a run: the admin. */
-export interface RunActor {
-  id: string;
-  email: string;
-}
 
 /**
  * The runs' store. Adapters: Supabase (src/lib/workbook-job-store.ts, the functions of migrations add_workbook_runs and
@@ -264,75 +208,6 @@ export interface ChildInputs {
   instructions?: WorkbookInstructions | null;
 }
 
-/** The shape version of a stored RunFrame. */
-export const RUN_FRAME_VERSION = 1;
-
-/**
- * What a run is made from, stored once by its first job call (R379-8-2), so every later call makes the same book: the
- * child's inputs the plan read (grade, curriculum, profile revision, stored workbooks; never the child's name), the plan
- * itself, and the fingerprints a later call must find unchanged. Since #472 it also keeps the planning capture: the
- * frozen profile and report signals the planner read, and its exact PlanInput (admins only, deleted with the family).
- */
-export interface RunFrame {
-  version: number;
-  /** Old frames retain the original item pipeline. New frames pin the approved policy. */
-  itemPolicy?: "approved-v1";
-  /** The curriculum key ("bc"). */
-  curriculum: string;
-  /** Each skill's unit in that curriculum, frozen for the print contract's teaching context (#536); absent on older frames. */
-  units?: Record<string, string>;
-  grade: Grade;
-  /** The child profile revision the plan was made from, or null. */
-  profileRevision: number | null;
-  /** Absent on older frames, which counted call events. */
-  countsCallEvents?: boolean;
-  /**
-   * The planner's exact input, captured at the public planning boundary before it ran, and the placement facts it was
-   * made from (#472 Book 1 baseline). Admins read it; it is never shown to a parent. Absent on frames stored before it.
-   * It holds the frozen child profile the plan read, because the current profile changes and cannot prove it later.
-   */
-  planning?: RunPlanningCapture;
-  /** A next-book run (#476): the snapshot whose saved plan input made this plan, and that plan's hash. */
-  nextBook?: { snapshotId: string; planHash: string };
-  workbooks: { number: number; levels: number[] }[];
-  plan: WorkbookPlan;
-  /**
-   * Workbook 1 keeps the first pages its parent saw (docs/first-pages.md): their row, the day pages kept exactly, the
-   * cover's QR code, and "keep-plan" when the admin chose their plan after a refusal. Absent on other runs.
-   */
-  firstPages?: { id: string; pages: number[]; coverToken: string; decision?: "keep-plan" };
-  versions: {
-    /** curriculumVersion of the curriculum. */
-    curriculum: string;
-    /** bookOutline of the planned book: its pages, layouts, rooms and planned slots. */
-    outline: string;
-    /** The AI model and the solve check's model. */
-    model: string;
-    solveModel: string;
-    /** The quality-gate model, or null when this run asks no gates. Absent on a frame stored before gates. */
-    gateModel?: string | null;
-    /** The deployed code's version (WorkbookJobDeps.build); null where none is known (development). */
-    build: string | null;
-  };
-}
-
-/** What planNextWorkbook read and the PlanInput it gave planWorkbook, frozen once with the run's plan. */
-export interface RunPlanningCapture {
-  version: 1;
-  input: PlanInput;
-  placement: {
-    curriculum: { key: string; version: string };
-    grade: Grade;
-    profile: ChildLearnerProfile | null;
-    report?: import("./workbook-signals").BookSignalsInput["report"];
-    device?: import("./workbook-signals").BookSignalsInput["device"];
-    workbooks: { number: number; levels: number[] }[];
-    number: number;
-    /** The admin's book instructions the plan read; absent when there were none. */
-    instructions?: WorkbookInstructions;
-  };
-}
-
 /**
  * The saved plan of a next-book snapshot, as a run with that snapshot_id makes its book from it (#476): the plan input the
  * snapshot's planner saved and the plan it makes, checked against the saved hash, only on the curriculum version the plan
@@ -357,22 +232,6 @@ export interface WorkbookJobSource {
    * that is still working or finished. None: no first pages.
    */
   firstPages?(childId: string): Promise<ReadyFirstPages | null>;
-}
-
-/**
- * One solve check as the run stores it: the question's package id, the reader's model, the verdict, its time, its cost
- * in US dollars (null when the provider did not say) and what the reader saw, answered and was compared with.
- */
-export interface RunSolve {
-  /** Its key on the run (solveKey: call and question, R379-8-1); a resume reads its verdict instead of checking again. */
-  callKey?: string;
-  questionId: string;
-  model: string;
-  verdict: SolveVerdict["status"];
-  ms: number;
-  usd: number | null;
-  /** `answers`: what the reader answered, as JSON text (at most SOLVE_ANSWERS_MOST characters; "null" for nothing). */
-  log: Pick<SolveLog, "questions" | "key" | "verdict"> & { answers: string };
 }
 
 /** The most characters of a reader's answer kept in the log. */
@@ -437,41 +296,10 @@ export type JobOutcome = "done" | "failed" | "stale" | "handed-on" | "not-claime
  * runs' store enforces too (count_workbook_run_attempts takes it as p_max).
  */
 export const SLOT_ATTEMPTS = 3;
-/** Rows a paged read asks for at a time: the database answers at most 1000 rows a request. */
-export const READ_PAGE = 1000;
-
-/**
- * Every row of an ordered read, page by page (R379-3-1): one request returns at most `size` rows (the server's row
- * limit), so it reads until a page comes back short.
- */
-export async function readPaged<T>(page: (from: number, to: number) => Promise<T[]>, size = READ_PAGE): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += size) {
-    const rows = await page(from, from + size - 1);
-    out.push(...rows);
-    if (rows.length < size) return out;
-  }
-}
 
 /** Starts a run for the child with the job's limits. */
 export const startWorkbookRun = (runs: WorkbookRunStore, childId: string, by: RunActor) =>
   runs.start(childId, by, { maxAttempts: RUN_ATTEMPTS, staleSeconds: STALE_SECONDS });
-
-/**
- * What a run looks like now: a running run with no progress for STALE_SECONDS has stopped, even before a start marks it.
- * A queued run for the Mac (D-200) waits for the workbook worker however long that takes: it has not stopped.
- */
-export type RunState = "waiting" | "preparing" | "stopped" | "failed" | "done";
-
-export function runState(run: Pick<WorkbookRun, "status" | "heartbeatAt" | "createdAt"> & { runner?: RunRunner }, now: Date): RunState {
-  if (run.status === "done") return "done";
-  if (run.status === "failed") return "failed";
-  if (run.status === "stale") return "stopped";
-  if (run.status === "queued" && run.runner === "mac") return "waiting";
-  const last = Date.parse(run.heartbeatAt ?? run.createdAt);
-  if (now.getTime() - last > STALE_SECONDS * 1000) return "stopped";
-  return run.status === "queued" ? "waiting" : "preparing";
-}
 
 /** A refusal: the run fails at once, with no retry. */
 class Refusal extends Error {}
@@ -489,16 +317,6 @@ const changed = (what: string, was: string | null, is: string | null) =>
 
 /** The curriculum key of a signup curriculum: only BC has a map. */
 const CURRICULUM_KEYS: Record<string, string> = { BC: "bc" };
-
-/** A generated page as the renderer prints it (also the page layout gate set, #859). */
-export const draftPage = (p: GeneratedPage): DraftPage => ({
-  number: p.number,
-  dayLabel: p.dayLabel,
-  type: p.type,
-  qrToken: p.qrToken,
-  questions: p.questions.flatMap((q) => (q.package ? [{ number: q.number, package: q.package }] : [])),
-  content: p.content,
-});
 
 /** Render rounds: each leaves out the pages that failed the last. */
 const RENDER_ROUNDS = 3;

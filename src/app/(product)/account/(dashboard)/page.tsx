@@ -1,3 +1,5 @@
+import { SheetHelpNotice } from "@/components/sheet-help-notice";
+import { parentSheetHelp } from "@/lib/sheet-help-server";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -78,21 +80,22 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, province: familyProvince(children) });
   // Parent home (#301): each child's current workbook (the newest shipped one) and the desk, which needs the PIN.
   // D-293: show only existing gated chat usage and saved notes. Voice follows later.
-  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed] = await Promise.all([
+  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp] = await Promise.all([
     currentWorkbooks(db, children.map((c) => c.id)), pinIsSet(parentUser),
-    parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard),
+    parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
   ]);
   // Parent home shows the newest report for the child in view. After a workbook has shipped, only v2 placement copy applies.
   const homeReports = (reports ?? []).filter(r =>
     (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
   );
   const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+  const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
   // Everyone else gets today's Parent home below.
   if (dashboard) {
     const overview = await dashboardOverview(dashboard, addressed);
     const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
     return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email}
-      note={planClosed ? <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" /> : undefined} />;
+      note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (
     <SupportPage label="Your account" title={`Hi, ${parent.name.split(" ")[0]}.`}>
@@ -126,6 +129,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
             {phone && stateFor(states, c.id).kind !== "wait"
               ? <SendLink childId={c.id} name={c.first_name} sent={sent === "1" && i === 0} />
               : <StartTest childId={c.id} name={c.first_name} state={stateFor(states, c.id)} when={startWhen(stateFor(states, c.id), timeZone)} report={reportFor(c.id, stateFor(states, c.id))} late={lateFor(c.id, stateFor(states, c.id))} />}
+            {sheetHelp.filter(notice => notice.child_id === c.id).map(notice => <SheetHelpNotice key={notice.id} notice={notice} />)}
             {progress.has(c.id) && <ProgressCard progress={progress.get(c.id)!} />}
             {current.has(c.id) && <DeskRow childId={c.id} name={c.first_name} workbook={current.get(c.id)!} pinSet={pinSet} />}
             {chats.has(c.id) && <MayaChatRow name={c.first_name} chat={chats.get(c.id)!} />}

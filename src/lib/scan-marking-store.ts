@@ -61,13 +61,14 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
           box: { x: num(q.box_x), y: num(q.box_y), width: num(q.box_width), height: num(q.box_height) },
           regions: q.regions, teaching: q.teaching }, { source: "workbook", workbookId, page: pageNumber, question: num(q.question_number) }, image);
         const regions = placedRegions(read, snaps);
-        return { number: read.number, package: read.content.status === "found" ? read.content.package : null, regions, teaching: read.teaching, printedItemId: q.question_key };
+        return { number: read.number, package: read.content.status === "found" ? read.content.package : null, regions, teaching: read.teaching, printedItemId: q.question_key,
+          printed: { box: read.box, regions: read.regions } };
       });
       const childId = str(p.child_id), pageId = str(p.page_id);
       const v2 = generator === "v2";
       if (!generator && compatibility.some(q => typeof q.printedItemId === "string" && q.printedItemId.startsWith("v2:"))) return null;
       const questions = v2 ? await v2MarkingQuestions(db, { parent: ref.parent, child: childId, workbook: workbookId, page: pageId, revision: printedRevision, number: pageNumber }, compatibility)
-        : compatibility.map(({ printedItemId: _, ...q }) => q);
+        : compatibility.map(q => ({ number: q.number, package: q.package, regions: q.regions, teaching: q.teaching }));
       if (!questions) return null;
       // Questions the photo's edge cut off (#912): read as cut off, never from the photo.
       const cutOff = Array.isArray(result.cutOff) ? result.cutOff.map(num) : [];

@@ -108,12 +108,13 @@ export function collectReadTimeAnswerConflicts(
 export function collectReadTimeUnclearAnswers(
   reader: "a" | "b",
   details?: readonly StoredAnswerNote[],
+  excludePaths?: ReadonlySet<string>,
 ): string[] {
   if (!Array.isArray(details)) return [];
   const out: string[] = [];
   const seen = new Set<string>();
   for (const detail of details) {
-    if (detail?.kind === "unclear_filled" && typeof detail.path === "string") {
+    if (detail?.kind === "unclear_filled" && typeof detail.path === "string" && !excludePaths?.has(detail.path.replace(/\.answer$/, ""))) {
       const answerPath = detail.path.endsWith(".answer") ? detail.path : `${detail.path}.answer`;
       const entry = `reader ${reader}: ${answerPath}`;
       if (!seen.has(entry)) {

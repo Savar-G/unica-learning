@@ -188,13 +188,13 @@ describe("math between backticks (Y1)", () => {
 
   it.each([
     "43 \u00D7 2", "43\u00D72", "86", "43 \u00D7 2 = 86", "2 R1", "7 \u00F7 3", "3/4", "-12 + 5", "\u221212 + 5", "_ + 3 = 27", "27",
-    "\\frac{1}{2}", "1 1/2 + 0.4", "45 + 3", "48",
+    "\\frac{1}{2}", "1/2", "1 1/2 + 0.4", "45 + 3", "48",
   ])("accepts %j, which the page prints", (math) => {
     expect(errorsOf(say(`[11a] shows \`${math}\`.`))).toBe("");
   });
 
   it.each([
-    "43 + 2", "2 \u00D7 43", "43 \u00F7 2", "43", "2", "3", "4/3", "4", "2 R4", "2", "R1", "7 R1", "12 + 5", "12", "5", "1/2", "1 1/2", "0.4", ".4",
+    "43 + 2", "2 \u00D7 43", "43 \u00F7 2", "43", "2", "3", "4/3", "4", "2 R4", "2", "R1", "7 R1", "12 + 5", "12", "5", "2/1", "1 1/2", "0.4", ".4",
     "43 \u00D7 2 = 87", "3 \u00D7 2", "6", "86 = 43 \u00D7 2", "24 + 3", "24", "68 + 7", "43 \u00D7", "", " ", "=", "page 4",
   ])("refuses %j, also when its digits are on the page", (math) => {
     expect(errorsOf(say(`[11a] shows \`${math}\`.`))).toMatch(/no cited page prints|bracket or backtick/);
