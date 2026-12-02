@@ -25,6 +25,7 @@ import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
 import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
+import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
@@ -61,6 +62,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "LEARNING_GOALS", list: LEARNING_GOALS.map((g) => g.id), table: "children", column: "learning_goal" },
   { name: "MATH_FEELINGS", list: MATH_FEELINGS.map((f) => f.id), table: "children", column: "math_feeling" },
   { name: "MATH_HELPS", list: MATH_HELPS.map((h) => h.id), table: "children", column: "math_help" },
+  // UNI-225: the parent's choice of pages a day for the next book.
+  { name: "PACE_CHOICES", list: PACE_CHOICES, table: "children", column: "next_pace_choice" },
   { name: "GATE_OUTCOMES", list: GATE_OUTCOMES, table: "workbook_run_gates", column: "outcome" },
   { name: "REFERENCE_RECORD_KINDS", list: REFERENCE_RECORD_KINDS, table: "bank_reference_images", column: "kind" },
   { name: "TRANSCRIPT_STATUSES", list: TRANSCRIPT_STATUSES, table: "bank_reference_images", column: "transcript_status" },

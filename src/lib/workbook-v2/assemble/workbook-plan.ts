@@ -5,11 +5,19 @@
 import type { Snapshot } from "../bank/snapshot";
 import { readLevelConfig, type LevelConfig, type ReadLevelConfig } from "./level-config";
 import { COVER_PAGES, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { applyPaceChoice, type PaceChoice, type PaceRange, type PaceResult } from "./pace-choice";
 import type { MayaNudge, QueueEntry } from "./position";
 
 export interface WorkbookPlanInput extends Omit<NextBookInput, "pagesPerDay" | "days" | "sheetsCount"> {
   /** The pace and the mastery line of the book, as data. */
   levelConfig: LevelConfig;
+  /**
+   * The parent's saved choice for this book, with the pages a day that the child's level allows. The book's pace is the
+   * `levelConfig` pace (that of the child's last book) moved by one sheet a day, or only calibrated to a day under 25
+   * minutes for "keep". Without it, the book is planned at the config's pace, as before. The caller needs the new pace
+   * before it makes the QR texts (`applyPaceChoice` gives it): a book has 2 QR texts for each sheet.
+   */
+  paceChoice?: { choice: PaceChoice; range: PaceRange };
 }
 
 /** A sheet of the book: its place in the queue, its day from 1, and its printed page numbers (front, back), as `IssuedSheet.pages` wants them. */
@@ -48,7 +56,7 @@ export interface CoverFacts {
 }
 
 export type WorkbookPlan =
-  | { ok: true; request: BookRequestJson; sheets: WorkbookSheet[]; coverFacts: CoverFacts; mayaNudges: MayaNudge[]; teamNotices: string[] }
+  | { ok: true; request: BookRequestJson; sheets: WorkbookSheet[]; coverFacts: CoverFacts; mayaNudges: MayaNudge[]; teamNotices: string[]; pace?: PaceResult }
   | { ok: false; problems: string[] };
 
 /** The day and printed pages of each chosen sheet, at the config's pace. */
@@ -89,7 +97,9 @@ export function coverFactsOf(sheets: readonly WorkbookSheet[], snapshot: Snapsho
  * notices of the position come with it, for the caller to send; nothing of them is printed.
  */
 export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
-  const read = readLevelConfig(input.levelConfig);
+  const asked = input.paceChoice ? applyPaceChoice(input.levelConfig, input.paceChoice.range, input.paceChoice.choice) : null;
+  if (asked && !asked.ok) return asked;
+  const read = readLevelConfig(asked ? asked.config : input.levelConfig);
   if (!read.ok) return read;
   const pace = read.config;
   const next = planNextBook({ ...input, pagesPerDay: pace.pagesPerDay, days: pace.days, sheetsCount: undefined });
@@ -103,5 +113,6 @@ export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
   return {
     ok: true, request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace),
     mayaNudges: input.position.mayaNudges, teamNotices: input.position.teamNotices,
+    ...(asked ? { pace: asked.pace } : {}),
   };
 }

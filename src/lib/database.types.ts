@@ -1835,6 +1835,8 @@ export type Database = {
           learning_updated_at: string | null
           math_feeling: string | null
           math_help: string | null
+          next_pace_book: number | null
+          next_pace_choice: string | null
           parent_id: string
           province: string
           weekly_time: string | null
@@ -1852,6 +1854,8 @@ export type Database = {
           learning_updated_at?: string | null
           math_feeling?: string | null
           math_help?: string | null
+          next_pace_book?: number | null
+          next_pace_choice?: string | null
           parent_id: string
           province: string
           weekly_time?: string | null
@@ -1869,6 +1873,8 @@ export type Database = {
           learning_updated_at?: string | null
           math_feeling?: string | null
           math_help?: string | null
+          next_pace_book?: number | null
+          next_pace_choice?: string | null
           parent_id?: string
           province?: string
           weekly_time?: string | null

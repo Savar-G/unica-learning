@@ -8,6 +8,7 @@ import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { TEMPLATES } from "../layout/templates";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
+import { applyPaceChoice, type PaceChoice, type PaceRange } from "./pace-choice";
 import { DEFAULT_DAYS, DEFAULT_ITEMS_PER_BOOK, readLevelConfig, WORKBOOK_1_PACES, type LevelConfig } from "./level-config";
 import { COVER_PAGES, historyFromBooks, MAX_SHEETS, MAX_TOTAL_PAGES, nextBookSheets, planNextBook } from "./plan-book";
 import { position, type ChildPosition, type IssuedSheet, type QueueEntry, type ScanReceipt, type SheetResultRecord } from "./position";
@@ -458,5 +459,59 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
     expect(book2.sheets.map((s) => s.sheetId)).toEqual(order6.slice(50, 100));
     expect(book2.sheets.every((s) => s.attempt === 1)).toBe(true);
     expect(placed("child-1", history, undefined, l6.snapshot).done).toEqual(order6.slice(0, 50));
+  });
+});
+
+describe("UNI-225: a parent asks for more or fewer pages a day in the next book", () => {
+  const RANGE: PaceRange = { min: 6, max: 10 };
+  const BASE: LevelConfig = { pagesPerDay: 8, minutesPerPage: 2, masteryPercent: 90 };
+
+  /** Book 2 of an invented child whose Book 1 ran at 8 pages a day, with the parent's choice. */
+  function bookTwo(choice: PaceChoice | null, range: PaceRange = RANGE, base: LevelConfig = BASE): { plan: Planned; book1: Planned } {
+    const book1 = nextBook("child-9", empty(), base, "book-1");
+    const where = placed("child-9", printed(empty(), book1, 1, ALL_DAYS, allMastered, base.masteryPercent));
+    if (choice === null) return { plan: planned(where, base, "book-2"), book1 };
+    const applied = applyPaceChoice(base, range, choice);
+    if (!applied.ok) throw new Error(applied.problems.join("\n"));
+    const chosen = nextBookSheets(where, { pagesPerDay: applied.config.pagesPerDay, days: DEFAULT_DAYS });
+    if (typeof chosen[0] === "string") throw new Error((chosen as string[]).join("\n"));
+    const outcome = planWorkbook({ bookId: "book-2", childId: "child-9", snapshot: LEVEL_3, position: where, levelConfig: base, paceChoice: { choice, range }, qrTokens: tokens(2 * chosen.length, "book-2") });
+    if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+    return { plan: outcome, book1 };
+  }
+
+  it("changes the pages a day by one whole sheet in the chosen direction, in whole days, within 120 pages", () => {
+    const more = bookTwo("more").plan, fewer = bookTwo("fewer").plan, keep = bookTwo("keep").plan;
+    expect([more, keep, fewer].map((p) => p.coverFacts.pagesPerDay)).toEqual([10, 8, 6]);
+    expect([more, keep, fewer].map((p) => p.coverFacts.days.map((d) => d.sheets))).toEqual([Array(10).fill(5), Array(10).fill(4), Array(10).fill(3)]);
+    expect([more, keep, fewer].map((p) => p.coverFacts.totalPages)).toEqual([104, 84, 64]);
+    for (const plan of [more, keep, fewer]) expect(plan.coverFacts.totalPages).toBeLessThanOrEqual(MAX_TOTAL_PAGES);
+    expect(more.pace).toMatchObject({ choice: "more", from: 8, pagesPerDay: 10, outcome: "more" });
+    expect(fewer.pace).toMatchObject({ outcome: "fewer", minutesPerDay: 12 });
+  });
+
+  it("keep as is plans the same book as no choice at all", () => {
+    const { plan: none } = bookTwo(null), { plan: keep } = bookTwo("keep");
+    // The QR texts differ only because each helper names them its own way.
+    expect([keep.sheets, keep.coverFacts]).toEqual([none.sheets, none.coverFacts]);
+  });
+
+  it("goes on from the child's place in the queue and leaves the planned Book 1 as it was", () => {
+    const { plan, book1 } = bookTwo("more");
+    expect(plan.sheets[0].sheetId).toBe(book1.sheets.at(-1) ? ORDER[ORDER.indexOf(book1.sheets.at(-1)!.sheetId) + 1] : "");
+    expect(book1.coverFacts.pagesPerDay).toBe(8);
+    expect(book1.sheets).toHaveLength(40);
+  });
+
+  it("does not go past the most that the level allows", () => {
+    const top = bookTwo("more", { min: 6, max: 8 }).plan;
+    expect(top.coverFacts.pagesPerDay).toBe(8);
+    expect(top.pace?.outcome).toBe("at-most");
+  });
+
+  it("refuses a book that the request cannot size, with the problem", () => {
+    const where = placed("child-9", empty());
+    const out = planWorkbook({ bookId: "book-2", childId: "child-9", snapshot: LEVEL_3, position: where, levelConfig: BASE, paceChoice: { choice: "more", range: { min: 3, max: 4 } }, qrTokens: [] });
+    expect(out.ok).toBe(false);
   });
 });
