@@ -5,6 +5,7 @@ import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
+import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
 import { historyKey, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
@@ -116,7 +117,8 @@ function nextSpaceItem(
 
 function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, history: SheetHistory | null, phrasings?: string[]): Item<unknown>[] {
   const used: Used = [sheetUsed, sideUsed, new Set()];
-  const space = (history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
+  const hasIndex = row.shape.id !== skipCount.id || history?.selection === 2;
+  const space = hasIndex && (history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
   return Array.from({ length: row.items }, (_, place) => {
     const { question, answer } = space
       ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0)
@@ -154,7 +156,7 @@ function seenOf(rows: readonly SideRow[], history: SheetHistory | null, attempt:
   }
   const lastOfRow = new Map<string, string[]>();
   for (const item of history.last?.items ?? []) if (item.shape === shape.id) lastOfRow.set(item.rowId, [...(lastOfRow.get(item.rowId) ?? []), item.key]);
-  return { recency, lastOfRow, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide };
+  return { recency, lastOfRow, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
 }
 
 const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.orderedRuns?.(limits, items) ?? null) !== null;
@@ -184,11 +186,14 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
   }
 }
 
-function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
+function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
     row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
   }));
-  const rows = { front: rowsOf("front"), back: rowsOf("back") };
+  return { front: rowsOf("front"), back: rowsOf("back") };
+}
+
+function chooseListed(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number): void {
   const all = SIDES.flatMap((side) => rows[side]);
   const listed = [...new Map(all.filter(({ row }) => row.shape.list).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
@@ -196,6 +201,20 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
     const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own.flat(), history, attempt));
     for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => ({ question, answer: shape.answer(question) }));
   }
+}
+
+/** The listed rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
+export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory) {
+  const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
+  chooseListed(rows, history, attempt);
+  return SIDES.flatMap((side) => rows[side].filter(({ row }) => row.shape.list).map(({ row, items }) => ({
+    side, row, keys: items.map(({ question }) => keyOf(row.shape, question)),
+  })));
+}
+
+function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
+  const rows = askedRows(sheet, seed);
+  chooseListed(rows, history, attempt);
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();
   const penalty = penaltyOf(history);

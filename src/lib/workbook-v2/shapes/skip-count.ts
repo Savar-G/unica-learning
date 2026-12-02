@@ -84,15 +84,23 @@ const sizeOf = ({ lines, blanks }: Group): number => lines.count * blanks.length
 const countAll = (all: readonly Group[]): number => all.reduce((sum, group) => sum + sizeOf(group), 0);
 const count = (limits: SkipCountLimits): number => countAll(groups(limits));
 
-function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion> {
-  const all = groups(limits);
-  let place = pick(seed, countAll(all));
+function itemAt(all: readonly Group[], place: number): Item<SkipCountQuestion> {
   for (const group of all) {
     const { lines, blanks } = group;
     if (place < sizeOf(group)) return item({ start: lines.first + Math.floor(place / blanks.length) * lines.every, step: lines.step, terms: lines.terms, blanks: [...blanks[place % blanks.length]] });
     place -= sizeOf(group);
   }
   throw new Error("the count is wrong");
+}
+
+function space(limits: SkipCountLimits) {
+  const all = groups(limits);
+  return { count: countAll(all), at: (index: number) => itemAt(all, index) };
+}
+
+function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion> {
+  const indexed = space(limits);
+  return indexed.at(pick(seed, indexed.count));
 }
 
 /** Whether data is a question of the limits: a line of some group (its step, its terms and a start of it) with a choice of blanks of that group. */
@@ -185,6 +193,7 @@ export const skipCount: Shape<SkipCountLimits, SkipCountQuestion> = {
   worstCase,
   forms,
   count,
+  space,
   contains,
   face: (q) => ({
     kind: "sequence",

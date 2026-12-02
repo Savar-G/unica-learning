@@ -129,7 +129,7 @@ export function fakeSupabase(postal: string | null = null): FakeSupabase {
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[],
+      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -138,11 +138,17 @@ export function fakeSupabase(postal: string | null = null): FakeSupabase {
       rows.workbooks.push(...r.workbooks);
       rows.workbook_pages.push(...r.workbook_pages);
       rows.workbook_questions.push(...r.workbook_questions);
-      const { workbook, itemAnswers } = book.payload;
-      rows.workbook_item_answers.push(...itemAnswers.map((a) => ({
-        id: `${workbook.id}-${a.itemId}`, workbook_id: workbook.id, child_id: workbook.childId, parent_id: book.parentId,
+      const { workbook, itemAnswers, sheets } = book.payload;
+      rows.workbook_sheets.push(...sheets.map((s, i) => ({
+        id: `${workbook.id}-${i}`, workbook_id: workbook.id, parent_id: book.parentId, child_id: workbook.childId,
+        sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPageNumber, back_page_number: s.backPageNumber,
+        snapshot_id: s.snapshotId,
+      })));
+      rows.workbook_item_answers.push(...itemAnswers.map((a, i) => ({
+        id: `${workbook.id}-${String(i).padStart(5, "0")}`, workbook_id: workbook.id, child_id: workbook.childId, parent_id: book.parentId,
         printed_revision: workbook.printedRevision, item_id: a.itemId, sheet_id: a.sheetId, row_id: a.rowId, attempt: a.attempt,
-        page_number: a.pageNumber, question_number: a.questionNumber, shape: a.shape, params: a.params,
+        page_id: r.workbook_pages[a.pageNumber - 1]?.id, page_number: a.pageNumber, question_number: a.questionNumber, shape: a.shape, params: a.params,
+        shape_version: a.shapeVersion, question_id: a.questionId, phrasing_id: a.phrasingId, scenario_id: a.scenarioId, snapshot_id: a.snapshotId, engine_version: a.engineVersion,
       })));
     }
     return rows as Record<string, Row[]>;

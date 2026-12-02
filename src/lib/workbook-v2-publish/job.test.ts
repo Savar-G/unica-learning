@@ -5,6 +5,7 @@ import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { writeBook } from "./contract-writer";
 import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, type JobDeps } from "./job";
+import { readSavedInput } from "./replay";
 import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, deps, fakeSupabase, memory, request } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { PublishPayload, V2PublishStore } from "./types";
@@ -28,6 +29,14 @@ function logged() {
   return { store, files, log, wrappedStore: wrap("store", store), wrappedFiles: wrap("files", files) };
 }
 
+const repeatRequest = (attempt: number) => request({ requestKey: `repeat-history-${attempt}`, sheets: request().sheets.map((sheet) => ({ ...sheet, attempt, reason: "repeat" })) });
+const phrases = (payload: PublishPayload) => payload.itemAnswers.filter((answer) => answer.shape === "story").map((answer) => `${answer.questionId}/${answer.phrasingId}`);
+
+function deferred() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return { promise, open: resolve };
+}
+
 describe("the v2 book job", () => {
   it("uses written answers for the child's repeat and keeps siblings out of the history", async () => {
     const fake = fakeSupabase("V6B 1A1");
@@ -40,13 +49,19 @@ describe("the v2 book job", () => {
     const sibling = await publishV2Book(withStore("c"), request({ childId: SECOND_CHILD, requestKey: "sibling-first" }));
     expect(sibling.status).toBe("published");
     const { allocations, books } = fake.memory.store.tables;
-    const [firstBook, secondBook, siblingBook] = allocations.map((a) => a.allocation.book);
-    expect(firstBook.history).toMatchObject({ childId: CHILD, books: [] });
-    expect(secondBook.history?.books).toEqual([{ bookId: firstBook.bookId, items: expect.arrayContaining([
-      { shape: "fact.mul", key: '{"a":5,"b":1}' },
-    ]) }]);
-    expect(secondBook.history?.books[0].items).toHaveLength(books[0].payload.itemAnswers.length);
-    expect(siblingBook.history).toEqual({ childId: SECOND_CHILD, books: [], lastAttempts: [], seenPhrasings: [] });
+    const [firstBook, secondBook, siblingBook] = await Promise.all(allocations.map(async (a) => {
+      expect(a.allocation.book.history).toBeUndefined();
+      const input = await fake.memory.files.get(a.inputPath);
+      const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
+      if (typeof saved === "string") throw new Error(saved);
+      return saved.book;
+    }));
+    expect(firstBook.history).toMatchObject({ childId: CHILD, exposures: [] });
+    expect(secondBook.history?.exposures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ shape: "fact.mul", key: '{"a":5,"b":1}' }),
+    ]));
+    expect(secondBook.history?.lastAttempts).toHaveLength(4);
+    expect(siblingBook.history).toMatchObject({ childId: SECOND_CHILD, exposures: [], lastAttempts: [], seenPhrasings: [] });
     const storyAnswers = (i: number) => books[i].payload.itemAnswers.filter((a) => a.shape === "story");
     const prior = new Map(storyAnswers(0).map((a) => [a.questionId, a]));
     for (const answer of storyAnswers(1)) {
@@ -64,7 +79,7 @@ describe("the v2 book job", () => {
   });
 
   it.each([
-    ["V6B 1A1", "CA", "US", "toonie-savings", "nickels-to-pennies", "centimetres"],
+    ["V6D 1D1", "CA", "US", "toonie-savings", "nickels-to-pennies", "centimetres"],
     ["02139", "US", "CA", "nickels-to-pennies", "toonie-savings", "inches"],
   ])("uses the family postal code %s to choose the published region and story text", async (postal, region, requested, included, excluded, unit) => {
     const fake = fakeSupabase(postal);
@@ -87,6 +102,134 @@ describe("the v2 book job", () => {
     expect(answer(1)).toMatchObject({ scenarioId: "station-crates", prompt: expect.stringContaining("moon rocks"), unit: "moon rocks" });
   });
 
+  it("keeps the request region when the family has no postal value", async () => {
+    const fake = fakeSupabase(null);
+    await expect(publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), request({ region: "US" }))).resolves.toMatchObject({ status: "published" });
+    const stories = fake.memory.store.tables.books[0].payload.itemAnswers.filter((answer) => answer.shape === "story");
+    expect(stories).toHaveLength(6);
+    expect(stories.some((answer) => answer.questionId === "nickels-to-pennies")).toBe(true);
+    expect(stories.some((answer) => answer.questionId === "toonie-savings")).toBe(false);
+  });
+
+  it.each(["missing", "duplicate", "phrasing", "numbers", "revision"])("stops a new book before writing if issued history has %s damage", async (damage) => {
+    const fake = fakeSupabase("V6D 1D1");
+    const store = v2PublishStore(fake.db);
+    const files = v2Files(fake.db);
+    await expect(publishV2Book(deps(store, files), request())).resolves.toMatchObject({ status: "published" });
+    const { allocations, books } = fake.memory.store.tables;
+    const { payload } = books[0];
+    expect(payload.itemAnswers).toHaveLength(78);
+    if (damage === "missing") payload.itemAnswers.pop();
+    if (damage === "duplicate") payload.itemAnswers.at(-1)!.itemId = payload.itemAnswers[0].itemId;
+    if (damage === "phrasing") payload.itemAnswers.find((a) => a.shape === "story")!.phrasingId = "not-issued";
+    if (damage === "numbers") payload.itemAnswers[0].params = { a: 5, b: 7 };
+    if (damage === "revision") payload.workbook.printedRevision = "f".repeat(payload.workbook.printedRevision.length);
+    const previousFiles = fake.memory.files.files.size;
+    await expect(publishV2Book(deps(store, files, { seed: "b" }), repeatRequest(2))).rejects.toThrow(/v2 answer history/);
+    expect(allocations).toHaveLength(1);
+    expect(books).toHaveLength(1);
+    expect(fake.memory.files.files.size).toBe(previousFiles);
+  });
+
+  it("verifies a legacy issued book against the saved input and the printed questions", async () => {
+    const fake = fakeSupabase("V6D 1D1");
+    const store = v2PublishStore(fake.db);
+    const files = v2Files(fake.db);
+    const d = deps(store, files);
+    const first = request({ region: "CA" });
+    const allocated = allocationOf(first, { parentId: PARENT, workbookId: d.uuid(), allocatedAt: d.now().toISOString(), qrTokens: first.sheets.flatMap(() => [d.token(), d.token()]) });
+    if (!allocated.ok) throw new Error(allocated.problems.join("\n"));
+    const reservation = await store.allocate(allocated.candidate);
+    if (reservation.status === "refused") throw new Error(reservation.reason);
+    await files.put({ path: reservation.inputPath, contentType: "application/json", bytes: allocated.input });
+    const built = await buildBook({ snapshot: first.snapshot, book: reservation.allocation.book }, fakeRenderer(), PART_OF_BOOK);
+    if (built.status !== "built") throw new Error(built.problems.join("\n"));
+    const { payload } = writeBook(built, reservation);
+    expect(payload.pages.every((page) => page.printContract.fingerprints.items === undefined)).toBe(true);
+    await expect(store.publish(payload)).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(deps(store, files, { seed: "b" }), repeatRequest(2))).resolves.toMatchObject({ status: "published" });
+  });
+
+  it("replans after another key publishes between the history read and allocation", async () => {
+    const fake = fakeSupabase("V6D 1D1");
+    const store = v2PublishStore(fake.db);
+    const files = v2Files(fake.db);
+    const read = deferred(), release = deferred();
+    let reads = 0;
+    const paused: V2PublishStore = { ...store, history: async (...args) => {
+      const state = await store.history(...args);
+      if (++reads === 1) { read.open(); await release.promise; }
+      return state;
+    } };
+    const later = publishV2Book(deps(paused, files, { seed: "b" }), repeatRequest(2));
+    await read.promise;
+    try {
+      await expect(publishV2Book(deps(store, files), request())).resolves.toMatchObject({ status: "published" });
+    } finally {
+      release.open();
+    }
+    await expect(later).resolves.toMatchObject({ status: "published" });
+    expect(reads).toBe(2);
+    const { books } = fake.memory.store.tables;
+    expect(books).toHaveLength(2);
+    expect(phrases(books[1].payload).filter((phrase) => phrases(books[0].payload).includes(phrase))).toEqual([]);
+  });
+
+  it("replaces a stale pending plan once when a lower reserved number publishes late", async () => {
+    const fake = fakeSupabase("V6D 1D1");
+    const store = v2PublishStore(fake.db);
+    const files = v2Files(fake.db);
+    const lowReady = deferred(), releaseLow = deferred(), retryReady = deferred(), releaseRetry = deferred();
+    const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>) => {
+      let launches = 0;
+      return async () => {
+        if (++launches === 1) { ready.open(); await release.promise; }
+        return fakeRenderer();
+      };
+    };
+    const low = publishV2Book(deps(store, files, { renderer: pause(lowReady, releaseLow) }), request());
+    await lowReady.promise;
+    const tables = fake.memory.store.tables;
+    try {
+      await expect(publishV2Book(deps(store, files, { seed: "b" }), repeatRequest(2))).resolves.toMatchObject({ status: "published" });
+      const pendingRequest = repeatRequest(3);
+      const original = publishV2Book(deps(store, files, { seed: "c", renderer: pause(retryReady, releaseRetry) }), pendingRequest);
+      await retryReady.promise;
+      const reserved = structuredClone(tables.allocations.find((a) => a.requestKey === pendingRequest.requestKey)!);
+      releaseLow.open();
+      await expect(low).resolves.toMatchObject({ status: "published" });
+      expect(tables.books.map(({ payload }) => payload.workbook.number)).toEqual([4, 3]);
+      expect(await store.historyVersion(CHILD, PARENT)).not.toBe(reserved.allocation.historyVersion);
+
+      fake.loseNext.add("publish_v2_workbook");
+      const retries = await Promise.all(["d", "e"].map((seed) => publishV2Book(deps(store, files, { seed }), pendingRequest)));
+      expect(retries.every((r) => r.status === "published" || r.status === "existing")).toBe(true);
+      releaseRetry.open();
+      await expect(original).resolves.toMatchObject({ status: "existing" });
+      expect(tables.books.map(({ payload }) => payload.workbook.number)).toEqual([4, 3, 5]);
+      const stored = tables.allocations.filter((a) => a.requestKey === pendingRequest.requestKey);
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ workbookId: reserved.workbookId, workbookNumber: reserved.workbookNumber, allocation: { qrTokens: reserved.allocation.qrTokens } });
+      expect(stored[0].inputHash).not.toBe(reserved.inputHash);
+      expect(new Set(retries.flatMap((r) => "record" in r ? [r.record.inputHash] : []))).toEqual(new Set([stored[0].inputHash]));
+    } finally {
+      releaseLow.open();
+      releaseRetry.open();
+    }
+  });
+
+  it("checks the digest of the immutable input when a pending plan is retried", async () => {
+    const { store, files } = memory();
+    const down = { ...store, publish: async () => { throw new Error("publish stopped"); } };
+    await expect(publishV2Book(deps(down, files), request())).rejects.toThrow("publish stopped");
+    const [{ inputPath }] = store.tables.allocations;
+    files.files.get(inputPath)!.bytes[0] = 32;
+    const retry = deps(store, files);
+    await expect(publishV2Book(retry, request())).resolves.toMatchObject({ status: "failed", problems: ["the saved input does not match its allocation"] });
+    expect(retry.opened()).toBe(0);
+    expect(store.tables.books).toHaveLength(0);
+  });
+
   it("allocates and saves the input before the build, then uploads, then writes once (P1)", async () => {
     const { log, wrappedStore, wrappedFiles, store, files } = logged();
     const d = deps(wrappedStore, wrappedFiles);
@@ -94,9 +237,9 @@ describe("the v2 book job", () => {
     const result = await publishV2Book({ ...d, renderer }, request());
     expect(result.status).toBe("published");
     const firstPng = log.indexOf("files.put:image/png");
-    expect(log.slice(0, 8)).toEqual(["store.family", "store.findAllocation", "store.history", "store.allocate", "store.findByInputHash", "files.put:application/json", "build", "store.family"]);
-    expect(log[8]).toBe("files.put:application/pdf");
-    expect(firstPng).toBe(9);
+    expect(log.slice(0, 9)).toEqual(["store.family", "store.findAllocation", "store.history", "files.put:application/json", "store.allocate", "store.findByInputHash", "files.get", "build", "store.family"]);
+    expect(log[9]).toBe("files.put:application/pdf");
+    expect(firstPng).toBe(10);
     expect(log.at(-1)).toBe("store.publish");
     expect(log.filter((l) => l === "store.publish")).toHaveLength(1);
     // Every file is in the family's folder of this workbook, named by its hash.

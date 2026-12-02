@@ -5,7 +5,8 @@ import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/asse
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
-import { planBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
@@ -86,6 +87,7 @@ export interface AllocationSource {
   allocatedAt: string;
   parentId: string;
   history?: BookHistory;
+  historyVersion?: string;
   familyRegion?: string;
 }
 
@@ -93,7 +95,7 @@ export interface AllocationSource {
  * The allocation of a request, with every check of the book that needs no drawing: a book that cannot be built is refused
  * here, before anything is written.
  */
-export function allocationOf(request: PublishRequest, source: AllocationSource): { ok: true; candidate: AllocationCandidate } | { ok: false; problems: string[] } {
+export function allocationOf(request: PublishRequest, source: AllocationSource): { ok: true; candidate: AllocationCandidate; input: Uint8Array } | { ok: false; problems: string[] } {
   const problem = requestProblem(request);
   if (problem) return { ok: false, problems: [problem] };
   if (source.qrTokens.length !== request.sheets.length * 2 || !source.qrTokens.every((t) => V2_QR_TOKEN.test(t)) || new Set(source.qrTokens).size !== source.qrTokens.length) {
@@ -112,13 +114,18 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
+  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay) };
+  const input = new TextEncoder().encode(canonicalJson(saved));
+  const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
-    book, days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    book: source.historyVersion === undefined ? book : pinnedBook,
+    ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
+    days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
     ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
   return {
-    ok: true,
+    ok: true, input,
     candidate: {
       childId: request.childId, workbookId: source.workbookId, requestKey: request.requestKey, inputHash: plan.inputHash,
       inputPath: `${source.parentId}/${source.workbookId}/${plan.inputHash}.json`, allocatedAt: source.allocatedAt, allocation,

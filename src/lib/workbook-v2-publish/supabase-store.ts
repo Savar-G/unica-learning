@@ -2,11 +2,10 @@
 // secret key: allocate_v2_workbook and publish_v2_workbook are service-only, and parents and admins cannot write the
 // bucket. Both functions refuse a family that is not in public.test_accounts, as family() does here first.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { postalZone } from "@/lib/canada-postal-zones";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
-import { allKeysetPages, BOOK_PAGE_ROWS, supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
-import { printedHistory } from "./printed-history";
+import { historyFold, issuedVersion } from "./printed-history";
+import { readIssuedBooks, verifiedAnswers } from "./verify-history";
 import type { AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -52,33 +51,25 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       const { data: parent, error: parentError } = await db.from("parents").select("postal").eq("id", child.parent_id).single();
       if (parentError) throw new Error(`v2 family region: ${parentError.message}`);
       const postal = parent.postal?.trim();
-      const region = postalZone(postal) ? "CA" : postal && /^\d{5}(?:-\d{4})?$/.test(postal) ? "US" : undefined;
+      const region = postal && /^[ABCEGHJ-NPRSTVXY][0-9][A-Z] ?[0-9][A-Z][0-9]$/i.test(postal) ? "CA" : postal && /^\d{5}(?:-\d{4})?$/.test(postal) ? "US" : undefined;
       return { status: "test", parentId: child.parent_id, ...(region ? { region } : {}) };
     },
 
-    async history(childId, parentId) {
-      const books = await supabaseBookStore(db).books(childId);
-      if (books.some((book) => book.parentId !== parentId)) throw new Error("v2 answer history: conflicting parents");
-      const printed = [];
-      for (const { workbookId, number, printedRevision } of books) {
-        if (printedRevision === null) continue;
-        const answers = await allKeysetPages("answer history", (after: string | null) => {
-          const query = db.from("workbook_item_answers")
-            .select("id, item_id, sheet_id, row_id, attempt, page_number, question_number, shape, params", { count: "exact" })
-            .eq("child_id", childId).eq("parent_id", parentId)
-            .eq("workbook_id", workbookId).eq("printed_revision", printedRevision)
-            .order("id").limit(BOOK_PAGE_ROWS);
-          return after === null ? query : query.gt("id", after);
-        }, (row) => row.id, true);
-        printed.push({
-          bookId: workbookId, number,
-          answers: answers.map((a) => ({
-            itemId: a.item_id, sheetId: a.sheet_id, rowId: a.row_id, attempt: a.attempt,
-            pageNumber: a.page_number, questionNumber: a.question_number, shape: a.shape, params: a.params,
-          })),
-        });
+    async history(childId, parentId, scope) {
+      const books = await readIssuedBooks(db, childId, parentId);
+      const fold = historyFold(childId, scope);
+      const files = v2Files(db);
+      const batchSize = 6;
+      for (let start = 0; start < books.length; start += batchSize) {
+        const batch = books.slice(start, start + batchSize);
+        const verified = await Promise.all(batch.map((book) => verifiedAnswers(db, files, childId, book)));
+        verified.forEach((answers, i) => fold.add(answers, batch[i].number));
       }
-      return printedHistory(childId, printed);
+      return fold.finish(books);
+    },
+
+    async historyVersion(childId, parentId) {
+      return issuedVersion(await readIssuedBooks(db, childId, parentId));
     },
 
     async allocate(candidate) {

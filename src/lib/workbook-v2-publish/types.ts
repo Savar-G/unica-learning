@@ -6,6 +6,7 @@ import type { PagePrintContract, PrintedRegion, ScanManifest } from "@/lib/workb
 import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
+import type { HistoryScope, IssuedHistory } from "./printed-history";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { PlannedBookSheet } from "./full-book";
@@ -39,6 +40,9 @@ export interface BookInputJson {
 /** What an allocation saves before the build, so that a retry builds the same book. */
 export interface AllocationRecord {
   format: 1;
+  /** Version of the issued books used by this plan and SHA-256 of the saved input bytes. */
+  historyVersion?: string;
+  inputDigest?: string;
   snapshotId: string;
   snapshotHash: string;
   levels: number[];
@@ -163,7 +167,8 @@ export interface StoredV2Book {
 export interface V2PublishStore {
   family(childId: string): Promise<FamilyCheck>;
   /** The child's published v2 answer rows, in book and page order. */
-  history(childId: string, parentId: string): Promise<BookHistory>;
+  history(childId: string, parentId: string, scope?: HistoryScope): Promise<IssuedHistory>;
+  historyVersion(childId: string, parentId: string): Promise<string>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
   /** Reads a previous request for this family without reserving a new book. */
