@@ -16,7 +16,8 @@ import { BC_SKILL_MAP } from "@/lib/assessment";
 import { skillStates } from "@/lib/assessment/skill-state";
 import { cropPlan } from "@/lib/scan-calibration";
 import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
-import { V2_SCAN_LAYOUT_VERSION } from "@/lib/workbook-v2/contract";
+import { divisionAnswer, productAnswer } from "@/lib/workbook-v2/shapes/whole-arithmetic";
+import { V2_SCAN_LAYOUT_VERSION, type AnswerPart } from "@/lib/workbook-v2/contract";
 import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";
@@ -2039,45 +2040,51 @@ it("marks a grouped answer against the key and keeps the raw text the child wrot
 });
 
 describe("v2 answer layouts", () => {
-  type Part = { name: string; kind: "whole-number" | "digit" | "quantity"; value: string };
-  function v2Frame(parts: Part[]): MarkingFrame {
+  function v2Frame(parts: AnswerPart[]): MarkingFrame {
     const f = frame("layout-photo", [999]), question = f.questions[0];
     question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1, parts };
     question.regions = parts.map((p, n) => ({ id: p.name, kind: "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
     return f;
   }
   const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
-  const mark = (parts: Part[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
-  const division = (quotient: string, remainder: string): Part[] => [
-    { name: "quotient", kind: "whole-number", value: quotient }, { name: "remainder", kind: "whole-number", value: remainder }];
+  const mark = (parts: AnswerPart[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
+  const withRemainder = divisionAnswer(291, 23, 2).parts;
+  const noRemainder = divisionAnswer(276, 23, 2).parts;
+
+  it("marks the product of two two-digit factors and an exact quotient in a single answer area", () => {
+    const product = productAnswer(48, 75).parts;
+    expect(mark(product, ["3,600"])).toMatchObject({ result: "right", readAnswerText: "3,600" });
+    expect(mark(product, ["3360"]).result).toBe("wrong");
+    expect(mark(divisionAnswer(276, 23, 1).parts, ["12"]).result).toBe("right");
+  });
 
   it("marks a quotient and a remainder in two areas", () => {
-    const rows: [Part[], (string | null)[], string | null, string][] = [
-      [division("9", "1"), ["9", "1"], "right", "certain"],
-      [division("9", "1"), ["9", "R1"], "right", "certain"],
-      [division("9", "1"), ["9", "r 1"], "right", "certain"],
-      [division("9", "1"), ["9", "R2"], "wrong", "certain"],
-      [division("9", "1"), ["8", "1"], "wrong", "certain"],
-      [division("9", "1"), ["9 R1", ""], null, "uncertain"],
-      [division("9", "1"), ["9", ""], null, "certain"],
-      [division("9", "1"), ["", ""], "blank", "certain"],
-      [division("9", "0"), ["9", ""], "right", "certain"],
-      [division("9", "0"), ["8", ""], "wrong", "certain"],
-      [division("9", "0"), ["", ""], "blank", "certain"],
-      [division("9", "0"), [null, ""], null, "uncertain"],
-      [division("9", "0"), ["9", "R0"], "right", "certain"],
-      [division("9", "0"), ["", "0"], null, "certain"],
+    const rows: [AnswerPart[], (string | null)[], string | null, string][] = [
+      [withRemainder, ["12", "15"], "right", "certain"],
+      [withRemainder, ["12", "R15"], "right", "certain"],
+      [withRemainder, ["12", "r 15"], "right", "certain"],
+      [withRemainder, ["12", "R5"], "wrong", "certain"],
+      [withRemainder, ["13", "15"], "wrong", "certain"],
+      [withRemainder, ["12 R15", ""], null, "uncertain"],
+      [withRemainder, ["12", ""], null, "certain"],
+      [withRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, ["12", ""], "right", "certain"],
+      [noRemainder, ["11", ""], "wrong", "certain"],
+      [noRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, [null, ""], null, "uncertain"],
+      [noRemainder, ["12", "R0"], "right", "certain"],
+      [noRemainder, ["", "0"], null, "certain"],
     ];
     for (const [parts, values, result, certainty] of rows) {
       const marked = mark(parts, values);
       expect([parts[1].value, values, marked.result, marked.state, marked.certainty]).toEqual([parts[1].value, values, result, result === null ? "pending" : "scored", certainty]);
     }
     // The blank remainder 0 stays blank in its own reading; only the mark of the item follows the quotient.
-    expect(mark(division("9", "0"), ["9", ""]).regions).toMatchObject([{ regionId: "quotient", result: "right" }, { regionId: "remainder", result: "blank", text: "" }]);
+    expect(mark(noRemainder, ["12", ""]).regions).toMatchObject([{ regionId: "quotient", result: "right" }, { regionId: "remainder", result: "blank", text: "" }]);
   });
 
   it("marks a chain of blanks with one wrong as wrong, and reads a leading zero as the number", () => {
-    const chain: Part[] = ["12", "15", "18", "21"].map((value, n) => ({ name: `blank-${n + 1}`, kind: "whole-number", value }));
+    const chain: AnswerPart[] = ["12", "15", "18", "21"].map((value, n) => ({ name: `blank-${n + 1}`, kind: "whole-number", value }));
     expect(mark(chain, ["12", "15", "18", "21"])).toMatchObject({ result: "right", state: "scored" });
     expect(mark(chain, ["12", "16", "18", "21"])).toMatchObject({ result: "wrong", state: "scored", regions: [{ result: "right" }, { result: "wrong", value: "16" }, { result: "right" }, { result: "right" }] });
     expect(mark(chain, ["12", "16", null, "21"])).toMatchObject({ result: null, state: "pending" });
@@ -2085,7 +2092,7 @@ describe("v2 answer layouts", () => {
   });
 
   it("reads an area reported blank with no text and no issue as blank, as v1 does", () => {
-    const f = v2Frame(division("9", "0"));
+    const f = v2Frame(noRemainder);
     const blank = (region: string) => ({ item: "i1", region, state: "blank", text: null, issue: null, verdict: null, reason: null });
     expect(readMarkingOutput(f, { readings: [blank("r1"), blank("r1-2")] })[0]).toMatchObject({ result: "blank", state: "scored", readAnswerText: "" });
     expect(readMarkingOutput(f, { readings: [{ ...blank("r1"), issue: "blurry" }, blank("r1-2")] })[0]).toMatchObject({ result: null, state: "pending" });
