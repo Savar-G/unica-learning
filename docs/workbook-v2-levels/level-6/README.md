@@ -9,6 +9,7 @@ UNI-189 prepares 20 topics with 10 double-sided sheets each. UNI-190 reviews the
 | [Missing pages](missing-pages.md) | Openers, unchecked sides and steps the prep tool cannot classify |
 | [Shape map](shape-map.md) and [shape list](shape-list.md) | The B2 check and the form and answer-kind breakdown for the build |
 | [Founder questions](founder-questions.md) | Decisions and proposed fallbacks for UNI-190 |
+| [Bank check](bank-check.md) | Draft import, print coverage, unseen-repeat capacity, and sheets waiting for shapes |
 
 Each report with a JSON companion carries the same data in machine-readable form. The 20 method records stay with the private page records. Their status is drafted and they have no approvals. The records describe one proposed method per topic, with observed progression and guesses distinguished. Unphotographed backs are original practice. They review the same topic at the top and continue the front with less help.
 
