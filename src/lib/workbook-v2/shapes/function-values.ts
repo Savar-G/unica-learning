@@ -4,7 +4,7 @@ import { expressionOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm"] as const;
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { mode: Mode | "any"; coefficient: Range; input: Range }
 interface Question { mode: Mode; a: number; b: number }
@@ -20,6 +20,10 @@ function list(limits: Limits): Question[] {
 }
 function prompt({ mode, a, b }: Question) {
   switch (mode) {
+    case "vertex": return `Minimum y: y=(x-${a})^2+${b}`;
+    case "slope": return `Slope through (0,${b}) and (2,${b+2*a})`;
+    case "modulus": return `f(x)=|x-${a}|, f(${b})`;
+    case "exponential": return `f(x)=${a}^x, f(${b})`;
     case "pythagoras": return `Right legs ${a*a + 2*a*b}, ${2*b*(a+b)}. Hypotenuse`;
     case "logarithm": return `log base ${a} of ${a**b}`;
     case "quadratic": return `f(x)=${a}x^2+1, f(${b})`;
@@ -30,6 +34,10 @@ function prompt({ mode, a, b }: Question) {
   }
 }
 function arithmetic({ mode, a, b }: Question) {
+  if (mode === "exponential") return { expression: Array(b).fill(String(a)).join(" × "), value: a**b };
+  if (mode === "modulus") return { expression: `${Math.max(a,b)} - ${Math.min(a,b)}`, value: Math.abs(a-b) };
+  if (mode === "slope") return { expression: `(${b+2*a} - ${b}) ÷ 2`, value: a };
+  if (mode === "vertex") return { expression: `(${a} - ${a}) × (${a} - ${a}) + ${b}`, value: b };
   if (mode === "pythagoras") return { expression: `(${a+b} × ${a+b}) + (${b} × ${b})`, value: (a+b)**2+b*b };
   if (mode === "logarithm") return { expression: Array.from({length:b}, () => String(a)).join(" × "), value: b };
   if (mode === "quadratic" || mode === "remainder") return { expression: `${a} × ${b} × ${b} + 1`, value: a*b*b+1 };
@@ -39,6 +47,10 @@ function arithmetic({ mode, a, b }: Question) {
 const key = (v: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(v) }] });
 const answer = (q: Question) => key(arithmetic(q).value);
 const readers: Record<Mode, RegExp> = {
+  vertex: /^Minimum y: y=\(x-([2-9])\)\^2\+([2-9])$/,
+  slope: /^Slope through \(0,([2-9])\) and \(2,([1-9]\d?)\)$/,
+  modulus: /^f\(x\)=\|x-([2-9])\|, f\(([2-9])\)$/,
+  exponential: /^f\(x\)=([2-9])\^x, f\(([2-9])\)$/,
   pythagoras: /^Right legs (\d+), (\d+)\. Hypotenuse$/,
   logarithm: /^log base ([2-9]) of ([1-9]\d{0,8})$/,
   quadratic: /^f\(x\)=([2-9])x\^2\+1, f\(([2-9])\)$/,
@@ -53,6 +65,23 @@ function read(rows: readonly string[]) {
     const found = readers[mode].exec(text);
     if (!found) continue;
     const [first, second, square, last] = found.slice(1).map(Number);
+    if (mode === "slope") {
+      const slope = (second-first)/2;
+      if (!Number.isInteger(slope) || slope < 2 || slope > 9) return null;
+      return { question: {mode, a: slope, b: first}, answer: key(slope) };
+    }
+    if (mode === "vertex" || mode === "modulus" || mode === "exponential") {
+      const question = {mode, a: first, b: second};
+      if (mode === "vertex") {
+        // The minimum of the monic quadratic is at -B/2. Evaluate its expanded form there.
+        const linear = -2*first, constant = first*first+second, x = -linear/2;
+        return { question, answer: key(x*x + linear*x + constant) };
+      }
+      if (mode === "modulus") return { question, answer: key(Math.sqrt((second-first)**2)) };
+      let power = 1;
+      for (let exponent = 0; exponent < second; exponent++) power *= first;
+      return { question, answer: key(power) };
+    }
     if (mode === "logarithm") {
       let power = second, exponent = 0;
       while (power > 1 && power % first === 0) { power /= first; exponent++; }

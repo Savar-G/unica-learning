@@ -1,12 +1,16 @@
 import type { Answer } from "../../contract";
 import { line, expressionIn, said } from "../fraction-facts";
 import { rangeLimit, choiceLimit, type ShapeRegistration } from "../shape-registration";
-const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm"];
+const modes = ["quadratic", "remainder", "limit", "derivative", "integral", "pythagoras", "logarithm", "vertex", "slope", "modulus", "exponential"];
 const limits = { coefficient: { min: 2, max: 9 }, input: { min: 2, max: 9 }, mode: "any" };
 const key = (n: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(n) }] });
 function forms(a: number, b: number) {
   const f = (x: number) => a*x*x;
   return [
+    ["vertex", `Minimum y: y=(x-${a})^2+${b}`, `(${a} - ${a}) × (${a} - ${a}) + ${b}`, b],
+    ["slope", `Slope through (0,${b}) and (2,${2*a+b})`, `(${2*a+b} - ${b}) ÷ 2`, a],
+    ["modulus", `f(x)=|x-${a}|, f(${b})`, `${Math.max(a,b)} - ${Math.min(a,b)}`, Math.abs(b-a)],
+    ["exponential", `f(x)=${a}^x, f(${b})`, Array(b).fill(String(a)).join(" × "), a**b],
     ["logarithm", `log base ${a} of ${a**b}`, Array.from({length:b}, () => String(a)).join(" × "), b],
     ["pythagoras", `Right legs ${(a+b)**2-b*b}, ${2*b*(a+b)}. Hypotenuse`, `(${a+b} × ${a+b}) + (${b} × ${b})`, Math.sqrt(((a+b)**2-b*b)**2+(2*b*(a+b))**2)],
     ["quadratic", `f(x)=${a}x^2+1, f(${b})`, `${a} × ${b} × ${b} + 1`, f(b)+1],

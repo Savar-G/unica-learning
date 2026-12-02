@@ -34,7 +34,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
   "complex.product": "multiply a complex number by i",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
-  "function.value": "evaluate a quadratic, remainder, limit, derivative or definite integral",
+  "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
