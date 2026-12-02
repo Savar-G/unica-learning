@@ -39,6 +39,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^src\/lib\/question-package.*\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
+  // The shared v2 contract reaches app consumers and all three scan-scale suites.
+  /^src\/lib\/workbook-v2\/contract\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
   /^src\/lib\/maya\.ts$/,
   /^src\/lib\/maya\/session\.ts$/,
@@ -150,8 +152,7 @@ export function classifyScope({ eventName, changedFiles }) {
     return fullScope(`unknown-path:${unknown}`);
   }
 
-  // An engine change also runs `pr-unit`: Vitest finds the app tests that import the engine. Today there are none, so it
-  // runs no test. The engine's own tests are excluded there and run in `engine`.
+  // Vitest finds app consumers of engine changes. The engine's own tests run in `engine`.
   const runChangedUnit = hasSrcChanges;
   const runPrUnit = runChangedUnit || extraTests.length > 0;
   const needsFullHistory = files.some((f) => FULL_HISTORY_PATTERN.test(f));

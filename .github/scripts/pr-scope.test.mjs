@@ -134,6 +134,7 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
     "supabase/migrations/20261120_test.sql",
     "public/robots.txt",
     "src/lib/database.ts",
+    "src/lib/workbook-v2/contract.ts",
     "src/lib/maya/session.ts",
     "src/lib/print-engine-chromium.ts",
     "src/lib/assessment/adaptive.ts",
