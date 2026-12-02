@@ -1848,16 +1848,21 @@ it("reads the two time fields in the answer request and leaves answer effects in
       { name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last },
     ] }],
   } as PagePrintContract;
+  const unclear = { state: "unclear" as const, start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
   const time = (region: string, text: string | null) => ({ ...reading(region, text, text === null ? "blurry" : null), item: "c1" });
   const cases: { fields: (string | null)[]; result: TimeLogReading | undefined; absent?: boolean; cutOff?: (typeof box)[]; fail?: boolean }[] = [
-    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", minutes: 18 } },
-    { fields: ["", ""], result: { state: "blank", start: null, finish: null, minutes: null } },
-    { fields: [null, "9:23"], result: { state: "unclear", start: null, finish: "9:23", minutes: null } },
-    { fields: ["09:23", "09:05"], result: { state: "unclear", start: "09:23", finish: "09:05", minutes: null } },
-    { fields: ["09:05"], result: { state: "unclear", start: "09:05", finish: null, minutes: null } },
+    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", startMinutes: 545, endMinutes: 563, minutes: 18 } },
+    { fields: ["11:50", "12:10"], result: { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 } },
+    { fields: ["", ""], result: { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null } },
+    { fields: [null, "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:23", "09:05"], result: { ...unclear, start: "09:23", finish: "09:05" } },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" } },
+    { fields: ["9:O5", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:05"], result: { ...unclear, start: "09:05" } },
     { fields: ["09:05", "09:23"], result: undefined, absent: true },
-    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: { state: "unclear" as const, start: null, finish: null, minutes: null } })),
-    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", minutes: 18 }, fail: true },
+    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: unclear })),
+    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", startMinutes: 545, endMinutes: 563, minutes: 18 }, fail: true },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" }, fail: true },
   ];
   for (const row of cases) {
     const f = Object.assign(frame("photo-time", [12]), {

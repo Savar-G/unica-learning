@@ -253,7 +253,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const read = await markPublishedPage(payload, 1, straight, calibration);
     expect(read.status).toBe("finished");
     expect(read.rows.map(row => row.observation.result)).toEqual(Array(20).fill("right"));
-    expect(read.timeLog).toEqual({ state: "read", start: "9:05", finish: "9:23", minutes: 18 });
+    expect(read.timeLog).toEqual({ state: "read", start: "9:05", finish: "9:23", startMinutes: 545, endMinutes: 563, minutes: 18 });
     expect(read.events).toEqual([]);
     expect(read.requests).toHaveLength(1);
     const [request] = read.requests;

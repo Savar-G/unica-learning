@@ -135,9 +135,20 @@ Production marking sends a page photo to Claude only on `anthropic` or `azure/gl
 
 The marking worker reads the exact item's answer and parts from `workbook_item_answers`. It binds each record to the family, child, workbook, page, printed revision and question before claim. The compatibility package supplies the existing Maya and parent answer views. The v2 teaching reference records the issued sheet and attempt. Its first-try marks feed the sheet-result rebuild.
 
-On the first page of a day, the first look can read two time boxes in the same request. The capture has local aliases and produces no observation or learning event. A readable pair uses two clear times in the same format and in order on the same day. A blank needs two visibly empty boxes. A missing response yields an unclear reading. If either box is cut off, the worker records an unclear reading without sending time-box aliases. Pages without a printed time log produce no capture.
+On the first page of a day, the first look can read two time boxes in the same request. The capture has local aliases and produces no observation or learning event. A blank needs two visibly empty boxes. A missing response yields an unclear reading. If either box is cut off, the worker records an unclear reading without sending time-box aliases. Pages without a printed time log produce no capture.
 
-The worker commits the answer extraction and the normalized capture under the same lease. The scan recovery run calls `recover_scan_time_logs` in a separate transaction after it finishes answer work. The sweep tries up to four due captures. Its cursor moves past busy families or rows and wraps to the oldest due capture. A failed time-log write sets a one-minute retry. The same family, child and print checks apply. Recovery clears the pending data after the write succeeds or the capture becomes ineligible. A saved readable time log takes priority over later attempts.
+### Time log rules (UNI-246)
+
+`readTimeLogCapture` in `src/lib/scan-marking-time-log.ts` is the one shared reading of a time log. The marking worker calls it, and the level-test booklet (UNI-254) must call it for its start and end times. Its input is the text of each box: `""` for an empty box and `null` for a box that could not be read. It gives a reading state (`read`, `blank` or `unclear`), the texts, the resolved clock times as minutes of the day, and the minutes as a whole number.
+
+- Two empty boxes give `blank`.
+- A time is `H:MM`, with or without `am` or `pm` (`a.m.` and `p.m.` also). A time without am or pm can mean two clock times. The reading takes the pair where the end comes after the start with the fewest minutes between them, across noon or midnight when needed. For example, "11:50" to "12:10" is 20 minutes, and "11:50 pm" to "12:10 am" is 20 minutes.
+- A box that cannot be read, an end that is not after the start, or minutes outside `TIME_LOG_MINUTES` (1 to 120 minutes) give `unclear`. An end written before the start always falls outside this range.
+- The minutes are never scored. A bad or missing time log never changes or holds back the page's marks.
+
+`workbook_time_logs` keeps one row for each book day (`workbook_time_logs_day_key`). A later photo of the day's first page replaces the day's reading, whatever its earlier state (migration `20261202045436_workbook_v2_time_log_retake`). Only the newest photo can write: a page has one active photo (`scan_one_active_page`), and recovery needs a saved photo, so the capture of a replaced photo is cleared without a write.
+
+The worker commits the answer extraction and the normalized capture under the same lease. The scan recovery run calls `recover_scan_time_logs` in a separate transaction after it finishes answer work. The sweep tries up to four due captures. Its cursor moves past busy families or rows and wraps to the oldest due capture. A failed time-log write sets a one-minute retry. The same family, child and print checks apply. Recovery clears the pending data after the write succeeds or the capture becomes ineligible.
 
 Apply the UNI-143 migrations before deploying the worker. An older worker can still mark v1. Run `supabase/tests/workbook_v2_scan_marking_hosted.sql` as the database owner through the Supabase Management API SQL endpoint, or with `psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workbook_v2_scan_marking_hosted.sql`. The probe calls recovery only for the photos that it creates. The exact `WORKBOOK_V2_SCAN_MARKING_PROBE_OK` exception confirms success and rolls back the probe. Treat every other result as a failure.
 
@@ -158,5 +169,7 @@ psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABA
 node supabase/tests/workbook_v2_scan_time_log_queue.cjs --prior
 psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
   -f supabase/migrations/20261129033302_workbook_v2_scan_time_log_queue.sql
+psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
+  -f supabase/migrations/20261202045436_workbook_v2_time_log_retake.sql
 node supabase/tests/workbook_v2_scan_time_log_queue.cjs
 ```

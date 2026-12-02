@@ -9,7 +9,7 @@ import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, 
 import { markingRegions, v2MarkingRegions, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
-import { readTimeLog, timeLogAliases, type TimeLogVisibility, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { readTimeLog, readTimeLogCapture, timeLogAliases, type TimeLogVisibility, type TimeLogReading } from "@/lib/scan-marking-time-log";
 import { readV2Region, v2ItemResult } from "@/lib/scan-marking-v2";
 import { exactNumber } from "@/lib/workbook-v2/contract";
 import { checkWordsReading } from "@/lib/scan-marking-words";
@@ -403,8 +403,9 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
     const local = aliases(frame, expected).filter((a) => !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
     // A capture shares the answer request and its admission. It never creates another dispatch.
     const captures = frame.review ? [] : timeLogAliases(frame.timeLogFields, frame.limitReach);
+    // A box the photo cut off cannot be read: the shared reading gives `unclear`.
     let timeLog: TimeLogReading | undefined = !frame.review && frame.timeLogFields === "cut-off"
-      ? { state: "unclear", start: null, finish: null, minutes: null } : undefined;
+      ? readTimeLogCapture({ start: null, finish: null }) : undefined;
     if (local.length) {
       let dispatch: string | null = null;
       let transport: MarkingTransport | null = null;
