@@ -19,7 +19,7 @@ Do not release before sample approval, S3a #637, provider privacy verification, 
 
 Upload processing, calibration and marking share the configured family active-job count under the same family lock. Accepted unsent photos and reservations also count toward the bounded future queue. A worker stores dispatch intent before each transport attempt. It stores validated extraction before applying observations. It resumes stored extraction without another request. Two transport attempts and two job dispatches are the same shared limit, not multiplied limits. A cost with no verified maximum stops dispatch. No enabled production price bound ships in this change.
 
-The request contains one metadata-free whole normalized page and local item/region aliases with measured boxes. It contains no separate account, workbook, child or family identifiers, answer keys, printed examples, stored question text, or model authority to score. The one exception is a two-ways method region: it carries the question text, so the model can say whether the work solves it. It never carries the answer. Code checks each reading against trusted packages. An item that code cannot check stays pending or unscored. A two-ways item is marked from both methods and the answer; see [Two-ways marking](scan-pages.md).
+An answer-marking request contains one metadata-free whole normalized page and local item/region aliases with measured boxes. It contains no separate account, workbook, child or family identifiers, answer keys, printed examples, stored question text, or model authority to score. The one exception is a two-ways method region: it carries the question text, so the model can say whether the work solves it. It never carries the answer. Code checks each reading against trusted packages. An item that code cannot check stays pending or unscored. A two-ways item is marked from both methods and the answer; see [Two-ways marking](scan-pages.md).
 
 ## Effective results and follow-on slices
 
@@ -34,7 +34,7 @@ Parent solutions are withheld while any item is pending or needs a parent check.
 - Deletion or expiry fails the contract if a released response creates a mark, event, derivative or later dispatch.
 - Budget tests fail if charges plus outstanding reservations exceed USD 50, including at rollover and after deletion.
 - Completion fails if an all-unscored page needs a score, or a parent check counts as complete.
-- Privacy fails if a captured request has separate identity, keys, examples, free page text or crop-only input.
+- Privacy fails if a request includes separate identity, keys, examples or unrelated page text. A time-only request sends the two printed box crops and their local aliases.
 - Authorization fails if another family or anonymous caller can read images or results.
 - Local tests prove only synthetic workflow and local SQL behavior. They do not prove recognition accuracy, hosted permissions, camera readiness, browser layout, provider retention or release acceptance.
 
@@ -135,9 +135,33 @@ Production marking sends a page photo to Claude only on `anthropic` or `azure/gl
 
 The marking worker reads the exact item's answer and parts from `workbook_item_answers`. It binds each record to the family, child, workbook, page, printed revision and question before claim. The compatibility package supplies the existing Maya and parent answer views. The v2 teaching reference records the issued sheet and attempt. Its first-try marks feed the sheet-result rebuild.
 
-On the first page of a day, the first look can read two time boxes in the same request. The capture has local aliases and produces no observation or learning event. A readable pair uses two clear times in the same format and in order on the same day. A blank needs two visibly empty boxes. A missing response yields an unclear reading. If either box is cut off, the worker records an unclear reading without sending time-box aliases. Pages without a printed time log produce no capture.
+On the first page of a day, the answer-marking request also reads the two visible time boxes. The time log has local aliases and produces no answer observation or learning event. When no answer needs reading, the worker can send an optional request with only the Start and Finish box crops. It verifies both boxes against the print layout and uses the saved, straightened image at the print size. If either crop is missing, invalid, or cut off, the worker skips the optional request. A blank needs two visibly empty boxes. A failed or skipped read gives `unclear` and preserves a valid reading.
 
-The worker commits the answer extraction and the normalized capture under the same lease. The scan recovery run calls `recover_scan_time_logs` in a separate transaction after it finishes answer work. The sweep tries up to four due captures. Its cursor moves past busy families or rows and wraps to the oldest due capture. A failed time-log write sets a one-minute retry. The same family, child and print checks apply. Recovery clears the pending data after the write succeeds or the capture becomes ineligible. A saved readable time log takes priority over later attempts.
+Each optional attempt reserves and settles against the shared UTC monthly marking budget (D-208), including retries. A confirmed clean 429 releases its reservation. An unknown charge keeps the full reservation. If the budget refuses admission, the worker sends no optional request and preserves the saved marks. Check shared remaining capacity in the scan marking monitor when optional captures increase.
+
+### Time log rules (UNI-246)
+
+`readTimeLogCapture` in `src/lib/scan-marking-time-log.ts` is the one shared reading of a time log. The marking worker calls it, and the level-test booklet (UNI-254) must call it for its start and end times. Its input is the text of each box: `""` for an empty box and `null` for a box that could not be read. It gives a reading state (`read`, `blank` or `unclear`), the text of each box as read (also when the state is `unclear`), the resolved clock times as minutes of the day, and the minutes as a whole number.
+
+- Two empty boxes give `blank`.
+- A time is `H:MM`, with or without `am` or `pm` (`a.m.` and `p.m.` also). A time without am or pm can mean two clock times. The reading takes the pair where the end comes after the start with the fewest minutes between them, across noon or midnight when needed. For example, "11:50" to "12:10" is 20 minutes, and "11:50 pm" to "12:10 am" is 20 minutes.
+- A box that cannot be read, an end that is not after the start, or minutes outside `TIME_LOG_MINUTES` (1 to 90 minutes) give `unclear`. Two times written in the wrong order give `unclear` only when no reading puts the end after the start within the range: "9:23" to "9:05" is `unclear`, but "11:50" to "1:10" reads as 80 minutes (11:50 am to 1:10 pm).
+- The database copies the range: `recover_scan_time_log` saves a queued `read` outside 1 to 90 minutes as `unclear`, so it never replaces a `read`. The test of `scan-marking-time-log.ts` fails when the two ranges differ.
+- The minutes are never scored. A bad or missing time log never changes or holds back the page's marks.
+
+`workbook_time_logs` keeps one row for each book day (`workbook_time_logs_day_key`). A later photo of the day's first page never adds a row. It changes the day's reading by these rules (migration `20261202045436_workbook_v2_time_log_retake`):
+
+- A later `read` replaces any earlier reading, an earlier `read` included.
+- A later `blank` or `unclear` never replaces a `read`. A good reading is kept.
+- A later `blank` replaces an `unclear`. A later `unclear` fills only a day that has no reading yet.
+
+Only the newest photo can write: a page has one active photo (`scan_one_active_page`), and recovery needs a saved photo, so the capture of a replaced photo is cleared without a write. The day stores the minutes and the text as read, not the resolved clock times.
+
+A parent can retake a sent page when its marking ended `unfinished` (`retakeCandidate` in `src/lib/scan-retake.ts`). A fully marked page is ineligible for an ordinary parent retake.
+
+The worker commits the answer extraction and the normalized capture under the same lease. The scan recovery run calls `recover_scan_time_logs` in a separate transaction after it finishes answer work. The sweep tries up to four due captures. Its cursor moves past busy families or rows and wraps to the oldest due capture. A failed time-log write sets a one-minute retry. The same family, child and print checks apply. Recovery clears the pending data after the write succeeds or the capture becomes ineligible.
+
+Apply the time-log migration `20261202045436_workbook_v2_time_log_retake` before deploying the UNI-246 worker. For rollback, roll back all marking workers before any database downgrade. Keep the updated recovery function installed while pending corrections finish. Before a database downgrade, verify that no corrections remain in `scan_marking_jobs.pending_time_log`. The older function clears a pending correction when a day already has a valid reading. Reinstalling the newer function cannot replay a cleared correction.
 
 Apply the UNI-143 migrations before deploying the worker. An older worker can still mark v1. Run `supabase/tests/workbook_v2_scan_marking_hosted.sql` as the database owner through the Supabase Management API SQL endpoint, or with `psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workbook_v2_scan_marking_hosted.sql`. The probe calls recovery only for the photos that it creates. The exact `WORKBOOK_V2_SCAN_MARKING_PROBE_OK` exception confirms success and rolls back the probe. Treat every other result as a failure.
 
@@ -158,5 +182,7 @@ psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABA
 node supabase/tests/workbook_v2_scan_time_log_queue.cjs --prior
 psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
   -f supabase/migrations/20261129033302_workbook_v2_scan_time_log_queue.sql
+psql -X -1 -v ON_ERROR_STOP=1 -h "$SCAN_MARKING_SOCKET" -d "$SCAN_MARKING_DATABASE" \
+  -f supabase/migrations/20261202045436_workbook_v2_time_log_retake.sql
 node supabase/tests/workbook_v2_scan_time_log_queue.cjs
 ```

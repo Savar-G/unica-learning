@@ -1097,6 +1097,21 @@ describe("the Progress tab (#561, #1004)", () => {
       expect(await readProgress(readers.parent("parent-1"), "child-2", NOW)).toBeNull();
       expect(await readProgress(readers.parent("parent-2"), "child-2", NOW)).not.toBeNull();
     });
+    it("reads sheet progress only for the selected child after the tab gate", async () => {
+      const selected = { ...own, id: own.childId, firstName: "Learner", grade: 3, createdAt: "2026-10-01" };
+      const sibling = { ...selected, id: "child-3" };
+      const other = { ...selected, id: "other-child", parentId: "other-parent" };
+      const readers = memoryParentViewReaders({ children: [selected, sibling, other], ...card,
+        cards: [...card.cards, { ...card.cards[0], childId: sibling.id }] });
+      const seen: string[] = [];
+      const reader = { ...readers.parent("parent-1"), sheetProgress: async (id: string) => {
+        seen.push(id);
+        return { level: "Level 3", topic: { code: "3-1", title: "Addition" }, mastered: 4, pages: [], notices: [] };
+      } };
+      expect(await readProgress(reader, other.id, NOW)).toBeNull();
+      expect((await readProgress(reader, sibling.id, NOW))?.sheets?.mastered).toBe(4);
+      expect(seen).toEqual([sibling.id]);
+    });
     it("makes no read of the tallies when the tab is hidden", async () => {
       const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked, switches: { progress: false, maya: false, scanPages: false } });
       await readProgress(readers.parent("parent-1"), "child-1", NOW);

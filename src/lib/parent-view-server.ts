@@ -102,6 +102,11 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (error) throw new Error(`corrections read: ${error.message}`);
       return data.map((c) => ({ workbookId: c.workbook_id, deliveredAt: c.delivered_at, auditId: c.audit_id }));
     },
+    sheetProgress: env.PARENT_SHEET_PROGRESS === "on" ? async child => {
+      if (!admin) throw new Error("Workbook progress unavailable");
+      const { parentSheetProgress } = await import("./parent-sheet-progress");
+      return parentSheetProgress(admin, parent, child);
+    } : undefined,
     async shippedWorkbooks() {
       const { data, error } = await session.from("workbooks").select("id, child_id, number, shipped_at, generator, levels").eq("status", "shipped");
       if (error) throw new Error(`workbooks read: ${error.message}`);

@@ -241,3 +241,9 @@ The monthly store checks this value before it reads candidates and before each l
 - `public.email_copies` keeps what was sent, with the link tokens hidden. The admin dashboard lists both kinds. Clicks are not counted, so the admin shows no click rate for this email.
 
 A signed-out parent who opens the link goes to sign-in and then back to the same child (`signInPath`). The email says nothing about results: no level, no percent right and no comparison. It names the child, never she or her.
+
+## V2 sheet progress
+
+With `PARENT_SHEET_PROGRESS=on`, the Progress tab uses the selected child’s latest shipped workbook to choose the level. The switch defaults off. A v1 workbook keeps the existing history view. A v2 workbook uses its frozen snapshot and the computed position from shipped sheets, accepted scans and sheet results. Only confirmed mastery counts. Repeat page numbers refer to the printed bank pages. The projection uses the latest shipped pace for the next ten-day book. FA4 notices use the existing `SHEET_HELP_NOTICES` switch and authenticated lesson link.
+
+The [UNI-36 marks layer](https://linear.app/unica-learning/issue/UNI-36) supplies effective first tries to the [sheet-result rebuild](workbook-v2-results.md). Progress reads the results and shows its unavailable state while they lag the marks revision.
