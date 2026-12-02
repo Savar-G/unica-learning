@@ -1,14 +1,14 @@
-// Decimal item semantics are independent of the eventual column and stacked-fraction drawers.
 import { ANSWER_RULES } from "../answer-kinds";
 import { printedExpressionFits } from "./expression-read";
+// Exact expression questions share the same bank limits and printed-row contract.
 import type { Answer } from "../contract";
-import { columnCalculation, decimalLiteral, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./decimal-expression";
-import { expressionFace, simplestText } from "./fraction";
+import { columnCalculation, decimalLiteral, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./rational-expression";
+import { expressionFace, simplestText, type Fraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf, type Exact } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-type DecimalFamily = "place-name" | "place" | "to-fraction" | "expression" | "column" | "from-fraction";
+type ExpressionFamily = "place-name" | "place" | "to-fraction" | "expression" | "column" | "from-fraction" | "fraction-expression";
 interface Question { expression: string }
 interface Limits { expressions: string[] }
 const PLACE_NAMES = ["tenths", "hundredths", "thousandths"] as const;
@@ -18,12 +18,12 @@ function sumOfDecimalAnd(text: string, other: RegExp): boolean {
   return terms.length === 2 && ((decimalLiteral.test(terms[0]) && other.test(terms[1])) || (other.test(terms[0]) && decimalLiteral.test(terms[1])));
 }
 
-function fitsFamily(family: DecimalFamily, text: string): boolean {
+function fitsFamily(family: ExpressionFamily, text: string): boolean {
   if (family === "place" || family === "place-name") return decimalLiteral.test(text);
   if (family === "to-fraction") return decimalLiteral.test(text) || sumOfDecimalAnd(text, wholeLiteral);
   if (family === "from-fraction") return fractionLiteral.test(text) || sumOfDecimalAnd(text, fractionLiteral);
   if (family === "column") return columnCalculation.test(text) && text.includes(".");
-  return text.includes("/") && text.includes(".") && / [-+×÷] /.test(text);
+  return text.includes("/") && text.includes(".") === (family === "expression") && / [-+×÷] /.test(text);
 }
 
 function exactDecimal(value: Exact): string | null {
@@ -34,7 +34,20 @@ function exactDecimal(value: Exact): string | null {
   return (digits.slice(0, -6) + "." + digits.slice(-6)).replace(/0+$/, "").replace(/\.$/, "");
 }
 
-function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
+function stepOperand(value: Fraction): string {
+  return value.top < 0 ? "(0 - " + simplestText({ top: -value.top, bottom: value.bottom }) + ")" : simplestText(value);
+}
+
+function fractionSteps(expression: string) {
+  const lines: string[] = [];
+  const result = evaluateExpression(expression, (left, op, right, value) => {
+    lines.push(stepOperand(left) + " " + op + " " + stepOperand(right) + " = " + stepOperand(value));
+  });
+  if (!result) throw new Error("Invalid fraction expression");
+  return [...lines, simplestText(result)].map(text => ({ text, marks: [] }));
+}
+
+function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
   const answerKind = family === "place-name" ? "place-name" : family === "from-fraction" || family === "column" ? "decimal" : "fraction";
   const part = (value: string): Answer => ({ parts: [{ name: "answer", kind: answerKind, value }] });
   const prefix = family === "place" ? "Value of last digit in " : family === "place-name" ? "Place of last digit in " : "";
@@ -52,11 +65,11 @@ function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
   };
   const answer = ({ expression }: Question) => {
     const found = result(expression);
-    if (found === null) throw new Error("Invalid decimal question");
+    if (found === null) throw new Error("Invalid expression question");
     return part(found);
   };
   return {
-    id: "decimal." + family, version: 1, answerKind,
+    id: family === "fraction-expression" ? "frac.expression" : "decimal." + family, version: 1, answerKind,
     readLimits(raw) {
       const fields = readLimitFields(raw, {}, {}, {}, {
         expressions(row) {
@@ -80,6 +93,7 @@ function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
     }),
     answer,
     steps(q) {
+      if (family === "fraction-expression") return fractionSteps(q.expression);
       const value = answer(q).parts[0].value;
       if (family === "place-name") {
         const places = q.expression.split(".")[1].length;
@@ -109,9 +123,10 @@ function makeDecimalShape(family: DecimalFamily): Shape<Limits, Question> {
   };
 }
 
-export const decimalPlaceName = makeDecimalShape("place-name");
-export const decimalPlace = makeDecimalShape("place");
-export const decimalToFraction = makeDecimalShape("to-fraction");
-export const decimalExpression = makeDecimalShape("expression");
-export const decimalColumn = makeDecimalShape("column");
-export const decimalFromFraction = makeDecimalShape("from-fraction");
+export const decimalPlaceName = expressionShape("place-name");
+export const decimalPlace = expressionShape("place");
+export const decimalToFraction = expressionShape("to-fraction");
+export const decimalExpression = expressionShape("expression");
+export const decimalColumn = expressionShape("column");
+export const decimalFromFraction = expressionShape("from-fraction");
+export const fractionExpression = expressionShape("fraction-expression");

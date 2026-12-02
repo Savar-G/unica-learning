@@ -162,7 +162,7 @@ describe("the contract writer", () => {
     expect(straight.data.some(pixel => pixel < 16)).toBe(true);
     const image = await pagePng(straight);
     const calibration: ScanCalibrationResult = { calibration: geometry, parts: ["straight"], sheetCheck: 1 };
-    const first = await markPublishedPage(payload, 1, image, calibration, true);
+    const first = await markPublishedPage(payload, 1, image, calibration, { alreadyScored: true });
     expect(first.status).toBe("finished");
     expect(first.requests).toHaveLength(1);
     const [wire] = first.requests;
@@ -195,7 +195,7 @@ describe("the contract writer", () => {
     const [a, b] = wrongBoxes.pages[0].printContract.captures![0].fields;
     [a.box, b.box] = [b.box, a.box];
     for (const [book, bytes, calibrated] of [[payload, image, cutoff], [payload, wrongSize, calibration], [wrongBoxes, image, calibration]] as const) {
-      const rejected = await markPublishedPage(book, 1, bytes, calibrated, true);
+      const rejected = await markPublishedPage(book, 1, bytes, calibrated, { alreadyScored: true });
       expect(rejected.status).toBe("finished");
       expect(rejected.requests).toEqual([]);
       expect(rejected.calls).not.toContain("admit");
