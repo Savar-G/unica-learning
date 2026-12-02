@@ -100,6 +100,7 @@ export interface ParentViewReader {
   /** The children with a confirmed delivery, one row per delivered workbook. */
   deliveries(): Promise<DeliveryRecord[]>;
   deliveryCorrections(): Promise<DeliveryCorrectionRecord[]>;
+  sheetProgress?: (child: string) => Promise<ParentSheetProgress | null>;
   shippedWorkbooks(): Promise<ShippedWorkbook[]>;
   /** The family's dispatch emails' delivery details (carrier, tracking), one row per numbered workbook. */
   dispatches(): Promise<DispatchRecord[]>;
@@ -662,8 +663,17 @@ async function readFirstDeliveryMonth(reader: ParentViewReader, childId: string,
   return firstDeliveryMonth(deliveries, corrections, childId, zone);
 }
 
+export interface ParentSheetProgress {
+  level: string;
+  topic?: { code: string; title: string };
+  pages: string[];
+  mastered: number;
+  notices: { id: string; skill: string; child: { first_name: string } }[];
+}
+
 /** The Progress tab (#561, #1004): the tiles, the weekly and monthly line, and the math topics. */
 export interface ProgressView {
+  sheets?: ParentSheetProgress;
   child: ChildView;
   /** Null before the first marked page, and when `unavailable`: the tab then shows no chart and no numbers. */
   progress: ProgressNumbers | null;
@@ -710,6 +720,14 @@ const tallies = (results: readonly SkillTestResult[]): SkillTestResult[] =>
 export async function readProgress(reader: ParentViewReader, childId: string, now: number): Promise<ProgressView | null> {
   const child = await readChild(reader, childId, now);
   if (!child || !child.tabs.includes("progress")) return null;
+  if (reader.sheetProgress) {
+    try {
+      const sheets = await reader.sheetProgress(child.id);
+      if (sheets) return { child, sheets, progress: null, unavailable: false };
+    } catch {
+      return { child, progress: null, unavailable: true };
+    }
+  }
   let markingFailed = false;
   const [children, family, tests, reports, workbooks, marking, scans, deliveries, corrections] = await Promise.all([
     reader.children(), reader.family(), reader.tests(), reader.reports(), reader.shippedWorkbooks(),

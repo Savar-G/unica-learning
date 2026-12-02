@@ -52,8 +52,9 @@ export function answerKindOf(item: BookItem): AnswerKind {
   return kinds[0];
 }
 
-/** A stored value as the package holds it: a whole number or a decimal, a fraction (3/4, 11/4) or a mixed number (2 3/4). */
-function valueOf(value: string): AnswerValue {
+/** Preserve the answer’s written kind in the package used by the parent answer key. */
+function valueOf(value: string, kind: AnswerKind): AnswerValue {
+  if (kind === "place-name") return { type: "text", value };
   const written = value.includes("/") ? writtenFraction(value) : null;
   if (!written?.fraction) {
     const number = Number(value);
@@ -201,10 +202,11 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
     const unit = p.kind === "quantity" ? p.unit ?? null : null;
-    const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value);
+    const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value, p.kind);
     return { id: regionId(p.name), kind: "box", label: unit, answer };
   });
-  const packageItem: Item = { format: regions.length === 1 ? "write-number" : "boxes", scorable: false, parentChecked: false, regions, checks: [], error: null };
+  const format = item.answer.parts[0].kind === "place-name" ? "write-words" : "write-number";
+  const packageItem: Item = { format: regions.length === 1 ? format : "boxes", scorable: false, parentChecked: false, regions, checks: [], error: null };
   return {
     id: `v2:${item.id}`, ref, templateId: null, textSource: "code", text: promptOf(item.face), item: packageItem,
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },

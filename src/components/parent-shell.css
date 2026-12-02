@@ -100,7 +100,6 @@
 .pd-test-go .acct-done, .pd-test-go .acct-start .small { display: block; max-width: none; text-align: left; }
 .pd-test-go a.btn:not(.ghost), .pd-test-go a.btn:not(.ghost):hover { color: #fff; }
 .pd-go-short, .pd-go-status { display: none; }
-.pd-k { font: 400 12px/1.3 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-2); }
 .pd-after { display: grid; gap: 14px; padding: 0 4px; }
 .pd-card { border-radius: 20px; background: #fff; box-shadow: var(--pd-shadow); padding: clamp(20px, 2.2vw, 28px); }
 [data-look="warm"] .pd-card h2 { margin: 0 0 14px; font: var(--parent-section-weight) var(--parent-section-size)/1.3 var(--sans); letter-spacing: -0.02em; }

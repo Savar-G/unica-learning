@@ -33,6 +33,12 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
+  if (working === "place-name") {
+    const places = /^Place of last digit in (?:0|[1-9]\d*)\.(\d{1,3})=□$/.exec(rows[0])?.[1].length;
+    if (!places || rows.length !== 1 || steps.length !== 2) return "the place-name steps must explain one decimal point";
+    const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
+    return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
+  }
   if (working === "fractions" || working === "polynomial") return fractionLinesProblem(steps, answer);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
@@ -54,7 +60,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
   const exact = question.working === "fractions" || question.working === "polynomial";
-  const read = exact ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);

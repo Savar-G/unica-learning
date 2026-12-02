@@ -74,19 +74,31 @@ function linesOf({ step, direction, start, offStep, terms }: SkipCountLimits): L
 
 interface Group { lines: Lines; blanks: number[][] }
 /** The lines of some limits with the choices of blanks that go with them. */
-function groups(limits: SkipCountLimits): Group[] {
+function makeGroups(limits: SkipCountLimits): Group[] {
   const byTerms = new Map<number, number[][]>();
   for (let terms = limits.terms.min; terms <= limits.terms.max; terms++) byTerms.set(terms, choices(limits, terms));
   return linesOf(limits).map((lines) => ({ lines, blanks: byTerms.get(lines.terms) ?? [] })).filter(({ blanks }) => blanks.length > 0);
 }
 
+const lineKey = (step: number, terms: number) => `${step}/${terms}`;
+
+function catalogOf(limits: SkipCountLimits) {
+  const groups = makeGroups(limits);
+  const blankKeys = new Map<number, Set<string>>();
+  for (const { lines: { terms }, blanks } of groups) {
+    if (!blankKeys.has(terms)) blankKeys.set(terms, new Set(blanks.map((places) => places.join(","))));
+  }
+  return { groups, blankKeys, lines: new Map(groups.map(({ lines }) => [lineKey(lines.step, lines.terms), lines])) };
+}
+
+// Only parsed limits retain a catalog. The entry goes away with the parsed row.
+const parsedCatalogs = new WeakMap<SkipCountLimits, ReturnType<typeof catalogOf>>();
+const groups = (limits: SkipCountLimits) => parsedCatalogs.get(limits)?.groups ?? makeGroups(limits);
 const sizeOf = ({ lines, blanks }: Group): number => lines.count * blanks.length;
 const countAll = (all: readonly Group[]): number => all.reduce((sum, group) => sum + sizeOf(group), 0);
 const count = (limits: SkipCountLimits): number => countAll(groups(limits));
 
-function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion> {
-  const all = groups(limits);
-  let place = pick(seed, countAll(all));
+function itemAt(all: readonly Group[], place: number): Item<SkipCountQuestion> {
   for (const group of all) {
     const { lines, blanks } = group;
     if (place < sizeOf(group)) return item({ start: lines.first + Math.floor(place / blanks.length) * lines.every, step: lines.step, terms: lines.terms, blanks: [...blanks[place % blanks.length]] });
@@ -95,17 +107,28 @@ function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion
   throw new Error("the count is wrong");
 }
 
+function space(limits: SkipCountLimits) {
+  const all = groups(limits);
+  return { count: countAll(all), at: (index: number) => itemAt(all, index) };
+}
+
+function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion> {
+  const indexed = space(limits);
+  return indexed.at(pick(seed, indexed.count));
+}
+
 /** Whether data is a question of the limits: a line of some group (its step, its terms and a start of it) with a choice of blanks of that group. */
 function contains(question: unknown, limits: SkipCountLimits): boolean {
   const fields = wholeFields(question, ["start", "step", "terms"] as const);
   const blanks = (question as { blanks?: unknown } | null)?.blanks;
   if (!fields || !Array.isArray(blanks) || !blanks.every((n) => typeof n === "number" && Number.isSafeInteger(n))) return false;
   if (!isExactly(question, { ...fields, blanks })) return false;
-  return groups(limits).some(({ lines, blanks: choices }) => {
-    const offset = fields.start - lines.first;
-    const isStart = offset >= 0 && offset % lines.every === 0 && offset / lines.every < lines.count;
-    return lines.step === fields.step && lines.terms === fields.terms && isStart && choices.some((one) => one.length === blanks.length && one.every((n, i) => n === blanks[i]));
-  });
+  const catalog = parsedCatalogs.get(limits) ?? catalogOf(limits);
+  const lines = catalog.lines.get(lineKey(fields.step, fields.terms));
+  if (!lines) return false;
+  const offset = fields.start - lines.first;
+  return offset >= 0 && offset % lines.every === 0 && offset / lines.every < lines.count
+    && catalog.blankKeys.get(fields.terms)!.has(blanks.join(","));
 }
 
 /** The order in which steps get harder: 2, 10 and 5 first, then by size. */
@@ -175,7 +198,11 @@ export const skipCount: Shape<SkipCountLimits, SkipCountQuestion> = {
   id: "count.skip",
   version: 1,
   answerKind: "whole-number",
-  readLimits: (raw) => readLimitsThat<SkipCountLimits>(readLimitFields(raw, BOUNDS, WORDS), count),
+  readLimits: (raw) => readLimitsThat<SkipCountLimits>(readLimitFields(raw, BOUNDS, WORDS), (limits) => {
+    const catalog = catalogOf(limits);
+    parsedCatalogs.set(limits, catalog);
+    return countAll(catalog.groups);
+  }),
   generate,
   answer,
   solveAgain,
@@ -185,6 +212,7 @@ export const skipCount: Shape<SkipCountLimits, SkipCountQuestion> = {
   worstCase,
   forms,
   count,
+  space,
   contains,
   face: (q) => ({
     kind: "sequence",

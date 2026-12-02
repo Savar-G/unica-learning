@@ -45,8 +45,8 @@ export interface ProcessMarkingOptions {
    */
   onNoClient?: () => void;
   /**
-   * Called when the photo was deferred on a clean 429 the database confirmed (`runScanMarking`'s `onRateLimit`, #868):
-   * the provider is limiting us, so the recovery run stops there, as it does with no client.
+   * Called when a clean 429 confirmed by the database ends the read (`runScanMarking`'s `onRateLimit`, #868).
+   * Recovery stops before the next photo, even if the current photo finishes.
    */
   onRateLimit?: (retryAfterMs: number | null) => void;
 }

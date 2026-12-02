@@ -2,6 +2,15 @@ import { validExpression, matchExpression, expressionForms } from "./polynomial-
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
+// Compare decimal digits as written so rounding cannot turn a nearby value into the key.
+function decimalValue(text: string): string | null {
+  if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(text)) return null;
+  const [integer, fraction = ""] = text.split(".");
+  const whole = integer.replace(/^0+/, "") || "0";
+  const places = fraction.replace(/0+$/, "");
+  return places ? `${whole}.${places}` : whole;
+}
+
 const DIGIT = /^[0-9]$/;
 
 /** The text of a whole number, or null. Every kind reads its number with `exactNumber`, and nothing else. */
@@ -129,6 +138,20 @@ export const ANSWER_RULES = {
     isValue: isSimplest, name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match: matchSimplest,
+  },
+  "place-name": {
+    name: "decimal place name", unit: false, region: "box", reading: "text",
+    isValue: (value) => ["tenths", "hundredths", "thousandths"].includes(value),
+    acceptedForms: (part) => [part.value],
+    match(text, part) {
+      const name = text.toLowerCase();
+      return exactly(this.isValue(name) ? name : null, part);
+    },
+  },
+  decimal: {
+    isValue: (value) => decimalValue(value) === value && exactNumber(value, false) !== null, name: "exact decimal", unit: false, region: "box", reading: "text",
+    acceptedForms: (part) => [part.value],
+    match: (text, part) => exactly(decimalValue(text), part),
   },
   "improper-fraction": {
     isValue: isImproper, name: "improper fraction in lowest terms", unit: false, region: "box", reading: "text",
