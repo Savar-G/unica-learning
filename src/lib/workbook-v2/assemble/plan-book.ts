@@ -3,16 +3,14 @@
 // the result is plain JSON for `planBook` and `buildBook`.
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
-import type { BookHistory, HistoryItem, LastAttempt, SeenPhrasing } from "../build/book-history";
+import { historyItems, phrasingOf, type BookHistory, type LastAttempt, type SeenPhrasing } from "../build/book-history";
 import { readBookRequest } from "../build/book-input";
 import type { BuiltBook } from "../build/build-book";
 import { checkPageFrame } from "../checks/page-rules";
 import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { buildPages } from "../layout/build-pages";
-import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
-import { questionKey } from "../shapes/shape";
-import { STORY_SHAPE_ID, storyShape, type StoryQuestion } from "../shapes/story";
+import { SHAPES, type ShapeLibrary } from "../shapes";
 import type { ChildPosition, QueueEntry, QueueReason } from "./position";
 
 /** The pages of a cover: front, inside front with the plan, inside back, back. */
@@ -193,23 +191,19 @@ export function planNextBook(input: NextBookInput): NextBook {
   return layoutProblems.length > 0 ? { ok: false, problems: layoutProblems } : { ok: true, request: plain.value as BookRequestJson, sheets: chosen };
 }
 
-function shapeOf(id: string, shapes: ShapeLibrary): Shape {
-  const shape = id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id);
-  if (!shape) throw new Error(`a built book has a question of the unknown shape "${id}"`);
-  return shape;
-}
+export type PrintedHistoryItem = Pick<BookItem, "id" | "sheetId" | "side" | "rowId" | "shape" | "question">;
 
 /**
  * The history of a child from its earlier books, oldest first: each book's question identities in printed order, the last
  * attempt of each sheet with its questions on each side in printed order, and the phrasings of word problems it read.
  * It needs only the id of each book and its items, whose ids name their sheet and attempt (`<sheet>/<attempt>/...`).
  */
-export function historyFromBooks(books: readonly { record: Pick<BuiltBook["record"], "bookId">; items: readonly BookItem[] }[], shapes: ShapeLibrary = SHAPES): BookHistory {
+export function historyFromBooks(books: readonly { record: Pick<BuiltBook["record"], "bookId">; items: readonly PrintedHistoryItem[] }[], shapes: ShapeLibrary = SHAPES): BookHistory {
   const last = new Map<string, LastAttempt>();
   const phrasings = new Map<string, SeenPhrasing>();
   const history: BookHistory = { books: [], lastAttempts: [], seenPhrasings: [] };
   for (const book of books) {
-    const items: HistoryItem[] = book.items.map((item) => ({ shape: item.shape, key: questionKey(shapeOf(item.shape, shapes), item.question) }));
+    const items = historyItems(book.items, shapes);
     history.books.push({ bookId: book.record.bookId, items });
     const attempts = new Map<string, number>();
     for (const item of book.items) attempts.set(item.sheetId, Math.max(Number(item.id.split("/")[1]), attempts.get(item.sheetId) ?? 0));
@@ -218,9 +212,9 @@ export function historyFromBooks(books: readonly { record: Pick<BuiltBook["recor
       const own = book.items.flatMap((item, i) => (item.sheetId === sheetId && item.id.startsWith(`${sheetId}/${attempt}/`) ? [{ item, key: items[i].key }] : []));
       last.set(sheetId, { sheetId, attempt, items: own.map(({ item, key }) => ({ shape: item.shape, key, side: item.side, rowId: item.rowId, form: canonicalJson(item.question) })) });
     }
-    for (const item of book.items.filter((i) => i.shape === STORY_SHAPE_ID)) {
-      const { question, phrasing } = item.question as StoryQuestion;
-      phrasings.set(`${question}/${phrasing}`, { question, phrasing });
+    for (const item of book.items) {
+      const seen = phrasingOf(item);
+      if (seen) phrasings.set(`${seen.question}/${seen.phrasing}`, seen);
     }
   }
   return { ...history, lastAttempts: [...last.values()], seenPhrasings: [...phrasings.values()] };
