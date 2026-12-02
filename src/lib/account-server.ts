@@ -29,6 +29,7 @@ export async function createFamily(
   child: ChildInput,
 ): Promise<Admission> {
   const { data, error } = await admin.rpc("create_family", {
+    ...(child.interests?.length && { p_interests: child.interests }),
     p_parent: id, p_name: parent.name, p_email: parent.email, p_postal: null, p_source: parent.source,
     p_child_name: child.firstName, p_child_grade: child.grade, p_child_province: child.province, p_phone: parent.phone,
   });

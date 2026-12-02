@@ -21,17 +21,25 @@ export type LearningStyle = (typeof LEARNING_STYLES)[number]["id"];
 export const STYLE_MAX = 2;
 
 /** The settings of the story problems. */
+export const INTEREST_QUESTION = "What is your child interested in?";
+export const INTEREST_MAX = 3;
 export const INTERESTS = [
   { id: "animals", label: "Animals" },
   { id: "sports", label: "Sports" },
+  { id: "games", label: "Video games" },
   { id: "space", label: "Space" },
-  { id: "cooking", label: "Cooking" },
-  { id: "games", label: "Games" },
   { id: "music", label: "Music" },
-  { id: "art", label: "Art and drawing" },
-  { id: "nature", label: "Nature" },
-  { id: "vehicles", label: "Cars and trains" },
-  { id: "building", label: "Building things" },
+  { id: "art", label: "Art and crafts" },
+  { id: "nature", label: "Nature and outdoors" },
+  { id: "building", label: "Building and robots" },
+  { id: "cooking", label: "Cooking and baking" },
+  { id: "vehicles", label: "Vehicles" },
+  { id: "fantasy", label: "Fantasy and magic" },
+  { id: "dinosaurs", label: "Dinosaurs" },
+  { id: "dance", label: "Dance" },
+  { id: "friends", label: "Friends and school" },
+  { id: "mystery", label: "Mystery and adventure" },
+  { id: "fashion", label: "Fashion" },
 ] as const;
 export type Interest = (typeof INTERESTS)[number]["id"];
 
@@ -107,6 +115,8 @@ export const LEARNING_ROUTE = "/api/account/learning";
 /** The account page with the questions for one child. */
 export const learningPath = (childId: string) => `/account/learning/${childId}`;
 
+export const interestPath = (childId: string) => learningPath(childId) + "?interests=1#child-interests";
+
 export interface LearningRequest extends LearningAnswers {
   child: string;
 }
@@ -133,12 +143,14 @@ function knownIds<T extends string>(value: unknown, known: readonly string[], ma
   return new Set(value).size === value.length ? (value as T[]) : null;
 }
 
+export const parseInterests = (value: unknown) => knownIds<Interest>(value, INTEREST_IDS, INTEREST_MAX);
+
 /** The parent's answers from a request body, or null when anything is not one of the offered answers. */
 export function parseLearning(body: unknown): LearningAnswers | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   const styles = knownIds<LearningStyle>(b.styles, STYLE_IDS, STYLE_MAX);
-  const interests = knownIds<Interest>(b.interests, INTEREST_IDS, INTEREST_IDS.length);
+  const interests = parseInterests(b.interests);
   if (!styles || !interests) return null;
   if (b.note !== undefined && b.note !== null && typeof b.note !== "string") return null;
   const note = typeof b.note === "string" ? b.note.trim() : "";

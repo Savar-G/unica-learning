@@ -38,7 +38,8 @@ describe("parseLearning", () => {
     expect(parseLearning({ styles: ["stories", "pictures", "worked"] })).toBeNull();
     expect(parseLearning({ styles: ["videos"] })).toBeNull();
     expect(parseLearning({ styles: ["stories", "stories"] })).toBeNull();
-    expect(parseLearning({ interests: ["dinosaurs"] })).toBeNull();
+    expect(parseLearning({ interests: ["unknown"] })).toBeNull();
+    expect(parseLearning({ interests: ["fashion", "dance", "dinosaurs", "mystery"] })).toBeNull();
     expect(parseLearning({ interests: ["space", "space"] })).toBeNull();
   });
 

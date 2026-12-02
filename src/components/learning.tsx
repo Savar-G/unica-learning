@@ -9,6 +9,7 @@
 // D-325: the feeling about math and the main goal moved to the goals step right after signup (/account/goals). The card
 // no longer asks them and the route no longer writes them; the summary still shows them, and only the card's own answers
 // count as answered (cardAnswered).
+import { InterestPicker } from "@/components/interest-picker";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
@@ -16,7 +17,7 @@ import {
   cardAnswered,
   feelingLabel,
   goalLabel,
-  INTERESTS,
+  INTEREST_MAX,
   interestLabel,
   LEARNING_ROUTE,
   LEARNING_STYLES,
@@ -25,7 +26,7 @@ import {
   styleLabel,
   WEEKLY_TIMES,
   weeklyTimeLabel,
-  type Interest,
+
   type LearningAnswers,
   type LearningRequest,
   type LearningResult,
@@ -79,9 +80,9 @@ export function LearningSummary({ answers }: { answers: LearningAnswers }) {
 }
 
 /** `place`: on the report (with Skip) or on its own account page. */
-export function LearningStep({ childId, name, start, place }: { childId: string; name: string; start: LearningAnswers | null; place: "report" | "account" }) {
+export function LearningStep({ childId, name, start, place, editInterests = false }: { childId: string; name: string; start: LearningAnswers | null; place: "report" | "account"; editInterests?: boolean }) {
   const [saved, setSaved] = useState<LearningAnswers | null>(cardAnswered(start) ? start : null);
-  const [state, setState] = useState<State>(cardAnswered(start) ? "saved" : "ask");
+  const [state, setState] = useState<State>(!editInterests && cardAnswered(start) ? "saved" : "ask");
   const [form, setForm] = useState<LearningAnswers>(start ?? EMPTY);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -97,11 +98,12 @@ export function LearningStep({ childId, name, start, place }: { childId: string;
     sending.current = true;
     setBusy(true);
     setFailed(false);
+    const preserveInterests = form.interests.length > INTEREST_MAX && form.interests === saved?.interests;
     const body: LearningRequest = { child: childId, ...form, note: form.note.trim() };
     let httpStatus = 0;
     let result: LearningResult | null = null;
     try {
-      const res = await fetch(LEARNING_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(LEARNING_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(preserveInterests ? { ...body, interests: undefined, preserveInterests: true } : body) });
       httpStatus = res.status;
       result = (await res.json()) as LearningResult;
     } catch {}
@@ -181,17 +183,7 @@ export function LearningStep({ childId, name, start, place }: { childId: string;
           </div>
         </fieldset>
 
-        <fieldset className="lrn-q">
-          <legend>What is {name} interested in? <span>Optional. We set the story problems in these.</span></legend>
-          <div className="lrn-picks">
-            {INTERESTS.map((i) => (
-              <label key={i.id} className="lrn-pick is-small">
-                <input type="checkbox" checked={form.interests.includes(i.id)} onChange={() => setForm((f) => ({ ...f, interests: toggle<Interest>(f.interests, i.id) }))} />
-                {i.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div id="child-interests"><InterestPicker selected={form.interests} onChange={(interests) => setForm((f) => ({ ...f, interests }))} /></div>
 
         <div className="lrn-q fld">
           <label htmlFor={`lrn-note-${childId}`}>What does {name} find hard in math? <span>Optional.</span></label>
@@ -207,7 +199,7 @@ export function LearningStep({ childId, name, start, place }: { childId: string;
 
       {failed && <p className="lrn-note" role="alert">We could not save your answers. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>}
       <div className="lrn-actions">
-        <button className="btn sm" type="submit" disabled={busy || (empty && !saved)} aria-busy={busy}>
+        <button className="btn sm" type="submit" disabled={busy || (empty && !saved) || (form.interests.length > INTEREST_MAX && form.interests !== saved?.interests)} aria-busy={busy}>
           {busy ? <span className="spin" role="img" aria-label="Saving" /> : empty && saved ? "Clear answers" : "Save answers"}
         </button>
         {saved ? <button className="btn sm ghost" type="button" onClick={() => setState("saved")} disabled={busy}>Cancel</button>
