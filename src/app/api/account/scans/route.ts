@@ -65,6 +65,6 @@ export async function GET(request: Request) {
     const placed = new Set(reviewOffers.filter((offer) => offer.placed).map((offer) => offer.photo_id));
     const photos = placed.size ? stack.photos.map((photo) => placed.has(photo.id) && !photo.sentAt
       ? { ...photo, check: "none", reason: null, photoCheckRequired: false } : photo) : stack.photos;
-    return scanJson({ checks, marking, ...stack, photos, ...(reviewOffers.length ? { reviewOffers } : {}) });
+    return scanJson({ checks, marking, ...stack, photos, ...(reviews ? { reviewOffers } : {}) });
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return scanJson({ error: "unavailable" }, 503); }
 }

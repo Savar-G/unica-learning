@@ -369,6 +369,7 @@ it("retakes a refused page, keeping the old photo until the server accepts its r
 it("shows a receipt after a parent chooses to send a twice-refused scan to the team", async () => {
   const backend = global.fetch;
   localStorage.clear();
+  twoChildren();
   let requested = false;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (path === "/api/account/scans/candidate/team-review") {
@@ -377,10 +378,13 @@ it("shows a receipt after a parent chooses to send a twice-refused scan to the t
       return Response.json({ status: "received" });
     }
     const response = await backend(path, init);
-    if (!path.startsWith("/api/account/scans?child=")) return response;
+    if (path.startsWith("/api/account/scans?child=child")) return Response.json({ ...await response.json(), reviewOffers: [] });
+    if (!path.startsWith("/api/account/scans?child=other")) return response;
     return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
   });
   await render();
+  expect(button("Send it to our team")).toBeUndefined();
+  await changeChild();
   expect(requested).toBe(false);
   await act(async () => button("Send it to our team")!.click());
   await settle();
