@@ -40,6 +40,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.product": "multiply square roots and accept equivalent radical forms",
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
   "complex.product": "multiply a complex number by i",
+  "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",

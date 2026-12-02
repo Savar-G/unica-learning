@@ -1,3 +1,4 @@
+import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
 import { inequalityRegistration } from "./registrations/ineq-linear";
 import { simplifyRootRegistration } from "./registrations/root-simplify";
@@ -83,4 +84,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   productRootRegistration,
   inequalityRegistration,
   complexRegistration,
+  rationalRootsRegistration,
 ];
