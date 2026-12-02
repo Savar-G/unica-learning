@@ -51,6 +51,20 @@ it("defer passes on the database's answer and throws (and logs) on any other ans
   expect(JSON.stringify(log.mock.calls)).not.toContain(ref.photo);
 });
 
+it("sends the literal time log and elapsed minutes without resolved clock times", async () => {
+  const store = scanMarkingStore(db);
+  for (const timeLog of [
+    { state: "read", start: "11:50", finish: "12:10", minutes: 20, startMinutes: 710, endMinutes: 730 },
+    { state: "unclear", start: "9:5", finish: "9:23", minutes: null, startMinutes: null, endMinutes: null },
+  ] as const) {
+    answers.push(true);
+    expect(await store.extract(ref, "token", [], "model", null, timeLog)).toBe(true);
+    const { state, start, finish, minutes } = timeLog;
+    expect(calls.at(-1)).toMatchObject({ action: "extract" });
+    expect(calls.at(-1)?.data.timeLog).toEqual({ state, start, finish, minutes });
+  }
+});
+
 it("scores the exact published v2 item instead of a conflicting compatibility answer", async () => {
   const { deps, memory, request, rowsOf, CHILD } = await import("./workbook-v2-publish/publish.fixtures");
   const { publishV2Book } = await import("./workbook-v2-publish/job");

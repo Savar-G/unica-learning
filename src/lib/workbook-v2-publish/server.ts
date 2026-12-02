@@ -15,6 +15,7 @@ export function serverDeps(): JobDeps | null {
   const db = adminClient();
   if (!db) return null;
   return {
+    historyWriter: process.env.WORKBOOK_V2_COMPACT_HISTORY === "on" ? "compact" : "legacy",
     store: v2PublishStore(db),
     files: v2Files(db),
     renderer: () => openRenderer(process.env.VERCEL ? vercelAssets(process.cwd()) : projectAssets(process.cwd(), homedir(), process.platform, process.arch)),

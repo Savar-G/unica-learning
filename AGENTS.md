@@ -16,7 +16,7 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 ## Agent skills
 
-- **Installed skills:** `.agents/skills/` (symlinked in `.claude/skills/`, `skills-lock.json`; `npx skills update`).
+- **Installed skills:** `.agents/skills/` (`skills-lock.json`; `npx skills update`).
 - **Issue tracker:** Linear `unica-learning` (`UNI`, sole source of truth; `docs/agents/issue-tracker.md`).
 - **Triage labels:** `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
 - **Domain docs:** `.design/decisions.md` (ADRs), `DESIGN.md`, `CONTEXT.md` (`docs/agents/domain.md`).
@@ -24,7 +24,7 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 ## Code & test discipline
 
-- **Small, modular code:** Prefer minimal edits and focused files; `npm run check:guard` (`scripts/repo-guard.mjs`) enforces monolith ceilings, `useEffect`/suppression ratchets, route mapping, and banned patterns.
+- **Small, modular code:** Prefer minimal edits and focused files; `npm run check:guard` enforces monolith ceilings, `useEffect`/suppression ratchets, route mapping, and banned patterns.
 - **Tests (`src/**/*.test.ts`):** Test public interfaces with in-memory seams, injected clocks, and `fast-check` for pure invariants. Clear mocks/storage before each test, restore stubs after, and run changed tests shuffled (`--sequence.shuffle`).
 - **No test sprawl:** Add tests to the module's existing `<name>.test.ts` (never ticket-, fix-, or regression-named files; enforced by `check:guard`). Test behavior and real invariants—no duplicate assertions or prose-grepping.
 - **Concise plans:** Short over grammatical; end each plan with open questions.
@@ -33,14 +33,14 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 - **Branches & worktrees:** Work in your own worktree on `site/<topic>` from `origin/main`. Never switch branches in the main checkout (`git worktree list`). Never commit `worker/*/node_modules`. Never name non-blog branches `claude/blog-*`.
 - **PRs & merges:** Open a PR yourself when done—do not ask first. **Never merge to `main` unless Savar asks** (merging deploys production).
-- **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, optional preview link, and technical/agent details inside `<details>`.
+- **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, and technical/agent details inside `<details>`.
 - **Post-merge ("merge and clean up"):** Delete merged remote & local branches, remove task worktree, fast-forward local `main`, verify `test` CI + prod (and LiveKit deploy if `worker/maya-voice/` changed).
 - **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`npx vercel@latest redeploy <url>` for infra failures). Manual preview only when needed (`npx vercel@latest deploy --scope unica-learning`).
 - **Git LFS:** `.design/` media uses LFS (`git lfs install`; `git add --renormalize .design` if dirty after merge). Never put `src/` or `public/` assets in LFS (Vercel builds with LFS off).
 
 ## Verification & done gate
 
-- **Done gate:** Run `npm run check:fast` in the inner loop; run `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` once before pushing.
+- **Done gate:** Run `npm run check:fast` in the inner loop; run `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` once before pushing. Never raise CI `timeout-minutes`; justify and offset new CI time (`docs/ci/`).
 - **Maya / worker:** When touching `src/lib/maya/` or `worker/`, also run `npm run voice:test && npm run voice:typecheck` and `src/lib/maya-text*.test.ts`. Maya changes merge on green CI; run `npm run maya:practice` after a batch lands on `main` (`docs/maya-practice.md`).
 - **Evidence before confidence:** Green builds aren't proof for routes, webhooks, crons, or UI. Verify runtime behavior (401 vs 200, browser, DB probe) and state anything unverified.
 - **Browser checks:** Use `aside --account u0` (`aside exec`/`repl`; `aside guide repl` once) for auth, email, E2E, and local checks—no Playwright/Puppeteer (except `print-engine-chromium.ts`). Use T3 `preview_*` when asked.

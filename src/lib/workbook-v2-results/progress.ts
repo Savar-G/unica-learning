@@ -2,8 +2,8 @@
 // the child's v2 books, their accepted page scans and the stored sheet results. Nothing here is stored: position is
 // computed each time (architecture spec 9.3).
 import type { Snapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { position, type BookScanCoverage, type IssuedSheet, type PositionOutcome, type QueueReason, type ScanReceipt, type SheetResultRecord } from "@/lib/workbook-v2/assemble/position";
-import { firstIssuedAttempts } from "./issuance";
+import { position, type BookScanCoverage, type IssuedSheet, type PositionOutcome, type ScanReceipt, type SheetResultRecord } from "@/lib/workbook-v2/assemble/position";
+import { firstIssuedAttempts, issuedReason } from "./issuance";
 import type { BookStore } from "./types";
 
 export interface ChildHistory {
@@ -37,7 +37,7 @@ export async function childHistory(books: BookStore, childId: string, snapshot: 
   const selectedResults = stored.filter((r) => issuedAttempt.has(`${r.workbookId} ${r.sheetId} ${r.attempt}`));
   const resultOf = (sheetId: string, attempt: number) => selectedResults.find((r) => r.sheetId === sheetId && r.attempt === attempt)?.result;
   const issued = selected.map((s): IssuedSheet => {
-    const reason: QueueReason = s.reason ?? (s.attempt === 1 ? "new" : resultOf(s.sheetId, s.attempt - 1) === "repeat" ? "repeat" : "unscanned");
+    const reason = issuedReason(s, resultOf(s.sheetId, s.attempt - 1));
     return { bookId: s.workbookId, bookNumber: numberOf.get(s.workbookId) ?? 0, sheetId: s.sheetId, attempt: s.attempt, pages: [s.frontPage, s.backPage], reason };
   });
   const pages = new Set(issued.flatMap((s) => s.pages.map((p) => `${s.bookId} ${p}`)));
