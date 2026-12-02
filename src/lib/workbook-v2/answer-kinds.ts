@@ -156,7 +156,7 @@ export const ANSWER_RULES = {
     match: (text, part) => matchExpression(text, part.value),
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
-  "quadratic-solutions": exactWrittenRule("set of integer roots", quadraticSolutions),
+  "quadratic-solutions": exactWrittenRule("set of rational roots", quadraticSolutions),
   "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
   radical: radicalRule(false),
   "simplest-radical": radicalRule(true),

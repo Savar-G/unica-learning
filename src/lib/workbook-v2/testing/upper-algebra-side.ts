@@ -2,7 +2,8 @@
 export const upperAlgebraSide = {
   instruction: "Work out each answer.", template: "expressions-1x10",
   rows: [
-    { id: "integer-roots", shape: "eq.quadratic", items: 2, limits: { roots: { min: -7, max: 7 } } },
+    { id: "integer-roots", shape: "eq.quadratic", items: 1, limits: { roots: { min: -7, max: 7 } } },
+    { id: "fractional-roots", shape: "eq.rational-roots", items: 1, limits: { denominator: { min: 2, max: 9 }, scale: { min: 1, max: 4 } } },
     { id: "radical-products", shape: "root.product", items: 2, limits: { factor: { min: 2, max: 9 } } },
     { id: "simplest-roots", shape: "root.simplify", items: 2, limits: { factor: { min: 2, max: 9 } } },
     { id: "imaginary-products", shape: "complex.product", items: 2, limits: { real: { min: 2, max: 9 }, imaginary: { min: 2, max: 9 } } },

@@ -229,7 +229,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
-      ["quadratic roots", item => item.answerKind === "quadratic-solutions"],
+      ["fractional roots", item => item.shape === "eq.rational-roots"],
+      ["quadratic roots", item => item.shape === "eq.quadratic"],
       ["complex product", item => item.answerKind === "complex-number"],
       ["linear inequality", item => item.answerKind === "linear-inequality"],
       ["square root product", item => item.answerKind === "radical"],
@@ -261,6 +262,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
       if (layout === "solution pair") text = text.replace(/^\(([^,]+), ([^)]+)\)$/, "y=$2, x=$1");
       if (layout === "equation solution") text = `x = ${text}`;
+      if (layout === "fractional roots") text = "±" + text.split(", ")[1];
       if (layout === "quadratic roots") text = text.split(", ").reverse().map(root => `x = ${root}`).join(" or ");
       if (layout === "complex product") text = text.replace(/^(-\d+)\+(\d+i)$/, "$2$1");
       if (layout === "linear inequality") text = text.replace(/^x([<>])(=?)(-?\d+)$/, (_, sign, equal, n) => `${n}${sign === "<" ? ">" : "<"}${equal}x`);

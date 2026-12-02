@@ -1,3 +1,4 @@
+import { greatestCommonDivisor } from "./contract";
 // Exact written answers used by upper-level algebra. Restrict each reader to
 // the notation it can interpret unambiguously.
 const normalized = (text: string) => text.trim().replace(/[−–]/g, "-");
@@ -29,12 +30,23 @@ export function complexValue(raw: string): string | null {
 export function quadraticSolutions(raw: string): string | null {
   const text = normalized(raw).replace(/^x\s*=\s*/, "");
   const paired = /^(?:([+-]?\d{1,8})\s*)?(?:±|\+\/-)\s*(\d{1,8})$/.exec(text);
-  const written = text.split(/\s*(?:,|\bor\b)\s*/).map(t => integer(t.replace(/^x\s*=\s*/, "")));
-  const roots = paired ? [Number(paired[1] ?? 0) - Number(paired[2]), Number(paired[1] ?? 0) + Number(paired[2])] : written;
-  if (roots.length > 2 || roots.some(n => n === null)) return null;
-  // The repeated root is written once.
-  if (roots.length === 2 && roots[0] === roots[1]) return null;
-  return roots.map(Number).sort((a, b) => a - b).join(", ");
+  const symmetric = /^(?:±|\+\/-)\s*(\d{1,9}\s*\/\s*[1-9]\d{0,8})$/.exec(text);
+  const terms = paired ? [String(Number(paired[1] ?? 0) - Number(paired[2])), String(Number(paired[1] ?? 0) + Number(paired[2]))]
+    : symmetric ? ["-" + symmetric[1], symmetric[1]] : text.split(/\s*(?:,|\bor\b)\s*/);
+  if (terms.length > 2) return null;
+  const roots = [];
+  for (const term of terms) {
+    const match = /^(?:x\s*=\s*)?([+-]?\d{1,9})(?:\s*[⁄/]\s*([1-9]\d{0,8}))?$/.exec(term);
+    if (!match) return null;
+    const n = Number(match[1]), d = Number(match[2] ?? 1), gcd = greatestCommonDivisor(n,d);
+    roots.push({ n: n/gcd, d: d/gcd });
+  }
+  roots.sort((a,b) => {
+    const difference = BigInt(a.n)*BigInt(b.d) - BigInt(b.n)*BigInt(a.d);
+    return difference < 0 ? -1 : Number(difference > 0);
+  });
+  const values = roots.map(({ n, d }) => d === 1 ? String(n) : `${n}/${d}`);
+  return values.length === 2 && values[0] === values[1] ? null : values.join(", ");
 }
 
 const reverse: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };

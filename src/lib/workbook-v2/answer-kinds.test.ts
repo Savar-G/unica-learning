@@ -245,6 +245,11 @@ describe("algebra answer boxes", () => {
 
 describe("upper-level exact answers", () => {
   it("reads equivalent solution sets, including the plus-or-minus form", () => {
+    const halves = part("answer", "quadratic-solutions", "-1/2, 1/2");
+    expect(read("±1/2", halves)?.result).toBe("right");
+    expect(read("x = 1/2 or x = -1/2", halves)?.result).toBe("right");
+    expect(read("1/2", halves)?.result).toBe("wrong");
+    expect(read("1/0", halves)).toBeNull();
     const key = part("answer", "quadratic-solutions", "-1, 5");
     for (const text of ["5, -1", "2 ± 3", "x=5 or x=-1"]) expect(read(text, key)?.result).toBe("right");
     expect(read("5", key)?.result).toBe("wrong");
