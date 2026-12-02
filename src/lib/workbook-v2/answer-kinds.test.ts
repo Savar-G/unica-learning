@@ -215,6 +215,9 @@ describe("algebra answer boxes", () => {
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
     expect(read("2(2x+6)", key)?.result).toBe("wrong");
     expect(read("4x+12", key)?.result).toBe("wrong");
+    const variable = part("answer", "simplified-expression", "3x(x+2)");
+    expect(read("(2+x) × 3x", variable)?.result).toBe("right");
+    expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
   });
 
   it("reads the optional label in the box for x", () => {

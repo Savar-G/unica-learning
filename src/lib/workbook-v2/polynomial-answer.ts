@@ -50,21 +50,27 @@ export function matchPolynomial(text: string, expected: string) {
 // The same two factors can be written in either order.
 function factorization(text: string) {
   const raw = text.trim().replace(/[−–]/g, "-");
-  const left = /^([+-]?\d+)\s*[×·*]?\s*\(([^()]+)\)$/.exec(raw);
-  const right = /^\(([^()]+)\)\s*[×·*]?\s*([+-]?\d+)$/.exec(raw);
+  if (raw.length > 256) return null;
+  const left = /^([+-]?(?:\d+x?|x))\s*[×·*]?\s*\(([^()]+)\)$/.exec(raw);
+  const right = /^\(([^()]+)\)\s*[×·*]?\s*([+-]?(?:\d+x?|x))$/.exec(raw);
   if (!left && !right) return null;
-  const factor = Number(left ? left[1] : right![2]);
+  const outside = left ? left[1] : right![2];
+  const variable = outside.endsWith("x");
+  const digits = variable ? outside.slice(0, -1) : outside;
+  const factor = digits === "-" ? -1 : Number(digits === "+" || !digits ? 1 : digits);
   const polynomial = readPolynomial(left ? left[2] : right![1]);
-  if (!polynomial || !Number.isSafeInteger(factor) || Math.abs(factor) < 2) return null;
+  if (!polynomial || !Number.isSafeInteger(factor) || !factor || (!variable && Math.abs(factor) < 2)) return null;
   let gcd = 0;
   const terms = new Map<string, bigint>();
   for (const [monomial, coefficient] of polynomial.terms) {
     const [top, bottom] = coefficient.split("/").map(Number);
     if (bottom !== 1) return null;
     gcd = greatestCommonDivisor(gcd, top);
-    terms.set(monomial, BigInt(factor) * BigInt(top));
+    // Keep the external power separate. A leftover common x in the bracket
+    // makes the factorization incomplete even when the product is equal.
+    terms.set((variable ? "x:" : ":") + monomial, BigInt(factor) * BigInt(top));
   }
-  return { terms, complete: gcd === 1 && polynomial.collected };
+  return { terms, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
 }
 
 export function validExpression(value: string): boolean {
