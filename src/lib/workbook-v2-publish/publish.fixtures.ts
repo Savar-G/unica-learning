@@ -1,11 +1,12 @@
 // Shared pieces of the v2 publish tests: invented ids, small and full-size requests, deterministic job seams, and a fake
 // Supabase (PostgREST and Storage) whose two functions keep the rules of the memory store, so the Supabase adapter is
 // tested through the wire it really uses.
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { PageModel } from "@/lib/workbook-v2/contract";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
+import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import type { PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
@@ -31,7 +32,7 @@ export const SMALL_PLAN: PlannedBookSheet[] = [
 ];
 
 export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
-  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
+  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(CONFORMANCE_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });

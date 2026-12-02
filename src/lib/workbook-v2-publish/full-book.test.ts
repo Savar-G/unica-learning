@@ -1,3 +1,5 @@
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-book";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
@@ -10,14 +12,18 @@ import { request } from "./publish.fixtures";
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
-  const plan = planBook({ snapshot: structuredClone(FULL_BOOK_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
+  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan;
 };
 
 describe("the full-size invented book", () => {
+  it("preserves the publish input for requests allocated before fraction marking", () => {
+    expect(sha256(canonicalJson(FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
+  });
+
   it("has a snapshot that the engine accepts", () => {
-    const result = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
+    const result = validateSnapshot(structuredClone(CONFORMANCE_SNAPSHOT));
     expect(result.ok ? [] : result.problems).toEqual([]);
   });
 
@@ -68,10 +74,10 @@ it("allocates all 2,000 items at the level limit and refuses the next full book 
   const { publishV2Book } = await import("./job");
   const { v2PublishStore, v2Files } = await import("./supabase-store");
   const { workbookStore } = await import("@/lib/workbook-store");
-  const facts = FULL_BOOK_SNAPSHOT.sheets[0];
+  const facts = CONFORMANCE_SNAPSHOT.sheets[0];
   const sheets = Array.from({ length: 52 }, (_, i) => ({ ...facts, id: `facts-${i + 1}`, firstPage: i * 2 + 1 }));
-  const topic = FULL_BOOK_SNAPSHOT.topics[0];
-  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
+  const topic = CONFORMANCE_SNAPSHOT.topics[0];
+  const snapshot = { ...CONFORMANCE_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
     ...topic, id: `topic-${i + 1}`, code: `3-${i + 1}`, sheets: sheets.slice(i * 4, i * 4 + 4).map(sheet => sheet.id),
   })) };
   const makeRequest = (count: number, perDay: number) => request({
