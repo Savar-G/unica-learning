@@ -58,10 +58,11 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
   throw new Error("child sheet results: unexpected answer");
 }
 
-export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
+export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }): BookStore {
   const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
     const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
+    if (shipped) q.eq("parent_id", shipped.parentId).eq("status", "shipped").lte("number", shipped.throughBook);
     return after === null ? q : q.gt("number", after);
   }, (r) => r.number, true)).map((b) => {
     const { bank_snapshot_id: snapshotId, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath } = b;
