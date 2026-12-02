@@ -1,4 +1,3 @@
-import type { ScanReviewOffer } from "@/lib/scan-manual-review-copy";
 import type { Database as Generated, Json } from "@/lib/database.types";
 import type { AdStep } from "@/lib/ad-visit-steps";
 import type { MathHelp } from "@/lib/learning-style";
@@ -196,29 +195,27 @@ type NullArgs = KnownArgs<{
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
   : never;
-type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] } & {
+// Postgres does not expose nullable result columns for table-returning functions.
+type NullableResultColumns = {
+  scan_review_offers: "page_number";
+  scan_manual_review_queue: "page_number" | "book_number";
+  scan_review_admin_items: "page_number" | "book_number" | "reason";
+  place_review_on_page: "old_photo_id";
+};
+type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
+  ? Fns[F]["Returns"] | null
+  : F extends keyof NullableResultColumns
+    ? Fns[F]["Returns"] extends (infer Row)[]
+      ? { [K in keyof Row]: K extends NullableResultColumns[F] ? Row[K] | null : Row[K] }[]
+      : never
+    : Fns[F]["Returns"];
+type Functions = {
+  [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
+    : F extends keyof NullableResultColumns | "dismiss_scan_manual_review"
+      ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
+      : Fns[F]
+} & {
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
-  retain_scan_manual_review: {
-    Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string };
-    Returns: boolean;
-  };
-  scan_review_offers: { Args: { p_parent: string; p_child: string }; Returns: ScanReviewOffer[] };
-  request_scan_manual_review: { Args: { p_parent: string; p_id: string }; Returns: boolean };
-  discard_scan_manual_review: { Args: { p_parent: string; p_id: string }; Returns: boolean };
-  scan_manual_review_queue: {
-    Args: { p_id?: string; p_with_tests?: boolean };
-    Returns: { photo_id: string; parent_id: string; page_number: number | null; book_number: number | null; requested_at: string }[];
-  };
-  scan_review_admin_items: {
-    Args: { p_with_tests: boolean };
-    Returns: { photo_id: string; child_name: string; page_number: number | null; book_number: number | null; reason: string | null; created_at: string; requested_at: string; placed: boolean }[];
-  };
-  stage_unmatched_scan: { Args: { p_parent: string; p_id: string; p_width: number; p_height: number; p_bytes: number; p_reason: string; p_hint?: string }; Returns: boolean };
-  finish_unmatched_scan: { Args: { p_parent: string; p_id: string; p_bytes: number; p_reason: string }; Returns: boolean };
-  place_review_on_page: { Args: { p_id: string; p_actor: string; p_book: number; p_page: number }; Returns: { parent_id: string; old_photo_id: string | null; child_id: string; already_sent: boolean }[] };
-  dismiss_scan_manual_review: { Args: { p_id: string; p_actor: string }; Returns: string | null };
-  place_scan_manual_review: { Args: { p_id: string; p_actor: string }; Returns: { parent_id: string; old_photo_id: string }[] };
-  retained_scan_manual_reviews: { Args: { p_ids: string[] }; Returns: string[] };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
     Returns: string;
