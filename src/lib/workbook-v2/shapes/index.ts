@@ -1,3 +1,4 @@
+import { complexProduct } from "./complex";
 import { inequality } from "./inequality";
 import { simplifyRadical, radicalProduct } from "./radical";
 import { addColumn } from "./add-column";
@@ -72,4 +73,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   simplifyRadical,
   radicalProduct,
   inequality,
+  complexProduct,
 ]);

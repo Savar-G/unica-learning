@@ -12,7 +12,7 @@ const cases = listed.flatMap((reg) => reg.cases.map((c) => [reg.id, c.name, c.li
 
 describe("the question of a seed", () => {
   it("is looked at in each small space", () => {
-    expect(listed.map((reg) => reg.id)).toEqual(["fact.add", "fact.sub", "fact.mul", "add.repeated", "missing.factor", "missing.addend", "div.fact", "div.remainder", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once", "int.signed", "alg.substitute", "eq.linear", "alg.polynomial", "sys2.solve", "root.square", "function.value", "eq.quadratic", "root.simplify", "root.product", "ineq.linear"]);
+    expect(listed.map((reg) => reg.id)).toEqual(["fact.add", "fact.sub", "fact.mul", "add.repeated", "missing.factor", "missing.addend", "div.fact", "div.remainder", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once", "int.signed", "alg.substitute", "eq.linear", "alg.polynomial", "sys2.solve", "root.square", "function.value", "eq.quadratic", "root.simplify", "root.product", "ineq.linear", "complex.product"]);
   });
 
   it.each(cases)("has an equal chance, because it is the one at the place that the seed picks: %s, %s", (id, _name, limits) => {

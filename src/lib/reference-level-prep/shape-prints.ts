@@ -32,6 +32,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
+  "complex.product": "multiply a complex number by i",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
   "function.value": "evaluate a quadratic, remainder, limit, derivative or definite integral",
   "root.square": "the nonnegative square root of a perfect square",
