@@ -1,3 +1,4 @@
+import { lineGridRegistration } from "./registrations/graph-line-grid";
 import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
 import { inequalityRegistration } from "./registrations/ineq-linear";
@@ -85,4 +86,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   inequalityRegistration,
   complexRegistration,
   rationalRootsRegistration,
+  lineGridRegistration,
 ];
