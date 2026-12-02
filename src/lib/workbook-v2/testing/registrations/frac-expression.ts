@@ -2,7 +2,7 @@ import type { Rows } from "../shape-registration";
 import { decimalRegistration } from "../decimal-registration";
 import { evaluate, fractionAnswer, line, said, simplest, type Pair } from "../fraction-facts";
 
-const operand = "(?:(?:[1-9]\\d{0,2} )?[1-9]\\d{0,2}/[1-9]\\d{0,2}|0|[1-9]\\d{0,2})";
+const operand = "(?:(?:[1-9]\\d{0,2} )?[1-9]\\d{0,2}/(?:1000|[1-9]\\d{0,2})|0|[1-9]\\d{0,2})";
 const term = `\\(*${operand}\\)*`;
 const expression = new RegExp(`^${term}(?: [-+×÷] ${term})+$`);
 const examples = [
