@@ -4,6 +4,7 @@ import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
+import { fractionLinesProblem, fractionStepProblem } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
 import { parseStep, type ParsedStep } from "./steps-evaluator";
@@ -31,6 +32,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
+  if (working === "fractions") return fractionLinesProblem(steps, answer);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
@@ -49,7 +51,15 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // The last step is the answer itself (checked above); check every working step with the closed grammar.
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
-  const read = before.map(({ text }) => parseStep(text));
+  // Steps in fractions have their own closed grammar: one true chain of exact values each.
+  const read = question.working === "fractions" ? [] : before.map(({ text }) => parseStep(text));
+  if (question.working === "fractions") {
+    for (const { text } of before) {
+      const problem = fractionStepProblem(text);
+      if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
+      else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
+    }
+  }
   for (const [i, { wrong, unread }] of read.entries()) {
     const { text } = before[i];
     if (unread.length > 0) tell("steps-true", `cannot read "${unread[0]}" in the step "${text}"`);

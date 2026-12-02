@@ -10,6 +10,8 @@ import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
+import { toImproper, toMixed } from "./fraction-convert";
+import { reduce, reduceOnce } from "./fraction-reduce";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 
@@ -45,4 +47,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   divLong,
   placeValue,
   figureBar,
+  toMixed,
+  toImproper,
+  reduce,
+  reduceOnce,
 ]);

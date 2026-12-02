@@ -251,6 +251,28 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
 
+/**
+ * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
+ * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
+ */
+const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
+function expressions(id: string): PageTemplate<TokenPlace> {
+  const { answer, reach } = PRINT_RULES;
+  const areaWidth = EXPRESSION.characters * answer.perCharacter + answer.extra;
+  const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const place = (s: Side, i: number): TokenPlace => {
+    const [x, y] = [liveLeft(s), rowTop(i)];
+    const [left, textTop] = [x + LABEL, y + (LINE.pitch - TEXT_HEIGHT) / 2];
+    const form: TokenCell[] = [
+      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null },
+      { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
+      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (LINE.pitch - AREA.h) / 2, areaWidth, AREA.h)) },
+    ];
+    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+  };
+  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line }, sides: bothSides(LINE.rows, place) };
+}
+
 /** The brackets of a side: where they start, the room for a text between two areas, and the room above the work. */
 const BRACKET = { ...PRINT_RULES.bracket, top: 82, height: 616, between: 16, gap: 2 };
 const CLEAR_HEIGHT = PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom;
@@ -376,6 +398,7 @@ const ALL: readonly PageTemplate[] = [
   ladders("sequences-2x2", 5, 2),
   ladders("sequences-2x1", 10, 1),
   twoBlanks("remainders-1x10"),
+  expressions("expressions-1x10"),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
