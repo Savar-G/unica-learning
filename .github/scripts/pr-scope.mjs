@@ -216,7 +216,11 @@ function main() {
   }
 
   const scope = classifyScope({ eventName, changedFiles });
-  const result = scope.runChangedUnit && process.argv.includes("--measure-affected") ? measureAffectedScope(scope, baseSha) : scope;
+  let result = scope;
+  if (scope.runChangedUnit) {
+    if (process.argv.includes("--affected-workload-unavailable")) result = fullScope("affected-workload-unavailable");
+    else if (process.argv.includes("--measure-affected")) result = measureAffectedScope(scope, baseSha);
+  }
   const lines = [
     `mode=${result.mode}`,
     `reason=${result.reason}`,

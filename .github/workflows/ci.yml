@@ -55,20 +55,26 @@ jobs:
           fetch-depth: 2
       - id: initial-scope
         run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        if: steps.initial-scope.outputs.run_changed_unit == 'true'
-        timeout-minutes: 1
-        with:
-          node-version: '22.23.1'
-          cache: npm
-      - name: Install dependencies for affected test discovery
+      - name: Measure affected test workload
+        id: workload
         if: steps.initial-scope.outputs.run_changed_unit == 'true'
         continue-on-error: true
         timeout-minutes: 1
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - id: classify
         run: |
-          out=$(node .github/scripts/pr-scope.mjs --measure-affected)
+          npm ci --ignore-scripts --no-audit --no-fund
+          node .github/scripts/pr-scope.mjs --measure-affected > "$RUNNER_TEMP/ci-scope"
+      - id: classify
+        env:
+          WORKLOAD_OUTCOME: ${{ steps.workload.outcome }}
+          RUN_CHANGED_UNIT: ${{ steps.initial-scope.outputs.run_changed_unit }}
+        run: |
+          if [[ "$WORKLOAD_OUTCOME" == success ]]; then
+            out=$(cat "$RUNNER_TEMP/ci-scope")
+          elif [[ "$RUN_CHANGED_UNIT" == true ]]; then
+            out=$(node .github/scripts/pr-scope.mjs --affected-workload-unavailable)
+          else
+            out=$(node .github/scripts/pr-scope.mjs)
+          fi
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
       # This job always runs and has the base, which the engine tests do not.
