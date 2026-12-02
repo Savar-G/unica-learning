@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { CHECK_PHOTO_MISSING_REASON, findCheckProblems, type CheckedDigest } from "./checked-digests";
 import { isPlainObject, readJsonNote } from "./read-file";
 import { isSourceRef } from "./validate";
 
@@ -89,9 +90,22 @@ export function checkMachineDigests(args: {
   plannedPhotos: ReadonlyMap<string, { sha256: string }>;
   problems: string[];
   report: ReportSummary;
+  aiCheckedPages?: ReadonlyMap<string, CheckedDigest>;
 }): void {
   for (const [ref, recordSha256] of args.recordSha256ByRef) {
     if (args.statusByRef.get(ref) === "human_checked") continue;
+    const photo = args.plannedPhotos.get(ref);
+    const aiCheck = args.aiCheckedPages?.get(ref);
+    if (aiCheck) {
+      const causes = findCheckProblems(aiCheck, {
+        recordSha256,
+        photo: photo ?? { problem: CHECK_PHOTO_MISSING_REASON },
+      });
+      if (causes.length > 0) {
+        args.problems.push(`${ref}: AI photo check no longer matches: ${causes.join(", ")}`);
+      }
+      continue;
+    }
     const row = args.report.digests.get(ref);
     if (!row) continue;
     if (row.record !== null && row.record !== recordSha256) {
@@ -100,7 +114,6 @@ export function checkMachineDigests(args: {
       );
     }
     const expectedPhoto = row.finalPhoto ?? row.photo;
-    const photo = args.plannedPhotos.get(ref);
     if (expectedPhoto !== null && photo !== undefined && photo.sha256 !== expectedPhoto) {
       args.problems.push(
         `${ref}: the photo in the photos folder is another photo than the one that the readers read (report.json); give the records and the photos of the same work folder, or run reference:compare again`,

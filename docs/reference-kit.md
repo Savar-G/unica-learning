@@ -210,6 +210,8 @@ What a person does next:
    npm run reference:check -- --work /private/work --page <source_ref> --photo-compared
    ```
    `--photo-compared` states that a person compared the record with the photo. It ties the page to that photo and that record: after a later change of one of them, the person compares the page and runs this command again. Without it the command changes nothing, names the photo of the page, and exits with an error. The command also changes nothing and lists the items when a stored concrete answer is not what code would write in that place (correct the expression so that it gives the right answer, or correct the answer), or when an answer place is empty (write the answer from the photo, or `"unclear"`). Stored answers that do not fit the computed answer are kept and do not stop the check. It never writes a computed answer over a stored one.
+
+   When an AI compares the full final record with the prepared photo and settles the differences, use `--ai-photo-compared`. This records the exact record and photo digests in `ai-checked-pages.digests`. The record and its transcript status stay as written. Import requires the same photo and record bytes. The human photo check still applies to pages previously checked by a person.
 3. Import the finished records and prepared photos into Supabase:
    ```bash
    SUPABASE_URL=... SUPABASE_SECRET_KEY=... npm run reference:import -- \

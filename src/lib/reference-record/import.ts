@@ -1,6 +1,6 @@
 import { readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { checkCheckedPages } from "./checked-digests";
+import { AI_CHECKED_DIGESTS_FILE, checkCheckedPages, readCheckedDigests } from "./checked-digests";
 import {
   buildReferencePhotoPath,
   ensurePhotoObject,
@@ -308,11 +308,12 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
     let report: ReportSummary | undefined;
     try {
       report = loadReportSummary(finalDir);
+      const aiCheckedPages = readCheckedDigests(finalDir, AI_CHECKED_DIGESTS_FILE).pages;
+      if (statusIsUsable) {
+        checkMachineDigests({ statusByRef, recordSha256ByRef, plannedPhotos, problems, report, aiCheckedPages });
+      }
     } catch (err) {
       problems.push(err instanceof Error ? err.message : String(err));
-    }
-    if (statusIsUsable && report) {
-      checkMachineDigests({ statusByRef, recordSha256ByRef, plannedPhotos, problems, report });
     }
     checkCheckedPages({
       finalDir,

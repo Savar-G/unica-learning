@@ -15,7 +15,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHECKED_DIGESTS_FILE, type PageRecord } from "@/lib/reference-record";
+import {
+  AI_CHECKED_DIGESTS_FILE,
+  CHECKED_DIGESTS_FILE,
+  importReferenceRecords,
+  readCheckedDigests,
+  sha256Hex,
+  type PageRecord,
+} from "@/lib/reference-record";
+import { MemoryReferenceStore } from "@/lib/reference-record/import-store.fixtures";
 import { checkAndMarkPage } from "./check";
 import { compareWorkFolder } from "./compare-batch";
 import { addPreparedPhoto } from "./photo.fixtures";
@@ -151,6 +159,34 @@ describe("checkAndMarkPage", () => {
     const status = JSON.parse(readFileSync(join(finalDir, "status.json"), "utf8"));
     expect(status["sample:M:3a"]).toBe("machine_read");
   }
+
+  it("imports only the exact record and photo checked by AI and retains the machine status", async () => {
+    const record = makeFinalPage();
+    record.sections[0].items[0].responses[0].answer = "23";
+    const { repo, work, finalDir } = setUpWork(record);
+    const recordPath = join(finalDir, "sample-M-3a.json");
+    const before = readFileSync(recordPath, "utf8");
+    writeFileSync(join(finalDir, "report.json"), JSON.stringify({
+      pages: [{ source_ref: record.source_ref, final_record_sha256: "0".repeat(64) }],
+    }));
+    const store = new MemoryReferenceStore();
+    const options = { recordsDir: finalDir, photosDir: join(work, "photos"), store };
+    expect((await importReferenceRecords(options)).ok).toBe(false);
+
+    checkAndMarkPage({ workDir: work, page: record.source_ref, repoRoot: repo, aiPhotoCompared: true });
+    expectNothingWritten(finalDir, before);
+    expect(existsSync(join(finalDir, CHECKED_DIGESTS_FILE))).toBe(false);
+    expect(readCheckedDigests(finalDir, AI_CHECKED_DIGESTS_FILE).pages.get(record.source_ref)?.record_sha256)
+      .toBe(sha256Hex(Buffer.from(before)));
+    expect((await importReferenceRecords(options)).counts).toMatchObject({ inserted: 1, photosUploaded: 1 });
+    expect(store.rows.get(record.source_ref)?.transcript_status).toBe("machine_read");
+
+    expect((await importReferenceRecords({ recordsDir: finalDir, store })).problems)
+      .toEqual([expect.stringContaining("photo of the check is missing")]);
+    writeFileSync(recordPath, before + "\n");
+    expect((await importReferenceRecords(options)).problems)
+      .toEqual([expect.stringContaining("record changed after the check")]);
+  });
 
   it("refuses without --photo-compared, names the photo of the page, and writes nothing", () => {
     const { repo, work, finalDir } = setUpWork(makeFinalPage(), { photo: false });

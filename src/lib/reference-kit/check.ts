@@ -1,6 +1,7 @@
 import { lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  AI_CHECKED_DIGESTS_FILE,
   assertOutsideRepo,
   assertSafeOutputFile,
   CHECKED_DIGESTS_FILE,
@@ -31,6 +32,10 @@ export interface CheckPageResult {
   statusPath: string;
   notes: string[];
 }
+
+type PhotoComparison =
+  | { photoCompared: boolean; aiPhotoCompared?: never }
+  | { aiPhotoCompared: true; photoCompared?: never };
 
 // No file of a check is read or written through a link: the bytes of the record and the photo that
 // the person compared must be the bytes of this work folder.
@@ -104,11 +109,9 @@ export function checkAndMarkPage(opts: {
   workDir: string;
   page: string;
   repoRoot: string;
-  // A person compared the final record with the photo of the page.
-  photoCompared: boolean;
   // Test seam: runs after the record and the photo are read and before the last look at them.
   beforeWrite?: () => void;
-}): CheckPageResult {
+} & PhotoComparison): CheckPageResult {
   const page = opts.page.trim();
   if (!page || page.toLowerCase() === "all") {
     throw new Error(
@@ -120,8 +123,9 @@ export function checkAndMarkPage(opts: {
   const workDir = resolve(opts.workDir);
   assertOutsideRepo(workDir, repoRoot);
   assertPlainFolders(workDir);
+  const aiPhotoCompared = opts.aiPhotoCompared === true;
 
-  if (opts.photoCompared !== true) {
+  if (opts.photoCompared !== true && !aiPhotoCompared) {
     throw new Error(
       [
         `A person must compare the record of ${page} with the photo first.`,
@@ -141,6 +145,9 @@ export function checkAndMarkPage(opts: {
   }
   if (!statusMap.has(page)) {
     throw new Error(`Page "${page}" is not listed in ${statusPath}. Run reference:compare first.`);
+  }
+  if (aiPhotoCompared && statusMap.get(page) === "human_checked") {
+    throw new Error(`A person already checked ${page}. Use the human photo check to update it.`);
   }
 
   const slug = fileSlugFromRef(page);
@@ -190,7 +197,7 @@ export function checkAndMarkPage(opts: {
   // A check never replaces a stored answer: a person may have corrected the answer and not the
   // expression. Answers that do not fit the answer places are kept as they are.
   const conflicts = details.filter((d) => d.kind === "answer_differs");
-  const emptyAnswers = findEmptyAnswers(recomputed);
+  const emptyAnswers = findEmptyAnswers(aiPhotoCompared ? check.record : recomputed);
   if (conflicts.length > 0 || emptyAnswers.length > 0) {
     const lines = [`Not marked: ${page} has answers to correct. Nothing was written.`];
     if (conflicts.length > 0) {
@@ -230,9 +237,22 @@ export function checkAndMarkPage(opts: {
       `The photo of ${page} changed while the check ran. Compare the record with it again. Nothing was written.`,
     );
   }
-  const digests = readCheckedDigests(finalDir);
   // A report that compare would refuse stops the check too.
   loadReportSummary(finalDir);
+  if (aiPhotoCompared) {
+    const digests = readCheckedDigests(finalDir, AI_CHECKED_DIGESTS_FILE);
+    digests.pages.set(page, { record_sha256: sha256Hex(recordBytes), photo_sha256: photo.sha256 });
+    writeCheckedDigests(finalDir, digests, repoRoot, AI_CHECKED_DIGESTS_FILE);
+    return {
+      sourceRef: page,
+      recordPath,
+      viewPath: join(workDir, "final-view", `${slug}.md`),
+      photoPath: photo.path,
+      statusPath,
+      notes,
+    };
+  }
+  const digests = readCheckedDigests(finalDir);
   // Each destination is looked at before the first write.
   for (const path of [
     recordPath,
