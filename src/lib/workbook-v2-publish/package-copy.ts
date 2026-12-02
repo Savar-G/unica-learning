@@ -55,7 +55,10 @@ export function answerKindOf(item: BookItem): AnswerKind {
 /** A stored value as the package holds it: a whole number or a decimal, a fraction (3/4, 11/4) or a mixed number (2 3/4). */
 function valueOf(value: string): AnswerValue {
   const written = value.includes("/") ? writtenFraction(value) : null;
-  if (!written?.fraction) return { type: "number", value: Number(value) };
+  if (!written?.fraction) {
+    const number = Number(value);
+    return Number.isFinite(number) ? { type: "number", value: number } : { type: "text", value };
+  }
   const { top, bottom } = written.fraction;
   return written.whole === null ? { type: "fraction", numerator: top, denominator: bottom } : { type: "mixed", whole: written.whole, numerator: top, denominator: bottom };
 }
