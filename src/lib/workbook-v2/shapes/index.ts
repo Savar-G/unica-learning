@@ -1,3 +1,4 @@
+import { inequality } from "./inequality";
 import { simplifyRadical, radicalProduct } from "./radical";
 import { addColumn } from "./add-column";
 import { factAdd, factMul, factSub } from "./facts";
@@ -70,4 +71,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quadratic,
   simplifyRadical,
   radicalProduct,
+  inequality,
 ]);

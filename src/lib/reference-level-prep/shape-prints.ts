@@ -31,6 +31,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
+  "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
   "function.value": "evaluate a quadratic, remainder, limit, derivative or definite integral",
   "root.square": "the nonnegative square root of a perfect square",

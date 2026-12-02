@@ -1,3 +1,4 @@
+import { inequalityRegistration } from "./registrations/ineq-linear";
 import { simplifyRootRegistration } from "./registrations/root-simplify";
 import { productRootRegistration } from "./registrations/root-product";
 // The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
@@ -63,4 +64,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticRegistration,
   simplifyRootRegistration,
   productRootRegistration,
+  inequalityRegistration,
 ];
