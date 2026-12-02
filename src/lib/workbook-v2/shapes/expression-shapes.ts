@@ -1,6 +1,8 @@
+import { ANSWER_RULES } from "../answer-kinds";
+import { printedExpressionFits } from "./expression-read";
 // Exact expression questions share the same bank limits and printed-row contract.
 import type { Answer } from "../contract";
-import { columnCalculation, decimalLiteral, expressionTokens, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./rational-expression";
+import { columnCalculation, decimalLiteral, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./rational-expression";
 import { expressionFace, simplestText, type Fraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf, type Exact } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Shape } from "./shape";
@@ -104,7 +106,7 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
       const row = expressionOf(rows);
       if (!row || !row.startsWith(prefix)) return null;
       const expression = row.slice(prefix.length);
-      if (!expressionTokens(expression) || !fitsFamily(family, expression)) return null;
+      if (!printedExpressionFits(family, expression)) return null;
       if (family === "place-name") {
         const name = expression.at(-2) === "." ? "tenths" : expression.at(-3) === "." ? "hundredths" : "thousandths";
         return { question: { expression }, answer: part(name) };
@@ -116,7 +118,7 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
       }
       const value = valueOf(input);
       const found = value && (answerKind === "decimal" ? exactDecimal(value) : simplestOf(value));
-      return found === null ? null : { question: { expression }, answer: part(found) };
+      return found === null || !ANSWER_RULES[answerKind].isValue(found) ? null : { question: { expression }, answer: part(found) };
     },
   };
 }
