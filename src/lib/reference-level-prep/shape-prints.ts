@@ -29,6 +29,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
+  "function.value": "evaluate a quadratic, remainder, limit, derivative or definite integral",
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
