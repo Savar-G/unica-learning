@@ -54,8 +54,8 @@ describe("registered shapes", () => {
         const { question, answer } = shape.worstCase(limits);
         const face = shape.face(question);
         expect(FACE_KINDS).toContain(face.kind);
-        // A number written in its own form: digits, for a fraction kind a bar and a space before it, and for a signed number a minus sign.
-        expect(answer.parts.every((part) => ANSWER_KINDS.includes(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && /^-?[0-9][0-9 /]*$/.test(part.value))).toBe(true);
+        // Every registered shape has a written answer in the form its marking rule accepts.
+        expect(answer.parts.every((part) => ANSWER_KINDS.includes(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
       }
     }
   });
