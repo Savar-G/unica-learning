@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PaceChoiceState } from "@/lib/child-pace";
 import { PACE_CHOICE_COPY as COPY } from "@/lib/child-pace-copy";
-import { PACE_CHOICES, type PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
+import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
 import "./pace-choice-card.css";
 
 export function PaceChoiceCard({ childId, name, state }: { childId: string; name: string; state: PaceChoiceState }) {
@@ -39,8 +39,8 @@ export function PaceChoiceCard({ childId, name, state }: { childId: string; name
       <p className="pc-note">{COPY.intro}</p>
       <fieldset className="pc-set" disabled={busy}>
         <legend>{COPY.legend(name)}</legend>
-        {PACE_CHOICES.map((c) => {
-          const o = state.options[c];
+        {Object.values(state.options).map((o) => {
+          const c = o.choice;
           return (
             <label key={c} className={`pc-row${choice === c ? " is-on" : ""}`}>
               <input type="radio" name={`pace-${childId}`} value={c} checked={choice === c} onChange={() => setChoice(c)} />
