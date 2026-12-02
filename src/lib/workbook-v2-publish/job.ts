@@ -98,6 +98,7 @@ export async function publishOnce(store: V2PublishStore, payload: PublishPayload
  */
 function sameBook(request: PublishRequest, a: Allocation): boolean {
   if (a.childId !== request.childId || a.allocation.pagesPerDay !== pagesPerDayOf(request)) return false;
+  if (canonicalJson(request.volume ?? null) !== canonicalJson(a.allocation.volume ?? null)) return false;
   if (request.sheets.some((sheet, i) => sheet.day !== a.allocation.days[i])) return false;
   const savedReasons = a.allocation.reasons;
   if (savedReasons !== undefined && canonicalJson(savedReasons) !== canonicalJson(reasonsOf(request))) return false;
@@ -214,7 +215,7 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
     if (sameInput(active, planned.candidate)) inputPlan = planned.input;
   }
   const pinned = active;
-  const checks = wholeBook(pinned.allocation.pagesPerDay);
+  const checks = wholeBook(pinned.allocation.pagesPerDay, pinned.allocation.volume);
   const digest = pinned.allocation.inputDigest;
   const versioned = pinned.allocation.historyVersion !== undefined;
   if (versioned && !digest) return INPUT_CHANGED;

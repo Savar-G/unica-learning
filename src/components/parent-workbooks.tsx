@@ -86,7 +86,8 @@ export function BookPanel({ book, days, list, showDay, delivery = null, scanOpen
   );
 }
 
-export function ParentWorkbooks({ view, days, list, scanOpen }: { view: WorkbooksView; days: BookDays | null; list: ReactNode; scanOpen: boolean }) {
+/** `pace` is the pages-a-day choice for the next book (UNI-225), when the release switch is on and the child has one to make. */
+export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { view: WorkbooksView; days: BookDays | null; list: ReactNode; scanOpen: boolean; pace?: ReactNode }) {
   const { child, current, next, books } = view;
   const name = child.firstName;
   const main = mainBook(books);
@@ -99,6 +100,7 @@ export function ParentWorkbooks({ view, days, list, scanOpen }: { view: Workbook
             below={<>
               {next.kind === "range" && <p className="wb-facts">Next workbook: about {shortDate(next.earliest)} – {shortDate(next.latest)}</p>}
               {next.kind === "past_estimate" && <p className="wb-facts">Next workbook: later than our estimate. We will email you when it is on its way.</p>}
+              {pace}
             </>} /> : (
             <section className="pa-card wb-cover" aria-label="First workbook">
               <Tile number={1} />

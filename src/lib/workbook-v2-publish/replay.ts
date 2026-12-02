@@ -48,6 +48,9 @@ function readChecks(raw: unknown): BookCheckOptions | undefined | string {
   if (raw === undefined) return undefined;
   if (isPlainObject(raw) && raw.book === "part" && Object.keys(raw).length === 1) return PART_OF_BOOK;
   if (isPlainObject(raw) && raw.book === "whole" && Object.keys(raw).length === 2 && Number.isSafeInteger(raw.pagesPerDay)) return wholeBook(raw.pagesPerDay as number);
+  if (isPlainObject(raw) && raw.book === "whole" && Object.keys(raw).length === 3 && Number.isSafeInteger(raw.pagesPerDay)
+      && isPlainObject(raw.volume) && Number.isSafeInteger(raw.volume.days) && (raw.volume.part === 1 || raw.volume.part === 2))
+    return wholeBook(raw.pagesPerDay as number, { days: raw.volume.days as number, part: raw.volume.part });
   return 'the checks of the saved input are not { "book": "part" } or { "book": "whole", "pagesPerDay": a whole number }';
 }
 

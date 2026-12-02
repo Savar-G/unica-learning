@@ -1,5 +1,6 @@
 // What the three checks of each book read: the snapshot of the child's level, the sheets of the book in printed order, the
 // child's history, the items and page models, and what the typesetter drew. All of it is data; nothing is read again.
+import type { Volume } from "../assemble/physical-schedule";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import type { BookItem, PageModel } from "../contract";
@@ -15,10 +16,10 @@ export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay
  * and at most 120, its sheets are in level order with repeats first, and each day has this many pages. A part of a book
  * (a fixture or a test of some sheets) says so: it skips only those rules.
  */
-export type BookCheckOptions = { book: "whole"; pagesPerDay: number } | { book: "part" };
+export type BookCheckOptions = { book: "whole"; pagesPerDay: number; volume?: Volume } | { book: "part" };
 
 /** A whole planned book with this many pages a day. */
-export const wholeBook = (pagesPerDay: number): BookCheckOptions => ({ book: "whole", pagesPerDay });
+export const wholeBook = (pagesPerDay: number, volume?: Volume): BookCheckOptions => ({ book: "whole", pagesPerDay, ...(volume && { volume }) });
 /** Some sheets that are not a whole book: a fixture or a test. */
 export const PART_OF_BOOK: BookCheckOptions = { book: "part" };
 

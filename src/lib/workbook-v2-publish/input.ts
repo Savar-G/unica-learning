@@ -1,7 +1,8 @@
+import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
-import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
@@ -68,16 +69,19 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
     day = s.day;
   }
   const pagesPerDay = pagesPerDayOf(r);
-  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY) || pagesPerDay % 2 !== 0) return `pages a day is an even whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
-  // The rule of a day is the planner's (assemble/plan-book.ts): pagesPerDay / 2 sheets, and the last day may have one more for an even book.
+  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY)) return `pages a day is a whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
   const lengths = dayLengths(r.sheets.map((s) => s.startsDay));
+  if (r.volume !== undefined) {
+    const expected = r.volume && volumeSchedule(pagesPerDay, r.volume)?.lengths;
+    return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])
+      ? null : "the days do not match this volume of the schedule";
+  }
   const wrong = wrongDay(lengths, pagesPerDay);
-  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day each day has ${pagesPerDay / 2} (the last day may have one more, so that the book has an even number of sheets)`;
+  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${Math.floor((wrong + 1) * pagesPerDay / 2) - Math.floor(wrong * pagesPerDay / 2)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }
 
-/** A day has at most 10 sheets (20 pages). */
-const MOST_PAGES_A_DAY = 20;
+
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
@@ -126,13 +130,13 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const maxItems = itemsPerBookFor(levels[0]), itemCount = plan.items.length;
   if (itemCount > maxItems) return { ok: false, problems: [`Level ${levels[0]} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
-  const whole = wholeBookFindings(plan, pagesPerDay);
+  const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
-  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay) };
+  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay, request.volume) };
   const input = new TextEncoder().encode(canonicalJson(saved));
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
-    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
+    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),

@@ -65,6 +65,7 @@ All switches fail closed unless set to the exact value documented below. Do not 
 | `SCAN_PAGES_ENABLED` | Exact `on` opens page scanning to all signed-in families (`docs/scan-pages.md`); otherwise test families and admins only. |
 | `SCAN_MARKING_ENABLED` | Unset = off; `test-only` or `families` (`docs/scan-marking.md`). |
 | `SHEET_HELP_NOTICES` | Unset = off. Founders set to `on` after merge to show and email the notice after a third failed sheet attempt. |
+| `PACE_CHOICE_ENABLED` | Unset = off. Exact `on` shows the more/fewer/keep-as-is pages-a-day choice on the Workbooks tab and opens `/api/account/children/<id>/pace` (`docs/workbook-v2-assembler.md`). Keep off until Cedric approves the wording in `src/lib/child-pace-copy.ts`. |
 | `SCAN_MARKING_TEST_PARENT_IDS` | Optional allow-list for `test-only` marking; malformed list closes marking for everyone. |
 | `SCAN_MARKING_ESCALATION` | Exact `on` sends unsure scan answers once to Claude Opus 5.5 (Anthropic then Azure global, never Google) before team review (`docs/scan-marking-escalation.md`). Requires enabled `anthropic/claude-opus-5.5` row in `scan_marking_prices`. |
 | `SCAN_MANUAL_REVIEW_ENABLED` | Exact `on` enables parent submission and team placement for unreadable, unmatched and twice-refused photos. Leave unset until rollout approval. Unsent offers expire within 23 hours. Keep queue-aware cleanup deployed while submitted photos remain. |
