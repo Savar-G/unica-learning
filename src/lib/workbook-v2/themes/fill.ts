@@ -108,10 +108,9 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
   const phrasing = question.phrasings[phrasingIndex];
   if (!phrasing) return stop(`the question "${question.id}" has no phrasing ${phrasingIndex + 1}`);
   const tokens: FlowToken[] = [];
-  let before = "";
+  // The last word as it prints, so that an article that a placeholder fills is checked too.
+  let previous = "";
   for (const { kind, text } of phrasing.tokens) {
-    const previous = before;
-    before = text;
     let problem: string | null = null;
     const filled = text.replace(PLACEHOLDER, (_all, name: string) => {
       const value = resolve(name, question, params, scenario, pack);
@@ -124,6 +123,7 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
     const [, lead] = /^\[([^[\]]*)\]/.exec(text) ?? [];
     const article = lead !== undefined && isScenarioWord(lead) && /^(a|an)$/i.test(previous) ? articleProblem(previous, filled) : null;
     if (article !== null) return stop(`phrasing "${phrasing.id}": ${article}`);
+    previous = filled.split(" ").at(-1) ?? "";
     if (kind === "math") tokens.push(mathToken(filled));
     else tokens.push(...filled.split(" ").map(wordToken));
   }

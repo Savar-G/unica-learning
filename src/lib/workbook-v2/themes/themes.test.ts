@@ -110,6 +110,12 @@ describe("the filler of a question", () => {
     expect(text({ ...space, words: { ...space.words, maker: { one: "astronaut", many: "astronauts" } } })).toMatch(/"A" comes before "astronaut", which starts with a vowel/);
     const an = fill(phrase("An [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, craft, CA, 0);
     expect(an.ok || an.problem).toMatch(/"An" comes before "student", which does not start with a vowel/);
+    const filledArticle = { ...craft, words: { ...craft.words, article: { one: "an", many: "an" } } };
+    const viaWord = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, filledArticle, CA, 0);
+    expect(viaWord.ok || viaWord.problem).toMatch(/"An" comes before "student", which does not start with a vowel/);
+    const astronaut = { ...filledArticle, words: { ...filledArticle.words, maker: { one: "astronaut", many: "astronauts" } } };
+    const fits = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, astronaut, CA, 0);
+    expect(fits.ok && textOf(fits.tokens)).toBe("An astronaut cuts 45 centimetres and 12 centimetres.");
   });
 
   it("splits a word only after its hyphens", () => {
