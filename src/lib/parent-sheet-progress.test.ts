@@ -12,7 +12,7 @@ vi.mock("./workbook-v2-bank/snapshot-read", () => ({
   readSnapshot: async (_store: unknown, id: string) => ({ ok: id === "frozen-row", snapshot }),
 }));
 
-function database(generator: string, pending = false) {
+function database(generator: string, pending = false, reads: string[] = []) {
   const [first, second] = snapshot.sheets;
   const book = { id: "book", generator, levels: [3], bank_snapshot_id: snapshot.id, bank_snapshot_hash: "hash",
     number: 1, pages_per_day: 4, parent_id: "family", printed_revision: "rev" };
@@ -29,6 +29,7 @@ function database(generator: string, pending = false) {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const table = url.pathname.split("/").at(-1)!;
+    reads.push(table);
     const params = url.searchParams;
     if (table === "workbooks") {
       expect(params.get("parent_id")).toBe("eq.family");
@@ -57,6 +58,8 @@ describe("parent sheet progress", () => {
 
   it("leaves v1 history available and withholds a v2 count while marks are rebuilding", async () => {
     expect(await parentSheetProgress(database("v1"), "family", "child")).toBeNull();
-    await expect(parentSheetProgress(database("v2", true), "family", "child")).rejects.toThrow("marks unavailable");
+    const reads: string[] = [];
+    await expect(parentSheetProgress(database("v2", true, reads), "family", "child")).rejects.toThrow("marks unavailable");
+    expect(reads.sort()).toEqual(["scan_marking_revisions", "workbooks"]);
   });
 });
