@@ -201,3 +201,47 @@ describe("canonicalPartOrder", () => {
     [["ones", "tens"], false], [["hundreds", "ones"], false], [["thousands", "hundreds"], false], [["answer", "answer"], false], [[], false],
   ] as const)("%o is %o", (names, expected) => expect(canonicalPartOrder(names)).toBe(expected));
 });
+
+describe("algebra answer boxes", () => {
+  it("marks collected terms and monomial factors in any order", () => {
+    expect(read("x × -3", part("answer", "simplified-expression", "-3x"))?.result).toBe("right");
+    expect(read("2 - x × -3", part("answer", "simplified-expression", "3x+2"))?.result).toBe("right");
+    const key = part("answer", "simplified-expression", "3/4xy - 2");
+    expect(read("-2 + 3/4yx", key)?.result).toBe("right");
+    expect(read("3yx/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3/4 × x - 2", key)?.result).toBe("right");
+    expect(read("y × x × 3/4 - 2", key)?.result).toBe("right");
+    expect(read("y × 3 × 4x - 2", key)).toBeNull();
+    expect(read("3/4yx/4 - 2", key)).toBeNull();
+    expect(read("-2 + 3/4 y × x", key)?.result).toBe("right");
+    expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
+    expect(read("1/4xy + 1/2xy - 2", key)?.result).toBe("wrong");
+    expect(read("3/4xy + 2", key)?.result).toBe("wrong");
+    expect(read("3/0xy - 2", key)).toBeNull();
+  });
+
+  it("requires the common factor and accepts reordered factors or terms", () => {
+    const key = part("answer", "simplified-expression", "4(x+3)");
+    for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("4(2/2x+3)", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("2(2x+6)", key)?.result).toBe("wrong");
+    expect(read("4x+12", key)?.result).toBe("wrong");
+    const variable = part("answer", "simplified-expression", "3x(x+2)");
+    expect(read("(2+x) × 3x", variable)?.result).toBe("right");
+    expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
+  });
+
+  it("reads the optional label in the box for x", () => {
+    const key = part("x", "signed-number", "-3");
+    expect(read("x = −3", key)).toEqual({ result: "right", value: "-3" });
+    expect(read("y = -3", key)).toBeNull();
+    expect(read("x=-3", { ...key, name: "answer" })).toBeNull();
+  });
+
+  it("honours coordinate order and reads named solutions in either order", () => {
+    const key = part("answer", "solution-pair", "(3, -2)");
+    for (const text of ["(3, −2)", "x = 3, y = -2", "y=-2, x=3"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(-2, 3)", key)?.result).toBe("wrong");
+    expect(read("x=3, x=-2", key)).toBeNull();
+  });
+});

@@ -56,7 +56,10 @@ export function answerKindOf(item: BookItem): AnswerKind {
 function valueOf(value: string, kind: AnswerKind): AnswerValue {
   if (kind === "place-name") return { type: "text", value };
   const written = value.includes("/") ? writtenFraction(value) : null;
-  if (!written?.fraction) return { type: "number", value: Number(value) };
+  if (!written?.fraction) {
+    const number = Number(value);
+    return Number.isFinite(number) ? { type: "number", value: number } : { type: "text", value };
+  }
   const { top, bottom } = written.fraction;
   return written.whole === null ? { type: "fraction", numerator: top, denominator: bottom } : { type: "mixed", whole: written.whole, numerator: top, denominator: bottom };
 }
