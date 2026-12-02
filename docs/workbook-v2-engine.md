@@ -179,7 +179,7 @@ The limits of `figure.bar` are `groups` (2 to 6), `size` (2 to 99) and `product`
 
 A sheet that starts a day (`startsDay` in the book) has the time log on its front page: a capture with the id `<page id>/time-log`, the kind `time-log` and the fields `start` and `finish`, in reading order (`captures` in the page model, beside `regions`). A capture is what a child writes that is not an answer: it is never scored, it is not in `answers.json` and it is no answer column. The region with the role `capture` and the same id prints it: the label "Start" and an outlined box of 72 by 26 points, then "Finish" and its box (`PRINT_RULES.timeLog`). It stands in the band between the questions and the footer (from 700 to 736 points), from the left end of the footer, apart from the QR code and outside the spine zone; a test proves that it touches no rectangle of the front of any of the 17 templates. A back page has none.
 
-`checkPage` wants the band, the boxes, their clear space (5 points) and the labels where the live part of the page and the print rules put them, with no other ink in the clear space of a box, and at most one time log a page. The image check treats each box and its clear space as a zone that holds only the border of the box. A page with no time log is as before: its captures are `[]`, and its PDF and images are the same bytes. Marking reads the two times later (B6).
+`checkPage` wants the band, the boxes, their clear space (5 points) and the labels where the live part of the page and the print rules put them, with no other ink in the clear space of a box, and at most one time log a page. The image check treats each box and its clear space as a zone that holds only the border of the box. A page with no time log is as before: its captures are `[]`, and its PDF and images are the same bytes. Marking reads the two times with the shared rules in [Scan marking](scan-marking.md#time-log-rules-uni-246) (B6).
 
 ## The freeze
 
@@ -407,6 +407,6 @@ Measured on 2026-11-26 from a laptop against the hosted project, for the full-si
 
 - The freeze of a level is `freezeBank`; the bank tables and the admin tool (B1, B8) call it. The questions, scenarios and region packs of a snapshot are the rows of `bank_questions`, `bank_scenarios` and `bank_region_packs`.
 - The book job gives `region` from the family and, when themes come, `scenario` from the interest of the child. It does not pass a history yet: UNI-258 reads it from `workbook_item_answers` across books, and UNI-243 stores the sheet results (`child_sheet_results`, `child_bank_state`).
-- Marking reads the captures of a page (B6): the time log is the first.
+- Marking reads the captures of a page (B6): the time log is the first. When UNI-254 adds the level-test booklet, use `readTimeLogCapture` for its start and end times.
 - The book job for real families (UNI-260) uses the job of "Publishing" with the family's plan.
 - More shapes: follow "Adding a shape" above. A new look of a question is a new `Face` and a template that takes it.
