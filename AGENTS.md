@@ -16,7 +16,7 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 ## Agent skills
 
-- **Installed skills:** `.agents/skills/` (symlinked in `.claude/skills/`, `skills-lock.json`; `npx skills update`).
+- **Installed skills:** `.agents/skills/` (`skills-lock.json`; `npx skills update`).
 - **Issue tracker:** Linear `unica-learning` (`UNI`, sole source of truth; `docs/agents/issue-tracker.md`).
 - **Triage labels:** `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
 - **Domain docs:** `.design/decisions.md` (ADRs), `DESIGN.md`, `CONTEXT.md` (`docs/agents/domain.md`).
@@ -33,9 +33,9 @@ Personalized math learning program with mailed paper workbooks for ages 5–14 (
 
 - **Branches & worktrees:** Work in your own worktree on `site/<topic>` from `origin/main`. Never switch branches in the main checkout (`git worktree list`). Never commit `worker/*/node_modules`. Never name non-blog branches `claude/blog-*`.
 - **PRs & merges:** Open a PR yourself when done—do not ask first. **Never merge to `main` unless Savar asks** (merging deploys production).
-- **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, optional preview link, and technical/agent details inside `<details>`.
+- **PR format:** Use `.github/PULL_REQUEST_TEMPLATE.md`—plain-English title, 1–2 line summary, Before/After table, and technical/agent details inside `<details>`.
 - **Post-merge ("merge and clean up"):** Delete merged remote & local branches, remove task worktree, fast-forward local `main`, verify `test` CI + prod (and LiveKit deploy if `worker/maya-voice/` changed).
-- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`vercel redeploy` on infra failures). Manual preview only when needed (`vercel deploy`).
+- **Vercel Hobby cap (~100/day):** Only `main` auto-deploys (`vercel.json`); CI checks branches. Push once/round; merge `main` only for conflicts or pre-merge; no empty commits (`npx vercel@latest redeploy <url>` for infra failures). Manual preview only when needed (`npx vercel@latest deploy --scope unica-learning`).
 - **Git LFS:** `.design/` media uses LFS (`git lfs install`; `git add --renormalize .design` if dirty after merge). Never put `src/` or `public/` assets in LFS (Vercel builds with LFS off).
 
 ## Verification & done gate
