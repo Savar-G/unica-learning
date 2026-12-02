@@ -37,13 +37,15 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
+/** Exercise decimal answers and grouped fraction expressions in the conformance book while preserving the publish route's frozen input. */
 export function scanConformanceRequest(): PublishRequest {
   const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
     if (sheet.id !== "add-and-take-away") return sheet;
-    const rows = sheet.back.rows.map(row => row.id === "reduce-once"
-      ? { id: "exact-decimals", shape: "decimal.from-fraction", items: row.items, limits: { expressions: ["1/2", "1/4", "3/4"] } }
-      : row);
+    const rows = sheet.back.rows.map(row => {
+      if (row.id === "reduce-once") return { id: "exact-decimals", shape: "decimal.from-fraction", items: row.items, limits: { expressions: ["1/2", "1/4", "3/4"] } };
+      if (row.id === "reduce") return { id: "grouped-fractions", shape: "frac.expression", items: row.items, limits: { expressions: ["(1/2 + 1/4) ÷ 2", "(1/4 + 1/8) × 2"] } };
+      return row;
+    });
     return { ...sheet, back: { ...sheet.back, rows } };
   });
   return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });

@@ -26,6 +26,8 @@ import { decimalExpressionRegistration } from "./registrations/decimal-expressio
 import { decimalColumnRegistration } from "./registrations/decimal-column";
 import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
 
+import { fractionExpressionRegistration } from "./registrations/frac-expression";
+
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
 // Every shape in SHAPES must appear here once; shapes.test.ts checks both lists.
@@ -54,4 +56,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   decimalExpressionRegistration,
   decimalColumnRegistration,
   fromFractionRegistration,
+  fractionExpressionRegistration,
 ];
