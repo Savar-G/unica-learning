@@ -23,8 +23,8 @@ interface AnswerRule {
   isValue(value: string): boolean;
   name: string;
   unit: boolean;
-  region: "box";
-  reading: "number" | "text";
+  region: "box" | "choice";
+  reading: "number" | "text" | "choice";
   acceptedForms(part: AnswerPart): string[];
   /** What a child wrote, read: its value in the canonical form of the kind, and whether it is right. Null when a person must decide. */
   match(text: string, part: AnswerPart): Matched | null;
@@ -105,6 +105,9 @@ function solutionPair(text: string): string | null {
   return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
+export const SOLUTION_KINDS = ["two different real solutions", "one repeated solution", "two complex solutions"] as const;
+const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
+
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
 export const ANSWER_RULES = {
   "whole-number": {
@@ -139,6 +142,11 @@ export const ANSWER_RULES = {
     isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
     acceptedForms: part => expressionForms(part.value),
     match: (text, part) => matchExpression(text, part.value),
+  },
+  "solution-kind": {
+    isValue: value => solutionKind(value) === value, name: "quadratic solution kind", unit: false, region: "choice", reading: "choice",
+    acceptedForms: part => [part.value],
+    match: (text, part) => exactly(solutionKind(text), part),
   },
   "solution-pair": {
     isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",

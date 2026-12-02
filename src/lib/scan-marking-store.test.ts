@@ -184,3 +184,21 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
   ];
   for (const [name, attempt] of refused) expect([name, await attempt()]).toEqual([name, null]);
 });
+
+it("reads the single selected quadratic solution kind and leaves ambiguous ticks for review", async () => {
+  const { request } = await import("./scan-marking-request");
+  const { readV2Region } = await import("./scan-marking-v2");
+  const box = { x: 5, y: 5, width: 100, height: 30 };
+  const choices = ["two different real solutions", "one repeated solution", "two complex solutions"];
+  for (const expected of choices) {
+    const region = { kind: "v2-answer" as const, id: "answer", box, printedReach: box,
+      part: { name: "answer", kind: "solution-kind" as const, value: expected } };
+    const prompt = request(new Uint8Array(), [{ ...region, item: "q1", region: "r1" }]).content[0];
+    if (prompt.type !== "text") throw new Error("missing reading request");
+    expect(JSON.parse(prompt.text).items[0]).toEqual({ item: "q1", region: "r1", kind: "choice", box, mark: "tick", choices });
+    for (const selected of choices) {
+      expect(readV2Region(region, { state: "written", issue: null }, selected, null).result).toBe(selected === expected ? "right" : "wrong");
+    }
+    expect(readV2Region(region, { state: "uncertain", issue: "multiple-marks" }, null, "multiple-marks")).toMatchObject({ result: null, certainty: "uncertain" });
+  }
+});
