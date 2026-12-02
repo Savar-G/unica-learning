@@ -1,3 +1,5 @@
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-book";
 import { historyItems, type RankedHistoryItem } from "@/lib/workbook-v2/build/book-history";
@@ -7,21 +9,24 @@ import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book"
 import { bookInput, requestProblem } from "./input";
 import { CHILD, PARENT, deps, fullRequest, memory, request } from "./publish.fixtures";
 import { publishV2Book } from "./job";
-import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { readSavedInput } from "./replay";
 
-// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,306 questions.
+// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,166 questions.
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
-  const plan = planBook({ snapshot: structuredClone(FULL_BOOK_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
+  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan;
 };
 
 describe("the full-size invented book", () => {
+  it("preserves the publish input for requests allocated before fraction marking", () => {
+    expect(sha256(canonicalJson(FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
+  });
+
   it("has a snapshot that the engine accepts", () => {
-    const result = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
+    const result = validateSnapshot(structuredClone(CONFORMANCE_SNAPSHOT));
     expect(result.ok ? [] : result.problems).toEqual([]);
   });
 
@@ -42,15 +47,15 @@ describe("the full-size invented book", () => {
     for (const sheets of [2, 4, 6, 12, 48]) expect(wholeBookFindings(planned("CA", fullBookPlan(sheets)), 2 * Math.min(sheets, 6))).toEqual([]);
   });
 
-  it("makes a book of 108 pages and 1,306 questions of every template and answer layout of it, in both region packs", () => {
+  it("makes a book of 108 pages and 1,166 questions of every template and answer layout of it, in both region packs", () => {
     for (const region of ["CA", "US"]) {
       const plan = planned(region);
       expect(plan.pages).toHaveLength(108);
-      expect(plan.items).toHaveLength(1306);
-      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3"]));
-      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+      expect(plan.items).toHaveLength(1166);
+      expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3", "expressions-1x10"]));
+      expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"]));
       // One area, a quotient and a remainder (some with the remainder 0), a row of blanks and the digits of places.
-      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
+      expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "x", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
       expect(plan.items.some((i) => i.answer.parts[1]?.name === "remainder" && i.answer.parts[1].value === "0")).toBe(true);
       expect(plan.pages.filter((p) => p.captures.length > 0)).toHaveLength(9);
     }
@@ -73,8 +78,8 @@ it("allocates all 2,000 items at the level limit and refuses the next full book 
   const { workbookStore } = await import("@/lib/workbook-store");
   const facts = FULL_BOOK_SNAPSHOT.sheets[0];
   const sheets = Array.from({ length: 52 }, (_, i) => ({ ...facts, id: `facts-${i + 1}`, firstPage: i * 2 + 1 }));
-  const topic = FULL_BOOK_SNAPSHOT.topics[0];
-  const snapshot = { ...FULL_BOOK_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
+  const topic = CONFORMANCE_SNAPSHOT.topics[0];
+  const snapshot = { ...CONFORMANCE_SNAPSHOT, sheets, topics: Array.from({ length: 13 }, (_, i) => ({
     ...topic, id: `topic-${i + 1}`, code: `3-${i + 1}`, sheets: sheets.slice(i * 4, i * 4 + 4).map(sheet => sheet.id),
   })) };
   const makeRequest = (count: number, perDay: number) => request({
@@ -104,7 +109,7 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
   const d = deps(store, files);
   for (let book = 0; book < 3; book++) {
     const sheets = fullBookPlan().map((s) => book === 0 ? s : ({ ...s, attempt: book + 2, reason: "repeat" as const }));
-    const result = await publishV2Book(d, fullRequest({ requestKey: `full-history-${book}`, sheets }));
+    const result = await publishV2Book(d, fullRequest({ requestKey: `full-history-${book}`, sheets, snapshot: FULL_BOOK_SNAPSHOT }));
     expect(result).toMatchObject({ status: "published", record: { counts: { itemAnswers: 1306 } } });
   }
   const allocation = store.tables.allocations[2];

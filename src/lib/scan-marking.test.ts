@@ -1,3 +1,4 @@
+import { discriminantAnswer } from "./workbook-v2/discriminant";
 import sharp from "sharp";
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
@@ -2009,6 +2010,11 @@ it("uses the v2 registry for each supported kind and keeps undecidable readings 
     { kind: "whole-number", value: "1200", right: "1,200", wrong: "1201", unclear: "1,20" },
     { kind: "digit", value: "7", right: "7", wrong: "8", unclear: "10" },
     { kind: "quantity", value: "12", unit: "litres", right: "12 litres", wrong: "13", unclear: "12 grams" },
+    { kind: "radical", value: "2sqrt(3)", right: "√12", wrong: "√18", unclear: "√" },
+    { kind: "simplest-radical", value: "2sqrt(3)", right: "2√3", wrong: "√12", unclear: "2√" },
+    { kind: "complex-number", value: "2-3i", right: "-3i+2", wrong: "3i+2", unclear: "2-i?" },
+    { kind: "linear-inequality", value: "x<=-3", right: "-3≥x", wrong: "-3>x", unclear: "x-3" },
+    { kind: "quadratic-solutions", value: "-3, 3", right: "±3", wrong: "3", unclear: "±" },
   ] as const;
   for (const sample of examples) {
     const f = frame("registry-photo", [999]);
@@ -2043,7 +2049,7 @@ describe("v2 answer layouts", () => {
   function v2Frame(parts: AnswerPart[]): MarkingFrame {
     const f = frame("layout-photo", [999]), question = f.questions[0];
     question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1, parts };
-    question.regions = parts.map((p, n) => ({ id: p.name, kind: "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
+    question.regions = parts.map((p, n) => ({ id: p.name, kind: p.kind === "solution-kind" ? "choice" : "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
     return f;
   }
   const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
@@ -2056,6 +2062,20 @@ describe("v2 answer layouts", () => {
     expect(mark(product, ["3,600"])).toMatchObject({ result: "right", readAnswerText: "3,600" });
     expect(mark(product, ["3360"]).result).toBe("wrong");
     expect(mark(divisionAnswer(276, 23, 1).parts, ["12"]).result).toBe("right");
+  });
+
+  it("marks the written discriminant and the selected solution kind together", () => {
+    for (const [constant, discriminant, choice] of [
+      [-1, "4", "two different real solutions"],
+      [0, "0", "one repeated solution"],
+      [1, "-4", "two complex solutions"],
+    ] as const) {
+      const parts = discriminantAnswer(1, 0, constant)!.parts;
+      expect(mark(parts, [discriminant, choice])).toMatchObject({ result: "right" });
+      expect(mark(parts, ["9", choice])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, choice === "one repeated solution" ? "two complex solutions" : "one repeated solution"])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, null])).toMatchObject({ result: null, state: "pending" });
+    }
   });
 
   it("marks a quotient and a remainder in two areas", () => {

@@ -10,6 +10,7 @@
 import { packageItem, type ItemFormat, type QuestionPackage } from "@/lib/question-package";
 import type { AnswerPart } from "@/lib/workbook-v2/contract";
 import type { StepReference, TeachingContext } from "@/lib/workbook-print-contract";
+import type { AnswerNote } from "@/lib/workbook-v2/answer-kinds";
 
 export const OBSERVATION_VERSION = 1;
 /** The most characters kept of one reading. Only the expected answer region's words, never a page's. */
@@ -82,6 +83,8 @@ export interface RegionReading {
   certainty: ReadingCertainty;
   /** Code's check of this region, never a model verdict. Absent in older single-box observations. */
   result?: MarkResult | null;
+  /** A v2 fraction answer of the right value in another form: what the child should change (reduce it, write it as a mixed or a whole number). */
+  note?: AnswerNote;
   issue?: ReadingIssue | null;
   /** A two-ways method only: the AI's verdict and its short reason. Evidence for the team; never shown to a parent. */
   verdict?: "solves" | "does-not-solve" | "unsure" | null;

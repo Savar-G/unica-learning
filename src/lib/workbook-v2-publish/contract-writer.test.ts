@@ -1,3 +1,5 @@
+import { copiedPackage } from "./package-copy";
+import { discriminantAnswer } from "../workbook-v2/discriminant";
 import fc from "fast-check";
 import sharp from "sharp";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -45,6 +47,12 @@ beforeAll(async () => {
 });
 
 describe("the contract writer", () => {
+  it("copies a discriminant as a valid tick-and-number package", () => {
+    const item = { ...built.items[0], answer: discriminantAnswer(1, 3, 0)! };
+    const pkg = copiedPackage(item, { source: "workbook", workbookId: WORKBOOK, page: 1, question: 1 }, 10);
+    expect(pkg.item?.format).toBe("tick-and-number");
+    expect(checkQuestionPackage(pkg).status).toBe("not-checked");
+  });
   it("writes a print contract for each page that the scan code reads, with the marks at their outer corners in image pixels", () => {
     const { payload } = writeBook(built, allocation);
     expect(payload.pages.map((p) => [p.number, p.dayLabel, p.printContract.day, p.printContract.pageOfDay])).toEqual([
@@ -75,9 +83,12 @@ describe("the contract writer", () => {
       if (createSession({ callId: `test-${q.pageNumber}-${q.number}`, package: teachingPackage(q.package) }).package) teachableCount++;
       expect(storedContent({ number: q.number, box: q.box, schemaVersion: payload.schemaVersion, package: q.package }, { source: "workbook", workbookId: WORKBOOK, page: q.pageNumber, question: q.number }).status).toBe("found");
     }
-    // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach.
-    expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - 5);
-    expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - 6);
+    // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach. Maya does
+    // not teach a signed number yet: its package keeps the answer for the parent answer key.
+    const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"].includes(p.kind))).length;
+    expect(algebra).toBeGreaterThan(0);
+    expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 5);
+    expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 6);
     const story = payload.questions.find((q) => q.package.id.startsWith("v2:story-problems/"))!;
     expect(story.package.item?.regions[0]?.kind).toBe("box");
     const bracket = payload.questions.find((q) => q.package.id.startsWith("v2:division-brackets/1/back/"))!;
@@ -162,7 +173,7 @@ describe("the contract writer", () => {
     expect(straight.data.some(pixel => pixel < 16)).toBe(true);
     const image = await pagePng(straight);
     const calibration: ScanCalibrationResult = { calibration: geometry, parts: ["straight"], sheetCheck: 1 };
-    const first = await markPublishedPage(payload, 1, image, calibration, true);
+    const first = await markPublishedPage(payload, 1, image, calibration, { alreadyScored: true });
     expect(first.status).toBe("finished");
     expect(first.requests).toHaveLength(1);
     const [wire] = first.requests;
@@ -195,7 +206,7 @@ describe("the contract writer", () => {
     const [a, b] = wrongBoxes.pages[0].printContract.captures![0].fields;
     [a.box, b.box] = [b.box, a.box];
     for (const [book, bytes, calibrated] of [[payload, image, cutoff], [payload, wrongSize, calibration], [wrongBoxes, image, calibration]] as const) {
-      const rejected = await markPublishedPage(book, 1, bytes, calibrated, true);
+      const rejected = await markPublishedPage(book, 1, bytes, calibrated, { alreadyScored: true });
       expect(rejected.status).toBe("finished");
       expect(rejected.requests).toEqual([]);
       expect(rejected.calls).not.toContain("admit");
@@ -261,7 +272,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const published = await store.publish(written.payload);
     if (published.status !== "published") throw new Error(JSON.stringify(published));
     payload = store.tables.books[0].payload;
-    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1306]);
+    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1166]);
   }, 90_000);
 
   const fromStorage = (i: number) => {

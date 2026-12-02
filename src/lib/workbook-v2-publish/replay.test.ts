@@ -4,6 +4,7 @@ import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
 import { CHILD, memory, deps, request } from "./publish.fixtures";
 import { bookInput } from "./input";
@@ -29,11 +30,11 @@ describe("replay", () => {
   });
 
   it("matches the pre-change child-scoped repeat input, page models, image and PDF hashes", async () => {
-    const first = request();
+    const first = request({ snapshot: FULL_BOOK_SNAPSHOT });
     const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
     const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
     if (!prior.ok) throw new Error(prior.problems.join("\n"));
-    const second = request({ sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
+    const second = request({ snapshot: first.snapshot, sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
     const history = { childId: CHILD, ...historyFromBooks([{ record: { bookId: "legacy-first" }, items: prior.items }]) };
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
