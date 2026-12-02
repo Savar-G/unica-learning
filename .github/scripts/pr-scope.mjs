@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { loadTimings, weightOf } from "./unit-shards.mjs";
 
 export const MAX_AFFECTED_FILES = 40;
 const ENGINE_PREFIX = "src/lib/workbook-v2/";
@@ -39,8 +40,6 @@ const ALWAYS_FULL_PATTERNS = [
   /^src\/lib\/question-package.*\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
-  // The shared v2 contract reaches app consumers and all three scan-scale suites.
-  /^src\/lib\/workbook-v2\/contract\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
   /^src\/lib\/maya\.ts$/,
   /^src\/lib\/maya\/session\.ts$/,
@@ -77,6 +76,34 @@ function fullScope(reason) {
     runVoiceWorker: true,
     needsFullHistory: true,
   };
+}
+
+export function affectedWorkloadScope(scope, affected, all, timings) {
+  const totalWeight = (files) => files.reduce((ms, file) => ms + weightOf(file, timings), 0);
+  const isMajority = affected.length * 2 > all.length || totalWeight(affected) * 2 > totalWeight(all);
+  return isMajority ? fullScope("majority-of-unit-workload") : scope;
+}
+
+function measureAffectedScope(scope, baseSha) {
+  const args = [
+    "node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--maxWorkers=2",
+    "--config", ".github/scripts/vitest-ci.config.mjs",
+    "--exclude=src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts",
+    "--exclude=src/lib/workbook-v2/**",
+  ];
+  const list = (extraArgs) => execFileSync(process.execPath, [...args, ...extraArgs], {
+    encoding: "utf8", timeout: 20_000,
+  }).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  try {
+    const all = list([]);
+    const affected = list([`--changed=${baseSha}`]);
+    const timings = loadTimings(new URL("./unit-timings.json", import.meta.url));
+    console.error(`[pr-scope] ${affected.length} affected unit files out of ${all.length}`);
+    return affectedWorkloadScope(scope, affected, all, timings);
+  } catch (error) {
+    console.error(`[pr-scope] failed to measure affected tests, falling back to full: ${error.message}`);
+    return fullScope("affected-workload-unavailable");
+  }
 }
 
 /**
@@ -188,7 +215,8 @@ function main() {
     }
   }
 
-  const result = classifyScope({ eventName, changedFiles });
+  const scope = classifyScope({ eventName, changedFiles });
+  const result = scope.runChangedUnit && process.argv.includes("--measure-affected") ? measureAffectedScope(scope, baseSha) : scope;
   const lines = [
     `mode=${result.mode}`,
     `reason=${result.reason}`,

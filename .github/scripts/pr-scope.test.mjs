@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyScope, DYNAMIC_READ_RULES, MAX_AFFECTED_FILES } from "./pr-scope.mjs";
+import { affectedWorkloadScope, classifyScope, DYNAMIC_READ_RULES, MAX_AFFECTED_FILES } from "./pr-scope.mjs";
+
+test("affected unit work uses full CI when it represents a majority by count or runtime", () => {
+  const scope = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2/contract.ts"] });
+  const all = ["a", "b", "c", "d"];
+  const timings = { a: 7, b: 1, c: 1, d: 1 };
+  assert.equal(scope.mode, "affected");
+  assert.equal(affectedWorkloadScope(scope, ["b", "c"], all, timings), scope);
+  for (const affected of [["a"], ["b", "c", "d"]]) {
+    const full = affectedWorkloadScope(scope, affected, all, timings);
+    assert.equal(full.mode, "full");
+    assert.equal(full.runPrUnit, false);
+    assert.equal(full.runEngine, true);
+  }
+});
 
 test("push to main and workflow_dispatch always run full suite including engine", () => {
   for (const eventName of ["push", "workflow_dispatch"]) {
@@ -134,7 +148,6 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
     "supabase/migrations/20261120_test.sql",
     "public/robots.txt",
     "src/lib/database.ts",
-    "src/lib/workbook-v2/contract.ts",
     "src/lib/maya/session.ts",
     "src/lib/print-engine-chromium.ts",
     "src/lib/assessment/adaptive.ts",
