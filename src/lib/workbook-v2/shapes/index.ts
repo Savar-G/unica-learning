@@ -1,3 +1,4 @@
+import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
 import { inequality } from "./inequality";
@@ -84,4 +85,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   inequality,
   complexProduct,
   rationalRoots,
+  lineGrid,
 ]);
