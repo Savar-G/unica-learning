@@ -203,10 +203,25 @@ describe("algebra answer boxes", () => {
   it("marks collected terms and monomial factors in any order", () => {
     const key = part("answer", "simplified-expression", "3/4xy - 2");
     expect(read("-2 + 3/4yx", key)?.result).toBe("right");
+    expect(read("-2 + 3/4 y × x", key)?.result).toBe("right");
     expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
     expect(read("1/4xy + 1/2xy - 2", key)?.result).toBe("wrong");
     expect(read("3/4xy + 2", key)?.result).toBe("wrong");
     expect(read("3/0xy - 2", key)).toBeNull();
+  });
+
+  it("requires the common factor and accepts reordered factors or terms", () => {
+    const key = part("answer", "simplified-expression", "4(x+3)");
+    for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("2(2x+6)", key)?.result).toBe("wrong");
+    expect(read("4x+12", key)?.result).toBe("wrong");
+  });
+
+  it("reads the optional label in the box for x", () => {
+    const key = part("x", "signed-number", "-3");
+    expect(read("x = −3", key)).toEqual({ result: "right", value: "-3" });
+    expect(read("y = -3", key)).toBeNull();
+    expect(read("x=-3", { ...key, name: "answer" })).toBeNull();
   });
 
   it("honours coordinate order and reads named solutions in either order", () => {
