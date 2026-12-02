@@ -1,6 +1,17 @@
+import { createHash } from "node:crypto";
 import { MAX_CHILDREN, cleanChild, fail, type AccountResult } from "@/lib/account";
 import { isUuid } from "@/lib/assessment-store";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
+
+// UUIDv5: each parent has a separate namespace for client-generated retry keys.
+function childCreationId(parent: string, key: string): string {
+  const namespace = Buffer.from(parent.replaceAll("-", ""), "hex");
+  const bytes = createHash("sha1").update(namespace).update(key.toLowerCase()).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
 
 // Adds a child to the signed-in parent. The parent comes from the session cookie, never from the request body.
 export async function POST(request: Request) {
@@ -13,7 +24,7 @@ export async function POST(request: Request) {
     const raw = await request.json();
     child = cleanChild(raw);
     if (raw?.creationId !== undefined && !isUuid(raw.creationId)) return fail("invalid", 400);
-    creationId = raw?.creationId;
+    creationId = raw?.creationId && childCreationId(id, raw.creationId);
   } catch {
     return fail("bad_json", 400);
   }

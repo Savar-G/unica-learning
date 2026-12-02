@@ -17,7 +17,7 @@ import {
   cardAnswered,
   feelingLabel,
   goalLabel,
-  INTEREST_MAX, interestPickerOpen, LEGACY_INTERESTS,
+  INTEREST_MAX, interestPickerOpen, LEGACY_INTERESTS, INTERESTS,
   interestLabel,
   LEARNING_ROUTE,
   LEARNING_STYLES,
@@ -187,7 +187,7 @@ export function LearningStep({ childId, name, start, place, editInterests = fals
         <fieldset className="lrn-q">
           <legend>What is {name} interested in? <span>Optional. We set the story problems in these.</span></legend>
           <div className="lrn-picks">
-            {LEGACY_INTERESTS.map((i) => (
+            {[...LEGACY_INTERESTS, ...INTERESTS.filter(i => start?.interests.includes(i.id) && !LEGACY_INTERESTS.some(old => old.id === i.id))].map((i) => (
               <label key={i.id} className="lrn-pick is-small">
                 <input type="checkbox" disabled={!form.interests.includes(i.id) && form.interests.length >= INTEREST_MAX} checked={form.interests.includes(i.id)} onChange={() => setForm((f) => ({ ...f, interests: toggle(f.interests, i.id) }))} />
                 {i.label}

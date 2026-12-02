@@ -7,10 +7,11 @@ vi.mock("server-only", () => ({}));
 const creationId = "00000000-0000-4000-8000-000000000266";
 const rows = new Map<string, { id: string; parent_id: string; interests?: string[] }>();
 let count = 0;
+let parent = creationId;
 
 vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => ({}),
-  parentId: async () => "synthetic-parent",
+  parentId: async () => parent,
   adminClient: () => ({
     from: () => ({
       select: (_columns: string, options?: { head: boolean }) => ({
@@ -33,7 +34,7 @@ const create = (interests: string[]) => POST(new Request("https://example.invali
   method: "POST", body: JSON.stringify({ creationId, grade: 4, province: "BC", firstName: "Sample", interests }),
 }));
 
-beforeEach(() => { rows.clear(); count = 0; });
+beforeEach(() => { rows.clear(); count = 0; parent = creationId; });
 
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
   expect((await create(["games", "fashion"])).status).toBe(200);
@@ -43,10 +44,17 @@ it("keeps the first sibling and their choices on a retry, including at the famil
   expect((await create([])).status).toBe(409);
   expect((await create(["games", "fashion"])).status).toBe(200);
   expect(rows.size).toBe(1);
-  expect(rows.get(creationId)?.interests).toEqual(["games", "fashion"]);
+  expect([...rows.values()][0].interests).toEqual(["games", "fashion"]);
 });
 
 it("rejects four choices before creating a child", async () => {
   expect((await create(["games", "fashion", "animals", "space"])).status).toBe(400);
   expect(rows.size).toBe(0);
+});
+
+it("scopes a creation key to the signed-in parent", async () => {
+  expect((await create([])).status).toBe(200);
+  parent = "00000000-0000-4000-8000-000000000267";
+  expect((await create([])).status).toBe(200);
+  expect(rows.size).toBe(2);
 });
