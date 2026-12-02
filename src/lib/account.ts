@@ -1,4 +1,5 @@
 // Parent accounts for the online assessment (#62, D-082). Shared by the account forms (client) and /api/account (server).
+import { parseInterests, type Interest } from "@/lib/learning-style";
 import { PUBLIC_GRADES } from "@/lib/assessment/grades";
 import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
 
@@ -16,6 +17,7 @@ export function gradeTestNote(grade: number): string | null {
 }
 
 export interface ChildInput {
+  interests?: Interest[];
   firstName: string;
   /** School grade for a newly added child, from Grade 3 to Grade 12. */
   grade: number;
@@ -86,7 +88,9 @@ export function cleanChild(raw: unknown): ChildInput | null {
   const grade = PUBLIC_GRADES.find((g) => g === requestedGrade);
   const province = typeof c.province === "string" && Object.hasOwn(CURRICULA, c.province) ? (c.province as CurriculumId) : null;
   if (!firstName || grade === undefined || !province) return null;
-  return { firstName, grade, province };
+  const interests = parseInterests(c.interests);
+  if (!interests) return null;
+  return { firstName, grade, province, ...(interests.length > 0 && { interests }) };
 }
 
 /** Name and source, cleaned, or null when the name is not valid. Google gives the email, so this is all a Google parent sends. */

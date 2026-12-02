@@ -276,9 +276,10 @@ export function warmUpShareProblems(curriculum: Curriculum, plan: Plan, pages: r
 export function interestWords(plan: Plan): { things: string[]; places: string[] } {
   const s = signalsOf(plan);
   const ids = s?.preferences.interests ?? [];
+  const words = ids.flatMap((id) => Object.hasOwn(WORKBOOK_INTERESTS, id) ? [WORKBOOK_INTERESTS[id as keyof typeof WORKBOOK_INTERESTS]] : []);
   return {
-    things: [...new Set(ids.flatMap((id) => [...(WORKBOOK_INTERESTS[id]?.things ?? [])]))],
-    places: [...new Set(ids.flatMap((id) => [...(WORKBOOK_INTERESTS[id]?.places ?? [])]))],
+    things: [...new Set(words.flatMap((word) => [...word.things]))],
+    places: [...new Set(words.flatMap((word) => [...word.places]))],
   };
 }
 

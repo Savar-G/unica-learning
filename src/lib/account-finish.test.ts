@@ -256,6 +256,15 @@ describe("a password set before the email was proved never reaches a family acco
     });
   });
 
+  it("passes the selected interests to the atomic family creation call", async () => {
+    supabase({ earlierPassword: "temporary-password" });
+    const child = { ...details.child, interests: ["games", "fashion"] };
+    const response = await finish({ ...details, child, password: "a-long-password" });
+    expect(response.status).toBe(200);
+    expect(calls.find((call) => call.path === "/rest/v1/rpc/create_family")?.body)
+      .toMatchObject({ p_interests: child.interests });
+  });
+
   it("ends the session of whoever signed in with the earlier password, and keeps the parent signed in", async () => {
     supabase({ earlierPassword: "strangers-password" });
     const res = await finish({ ...details, password: "a-long-password" });
