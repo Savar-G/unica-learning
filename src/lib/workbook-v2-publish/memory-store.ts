@@ -19,6 +19,8 @@ export interface MemoryStoreOptions {
   issuedPaceBooks?: { childId: string; parentId: string; number: number; pagesPerDay: number | null; readDays: ReadPracticeDay[] }[];
 }
 
+const attemptKey = ({ sheetId, attempt }: { sheetId: string; attempt: number }) => JSON.stringify([sheetId, attempt]);
+
 export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { tables: MemoryTables } {
   const tables: MemoryTables = { allocations: [], books: [] };
   const parentOf = (childId: string) => o.children.find((c) => c.id === childId)?.parentId ?? null;
@@ -48,7 +50,15 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       const [folderParent, folderBook] = c.inputPath.split("/");
       if (folderParent !== parentId || folderBook !== c.workbookId) return { status: "refused", reason: "the input file is not in the workbook's folder" };
       if (tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
-      const used = [...(o.numbers?.[c.childId] ?? []), ...tables.allocations.filter((a) => a.childId === c.childId).map((a) => a.workbookNumber),
+      const childAllocations = tables.allocations.filter((a) => a.childId === c.childId && a.parentId === parentId);
+      const issued = tables.books.filter((b) => b.payload.workbook.childId === c.childId && b.parentId === parentId);
+      const issuedIds = new Set(issued.map((b) => b.payload.workbook.id));
+      const pending = childAllocations.filter((a) => !issuedIds.has(a.workbookId));
+      const taken = new Set([...issued.flatMap((b) => b.payload.sheets), ...pending.flatMap((a) => a.allocation.book.sheets)].map(attemptKey));
+      if (c.allocation.book.sheets.some((sheet) => taken.has(attemptKey(sheet)))) {
+        return { status: "refused", reason: "a sheet attempt was already issued or reserved" };
+      }
+      const used = [...(o.numbers?.[c.childId] ?? []), ...childAllocations.map((a) => a.workbookNumber),
         ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
       const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: Math.max(0, ...used) + 1 };
       tables.allocations.push(allocation);
@@ -86,8 +96,8 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       }
       const tokens = new Set(tables.books.flatMap((b) => b.payload.pages.map((p) => p.qrToken)));
       if (payload.pages.some((p) => tokens.has(p.qrToken))) return { status: "refused", reason: "a value is already used (workbook_pages_qr_token_key)" };
-      const issuedAttempts = new Set(tables.books.filter((b) => b.payload.workbook.childId === w.childId).flatMap((b) => b.payload.sheets.map((s) => `${s.sheetId} ${s.attempt}`)));
-      if (payload.sheets.some((s) => issuedAttempts.has(`${s.sheetId} ${s.attempt}`))) {
+      const issuedAttempts = new Set(tables.books.filter((b) => b.payload.workbook.childId === w.childId).flatMap((b) => b.payload.sheets.map(attemptKey)));
+      if (payload.sheets.some((s) => issuedAttempts.has(attemptKey(s)))) {
         return { status: "refused", reason: "a value is already used (workbook_sheets_child_attempt_key)" };
       }
       tables.books.push({ parentId, payload: structuredClone(payload) });

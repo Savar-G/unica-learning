@@ -115,7 +115,7 @@ function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[]
   return select(rows, new URLSearchParams(fields));
 }
 
-export type IssuedBookFixture = Row & { times: Row[]; pages: Row[] };
+export type IssuedBookFixture = Row & { times: Row[]; pages: Row[]; sheets?: Row[] };
 
 export interface FakeSupabase {
   db: ReturnType<typeof createClient<Database>>;
@@ -176,7 +176,12 @@ export function fakeSupabase(issuedBooks: IssuedBookFixture[] = []): FakeSupabas
     const fields = url.searchParams.get("select") ?? "";
     const rows = select(all[table], url.searchParams).map((r) => {
       if (fields.includes("times:workbook_time_logs") && fields.includes("pages:workbook_pages")) {
-        return { ...r, times: selectEmbed(r.times as Row[] ?? [], url.searchParams, "times"), pages: selectEmbed(r.pages as Row[] ?? [], url.searchParams, "pages") };
+        return {
+          ...r,
+          times: selectEmbed(r.times as Row[] ?? [], url.searchParams, "times"),
+          pages: selectEmbed(r.pages as Row[] ?? [], url.searchParams, "pages"),
+          sheets: selectEmbed(r.sheets as Row[] ?? [], url.searchParams, "sheets"),
+        };
       }
       return r;
     });

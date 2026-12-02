@@ -31,9 +31,14 @@ function planAtPace(request: PacedPublishRequest, config: ReadLevelConfig, bank:
   };
 
   if (history.readDays.length < request.minimumReadDays) {
-    const prior = history.priorPaces.find((pace) => pace !== null && Number.isSafeInteger(pace) && pace >= 2 && pace <= maxPace && pace % 2 === 0);
-    const fallback = prior ?? config.pagesPerDay;
-    return fallback <= maxPace ? plan(fallback) : { ok: false as const, problems: ["The fallback pace exceeds the book size limit."] };
+    let problems = ["The fallback pace exceeds the book size limit."];
+    for (const pace of new Set([...history.priorPaces, config.pagesPerDay])) {
+      if (pace === null || !Number.isSafeInteger(pace) || pace < 2 || pace > maxPace || pace % 2 !== 0) continue;
+      const schedule = plan(pace);
+      if (schedule.ok) return schedule;
+      problems = schedule.problems;
+    }
+    return { ok: false as const, problems };
   }
 
   const minutesPerPage = request.estimateMinutesPerPage(history.readDays);
@@ -71,23 +76,27 @@ export async function allocatePacedBook(deps: JobDeps, request: PacedPublishRequ
   const matches = (saved: Extract<AllocateResult, { status: "existing" | "allocated" }>) =>
     saved.parentId === parentId && saved.childId === childId && saved.requestKey === requestKey && saved.allocation.paceRequestHash === paceRequestHash;
 
-  const previous = await deps.store.findAllocation(requestKey, childId, parentId);
-  if (previous) {
+  const savedPlan = async () => {
+    const previous = await deps.store.findAllocation(requestKey, childId, parentId);
+    if (!previous) return null;
     const saved = { ...previous, status: "existing" as const };
     return matches(saved) ? saved : invalid("the request key was used for another book");
-  }
+  };
+  const previous = await savedPlan();
+  if (previous) return previous;
+  const rejectPlan = async (problems: string[]) => await savedPlan() ?? invalid(...problems);
 
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
   const fixedPosition = { ...position, queue: queue.value as typeof position.queue };
   const plan = planAtPace({ ...request, position: fixedPosition }, read.config, bank.snapshot, await deps.store.paceHistory(childId, parentId));
-  if (!plan.ok) return invalid(...plan.problems);
+  if (!plan.ok) return rejectPlan(plan.problems);
   const sheets = plan.sheets.map((sheet, i) => ({ ...sheet, day: plan.days[i], startsDay: plan.starts[i] }));
   const planned = allocationOf({ ...request, sheets, pagesPerDay: plan.pagesPerDay }, {
     workbookId: deps.uuid(), qrTokens: Array.from({ length: sheets.length * 2 }, () => deps.token()),
     allocatedAt: deps.now().toISOString(), parentId,
   });
-  if (!planned.ok) return invalid(...planned.problems);
+  if (!planned.ok) return rejectPlan(planned.problems);
   planned.candidate.allocation.paceRequestHash = paceRequestHash;
   const saved = await deps.store.allocate(planned.candidate);
   if (saved.status === "refused") return saved;
