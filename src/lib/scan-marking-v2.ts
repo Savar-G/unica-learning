@@ -90,5 +90,5 @@ export function readV2Region(region: V2MarkingRegion, reading: Record<string, un
   // As in v1: a blank area with no text and no issue is blank.
   const blank = supported && reading.state === "blank" && (text === "" || reading.text === null);
   return { regionId: region.id, text: blank ? "" : text, value: checked?.value ?? null, certainty: blank || checked ? "certain" : "uncertain",
-    result: blank ? "blank" : checked?.result ?? null, issue: blank || checked ? null : issue ?? "answer-form" };
+    result: blank ? "blank" : checked?.result ?? null, ...(!blank && checked?.note && { note: checked.note }), issue: blank || checked ? null : issue ?? "answer-form" };
 }

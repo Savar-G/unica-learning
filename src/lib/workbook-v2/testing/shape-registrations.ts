@@ -1,3 +1,8 @@
+import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
+import { complexRegistration } from "./registrations/complex-product";
+import { inequalityRegistration } from "./registrations/ineq-linear";
+import { simplifyRootRegistration } from "./registrations/root-simplify";
+import { productRootRegistration } from "./registrations/root-product";
 // The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
@@ -15,6 +20,27 @@ import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
+import { toMixedRegistration } from "./registrations/frac-to-mixed";
+import { toImproperRegistration } from "./registrations/frac-to-improper";
+import { reduceStepsRegistration } from "./registrations/frac-reduce";
+import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { quadraticRegistration } from "./registrations/eq-quadratic";
+import { functionRegistration } from "./registrations/function-value";
+import { squareRootRegistration } from "./registrations/root-square";
+import { pairRegistration } from "./registrations/sys2-solve";
+import { polynomialRegistration } from "./registrations/alg-polynomial";
+import { linearRegistration } from "./registrations/eq-linear";
+import { substituteRegistration } from "./registrations/alg-substitute";
+import { signedRegistration } from "./registrations/int-signed";
+
+import { decimalPlaceNameRegistration } from "./registrations/decimal-place-name";
+import { decimalPlaceRegistration } from "./registrations/decimal-place";
+import { decimalToFractionRegistration } from "./registrations/decimal-to-fraction";
+import { decimalExpressionRegistration } from "./registrations/decimal-expression";
+import { decimalColumnRegistration } from "./registrations/decimal-column";
+import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
+
+import { fractionExpressionRegistration } from "./registrations/frac-expression";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -35,4 +61,28 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   divLongRegistration,
   placeValueRegistration,
   figureBarRegistration,
+  toMixedRegistration,
+  toImproperRegistration,
+  reduceStepsRegistration,
+  reduceOnceRegistration,
+  decimalPlaceRegistration,
+  decimalToFractionRegistration,
+  decimalExpressionRegistration,
+  decimalColumnRegistration,
+  fromFractionRegistration,
+  decimalPlaceNameRegistration,
+  fractionExpressionRegistration,
+  signedRegistration,
+  substituteRegistration,
+  linearRegistration,
+  polynomialRegistration,
+  pairRegistration,
+  squareRootRegistration,
+  functionRegistration,
+  quadraticRegistration,
+  simplifyRootRegistration,
+  productRootRegistration,
+  inequalityRegistration,
+  complexRegistration,
+  rationalRootsRegistration,
 ];

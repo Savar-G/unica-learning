@@ -1,5 +1,4 @@
-// The page templates: fixed rectangles in points. Nothing here depends on what a page holds. The design of the
-// templates is not chosen yet; these prove the path. A template writes both sides out from the same numbers: the
+// The page templates: rectangles in points. A template writes both sides out from the same numbers: the
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 
@@ -58,7 +57,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 
 /**
  * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
- * the right of the work area with the unit after its reach. The question holds them all; only the text and the unit ink it.
+ * the right of the work area with the unit below its reach. The question holds them all; only the text and the unit ink it.
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
@@ -73,6 +72,8 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   /** The largest question that each place holds, under the names that `needsOf` uses. */
   holds: Needs;
   sides: Record<Side, { frame: PageFrame; places: P[] }>;
+  /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
+  endBlankLayout?: EndBlankLayout;
 }
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -180,21 +181,51 @@ const WIDE_FACT = { number: 36.9375, sign: 12.0625, gap: 1.96875 };
 const FACT_LINE = [WIDE_FACT.number, WIDE_FACT.sign, WIDE_FACT.number, WIDE_FACT.sign];
 const SUM_LINE = Array.from({ length: SUM_NUMBERS }, () => [SUM.number, SUM.sign]).flat();
 
-/** Equations that end in their one blank. `gap` is the space before its area. */
-function endBlank(id: string, columns: number, texts: readonly number[], gap: number, width: number, characters: number, textSize: number): PageTemplate<TokenPlace> {
-  const place = (s: Side, i: number): TokenPlace => {
-    const x = liveLeft(s) + Math.floor(i / LINE.rows) * TWO.pitch;
-    const y = rowTop(i % LINE.rows);
-    const area = x + width - CLEAR_WIDTH;
-    const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
-    const [first] = form;
-    const textLeft = first.text?.x ?? x;
-    return {
-      slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", textSize, rule: null,
-      question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
-    };
+interface EndBlankLayout {
+  columns: 1 | 2;
+  texts: readonly number[];
+  gap: number;
+  width: number;
+  textSize: number;
+}
+
+/** One equation ending in its answer box. `gap` is the space before the box's reach. */
+function endBlankPlace({ texts, gap, width, textSize }: EndBlankLayout, x: number, y: number): TokenPlace {
+  const area = x + width - CLEAR_WIDTH;
+  const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
+  const [first] = form;
+  const textLeft = first.text?.x ?? x;
+  return {
+    slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", textSize, rule: null,
+    question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
   };
-  return { id, faces: ["equation"], holds: { "places in its line": texts.length + 1, "characters in a number": characters }, sides: bothSides(columns * LINE.rows, place) };
+}
+
+function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: number, width: number, characters: number, textSize: number): PageTemplate<TokenPlace> {
+  const endBlankLayout = { columns, texts, gap, width, textSize };
+  return {
+    id, faces: ["equation"], holds: { "places in its line": texts.length + 1, "characters in a number": characters },
+    sides: bothSides(columns * LINE.rows, (side, i) => endBlankPlace(endBlankLayout, liveLeft(side) + Math.floor(i / LINE.rows) * TWO.pitch, rowTop(i % LINE.rows))),
+    endBlankLayout,
+  };
+}
+
+export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+  const { places } = template.sides[side];
+  const layout = template.endBlankLayout;
+  if (!layout || count >= places.length) return places;
+  // A reader finishes the left column before starting the right, as on a full facts page.
+  const leftCount = Math.ceil(count / layout.columns);
+  const left = liveLeft(side);
+  return Array.from({ length: count }, (_, index) => {
+    const onRight = index >= leftCount;
+    const rows = onRight ? count - leftCount : leftCount;
+    const pitch = LINE.pitch * LINE.rows / rows;
+    const row = onRight ? index - leftCount : index;
+    const x = count === 1 ? left + (LIVE - layout.width) / 2 : left + (onRight ? TWO.pitch : 0);
+    // Center the question crop in its row without enlarging the scan region.
+    return endBlankPlace(layout, x, LINE.top + row * pitch + (pitch - LINE.pitch) / 2);
+  });
 }
 
 /** Equations with one blank in the place of the first or the second number. The answer areas are in one column. */
@@ -249,6 +280,28 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
     return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(x + LABEL, y, width, LINE.pitch), forms: [form], from: "last", textSize: 18, rule: null };
   };
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
+}
+
+/**
+ * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
+ * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
+ */
+const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
+function expressions(id: string, answerCharacters = EXPRESSION.characters): PageTemplate<TokenPlace> {
+  const { answer, reach } = PRINT_RULES;
+  const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
+  const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const place = (s: Side, i: number): TokenPlace => {
+    const [x, y] = [liveLeft(s), rowTop(i)];
+    const [left, textTop] = [x + LABEL, y + (LINE.pitch - TEXT_HEIGHT) / 2];
+    const form: TokenCell[] = [
+      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null },
+      { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
+      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (LINE.pitch - AREA.h) / 2, areaWidth, AREA.h)) },
+    ];
+    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+  };
+  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(LINE.rows, place) };
 }
 
 /** The brackets of a side: where they start, the room for a text between two areas, and the room above the work. */
@@ -358,11 +411,10 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
     const left = x + LABEL;
     const flow = rect(left, y + STORY.top, LIVE - LABEL, STORY.flow.h);
     const work = rect(left, flow.y + flow.h + STORY.gap, PRINT_RULES.storyWork.w, PRINT_RULES.storyWork.h);
-    const unitLeft = x + LIVE - STORY.unit.w;
-    const area = areaAt(rect(unitLeft - PRINT_RULES.reach.right - AREA.w, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
+    const area = areaAt(rect(x + STORY.answerOffset, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
     return {
       slot: rect(x, y, LIVE, STORIES.pitch), label: rect(x, flow.y, PRINT_RULES.label.w, STORY.label), flow, work,
-      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(unitLeft, area.answer.y + (AREA.h - TEXT_HEIGHT) / 2, STORY.unit.w, TEXT_HEIGHT), ...area,
+      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(area.answer.x, y + STORY.unit.top, LIVE - STORY.answerOffset, TEXT_HEIGHT), ...area,
     };
   };
   return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };
@@ -376,6 +428,8 @@ const ALL: readonly PageTemplate[] = [
   ladders("sequences-2x2", 5, 2),
   ladders("sequences-2x1", 10, 1),
   twoBlanks("remainders-1x10"),
+  expressions("expressions-1x10"),
+  expressions("expressions-wide-1x10", "thousandths".length),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
@@ -396,7 +450,10 @@ export function needsOf(face: Face, { parts }: Answer): Needs {
   if (face.kind === "story") return { "characters in an answer": answer };
   if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
   const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), answer);
-  return face.kind === "equation" ? { "places in its line": face.tokens.length, "characters in a number": characters } : { terms: face.tokens.length, "characters in a number": characters };
+  if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
+  const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
+  // A row of place names needs room for every place it can ask for in that row.
+  return parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
 }
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */

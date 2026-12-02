@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { historyFromBooks } from "@/lib/workbook-v2/assemble/plan-book";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
-import { memory, deps, request } from "./publish.fixtures";
+import { CHILD, memory, deps, request } from "./publish.fixtures";
+import { bookInput } from "./input";
 import { replayBook, type ReplayCause, type ReplayExpected } from "./replay";
 
 // Replay (R1): the same bytes again from the saved input, or the part that differs, named, with no build.
@@ -26,13 +29,30 @@ describe("replay", () => {
     expect(result).toMatchObject({ ok: true, pdfSha256: expected.pdfSha256, pages: 8 });
   });
 
-  it("names the archived engine before drawing a book saved with s11", async () => {
+  it("pins the child-scoped repeat input and its under-box layout, images and PDF", async () => {
+    const first = request({ snapshot: FULL_BOOK_SNAPSHOT });
+    const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
+    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
+    if (!prior.ok) throw new Error(prior.problems.join("\n"));
+    const second = request({ snapshot: first.snapshot, sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
+    const history = { childId: CHILD, ...historyFromBooks([{ record: { bookId: "legacy-first" }, items: prior.items }]) };
+    const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
+    const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    // The repeat input is unchanged. The output hashes pin the s14 word-problem layout.
+    expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("54802dc36cfcf0bf5aa7ea1808230d73b5de0dd228cf0ce93dc43084b7e601e7");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("5376c838276c6d0fab3c0a831b1b6ea80835f85f9d031eaa839af6e3afdbea88");
+    expect(sha256(result.pdf)).toBe("4f6d157ce8dee271909fc76b12ea194e7640273a001f285adf7b13b16cccb006");
+  });
+
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
-    const result = await replayBook(older, { ...expected, engineVersion: "2.0.0-s11" }, renderer);
+    const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: "2.0.0-s11", actual: "2.0.0-s12" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s14" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });

@@ -16,7 +16,7 @@ import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
-import { seenPhrasingIds, sheetHistory, type BookHistory } from "./book-history";
+import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, readBookRequest } from "./book-input";
 import { repeatNotices, sheetItems } from "./items";
 
@@ -161,9 +161,13 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const { stories } = bank.snapshot;
   const { history } = book;
   const seen = seenPhrasingIds(history);
+  const exposure = history && bookExposure(history);
   const sheets = book.sheets.map((s) => {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
-    return { ...s, sheet, items: sheetItems(sheet, book.childId, s.attempt, history && sheetHistory(history, s.sheet.id)), levelName: bank.snapshot.level.name };
+    const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
+    const items = sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
+    return { ...s, sheet, items, levelName: bank.snapshot.level.name };
   });
   const layout = planPages(sheets, shapes);
   if (!layout.ok) return layout;
@@ -180,9 +184,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
  * its days at `pagesPerDay`. A caller that publishes refuses a book with any before it writes anything; the build checks
  * them again with the drawing.
  */
-export function wholeBookFindings(plan: BookPlan, pagesPerDay: number): BookFinding[] {
+export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
   const { snapshot, sheets } = plan.source;
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, book: "whole", pagesPerDay })];
+  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, book: "whole", pagesPerDay, volume })];
 }
 
 /** What the three checks of each book read of a planned book and its drawing. */
@@ -200,7 +204,7 @@ export async function buildBook(input: BuildInput, renderer: Renderer, checks: B
   const plan = planBook(input, shapes);
   if (!plan.ok) return failed(plan.problems, plan.findings);
   if (checks.book === "whole") {
-    const findings = wholeBookFindings(plan, checks.pagesPerDay);
+    const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);
     if (findings.length > 0) return failed([], findings);
   }
   const { pages, items } = plan;

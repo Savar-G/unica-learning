@@ -30,6 +30,23 @@ describe("count.skip", () => {
     expect(skipCount.count(WIDE)).toBeGreaterThan(1_000_000);
   });
 
+  it("checks 24,000 distinct keys against parsed limits and rejects invalid blanks and starts", () => {
+    const read = skipCount.readLimits({ ...WIDE, offStep: "never" });
+    if (!read.ok) throw new Error(read.problem);
+    const { limits } = read;
+    const space = skipCount.space!(limits);
+    const keys = new Set<string>();
+    let valid = 0, invalid = 0;
+    for (let i = 0; i < 24_000; i++) {
+      const { question } = space.at(Math.floor(i * space.count / 24_000), "skip membership");
+      keys.add(canonicalJson(question));
+      if (skipCount.contains!(question, limits)) valid++;
+      if (!skipCount.contains!({ ...question, start: question.start + 1 }, limits)) invalid++;
+      if (!skipCount.contains!({ ...question, blanks: [1, 1] }, limits)) invalid++;
+    }
+    expect([keys.size, valid, invalid]).toEqual([24_000, 24_000, 48_000]);
+  });
+
   it("shows the step in two printed neighbours of each question, also when blanks may stand at the start", () => {
     for (let i = 0; i < 500; i++) {
       const { question, answer } = skipCount.generate(WIDE, `${pick(`shown-${i}`, 1_000_000)}`);

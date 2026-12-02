@@ -1,11 +1,16 @@
+import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
-import { DEFAULT_ITEMS_PER_BOOK, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
-import { planBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
+import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
@@ -20,20 +25,34 @@ export const V2_QR_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 /** The text of a page's QR code: the desk link of the page, as a v1 page prints it. */
 export const pageLink = (token: string) => `https://unicalearning.com/tutor/p/${token}`;
 
+const hasStoryPacks = (snapshot: unknown): snapshot is Record<string, unknown> =>
+  isRecord(snapshot) && Object.hasOwn(snapshot, "regionPacks");
+
+export function familyPackProblem(snapshot: unknown, region: string | undefined): string | undefined {
+  if (region === undefined || !hasStoryPacks(snapshot)) return;
+  const packs = plainCopy("Region packs", Object.getOwnPropertyDescriptor(snapshot, "regionPacks")?.value);
+  if (!packs.ok || !Array.isArray(packs.value)) return;
+  if (!packs.value.some((pack) => isRecord(pack) && pack.id === region)) {
+    return `The snapshot has no approved story pack for the family's region "${region}".`;
+  }
+}
+
 /** The engine's book request for an allocation. */
-export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[]): BookInputJson {
+export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string): BookInputJson {
+  const region = hasStoryPacks(request.snapshot) ? familyRegion ?? request.region : undefined;
   return {
     bookId: workbookId, childId: request.childId,
     sheets: request.sheets.map((s, i) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay, qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) } })),
-    ...(request.region === undefined ? {} : { region: request.region }),
+    ...(region === undefined ? {} : { region }),
     ...(request.scenario === undefined ? {} : { scenario: request.scenario }),
+    ...(history === undefined ? {} : { history }),
   };
 }
 
 const isWhole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** What is wrong with a request's own fields, or null. The engine checks the snapshot and the sheets. */
-export function requestProblem(r: PublishRequest): string | null {
+export function requestProblem(r: PublishRequest, legacyMissingReason = false): string | null {
   if (typeof r.requestKey !== "string" || !REQUEST_KEY.test(r.requestKey)) return "the request key is not 8 to 120 letters, digits, :, _ or -";
   if (!isUuid(r.childId)) return "the child id is not a UUID";
   if (!Array.isArray(r.sheets) || r.sheets.length === 0) return "the book has no sheets";
@@ -43,22 +62,26 @@ export function requestProblem(r: PublishRequest): string | null {
   for (const [i, s] of r.sheets.entries()) {
     if (!isWhole(s.day, 1, 100) || typeof s.startsDay !== "boolean") return `sheet ${i + 1} has no day`;
     if (s.startsDay !== (s.day !== day) || (s.startsDay && s.day !== day + 1)) return `sheet ${i + 1}: each day starts with its first sheet, and the days follow in order`;
-    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : s.reason !== "repeat" && s.reason !== "unscanned") {
+    const missingLegacyReason = legacyMissingReason && s.reason === undefined && isWhole(s.attempt, 2, Number.MAX_SAFE_INTEGER);
+    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned") {
       return `sheet ${i + 1}: the queue reason does not match the attempt`;
     }
     day = s.day;
   }
   const pagesPerDay = pagesPerDayOf(r);
-  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY) || pagesPerDay % 2 !== 0) return `pages a day is an even whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
-  // The rule of a day is the planner's (assemble/plan-book.ts): pagesPerDay / 2 sheets, and the last day may have one more for an even book.
+  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY)) return `pages a day is a whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
   const lengths = dayLengths(r.sheets.map((s) => s.startsDay));
+  if (r.volume !== undefined) {
+    const expected = r.volume && volumeSchedule(pagesPerDay, r.volume)?.lengths;
+    return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])
+      ? null : "the days do not match this volume of the schedule";
+  }
   const wrong = wrongDay(lengths, pagesPerDay);
-  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day each day has ${pagesPerDay / 2} (the last day may have one more, so that the book has an even number of sheets)`;
+  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${Math.floor((wrong + 1) * pagesPerDay / 2) - Math.floor(wrong * pagesPerDay / 2)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }
 
-/** A day has at most 10 sheets (20 pages). */
-const MOST_PAGES_A_DAY = 20;
+
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
@@ -76,19 +99,28 @@ function levelsOf(levelName: string): number[] | null {
   return Number.isInteger(n) && n >= 1 && n <= 30 ? [n] : null;
 }
 
-export interface AllocationSource { workbookId: string; qrTokens: string[]; allocatedAt: string; parentId: string }
+export interface AllocationSource {
+  workbookId: string;
+  qrTokens: string[];
+  allocatedAt: string;
+  parentId: string;
+  history?: BookHistory;
+  historyVersion?: string;
+  familyRegion?: string;
+}
 
 /**
  * The allocation of a request, with every check of the book that needs no drawing: a book that cannot be built is refused
  * here, before anything is written.
  */
-export function allocationOf(request: PublishRequest, source: AllocationSource): { ok: true; candidate: AllocationCandidate } | { ok: false; problems: string[] } {
+export function allocationOf(request: PublishRequest, source: AllocationSource): { ok: true; candidate: AllocationCandidate; input: Uint8Array } | { ok: false; problems: string[] } {
   const problem = requestProblem(request);
   if (problem) return { ok: false, problems: [problem] };
   if (source.qrTokens.length !== request.sheets.length * 2 || !source.qrTokens.every((t) => V2_QR_TOKEN.test(t)) || new Set(source.qrTokens).size !== source.qrTokens.length) {
     return { ok: false, problems: ["each page needs its own QR token"] };
   }
-  const book = bookInput(request, source.workbookId, source.qrTokens);
+  const familyRegion = hasStoryPacks(request.snapshot) ? source.familyRegion : undefined;
+  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion);
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const snapshot = request.snapshot as { level: { name: string } };
@@ -98,14 +130,21 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const maxItems = itemsPerBookFor(levels[0]), itemCount = plan.items.length;
   if (itemCount > maxItems) return { ok: false, problems: [`Level ${levels[0]} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
-  const whole = wholeBookFindings(plan, pagesPerDay);
+  const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
+  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay, request.volume) };
+  const input = new TextEncoder().encode(canonicalJson(saved));
+  const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
-    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, maxItems, itemCount,
-    book, days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
+    book: source.historyVersion === undefined ? book : pinnedBook,
+    ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
+    ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
+    days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
   return {
-    ok: true,
+    ok: true, input,
     candidate: {
       childId: request.childId, workbookId: source.workbookId, requestKey: request.requestKey, inputHash: plan.inputHash,
       inputPath: `${source.parentId}/${source.workbookId}/${plan.inputHash}.json`, allocatedAt: source.allocatedAt, allocation,

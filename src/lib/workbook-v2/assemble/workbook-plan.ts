@@ -2,14 +2,24 @@
 // each sheet, and the facts that the 4 cover pages print. Workbook 1 is the same for every child who starts at the same
 // sheet of a level: the queue, the config and the snapshot decide the sheets, and only the child's id (and so the
 // numbers of the questions and the QR texts) differs. Pure, with no decision on a level: the config is data.
+import { volumeSchedule, type Volume } from "./physical-schedule";
 import type { Snapshot } from "../bank/snapshot";
 import { readLevelConfig, type LevelConfig, type ReadLevelConfig } from "./level-config";
-import { COVER_PAGES, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { COVER_PAGES, MAX_SHEETS, physicalRequest, positionProblems, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { applyPaceChoice, type PaceChoice, type PaceRange, type PaceResult } from "./pace-choice";
 import type { MayaNudge, QueueEntry } from "./position";
 
 export interface WorkbookPlanInput extends Omit<NextBookInput, "pagesPerDay" | "days" | "sheetsCount"> {
   /** The pace and the mastery line of the book, as data. */
   levelConfig: LevelConfig;
+  /**
+   * The parent's saved choice for this book, with the starting pace range for the child's level. The book's pace is the
+   * `levelConfig` pace (that of the child's last book) moved by one sheet a day, or only calibrated to a day under 25
+   * minutes for "keep". Without it, the book is planned at the config's pace, as before. The caller needs the new pace
+   * before it makes the QR texts (`applyPaceChoice` gives it): a book has 2 QR texts for each sheet.
+   */
+  secondBookId?: string;
+  paceChoice?: { choice: PaceChoice; range: PaceRange };
 }
 
 /** A sheet of the book: its place in the queue, its day from 1, and its printed page numbers (front, back), as `IssuedSheet.pages` wants them. */
@@ -47,8 +57,10 @@ export interface CoverFacts {
   days: DayCoverFact[];
 }
 
+export type PhysicalBook = { volume?: Volume; request: BookRequestJson; sheets: WorkbookSheet[]; coverFacts: CoverFacts };
+
 export type WorkbookPlan =
-  | { ok: true; request: BookRequestJson; sheets: WorkbookSheet[]; coverFacts: CoverFacts; mayaNudges: MayaNudge[]; teamNotices: string[] }
+  | { ok: true; books: PhysicalBook[]; request: BookRequestJson; sheets: WorkbookSheet[]; coverFacts: CoverFacts; mayaNudges: MayaNudge[]; teamNotices: string[]; pace?: PaceResult }
   | { ok: false; problems: string[] };
 
 /** The day and printed pages of each chosen sheet, at the config's pace. */
@@ -82,26 +94,54 @@ export function coverFactsOf(sheets: readonly WorkbookSheet[], snapshot: Snapsho
   return { coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
 }
 
-/**
- * The next book at the pace of a level config: the first sheets of the queue (repeats first, then new sheets in the order
- * of the level), `pagesPerDay / 2` a day for the config's days, an even count of at most MAX_SHEETS so that the book with
- * its cover is a multiple of 4 pages and at most MAX_TOTAL_PAGES, with its cover facts. The nudges to Maya and the team
- * notices of the position come with it, for the caller to send; nothing of them is printed.
- */
+/** Plan the requested schedule in queue order, with an independent request and cover for each physical book. */
 export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
-  const read = readLevelConfig(input.levelConfig);
+  const asked = input.paceChoice ? applyPaceChoice(input.levelConfig, input.paceChoice.range, input.paceChoice.choice) : null;
+  if (asked && !asked.ok) return asked;
+  const read = readLevelConfig(asked ? asked.config : input.levelConfig);
   if (!read.ok) return read;
   const pace = read.config;
-  const next = planNextBook({ ...input, pagesPerDay: pace.pagesPerDay, days: pace.days, sheetsCount: undefined });
-  if (!next.ok) return next;
-  const sheets = workbookSheets(next.sheets, input.snapshot, pace);
-  const items = sheets.reduce((sum, { sheetId }) => {
-    const sheet = input.snapshot.sheets.get(sheetId)!;
-    return sum + [...sheet.front.rows, ...sheet.back.rows].reduce((count, row) => count + row.items, 0);
-  }, 0);
-  if (items > pace.maxItemsPerBook) return { ok: false, problems: [`This level allows ${pace.maxItemsPerBook} items per book. This book has ${items}.`] };
+  const size = { ...input, pagesPerDay: pace.pagesPerDay, days: pace.days, sheetsCount: undefined };
+  const wanted = Math.floor(pace.days * pace.pagesPerDay / 2);
+  const books: PhysicalBook[] = [];
+  if (wanted <= MAX_SHEETS) {
+    const next = planNextBook(size);
+    if (!next.ok) return next;
+    const sheets = workbookSheets(next.sheets, input.snapshot, pace);
+    books.push({ request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace) });
+  } else {
+    const problems = positionProblems(input.position);
+    if (problems.length) return { ok: false, problems };
+    const count = wanted + wanted % 2;
+    if (count > 2 * MAX_SHEETS || input.position.queue.length < count)
+      return { ok: false, problems: ["The requested schedule needs more sheets than the queue or two books can hold."] };
+    if (input.childId !== input.position.childId || input.secondBookId === input.bookId)
+      return { ok: false, problems: ["Both books need distinct IDs and the child's own queue."] };
+    if (input.qrTokens?.length !== count * 2 || new Set(input.qrTokens).size !== count * 2)
+      return { ok: false, problems: [`The two books need ${count * 2} distinct QR texts.`] };
+    for (const part of [1, 2] as const) {
+      const volume = { days: pace.days, part };
+      const { start, end, days } = volumeSchedule(pace.pagesPerDay, volume)!;
+      const chosen = input.position.queue.slice(start, end);
+      const starts = days.map((day, i) => day !== days[i - 1]);
+      const next = physicalRequest({ ...size, bookId: start ? input.secondBookId ?? `${input.bookId}-2` : input.bookId,
+        qrTokens: input.qrTokens.slice(start * 2, end * 2) }, chosen, starts);
+      if (!next.ok) return next;
+      const sheets = workbookSheets(chosen, input.snapshot, pace).map((s, i) => ({ ...s, day: days[i] }));
+      const coverFacts = coverFactsOf(sheets, input.snapshot, pace);
+      books.push({ volume, request: next.request, coverFacts, sheets: sheets.map(s => ({ ...s, day: s.day - days[0] + 1 })) });
+    }
+  }
+  for (const { sheets } of books) {
+    const items = sheets.reduce((sum, { sheetId }) => {
+      const sheet = input.snapshot.sheets.get(sheetId)!;
+      return sum + [...sheet.front.rows, ...sheet.back.rows].reduce((count, row) => count + row.items, 0);
+    }, 0);
+    if (items > pace.maxItemsPerBook) return { ok: false, problems: [`This level allows ${pace.maxItemsPerBook} items per book. This book has ${items}.`] };
+  }
   return {
-    ok: true, request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace),
+    ok: true, books, ...books[0],
     mayaNudges: input.position.mayaNudges, teamNotices: input.position.teamNotices,
+    ...(asked ? { pace: asked.pace } : {}),
   };
 }

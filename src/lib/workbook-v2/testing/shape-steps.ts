@@ -4,6 +4,8 @@ import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
+import { polynomialStepProblem } from "./polynomial-steps";
+import { fractionLinesProblem, fractionStepProblem } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
 import { parseStep, type ParsedStep } from "./steps-evaluator";
@@ -28,9 +30,39 @@ export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
   if (kind === "column" && working !== "columns") return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
+  if (working === "complex") {
+    const components = steps.slice(0, -1).map(s => s.text.split(" = ").at(-1));
+    return components.length === 2 && steps.every(s => s.marks.length === 0) && `${components[0]}+${components[1]}i` === answer.parts[0].value
+      ? null : "the working must find both components of the complex number";
+  }
+  if (working === "inequality") {
+    const boundary = /^x[<>]=?(-?\d+)$/.exec(answer.parts[0].value)?.[1];
+    return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text.endsWith(` = ${boundary}`)
+      ? null : "the working must find the inequality boundary";
+  }
+  if (working === "radical") {
+    const reduced = /^(\d+)sqrt\((\d+)\)$/.exec(answer.parts[0].value);
+    if (!reduced) return "the answer must have a coefficient and a square root";
+    const [, factor, base] = reduced;
+    const square = Number(factor) ** 2 * Number(base);
+    return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${factor} × ${factor} × ${base} = ${square}`
+      ? null : "the squared answer must restore the radicand";
+  }
+  if (working === "root") {
+    const root = answer.parts[0].value;
+    const radicand = /^Square root of (\d+)=□$/.exec(rows[0])?.[1];
+    return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${root} × ${root} = ${radicand}` ? null : "the root must square to the given value";
+  }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
+  if (working === "place-name") {
+    const places = /^Place of last digit in (?:0|[1-9]\d*)\.(\d{1,3})=□$/.exec(rows[0])?.[1].length;
+    if (!places || rows.length !== 1 || steps.length !== 2) return "the place-name steps must explain one decimal point";
+    const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
+    return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
+  }
+  if (working === "fractions" || working === "polynomial") return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
@@ -49,7 +81,16 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // The last step is the answer itself (checked above); check every working step with the closed grammar.
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
-  const read = before.map(({ text }) => parseStep(text));
+  // Steps in fractions have their own closed grammar: one true chain of exact values each.
+  const exact = question.working === "fractions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
+  const read = exact || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
+  if (exact) {
+    for (const { text } of before) {
+      const problem = question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);
+      if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
+      else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
+    }
+  }
   for (const [i, { wrong, unread }] of read.entries()) {
     const { text } = before[i];
     if (unread.length > 0) tell("steps-true", `cannot read "${unread[0]}" in the step "${text}"`);

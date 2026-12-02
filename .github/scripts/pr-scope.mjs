@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { loadTimings, weightOf } from "./unit-shards.mjs";
 
 export const MAX_AFFECTED_FILES = 40;
 const ENGINE_PREFIX = "src/lib/workbook-v2/";
@@ -36,7 +37,11 @@ const ALWAYS_FULL_PATTERNS = [
   /^public\//,
   /^src\/lib\/database.*\.ts$/,
   /^src\/lib\/workbook-curriculum\//,
+  // Scan marking and workbook planning share this module. The affected tests include pinned Git fixtures.
+  /^src\/lib\/workbook-v2-results\/marks\.ts$/,
   /^src\/lib\/question-package.*\.ts$/,
+  // The answer registry reaches both workbook publication and scan marking. Use the sharded suite.
+  /^src\/lib\/workbook-v2\/answer-kinds\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
@@ -75,6 +80,34 @@ function fullScope(reason) {
     runVoiceWorker: true,
     needsFullHistory: true,
   };
+}
+
+export function affectedWorkloadScope(scope, affected, all, timings) {
+  const totalWeight = (files) => files.reduce((ms, file) => ms + weightOf(file, timings), 0);
+  const isMajority = affected.length * 2 > all.length || totalWeight(affected) * 2 > totalWeight(all);
+  return isMajority ? fullScope("majority-of-unit-workload") : scope;
+}
+
+function measureAffectedScope(scope, baseSha) {
+  const args = [
+    "node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--maxWorkers=2",
+    "--config", ".github/scripts/vitest-ci.config.mjs",
+    "--exclude=src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts",
+    "--exclude=src/lib/workbook-v2/**",
+  ];
+  const list = (extraArgs) => execFileSync(process.execPath, [...args, ...extraArgs], {
+    encoding: "utf8", timeout: 20_000,
+  }).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  try {
+    const all = list([]);
+    const affected = list([`--changed=${baseSha}`]);
+    const timings = loadTimings(new URL("./unit-timings.json", import.meta.url));
+    console.error(`[pr-scope] ${affected.length} affected unit files out of ${all.length}`);
+    return affectedWorkloadScope(scope, affected, all, timings);
+  } catch (error) {
+    console.error(`[pr-scope] failed to measure affected tests, falling back to full: ${error.message}`);
+    return fullScope("affected-workload-unavailable");
+  }
 }
 
 /**
@@ -150,8 +183,7 @@ export function classifyScope({ eventName, changedFiles }) {
     return fullScope(`unknown-path:${unknown}`);
   }
 
-  // An engine change also runs `pr-unit`: Vitest finds the app tests that import the engine. Today there are none, so it
-  // runs no test. The engine's own tests are excluded there and run in `engine`.
+  // Vitest finds app consumers of engine changes. The engine's own tests run in `engine`.
   const runChangedUnit = hasSrcChanges;
   const runPrUnit = runChangedUnit || extraTests.length > 0;
   const needsFullHistory = files.some((f) => FULL_HISTORY_PATTERN.test(f));
@@ -187,7 +219,12 @@ function main() {
     }
   }
 
-  const result = classifyScope({ eventName, changedFiles });
+  const scope = classifyScope({ eventName, changedFiles });
+  let result = scope;
+  if (scope.runChangedUnit) {
+    if (process.argv.includes("--affected-workload-unavailable")) result = fullScope("affected-workload-unavailable");
+    else if (process.argv.includes("--measure-affected")) result = measureAffectedScope(scope, baseSha);
+  }
   const lines = [
     `mode=${result.mode}`,
     `reason=${result.reason}`,

@@ -281,6 +281,13 @@ describe("refusals and books with no contract", () => {
     expect(await readScanPreview(m.store, ref)).toEqual({ status: "refused", reason: "marks-missing" });
   });
 
+  it("uses the original-photo review path when a manually placed page cannot be aligned", async () => {
+    const m = setup({ bytes: await photoJpeg(blankPage(W, H)) });
+    const preview = await runScanCrops(m.store, ref, token(1), { manualPlacement: true });
+    expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
+    expect(await m.store.calibration(ref)).toMatchObject({ state: "ready", result: { review: "marks-missing" } });
+  });
+
   it("records where another page's QR was read without storing its link", async () => {
     const sheet = drawn(true), size = { width: 1500, height: 1900 };
     const code = { x: 1020, y: 1440, width: 170, height: 170 };
@@ -298,6 +305,11 @@ describe("refusals and books with no contract", () => {
       },
     } });
     expect(JSON.stringify(saved)).not.toContain(other);
+    // A confirmed page with one unambiguous four-mark fit can use its checked answer crops.
+    const placed = setup({ bytes });
+    const checked = await runScanCrops(placed.store, ref, token(2), { manualPlacement: true });
+    expect(checked.status).toBe("ready");
+    expect(placed.calibrations.get(PHOTO)?.result?.crops?.length).toBeGreaterThan(0);
   });
 
   it("refuses when the stored page image is not the one the contract fingerprints", async () => {

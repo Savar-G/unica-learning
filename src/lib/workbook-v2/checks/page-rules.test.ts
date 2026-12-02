@@ -23,6 +23,15 @@ it("the pages of the example book break no rule", () => {
   expect(book.pages.flatMap((p) => checkPage(p, book.items))).toEqual([]);
 });
 
+it("rejects a facts page that leaves the other half unused", () => {
+  const { pages: [full], items } = factsBook();
+  const firstColumn = new Set(items.filter((item) => item.id.startsWith(`${full.id}/`)).slice(0, 10).map((item) => item.id));
+  const page = { ...full, regions: full.regions.filter((region) => region.item === null || firstColumn.has(region.item)) };
+  expect(checkPage(page, items.filter((item) => firstColumn.has(item.id)))).toEqual([
+    `Page ${page.page}: the facts leave a large unused side margin.`,
+  ]);
+});
+
 describe("a page that breaks a rule", () => {
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["an answer area in the spine zone", (p) => move(find(p, "answer"), -60, 0), /"answer-1" enters the spine zone/],
@@ -449,7 +458,7 @@ describe("a word problem", () => {
     ["ink in the work area itself", 5, (p) => { const w = named(p, "work-1"); w.ink = [{ kind: "fill", rect: { ...w.rect, w: 2, h: 2 }, color: "black" }]; }, /"work-1" must be empty/],
     ["a work area in the reach of the answer area", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, w: 240 }; }, /"work-1" enters the reach "reach-1"/],
     ["a second column of answer areas", 6, (p) => { for (const name of ["answer-2", "reach-2"]) move(named(p, name), -30, 0); }, /there are 2 answer columns and the limit is 1/],
-    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(458, 180\.6, 118 by 28\)\.$/m],
+    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(357\.2, 228, 218\.8 by 28\)\.$/m],
     ["a unit that is not the unit of the face", 5, (p) => { unitOf(p).text = "boxes"; }, /question 1 prints ".*boxes" and must print ".*muffins"/],
     ["an empty unit", 5, (p, items) => { story(items).unit = " "; unitOf(p).text = " "; }, /^Page 385: question 1 has an empty unit\.$/m],
     ["no text", 5, (p, items) => { story(items).tokens = []; flowOf(p).tokens = []; }, /"question-1" has flow text with no token[^]*question 1 has no text/],

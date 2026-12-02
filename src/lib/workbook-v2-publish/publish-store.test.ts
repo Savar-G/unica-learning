@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
+import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
 import { fakeBookSupabase } from "@/lib/workbook-v2-results/book-store.fixtures";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
@@ -11,6 +12,7 @@ import { workbookStore } from "@/lib/workbook-store";
 import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
+import { issuedVersion } from "./printed-history";
 import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
 import { allocateAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
 import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } from "./types";
@@ -44,6 +46,217 @@ const candidate = (o: Partial<AllocationCandidate> = {}): AllocationCandidate =>
     ...o,
   };
 };
+
+describe("the Supabase issued history reader", () => {
+  const pageSizes = new Map([
+    ["workbooks", 3], ["workbook_pages", 4], ["workbook_sheets", 2], ["workbook_questions", 39], ["workbook_item_answers", 39],
+  ]);
+  type Read = { table: string; book: string | null; cursor: string | null; end: number | null };
+  let delayFor: (book: string | null) => number = () => 10;
+  let reads: Read[] = [], peak = 0, withinBook = 0;
+  const fake = fakeSupabase(null, async (url, respond) => {
+    const table = url.pathname.split("/").at(-1)!;
+    const size = pageSizes.get(table);
+    if (size === undefined) return respond();
+    url.searchParams.set("limit", String(size));
+    const book = url.searchParams.get("workbook_id")?.slice(3) ?? null;
+    const cursor = [...url.searchParams.values()].find((value) => value.startsWith("gt.")) ?? null;
+    const entry: Read = { table, book, cursor, end: null };
+    reads.push(entry);
+    const pending = reads.filter((read) => read.end === null);
+    peak = Math.max(peak, pending.length);
+    if (book) withinBook = Math.max(withinBook, pending.filter((read) => read.book === book).length);
+    await new Promise((resolve) => setTimeout(resolve, delayFor(book)));
+    entry.end = Date.now();
+    return respond();
+  });
+  const { store, files } = fake.memory;
+  const issued: typeof store.tables.books = [];
+  beforeAll(async () => {
+    for (let i = 0; i < 12; i++) {
+      const seeded = request({
+        requestKey: `history-probe-${i}`, sheets: request().sheets.map((s) => ({ ...s, attempt: i + 1, reason: i === 0 ? "new" : "repeat" })),
+      });
+      const result = await publishV2Book(deps(store, files, { seed: i.toString(16) }), seeded);
+      expect(result).toMatchObject({ status: "published" });
+    }
+    issued.push(...store.tables.books);
+  });
+
+  async function readHistory(count: number, delay: typeof delayFor = () => 10) {
+    store.tables.books.splice(0, store.tables.books.length, ...issued.slice(0, count));
+    delayFor = delay;
+    reads = [];
+    peak = withinBook = 0;
+    vi.useFakeTimers();
+    try {
+      const start = Date.now();
+      const read = v2PublishStore(fake.db).history(CHILD, PARENT);
+      await vi.runAllTimersAsync();
+      return { result: await read, elapsed: Date.now() - start };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each([[1, 30], [2, 40], [6, 100], [12, 200]])("reads all pages for %i issued books in %i ms of synthetic time", async (count, elapsed) => {
+    const { result, elapsed: actual } = await readHistory(count);
+    expect(peak).toBe(count === 1 ? 4 : 6);
+    expect(withinBook).toBeGreaterThan(1);
+    expect(actual).toBe(elapsed);
+    expect(reads.filter(({ table }) => table === "workbooks")).toHaveLength(Math.ceil(count / 3));
+    const books = issued.slice(0, count).map(({ payload }) => payload.workbook);
+    for (const { id } of books) {
+      for (const table of [...pageSizes.keys()].slice(1)) {
+        const pages = reads.filter((read) => read.book === id && read.table === table);
+        expect(pages.map(({ cursor }) => cursor?.startsWith("gt.") ?? false)).toEqual([false, true]);
+      }
+    }
+    expect(result.history.lastAttempts.map(({ attempt }) => attempt)).toEqual([count, count, count, count]);
+    expect(result.history.exposures).toContainEqual({ shape: "fact.mul", key: '{"a":5,"b":1}', rank: books[count - 1].number });
+  });
+
+  it("folds the same history when the older book finishes last", async () => {
+    const [older, newer] = issued.map(({ payload }) => payload.workbook.id);
+    const finished = (book: string) => Math.max(...reads.filter((read) => read.book === book).map(({ end }) => end!));
+    const forward = await readHistory(2, (book) => book === newer ? 100 : 10);
+    expect(finished(older)).toBeLessThan(finished(newer));
+    const reversed = await readHistory(2, (book) => book === older ? 100 : 10);
+    expect(finished(newer)).toBeLessThan(finished(older));
+    expect(reversed.result).toEqual(forward.result);
+  });
+
+  it("stops admission on the first failure, drains active reads and then allows a retry", async () => {
+    const firstFailure = Promise.withResolvers<void>(), laterFailure = Promise.withResolvers<void>();
+    const nextPage = Promise.withResolvers<void>(), slow = Promise.withResolvers<void>(), full = Promise.withResolvers<void>();
+    let failing = true, entered = 0, active = 0, peak = 0, settled = false;
+    const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const fake = fakeSupabase(null, async (url, respond) => {
+      const table = url.pathname.split("/").at(-1)!;
+      const size = pageSizes.get(table);
+      if (!size || !url.searchParams.has("workbook_id")) return respond();
+      url.searchParams.set("limit", String(size));
+      const at = entered++;
+      active++;
+      peak = Math.max(peak, active);
+      if (entered === 6) full.resolve();
+      try {
+        if (failing) {
+          if (at === 0 || at === 1) {
+            await (at === 0 ? firstFailure : laterFailure).promise;
+            return Response.json({ message: at === 0 ? "first history failure" : "later history failure" }, { status: 400 });
+          }
+          await (at === 2 ? nextPage : slow).promise;
+        } else await yieldTurn();
+        return respond();
+      } finally {
+        active--;
+      }
+    });
+    fake.memory.store.tables.books.push(...issued.slice(0, 2));
+    const store = v2PublishStore(fake.db);
+    const history = store.history(CHILD, PARENT);
+    const done = history.then(
+      () => { settled = true; return ""; },
+      (error: Error) => { settled = true; return error.message; },
+    );
+    try {
+      await Promise.race([full.promise, done.then(() => { throw new Error("history finished before the first six reads"); })]);
+      firstFailure.resolve();
+      await yieldTurn();
+      expect({ settled, entered, active }).toEqual({ settled: false, entered: 6, active: 5 });
+      laterFailure.resolve();
+      nextPage.resolve();
+      await yieldTurn();
+      expect({ settled, entered, active }).toEqual({ settled: false, entered: 6, active: 3 });
+      slow.resolve();
+      expect(await done).toMatch(/first history failure$/);
+      expect(active).toBe(0);
+    } finally {
+      firstFailure.resolve();
+      laterFailure.resolve();
+      nextPage.resolve();
+      slow.resolve();
+      await done;
+    }
+    failing = false;
+    entered = peak = 0;
+    const result = await store.history(CHILD, PARENT);
+    expect({ entered, peak, active }).toEqual({ entered: 16, peak: 6, active: 0 });
+    expect(result.history.latestIssuedBook).toBe(issued[1].payload.workbook.number);
+  });
+});
+
+it.each(["grows once", "keeps growing", "truncated", "duplicate", "denied"] as const)("reads 1,001 issued books when the list %s between pages", async (caseName) => {
+  const books = Array.from({ length: 1004 }, (_, i) => ({ workbookId: `issued-${i + 1}`, number: i + 1, printedRevision: `revision-${i + 1}` }));
+  const cursors: (string | null)[] = [];
+  let visible = 1001;
+  const fake = fakeSupabase(null, (url, respond) => {
+    if (url.pathname !== "/rest/v1/workbooks") return respond();
+    expect(url.searchParams.get("child_id")).toBe(`eq.${CHILD}`);
+    expect(url.searchParams.get("parent_id")).toBe(`eq.${PARENT}`);
+    expect(url.searchParams.get("generator")).toBe("eq.v2");
+    const cursor = url.searchParams.get("number");
+    cursors.push(cursor);
+    const after = cursor ? Number(cursor.slice(3)) : 0;
+    if (cursor && caseName === "denied") return Response.json({ message: "access denied" }, { status: 403 });
+    if (cursor && (caseName === "keeps growing" || caseName === "grows once" && visible === 1001)) visible++;
+    const page = cursor && caseName === "truncated" ? []
+      : books.slice(cursor && caseName === "duplicate" ? after - 1 : after, after + (cursor && caseName === "duplicate" ? 0 : 1000))
+        .filter((book) => book.number <= visible);
+    return Response.json(page.map((book) => ({ id: book.workbookId, number: book.number, parent_id: PARENT, printed_revision: book.printedRevision })),
+      { headers: { "Content-Range": `*/${visible - after}` } });
+  });
+  const read = v2PublishStore(fake.db).historyVersion(CHILD, PARENT);
+  if (caseName === "grows once") {
+    expect(await read).toBe(issuedVersion(books.slice(0, 1002)));
+    expect(cursors).toEqual([null, "gt.1000", null, "gt.1000"]);
+  } else {
+    await expect(read).rejects.toThrow(caseName === "denied" ? "access denied" : caseName === "duplicate" ? "invalid row order" : "incomplete rows");
+    expect(cursors).toEqual(Array.from({ length: caseName === "keeps growing" ? 3 : 1 }, () => [null, "gt.1000"]).flat());
+  }
+});
+
+it("keeps a stale reservation when a replacement changes a field pinned by the allocator", async () => {
+  const { store, files } = fakeSupabase().memory;
+  const previousRequest = request({
+    requestKey: "stale-pinned-fields", sheets: request().sheets.map((sheet) => ({ ...sheet, attempt: 2, reason: "repeat" })),
+  });
+  const { allocationOf } = await import("./input");
+  const d = deps(store, files);
+  const pinned = {
+    parentId: PARENT, workbookId: d.uuid(), allocatedAt: d.now().toISOString(), qrTokens: previousRequest.sheets.flatMap(() => [d.token(), d.token()]),
+  };
+  const old = await store.history(CHILD, PARENT);
+  const reserved = allocationOf(previousRequest, { ...pinned, history: old.history, historyVersion: old.version });
+  if (!reserved.ok) throw new Error(reserved.problems.join("\n"));
+  expect(await store.allocate(reserved.candidate)).toMatchObject({ status: "allocated" });
+  await expect(publishV2Book(deps(store, files, { seed: "b" }), request())).resolves.toMatchObject({ status: "published" });
+  const original = await store.findAllocation(previousRequest.requestKey, CHILD, PARENT);
+  const fresh = await store.history(CHILD, PARENT);
+  const planned = allocationOf(previousRequest, { ...pinned, history: fresh.history, historyVersion: fresh.version });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const changed: ((candidate: AllocationCandidate) => void)[] = [
+    (next) => { next.allocation.snapshotHash = "a".repeat(64); },
+    (next) => { next.allocation.pagesPerDay += 2; },
+    (next) => { next.allocation.qrTokens.reverse(); },
+    (next) => { next.allocation.days.reverse(); },
+    (next) => { next.allocation.reasons![0] = "unscanned"; },
+    (next) => { next.allocation.book.scenario = "space"; },
+    (next) => { next.allocatedAt = "2026-11-28T00:00:00Z"; },
+    (next) => { next.allocatedAt = next.allocatedAt.replace(/Z$/, "001Z"); },
+  ];
+  for (const change of changed) {
+    const next = structuredClone(planned.candidate);
+    change(next);
+    expect(await store.allocate(next)).toEqual({ status: "refused", reason: "the request key was used for another book" });
+    expect(await store.findAllocation(previousRequest.requestKey, CHILD, PARENT)).toEqual(original);
+  }
+  planned.candidate.allocatedAt = planned.candidate.allocatedAt.replace(/Z$/, "000+00:00");
+  expect(await store.allocate(planned.candidate)).toMatchObject({
+    status: "allocated", workbookNumber: original?.workbookNumber, inputHash: planned.candidate.inputHash,
+  });
+});
 
 describe.each(adapters)("the %s v2 publish store", (_name, make) => {
   it("says which family may get a v2 book", async () => {
@@ -160,23 +373,24 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     fake = fakeSupabase();
     const result = await publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), scanConformanceRequest());
     if (result.status !== "published") throw new Error(JSON.stringify(result));
-    expect(result.record.counts).toEqual({ pages: 108, questions: 1306, itemAnswers: 1306, sheets: 54, timeLogs: 9 });
+    expect(result.record.counts).toEqual({ pages: 108, questions: 1166, itemAnswers: 1166, sheets: 54, timeLogs: 9 });
     workbookId = result.record.workbookId;
   }, 60_000);
 
-  it("reads back every one of its 1,306 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
+  it("reads back every one of its 1,166 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
     const book = await workbookStore(fake.db).workbook(workbookId);
     const questions = book?.pages.flatMap((p) => p.questions) ?? [];
     expect(book?.pages).toHaveLength(108);
-    expect(questions).toHaveLength(1306);
+    expect(questions).toHaveLength(1166);
     expect(questions.every((q) => q.content.status === "found" && q.regions !== null)).toBe(true);
     expect(book?.pages.every((p) => p.printContract !== null)).toBe(true);
     expect(book?.printedRevision).toMatch(/^[0-9a-f]{28}$/);
-    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1306);
-    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder or a row of blanks.
+    expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1166);
+    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder, a
+    // row of blanks, a fraction or a signed number (their package copy keeps the answer for the parent answer key).
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
-    expect(teachable).toBe(1180);
+    expect(teachable).toBe(909);
     // Parent answer keys preserve units on all 36 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();
@@ -185,6 +399,24 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     for (const a of quantityAnswers) {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect(q?.answers).toEqual([{ part: 1, value: `${a.answerValue} ${a.unit}`, alternatives: [] }]);
+    }
+    const placeName = fake.memory.store.tables.books[0].payload.itemAnswers.find(a => a.answerKind === "place-name");
+    expect(placeName?.answerValue).toBe("thousandths");
+    const placeQuestion = answers!.find(p => p.number === placeName?.pageNumber)?.questions.find(q => q.number === placeName?.questionNumber);
+    expect(placeQuestion?.answers).toEqual([{ part: 1, value: "thousandths", alternatives: [] }]);
+    // ... and show a fraction, an improper fraction and a mixed number as the child writes it.
+    const fractionAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "fraction" || a.answerKind === "improper-fraction");
+    expect(fractionAnswers).toHaveLength(68);
+    for (const a of fractionAnswers) {
+      const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
+      expect([a.answerValue, q?.answers]).toEqual([a.answerValue, [{ part: 1, value: a.answerValue, alternatives: [] }]]);
+    }
+    // ... and a signed number with the minus sign of print.
+    const signedAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "signed-number");
+    expect(signedAnswers.some((a) => a.answerValue.startsWith("-"))).toBe(true);
+    for (const a of signedAnswers) {
+      const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
+      expect([a.answerValue, q?.answers]).toEqual([a.answerValue, [{ part: 1, value: a.answerValue.replace(/^-/, "−"), alternatives: [] }]]);
     }
   });
 
@@ -207,18 +439,59 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(marks.includes("right")).toBe(false);
   });
 
-  it("marks every answer kind and layout from a published full-size book: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity", async () => {
+  it("saves the reduction note for an equivalent answer to a grouped fraction expression", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(["whole-number", "digit", "quantity"]));
+    const items = payload.itemAnswers.filter(item => item.shape === "frac.expression");
+    expect(items.map(item => item.answerValue).sort()).toEqual(["3/4", "3/8"]);
+    const unreduced = items.find(item => item.answerValue === "3/4")!;
+    const page = payload.pages[unreduced.pageNumber - 1];
+    const image = await fake.memory.files.get(page.image.path);
+    if (!image) throw new Error("missing published file");
+    const result = await markPublishedPage(payload, page.number, image, {
+      parts: ["straight"], sheetCheck: 1, calibration: {
+        version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
+        marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+      },
+    }, { handwriting: new Map([[`${unreduced.itemId}/answer`, "6/8"]]) });
+    expect(result.status).toBe("finished");
+    for (const item of items) {
+      const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
+      const region = saved?.observation.regions?.[0];
+      expect(saved?.observation.result).toBe("right");
+      expect([region?.value, region?.note]).toEqual(item === unreduced ? ["6/8", "reduce"] : ["3/8", undefined]);
+    }
+  });
+
+  it("marks every answer kind and layout from a published full-size book", async () => {
+    const { payload } = fake.memory.store.tables.books[0];
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];
     const layouts: [string, (item: Item) => boolean][] = [
+      ["cubic derivative", item => item.shape === "function.value"],
+      ["fractional roots", item => item.shape === "eq.rational-roots"],
+      ["quadratic roots", item => item.shape === "eq.quadratic"],
+      ["complex product", item => item.answerKind === "complex-number"],
+      ["linear inequality", item => item.answerKind === "linear-inequality"],
+      ["square root product", item => item.answerKind === "radical"],
+      ["simplified radical", item => item.answerKind === "simplest-radical"],
+      ["collected expression", item => item.answerKind === "simplified-expression" && item.answerValue.includes("^")],
+      ["common factor", item => item.answerKind === "simplified-expression" && item.answerValue.includes("(")],
+      ["solution pair", item => item.answerKind === "solution-pair"],
+      ["equation solution", item => item.parts[0].name === "x"],
       ["one area", item => item.answerKind === "whole-number" && item.parts.length === 1],
       ["quotient and remainder", item => item.parts.map(p => p.name).join() === "quotient,remainder"],
       ["row of blanks", item => item.parts.length > 1 && item.parts.every((p, n) => p.name === `blank-${n + 1}`)],
       ["digits of places", item => item.answerKind === "digit" && item.parts.length > 1],
       ["quantity", item => item.answerKind === "quantity"],
+      ["mixed number", item => item.answerKind === "fraction" && item.parts[0].value.includes(" ")],
+      ["proper fraction", item => item.answerKind === "fraction" && /^\d+\/\d+$/.test(item.parts[0].value)],
+      ["improper fraction", item => item.answerKind === "improper-fraction"],
+      ["decimal place name", item => item.answerKind === "place-name"],
+      ["exact decimal", item => item.answerKind === "decimal" && item.answerValue.includes(".")],
+      ["signed number below 0", item => item.answerKind === "signed-number" && item.parts[0].value.startsWith("-")],
+      ["signed number of 0 or more", item => item.answerKind === "signed-number" && !item.parts[0].value.startsWith("-")],
     ];
     for (const [layout, matches] of layouts) {
       const item = payload.itemAnswers.find(matches);
@@ -226,18 +499,32 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const page = payload.pages[item.pageNumber - 1];
       const image = await fake.memory.files.get(page.image.path);
       if (!image) throw new Error("missing published file");
+      // Write an equivalent answer in the measured area. The stored key stays canonical.
+      let text = item.answerValue;
+      if (layout === "collected expression") text = text.split("+").reverse().join("+");
+      if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
+      if (layout === "solution pair") text = text.replace(/^\(([^,]+), ([^)]+)\)$/, "y=$2, x=$1");
+      if (layout === "equation solution") text = `x = ${text}`;
+      if (layout === "fractional roots") text = "±" + text.split(", ")[1];
+      if (layout === "quadratic roots") text = text.split(", ").reverse().map(root => `x = ${root}`).join(" or ");
+      if (layout === "complex product") text = text.replace(/^(-\d+)\+(\d+i)$/, "$2$1");
+      if (layout === "linear inequality") text = text.replace(/^x([<>])(=?)(-?\d+)$/, (_, sign, equal, n) => `${n}${sign === "<" ? ">" : "<"}${equal}x`);
+      if (layout === "square root product") text = text.replace(/^(\d+)sqrt\((\d+)\)$/, (_, coefficient, base) => `√${Number(coefficient) ** 2 * Number(base)}`);
+      if (layout === "simplified radical") text = text.replace(/sqrt\((\d+)\)/, "√$1");
+      const handwriting = text === item.answerValue ? undefined : new Map([[`${item.itemId}/${item.parts[0].name}`, text]]);
       const result = await markPublishedPage(payload, page.number, image, {
         parts: ["straight"], sheetCheck: 1, calibration: {
           version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
           marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
         },
-      });
+      }, { handwriting });
       expect(result.status).toBe("finished");
       const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
       expect([layout, saved?.observation]).toMatchObject([layout, {
         result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
-        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.value })),
+        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: ["simplified-expression", "radical", "simplest-radical"].includes(part.kind) ? text : part.value })),
       }]);
+      if (layout === "square root product") expect(saved?.observation.regions?.[0]?.note).toBe("simplify");
       if (savedPages.includes(page.number)) continue;
       effective.push(...result.rows);
       savedPages.push(page.number);
@@ -254,7 +541,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     // Use the publisher's exact item ids and page identities in the result store.
     resultsDatabase.memory.tables.items.set(CHILD, payload.itemAnswers.map(a => ({
       workbookId, printedRevision: payload.workbook.printedRevision, pageId: String(pages[a.pageNumber - 1].id),
-      itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt,
+      itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt, shape: a.shape,
     })));
     for (const page of savedPages) await resultsDatabase.seeder.scan(family, workbookId, page);
     expect((await results.receipts(CHILD)).map(r => r.pageNumber).sort((a, b) => a - b)).toEqual([...savedPages].sort((a, b) => a - b));
@@ -262,8 +549,9 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(await rebuildSheetResults({ books: results, marks: { async version() { return 3; }, async marks() { return marks; } } }, CHILD))
       .toMatchObject({ status: "written", written: 54, problems: [] });
     const fromResults = await results.sheetResults(CHILD);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1306);
-    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(43);
+    expect(fromResults.reduce((sum, row) => sum + row.itemsTotal, 0)).toBe(1166);
+    const scannedItems = payload.itemAnswers.filter(item => savedPages.includes(item.pageNumber));
+    expect(fromResults.reduce((sum, row) => sum + row.itemsScored, 0)).toBe(scannedItems.length);
     expect(fromResults.every(row => row.mistakes === 0)).toBe(true);
   });
 

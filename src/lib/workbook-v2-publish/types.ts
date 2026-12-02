@@ -1,3 +1,4 @@
+import type { Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
 // the file store. Each has a memory adapter (memory-store.ts) and a Supabase adapter (supabase-store.ts), and both pass the
 // tests of publish-store.test.ts. The engine (src/lib/workbook-v2) knows none of this.
@@ -6,6 +7,8 @@ import type { PagePrintContract, PrintedRegion, ScanManifest } from "@/lib/workb
 import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
+import type { HistoryScope, IssuedHistory } from "./printed-history";
+import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { PlannedBookSheet } from "./full-book";
 
@@ -15,10 +18,8 @@ export interface PublishRequest {
   childId: string;
   snapshot: unknown;
   sheets: PlannedBookSheet[];
-  /**
-   * The pages a day set for this book (product spec 7.2). Each day has half as many sheets, and the last day may have one
-   * more so that the book has an even number of sheets. When absent, it is twice the sheets of day 1.
-   */
+  volume?: Volume;
+  /** Requested daily average. Older requests infer it from the first day. */
   pagesPerDay?: number;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
@@ -32,16 +33,25 @@ export interface BookInputJson {
   sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string } }[];
   region?: string;
   scenario?: string;
+  history?: BookHistory;
 }
 
 /** What an allocation saves before the build, so that a retry builds the same book. */
 export interface AllocationRecord {
   format: 1;
+  /** Version of the issued books used by this plan and SHA-256 of the saved input bytes. */
+  historyVersion?: string;
+  /** Absent on the first compact input format. */
+  historyFormat?: 2;
+  inputDigest?: string;
   snapshotId: string;
   snapshotHash: string;
   levels: number[];
+  volume?: Volume;
   pagesPerDay: number;
   book: BookInputJson;
+  /** The book uses its family's region, pinned at allocation. */
+  regionFromFamily?: true;
   /** Absent on allocations saved before the level limit. */
   maxItems?: number;
   itemCount?: number;
@@ -69,7 +79,7 @@ export interface Allocation extends AllocationCandidate { parentId: string; work
 export type AllocateResult = ({ status: "allocated" | "existing" } & Allocation) | { status: "refused"; reason: string };
 
 /** A child's family for the job: a test family may get v2 books; any other family gets none. */
-export type FamilyCheck = { status: "test"; parentId: string } | { status: "not-test" } | { status: "unknown-child" };
+export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
 
 export interface PublishedRef { workbookId: string; printedRevision: string | null }
 
@@ -158,6 +168,9 @@ export interface StoredV2Book {
 
 export interface V2PublishStore {
   family(childId: string): Promise<FamilyCheck>;
+  /** The child's published v2 answer rows, in book and page order. */
+  history(childId: string, parentId: string, scope?: HistoryScope): Promise<IssuedHistory>;
+  historyVersion(childId: string, parentId: string): Promise<string>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
   /** Reads a previous request for this family without reserving a new book. */

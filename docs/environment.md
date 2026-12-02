@@ -58,14 +58,17 @@ All switches fail closed unless set to the exact value documented below. Do not 
 |---|---|
 | `PARENT_DASHBOARD_ENABLED` | Exact `on` opens the parent dashboard to all families (`docs/parent-dashboard.md`). Otherwise open only to `test_accounts`, `admin_users`, and children with an open plan (`src/lib/plan-access.ts`). |
 | `PROGRESS_TAB_ENABLED` | Exact `on` shows the Progress tab and `/account/progress/<child>` to dashboard-eligible families; otherwise hidden/404. Keep off until skill map review (#194). |
+| `PARENT_SHEET_PROGRESS` | Exact `on` enables sheet progress for shipped v2 workbooks on the Progress tab. Defaults off pending copy approval. |
 | `MONTHLY_SUMMARY_EMAIL_ENABLED` | Exact `on` lets `/api/reminders` send monthly summaries (only to `dashboardSwitchOpen` families, never plan-gate-only). Off by default. |
 | `FIRST_PAGES_ENABLED` | Exact `on` lets the report job queue Workbook 1 first pages for eligible BC tests (`docs/first-pages.md`). On in Production since 2026-11-11. |
 | `FIRST_PAGES_EMAIL_ENABLED` | Exact `on` lets `/api/reminders` send the first-pages sample PDF email. On in Production since 2026-11-11. |
 | `SCAN_PAGES_ENABLED` | Exact `on` opens page scanning to all signed-in families (`docs/scan-pages.md`); otherwise test families and admins only. |
 | `SCAN_MARKING_ENABLED` | Unset = off; `test-only` or `families` (`docs/scan-marking.md`). |
 | `SHEET_HELP_NOTICES` | Unset = off. Founders set to `on` after merge to show and email the notice after a third failed sheet attempt. |
+| `PACE_CHOICE_ENABLED` | Unset = off. Exact `on` shows the more/fewer/keep-as-is pages-a-day choice on the Workbooks tab and opens `/api/account/children/<id>/pace` (`docs/workbook-v2-assembler.md`). Keep off until Cedric approves the wording in `src/lib/child-pace-copy.ts`. |
 | `SCAN_MARKING_TEST_PARENT_IDS` | Optional allow-list for `test-only` marking; malformed list closes marking for everyone. |
 | `SCAN_MARKING_ESCALATION` | Exact `on` sends unsure scan answers once to Claude Opus 5.5 (Anthropic then Azure global, never Google) before team review (`docs/scan-marking-escalation.md`). Requires enabled `anthropic/claude-opus-5.5` row in `scan_marking_prices`. |
+| `SCAN_MANUAL_REVIEW_ENABLED` | Exact `on` enables parent submission and team placement for unreadable, unmatched and twice-refused photos. Leave unset until rollout approval. Unsent offers expire within 23 hours. Keep queue-aware cleanup deployed while submitted photos remain. |
 | `SCAN_TEAM_EMAIL_ENABLED` | Exact `on` sends one daily 8 a.m. Pacific team email to `SIGNUP_NOTIFY_EMAIL` with waiting real-family scan count (`src/lib/scan-team-email.ts`). |
 | `TEAM_DIGEST_EMAIL_ENABLED` | Exact `on` sends the daily 7 a.m. Pacific team digest to `SIGNUP_NOTIFY_EMAIL` (`docs/team-digest.md`). |
 | `WORKBOOK_SCAN_PROGRESS_ENABLED`, `WORKBOOK_SCAN_REMINDERS_ENABLED`, `WORKBOOK_SCAN_TEST_PARENT_IDS`, `NEXT_BOOK_PREPARE_ENABLED` | Scan progress, inactivity reminders, and next-book prep (`docs/workbook-scan-progress.md`, `docs/next-book-snapshot.md`). Off when unset. Reminders `families` requires progress `families` and reads no plan gate. |

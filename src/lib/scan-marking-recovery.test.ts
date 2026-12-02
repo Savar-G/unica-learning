@@ -238,18 +238,17 @@ it("stops at the first admitted photo with no marking client, and goes on past a
   expect(run).toEqual({ status: "processed", results: ["off", "off"] });
 });
 
-// #868: a clean 429 is the provider limiting us, not this photo. The run stops at the first photo deferred on one, so a
-// long limit does not spend a deferral of every queued photo; a later run (15 minutes on) takes them up again.
-it("stops at the first photo deferred on a rate limit, and logs it", async () => {
+// A confirmed rate limit stops recovery before the next photo, even if the time-only photo finishes.
+it.each(["pending", "finished"] as const)("stops after a rate-limited photo returns %s", async (status) => {
   photos(5);
   const log = vi.spyOn(console, "info").mockImplementation(() => {});
   const limited = async (_db: unknown, _parent: string, photo: string, _env: unknown, _plan: unknown, options: ProcessMarkingOptions) => {
-    if (photo === "photo-00") return "pending"; // a photo whose call failed some other way: the run goes on
+    if (photo === "photo-00") return "pending"; // A different failure leaves recovery free to continue.
     options.onRateLimit?.(60_000);
-    return "pending";
+    return status;
   };
   const run = await recoverScanMarking(db, env, open, { now: () => clock.t, startedAt: 0, mark: limited as never });
-  expect(run).toEqual({ status: "processed", results: ["pending", "pending"] });
-  expect(JSON.stringify(log.mock.calls.at(-1))).toContain("rate_limited");
+  expect(run).toEqual({ status: "processed", results: ["pending", status] });
+  expect(log).toHaveBeenLastCalledWith("[scan-marking-recovery]", expect.stringContaining('"retry_after_s":60'));
   log.mockRestore();
 });

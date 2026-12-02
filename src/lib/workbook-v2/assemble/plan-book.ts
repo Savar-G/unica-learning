@@ -1,33 +1,27 @@
 // The request of a child's next book: the first sheets of the queue, an even number of them, each day starting on its
 // first sheet, with a QR text for each page and the child's history. Pure: the caller gives the ids and the QR texts, and
 // the result is plain JSON for `planBook` and `buildBook`.
+import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf } from "./physical-schedule";
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
-import type { BookHistory, HistoryItem, LastAttempt, SeenPhrasing } from "../build/book-history";
+import { historyItems, phrasingOf, type BookHistory, type LastAttempt, type SeenPhrasing } from "../build/book-history";
 import { readBookRequest } from "../build/book-input";
 import type { BuiltBook } from "../build/build-book";
 import { checkPageFrame } from "../checks/page-rules";
 import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { buildPages } from "../layout/build-pages";
-import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
-import { questionKey } from "../shapes/shape";
-import { STORY_SHAPE_ID, storyShape, type StoryQuestion } from "../shapes/story";
+import { SHAPES, type ShapeLibrary } from "../shapes";
 import type { ChildPosition, QueueEntry, QueueReason } from "./position";
 
-/** The pages of a cover: front, inside front with the plan, inside back, back. */
-export const COVER_PAGES = 4;
-/** The most pages of a printed book, its cover included (product spec 7.2). */
-export const MAX_TOTAL_PAGES = 120;
-/** The most sheets of a book: 58 sheets are 116 pages, and with the cover 120. */
-export const MAX_SHEETS = (MAX_TOTAL_PAGES - COVER_PAGES) / 2;
+export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
 export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true }
 /** A book request as plain JSON, as `readBookRequest` reads it. */
 export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; region?: string; scenario?: string; history?: BookHistory }
 
 export interface BookSize {
-  /** Pages a day: an even number, so that a day is whole sheets. */
+  /** Pages a day: a whole-number average. */
   pagesPerDay: number;
   /** Days in the book. Optional when `sheetsCount` is given; when both are given, they must agree. */
   days?: number;
@@ -57,7 +51,7 @@ const show = (value: unknown): string => {
   return JSON.stringify(value) ?? String(value);
 };
 
-function positionProblems(position: unknown): string[] {
+export function positionProblems(position: unknown): string[] {
   if (typeof position !== "object" || position === null || Array.isArray(position)) return ["The position must be a valid position result."];
   const candidate = position as Record<string, unknown>;
   if (candidate.ok !== true) {
@@ -85,21 +79,23 @@ function positionProblems(position: unknown): string[] {
 /** Validates book size inputs and returns `{ wanted, days }` or the list of problems. */
 function readBookSize({ pagesPerDay, days, sheetsCount }: BookSize): { wanted: number; days: number } | string[] {
   const problems: string[] = [];
-  if (!isCount(pagesPerDay, 2) || pagesPerDay % 2 !== 0) problems.push(`Pages a day must be an even whole number, 2 or more, not ${show(pagesPerDay)}.`);
+  if (!isCount(pagesPerDay, 2)) problems.push(`Pages a day must be a whole number, 2 or more, not ${show(pagesPerDay)}.`);
   if (days !== undefined && !isCount(days, 1)) problems.push(`Days must be a whole number, 1 or more, not ${show(days)}.`);
   if (sheetsCount !== undefined && !isCount(sheetsCount, 1)) problems.push(`The sheets of a book must be a whole number, 1 or more, not ${show(sheetsCount)}.`);
   if (days === undefined && sheetsCount === undefined) problems.push("Either days or sheetsCount must be given.");
   if (problems.length > 0) return problems;
   const perDay = pagesPerDay / 2;
-  if (days !== undefined && sheetsCount !== undefined && sheetsCount !== perDay * days) {
+  if (days !== undefined && sheetsCount !== undefined && sheetsCount !== Math.floor(perDay * days)) {
     return [`The sheets of a book (${sheetsCount}) must match pagesPerDay × days / 2 (${perDay * days}).`];
   }
-  if (days === undefined && sheetsCount !== undefined && sheetsCount % perDay !== 0) {
+  const scheduledDays = days ?? Math.ceil((sheetsCount as number) / perDay);
+  if (days === undefined && sheetsCount !== Math.floor(scheduledDays * perDay)) {
+    if (pagesPerDay % 2) return [`The sheet count must end on a whole scheduled day at ${pagesPerDay} pages a day.`];
     return [`The sheets of a book (${sheetsCount}) must be a multiple of ${perDay} (${pagesPerDay} pages a day).`];
   }
-  const wanted = sheetsCount ?? perDay * (days as number);
+  const wanted = sheetsCount ?? Math.floor(perDay * (days as number));
   if (wanted > MAX_SHEETS) return [`A book has at most ${MAX_SHEETS} sheets (${2 * MAX_SHEETS} pages and ${COVER_PAGES} cover pages, ${MAX_TOTAL_PAGES} in all), and this one asks for ${wanted}.`];
-  return { wanted, days: days ?? wanted / perDay };
+  return { wanted, days: scheduledDays };
 }
 
 /**
@@ -120,29 +116,30 @@ export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEn
 }
 
 /**
- * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: each
- * day has `pagesPerDay / 2` sheets, and the last day may have one more only so that the book has an even number of
+ * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: cumulative targets round down to whole sheets, and the last day may have one more only so that the book has an even number of
  * sheets (product spec 7.2). `lengths` are the sheets of each day in order. The level check of each book
  * (checks/level-check.ts) holds a built book to this rule too.
  */
 export function wrongDay(lengths: readonly number[], pagesPerDay: number): number {
   const count = lengths.reduce((sum, n) => sum + n, 0);
-  return lengths.findIndex((n, d) => !isWholeDay(n, d === lengths.length - 1, count, pagesPerDay));
+  return lengths.findIndex((n, d) => !isWholeDay(n, d === lengths.length - 1, count, pagesPerDay, d));
 }
 
 /** Whether one day of a book of `count` sheets has the right number of sheets (`wrongDay`). */
-export const isWholeDay = (sheets: number, isLast: boolean, count: number, pagesPerDay: number): boolean =>
-  sheets === pagesPerDay / 2 || (isLast && sheets === pagesPerDay / 2 + 1 && count % 2 === 0);
+export const isWholeDay = (sheets: number, isLast: boolean, count: number, pagesPerDay: number, dayIndex: number): boolean => {
+  const expected = Math.floor((dayIndex + 1) * pagesPerDay / 2) - Math.floor(dayIndex * pagesPerDay / 2);
+  return sheets === expected || (isLast && sheets === expected + 1 && count % 2 === 0);
+};
 
 /** The sheets of each day, from the sheets that start one (the first sheet always does). */
 export const dayLengths = (starts: readonly boolean[]): number[] =>
   starts.reduce<number[]>((days, isStart, i) => (isStart || i === 0 ? [...days, 1] : [...days.slice(0, -1), days[days.length - 1] + 1]), []);
 
 /**
- * The day of a sheet, from 1: each day has `pagesPerDay / 2` sheets. A sheet past the last day (one that makes the count
+ * The day of a sheet, from 1: cumulative targets round down to whole sheets. A sheet past the last day (one that makes the count
  * even) belongs to the last day.
  */
-export const dayOf = (index: number, pagesPerDay: number, days: number): number => Math.min(Math.floor(index / (pagesPerDay / 2)), days - 1) + 1;
+export { dayOf } from "./physical-schedule";
 
 /** Whether a sheet starts a day: the first sheet of its day. */
 const startsDay = (index: number, pagesPerDay: number, days: number): boolean => index === 0 || dayOf(index, pagesPerDay, days) !== dayOf(index - 1, pagesPerDay, days);
@@ -159,9 +156,13 @@ export function planNextBook(input: NextBookInput): NextBook {
   const lengths = dayLengths(starts);
   const wrong = wrongDay(lengths, input.pagesPerDay);
   if (wrong >= 0) {
-    const perDay = input.pagesPerDay / 2;
-    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day each day has ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${input.position.queue.length} ${input.position.queue.length === 1 ? "sheet" : "sheets"}.`] };
+    const perDay = Math.floor((wrong + 1) * input.pagesPerDay / 2) - Math.floor(wrong * input.pagesPerDay / 2);
+    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${input.position.queue.length} ${input.position.queue.length === 1 ? "sheet" : "sheets"}.`] };
   }
+  return physicalRequest(input, chosen, starts);
+}
+
+export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], starts: boolean[]): NextBook {
   const tokens = input.qrTokens;
   if (!Array.isArray(tokens) || tokens.length !== 2 * chosen.length) {
     return { ok: false, problems: [`The book has ${chosen.length} sheets, so it needs exactly ${2 * chosen.length} QR texts, and it has ${Array.isArray(tokens) ? tokens.length : 0}.`] };
@@ -193,23 +194,19 @@ export function planNextBook(input: NextBookInput): NextBook {
   return layoutProblems.length > 0 ? { ok: false, problems: layoutProblems } : { ok: true, request: plain.value as BookRequestJson, sheets: chosen };
 }
 
-function shapeOf(id: string, shapes: ShapeLibrary): Shape {
-  const shape = id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id);
-  if (!shape) throw new Error(`a built book has a question of the unknown shape "${id}"`);
-  return shape;
-}
+export type PrintedHistoryItem = Pick<BookItem, "id" | "sheetId" | "side" | "rowId" | "shape" | "question">;
 
 /**
  * The history of a child from its earlier books, oldest first: each book's question identities in printed order, the last
  * attempt of each sheet with its questions on each side in printed order, and the phrasings of word problems it read.
  * It needs only the id of each book and its items, whose ids name their sheet and attempt (`<sheet>/<attempt>/...`).
  */
-export function historyFromBooks(books: readonly { record: Pick<BuiltBook["record"], "bookId">; items: readonly BookItem[] }[], shapes: ShapeLibrary = SHAPES): BookHistory {
+export function historyFromBooks(books: readonly { record: Pick<BuiltBook["record"], "bookId">; items: readonly PrintedHistoryItem[] }[], shapes: ShapeLibrary = SHAPES): BookHistory {
   const last = new Map<string, LastAttempt>();
   const phrasings = new Map<string, SeenPhrasing>();
   const history: BookHistory = { books: [], lastAttempts: [], seenPhrasings: [] };
   for (const book of books) {
-    const items: HistoryItem[] = book.items.map((item) => ({ shape: item.shape, key: questionKey(shapeOf(item.shape, shapes), item.question) }));
+    const items = historyItems(book.items, shapes);
     history.books.push({ bookId: book.record.bookId, items });
     const attempts = new Map<string, number>();
     for (const item of book.items) attempts.set(item.sheetId, Math.max(Number(item.id.split("/")[1]), attempts.get(item.sheetId) ?? 0));
@@ -218,9 +215,9 @@ export function historyFromBooks(books: readonly { record: Pick<BuiltBook["recor
       const own = book.items.flatMap((item, i) => (item.sheetId === sheetId && item.id.startsWith(`${sheetId}/${attempt}/`) ? [{ item, key: items[i].key }] : []));
       last.set(sheetId, { sheetId, attempt, items: own.map(({ item, key }) => ({ shape: item.shape, key, side: item.side, rowId: item.rowId, form: canonicalJson(item.question) })) });
     }
-    for (const item of book.items.filter((i) => i.shape === STORY_SHAPE_ID)) {
-      const { question, phrasing } = item.question as StoryQuestion;
-      phrasings.set(`${question}/${phrasing}`, { question, phrasing });
+    for (const item of book.items) {
+      const seen = phrasingOf(item);
+      if (seen) phrasings.set(`${seen.question}/${seen.phrasing}`, seen);
     }
   }
   return { ...history, lastAttempts: [...last.values()], seenPhrasings: [...phrasings.values()] };

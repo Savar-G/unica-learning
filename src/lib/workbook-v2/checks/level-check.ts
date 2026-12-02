@@ -2,6 +2,7 @@
 // print the planned sheets in their order, front then back, and only the first page of a day has a time log; in a whole
 // planned book the sheets are in the order of the snapshot with repeats first, and each day has the pages a day set for
 // this book (product spec 7.2). The order is the place of a sheet in the snapshot: no level is named or compared.
+import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, isWholeDay } from "../assemble/plan-book";
 import type { PageModel, Side } from "../contract";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
@@ -61,19 +62,24 @@ export function checkLevel(input: LevelInput): BookFinding[] {
     }
   });
 
-  // Pages a day: each day has pagesPerDay / 2 sheets; the last day may have one more, so that a book has an even number of sheets.
-  if (!Number.isSafeInteger(pagesPerDay) || pagesPerDay < 2 || pagesPerDay % 2 !== 0) {
-    tell("pages-a-day", BOOK_PLACE, `pages a day must be an even whole number, 2 or more, and it is ${pagesPerDay}`);
+  if (!Number.isSafeInteger(pagesPerDay) || pagesPerDay < 2) {
+    tell("pages-a-day", BOOK_PLACE, `pages a day must be a whole number, 2 or more, and it is ${pagesPerDay}`);
     return found;
   }
   sheets.forEach((one, k) => { if (k === 0 && !one.startsDay) tell("pages-a-day", placeAt(k), "the first sheet of the book must start a day"); });
   const lengths = dayLengths(sheets.map((s) => s.startsDay));
+  if (input.book === "whole" && input.volume !== undefined) {
+    const expected = volumeSchedule(pagesPerDay, input.volume)?.lengths;
+    if (!expected || expected.length !== lengths.length || lengths.some((n, i) => n !== expected[i]))
+      tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
+    return found;
+  }
   let start = 0;
   lengths.forEach((length, d) => {
     const first = start;
     start += length;
     // The rule of a day is the planner's (assemble/plan-book.ts).
-    if (isWholeDay(length, d === lengths.length - 1, sheets.length, pagesPerDay)) return;
+    if (isWholeDay(length, d === lengths.length - 1, sheets.length, pagesPerDay, d)) return;
     const front = frontAt(first);
     const log = front ? timeLogOf(front) : undefined;
     tell("pages-a-day", placeAt(first, log ? tailOf(log.id) : "page"), `day ${d + 1} has ${2 * length} pages, and this book has ${pagesPerDay} pages a day`);

@@ -95,16 +95,24 @@ export async function cleanupScanPhotos(db: SupabaseClient<Database>, deadline: 
   if (expired.error) throw new Error("scan_expiry");
   let after = "00000000-0000-0000-0000-000000000000";
   let removed = 0;
+  let retentionFailed = false;
   while (Date.now() < deadline) {
-    const { data, error } = await db.from("scan_photos").select("id,parent_id").in("state", ["deleted", "expired", "rejected"])
+    const { data, error } = await db.from("scan_photos").select("id,parent_id,state").in("state", ["deleted", "expired", "rejected"])
       .or("stored_bytes.gt.0,reserved_bytes.gt.0").gt("id", after).order("id").limit(50);
     if (error) throw new Error("scan_cleanup");
     if (!data.length) break;
+    const rejected = data.filter(row => row.state === "rejected").map(row => row.id);
+    const retained = rejected.length ? await db.rpc("retained_scan_manual_reviews", { p_ids: rejected }) : null;
+    // A missing or unavailable retention decision protects rejected photos for this sweep.
+    // Deleted and expired rows are terminal and can still be cleaned up.
+    if (retained?.error) retentionFailed = true;
+    const keep = new Set(retained?.error ? rejected : retained?.data ?? []);
     for (const row of data) {
-      if (Date.now() >= deadline) return removed;
-      if (await cleanupScanPhoto(db, row.parent_id, row.id)) removed++;
+      if (Date.now() >= deadline) break;
+      if (!keep.has(row.id) && await cleanupScanPhoto(db, row.parent_id, row.id)) removed++;
       after = row.id;
     }
   }
+  if (retentionFailed) throw new Error("scan_review_retention");
   return removed;
 }

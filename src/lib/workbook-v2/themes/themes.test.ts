@@ -1,3 +1,4 @@
+import { interestForBook, themedScenarios } from "./catalogue";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { tokenText, type FlowToken } from "../contract";
@@ -158,6 +159,46 @@ describe("the choice of a phrasing", () => {
       expect(choosePhrasing(question, `seed-${i}`, ["a", "c"])).toBe(1);
       expect([0, 2]).toContain(choosePhrasing(question, `seed-${i}`, ["b"]));
       expect(choosePhrasing(question, `seed-${i}`, ["a", "b", "c"])).toBe(choosePhrasing(question, `seed-${i}`));
+    }
+  });
+});
+
+describe("book theme rotation", () => {
+  it("visits every theme once and repeats the same cycle for the child", () => {
+    const cycle = (child: string, first: number) =>
+      Array.from({ length: 16 }, (_, i) => interestForBook(child, first + i));
+    const order = cycle("child-a", 1);
+    expect(new Set(order).size).toBe(16);
+    expect(cycle("child-a", 17)).toEqual(order);
+    expect(cycle("child-b", 1)).not.toEqual(order);
+    expect(interestForBook("child-a", 3, ["animals", "space"])).toBe("animals");
+  });
+
+  it("cycles through selected interests in order and repeats the default cycle for any child", () => {
+    const themes = Array.from({ length: 16 }, (_, i) => interestForBook("fixture", i + 1));
+    fc.assert(fc.property(
+      fc.uuid(),
+      fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER - themes.length }),
+      fc.shuffledSubarray(themes, { minLength: 1, maxLength: 3 }),
+      (child, book, picks) => {
+        const expected = picks[(book - 1) % picks.length];
+        expect(interestForBook(child, book, picks)).toBe(expected);
+        expect(interestForBook(child, book + picks.length, picks)).toBe(expected);
+        expect(interestForBook(child, book + themes.length)).toBe(interestForBook(child, book));
+      },
+    ));
+  });
+
+  it("keeps the story's actions and named words across all four noun sets", () => {
+    const base = { ...SCENARIO, interest: "default", words: { maker: { one: "student", many: "students" } } };
+    const defaults = ["groups", "share", "measure"].map((kind) => ({ ...base, kind }));
+    const interests = Array.from({ length: 16 }, (_, i) => interestForBook("child", i + 1));
+    for (const band of ["levels-1-3", "levels-4-6", "levels-7-9", "levels-10-12"] as const) {
+      const scenarios = themedScenarios(band, defaults);
+      for (const { kind } of defaults) {
+        expect(scenarios.filter((s) => s.kind === kind).map((s) => s.interest).sort()).toEqual([...interests].sort());
+      }
+      expect(scenarios.every((s) => s.verb === base.verb && s.words === base.words)).toBe(true);
     }
   });
 });

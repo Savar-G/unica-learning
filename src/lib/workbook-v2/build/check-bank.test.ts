@@ -8,7 +8,7 @@ import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
-import { TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
+import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { fakeRenderer } from "../testing/fake-renderer";
@@ -38,7 +38,12 @@ const snapshotWith = (change: (s: Snapshot) => unknown = () => {}): Snapshot => 
   return snapshot;
 };
 /** The templates with two places on each side, because each place costs three drawings. */
-const SMALL: ReadonlyMap<string, PageTemplate> = new Map([...TEMPLATES].map(([id, t]) => [id, { ...t, sides: { front: { ...t.sides.front, places: t.sides.front.places.slice(0, 2) }, back: { ...t.sides.back, places: t.sides.back.places.slice(0, 2) } } }]));
+const SMALL: ReadonlyMap<string, PageTemplate> = new Map([...TEMPLATES].map(([id, template]) => {
+  const sideWithTwoPlaces = (side: "front" | "back") => {
+    return { frame: template.sides[side].frame, places: placesForPage(template, side, 2).slice(0, 2) };
+  };
+  return [id, { ...template, endBlankLayout: undefined, sides: { front: sideWithTwoPlaces("front"), back: sideWithTwoPlaces("back") } }];
+}));
 const FEW = { seeds: 1, templates: SMALL };
 const QUICK_STORY = { seeds: 1, templates: SMALL };
 const mul = (): Shape => {
@@ -522,13 +527,13 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(drawnTexts.filter((t) => t.includes("½") && t !== "½")).toEqual([]);
   });
 
-  it("finds a unit that its place beside the answer area cannot hold", async () => {
+  it("finds a unit that its place below the answer area cannot hold", async () => {
     const snapshot = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => { s.regionPacks[0].units.length.many = "extraordinarily long centimetres"; });
     const book = { bookId: "long-unit", childId: "child", sheets: [{ sheetId: "story-problems-1", attempt: 1, qr: { front: "long-unit-front", back: "long-unit-back" } }] };
     const plan = planBook({ snapshot, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const problems = checkDrawing(plan.pages, plan.items, await (await typst()).render(plan.pages)).join("\n");
-    expect(problems).toMatch(/^Page 385: the text "extraordinarily long centimetres" of "question-1" is \d+\.\d+ points wide and its place is 118\.$/m);
+    expect(problems).toMatch(/^Page 385: the text "extraordinarily long centimetres" of "question-1" is \d+\.\d+ points wide and its place is 218\.8\.$/m);
   });
 
   it("ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone", async () => {
