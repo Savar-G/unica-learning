@@ -140,8 +140,9 @@ interface SideRow { row: SnapshotRow; asked: AskedRow; items: Item<unknown>[] }
  * What the rows of one shape with a list need of a history: the keys of that shape, the last questions of each row, and
  * whether this attempt is a repeat.
  */
-function seenOf(rows: readonly SideRow[], history: SheetHistory | null, attempt: number): SeenBefore {
+function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attempt: number): SeenBefore {
   if (!history) return NOTHING_SEEN;
+  const rows = sides.flat();
   const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, number>();
@@ -155,8 +156,17 @@ function seenOf(rows: readonly SideRow[], history: SheetHistory | null, attempt:
     for (const [key, rank] of history.recency) if (key.startsWith(prefix)) recency.set(key.slice(prefix.length), rank);
   }
   const lastOfRow = new Map<string, string[]>();
-  for (const item of history.last?.items ?? []) if (item.shape === shape.id) lastOfRow.set(item.rowId, [...(lastOfRow.get(item.rowId) ?? []), item.key]);
-  return { recency, lastOfRow, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
+  const priorKeys = new Set<string>();
+  const sideOf = new Map(sides.flatMap((own, index) => own.map(({ row }) => [row.id, SIDES[index]] as const)));
+  for (const item of history.last?.items ?? []) {
+    if (item.shape !== shape.id) continue;
+    priorKeys.add(item.key);
+    if (history.selection === 2 && sideOf.get(item.rowId) !== item.side) continue;
+    const prior = lastOfRow.get(item.rowId) ?? [];
+    prior.push(item.key);
+    lastOfRow.set(item.rowId, prior);
+  }
+  return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
 }
 
 const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.orderedRuns?.(limits, items) ?? null) !== null;
@@ -198,7 +208,7 @@ function chooseListed(rows: Record<Side, SideRow[]>, history: SheetHistory | nul
   const listed = [...new Map(all.filter(({ row }) => row.shape.list).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
     const own = SIDES.map((side) => rows[side].filter(({ row }) => row.shape.id === shape.id));
-    const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own.flat(), history, attempt));
+    const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own, history, attempt));
     for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => ({ question, answer: shape.answer(question) }));
   }
 }

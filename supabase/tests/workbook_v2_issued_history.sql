@@ -73,6 +73,8 @@ declare
   got jsonb;
   sizes integer[];
   n integer;
+  old_request jsonb;
+  old_allocation jsonb;
 begin
   if has_function_privilege('authenticated','public.publish_v2_workbook(jsonb)','EXECUTE')
     or has_function_privilege('anon','public.allocate_v2_workbook(jsonb)','EXECUTE')
@@ -149,15 +151,54 @@ begin
   if n >= 500000 or (select count(*) from public.workbooks where child_id=c) <> 202 then raise exception 'long history allocation size %',n; end if;
   raise notice 'book 202 has an allocation of % bytes',n;
 
-  fresh := pg_temp.candidate(p,c,legacy,'history-legacy-pending',1,public.workbook_v2_history_version(c,p));
-  insert into public.workbook_v2_allocations (parent_id,child_id,workbook_id,workbook_number,request_key,input_hash,input_path,allocated_at,allocation)
-  values (p,c,legacy,203,fresh->>'requestKey',fresh->>'inputHash',fresh->>'inputPath',(fresh->>'allocatedAt')::timestamptz,
-    (fresh->'allocation') - 'historyVersion' - 'inputDigest');
-  got := public.publish_v2_workbook(pg_temp.payload(fresh || jsonb_build_object('workbookNumber',203,'parentId',p),1));
-  if got->>'reason' is distinct from 'the issued workbook history changed' then raise exception 'unversioned pending publish %',got; end if;
-  a := public.allocate_v2_workbook(fresh);
+  old_request := pg_temp.candidate(p,sibling,gen_random_uuid(),'history-legacy-fresh',1,'legacy');
+  old_request := old_request || jsonb_build_object('allocation', (old_request->'allocation') - 'historyVersion' - 'inputDigest');
+  old_allocation := public.allocate_v2_workbook(old_request);
+  if old_allocation->>'status' is distinct from 'allocated' or old_allocation->>'workbookNumber' is distinct from '1'
+    or old_allocation->'allocation' is distinct from old_request->'allocation' then
+    raise exception 'the old caller could not reserve a fresh book %',old_allocation;
+  end if;
+  a := public.allocate_v2_workbook(pg_temp.candidate(p,sibling,gen_random_uuid(),'history-versioned-fresh',1,v_empty));
+  if a->>'status' is distinct from 'allocated' or a->>'workbookNumber' is distinct from '2' then
+    raise exception 'the new caller could not reserve after the old caller %',a;
+  end if;
+  got := public.allocate_v2_workbook(old_request);
+  if got->>'status' is distinct from 'existing' or (got-'status') is distinct from (old_allocation-'status') then
+    raise exception 'the old caller could not resume its allocation %',got;
+  end if;
+  got := public.publish_v2_workbook(pg_temp.payload(old_allocation,1));
+  if got->>'status' is distinct from 'published' then raise exception 'the old caller could not publish %',got; end if;
+  got := public.publish_v2_workbook(pg_temp.payload(old_allocation,1));
+  if got->>'status' is distinct from 'existing' then raise exception 'the old publish was not idempotent %',got; end if;
   got := public.publish_v2_workbook(pg_temp.payload(a,1));
-  if a->>'workbookNumber' is distinct from '203' or got->>'status' is distinct from 'published' then raise exception 'legacy plan did not upgrade %',got; end if;
+  if got->>'reason' is distinct from 'the issued workbook history changed'
+    or exists (select 1 from public.workbooks where id=(a->>'workbookId')::uuid) then
+    raise exception 'an old publish did not invalidate the versioned reservation %',got;
+  end if;
+  fresh := pg_temp.candidate(p,sibling,(a->>'workbookId')::uuid,a->>'requestKey',1,public.workbook_v2_history_version(sibling,p));
+  got := public.allocate_v2_workbook(fresh || jsonb_build_object('allocation', (fresh->'allocation') - 'historyVersion'));
+  if got->>'reason' is distinct from 'the issued workbook history changed' then
+    raise exception 'a compact request without a version was accepted %',got;
+  end if;
+  b := public.allocate_v2_workbook(fresh);
+  got := public.publish_v2_workbook(pg_temp.payload(b,1));
+  if b->>'workbookNumber' is distinct from '2' or b->>'inputHash' = a->>'inputHash' or got->>'status' is distinct from 'published' then
+    raise exception 'the versioned retry did not publish fresh history %',got;
+  end if;
+  raise notice 'old allocation, resume, publish and retry passed; old publish invalidated the new reservation';
+
+  old_request := pg_temp.candidate(p,c,legacy,'history-legacy-pending',1,'legacy');
+  insert into public.workbook_v2_allocations (parent_id,child_id,workbook_id,workbook_number,request_key,input_hash,input_path,allocated_at,allocation)
+  values (p,c,legacy,203,old_request->>'requestKey',old_request->>'inputHash',old_request->>'inputPath',(old_request->>'allocatedAt')::timestamptz,
+    (old_request->'allocation') - 'historyVersion' - 'inputDigest');
+  fresh := pg_temp.candidate(p,c,legacy,'history-legacy-pending',1,public.workbook_v2_history_version(c,p));
+  a := public.allocate_v2_workbook(fresh);
+  got := public.publish_v2_workbook(pg_temp.payload(old_request || jsonb_build_object('workbookNumber',203,'parentId',p),1));
+  if got->>'reason' is distinct from 'the book does not match its allocation' then raise exception 'superseded legacy publish %',got; end if;
+  got := public.publish_v2_workbook(pg_temp.payload(a,1));
+  if a->>'workbookNumber' is distinct from '203' or got->>'status' is distinct from 'published' then
+    raise exception 'legacy plan did not upgrade %',got;
+  end if;
 
   fresh := pg_temp.candidate(p,c,gen_random_uuid(),'history-size-control',1,public.workbook_v2_history_version(c,p));
   got := public.allocate_v2_workbook(jsonb_set(fresh,'{allocation,filler}',(

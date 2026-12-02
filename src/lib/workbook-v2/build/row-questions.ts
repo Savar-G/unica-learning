@@ -24,7 +24,7 @@ const NONE: Keys = new Set();
  * for the first attempt of a sheet: the check of a book then compares the runs of a row in order by their shared
  * questions alone, so the build does too. Left out, it is true.
  */
-export interface SeenBefore { recency: ReadonlyMap<string, number>; lastOfRow: ReadonlyMap<string, readonly string[]>; repeat?: boolean; bookWide?: boolean; selection?: 2 }
+export interface SeenBefore { recency: ReadonlyMap<string, number>; lastOfRow: ReadonlyMap<string, readonly string[]>; priorKeys?: Keys; repeat?: boolean; bookWide?: boolean; selection?: 2 }
 export const NOTHING_SEEN: SeenBefore = { recency: new Map(), lastOfRow: new Map() };
 
 const sameKeys = (a: Keys, b: Keys): boolean => a.size === b.size && [...a].every((key) => b.has(key));
@@ -325,8 +325,7 @@ const keepsDifferent = (runs: ReadonlyMap<Row, Question[]>, mixed: readonly Row[
  * barred, so a change of run must not make the sheet repeat more of them (`repeatsOf` counts); with none, the choice
  * repeats nothing.
  */
-function chooseDifferent(rows: readonly Row[], taken: Keys, stale: Keys, seen: SeenBefore, front: Keys = NONE, printing?: SidePrinting, work?: SelectionWork): Chosen | null {
-  if (seen.selection === 2) return selectRuns(rows, taken, stale, seen, false, printing && ((chosen) => repeatsAfter(printing, chosen).overlap), work);
+function chooseDifferent(rows: readonly Row[], taken: Keys, stale: Keys, seen: SeenBefore, front: Keys = NONE, printing?: SidePrinting): Chosen | null {
   const ordered = rows.filter((row) => row.runs);
   const mixed = rows.filter((row) => !row.runs);
   const assign: MixedOf = (runs, avoid) => assignMixed(mixed, new Set([...taken, ...keysOf(runs)]), avoid, seen);
@@ -357,8 +356,7 @@ function mixedWithRepeats(mixed: readonly Row[], runs: ReadonlyMap<Row, Question
  * Each row in order takes a run in turn; then a row that an earlier row took a better run from gets another one, and so
  * on (`settleRuns`), so the rows after a row count too, when the side and the sheet repeat no more questions for it.
  */
-function chooseWithRepeats(rows: readonly Row[], stale: Keys, seen: SeenBefore, front: Keys, printing: SidePrinting, swapped: boolean, work?: SelectionWork): Chosen {
-  if (seen.selection === 2) return selectRuns(rows, NONE, stale, seen, true, swapped ? (chosen) => repeatsAfter(printing, chosen).overlap : undefined, work)!;
+function chooseWithRepeats(rows: readonly Row[], stale: Keys, seen: SeenBefore, front: Keys, printing: SidePrinting): Chosen {
   const runs = new Map<Row, Question[]>();
   for (const row of rows.filter((r) => r.runs)) {
     const used = new Set(keysOf(runs));
@@ -404,23 +402,29 @@ function printedForms(order: readonly Row[], chosen: Chosen, before: Keys, seen:
  * question unswapped), else avoiding their printed questions; and its rows in order count the repeats of the whole sheet
  * as it prints. So a back row in order does not avoid a front question that prints in its swapped form.
  */
-export function chooseQuestions(sides: readonly (readonly AskedRow[])[], seen: SeenBefore = NOTHING_SEEN, work?: SelectionWork): Map<AskedRow, unknown[]> {
-  const rows = sides.map((side, s) => side.map((row) => prepared(row, s === 0)));
-  const before: Keys = new Set([...seen.lastOfRow.values()].flat());
-  const printed = (chosen: Chosen) => printedForms(rows.flat(), chosen, before, seen);
-  const whole = chooseDifferent(rows.flat(), NONE, NONE, seen, NONE, undefined, work);
+function chooseLegacy(rows: readonly (readonly Row[])[], seen: SeenBefore, printed: SidePrinting["printed"]): Chosen {
+  const whole = chooseDifferent(rows.flat(), NONE, NONE, seen);
   let earlier: Chosen = whole ?? new Map();
   const front = new Set<string>();
   if (!whole) for (const side of rows) {
     const used = new Set(keysOf(printed(earlier)));
     const chosenKeys = new Set(keysOf(earlier));
     const printing = { earlier, printed };
-    const countsPrinting = seen.selection !== 2 || before.size > 0 ? printing : undefined;
-    const chosen = (used.size > 0 && (chooseDifferent(side, used, NONE, seen, front, undefined, work) || (!sameKeys(used, chosenKeys) && chooseDifferent(side, chosenKeys, NONE, seen, front, countsPrinting, work))))
-      || chooseDifferent(side, NONE, used, seen, front, countsPrinting, work) || chooseWithRepeats(side, used, seen, front, printing, before.size > 0, work);
+    const chosen = (used.size > 0 && (chooseDifferent(side, used, NONE, seen, front) || (!sameKeys(used, chosenKeys) && chooseDifferent(side, chosenKeys, NONE, seen, front, printing))))
+      || chooseDifferent(side, NONE, used, seen, front, printing) || chooseWithRepeats(side, used, seen, front, printing);
     earlier = new Map([...earlier, ...chosen]);
     for (const [row, questions] of chosen) if ((row as Row).runs) for (const q of questions) front.add(q.key);
   }
+  return earlier;
+}
+
+export function chooseQuestions(sides: readonly (readonly AskedRow[])[], seen: SeenBefore = NOTHING_SEEN, work?: SelectionWork): Map<AskedRow, unknown[]> {
+  const rows = sides.map((side, s) => side.map((row) => prepared(row, s === 0)));
+  const all = rows.flat();
+  const before = seen.priorKeys ?? new Set([...seen.lastOfRow.values()].flat());
+  // A legal swap can only improve the score: it uses an unoccupied key with no newer exposure.
+  const printed = (chosen: Chosen) => printedForms(all, chosen, before, seen);
+  const chosen = seen.selection === 2 ? selectRuns(all, seen, work) : chooseLegacy(rows, seen, printed);
   const asks = new Map(rows.flatMap((side, s) => side.map((row, i) => [row as AskedRow, sides[s][i]] as const)));
-  return new Map([...printed(earlier)].map(([row, questions]) => [asks.get(row) ?? row, questions.map((q) => q.question)] as const));
+  return new Map([...printed(chosen)].map(([row, questions]) => [asks.get(row) ?? row, questions.map((q) => q.question)] as const));
 }

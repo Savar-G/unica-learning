@@ -19,7 +19,6 @@ import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { questionKey, wholeNumber } from "../shapes/shape";
 import { chooseQuestions, type AskedRow } from "./row-questions";
-import { ORDERED_SEARCH_LIMIT } from "./ordered-selection";
 import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
@@ -625,16 +624,63 @@ describe("rows in order that choose among the runs of their tables", () => {
     }
   });
 
+  it.each([0, 1, 2])("finds the all-unseen ten-row assignment through whole-book build and checks (case %i)", async (variant) => {
+    const childId = "22222222-2222-4222-8222-000000000002";
+    const firstTables = Array.from({ length: 10 }, (_, i) => i);
+    const lastTables = Array.from({ length: 10 }, (_, i) => i + 9);
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      ...mul(`row-${i}`, i === 9 ? lastTables : firstTables, 2, variant === 2 ? "down" : "up", { min: 0, max: 2 }),
+      shape: "fact.add",
+    })).map((row) => ({ ...row, limits: { ...row.limits, result: { min: 0, max: 20 } } }));
+    if (variant === 1) rows.splice(0, 9, ...rows.slice(0, 9).reverse());
+    const subtraction = { ...ADD_SIDE, rows: [
+      { id: "from-12", shape: "fact.sub", items: 9, limits: { tables: [12], second: { min: 1, max: 9 }, result: { min: 0, max: 20 }, order: "up" } },
+      { id: "from-11-to-18", shape: "fact.sub", items: 11, limits: { tables: [11, 12, 13, 14, 15, 16, 17, 18], second: { min: 2, max: 9 }, result: { min: 2, max: 9 }, order: "mixed" } },
+    ] };
+    const snapshot = snapshotOf([{ id: "current", front: side(rows), back: subtraction },
+      { id: "control", front: subtraction, back: { ...subtraction, rows: subtraction.rows.map((row) => ({ ...row, id: `control-${row.id}` })) } }]);
+    const exposed = lastTables.slice(1).map((a) => ({ a, b: 1 }));
+    const history = { ...seenHistory("fact.add", exposed), childId };
+    const book = bookOf("ordered-capacity", childId, "current", 2, history);
+    const control = bookOf("ordered-control", childId, "control", 1).sheets[0];
+    const input = { snapshot, book: { ...book, sheets: [{ ...book.sheets[0], startsDay: true }, control] } } as unknown as Input;
+    const result = await buildBook(input, fake(), wholeBook(4));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const questions = result.items.filter((item) => item.sheetId === "current" && item.shape === "fact.add");
+    const keys = questions.map((item) => canonicalJson(item.question));
+    expect(new Set(keys).size).toBe(20);
+    expect(keys.filter((key) => exposed.map(canonicalJson).includes(key))).toEqual([]);
+
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    // Both assignments are legal and distinct. Only the second uses a seen fact.
+    const assignment = (last: number) => plan.items.map((item) => {
+      if (item.sheetId !== "current" || item.shape !== "fact.add") return item;
+      const row = Number(item.rowId.slice("row-".length));
+      const slot = questions.filter((q) => q.rowId === item.rowId).findIndex((q) => q.number === item.number);
+      return { ...item, question: { a: row === 9 ? last : row, b: variant === 2 ? 1 - slot : slot } };
+    });
+    const check = (items: typeof plan.items) => repeatFindings({ ...plan.source, items },
+      (item) => ({ sheet: item.sheetId, page: 1, slot: "page" }), rowMembership());
+    expect(check(assignment(9))).toEqual([]);
+    expect(check(assignment(10))).toContainEqual(expect.objectContaining({ rule: "unseen-first" }));
+  });
+
   it("changes the prior legal run before using age and keeps it when there is no other run", async () => {
     const lastItems = [{ a: 3, b: 1 }, { a: 3, b: 2 }];
     const lastAttempts = [{ sheetId: "current", attempt: 1, items: lastItems.map((q) => ({
       shape: "fact.mul", rowId: "ordered", side: "front", key: canonicalJson(q), form: canonicalJson(q),
     })) }];
     const history = seenHistory("fact.mul", [...lastItems, { a: 5, b: 1 }, { a: 5, b: 2 }], lastAttempts);
-    for (const tables of [[3, 5], [3]]) {
+    for (const { tables, priorSide, want } of [
+      { tables: [3, 5], priorSide: "front", want: 5 },
+      { tables: [3], priorSide: "front", want: 3 },
+      { tables: [3, 5], priorSide: "back", want: 3 },
+    ]) {
       const snapshot = snapshotOf([{ id: "current", front: side([mul("ordered", tables, 2, "up", { min: 1, max: 2 })]) }]);
-      const result = await built({ snapshot, book: bookOf("new-order", "child-a", "current", 2, history) } as unknown as Input);
-      expect(run(result, "ordered")).toEqual([1, 2].map((b) => ({ a: tables.at(-1), b })));
+      const prior = { ...history, lastAttempts: [{ ...lastAttempts[0], items: lastAttempts[0].items.map((item) => ({ ...item, side: priorSide })) }] };
+      const result = await built({ snapshot, book: bookOf("new-order", "child-a", "current", 2, prior) } as unknown as Input);
+      expect(run(result, "ordered")).toEqual([1, 2].map((b) => ({ a: want, b })));
     }
   });
 
@@ -645,37 +691,127 @@ describe("rows in order that choose among the runs of their tables", () => {
       const rows: AskedRow[] = Array.from({ length: 15 }, (_, i) => ({
         id: `capacity-${i}`, shape, limits, items: 2, seedOf: (place, attempt) => `capacity-${i}-${place}-${attempt}`,
       }));
-      const work = { states: 0 };
-      const chosen = chooseQuestions([rows.slice(0, 8), rows.slice(8)], { selection: 2, recency: new Map(), lastOfRow: new Map() }, work);
       const legal = new Set(shape.orderedRuns!(limits, 2)!.map(canonicalJson));
-      expect([...chosen.values()].every((run) => legal.has(canonicalJson(run)))).toBe(true);
-      expect(chosen.size).toBe(15);
-      expect(new Set([...chosen.values()].flat().map(canonicalJson)).size).toBe(count + 15);
-      expect(work.states).toBeLessThan(ORDERED_SEARCH_LIMIT);
+      const ranks = new Map(limits.tables.flatMap((a) => [1, 2, 3].map((b) => [questionKey(shape, { a, b }), 3 * a + b - 1] as const)));
+      const last = new Map(rows.map((row, i) => [row.id, [1, 2].map((b) => questionKey(shape, { a: i % count, b }))]));
+      const histories = [
+        { recency: new Map<string, number>(), lastOfRow: new Map<string, string[]>() },
+        { recency: ranks, lastOfRow: new Map<string, string[]>() },
+        { recency: ranks, lastOfRow: last },
+      ];
+      for (const { recency, lastOfRow } of histories) {
+        const work = { states: 0 };
+        const chosen = chooseQuestions([rows.slice(0, 8), rows.slice(8)], { selection: 2, recency, lastOfRow }, work);
+        expect([...chosen.values()].every((run) => legal.has(canonicalJson(run)))).toBe(true);
+        expect(chosen.size).toBe(15);
+        const keys = [...chosen.values()].flat().map((q) => questionKey(shape, q));
+        expect(new Set(keys).size).toBe(count + 15);
+        if (recency.size > 0) {
+          // The cheapest run on each table uses 1 and 2. A second run on one table must use 2 and 3.
+          const cheapest = limits.tables.reduce((age, a) => age + 6 * a + 3, 0);
+          expect(keys.reduce((age, key) => age + recency.get(key)! + 1, 0)).toBe(cheapest + (count === 14 ? 5 : 0));
+        }
+        if (lastOfRow.size > 0) {
+          for (const [row, own] of chosen) expect(own.map((q) => questionKey(shape, q))).not.toEqual(lastOfRow.get(row.id));
+        }
+        expect(work.states).toBeLessThan(5_000);
+      }
     }
   });
 
-  it("agrees with an independent exhaustive oracle for every exposure set in a small joint pool", () => {
+  it("bounds work when ordered and mixed rows must share the same facts", () => {
+    const shape = SHAPES.get("fact.add")!;
+    for (const spare of [0, 1, 2]) {
+      const tables = Array.from({ length: 10 }, (_, i) => i);
+      const rows: AskedRow[] = tables.map((i) => ({
+        id: `middle-${i}`, shape, items: 2, seedOf: (place, attempt) => `middle-${i}-${place}-${attempt}`,
+        limits: { tables, second: { min: 0, max: 2 }, result: { min: 0, max: 20 }, order: "up" },
+      }));
+      const mixed = {
+        id: "middle-facts", shape, items: 10, seedOf: (place: number, attempt: number) => `mixed-${place}-${attempt}`,
+        limits: { tables: [...tables, ...[10, 11].slice(0, spare)], second: { min: 1, max: 1 }, result: { min: 0, max: 20 }, order: "mixed" },
+      };
+      const ranks = new Map(mixed.limits.tables.flatMap((a) => [0, 1, 2].map((b) => [questionKey(shape, { a, b }), 3 * a + b] as const)));
+      for (const recency of [new Map<string, number>(), ranks]) {
+        const work = { states: 0 };
+        const chosen = chooseQuestions([rows, [mixed]], { selection: 2, recency, lastOfRow: new Map() }, work);
+        expect(chosen.size).toBe(11);
+        // Every ordered run consumes a middle fact. Only the spare tables can avoid sharing one with the front.
+        const keys = [...chosen.values()].flat().map((q) => questionKey(shape, q));
+        expect(new Set(keys).size).toBe(20 + spare);
+        if (recency.size > 0) {
+          const frontAge = tables.reduce((age, a) => age + 6 * a + 3, 0);
+          const backAge = [...tables.slice(0, 10 - spare), ...mixed.limits.tables.slice(10)].reduce((age, a) => age + 3 * a + 2, 0);
+          expect(keys.reduce((age, key) => age + recency.get(key)! + 1, 0)).toBe(frontAge + backAge);
+        }
+        expect(work.states).toBeLessThan(recency.size > 0 ? 5_000 : 100);
+      }
+    }
+  });
+
+  it("proves the cheapest assignment when two mixed rows compete for the same ordered pools", () => {
+    const shape = SHAPES.get("fact.add")!;
+    const row = (id: string, count: number, order: string): AskedRow => ({
+      id, shape, items: order === "mixed" ? 10 : 2, seedOf: (place, attempt) => `${id}-${place}-${attempt}`,
+      limits: { tables: Array.from({ length: count }, (_, i) => i), second: order === "mixed" ? { min: 1, max: 1 } : { min: 0, max: 2 },
+        result: { min: 0, max: 20 }, order },
+    });
+    const front = Array.from({ length: 10 }, (_, i) => row(`middle-${i}`, 10, "up"));
+    const back = [row("middle-facts-a", 11, "mixed"), row("middle-facts-b", 12, "mixed")];
+    const recency = new Map(Array.from({ length: 12 }, (_, a) => [0, 1, 2].map((b) => [questionKey(shape, { a, b }), 3 * a + b] as const)).flat());
+    const work = { states: 0 };
+    const chosen = chooseQuestions([front, back], { selection: 2, recency, lastOfRow: new Map() }, work);
+    const keys = (rows: AskedRow[]) => rows.flatMap((own) => chosen.get(own)!.map((q) => questionKey(shape, q)));
+    const first = keys(front), second = keys(back);
+    expect(new Set(first).size).toBe(20);
+    expect(new Set(second).size).toBe(12);
+    expect(new Set([...first, ...second]).size).toBe(22);
+    // Cover both spare tables and keep the two largest shared ranks in at least one back row.
+    const frontAge = 300;
+    const backAge = 2 * 155 + (30 + 33 - 24 - 27);
+    expect([...first, ...second].reduce((age, key) => age + recency.get(key)! + 1, 0)).toBe(frontAge + backAge);
+    expect(work.states).toBeLessThan(100_000);
+  });
+
+  it("agrees with a mixed and ordered exhaustive oracle with and without exhaustion", () => {
     const shape = SHAPES.get("fact.add")!;
     const make = (id: string, tables: number[], max: number, items: number, order: string): AskedRow => ({
       id, shape, limits: { tables, second: { min: 1, max }, result: { min: 0, max: 20 }, order }, items,
       seedOf: (at, attempt) => `${id}-${at}-${attempt}`,
     });
-    const rows = [make("ordered", [0, 1], 3, 2, "up"), make("mixed", [0, 1], 2, 2, "mixed")];
+    const first = make("first", [0, 1], 3, 2, "up");
+    const second = make("second", [0, 1], 3, 2, "down");
+    const mixed = make("mixed", [0, 1], 2, 2, "mixed");
+    const fixed = make("fixed", [0], 2, 2, "up");
     const key = (question: unknown) => questionKey(shape, question);
-    const ordered = [0, 1].flatMap((a) => [1, 2].map((b) => [{ a, b }, { a, b: b + 1 }].map(key)));
-    const mixed = [0, 1].flatMap((a) => [1, 2].map((b) => key({ a, b })));
-    const all = new Set(ordered.flat());
-    const possible = ordered.flatMap((run) => mixed.flatMap((x) => mixed.flatMap((y) => {
-      const keys = [...run, x, y];
-      return new Set(keys).size === keys.length ? [keys] : [];
-    })));
-    for (let mask = 0; mask < 2 ** all.size; mask++) {
-      const recency = new Map([...all].flatMap((k, i) => (mask & (1 << i)) ? [[k, i] as const] : []));
-      const reused = (keys: string[]) => keys.filter((k) => recency.has(k)).length;
-      const chosen = [...chooseQuestions([rows], { selection: 2, recency, lastOfRow: new Map() }).values()].flat().map(key);
-      expect(new Set(chosen).size).toBe(4);
-      expect(reused(chosen)).toBe(Math.min(...possible.map(reused)));
+    const runs = [0, 1].flatMap((a) => [1, 2].map((b) => [key({ a, b }), key({ a, b: b + 1 })]));
+    const single = [0, 1].flatMap((a) => [1, 2].map((b) => key({ a, b })));
+    const pairs = single.flatMap((a, i) => single.slice(i + 1).map((b) => [a, b]));
+    const legal = new Map([
+      [first, runs], [second, runs.map(([a, b]) => [b, a])], [mixed, pairs], [fixed, [runs[0]]],
+    ]);
+    const all = [...new Set(runs.flat())];
+    const layouts = [[[first, mixed], [second]], [[mixed, second, first], []], [[fixed, mixed, first], [second]]];
+    const lastOfRow = new Map([["first", runs[0]], ["second", [...runs[2]].reverse()]]);
+    const copies = (keys: string[]) => keys.length - new Set(keys).size;
+    const compare = (a: number[], b: number[]) => a.reduce((order, n, i) => order || n - b[i], 0);
+
+    for (const sides of layouts) {
+      const rows = sides.flat();
+      const possible = rows.reduce<string[][][]>((prefixes, row) =>
+        prefixes.flatMap((prefix) => legal.get(row)!.map((option) => [...prefix, option])), [[]]);
+      for (let mask = 0; mask < 2 ** all.length; mask++) {
+        const recency = new Map(all.flatMap((k, i) => (mask & (1 << i)) ? [[k, i] as const] : []));
+        function score(runs: string[][]) {
+          const keys = runs.flat();
+          const prior = runs.filter((run, i) => run.join() === lastOfRow.get(rows[i].id)?.join()).length;
+          return [copies(runs.slice(0, sides[0].length).flat()) + copies(runs.slice(sides[0].length).flat()), copies(keys),
+            keys.filter((k) => recency.has(k)).length, prior, keys.reduce((age, k) => age + (recency.get(k) ?? -1) + 1, 0)];
+        }
+        const wanted = possible.map(score).sort(compare)[0];
+        const actual = chooseQuestions(sides, { selection: 2, bookWide: true, recency, lastOfRow });
+        expect(score(rows.map((row) => actual.get(row)!.map(key)))).toEqual(wanted);
+      }
     }
   });
 
@@ -732,7 +868,7 @@ describe("rows in order that choose among the runs of their tables", () => {
       return keys.length - new Set(keys).size;
     };
 
-    it("allow the back run to take a front fact that still prints swapped", async () => {
+    it.each([false, true])("allow the back run to take a front fact that still prints swapped (selection 2: %s)", async (exact) => {
       const pair = (id: string, tables: number[], result: number) => {
         const row = mul(id, tables, 1, "mixed");
         row.limits.result = { min: result, max: result };
@@ -751,7 +887,9 @@ describe("rows in order that choose among the runs of their tables", () => {
         lastAttempts: [{ sheetId: "current", attempt: 1, items: first.map((item, i) => ({ ...item, side: "front", rowId: i === 0 ? "front-two-three" : "front-five-six", form: item.key })) }],
         seenPhrasings: [],
       };
-      const book = await built({ snapshot, book: bookOf("repeat", CHILDREN[0], "current", 2, history) } as unknown as Input);
+      const childId = CHILDREN[0];
+      const own = exact ? { ...history, childId, selection: 2 } : history;
+      const book = await built({ snapshot, book: bookOf("repeat", childId, "current", 2, own) } as unknown as Input);
       expect(run(book, "front-two-three")).toEqual([{ a: 3, b: 2 }]);
       expect(run(book, "front-five-six")).toEqual([{ a: 6, b: 5 }]);
       expect(run(book, "fives-or-eights")).toEqual([{ a: 5, b: 6 }, { a: 5, b: 7 }]);

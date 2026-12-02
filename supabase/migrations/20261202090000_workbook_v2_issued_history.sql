@@ -39,7 +39,8 @@ begin
   if w_existing and (w_row.child_id <> w_child or w_row.parent_id <> w_parent) then
     return jsonb_build_object('status', 'refused', 'reason', 'the request key belongs to another child');
   end if;
-  if w_requested_version is null and not w_existing then
+  -- Old callers send neither field. A compact plan must carry its version.
+  if w_requested_version is null and (p_allocation->'allocation') ?| array['historyVersion', 'inputDigest'] then
     return jsonb_build_object('status', 'refused', 'reason', 'the issued workbook history changed');
   end if;
   if w_requested_version is not null then
@@ -106,8 +107,10 @@ do $migration$
 declare
   definition text := pg_get_functiondef('public.publish_v2_workbook(jsonb)'::regprocedure);
   previous text := $old$  w_folder := w_parent::text || '/' || w_id::text || '/';$old$;
-  revised text := $new$  if w_alloc.allocation->>'historyVersion'
-    is distinct from public.workbook_v2_history_version(w_child, w_parent) then
+  revised text := $new$  -- The allocation determines the protocol, even when the caller is an older deployment.
+  if w_alloc.allocation ?| array['historyVersion', 'inputDigest']
+    and (w_alloc.allocation->>'historyVersion')
+      is distinct from public.workbook_v2_history_version(w_child, w_parent) then
     return jsonb_build_object('status', 'refused', 'reason', 'the issued workbook history changed');
   end if;
 

@@ -1,33 +1,29 @@
 import { pick } from "../hash";
 import { questionKey } from "../shapes/shape";
 import type { AskedRow, Question, Row, SeenBefore } from "./row-questions";
+import { matchPools } from "./ordered-pools";
+import { add, again, compare, match, ZERO, type Cost, type Demand } from "./selection-matching";
 
 type Choice = Map<AskedRow, Question[]>;
-type Cost = [repeats: number, overlap: number, seen: number, last: number, age: number];
-type Keys = ReadonlySet<string>;
-type Run = { questions: Question[]; keys: Set<string>; cost: Cost };
-
-export const ORDERED_SEARCH_LIMIT = 20_000;
+type Mask = readonly [bigint, bigint];
+type Fact = { question: Question; key: number; bit: bigint; cost: Cost };
+type Run = { facts: Fact[]; cost: Cost; mask: bigint; pool: number };
+type Ordered = { row: Row; side: number; runs: Run[]; facts: Demand<Fact> };
 export interface SelectionWork { states: number }
-const compare = (a: Cost, b: Cost): number => {
-  const first = a.findIndex((n, i) => n !== b[i]);
-  return first === -1 ? 0 : a[first] - b[first];
-};
-const add = (a: Cost, b: Cost): Cost => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]];
-const ZERO: Cost = [0, 0, 0, 0, 0];
+const EMPTY = BigInt(0), ONE = BigInt(1);
 
 function rotate<T>(values: readonly T[], at: number): T[] {
   return [...values.slice(at), ...values.slice(0, at)];
 }
 
-/** Groups of choices connected by shared questions. Choices in different groups can use no common question. */
-function groups<T>(values: readonly T[], keysOf: (value: T) => Iterable<string>): T[][] {
+/** Split rows (or runs) whose eligible question keys do not intersect. */
+function groups<T, K>(values: readonly T[], keysOf: (value: T) => Iterable<K>): T[][] {
   const parents = values.map((_, i) => i);
   const root = (i: number): number => {
     while (parents[i] !== i) i = parents[i] = parents[parents[i]];
     return i;
   };
-  const owner = new Map<string, number>();
+  const owner = new Map<K, number>();
   values.forEach((value, i) => {
     for (const key of keysOf(value)) {
       const previous = owner.get(key);
@@ -45,215 +41,207 @@ function groups<T>(values: readonly T[], keysOf: (value: T) => Iterable<string>)
   return [...components.values()];
 }
 
-/** An upper bound on the number of disjoint runs. Moving a run between pools cannot make two intersecting runs fit. */
-function runCapacity(options: readonly Run[][]): number {
-  const unique = new Map<string, Run>();
-  for (const run of options.flat()) unique.set(JSON.stringify([...run.keys].sort()), run);
-  return groups([...unique.values()], (run) => run.keys).reduce((sum, pool) => {
-    const keys = new Set(pool.flatMap((run) => [...run.keys]));
-    const shortest = Math.min(...pool.map((run) => run.keys.size));
-    const bySize = Math.floor(keys.size / shortest);
-    return sum + Math.min(pool.length, bySize);
-  }, 0);
+function demand(row: Row, facts: Fact[]): Demand<Fact> {
+  return { side: Number(!row.front), count: row.items, options: facts.map((fact) => ({ ...fact, value: fact })) };
 }
 
-interface Edge { to: number; capacity: number; cost: Cost; reverse: Edge }
+function optionsOf(rows: readonly Row[], seen: SeenBefore) {
+  const keys = new Map<string, number>();
+  const fact = (question: Question): Fact => {
+    const prior = keys.get(question.key);
+    const key = prior ?? keys.size;
+    if (prior === undefined) keys.set(question.key, key);
+    const rank = seen.recency.get(question.key);
+    return { question, key, bit: ONE << BigInt(key), cost: [0, 0, Number(rank !== undefined), 0, (rank ?? -1) + 1] };
+  };
+  const ordered: Ordered[] = [];
+  const mixed: { row: Row; facts: Demand<Fact> }[] = [];
+  for (const row of rows) {
+    if (!row.runs) {
+      const first = questionKey(row.shape, row.shape.generate(row.limits, row.seedOf(0, 0)).question);
+      const options = rotate(row.list, pick(row.seedOf(0, 1), row.list.length));
+      options.sort((a, b) => Number(b.key === first) - Number(a.key === first));
+      mixed.push({ row, facts: demand(row, options.map(fact)) });
+      continue;
+    }
+    const last = seen.lastOfRow.get(row.id)?.join("\n");
+    const options = rotate(row.runs, pick(row.seedOf(0, 0), row.runs.length));
+    const unique = new Map<bigint, Run>();
+    for (const questions of options) {
+      const facts = questions.map(fact);
+      const mask = facts.reduce((bits, { bit }) => bits | bit, EMPTY);
+      const exposure = facts.reduce((sum, f) => add(sum, f.cost), ZERO);
+      const run: Run = { facts, mask, cost: [0, 0, exposure[2], Number(last === questions.map((q) => q.key).join("\n")), exposure[4]], pool: -1 };
+      const previous = unique.get(mask);
+      if (!previous || compare(run.cost, previous.cost) < 0) unique.set(mask, run);
+    }
+    const runs = [...unique.values()].sort((a, b) => compare(a.cost, b.cost));
+    const eligible = new Map(runs.flatMap((run) => run.facts.map((f) => [f.key, f] as const)));
+    ordered.push({ row, side: Number(!row.front), runs, facts: demand(row, [...eligible.values()]) });
+  }
+  ordered.sort((a, b) => a.runs.length - b.runs.length);
+  return { ordered, mixed };
+}
 
-function mixedRepeats(rows: readonly Row[], choices: ReadonlyMap<string, { cost: Cost }>, taken: Keys): Choice {
-  const keys = [...choices.keys()];
-  const sink = 1 + rows.length + keys.length;
-  const graph: Edge[][] = Array.from({ length: sink + 1 }, () => []);
-  function connect(from: number, to: number, capacity: number, cost: Cost): Edge {
-    const forward = { to, capacity, cost } as Edge;
-    const reverse: Edge = { to: from, capacity: 0, cost: [-cost[0], -cost[1], -cost[2], -cost[3], -cost[4]], reverse: forward };
-    forward.reverse = reverse;
-    graph[from].push(forward);
-    graph[to].push(reverse);
-    return forward;
-  }
-  const keyNode = new Map(keys.map((key, i) => [key, 1 + rows.length + i]));
-  for (const key of keys) {
-    const node = keyNode.get(key)!;
-    if (!taken.has(key)) connect(node, sink, 1, [0, choices.get(key)!.cost[1], 0, 0, 0]);
-    connect(node, sink, rows.length, [1, 0, 0, 0, 0]);
-  }
-  const links = rows.map((row, i) => {
-    connect(0, i + 1, row.items, ZERO);
-    const options = rotate(row.list, pick(row.seedOf(0, 0), row.list.length));
-    return options.map((question) => {
-      const { cost } = choices.get(question.key)!;
-      return { question, edge: connect(i + 1, keyNode.get(question.key)!, 1, [0, 0, cost[2], 0, cost[4]]) };
-    });
+const usedOn = (used: Mask, side?: number): bigint => side === undefined ? used[0] | used[1] : used[side];
+const has = (mask: bigint, bit: bigint): boolean => (mask & bit) !== EMPTY;
+
+function take(used: Mask, cost: Cost, side: number, run: Run) {
+  const sheet = usedOn(used);
+  const repeats = (mask: bigint) => run.facts.reduce((sum, fact) => sum + Number(has(mask, fact.bit)), 0);
+  const next: Mask = side === 0 ? [used[0] | run.mask, used[1]] : [used[0], used[1] | run.mask];
+  return { used: next, cost: add(cost, add(run.cost, again(repeats(used[side]), repeats(sheet)))) };
+}
+
+function matchFacts(rows: readonly Demand<Fact>[], used: Mask) {
+  return match(rows, (key, side) => Number(!has(usedOn(used, side), ONE << BigInt(key))));
+}
+
+function runPools(ordered: readonly Ordered[]) {
+  const groupsOfRuns = groups(ordered.flatMap(({ runs }) => runs), (run) => run.facts.map(({ key }) => key));
+  return groupsOfRuns.map((runs, pool) => {
+    const keys = new Set<bigint>();
+    let shortest = Infinity;
+    for (const run of runs) {
+      run.pool = pool;
+      shortest = Math.min(shortest, run.facts.length);
+      for (const { bit } of run.facts) keys.add(bit);
+    }
+    return { keys: [...keys], shortest };
   });
-  // Augment one question at a time. Residual paths can move earlier questions between rows.
-  const items = rows.reduce((sum, row) => sum + row.items, 0);
-  for (let count = 0; count < items; count++) {
-    const distance: (Cost | undefined)[] = Array(graph.length).fill(undefined);
-    const previous: (Edge | undefined)[] = Array(graph.length).fill(undefined);
-    const pending = new Set([0]);
-    distance[0] = ZERO;
-    while (pending.size > 0) {
-      const from = pending.values().next().value!;
-      pending.delete(from);
-      for (const edge of graph[from]) {
-        if (edge.capacity === 0) continue;
-        const next = add(distance[from]!, edge.cost);
-        const current = distance[edge.to];
-        if (current && compare(next, current) >= 0) continue;
-        distance[edge.to] = next;
-        previous[edge.to] = edge;
-        pending.add(edge.to);
+}
+
+/**
+ * Some rows must draw from the same subset of facts even when the pools have space.
+ * Count the minimum each row must draw from each mixed domain, then charge any shortfall.
+ */
+function domainBounds(ordered: readonly Ordered[], mixed: readonly Demand<Fact>[]) {
+  const domains = new Map<bigint, bigint[]>();
+  const pool = (rows: readonly Demand<Fact>[]) => [...new Set(rows.flatMap(({ options }) => options.map(({ value }) => value.bit)))];
+  for (const keys of [...mixed.map((row) => pool([row])), pool(mixed)]) {
+    if (keys.length > 0) domains.set(keys.reduce((mask, bit) => mask | bit, EMPTY), keys);
+  }
+  const bounds = [...domains].map(([mask, keys]) => {
+    const needed = [0, 0];
+    const outside = (row: Demand<Fact>) => row.options.filter(({ value }) => !has(mask, value.bit)).length;
+    for (const row of mixed) needed[row.side] += Math.max(0, row.count - outside(row));
+    const suffix = [[...needed]];
+    for (const { side, runs } of [...ordered].reverse()) {
+      const draws = runs.map((run) => run.facts.filter(({ bit }) => has(mask, bit)).length);
+      needed[side] += Math.min(...draws);
+      suffix.unshift([...needed]);
+    }
+    return { keys, suffix };
+  });
+  return (index: number, used: Mask): Cost => {
+    let front = 0, back = 0, sheet = 0;
+    for (const { keys, suffix } of bounds) {
+      const room = (side?: number) => keys.filter((bit) => !has(usedOn(used, side), bit)).length;
+      const [a, b] = suffix[index];
+      front = Math.max(front, a - room(0));
+      back = Math.max(back, b - room(1));
+      sheet = Math.max(sheet, a + b - room());
+    }
+    return again(front + back, sheet);
+  };
+}
+
+function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork): Choice {
+  const { ordered, mixed } = optionsOf(rows, seen);
+  const pools = runPools(ordered);
+  const mixedDemands = mixed.map(({ facts }) => facts);
+  const runDemands = ordered.map(({ side, runs }): Demand<Run> => {
+    // At most one run per row. The cheapest run to a pool is enough for the relaxation.
+    const first = new Map<number, Run>();
+    for (const run of runs) if (!first.has(run.pool)) first.set(run.pool, run);
+    return { side, count: 1, options: [...first.values()].map((run) => ({ key: run.pool, cost: run.cost, value: run })) };
+  });
+  const domainFloor = domainBounds(ordered, mixedDemands);
+  const minimum = (options: readonly Cost[], count: number): Cost => {
+    const least = (i: number) => options.map((cost) => cost[i]).sort((a, b) => a - b).slice(0, count).reduce((sum, n) => sum + n, 0);
+    return [0, 0, least(2), least(3), least(4)];
+  };
+  const exposureFloor = [mixedDemands.reduce((sum, row) => add(sum, minimum(row.options.map(({ cost }) => cost), row.count)), ZERO)];
+  for (const { runs } of [...ordered].reverse()) {
+    exposureFloor.unshift(add(exposureFloor[0], minimum(runs.map(({ cost }) => cost), 1)));
+  }
+  const chosen: Run[] = [];
+  const visited = new Map<string, Cost>();
+  let best: { cost: Cost; runs: Run[]; mixed: Fact[][] } | undefined;
+
+  function search(index: number, used: Mask, cost: Cost): void {
+    // At the same row and with the same occupied facts, the cheaper prefix dominates.
+    const state = [index, ...used].join("/");
+    const previous = visited.get(state);
+    if (previous && compare(previous, cost) <= 0) return;
+    visited.set(state, cost);
+    work.states++;
+
+    // Each run that adds no repeat consumes at least the shortest run's worth of free keys.
+    // Any excess run contributes at least one repeat. This holds separately for each side and the sheet.
+    const relaxed = match(runDemands.slice(index), (key, side) => {
+      const { keys, shortest } = pools[key];
+      const available = keys.reduce((sum, bit) => sum + Number(!has(usedOn(used, side), bit)), 0);
+      return Math.floor(available / shortest);
+    });
+    const mixedFloor = matchFacts(mixedDemands, used);
+    const poolFloor = add(cost, add(relaxed.cost, mixedFloor.cost));
+    if (best && compare(poolFloor, best.cost) >= 0) return;
+
+    // Recheck the relaxed assignment with the actual runs. Complete it by matching mixed facts
+    // against the occupied keys. If its score meets the bound, this branch is solved.
+    const guide = relaxed.values.map(([run]) => run);
+    const trial = guide.reduce((prefix, run, i) => take(prefix.used, prefix.cost, ordered[index + i].side, run), { used, cost });
+    const fill = guide.length === 0 ? mixedFloor : matchFacts(mixedDemands, trial.used);
+    const score = add(trial.cost, fill.cost);
+    if (!best || compare(score, best.cost) < 0) best = { cost: score, runs: [...chosen, ...guide], mixed: fill.values };
+    const domain = domainFloor(index, used);
+    const independentSides = index === 0 && mixed.length > 0 && ordered.length > 0
+      && ordered.every(({ side }) => side === ordered[0].side)
+      && mixedDemands.every(({ side }) => side !== ordered[0].side);
+    // In separate sides, each relaxation's sheet repeats equal its side repeats. At the
+    // minimum side-repeat count the relaxed exposure cost remains a bound for any overlap.
+    const sharedFloor: Cost = independentSides
+      ? [poolFloor[0], Math.max(poolFloor[1], domain[1]), poolFloor[2], poolFloor[3], poolFloor[4]]
+      : add(cost, add(domain, exposureFloor[index]));
+    if (compare(poolFloor, best.cost) >= 0 || compare(sharedFloor, best.cost) >= 0) return;
+
+    // A second lower bound matches individual facts across all remaining rows. It ignores the run
+    // constraint but counts competing uses of every key, including between mixed and ordered rows.
+    const suffix = ordered.slice(index);
+    const factsFloor = matchFacts([...suffix.map(({ facts }) => facts), ...mixedDemands], used).cost;
+    const floor = add(cost, add(factsFloor, [0, 0, 0, exposureFloor[index][3], 0]));
+    if (compare(floor, best.cost) >= 0) return;
+    if (index === 0) {
+      const byPool = matchPools(ordered, pools, best.cost[0], mixedDemands);
+      if (byPool) {
+        work.states += byPool.states;
+        best = { cost: byPool.cost, runs: byPool.runs, mixed: byPool.mixed };
+        return;
       }
     }
-    if (!previous[sink]) throw new Error("a mixed row has too few questions");
-    for (let node = sink; node !== 0;) {
-      const edge = previous[node]!;
-      edge.capacity--;
-      edge.reverse.capacity++;
-      node = edge.reverse.to;
+
+    const { side, runs } = ordered[index];
+    const next = runs.map((run) => ({ run, ...take(used, cost, side, run) }));
+    next.sort((a, b) => compare(a.cost, b.cost) || Number(b.run === guide[0]) - Number(a.run === guide[0]));
+    for (const option of next) {
+      chosen.push(option.run);
+      search(index + 1, option.used, option.cost);
+      chosen.pop();
+      if ([poolFloor, sharedFloor, floor].some((bound) => compare(bound, best!.cost) >= 0)) break;
     }
   }
-  return new Map(rows.map((row, i) => [row, links[i].filter(({ edge }) => edge.capacity === 0).map(({ question }) => question)]));
+
+  search(0, [EMPTY, EMPTY], ZERO);
+  const result = best!;
+  const questions = (facts: Fact[]) => facts.map((f) => f.question);
+  return new Map([
+    ...ordered.map(({ row }, i) => [row, questions(result.runs[i].facts)] as const),
+    ...mixed.map(({ row }, i) => [row, questions(result.mixed[i])] as const),
+  ]);
 }
 
-function mixedPicker(rows: readonly Row[], price: (key: string) => Cost) {
-  const seats = rows.flatMap((row) => Array.from({ length: row.items }, (_, index) => {
-    const seed = row.seedOf(index, 0);
-    const first = questionKey(row.shape, row.shape.generate(row.limits, seed).question);
-    const choices = rotate(row.list, pick(row.seedOf(index, 1), row.list.length));
-    return { row, choices: choices.sort((a, b) => Number(b.key === first) - Number(a.key === first)) };
-  }));
-  const choices = new Map<string, { seat: number; question: Question; preference: number }[]>();
-  seats.forEach(({ choices: options }, seat) => options.forEach((question, preference) => {
-    const offered = choices.get(question.key) ?? [];
-    offered.push({ seat, question, preference });
-    choices.set(question.key, offered);
-  }));
-  const keys = [...choices].map(([key, offered]) => ({
-    key, cost: price(key), offered: offered.sort((a, b) => a.preference - b.preference),
-  })).sort((a, b) => compare(a.cost, b.cost) || a.offered[0].preference - b.offered[0].preference);
-
-  // Greedy weighted matching on question keys. An augmenting path keeps all the lower-cost keys already assigned.
-  return (taken: Keys, repeats: boolean): Choice | null => {
-    const assigned: (Question | undefined)[] = Array(seats.length).fill(undefined);
-    const give = (offers: typeof keys[number]["offered"], visited: Set<number>): boolean => offers.some(({ seat, question }) => {
-      if (visited.has(seat)) return false;
-      visited.add(seat);
-      const current = assigned[seat];
-      if (current && !give(choices.get(current.key)!, visited)) return false;
-      assigned[seat] = question;
-      return true;
-    });
-    let size = 0;
-    for (const { key, offered } of keys) {
-      if (size === seats.length) break;
-      if (!taken.has(key) && give(offered, new Set())) size++;
-    }
-    if (size < seats.length) {
-      return repeats ? mixedRepeats(rows, new Map(keys.map(({ key, cost }) => [key, { cost }])), taken) : null;
-    }
-    const result: Choice = new Map();
-    seats.forEach(({ row }, i) => {
-      const own = result.get(row) ?? [];
-      own.push(assigned[i]!);
-      result.set(row, own);
-    });
-    return result;
-  };
-}
-
-function selectGroup(rows: readonly Row[], taken: Keys, stale: Keys, seen: SeenBefore, repeats: boolean, work: SelectionWork, overlap?: (chosen: Choice) => number): Choice | null {
-  const price = (key: string): Cost => [0, Number(stale.has(key)), Number(seen.recency.has(key)), 0, (seen.recency.get(key) ?? -1) + 1];
-  const ordered = rows.filter((row) => row.runs).map((row) => {
-    const last = seen.lastOfRow.get(row.id)?.join("\n");
-    const runs = row.runs!;
-    const options = rotate(runs, pick(row.seedOf(0, 0), runs.length)).flatMap((questions): Run[] => {
-      const keys = new Set(questions.map((q) => q.key));
-      if ([...keys].some((key) => taken.has(key))) return [];
-      const cost = questions.reduce((sum, q) => add(sum, price(q.key)), ZERO);
-      cost[3] = Number(last === questions.map((q) => q.key).join("\n"));
-      return [{ questions, keys, cost }];
-    }).sort((a, b) => compare(a.cost, b.cost));
-    return { row, options };
-  }).sort((a, b) => a.options.length - b.options.length);
-  if (ordered.some(({ options }) => options.length === 0)) return null;
-  const missingRuns = Math.max(0, ordered.length - runCapacity(ordered.map(({ options }) => options)));
-  if (!repeats && missingRuns > 0) return null;
-
-  const minimumOverlap = overlap || repeats ? 0 : Math.max(0, ordered.length - runCapacity(ordered.map(({ options }) => options.filter((run) => run.cost[1] === 0))));
-  const mixed = rows.filter((row) => !row.runs);
-  const assign = mixedPicker(mixed, price);
-  // Without ordered runs, the matching is the complete selection.
-  if (ordered.length === 0) return assign(taken, repeats);
-  const costOf = (choice: Choice) => [...choice.values()].flat().reduce((sum, q) => add(sum, price(q.key)), ZERO);
-  const mixedFloor: Cost = [0, 0, 0, 0, 0];
-  for (const row of mixed) {
-    const costs = row.list.map((q) => price(q.key));
-    for (const i of [2, 4] as const) mixedFloor[i] += costs.map((cost) => cost[i]).sort((a, b) => a - b).slice(0, row.items).reduce((sum, value) => sum + value, 0);
-  }
-  const lower: Cost[] = Array(ordered.length + 1);
-  lower[ordered.length] = mixedFloor;
-  for (let i = ordered.length - 1; i >= 0; i--) {
-    const options = ordered[i].options;
-    const floors: Cost = [0, 0, Math.min(...options.map(({ cost }) => cost[2])), Math.min(...options.map(({ cost }) => cost[3])), Math.min(...options.map(({ cost }) => cost[4]))];
-    lower[i] = add(lower[i + 1], floors);
-  }
-  const chosen: Choice = new Map();
-  let best: { choice: Choice; cost: Cost } | null = null;
-  let limited = false;
-  const startWork = work.states;
-  const visited = new Map<string, Cost>();
-  const search = (index: number, used: Set<string>, cost: Cost) => {
-    const floor = add(cost, lower[index]);
-    floor[0] = Math.max(floor[0], missingRuns);
-    // The printed overlap can change after a legal swap.
-    floor[1] = Math.max(minimumOverlap, overlap ? 0 : [...used].filter((key) => stale.has(key)).length);
-    if (best && compare(floor, best.cost) >= 0) return;
-    if (!overlap && index < ordered.length) {
-      const state = JSON.stringify([index, [...used].sort()]);
-      const previous = visited.get(state);
-      if (previous && compare(previous, cost) <= 0) return;
-      visited.set(state, cost);
-    }
-    if (index === ordered.length) {
-      const placed = assign(used, repeats);
-      if (!placed) return;
-      const choice: Choice = new Map([...chosen, ...placed]);
-      const score = add(cost, costOf(placed));
-      const keys = [...choice.values()].flat().map((q) => q.key);
-      score[0] = keys.length - new Set(keys).size;
-      score[1] = overlap ? overlap(choice) : new Set(keys.filter((key) => stale.has(key))).size;
-      if (!best || compare(score, best.cost) < 0) best = { choice, cost: score };
-      return;
-    }
-    const { row, options } = ordered[index];
-    const ranked = options.map((run) => ({ run, duplicates: [...run.keys].filter((key) => used.has(key)).length }));
-    if (repeats) ranked.sort((a, b) => a.duplicates - b.duplicates);
-    for (const { run, duplicates } of ranked) {
-      if (work.states - startWork >= ORDERED_SEARCH_LIMIT) { limited = true; return; }
-      work.states++;
-      if (!repeats && duplicates > 0) continue;
-      chosen.set(row, run.questions);
-      const next = add(cost, run.cost);
-      next[0] += duplicates;
-      search(index + 1, new Set([...used, ...run.keys]), next);
-      if (limited || best && compare(floor, best.cost) >= 0) break;
-    }
-    chosen.delete(row);
-  };
-  search(0, new Set(taken), ZERO);
-  const result = best as { choice: Choice } | null;
-  if (limited && !result) throw new Error("ordered question selection reached its search limit before proving capacity");
-  return result?.choice ?? null;
-}
-
-export function selectRuns(rows: readonly Row[], taken: Keys, stale: Keys, seen: SeenBefore, repeats: boolean, overlap?: (chosen: Choice) => number, work: SelectionWork = { states: 0 }): Choice | null {
-  const components = overlap ? [rows] : groups(rows, (row) => row.runs?.flatMap((run) => run.map((q) => q.key)) ?? row.list.map((q) => q.key));
-  const result: Choice = new Map();
-  for (const group of components) {
-    const chosen = selectGroup(group, taken, stale, seen, repeats, work, overlap);
-    if (!chosen) return null;
-    for (const [row, questions] of chosen) result.set(row, questions);
-  }
-  return result;
+export function selectRuns(rows: readonly Row[], seen: SeenBefore, work: SelectionWork = { states: 0 }): Choice {
+  const components = groups(rows, (row) => row.runs?.flatMap((run) => run.map((q) => q.key)) ?? row.list.map((q) => q.key));
+  return new Map(components.flatMap((group) => [...selectGroup(group, seen, work)]));
 }
