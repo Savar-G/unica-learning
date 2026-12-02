@@ -1,4 +1,5 @@
-{
+// Synthetic algebra practice shared by the engine and publish conformance books.
+export const algebraSide = {
   "instruction": "Work out each answer.",
   "template": "expressions-1x10",
   "rows": [
@@ -12,4 +13,4 @@
     {"id": "expansion", "shape": "alg.polynomial", "items": 2, "limits": {"first": {"min": 2, "max": 4}, "second": {"min": 2, "max": 4}, "operation": "polynomials"}},
     {"id": "factor", "shape": "alg.polynomial", "items": 1, "limits": {"first": {"min": 2, "max": 4}, "second": {"min": 2, "max": 4}, "operation": "factor"}}
   ]
-}
+};

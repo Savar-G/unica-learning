@@ -13,7 +13,7 @@ import type { BookCheckInput } from "../checks/book-input";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import fractionsSnapshot from "../fixtures/snapshot-fractions.json";
-import algebraSide from "../fixtures/algebra-side.json";
+import { algebraSide } from "./algebra-side";
 import signedSnapshot from "../fixtures/snapshot-signed.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import placeValueSnapshot from "../fixtures/snapshot-place-value.json";

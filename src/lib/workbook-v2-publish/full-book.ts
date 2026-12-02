@@ -1,4 +1,4 @@
-import algebraSide from "../workbook-v2/fixtures/algebra-side.json";
+import { algebraSide } from "../workbook-v2/testing/algebra-side";
 // A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (7 copies of eight invented
 // sheets, written here as TypeScript data) and the plan of a whole book of 54 sheets (108 pages and the 4 of the cover, 112
 // in all; 9 days of 6 sheets). It is the scan conformance book, so it holds each answer layout that marking reads: one
