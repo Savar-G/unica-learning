@@ -203,6 +203,8 @@ describe("algebra answer boxes", () => {
   it("marks collected terms and monomial factors in any order", () => {
     const key = part("answer", "simplified-expression", "3/4xy - 2");
     expect(read("-2 + 3/4yx", key)?.result).toBe("right");
+    expect(read("3yx/4 - 2", key)?.result).toBe("right");
+    expect(read("3/4yx/4 - 2", key)).toBeNull();
     expect(read("-2 + 3/4 y × x", key)?.result).toBe("right");
     expect(read("6/8yx - 2", key)).toEqual({ result: "right", value: "6/8yx - 2", note: "reduce" });
     expect(read("1/4xy + 1/2xy - 2", key)?.result).toBe("wrong");

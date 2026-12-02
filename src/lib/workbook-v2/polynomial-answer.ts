@@ -11,14 +11,16 @@ function readPolynomial(raw: string): Polynomial | null {
   if (/\d\s+\d/.test(text)) return null;
   const compact = text.replace(/\s+/g, "").replace(/([a-z])(?:[×·*])(?=[a-z])/g, "$1").replace(/(\d)(?:[×·*])(?=[a-z])/g, "$1");
   if (!compact) return null;
-  const token = /([+-]?)(?:(\d+)(?:\/(\d+))?)?((?:[a-z](?:\^[1-9]\d?)?)*)/gy;
+  const token = /([+-]?)(?:(\d+)(?:\/(\d+))?)?((?:[a-z](?:\^[1-9]\d?)?)*)(?:\/(\d+))?/gy;
   const terms = new Map<string, string>();
   let collected = true, reduce = false;
   while (token.lastIndex < compact.length) {
     const start = token.lastIndex;
     const match = token.exec(compact);
     if (!match || (!match[2] && !match[4]) || (start > 0 && !match[1])) return null;
-    const numerator = Number(match[2] ?? 1), denominator = Number(match[3] ?? 1);
+    // A numeric denominator can follow the coefficient or the entire monomial.
+    if (match[5] && (!match[4] || match[3])) return null;
+    const numerator = Number(match[2] ?? 1), denominator = Number(match[3] ?? match[5] ?? 1);
     if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator === 0) return null;
     const divisor = greatestCommonDivisor(numerator, denominator);
     reduce ||= divisor > 1;
