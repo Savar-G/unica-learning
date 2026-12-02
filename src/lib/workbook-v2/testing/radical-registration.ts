@@ -1,9 +1,9 @@
-import type { Answer } from "../contract";
+import type { Answer, Step } from "../contract";
 import { expressionIn, line, said } from "./fraction-facts";
 import { rangeLimit, type ShapeRegistration } from "./shape-registration";
 
 export function radicalRegistration(simplify: boolean): ShapeRegistration {
-  const forms = [];
+  const forms: { text: string; factor: number; answer: Answer; steps: Step[] }[] = [];
   for (let n = 4; n <= 1575; n++) {
     for (const base of [2, 3, 5, 7]) {
       const factor = Math.sqrt(n / base);
