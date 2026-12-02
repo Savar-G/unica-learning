@@ -5,7 +5,7 @@ export interface ShippedWorkbook {
   number: number;
   shippedAt: string | null;
 }
-export function bookLevelLabel(book: ShippedWorkbook, history = false): string | undefined {
+export function bookLevelLabel(book: Pick<ShippedWorkbook, "levelData">, history = false): string | undefined {
   const data = book.levelData;
   if (!data || !data.levels?.length) return;
   if (data.generator === "v2" && data.levels.length === 1) return `Level ${data.levels[0]}`;
