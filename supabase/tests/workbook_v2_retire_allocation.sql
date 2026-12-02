@@ -40,6 +40,8 @@ declare
   row_issued public.workbook_v2_allocations;
   folder text := p || '/' || wb;
   deletion_folders jsonb;
+  allocation_tuple tid;
+  child_tuple tid;
   v text;
   path text;
   overlap text := 'a sheet attempt was already issued or reserved';
@@ -61,6 +63,8 @@ begin
   values(p,c,wb,(a->>'workbookNumber')::integer+1,b->>'requestKey',b->>'inputHash',b->>'inputPath',(b->>'allocatedAt')::timestamptz,b->'allocation')
   returning * into row_b;
   select * into strict row_a from public.workbook_v2_allocations where workbook_id=wa;
+  select ctid into strict allocation_tuple from public.workbook_v2_allocations where id=row_b.id;
+  select ctid into strict child_tuple from public.children where id=c;
   insert into storage.objects(bucket_id,name) values('workbook-pages',b->>'inputPath'),('workbook-pages',folder||'/old.pdf');
 
   issued := public.allocate_v2_workbook(pg_temp.reservation(p,c,wi,'retire-issued-'||wi,'issued-sheet'));
@@ -86,7 +90,8 @@ begin
     or has_schema_privilege('authenticated','workbook_ops','USAGE')
     or has_schema_privilege('service_role','workbook_ops','USAGE')
     or has_function_privilege('service_role','workbook_ops.retire_v2_workbook_allocation(uuid,text)','EXECUTE')
-    or has_table_privilege('service_role','workbook_ops.retired_v2_allocations','INSERT') then
+    or has_table_privilege('service_role','workbook_ops.v2_allocation_state','INSERT')
+    or has_table_privilege('service_role','workbook_ops.v2_allocation_state','UPDATE') then
     raise exception 'retirement is exposed to an application role';
   end if;
   if not has_function_privilege('service_role','public.allocate_v2_workbook(jsonb)','EXECUTE')
@@ -108,6 +113,11 @@ begin
     or (pg_temp.publish_identity(b || jsonb_build_object('workbookNumber',row_b.workbook_number))->>'reason') is distinct from retired then
     raise exception 'a retired reservation was reusable';
   end if;
+  if (select ctid from public.children where id=c) is distinct from child_tuple
+    or (select ctid from public.workbook_v2_allocations where id=row_b.id) is distinct from allocation_tuple
+    or not exists (select 1 from workbook_ops.v2_allocation_state s where s.allocation_id=row_b.id and s.retired_at is not null) then
+    raise exception 'retirement changed a child or the immutable reservation';
+  end if;
   got := public.allocate_v2_workbook(next_a);
   if got->>'status' is distinct from 'allocated' or got->'workbookNumber' is distinct from a->'workbookNumber'
     or (workbook_ops.retire_v2_workbook_allocation(row_a.id,row_a.input_hash)->>'reason') is distinct from 'the workbook reservation changed'
@@ -125,6 +135,13 @@ begin
       if sqlerrm <> 'v2_reservation_retired' then raise; end if;
     end;
   end loop;
+  begin
+    update storage.objects set name=p||'/'||gen_random_uuid()||'/moved.pdf'
+      where bucket_id='workbook-pages' and name=folder||'/old.pdf';
+    raise exception 'an update moved a retired file';
+  exception when sqlstate '55000' then
+    if sqlerrm <> 'v2_reservation_retired' then raise; end if;
+  end;
   if (select count(*) from storage.objects where bucket_id='workbook-pages' and starts_with(name,folder||'/')) <> 2
     or not exists (select 1 from public.child_delete_roots(p,c) r where r.bucket='workbook-pages' and r.prefix=folder) then
     raise exception 'retirement lost files or their deletion root';
@@ -132,6 +149,16 @@ begin
   insert into public.child_deletions(child_id,parent_id) values(c,p) returning folders into deletion_folders;
   if not (deletion_folders @> jsonb_build_array(jsonb_build_object('bucket','workbook-pages','prefix',folder))) then
     raise exception 'child deletion did not record the retired folder';
+  end if;
+  delete from public.children where id=c;
+  if not exists (select 1 from workbook_ops.v2_allocation_state
+      where workbook_id=wb and parent_id=p and allocation_id is null and retired_at is not null)
+    or exists (select 1 from workbook_ops.v2_allocation_state where workbook_id in (wa,wi)) then
+    raise exception 'child deletion did not keep only the retired folder key';
+  end if;
+  delete from public.parents where id=p;
+  if exists (select 1 from workbook_ops.v2_allocation_state where parent_id=p) then
+    raise exception 'family deletion did not remove the folder keys';
   end if;
   raise notice 'one exact retirement released the stale overlap, preserved both other scopes and left existing files owned';
 end $$;

@@ -426,6 +426,10 @@ select workbook_ops.retire_v2_workbook_allocation('<observed row ID>'::uuid, '<o
 
 Retirement releases that row's claim on unissued sheet attempts. Other active reservations and issued attempts keep their claims. The original key, workbook ID and number stay reserved. Publication and new writes to that workbook folder stop. Existing files stay in the folder for family deletion. Use a new request key only when the child can be planned from verified evidence.
 
+A writer with an older database snapshot can receive `40001`. Retry in a new transaction so the writer can read the current reservation state.
+
+Child deletion removes the allocation. A private record keeps the retired folder blocked until family deletion removes that record.
+
 Measured on 2026-11-26 from a laptop against the hosted project, for the full-size book (1,990 questions, PDF 0.92 MB, images 8.9 MB, input 29 KB): allocate 1.3 s, build 4.5 s, upload 3.2 s, publish 8.6 s, total 17.5 s. In the database `publish_v2_workbook` takes 1.1 to 1.4 s (the triggers of the tables are most of it), and the call through PostgREST with its 4.3 MB argument took 5.2 s the first time. A second run gave back the book in 3.6 s and wrote nothing. A function in `sfo1` is near the database; its time is not measured yet.
 
 **Replay:** `npm run workbook:v2:replay -- --workbook <uuid>` (with `SUPABASE_URL` and `SUPABASE_SECRET_KEY`) reads the book's identity and fingerprints, downloads its input file, and compares the input hash, the engine version, the renderer version and each font and drawing file hash before it builds; a difference is named and nothing is built. Then it proves that the PDF and every page image are the same bytes. `--bundle <folder>` (with `input.json` and `expected.json`) and `--input-file` with the expected hashes work offline. The full-size book replayed on a laptop in 4.4 s, the same bytes.
