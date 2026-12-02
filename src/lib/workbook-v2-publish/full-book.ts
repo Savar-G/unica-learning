@@ -53,7 +53,7 @@ const EIGHT_SHEETS = {
         {"id": "hard-tables", "shape": "fact.mul", "items": 11, "limits": {"tables": [6, 7, 8, 9], "second": {"min": 3, "max": 9}, "result": {"min": 0, "max": 100}, "order": "mixed"}},
       ] },
       back: { instruction: "Work out each one. A number below 0 has a minus sign.", template: "expressions-1x10", rows: [
-        {"id": "sums-opposite-signs", "shape": "int.signed", "items": 2, "limits": {"operation": "add", "size": {"min": 1, "max": 12}, "negativeFirst": "allowed", "negativeSecond": "allowed", "negativeResult": "allowed"}},
+        {"id": "expression-values", "shape": "alg.substitute", "items": 2, "limits": {"input": {"min": -9, "max": 9}, "coefficient": {"min": 2, "max": 9}}},
         {"id": "sums-below-0", "shape": "int.signed", "items": 2, "limits": {"operation": "add", "size": {"min": 1, "max": 12}, "negativeFirst": "only", "negativeSecond": "only", "negativeResult": "allowed"}},
         {"id": "take-away-below-0", "shape": "int.signed", "items": 2, "limits": {"operation": "subtract", "size": {"min": 1, "max": 12}, "negativeFirst": "allowed", "negativeSecond": "only", "negativeResult": "allowed"}},
         {"id": "products", "shape": "int.signed", "items": 2, "limits": {"operation": "multiply", "size": {"min": 2, "max": 9}, "negativeFirst": "allowed", "negativeSecond": "allowed", "negativeResult": "allowed"}},

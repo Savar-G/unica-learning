@@ -28,6 +28,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
+  "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 

@@ -19,6 +19,7 @@ import { toMixedRegistration } from "./registrations/frac-to-mixed";
 import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
@@ -45,4 +46,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceStepsRegistration,
   reduceOnceRegistration,
   signedRegistration,
+  substituteRegistration,
 ];
