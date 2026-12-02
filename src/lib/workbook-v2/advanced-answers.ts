@@ -49,6 +49,8 @@ export function inequalityValue(raw: string): string | null {
 interface Radical { coefficient: number; radicand: number; denominator: number }
 function radical(raw: string): Radical | null {
   const text = normalized(raw);
+  const rational = /^([+-]?\d{1,9})(?:\s*\/\s*([1-9]\d{0,5}))?$/.exec(text);
+  if (rational) return { coefficient: Number(rational[1]), radicand: 1, denominator: Number(rational[2] ?? 1) };
   const m = /^([+-]?\d{0,6})\s*(?:√\s*(\d{1,6})|sqrt\((\d{1,6})\))(?:\s*\/\s*([1-9]\d{0,5}))?$/.exec(text);
   if (!m) return null;
   return { coefficient: m[1] === "-" ? -1 : Number(m[1].replace(/^\+$/, "") || 1), radicand: Number(m[2] ?? m[3]), denominator: Number(m[4] ?? 1) };

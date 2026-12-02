@@ -262,6 +262,10 @@ describe("upper-level exact answers", () => {
     expect(read("-3 > x", key)?.result).toBe("wrong");
   });
   it("checks radical simplification when the question requires it", () => {
+    const rational = part("answer", "radical", "3/2");
+    expect(read("√9/2", rational)).toMatchObject({ result: "right", note: "simplify" });
+    expect(read("√9/2", { ...rational, kind: "simplest-radical" })?.result).toBe("wrong");
+    expect(read("3/2", { ...rational, kind: "simplest-radical" })?.result).toBe("right");
     const key = part("answer", "radical", "2sqrt(3)");
     expect(read("√12", key)).toMatchObject({ result: "right", note: "simplify" });
     expect(read("√12", { ...key, kind: "simplest-radical" })?.result).toBe("wrong");
