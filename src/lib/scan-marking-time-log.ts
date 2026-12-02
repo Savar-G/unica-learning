@@ -4,7 +4,7 @@ export type TimeLogFields = readonly [PrintedCapture["fields"][number], PrintedC
 export type TimeLogVisibility = TimeLogFields | "cut-off";
 export type TimeLogAlias = { item: "c1"; region: string; kind: "time"; box: Box; reach: Box };
 /** Plausible minutes for the work of one book day (UNI-246). A reading outside this range is `unclear`. */
-export const TIME_LOG_MINUTES = { min: 1, max: 120 } as const;
+export const TIME_LOG_MINUTES = { min: 1, max: 90 } as const;
 export type TimeLogRange = { readonly min: number; readonly max: number };
 /** What a child wrote in each time box: the text, "" for an empty box, or null when the box could not be read. */
 export type TimeLogCapture = { start: string | null; finish: string | null };

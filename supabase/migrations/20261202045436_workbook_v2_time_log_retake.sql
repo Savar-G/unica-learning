@@ -1,8 +1,10 @@
--- UNI-246: each book day keeps one time-log row (workbook_time_logs_day_key). A later photo of the day's first page
--- replaces its reading, whatever the earlier state: read no longer outranks blank or unclear.
+-- UNI-246: each book day keeps one time-log row (workbook_time_logs_day_key). A good reading is kept: only a later
+-- read replaces a read day. A later blank or unclear never replaces a read. Blank and unclear keep their earlier
+-- rules: a read replaces either, a blank replaces an unclear, and an unclear fills only a pending day.
 -- Only the newest photo can write: scan_one_active_page allows one active photo per page, and recovery needs
 -- state='saved', so the capture of a replaced photo is cleared without a write.
--- The same checks, locks and retry as 20261129024811 and 20261129033302. Only the target rule differs.
+-- The same checks, locks and retry as 20261129024811 and 20261129033302. Only the target rule differs: a read row
+-- now accepts a later read.
 create or replace function public.recover_scan_time_log(p_parent uuid, p_photo uuid) returns boolean
 language plpgsql security definer set search_path = '' set lock_timeout = '100ms' as $$
 declare
@@ -47,6 +49,9 @@ begin
             and ws.sheet_id=tl.first_sheet_id and ws.starts_day and ws.front_page_number=page.page_number
           where tl.workbook_id=j.workbook_id and tl.parent_id=p_parent and tl.child_id=j.child_id and tl.page_id=j.page_id
             and to_jsonb(tl.day)=page.print_contract->'day'
+            and (tl.reading_state='pending'
+              or j.pending_time_log->>'state'='read'
+              or (tl.reading_state='unclear' and j.pending_time_log->>'state'='blank'))
           for update of tl nowait
         )
         update public.workbook_time_logs tl

@@ -190,29 +190,41 @@ async function retake(owner, worker, createFamily) {
     assert.equal(await extract(worker, f, timeLog), true);
     await finish(worker, f);
   };
-  const first = await photoFixture(owner, home);
-  await send(first, reading);
-  assert.equal(await recover(first), true);
-  assert.deepEqual(await day(first), [{ reading_state: "read", start_time: "9:05", end_time: "9:23", minutes: 18 }]);
+  const blank = { state: "blank", start: null, finish: null, minutes: null };
+  const unclear = { state: "unclear", start: "9:23", finish: "9:05", minutes: null };
+  const later = { state: "read", start: "3:15", finish: "3:45", minutes: 30 };
+  const row = (r) => [{ reading_state: r.state, start_time: r.start, end_time: r.finish, minutes: r.minutes }];
+  // Each step: the capture of a new photo of the day's first page, whether it is saved, and the day's one row after it.
+  const steps = [
+    { capture: unclear, saved: true, kept: unclear },
+    { capture: blank, saved: true, kept: blank },
+    { capture: reading, saved: true, kept: reading },
+    { capture: blank, saved: false, kept: reading },
+    { capture: unclear, saved: false, kept: reading },
+    // Before 20261202045436 a read day refused a later read.
+    { capture: later, saved: true, kept: later },
+  ];
+  let photo = null;
+  for (const [n, step] of steps.entries()) {
+    photo = photo ? await retakePhoto(owner, photo, home.child) : await photoFixture(owner, home);
+    await send(photo, step.capture);
+    assert.equal(await recover(photo), step.saved, `step ${n + 1} saved`);
+    assert.equal((await job(owner, photo)).pending_time_log, null, `step ${n + 1} cleared its capture`);
+    assert.deepEqual(await day(photo), row(step.kept), `step ${n + 1} row`);
+  }
 
-  const second = await retakePhoto(owner, first, home.child);
-  await send(second, { state: "blank", start: null, finish: null, minutes: null });
-  // Before 20261202045436 the saved read kept its place and this recovery answered false.
-  assert.equal(await recover(second), true, "A later photo replaces the day's reading");
-  assert.deepEqual(await day(second), [{ reading_state: "blank", start_time: null, end_time: null, minutes: null }]);
-
-  // A photo whose capture waits when the parent replaces it never overwrites the newer reading.
-  const third = await retakePhoto(owner, second, home.child);
-  await send(third, { state: "read", start: "3:15", finish: "3:45", minutes: 30 });
-  const fourth = await retakePhoto(owner, third, home.child);
-  await send(fourth, { state: "unclear", start: "9:23", finish: "9:05", minutes: null });
-  assert.equal(await recover(fourth), true);
-  assert.equal(await recover(third), false);
-  assert.equal((await job(owner, third)).pending_time_log, null);
-  assert.deepEqual(await day(fourth), [{ reading_state: "unclear", start_time: "9:23", end_time: "9:05", minutes: null }]);
-  const { rows: marks } = await owner.query(`select observation->>'result' result from scan_marking_items where page_id=$1`, [first.page]);
+  // A photo whose capture waits when the parent replaces it never writes, even a read.
+  const waiting = await retakePhoto(owner, photo, home.child);
+  await send(waiting, reading);
+  const newest = await retakePhoto(owner, waiting, home.child);
+  await send(newest, unclear);
+  assert.equal(await recover(newest), false);
+  assert.equal(await recover(waiting), false);
+  assert.equal((await job(owner, waiting)).pending_time_log, null);
+  assert.deepEqual(await day(newest), row(later));
+  const { rows: marks } = await owner.query(`select observation->>'result' result from scan_marking_items where page_id=$1`, [newest.page]);
   assert.deepEqual(marks, [{ result: "right" }]);
-  console.log("GREEN retake: one row for the day; a later photo replaced read with blank and unclear; a replaced photo's late capture wrote nothing");
+  console.log("GREEN retake: one row for the day; read replaced blank, unclear and read; blank and unclear never replaced read; a replaced photo's capture wrote nothing");
 }
 
 async function fairness(owner, worker, blocker, createFamily, lock) {

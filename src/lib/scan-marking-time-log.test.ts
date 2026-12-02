@@ -40,9 +40,9 @@ describe("readTimeLogCapture", () => {
   });
 
   it("uses the configured plausible range at both ends", () => {
-    expect(TIME_LOG_MINUTES).toEqual({ min: 1, max: 120 });
-    expect(readTimeLogCapture({ start: "9:00", finish: "11:00" }).minutes).toBe(120);
-    expect(readTimeLogCapture({ start: "9:00", finish: "11:01" }).state).toBe("unclear");
+    expect(TIME_LOG_MINUTES).toEqual({ min: 1, max: 90 });
+    expect(readTimeLogCapture({ start: "9:00", finish: "10:30" }).minutes).toBe(90);
+    expect(readTimeLogCapture({ start: "9:00", finish: "10:31" }).state).toBe("unclear");
     expect(readTimeLogCapture({ start: "9:00", finish: "9:04" }, { min: 5, max: 60 }).state).toBe("unclear");
     expect(readTimeLogCapture({ start: "9:00", finish: "9:05" }, { min: 5, max: 60 }).minutes).toBe(5);
     // A range that starts at zero still needs the end after the start.
