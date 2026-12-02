@@ -16,7 +16,7 @@ function forms(a: number, b: number) {
 }
 const questions = Array.from({ length: 8 }, (_, i) => Array.from({ length: 8 }, (_, j) => forms(i+2, j+2).map(([mode, text, calculation, value]) =>
   ({ a: i+2, b: j+2, mode, text, calculation, value })))).flat(2);
-const byText = new Map(questions.map(q => [q.text, q]));
+const byText = new Map<string, (typeof questions)[number]>(questions.map(q => [q.text, q]));
 export const functionRegistration: ShapeRegistration = {
   id: "function.value", working: "fractions",
   limits: { coefficient: rangeLimit(2, 9), input: rangeLimit(2, 9), mode: choiceLimit(modes, "any") },

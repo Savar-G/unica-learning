@@ -1,4 +1,5 @@
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
+import { complexValue, quadraticSolutions, inequalityValue, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -15,7 +16,7 @@ const remainderForms = (value: string): string[] => [value, `R${value}`, `R ${va
  * fraction not in lowest terms), "mixed" (an improper fraction where a mixed number was expected) or "whole" (a fraction
  * where a whole number was expected). Such an answer is right, and counts as right (decision of 2026-11-29).
  */
-export type AnswerNote = "reduce" | "mixed" | "whole";
+export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify";
 interface Matched { value: string; right: boolean; note?: AnswerNote }
 
 interface AnswerRule {
@@ -105,6 +106,16 @@ function solutionPair(text: string): string | null {
   return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
+function exactWrittenRule(name: string, canonical: (v: string) => string | null): AnswerRule {
+  return { name, unit: false, region: "box", reading: "text", isValue: value => canonical(value) === value,
+    acceptedForms: part => [part.value], match: (text, part) => exactly(canonical(text), part) };
+}
+
+function radicalRule(simplestRequired: boolean): AnswerRule {
+  return { name: "simplest square root", unit: false, region: "box", reading: "text", isValue: validRadical,
+    acceptedForms: part => [part.value], match: (text, part) => matchRadical(text, part.value, simplestRequired) };
+}
+
 export const SOLUTION_KINDS = ["two different real solutions", "one repeated solution", "two complex solutions"] as const;
 const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
 
@@ -143,6 +154,11 @@ export const ANSWER_RULES = {
     acceptedForms: part => expressionForms(part.value),
     match: (text, part) => matchExpression(text, part.value),
   },
+  "complex-number": exactWrittenRule("complex number", complexValue),
+  "quadratic-solutions": exactWrittenRule("set of integer roots", quadraticSolutions),
+  "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
+  radical: radicalRule(false),
+  "simplest-radical": radicalRule(true),
   "solution-kind": {
     isValue: value => solutionKind(value) === value, name: "quadratic solution kind", unit: false, region: "choice", reading: "choice",
     acceptedForms: part => [part.value],
