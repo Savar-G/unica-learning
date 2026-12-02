@@ -188,11 +188,12 @@ describe("the v2 book job", () => {
       return state;
     } };
     const later = publishV2Book(deps(paused, files, { seed: "b" }), repeatRequest(2));
-    await read.promise;
     try {
+      await reached(read, later, "the history read");
       await expect(publishV2Book(deps(store, files), request())).resolves.toMatchObject({ status: "published" });
     } finally {
       release.open();
+      await Promise.allSettled([later]);
     }
     await expect(later).resolves.toMatchObject({ status: "published" });
     expect(reads).toBe(2);
