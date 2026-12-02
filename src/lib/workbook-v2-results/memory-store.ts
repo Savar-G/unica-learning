@@ -49,14 +49,19 @@ export function memoryBookStore(): MemoryBookStore {
   return {
     tables,
     async books(childId) { return copy(tables.books.get(childId)).sort((a, b) => a.number - b.number); },
-    async issuedSheets(childId) { return copy(tables.sheets.get(childId)); },
-    async bookItems(childId) {
-      const revisionOf = new Map((tables.books.get(childId) ?? []).map((b) => [b.workbookId, b.printedRevision]));
+    async issuedSheets(childId, scope) {
+      const issued = copy(tables.sheets.get(childId));
+      if (scope === undefined) return issued;
+      const ids = new Set(scope.map((b) => b.workbookId));
+      return issued.filter((s) => ids.has(s.workbookId));
+    },
+    async bookItems(childId, scope) {
+      const revisionOf = new Map((scope ?? tables.books.get(childId) ?? []).map((b) => [b.workbookId, b.printedRevision]));
       return copy(tables.items.get(childId)).filter((i) => revisionOf.get(i.workbookId) === i.printedRevision);
     },
     async receipts(childId) { return copy(tables.receipts.get(childId)); },
-    async sheetResults(childId) {
-      const revisionOf = new Map((tables.books.get(childId) ?? []).map((b) => [b.workbookId, b.printedRevision]));
+    async sheetResults(childId, scope) {
+      const revisionOf = new Map((scope ?? tables.books.get(childId) ?? []).map((b) => [b.workbookId, b.printedRevision]));
       return copy(tables.results.get(childId)).filter((r) => revisionOf.get(r.workbookId) === r.printedRevision);
     },
 

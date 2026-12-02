@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
-import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookStore, type ChildBankState, type LevelTestState, type PagesRequest, type WriteResultsOutcome } from "./types";
+import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type ChildBankState, type LevelTestState, type PagesRequest, type WriteResultsOutcome } from "./types";
 
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
 export const BOOK_PAGE_ROWS = 1000;
@@ -32,6 +32,16 @@ async function allKeysetPages<T, K>(what: string, page: (after: K | null) => Pag
   }
 }
 
+/** Keep the workbook ID filter within the request URL limit even for long histories. */
+async function pagesByBook<T>(ids: string[], read: (batch: string[]) => Promise<T[]>): Promise<T[]> {
+  const batches: T[][] = [];
+  const batchSize = 100;
+  for (let start = 0; start < ids.length; start += batchSize) {
+    batches.push(await read(ids.slice(start, start + batchSize)));
+  }
+  return batches.flat();
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const oneOf = <T extends string>(list: readonly T[], value: string, what: string): T => {
@@ -49,45 +59,51 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
 }
 
 export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
-  const books = async (childId: string) => (await allKeysetPages("books", (after: number | null) => {
-    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels", { count: "exact" })
+  const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
+    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
     return after === null ? q : q.gt("number", after);
-  }, (r) => r.number, true)).map((b) => ({ workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels }));
+  }, (r) => r.number, true)).map((b) => {
+    const { bank_snapshot_id: snapshotId, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath } = b;
+    return {
+      workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels,
+      ...(snapshotId && snapshotHash ? { publication: { snapshotId, snapshotHash, inputHash, inputPath } } : {}),
+    };
+  });
 
   return {
     books,
 
-    async issuedSheets(childId) {
-      const own = await books(childId);
-      if (own.length === 0) return [];
+    async issuedSheets(childId, scope) {
+      const own = scope ?? await books(childId);
       const ids = own.map((b) => b.workbookId);
-      return (await allKeysetPages("sheets", (after: string | null) => {
+      const count = scope === undefined ? undefined : "exact";
+      return (await pagesByBook(ids, (batch) => allKeysetPages("sheets", (after: string | null) => {
         const q = db.from("workbook_sheets")
-          .select("id, workbook_id, sheet_id, attempt, front_page_number, back_page_number, queue_reason")
-          .eq("child_id", childId).in("workbook_id", ids).order("id", { ascending: true }).limit(BOOK_PAGE_ROWS);
+          .select("id, workbook_id, sheet_id, attempt, front_page_number, back_page_number, queue_reason", { count })
+          .eq("child_id", childId).in("workbook_id", batch).order("id", { ascending: true }).limit(BOOK_PAGE_ROWS);
         return after === null ? q : q.gt("id", after);
-      }, (r) => r.id)).map((s) => ({
+      }, (r) => r.id, count !== undefined))).map((s) => ({
         workbookId: s.workbook_id, sheetId: s.sheet_id, attempt: s.attempt, frontPage: s.front_page_number, backPage: s.back_page_number,
         reason: s.queue_reason === null ? null : oneOf<QueueReason>(QUEUE_REASONS, s.queue_reason, "queue reason"),
       }));
     },
 
-    async bookItems(childId) {
-      const own = await books(childId);
+    async bookItems(childId, scope) {
+      const own = scope ?? await books(childId);
       if (own.length === 0) return [];
       const revisionOf = new Map(own.map((b) => [b.workbookId, b.printedRevision]));
       const ids = [...revisionOf.keys()];
       const parent = own[0].parentId;
       if (own.some(book => book.parentId !== parent)) throw new Error("book store read items: conflicting parents");
-      const rows = await allKeysetPages("items", (after: string | null) => {
+      const rows = await pagesByBook(ids, (batch) => allKeysetPages("items", (after: string | null) => {
         const query = db.from("workbook_item_answers")
-          .select("id, workbook_id, page_id, printed_revision, item_id, sheet_id, attempt", { count: "exact" })
-          .eq("parent_id", parent).eq("child_id", childId).in("workbook_id", ids).order("id").limit(BOOK_PAGE_ROWS);
+          .select("id, workbook_id, page_id, printed_revision, item_id, sheet_id, attempt, shape", { count: "exact" })
+          .eq("parent_id", parent).eq("child_id", childId).in("workbook_id", batch).order("id").limit(BOOK_PAGE_ROWS);
         return after === null ? query : query.gt("id", after);
-      }, row => row.id, true);
+      }, row => row.id, true));
       return rows.flatMap(i => revisionOf.get(i.workbook_id) === i.printed_revision
-        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, pageId: i.page_id, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt }]
+        ? [{ workbookId: i.workbook_id, printedRevision: i.printed_revision, pageId: i.page_id, itemId: i.item_id, sheetId: i.sheet_id, attempt: i.attempt, shape: i.shape }]
         : []);
     },
 
@@ -116,17 +132,17 @@ export function supabaseBookStore(db: SupabaseClient<Database>): BookStore {
       });
     },
 
-    async sheetResults(childId) {
-      const own = await books(childId);
-      if (own.length === 0) return [];
+    async sheetResults(childId, scope) {
+      const own = scope ?? await books(childId);
       const revisionOf = new Map(own.map((b) => [b.workbookId, b.printedRevision]));
       const ids = [...revisionOf.keys()];
-      return (await allKeysetPages("results", (after: string | null) => {
+      const count = scope === undefined ? undefined : "exact";
+      return (await pagesByBook(ids, (batch) => allKeysetPages("results", (after: string | null) => {
         const q = db.from("child_sheet_results")
-          .select("id, workbook_id, printed_revision, sheet_id, attempt, items_total, items_scored, mistakes, result, marks_version")
-          .eq("child_id", childId).in("workbook_id", ids).order("id", { ascending: true }).limit(BOOK_PAGE_ROWS);
+          .select("id, workbook_id, printed_revision, sheet_id, attempt, items_total, items_scored, mistakes, result, marks_version", { count })
+          .eq("child_id", childId).in("workbook_id", batch).order("id", { ascending: true }).limit(BOOK_PAGE_ROWS);
         return after === null ? q : q.gt("id", after);
-      }, (r) => r.id)).flatMap((r) => (revisionOf.get(r.workbook_id) === r.printed_revision
+      }, (r) => r.id, count !== undefined))).flatMap((r) => (revisionOf.get(r.workbook_id) === r.printed_revision
         ? [{
           workbookId: r.workbook_id, printedRevision: r.printed_revision, sheetId: r.sheet_id, attempt: r.attempt, itemsTotal: r.items_total,
           itemsScored: r.items_scored, mistakes: r.mistakes, result: oneOf<SheetResultKind>(SHEET_RESULTS, r.result, "result"), marksVersion: r.marks_version,
