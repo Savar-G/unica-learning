@@ -13040,6 +13040,10 @@ export type Database = {
         Args: { p_lease: string; p_run: string }
         Returns: boolean
       }
+      workbook_v2_history_version: {
+        Args: { p_child: string; p_parent: string }
+        Returns: string
+      }
       write_child_sheet_results: {
         Args: { p_child: string; p_marks_version: number; p_results: Json }
         Returns: Json

@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { historyFromBooks } from "@/lib/workbook-v2/assemble/plan-book";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { publishV2Book } from "./job";
-import { memory, deps, request } from "./publish.fixtures";
+import { CHILD, memory, deps, request } from "./publish.fixtures";
+import { bookInput } from "./input";
 import { replayBook, type ReplayCause, type ReplayExpected } from "./replay";
 
 // Replay (R1): the same bytes again from the saved input, or the part that differs, named, with no build.
@@ -24,6 +26,23 @@ describe("replay", () => {
   it("builds the same PDF and every page image again", async () => {
     const result = await replayBook(saved, expected, fakeRenderer());
     expect(result).toMatchObject({ ok: true, pdfSha256: expected.pdfSha256, pages: 8 });
+  });
+
+  it("matches the pre-change child-scoped repeat input, page models, image and PDF hashes", async () => {
+    const first = request();
+    const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
+    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
+    if (!prior.ok) throw new Error(prior.problems.join("\n"));
+    const second = request({ sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
+    const history = { childId: CHILD, ...historyFromBooks([{ record: { bookId: "legacy-first" }, items: prior.items }]) };
+    const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
+    const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    // Produced at 3fa4438f0694e534fc70b7db763a9e4c84d33bd5 with the same fixture and renderer.
+    expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("86fcbcfe1d47468be2ed683d7fd6d1edb64a84e4f688f722e936454d0d711a2b");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("17458d55c6961997ddc83c750d463a1b67aaae668b49b50ba59b471e27c640e4");
+    expect(sha256(result.pdf)).toBe("dab42f9acbe619bcd1eeae283ee65351dcc07723b96ad3b5be263663547964e3");
   });
 
   it("names the archived engine before drawing a book saved with s11", async () => {

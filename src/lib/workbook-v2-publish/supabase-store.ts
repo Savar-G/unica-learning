@@ -4,6 +4,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
+import { historyFold, issuedVersion } from "./printed-history";
+import { readIssuedBooks, verifiedAnswers } from "./verify-history";
 import type { AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -37,6 +39,34 @@ export function publishAnswer(data: unknown): PublishResult {
 const fontMap = (v: unknown): Record<string, string> =>
   (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => isText(e[1]))) : {});
 
+/** A batch shares its slots across every book and page. The first failure closes admission. */
+function historyReadBatch(limit: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  let failure: { error: unknown } | undefined;
+  const stop = (error: unknown): never => {
+    failure ??= { error };
+    throw failure.error;
+  };
+  const check = () => { if (failure) throw failure.error; };
+  const read = async <T>(page: () => Promise<T>): Promise<T> => {
+    check();
+    if (active < limit) active++;
+    else await new Promise<void>((resume) => waiting.push(resume));
+    try {
+      check();
+      return await page();
+    } catch (error) {
+      return stop(error);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+  return { read, stop };
+}
+
 export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
   return {
     async family(childId): Promise<FamilyCheck> {
@@ -45,7 +75,34 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       if (!child) return { status: "unknown-child" };
       const { data: test, error: testError } = await db.from("test_accounts").select("parent_id").eq("parent_id", child.parent_id).maybeSingle();
       if (testError) throw new Error(`v2 family check: ${testError.message}`);
-      return test ? { status: "test", parentId: child.parent_id } : { status: "not-test" };
+      if (!test) return { status: "not-test" };
+      const { data: parent, error: parentError } = await db.from("parents").select("postal").eq("id", child.parent_id).single();
+      if (parentError) throw new Error(`v2 family region: ${parentError.message}`);
+      const postal = parent.postal?.trim();
+      const region = postal && /^[ABCEGHJ-NPRSTVXY][0-9][A-Z] ?[0-9][A-Z][0-9]$/i.test(postal) ? "CA" : postal && /^\d{5}(?:-\d{4})?$/.test(postal) ? "US" : undefined;
+      return { status: "test", parentId: child.parent_id, ...(region ? { region } : {}) };
+    },
+
+    async history(childId, parentId, scope) {
+      const books = await readIssuedBooks(db, childId, parentId);
+      const fold = historyFold(childId, scope);
+      const files = v2Files(db);
+      const batchSize = 6;
+      for (let start = 0; start < books.length; start += batchSize) {
+        const batch = books.slice(start, start + batchSize);
+        const { read, stop } = historyReadBatch(batchSize);
+        const jobs = batch.map((book) => verifiedAnswers(db, files, childId, book, read).catch(stop));
+        const verified = await Promise.all(jobs).catch(async (error: unknown) => {
+          await Promise.allSettled(jobs);
+          throw error;
+        });
+        verified.forEach((answers, i) => fold.add(answers, batch[i].number));
+      }
+      return fold.finish(books);
+    },
+
+    async historyVersion(childId, parentId) {
+      return issuedVersion(await readIssuedBooks(db, childId, parentId));
     },
 
     async allocate(candidate) {

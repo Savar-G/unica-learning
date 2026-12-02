@@ -63,6 +63,7 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   const stories = readStoryChoice(r, fields, snapshot);
   const { bookId, childId } = fields;
   for (const name of ["bookId", "childId"]) if (!isName(fields[name])) r.problem(place, `${name} must use only letters, digits and dashes`);
+  if (history?.childId !== undefined && history.childId !== childId) r.problem(place, "the history belongs to another child");
   const sheets = r.list(place, fields, "sheets").map((s, i) => readSheet(r, s, i, snapshot)).filter((s) => s !== null);
   r.unique("sheet and attempt", sheets.map((s) => `${s.sheet.id}, attempt ${s.attempt}`), place);
   // Two pages with one QR text would send the scan of one page to the answers of the other.
