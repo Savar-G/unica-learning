@@ -59,13 +59,23 @@ function scenarioWord(scenario: Scenario, name: string): string | undefined {
   return formOf(Object.hasOwn(words, key) ? words[key] : undefined, group === "words");
 }
 
+/** The article that a word of a scenario names for its one form, if it names one. */
+function namedArticle(scenario: Scenario, name: string): "a" | "an" | undefined {
+  const fixed: Readonly<Record<string, WordForms>> = { container: scenario.container, thing: scenario.thing, unit: scenario.unit };
+  if (Object.hasOwn(fixed, name)) return fixed[name].article;
+  const [, group, key] = THEME_WORD.exec(name) ?? [];
+  const words = scenario.words ?? {};
+  return group === "word" && Object.hasOwn(words, key) ? words[key].article : undefined;
+}
+
 /**
- * Why "a" or "an" before a word of a scenario does not fit it, or null. The check goes by the first letter, so a theme
- * keeps to words whose sound matches it: another theme fills the same phrasing with its own words.
+ * Why "a" or "an" before a word of a scenario does not fit it, or null: another theme fills the same phrasing with its
+ * own words. The word's own article decides when it names one ("an hour"); otherwise its first letter does.
  */
-function articleProblem(article: string, word: string): string | null {
-  const vowel = /^[aeiou]/i.test(word);
+function articleProblem(article: string, word: string, named: "a" | "an" | undefined): string | null {
   const lower = article.toLowerCase();
+  if (named !== undefined) return lower === named ? null : `"${article}" comes before "${word}", which takes "${named}"`;
+  const vowel = /^[aeiou]/i.test(word);
   if (lower === "a" && vowel) return `"${article}" comes before "${word}", which starts with a vowel`;
   if (lower === "an" && !vowel) return `"${article}" comes before "${word}", which does not start with a vowel`;
   return null;
@@ -121,7 +131,7 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
     if (problem !== null) return stop(`phrasing "${phrasing.id}": ${problem}`);
     if (/[[\]]/.test(filled)) return stop(`phrasing "${phrasing.id}": the token "${text}" still has a bracket`);
     const [, lead] = /^\[([^[\]]*)\]/.exec(text) ?? [];
-    const article = lead !== undefined && isScenarioWord(lead) && /^(a|an)$/i.test(previous) ? articleProblem(previous, filled) : null;
+    const article = lead !== undefined && isScenarioWord(lead) && /^(a|an)$/i.test(previous) ? articleProblem(previous, filled, namedArticle(scenario, baseOf(lead))) : null;
     if (article !== null) return stop(`phrasing "${phrasing.id}": ${article}`);
     previous = filled.split(" ").at(-1) ?? "";
     if (kind === "math") tokens.push(mathToken(filled));

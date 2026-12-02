@@ -116,6 +116,12 @@ describe("the filler of a question", () => {
     const astronaut = { ...filledArticle, words: { ...filledArticle.words, maker: { one: "astronaut", many: "astronauts" } } };
     const fits = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, astronaut, CA, 0);
     expect(fits.ok && textOf(fits.tokens)).toBe("An astronaut cuts 45 centimetres and 12 centimetres.");
+    // A word that names its article is checked by it, not by its first letter.
+    const hour = { ...craft, words: { ...craft.words, maker: { one: "honest maker", many: "honest makers", article: "an" as const } } };
+    const named = fill(phrase("An [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
+    expect(named.ok && textOf(named.tokens)).toBe("An honest maker cuts 45 centimetres and 12 centimetres.");
+    const wrong = fill(phrase("A [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
+    expect(wrong.ok || wrong.problem).toMatch(/"A" comes before "honest maker", which takes "an"/);
   });
 
   it("splits a word only after its hyphens", () => {

@@ -2,8 +2,11 @@
 // person approves all of it at bank time; code only fills it in. Nothing here is AI text at book time.
 import type { Expr } from "./solver";
 
-/** A word in its two forms: one box, two boxes. */
-export interface WordForms { one: string; many: string }
+/**
+ * A word in its two forms: one box, two boxes. A word of a scenario may name the article of its one form ("an" for
+ * "hour") when its first letter does not tell it.
+ */
+export interface WordForms { one: string; many: string; article?: "a" | "an" }
 
 /** A range of whole numbers. */
 export interface NumberRange { min: number; max: number }
