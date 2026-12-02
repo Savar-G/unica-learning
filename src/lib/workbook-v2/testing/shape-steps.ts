@@ -30,6 +30,11 @@ export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
   if (kind === "column" && working !== "columns") return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
+  if (working === "root") {
+    const root = answer.parts[0].value;
+    const radicand = /^Square root of (\d+)=□$/.exec(rows[0])?.[1];
+    return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${root} × ${root} = ${radicand}` ? null : "the root must square to the given value";
+  }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
@@ -53,7 +58,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
-  const exact = question.working === "fractions" || question.working === "polynomial";
+  const exact = question.working === "fractions" || question.working === "polynomial" || question.working === "root";
   const read = exact ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {

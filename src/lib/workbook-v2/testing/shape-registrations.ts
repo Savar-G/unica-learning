@@ -19,6 +19,7 @@ import { toMixedRegistration } from "./registrations/frac-to-mixed";
 import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { linearRegistration } from "./registrations/eq-linear";
@@ -53,4 +54,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linearRegistration,
   polynomialRegistration,
   pairRegistration,
+  squareRootRegistration,
 ];

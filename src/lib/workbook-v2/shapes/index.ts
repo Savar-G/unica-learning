@@ -12,6 +12,7 @@ import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
 import { linearEquation } from "./linear-equation";
@@ -61,4 +62,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearEquation,
   polynomial,
   equationPair,
+  squareRoot,
 ]);
