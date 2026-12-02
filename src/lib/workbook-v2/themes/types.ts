@@ -2,8 +2,11 @@
 // person approves all of it at bank time; code only fills it in. Nothing here is AI text at book time.
 import type { Expr } from "./solver";
 
-/** A word in its two forms: one box, two boxes. */
-export interface WordForms { one: string; many: string }
+/**
+ * A word in its two forms: one box, two boxes. A word of a scenario may name the article of its one form ("an" for
+ * "hour") when its first letter does not tell it.
+ */
+export interface WordForms { one: string; many: string; article?: "a" | "an" }
 
 /** A range of whole numbers. */
 export interface NumberRange { min: number; max: number }
@@ -13,7 +16,9 @@ export interface SlotRange extends NumberRange { multipleOf: number }
 
 /**
  * One approved set of words that fit together (B0): a place, a container, a thing, a verb and a unit, with the numbers
- * that make sense there for each slot. `interest` is "default" for the one theme of the launch.
+ * that make sense there for each slot. `interest` is "default" for the one theme of the launch. `words` holds the other
+ * words of the theme that its questions name, such as who acts or what a thing is for (`[word.worker]`, `[words.worker]`):
+ * every scenario of a kind needs each word that the questions of its kind name, so that another theme can fill them.
  */
 export interface Scenario {
   id: string;
@@ -25,6 +30,7 @@ export interface Scenario {
   verb: string;
   unit: WordForms;
   quantityLimits: Readonly<Record<string, NumberRange>>;
+  words?: Readonly<Record<string, WordForms>>;
 }
 
 export interface Coin { id: string; one: string; many: string; cents: number }
