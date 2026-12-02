@@ -432,6 +432,8 @@ Retirement releases that row's claim on unissued sheet attempts. Other active re
 
 A writer with an older database snapshot can receive `40001`. Retry in a new transaction so the writer can read the current reservation state.
 
+Storage writes without a visible reservation share a guard row selected by the workbook ID. A registration changes that row. Two workbook IDs that select the same row can cause a registration to wait or require a retry.
+
 Child deletion removes the allocation. A private record keeps the retired folder blocked until family deletion removes that record.
 
 Measured on 2026-11-26 from a laptop against the hosted project, for the full-size book (1,990 questions, PDF 0.92 MB, images 8.9 MB, input 29 KB): allocate 1.3 s, build 4.5 s, upload 3.2 s, publish 8.6 s, total 17.5 s. In the database `publish_v2_workbook` takes 1.1 to 1.4 s (the triggers of the tables are most of it), and the call through PostgREST with its 4.3 MB argument took 5.2 s the first time. A second run gave back the book in 3.6 s and wrote nothing. A function in `sfo1` is near the database; its time is not measured yet.

@@ -1,17 +1,33 @@
 -- UNI-247. Allow ordinary writes to separate objects in an unregistered folder.
 begin;
 
-create function workbook_ops.v2_workbook_lock_key(p_workbook_id uuid) returns bigint
+-- Drain transactions that registered using the previous trigger body before
+-- any writer can rely on a guard row. Keep new registrations out until commit.
+lock table public.workbook_v2_allocations in share row exclusive mode;
+
+create table workbook_ops.v2_workbook_guards (
+  bucket integer primary key,
+  revision bigint not null default 0
+);
+alter table workbook_ops.v2_workbook_guards enable row level security;
+revoke all on workbook_ops.v2_workbook_guards from public, anon, authenticated, service_role;
+insert into workbook_ops.v2_workbook_guards(bucket) select generate_series(0, 4095);
+
+create function workbook_ops.v2_workbook_guard_bucket(p_workbook_id uuid) returns integer
 language sql immutable strict set search_path = '' as $$
-  select hashtextextended('workbook-v2-folder:' || p_workbook_id::text, 0)
+  select (hashtextextended(p_workbook_id::text, 0) & 4095)::integer
 $$;
-revoke all on function workbook_ops.v2_workbook_lock_key(uuid) from public, anon, authenticated, service_role;
+revoke all on function workbook_ops.v2_workbook_guard_bucket(uuid) from public, anon, authenticated, service_role;
 
 create or replace function workbook_ops.register_v2_allocation() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  -- A writer can hold a shared lock while the workbook has no state row.
-  perform pg_advisory_xact_lock(workbook_ops.v2_workbook_lock_key(new.workbook_id));
+  -- Change the row version so a snapshot that missed this registration must retry.
+  update workbook_ops.v2_workbook_guards set revision = revision + 1
+    where bucket = workbook_ops.v2_workbook_guard_bucket(new.workbook_id);
+  if not found then
+    raise exception 'v2_allocation_state_changed' using errcode = '40001';
+  end if;
   insert into workbook_ops.v2_allocation_state(workbook_id, parent_id, allocation_id)
     values (new.workbook_id, new.parent_id, new.id);
   return new;
@@ -26,29 +42,16 @@ begin
     where workbook_id = p_workbook_id for share;
   if found then return retirement; end if;
 
-  -- Share the absent folder key with other object writers. Registration takes
-  -- the exclusive lock, so recheck after acquiring it.
-  perform pg_advisory_xact_lock_shared(workbook_ops.v2_workbook_lock_key(p_workbook_id));
+  -- Ordinary writers take compatible locks and leave the guard row unchanged.
+  -- A hash collision can make an unrelated registration wait or require retry.
+  perform 1 from workbook_ops.v2_workbook_guards
+    where bucket = workbook_ops.v2_workbook_guard_bucket(p_workbook_id) for share;
+  if not found then
+    raise exception 'v2_allocation_state_changed' using errcode = '40001';
+  end if;
   select retired_at into retirement from workbook_ops.v2_allocation_state
     where workbook_id = p_workbook_id for share;
-  if found then return retirement; end if;
-
-  if current_setting('transaction_isolation') in ('repeatable read', 'serializable') then
-    -- A transaction snapshot can still miss a committed state row. The unique
-    -- index checks visibility. Roll back the probe before returning so its
-    -- tuple does not lock out other writers until this transaction commits.
-    begin
-      insert into workbook_ops.v2_allocation_state(workbook_id) values (p_workbook_id)
-        on conflict (workbook_id) do nothing;
-      if not found then
-        raise exception 'v2_allocation_state_changed' using errcode = '40001';
-      end if;
-      raise sqlstate 'Z0247';
-    exception when sqlstate 'Z0247' then
-      return null;
-    end;
-  end if;
-  return null;
+  return retirement;
 end $$;
 
 commit;
