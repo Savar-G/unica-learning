@@ -56,7 +56,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
-  if (working === "fractions" || working === "polynomial") return fractionLinesProblem(steps, answer);
+  if (working === "fractions" || working === "polynomial") return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }

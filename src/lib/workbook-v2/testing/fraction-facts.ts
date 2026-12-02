@@ -141,13 +141,15 @@ export function fractionStepProblem(text: string): { unread: string } | { wrong:
  * What is wrong with the steps of a question that is worked in fractions, or null: nothing is drawn, each step before the
  * answer is one true chain (`fractionStepProblem`), and the last expression of some step is the value of each part, as it prints.
  */
-export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer): string | null {
+export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer, rows: Rows = []): string | null {
   const drawn = steps.find((s) => !Array.isArray(s.marks) || s.marks.length > 0);
   if (drawn) return `the step "${drawn.text}" draws something`;
   if (parts.length === 1 && parts[0].kind === "quadratic-solutions") {
     const roots = parts[0].value.split(", ");
     const checked = steps.slice(0, -1);
-    return roots.length === checked.length && checked.every((step, i) => step.text.startsWith(`(${roots[i]}) × (${roots[i]})`) && step.text.endsWith(" = 0"))
+    const equation = /^x\^2([+-]\d{1,2})x([+-]\d{1,2})=0, x$/.exec(expressionIn(rows) ?? "");
+    return equation && roots.length === checked.length && roots.every((root, i) =>
+      checked[i].text === `(${root}) × (${root}) - (${-Number(equation[1])}) × (${root}) + (${Number(equation[2])}) = 0`)
       ? null : "substitute each root into the quadratic";
   }
   if (parts.length === 1 && parts[0].kind === "solution-pair") {

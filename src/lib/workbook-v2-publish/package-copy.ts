@@ -207,7 +207,8 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
     const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value);
     return { id: regionId(p.name), kind: "box", label: unit, answer };
   });
-  const packageItem: Item = { format: regions.length === 1 ? "write-number" : "boxes", scorable: false, parentChecked: false, regions, checks: [], error: null };
+  const format = isDiscriminantAnswer(item.answer.parts) ? "tick-and-number" : regions.length === 1 ? "write-number" : "boxes";
+  const packageItem: Item = { format, scorable: false, parentChecked: false, regions, checks: [], error: null };
   return {
     id: `v2:${item.id}`, ref, templateId: null, textSource: "code", text: promptOf(item.face), item: packageItem,
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
