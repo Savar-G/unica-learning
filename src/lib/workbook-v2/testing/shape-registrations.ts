@@ -19,6 +19,7 @@ import { toMixedRegistration } from "./registrations/frac-to-mixed";
 import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
+import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
@@ -57,4 +58,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   pairRegistration,
   squareRootRegistration,
   functionRegistration,
+  quadraticRegistration,
 ];

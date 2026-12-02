@@ -144,6 +144,12 @@ export function fractionStepProblem(text: string): { unread: string } | { wrong:
 export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer): string | null {
   const drawn = steps.find((s) => !Array.isArray(s.marks) || s.marks.length > 0);
   if (drawn) return `the step "${drawn.text}" draws something`;
+  if (parts.length === 1 && parts[0].kind === "quadratic-solutions") {
+    const roots = parts[0].value.split(", ");
+    const checked = steps.slice(0, -1);
+    return roots.length === checked.length && checked.every((step, i) => step.text.startsWith(`(${roots[i]}) × (${roots[i]})`) && step.text.endsWith(" = 0"))
+      ? null : "substitute each root into the quadratic";
+  }
   if (parts.length === 1 && parts[0].kind === "solution-pair") {
     const values = steps.slice(-3, -1).map(s => s.text.split(" = ").at(-1));
     return values.length === 2 && `(${values.join(", ")})` === parts[0].value ? null : "the steps do not solve both coordinates in order";
