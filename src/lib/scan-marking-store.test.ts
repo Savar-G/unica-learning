@@ -120,12 +120,12 @@ it("keeps the note of a v2 fraction answer that is right in another form", async
 
 it("binds v2 answers by geometry: each area inside its own question, parts in their canonical order and in reading order", async () => {
   const { v2MarkingQuestions } = await import("./scan-marking-v2");
-  type Part = { name: string; kind: "whole-number" | "digit"; value: string };
+  type Part = import("./workbook-v2/contract").AnswerPart;
   type Box = { x: number; y: number; width: number; height: number };
   const key = { parent: ref.parent, child: "22222222-2222-4222-8222-222222222222", workbook: "33333333-3333-4333-8333-333333333333", page: "page-3", revision: "rev", number: 3 };
   const rowOf = (number: number, parts: Part[]) => ({ parent_id: key.parent, child_id: key.child, workbook_id: key.workbook, page_id: key.page,
     printed_revision: key.revision, page_number: key.number, question_number: number, item_id: `sheet/1/front/${number}`, sheet_id: "sheet", attempt: 1,
-    snapshot_id: "snapshot", parts, answer_kind: parts[0].kind, answer_value: parts.length === 1 ? parts[0].value : "x", accepted_forms: [], unit: null });
+    snapshot_id: "snapshot", parts, answer_kind: parts[0].name === "discriminant" ? "solution-kind" : parts[0].kind, answer_value: parts.length === 1 ? parts[0].value : "x", accepted_forms: [], unit: null });
   const division: Part[] = [{ name: "quotient", kind: "whole-number", value: "9" }, { name: "remainder", kind: "whole-number", value: "1" }];
   const single: Part[] = [{ name: "answer", kind: "whole-number", value: "7" }];
   const box = (x: number, y: number): Box => ({ x, y, width: 30, height: 30 });
@@ -138,7 +138,7 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
       auth: { persistSession: false },
       global: { fetch: async () => Response.json(rows, { headers: { "Content-Range": `0-${rows.length - 1}/${rows.length}` } }) },
     });
-    const regions = (list: { id: string; box: Box }[]) => list.map(r => ({ ...r, kind: "box" as const }));
+    const regions = (list: { id: string; box: Box }[]) => list.map(r => ({ ...r, kind: r.id === "solution-kind" ? "choice" as const : "box" as const }));
     return v2MarkingQuestions(api, key, questions.map(q => ({ number: q.number, package: null, teaching: null, printedItemId: `v2:sheet/1/front/${q.number}`,
       regions: regions(q.placed ?? q.printed), printed: { box: q.slot, regions: regions(q.printed) } })));
   }
@@ -158,6 +158,10 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
   const chain: Part[] = [1, 2, 3].map(n => ({ name: `blank-${n}`, kind: "whole-number", value: String(n * 3) }));
   const chainBoxes = (parts: Part[]) => parts.map((p, n) => ({ id: p.name, box: { x: 2 + n * 38, y: 30, width: 30, height: 30 } }));
   expect(await one(chain, chainBoxes(chain))).not.toBeNull();
+
+  const discriminant: Part[] = [{ name: "discriminant", kind: "signed-number", value: "-8" }, { name: "solution-kind", kind: "solution-kind", value: "two complex solutions" }];
+  expect(await one(discriminant, chainBoxes(discriminant))).toMatchObject([{ v2: { parts: discriminant } }]);
+  expect(await one([discriminant[0], { ...discriminant[1], value: "one repeated solution" }], chainBoxes(discriminant))).toBeNull();
 
   const refused: [string, () => ReturnType<typeof bind>][] = [
     ["swapped stored coordinates of two questions", () => bind([{ ...good[0], printed: [{ id: "quotient", box: box(10, 110) }, { id: "remainder", box: box(60, 110) }] },

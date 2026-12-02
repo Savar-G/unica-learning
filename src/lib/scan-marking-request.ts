@@ -1,7 +1,8 @@
 import type { AiJsonRequest } from "@/lib/ai-client";
 import type { TimeLogAlias } from "@/lib/scan-marking-time-log";
 import type { MarkingRegion, V2MarkingRegion } from "@/lib/scan-marking-regions";
-import { ANSWER_RULES, SOLUTION_KINDS } from "@/lib/workbook-v2/answer-kinds";
+import { SOLUTION_KINDS } from "@/lib/workbook-v2/discriminant";
+import { ANSWER_RULES } from "@/lib/workbook-v2/answer-kinds";
 import { MAX_READ_TEXT, MODEL_READING_ISSUES } from "@/lib/scan-observation";
 import { METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
 import type { Box } from "@/lib/workbook-print-contract";

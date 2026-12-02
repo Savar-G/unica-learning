@@ -1,3 +1,4 @@
+import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
 import { complexValue, quadraticSolutions, inequalityValue, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
@@ -116,7 +117,7 @@ function radicalRule(simplestRequired: boolean): AnswerRule {
     acceptedForms: part => [part.value], match: (text, part) => matchRadical(text, part.value, simplestRequired) };
 }
 
-export const SOLUTION_KINDS = ["two different real solutions", "one repeated solution", "two complex solutions"] as const;
+
 const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
 
 /** The print and marking rules for every answer shape that a v2 snapshot can use. */
@@ -183,7 +184,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
   return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
 }
 
-const PART_NAME = /^(answer|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PART_NAME = /^(answer|discriminant|solution-kind|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 /**
@@ -192,7 +193,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
  */
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
-  if (line === "x" || line === "answer" || line === "quotient,remainder") return true;
+  if (line === "discriminant,solution-kind" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }

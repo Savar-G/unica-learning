@@ -1,3 +1,4 @@
+import { discriminantAnswer } from "./workbook-v2/discriminant";
 import sharp from "sharp";
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
@@ -1928,17 +1929,31 @@ it("marks a grouped answer against the key and keeps the raw text the child wrot
 });
 
 describe("v2 answer layouts", () => {
-  type Part = { name: string; kind: "whole-number" | "digit" | "quantity"; value: string };
+  type Part = import("./workbook-v2/contract").AnswerPart;
   function v2Frame(parts: Part[]): MarkingFrame {
     const f = frame("layout-photo", [999]), question = f.questions[0];
     question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1, parts };
-    question.regions = parts.map((p, n) => ({ id: p.name, kind: "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
+    question.regions = parts.map((p, n) => ({ id: p.name, kind: p.kind === "solution-kind" ? "choice" : "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
     return f;
   }
   const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
   const mark = (parts: Part[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
   const division = (quotient: string, remainder: string): Part[] => [
     { name: "quotient", kind: "whole-number", value: quotient }, { name: "remainder", kind: "whole-number", value: remainder }];
+
+  it("marks the written discriminant and the selected solution kind together", () => {
+    for (const [constant, discriminant, choice] of [
+      [-1, "4", "two different real solutions"],
+      [0, "0", "one repeated solution"],
+      [1, "-4", "two complex solutions"],
+    ] as const) {
+      const parts = discriminantAnswer(1, 0, constant)!.parts;
+      expect(mark(parts, [discriminant, choice])).toMatchObject({ result: "right" });
+      expect(mark(parts, ["9", choice])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, choice === "one repeated solution" ? "two complex solutions" : "one repeated solution"])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, null])).toMatchObject({ result: null, state: "pending" });
+    }
+  });
 
   it("marks a quotient and a remainder in two areas", () => {
     const rows: [Part[], (string | null)[], string | null, string][] = [
