@@ -361,6 +361,16 @@ function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell):
   tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
 }
 
+/** Short facts with at least two questions can reach both outer quarters of the printable width. */
+function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell): void {
+  if (page.template !== "facts-2x10" || count < 2) return;
+  const printed = page.regions.filter((r) => r.item !== null).flatMap((r) => r.ink.map((ink) => ink.rect));
+  const quarter = live.w / 4;
+  if (!printed.some((r) => r.x < live.x + quarter) || !printed.some((r) => right(r) > right(live) - quarter)) {
+    tell("the facts leave a large unused side margin");
+  }
+}
+
 function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   if (page.size.w !== PAPER.w || page.size.h !== PAPER.h) tell(`the paper must be ${PAPER.w} by ${PAPER.h} points`);
   checkEdges(page, live, tell);
@@ -405,6 +415,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[]): string[]
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   checkColumns(page, onPage, tell);
+  checkFactWidth(page, live, onPage.length, tell);
   checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");

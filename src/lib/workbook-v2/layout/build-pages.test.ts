@@ -174,6 +174,38 @@ describe("the templates of tokens", () => {
     expect(answers[10][0] - answers[0][0]).toBe(246);
   });
 
+  it.each([1, 2, 4, 8, 10, 11, 12, 19])("use the practice area for %i facts per side", (count) => {
+    const snapshot = structuredClone(factsSnapshot);
+    const sheet = snapshot.sheets[0];
+    for (const side of [sheet.front, sheet.back]) {
+      side.rows.shift();
+      side.rows[0].items = count;
+    }
+    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+
+    for (const page of plan.pages) {
+      const labels = regions(page, "label");
+      const numbered = plan.items.filter((item) => item.side === page.side).map((item) => String(item.number));
+      expect(labels.flatMap(texts)).toEqual(numbered);
+      expect(regions(page, "slot").every(({ rect }) => rect.h === regions(facts, "slot")[0].rect.h)).toBe(true);
+      if (count === 1) {
+        const slot = one(page, "slot").rect;
+        const heading = one(page, "heading").rect;
+        expect(slot.x + slot.w / 2).toBeCloseTo(heading.x + heading.w / 2);
+        continue;
+      }
+      const leftCount = Math.ceil(count / 2);
+      expect(labels.slice(0, leftCount).every(({ rect }) => rect.x === labels[0].rect.x)).toBe(true);
+      expect(labels.slice(leftCount).every(({ rect }) => rect.x > labels[0].rect.x)).toBe(true);
+      for (const column of [labels.slice(0, leftCount), labels.slice(leftCount)]) {
+        expect(column.every(({ rect }, i) => i === 0 || rect.y > column[i - 1].rect.y)).toBe(true);
+        if (column.length > 1) expect(column[column.length - 1].rect.y - column[0].rect.y).toBeGreaterThan(300);
+      }
+    }
+  });
+
   it("keep the answer areas of a side in one or two columns, wherever the blank stands", () => {
     expect([facts, sums, blanks, short, long].map((page) => columnsOf(page).length)).toEqual([2, 1, 1, 2, 2]);
     const kinds = new Set(book.items.filter((i) => i.id.startsWith(`${blanks.id}/`)).map((i) => (i.question as { blank: string }).blank));
