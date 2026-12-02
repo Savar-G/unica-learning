@@ -250,17 +250,24 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const page = payload.pages[item.pageNumber - 1];
       const image = await fake.memory.files.get(page.image.path);
       if (!image) throw new Error("missing published file");
+      // Write an equivalent answer in the measured area. The stored key stays canonical.
+      let text = item.answerValue;
+      if (layout === "collected expression") text = text.split("+").reverse().join("+");
+      if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
+      if (layout === "solution pair") text = text.replace(/^\(([^,]+), ([^)]+)\)$/, "y=$2, x=$1");
+      if (layout === "equation solution") text = `x = ${text}`;
+      const written = text === item.answerValue ? undefined : { itemId: item.itemId, part: item.parts[0].name, text };
       const result = await markPublishedPage(payload, page.number, image, {
         parts: ["straight"], sheetCheck: 1, calibration: {
           version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: page.printContract.coordinates.image,
           marks: page.printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
         },
-      });
+      }, written);
       expect(result.status).toBe("finished");
       const saved = result.rows.find(row => row.expected.identity.itemId === `v2:${item.itemId}`);
       expect([layout, saved?.observation]).toMatchObject([layout, {
         result: "right", teaching: { version: 2, sheetId: item.sheetId, attempt: item.attempt },
-        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.value })),
+        regions: item.parts.map(part => ({ regionId: part.name, result: "right", value: part.kind === "simplified-expression" ? text : part.value })),
       }]);
       if (savedPages.includes(page.number)) continue;
       effective.push(...result.rows);
