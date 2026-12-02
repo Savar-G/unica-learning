@@ -75,9 +75,12 @@ describe("the contract writer", () => {
       if (createSession({ callId: `test-${q.pageNumber}-${q.number}`, package: teachingPackage(q.package) }).package) teachableCount++;
       expect(storedContent({ number: q.number, box: q.box, schemaVersion: payload.schemaVersion, package: q.package }, { source: "workbook", workbookId: WORKBOOK, page: q.pageNumber, question: q.number }).status).toBe("found");
     }
-    // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach.
-    expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - 5);
-    expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - 6);
+    // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach. Maya does
+    // not teach a signed number yet: its package keeps the answer for the parent answer key.
+    const signed = built.items.filter((i) => i.answer.parts.some((p) => p.kind === "signed-number")).length;
+    expect(signed).toBeGreaterThan(0);
+    expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - signed - 5);
+    expect(teachableCount).toBeGreaterThanOrEqual(payload.questions.length - signed - 6);
     const story = payload.questions.find((q) => q.package.id.startsWith("v2:story-problems/"))!;
     expect(story.package.item?.regions[0]?.kind).toBe("box");
     const bracket = payload.questions.find((q) => q.package.id.startsWith("v2:division-brackets/1/back/"))!;
@@ -261,7 +264,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const published = await store.publish(written.payload);
     if (published.status !== "published") throw new Error(JSON.stringify(published));
     payload = store.tables.books[0].payload;
-    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1236]);
+    expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1166]);
   }, 90_000);
 
   const fromStorage = (i: number) => {

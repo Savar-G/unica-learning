@@ -54,8 +54,8 @@ function apply(a: Exact, sign: string, b: Exact): Exact | null {
 }
 
 /**
- * The exact value of a printed expression of numbers, + - × ÷ and round brackets: first what is in brackets, then × and ÷,
- * then + and -, each from the left. Null for anything else, a sign with nothing on one side, or a division by 0.
+ * The exact value of a printed expression of numbers, + - × ÷ and round brackets: first what is in brackets and the minus
+ * sign in front of a number or a bracket, then × and ÷, then + and -, each from the left. Null for anything else, a sign with nothing on one side, or a division by 0.
  */
 export function valueOf(text: string): Exact | null {
   const found = tokens(text);
@@ -65,6 +65,11 @@ export function valueOf(text: string): Exact | null {
   const next = (): Token | undefined => list[at];
   function factor(): Exact | null {
     const token = list[at++];
+    // A minus sign where a number stands makes the opposite of what follows it: -3, -(3 + 5).
+    if (token === "-") {
+      const inside = factor();
+      return inside && exact(-inside.top, inside.bottom);
+    }
     if (token === "(") {
       const inside = sum();
       return inside && list[at++] === ")" ? inside : null;

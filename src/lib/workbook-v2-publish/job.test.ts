@@ -201,7 +201,7 @@ describe("the v2 book job", () => {
     await expect(publishV2Book(deps(store, files), request())).resolves.toMatchObject({ status: "published" });
     const { allocations, books } = fake.memory.store.tables;
     const { payload } = books[0];
-    expect(payload.itemAnswers).toHaveLength(78);
+    expect(payload.itemAnswers).toHaveLength(68);
     if (damage === "missing") payload.itemAnswers.pop();
     if (damage === "duplicate") payload.itemAnswers.at(-1)!.itemId = payload.itemAnswers[0].itemId;
     if (damage === "phrasing") payload.itemAnswers.find((a) => a.shape === "story")!.phrasingId = "not-issued";
@@ -698,7 +698,7 @@ describe("the v2 book job", () => {
     if (result.status !== "published") throw new Error(JSON.stringify(result));
     const { record } = result;
     expect(store.tables.allocations[0].workbookNumber).toBe(3);
-    expect(record).toMatchObject({ httpStatus: 201, status: "published", counts: { pages: 8, questions: 78, itemAnswers: 78, sheets: 4, timeLogs: 2 } });
+    expect(record).toMatchObject({ httpStatus: 201, status: "published", counts: { pages: 8, questions: 68, itemAnswers: 68, sheets: 4, timeLogs: 2 } });
     expect(record.bytes.pdf + record.bytes.images + record.bytes.input).toBe(record.bytes.total);
     const t = record.timingMs;
     expect(t.allocate + t.build + t.upload + t.publish + t.overhead).toBe(t.total);

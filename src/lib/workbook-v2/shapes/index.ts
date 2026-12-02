@@ -13,6 +13,7 @@ import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { signed } from "./signed";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 
@@ -59,4 +60,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalColumn,
   decimalFromFraction,
   fractionExpression,
+  signed,
 ]);
