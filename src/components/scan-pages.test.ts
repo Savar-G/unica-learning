@@ -368,6 +368,7 @@ it("retakes a refused page, keeping the old photo until the server accepts its r
 
 it("shows a receipt after a parent chooses to send a twice-refused scan to the team", async () => {
   const backend = global.fetch;
+  localStorage.clear();
   let requested = false;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (path === "/api/account/scans/candidate/team-review") {

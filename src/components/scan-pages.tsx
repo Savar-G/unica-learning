@@ -1277,7 +1277,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
   const noBook = listing !== null && !listing.pages.length && !photos.length;
   // Step 1: the first visit only, before any photo: the tips, then Scan pages.
-  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !noBook) {
+  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.reviewOffers?.length && !noBook) {
     return <div className="scan-pages is-start">
       {inputs}
       {focusLine}

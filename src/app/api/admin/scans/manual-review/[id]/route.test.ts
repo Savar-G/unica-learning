@@ -1,10 +1,12 @@
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const db = vi.hoisted(() => ({ rpc: vi.fn(), storage: { from: vi.fn() } }));
+const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }));
 const deps = vi.hoisted(() => ({
-  session: vi.fn(), clean: vi.fn(), crops: vi.fn(), mark: vi.fn(), after: vi.fn(),
+  access: vi.fn(), contract: vi.fn(), session: vi.fn(), clean: vi.fn(), crops: vi.fn(), mark: vi.fn(), after: vi.fn(),
 }));
+vi.mock("@/lib/scan-marking-access", () => ({ scanChecksDecision: deps.access }));
+vi.mock("@/lib/workbook-print-contract", () => ({ storedScanPrintContract: deps.contract }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: deps.session }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db }));
 vi.mock("@/lib/scan-photo-server", () => ({ cleanupScanPhoto: deps.clean, SCAN_BUCKET: "scan-photos", scanPath: vi.fn() }));
@@ -23,6 +25,12 @@ const post = (action = "", origin = base) => POST(new Request(base + "/api/admin
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
+  deps.access.mockResolvedValue({ open: true });
+  deps.contract.mockReturnValue({});
+  db.from.mockImplementation(table => {
+    const data = table === "scan_photos" ? placed : { workbooks: { printed_revision: "r" }, image_path: "image", qr_token: "qr" };
+    return { select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data }) };
+  });
   deps.session.mockResolvedValue({ userId: "staff" });
 });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -59,6 +67,17 @@ it("checks the placed page, sends that photo alone, and starts marking once acro
   expect(deps.after).toHaveBeenCalledTimes(1);
   await deps.after.mock.calls[0][0]();
   expect(deps.mark).toHaveBeenCalledWith("family", [id], expect.any(Number));
+});
+
+it("leaves unsupported pages and closed plans unplaced", async () => {
+  deps.access.mockResolvedValueOnce({ open: false, reason: "off" });
+  expect((await post()).status).toBe(403);
+  expect(deps.access).toHaveBeenCalledWith(db, "family", process.env, { child: "child" });
+  deps.contract.mockReturnValueOnce(null).mockReturnValueOnce("unsupported");
+  expect((await post()).status).toBe(409);
+  expect((await post()).status).toBe(409);
+  expect(db.rpc).not.toHaveBeenCalled();
+  expect(deps.crops).not.toHaveBeenCalled();
 });
 
 it("keeps an incomplete sheet check out of marking", async () => {
