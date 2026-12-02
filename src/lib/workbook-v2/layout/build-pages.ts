@@ -148,7 +148,7 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
 
 const STORY = PRINT_RULES.story;
 
-/** The flow text of a word problem and the unit after the reach of its answer area; the work area below the text is empty. */
+/** The flow text of a word problem and the unit beneath the reach of its answer area; the work area below the text is empty. */
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [

@@ -522,13 +522,13 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(drawnTexts.filter((t) => t.includes("½") && t !== "½")).toEqual([]);
   });
 
-  it("finds a unit that its place beside the answer area cannot hold", async () => {
+  it("finds a unit that its place below the answer area cannot hold", async () => {
     const snapshot = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => { s.regionPacks[0].units.length.many = "extraordinarily long centimetres"; });
     const book = { bookId: "long-unit", childId: "child", sheets: [{ sheetId: "story-problems-1", attempt: 1, qr: { front: "long-unit-front", back: "long-unit-back" } }] };
     const plan = planBook({ snapshot, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const problems = checkDrawing(plan.pages, plan.items, await (await typst()).render(plan.pages)).join("\n");
-    expect(problems).toMatch(/^Page 385: the text "extraordinarily long centimetres" of "question-1" is \d+\.\d+ points wide and its place is 118\.$/m);
+    expect(problems).toMatch(/^Page 385: the text "extraordinarily long centimetres" of "question-1" is \d+\.\d+ points wide and its place is 218\.8\.$/m);
   });
 
   it("ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone", async () => {
