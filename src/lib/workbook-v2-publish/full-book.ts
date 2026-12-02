@@ -1,8 +1,7 @@
 // A full-size invented book for the v2 publish path (UNI-141): a Level 3 snapshot of 56 sheets (7 copies of eight invented
 // sheets, written here as TypeScript data) and the plan of a whole book of 54 sheets (108 pages and the 4 of the cover, 112
 // in all; 9 days of 6 sheets). It is the scan conformance book, so it holds each answer layout that marking reads: one
-// area, a quotient and a remainder in two areas, a row of blanks, the digits of places, a quantity, a fraction, an
-// improper fraction and a signed number. The plan is a whole book (UNI-259): its repeats come first, then
+// area, a quotient and a remainder in two areas, a row of blanks, the digits of places and a quantity. The plan is a whole book (UNI-259): its repeats come first, then
 // its new sheets, each part in level order. All content is invented. App code may not name the engine's data files
 // (scripts/engine-guard.mjs, engine-asset-use), so the rows are written out here; validateSnapshot checks them like any
 // other snapshot.
@@ -12,7 +11,7 @@ import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
 /** One sheet of a book plan. The first sheet of each day starts it, so its front page has the time log. */
 export interface PlannedBookSheet { sheetId: string; attempt: number; startsDay: boolean; day: number; reason?: QueueReason }
 
-/** The eight invented sheets: facts, fractions, signed numbers, brackets, remainders, skip counts, columns, bar models and word problems with the CA and US packs. */
+/** The eight invented sheets: facts, brackets, remainders, skip counts, columns, bar models and word problems with the CA and US packs. */
 const EIGHT_SHEETS = {
   format: 1,
   id: "invented-full-level-3-v1",
@@ -52,12 +51,9 @@ const EIGHT_SHEETS = {
         {"id": "table-of-5", "shape": "fact.mul", "items": 9, "limits": {"tables": [5], "second": {"min": 1, "max": 9}, "result": {"min": 0, "max": 100}, "order": "up"}},
         {"id": "hard-tables", "shape": "fact.mul", "items": 11, "limits": {"tables": [6, 7, 8, 9], "second": {"min": 3, "max": 9}, "result": {"min": 0, "max": 100}, "order": "mixed"}},
       ] },
-      back: { instruction: "Work out each one. A number below 0 has a minus sign.", template: "expressions-1x10", rows: [
-        {"id": "sums-opposite-signs", "shape": "int.signed", "items": 2, "limits": {"operation": "add", "size": {"min": 1, "max": 12}, "negativeFirst": "allowed", "negativeSecond": "allowed", "negativeResult": "allowed"}},
-        {"id": "sums-below-0", "shape": "int.signed", "items": 2, "limits": {"operation": "add", "size": {"min": 1, "max": 12}, "negativeFirst": "only", "negativeSecond": "only", "negativeResult": "allowed"}},
-        {"id": "take-away-below-0", "shape": "int.signed", "items": 2, "limits": {"operation": "subtract", "size": {"min": 1, "max": 12}, "negativeFirst": "allowed", "negativeSecond": "only", "negativeResult": "allowed"}},
-        {"id": "products", "shape": "int.signed", "items": 2, "limits": {"operation": "multiply", "size": {"min": 2, "max": 9}, "negativeFirst": "allowed", "negativeSecond": "allowed", "negativeResult": "allowed"}},
-        {"id": "quotients", "shape": "int.signed", "items": 2, "limits": {"operation": "divide", "size": {"min": 2, "max": 9}, "negativeFirst": "allowed", "negativeSecond": "allowed", "negativeResult": "only"}},
+      back: { instruction: "Multiply.", template: "facts-2x10", rows: [
+        {"id": "table-of-4", "shape": "fact.mul", "items": 11, "limits": {"tables": [4], "second": {"min": 0, "max": 10}, "result": {"min": 0, "max": 100}, "order": "up"}},
+        {"id": "up-to-9-times-9", "shape": "fact.mul", "items": 9, "limits": {"tables": [2, 3, 4, 5, 6, 7, 8, 9], "second": {"min": 2, "max": 9}, "result": {"min": 0, "max": 100}, "order": "mixed"}},
       ] },
     },
     {
@@ -66,11 +62,9 @@ const EIGHT_SHEETS = {
         {"id": "sums-to-10", "shape": "fact.add", "items": 11, "limits": {"tables": [1, 2, 3, 4, 5, 6, 7, 8, 9], "second": {"min": 1, "max": 9}, "result": {"min": 2, "max": 10}, "order": "mixed"}},
         {"id": "table-of-6-down", "shape": "fact.add", "items": 9, "limits": {"tables": [6], "second": {"min": 1, "max": 9}, "result": {"min": 0, "max": 20}, "order": "down"}},
       ] },
-      back: { instruction: "Write each fraction in the form it asks for.", template: "expressions-1x10", rows: [
-        {"id": "to-mixed", "shape": "frac.to-mixed", "items": 3, "limits": {"bottom": {"min": 2, "max": 12}, "whole": {"min": 1, "max": 9}, "wholeAnswer": "allowed", "reduces": "allowed"}},
-        {"id": "to-improper", "shape": "frac.to-improper", "items": 3, "limits": {"bottom": {"min": 2, "max": 12}, "whole": {"min": 1, "max": 9}}},
-        {"id": "reduce", "shape": "frac.reduce", "items": 2, "limits": {"bottom": {"min": 4, "max": 60}, "factor": {"min": 2, "max": 12}}},
-        {"id": "reduce-once", "shape": "frac.reduce-once", "items": 2, "limits": {"bottom": {"min": 4, "max": 60}, "factor": {"min": 2, "max": 12}}},
+      back: { instruction: "Take away.", template: "facts-2x10", rows: [
+        {"id": "from-12", "shape": "fact.sub", "items": 9, "limits": {"tables": [12], "second": {"min": 1, "max": 9}, "result": {"min": 0, "max": 20}, "order": "up"}},
+        {"id": "from-11-to-18", "shape": "fact.sub", "items": 11, "limits": {"tables": [11, 12, 13, 14, 15, 16, 17, 18], "second": {"min": 2, "max": 9}, "result": {"min": 2, "max": 9}, "order": "mixed"}},
       ] },
     },
     {

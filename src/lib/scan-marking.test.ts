@@ -16,7 +16,8 @@ import { BC_SKILL_MAP } from "@/lib/assessment";
 import { skillStates } from "@/lib/assessment/skill-state";
 import { cropPlan } from "@/lib/scan-calibration";
 import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
-import { V2_SCAN_LAYOUT_VERSION } from "@/lib/workbook-v2/contract";
+import { divisionAnswer, productAnswer } from "@/lib/workbook-v2/shapes/whole-arithmetic";
+import { V2_SCAN_LAYOUT_VERSION, type AnswerPart } from "@/lib/workbook-v2/contract";
 import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";
@@ -529,6 +530,49 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     s.deferAnswer = "throw";
     expect(await timedRun(s, "photo-a", scripted([{ failure: rateLimit(60_000) }]), "a")).toBe("pending");
     expect(s.pauses).toEqual(["pending"]);
+  });
+
+  const timeAnswer: Step = { answer: { readings: [
+    { ...reading("c1-1", "11:50"), item: "c1" },
+    { ...reading("c1-2", "12:10"), item: "c1" },
+  ] }, cost: 321 };
+  const limit = (ms: number | null): Step => ({ failure: rateLimit(ms) });
+  const unknown: Step = { unknown: true };
+  const captureCases: {
+    name: string; steps: Step[]; notices: (number | null)[]; settles: string[]; charges: (number | null)[];
+    refusal?: "attempts" | "budget" | "price-unverified" | "terminal"; failSettle?: string; refuseClean?: boolean;
+  }[] = [
+    { name: "wait over the cap", steps: [limit(60_000)], notices: [60_000], settles: ["d0"], charges: [0] },
+    { name: "last 429 without Retry-After", steps: [limit(1_000), limit(null)], notices: [null], settles: ["d0", "d1"], charges: [0, 0] },
+    { name: "last settlement throws", steps: [limit(1_000), limit(60_000)], notices: [], settles: ["d0", "d1", "d1"], charges: [0, null], failSettle: "d1" },
+    { name: "first settlement throws", steps: [limit(60_000)], notices: [], settles: ["d0", "d0"], charges: [null], failSettle: "d0" },
+    { name: "store rejects clean evidence", steps: [limit(60_000), unknown], notices: [], settles: ["d0", "d1"], charges: [null, null], refuseClean: true },
+    { name: "both attempts fail without known cost", steps: [unknown, unknown], notices: [], settles: ["d0", "d1"], charges: [null, null] },
+    { name: "retry fails without a 429", steps: [limit(1_000), unknown], notices: [], settles: ["d0", "d1"], charges: [0, null] },
+    { name: "retry succeeds", steps: [limit(1_000), timeAnswer], notices: [], settles: ["d0", "d1"], charges: [0, 321] },
+    { name: "dispatch-count refusal after a clean 429", steps: [limit(1_000)], notices: [1_000], settles: ["d0"], charges: [0], refusal: "attempts" },
+    ...(["budget", "price-unverified", "terminal"] as const).map(refusal => ({
+      name: `${refusal} refusal after a clean 429`, steps: [limit(1_000)], notices: [], settles: ["d0"], charges: [0], refusal,
+    })),
+  ];
+  it.each(captureCases)("finishes an optional time reading and reports only its last confirmed rate limit: $name", async (row) => {
+    const f = frame();
+    f.held = new Map([[1, "covered"], [2, "covered"], [3, "covered"]]);
+    const start = { x: 10, y: 300, width: 40, height: 25 }, finish = { ...start, x: 80 };
+    f.timeLogFields = [{ name: "start", box: start, reach: start }, { name: "finish", box: finish, reach: finish }];
+    f.cropTimeBox = async () => new Uint8Array([1]);
+    const s = new Store(f), notices = vi.fn(), admit = s.admit.bind(s);
+    if (row.failSettle) s.settleFails.add(row.failSettle);
+    s.refuseClean = row.refuseClean ?? false;
+    let admission = 0;
+    s.admit = async (ref, token, model) => ++admission === 2 && row.refusal ? row.refusal : admit(ref, token, model);
+    expect(await timedRun(s, f.photo, scripted([...row.steps]), "capture", [], { onRateLimit: notices })).toBe("finished");
+    expect(notices.mock.calls).toEqual(row.notices.map(ms => [ms]));
+    expect(s.settles).toEqual(row.settles);
+    expect([...s.spend.values()].map(receipt => [receipt.reserved, receipt.charged])).toEqual(row.charges.map(charge => [10_000, charge]));
+    expect(s.jobs.get(f.photo)).toMatchObject({ done: true, deferrals: 0 });
+    expect(s.pauses).toEqual([]);
+    expect(s.events).toEqual([]);
   });
 
   it("tells the caller about a confirmed rate limit with its Retry-After, and about nothing else", async () => {
@@ -1848,16 +1892,23 @@ it("reads the two time fields in the answer request and leaves answer effects in
       { name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last },
     ] }],
   } as PagePrintContract;
+  const unclear = { state: "unclear" as const, start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
   const time = (region: string, text: string | null) => ({ ...reading(region, text, text === null ? "blurry" : null), item: "c1" });
   const cases: { fields: (string | null)[]; result: TimeLogReading | undefined; absent?: boolean; cutOff?: (typeof box)[]; fail?: boolean }[] = [
-    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", minutes: 18 } },
-    { fields: ["", ""], result: { state: "blank", start: null, finish: null, minutes: null } },
-    { fields: [null, "9:23"], result: { state: "unclear", start: null, finish: "9:23", minutes: null } },
-    { fields: ["09:23", "09:05"], result: { state: "unclear", start: "09:23", finish: "09:05", minutes: null } },
-    { fields: ["09:05"], result: { state: "unclear", start: "09:05", finish: null, minutes: null } },
+    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", startMinutes: 545, endMinutes: 563, minutes: 18 } },
+    { fields: ["11:50", "12:10"], result: { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 } },
+    { fields: ["", ""], result: { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null } },
+    { fields: [null, "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:23", "09:05"], result: { ...unclear, start: "09:23", finish: "09:05" } },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" } },
+    { fields: ["9:5", "9:23"], result: { ...unclear, start: "9:5", finish: "9:23" } },
+    { fields: ["9:\0", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["9:\ud800", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:05"], result: { ...unclear, start: "09:05" } },
     { fields: ["09:05", "09:23"], result: undefined, absent: true },
-    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: { state: "unclear" as const, start: null, finish: null, minutes: null } })),
-    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", minutes: 18 }, fail: true },
+    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: unclear })),
+    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", startMinutes: 545, endMinutes: 563, minutes: 18 }, fail: true },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" }, fail: true },
   ];
   for (const row of cases) {
     const f = Object.assign(frame("photo-time", [12]), {
@@ -1889,6 +1940,67 @@ it("reads the two time fields in the answer request and leaves answer effects in
     expect(writeCapture).toHaveBeenCalledTimes(row.absent ? 0 : 1);
     expect([...store.items.values()][0].observation.result).toBe("right");
     expect(store.events).toHaveLength(1);
+  }
+});
+
+it("reads the time boxes on a first page whose answers need no reading and never changes its marks", async () => {
+  const first = { x: 10, y: 300, width: 40, height: 25 }, last = { ...first, x: 80 };
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "capture", kind: "time-log", box: first, fields: [{ name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last }] }],
+  } as PagePrintContract;
+  const times = { readings: [["c1-1", "11:50"], ["c1-2", "12:10"]].map(([region, text]) => ({ ...reading(region, text), item: "c1" })) };
+  const read: TimeLogReading = { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 };
+  const unclear: TimeLogReading = { state: "unclear", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
+  const all = new Map([[1, "covered"], [2, "covered"], [3, "covered"]] as const);
+  // Each case runs a second photo of the page (or a covered one) with and without its time boxes: the marks must match.
+  const cases: { name: string; held?: typeof all; scoredFirst: boolean; ai: (requests: AiJsonRequest[]) => MarkingClientFactory;
+    timeLog: TimeLogReading; sent: boolean; refuseSettle?: boolean; short?: boolean; fullBudget?: boolean;
+    crop?: "missing" | "start" | "finish" | "invalid" | "throws" | "cut-off" }[] = [
+    { name: "answers already scored", scoredFirst: true, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "every answer covered", held: all, scoredFirst: false, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "marking client off", scoredFirst: true, ai: () => () => null, timeLog: unclear, sent: false },
+    { name: "admission refuses", scoredFirst: true, ai: requests => client(times, requests, null, "unpriced"), timeLog: unclear, sent: false },
+    { name: "the shared monthly budget is full", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, fullBudget: true },
+    { name: "time is short", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, short: true },
+    ...(["missing", "start", "finish", "invalid", "throws", "cut-off"] as const).map(crop => ({
+      name: `crop unavailable: ${crop}`, scoredFirst: true, ai: (requests: AiJsonRequest[]) => client(times, requests), timeLog: unclear, sent: false, crop,
+    })),
+    { name: "provider failure", scoredFirst: true, ai: requests => client(async () => { throw Error("PRIVATE"); }, requests), timeLog: unclear, sent: true },
+    { name: "settlement failure", scoredFirst: true, ai: requests => client(times, requests, 321), timeLog: read, sent: true, refuseSettle: true },
+  ];
+  for (const row of cases) {
+    const outcome = async (withTimes: boolean) => {
+      const cropTimeBox: MarkingFrame["cropTimeBox"] = row.crop === "missing" ? undefined : async (_image, box) => {
+        if (row.crop === "throws") throw Error("unreadable crop");
+        if ((row.crop === "start" && box === first) || (row.crop === "finish" && box === last)) return null;
+        return new Uint8Array(row.crop === "invalid" ? [] : [1]);
+      };
+      const later: MarkingFrame = { ...frame("photo-later"), ...(row.held ? { held: row.held } : {}),
+        ...(withTimes ? { timeLogFields: timeLogFields(contract, () => row.crop !== "cut-off"), cropTimeBox } : {}) };
+      const store = new Store(frame("photo-first"), later), requests: AiJsonRequest[] = [];
+      if (row.scoredFirst) expect(await run(store, "photo-first", client(output(["0", "12", "9"])))).toBe("finished");
+      store.clock += 181_000;
+      const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
+      const before = store.settles.length, priorAdmissions = store.roles.length;
+      if (withTimes && row.refuseSettle) store.settleFails.add(`d${store.spend.size}`);
+      if (withTimes && row.fullBudget) store.spend.set("shared", { period: new Date(store.clock).toISOString().slice(0, 7), reserved: MARKING_CAP_MICROS, charged: null });
+      const ai = withTimes ? row.ai(requests) : () => { throw Error("no call without time boxes"); };
+      const status = await runScanMarking(store, { parent: P, photo: later.photo }, later.photo, ai,
+        () => new Date(store.clock).toISOString(), { aiTimeLeftMs: row.short ? () => 1 : undefined });
+      return { status, items: [...store.items.values()].map(m => m.observation), events: store.events.length, pauses: store.pauses,
+        timeLog: extract.mock.calls[0]?.[5], requests, settles: store.settles.length - before, admissions: store.roles.length - priorAdmissions };
+    };
+    const without = await outcome(false), withTimes = await outcome(true);
+    expect(withTimes, row.name).toMatchObject({ status: without.status, items: without.items, events: without.events, pauses: without.pauses, timeLog: row.timeLog });
+    expect(withTimes.settles, row.name).toBe(row.refuseSettle ? 2 : Number(row.sent));
+    expect(withTimes.requests, row.name).toHaveLength(Number(row.sent));
+    if (row.crop) expect(withTimes.admissions, row.name).toBe(0);
+    if (row.fullBudget) expect(withTimes.admissions, row.name).toBe(1);
+    if (row.sent) {
+      const metadata = withTimes.requests[0].content[0];
+      if (metadata.type !== "text") throw Error("request metadata");
+      expect(JSON.parse(metadata.text).items.map((i: { region: string }) => i.region), row.name).toEqual(["c1-1", "c1-2"]);
+    }
   }
 });
 
@@ -1928,45 +2040,51 @@ it("marks a grouped answer against the key and keeps the raw text the child wrot
 });
 
 describe("v2 answer layouts", () => {
-  type Part = { name: string; kind: "whole-number" | "digit" | "quantity"; value: string };
-  function v2Frame(parts: Part[]): MarkingFrame {
+  function v2Frame(parts: AnswerPart[]): MarkingFrame {
     const f = frame("layout-photo", [999]), question = f.questions[0];
     question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1, parts };
     question.regions = parts.map((p, n) => ({ id: p.name, kind: "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
     return f;
   }
   const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
-  const mark = (parts: Part[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
-  const division = (quotient: string, remainder: string): Part[] => [
-    { name: "quotient", kind: "whole-number", value: quotient }, { name: "remainder", kind: "whole-number", value: remainder }];
+  const mark = (parts: AnswerPart[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
+  const withRemainder = divisionAnswer(291, 23, 2).parts;
+  const noRemainder = divisionAnswer(276, 23, 2).parts;
+
+  it("marks the product of two two-digit factors and an exact quotient in a single answer area", () => {
+    const product = productAnswer(48, 75).parts;
+    expect(mark(product, ["3,600"])).toMatchObject({ result: "right", readAnswerText: "3,600" });
+    expect(mark(product, ["3360"]).result).toBe("wrong");
+    expect(mark(divisionAnswer(276, 23, 1).parts, ["12"]).result).toBe("right");
+  });
 
   it("marks a quotient and a remainder in two areas", () => {
-    const rows: [Part[], (string | null)[], string | null, string][] = [
-      [division("9", "1"), ["9", "1"], "right", "certain"],
-      [division("9", "1"), ["9", "R1"], "right", "certain"],
-      [division("9", "1"), ["9", "r 1"], "right", "certain"],
-      [division("9", "1"), ["9", "R2"], "wrong", "certain"],
-      [division("9", "1"), ["8", "1"], "wrong", "certain"],
-      [division("9", "1"), ["9 R1", ""], null, "uncertain"],
-      [division("9", "1"), ["9", ""], null, "certain"],
-      [division("9", "1"), ["", ""], "blank", "certain"],
-      [division("9", "0"), ["9", ""], "right", "certain"],
-      [division("9", "0"), ["8", ""], "wrong", "certain"],
-      [division("9", "0"), ["", ""], "blank", "certain"],
-      [division("9", "0"), [null, ""], null, "uncertain"],
-      [division("9", "0"), ["9", "R0"], "right", "certain"],
-      [division("9", "0"), ["", "0"], null, "certain"],
+    const rows: [AnswerPart[], (string | null)[], string | null, string][] = [
+      [withRemainder, ["12", "15"], "right", "certain"],
+      [withRemainder, ["12", "R15"], "right", "certain"],
+      [withRemainder, ["12", "r 15"], "right", "certain"],
+      [withRemainder, ["12", "R5"], "wrong", "certain"],
+      [withRemainder, ["13", "15"], "wrong", "certain"],
+      [withRemainder, ["12 R15", ""], null, "uncertain"],
+      [withRemainder, ["12", ""], null, "certain"],
+      [withRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, ["12", ""], "right", "certain"],
+      [noRemainder, ["11", ""], "wrong", "certain"],
+      [noRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, [null, ""], null, "uncertain"],
+      [noRemainder, ["12", "R0"], "right", "certain"],
+      [noRemainder, ["", "0"], null, "certain"],
     ];
     for (const [parts, values, result, certainty] of rows) {
       const marked = mark(parts, values);
       expect([parts[1].value, values, marked.result, marked.state, marked.certainty]).toEqual([parts[1].value, values, result, result === null ? "pending" : "scored", certainty]);
     }
     // The blank remainder 0 stays blank in its own reading; only the mark of the item follows the quotient.
-    expect(mark(division("9", "0"), ["9", ""]).regions).toMatchObject([{ regionId: "quotient", result: "right" }, { regionId: "remainder", result: "blank", text: "" }]);
+    expect(mark(noRemainder, ["12", ""]).regions).toMatchObject([{ regionId: "quotient", result: "right" }, { regionId: "remainder", result: "blank", text: "" }]);
   });
 
   it("marks a chain of blanks with one wrong as wrong, and reads a leading zero as the number", () => {
-    const chain: Part[] = ["12", "15", "18", "21"].map((value, n) => ({ name: `blank-${n + 1}`, kind: "whole-number", value }));
+    const chain: AnswerPart[] = ["12", "15", "18", "21"].map((value, n) => ({ name: `blank-${n + 1}`, kind: "whole-number", value }));
     expect(mark(chain, ["12", "15", "18", "21"])).toMatchObject({ result: "right", state: "scored" });
     expect(mark(chain, ["12", "16", "18", "21"])).toMatchObject({ result: "wrong", state: "scored", regions: [{ result: "right" }, { result: "wrong", value: "16" }, { result: "right" }, { result: "right" }] });
     expect(mark(chain, ["12", "16", null, "21"])).toMatchObject({ result: null, state: "pending" });
@@ -1974,7 +2092,7 @@ describe("v2 answer layouts", () => {
   });
 
   it("reads an area reported blank with no text and no issue as blank, as v1 does", () => {
-    const f = v2Frame(division("9", "0"));
+    const f = v2Frame(noRemainder);
     const blank = (region: string) => ({ item: "i1", region, state: "blank", text: null, issue: null, verdict: null, reason: null });
     expect(readMarkingOutput(f, { readings: [blank("r1"), blank("r1-2")] })[0]).toMatchObject({ result: "blank", state: "scored", readAnswerText: "" });
     expect(readMarkingOutput(f, { readings: [{ ...blank("r1"), issue: "blurry" }, blank("r1-2")] })[0]).toMatchObject({ result: null, state: "pending" });

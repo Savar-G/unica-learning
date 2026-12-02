@@ -36,6 +36,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^public\//,
   /^src\/lib\/database.*\.ts$/,
   /^src\/lib\/workbook-curriculum\//,
+  // Scan marking and workbook planning share this module. The affected tests include pinned Git fixtures.
+  /^src\/lib\/workbook-v2-results\/marks\.ts$/,
   /^src\/lib\/question-package.*\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,

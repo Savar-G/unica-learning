@@ -21,6 +21,15 @@ import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { signedRegistration } from "./registrations/int-signed";
 
+import { decimalPlaceNameRegistration } from "./registrations/decimal-place-name";
+import { decimalPlaceRegistration } from "./registrations/decimal-place";
+import { decimalToFractionRegistration } from "./registrations/decimal-to-fraction";
+import { decimalExpressionRegistration } from "./registrations/decimal-expression";
+import { decimalColumnRegistration } from "./registrations/decimal-column";
+import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
+
+import { fractionExpressionRegistration } from "./registrations/frac-expression";
+
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
 // Every shape in SHAPES must appear here once; shapes.test.ts checks both lists.
@@ -44,5 +53,12 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   toImproperRegistration,
   reduceStepsRegistration,
   reduceOnceRegistration,
+  decimalPlaceRegistration,
+  decimalToFractionRegistration,
+  decimalExpressionRegistration,
+  decimalColumnRegistration,
+  fromFractionRegistration,
+  decimalPlaceNameRegistration,
+  fractionExpressionRegistration,
   signedRegistration,
 ];

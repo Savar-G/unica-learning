@@ -126,7 +126,8 @@ begin
     reply := public.scan_marking_command('claim',p,ph,tok,args);
     if reply->>'token' is distinct from tok::text then raise exception 'v2_claim_failed %',reply; end if;
     duration := case n when 1 then '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb
-      when 2 then '{"state":"unclear","start":"9:05","finish":null,"minutes":null}'::jsonb
+      -- UNI-246: a read outside 1 to 90 minutes is saved as unclear.
+      when 2 then '{"state":"read","start":"9:00","finish":"10:31","minutes":91}'::jsonb
       when 3 then '{"state":"read","start":"9:05","finish":"9:23","minutes":9999}'::jsonb
       when 4 then null
       when 6 then '{"state":"blank","start":null,"finish":null,"minutes":null}'::jsonb
@@ -174,7 +175,7 @@ begin
     execute 'set local role service_role';
     if public.recover_scan_time_log(gen_random_uuid(),ph) then raise exception 'foreign_capture_recovered'; end if;
     retried := public.recover_scan_time_log(p,ph);
-    if retried is distinct from (n in (1,2,5,7)) or public.recover_scan_time_log(p,ph)
+    if retried is distinct from (n in (1,2,5,7,8)) or public.recover_scan_time_log(p,ph)
       then raise exception 'recovery_not_idempotent_%',n; end if;
     execute 'reset role';
     if n not in (10,12) and exists(select 1 from public.scan_marking_jobs j where photo_id=ph and j.pending_time_log is not null)
@@ -182,7 +183,8 @@ begin
     if n=10 then delete from public.child_deletions where child_id=c; end if;
     if n=12 then update public.parents set deletion_requested_at=null where id=p; end if;
     want_state := case when n=1 then 'blank' when n=2 then 'unclear' when n in (5,6,7,8) then 'read' else 'pending' end;
-    want_minutes := case when n in (5,6,7) then 18 when n=8 then 11 else null end;
+    -- UNI-246: a later read replaces a read day (case 8); a later blank does not (case 6).
+    want_minutes := case when n in (5,6,7,8) then 18 else null end;
     if not exists(select 1 from public.workbook_time_logs where workbook_id=w and reading_state=want_state and minutes is not distinct from want_minutes)
       then raise exception 'wrong_time_state_case_%',n; end if;
     if (select count(*) from public.scan_marking_items where workbook_id=w and observation->>'result'='right' and original_event is null) <> 1
