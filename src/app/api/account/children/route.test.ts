@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { MAX_CHILDREN } from "@/lib/account";
 import { POST } from "./route";
 
+vi.mock("server-only", () => ({}));
+
 const creationId = "00000000-0000-4000-8000-000000000266";
 const rows = new Map<string, { id: string; parent_id: string; interests?: string[] }>();
 let count = 0;
