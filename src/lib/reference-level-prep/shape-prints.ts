@@ -27,6 +27,11 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.to-improper": "a mixed number w a/b = □ on one line in lowest terms, a bottom of 2 to 16 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "decimal.place": "the value of the last decimal place as a fraction",
+  "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
+  "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
+  "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
+  "decimal.from-fraction": "a fraction converted to a terminating decimal",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 

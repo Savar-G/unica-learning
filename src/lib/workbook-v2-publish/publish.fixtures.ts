@@ -37,8 +37,17 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** The scan conformance book: the full-size book of the publish route, with the same snapshot and plan. */
-export const scanConformanceRequest = (): PublishRequest => fullRequest();
+/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
+export function scanConformanceRequest(): PublishRequest {
+  const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
+    if (sheet.id !== "add-and-take-away") return sheet;
+    const rows = sheet.back.rows.map(row => row.id === "reduce-once"
+      ? { id: "exact-decimals", shape: "decimal.from-fraction", items: row.items, limits: { expressions: ["1/2", "1/4", "3/4"] } }
+      : row);
+    return { ...sheet, back: { ...sheet.back, rows } };
+  });
+  return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
+}
 
 /** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
 export const drawnPages: PageModel[] = [];
