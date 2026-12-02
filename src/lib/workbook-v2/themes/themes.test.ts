@@ -174,6 +174,21 @@ describe("book theme rotation", () => {
     expect(interestForBook("child-a", 3, ["animals", "space"])).toBe("animals");
   });
 
+  it("cycles through selected interests in order and repeats the default cycle for any child", () => {
+    const themes = Array.from({ length: 16 }, (_, i) => interestForBook("fixture", i + 1));
+    fc.assert(fc.property(
+      fc.uuid(),
+      fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER - themes.length }),
+      fc.shuffledSubarray(themes, { minLength: 1, maxLength: 3 }),
+      (child, book, picks) => {
+        const expected = picks[(book - 1) % picks.length];
+        expect(interestForBook(child, book, picks)).toBe(expected);
+        expect(interestForBook(child, book + picks.length, picks)).toBe(expected);
+        expect(interestForBook(child, book + themes.length)).toBe(interestForBook(child, book));
+      },
+    ));
+  });
+
   it("keeps the story's actions and named words across all four noun sets", () => {
     const base = { ...SCENARIO, interest: "default", words: { maker: { one: "student", many: "students" } } };
     const defaults = ["groups", "share", "measure"].map((kind) => ({ ...base, kind }));
