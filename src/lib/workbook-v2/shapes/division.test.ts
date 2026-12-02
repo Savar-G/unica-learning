@@ -1,5 +1,6 @@
 // What the harness (testing/shape-harness.ts) does not say of the three division shapes: every dividend of 2 and 3 digits
 // against plain division, which question a seed picks, how hard whole kinds of questions are, and the form of a row.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
 import { repeatNotices, sheetItems } from "../build/items";
@@ -8,6 +9,8 @@ import { pick, seedFrom } from "../hash";
 import { fitProblem, needsOf, TEMPLATES } from "../layout/templates";
 import { divisionProblem } from "../testing/division-steps";
 import { divisionBook, factsBook } from "../testing/sample";
+import { solveDivision } from "./division-rows";
+import { divisionAnswer } from "./whole-arithmetic";
 import { divLong, type DivLongLimits } from "./div-long";
 import { divRemainder, type DivRemainderLimits } from "./div-remainder";
 import { divFact } from "./div-fact";
@@ -214,4 +217,38 @@ describe("the difficulty of a long division", () => {
     kinds.slice(1).forEach((kind, i) => expect(kind.easiest).toBeGreaterThan(kinds[i].hardest));
     expect(kinds).toHaveLength(5);
   });
+});
+
+describe("long division answer keys for a two-digit divisor", () => {
+  const divisor = fc.integer({ min: 10, max: 99 });
+  it("recovers the quotient and remainder from each valid key in either notation", () => {
+    fc.assert(fc.property(divisor, fc.integer({ min: 1, max: 9999 }), fc.nat(98), (by, quotient, extra) => {
+      const remainder = extra % by;
+      const dividend = by * quotient + remainder;
+      const expected = { parts: [
+        { name: "quotient", kind: "whole-number", value: String(quotient) },
+        { name: "remainder", kind: "whole-number", value: String(remainder) },
+      ] };
+      expect(divisionAnswer(dividend, by, 2)).toEqual(expected);
+      for (const form of ["line", "bracket"] as const) {
+        const question = ask(dividend, by, 2, form);
+        expect(solveDivision(rowsOf(question), () => true)).toEqual({ question, answer: expected });
+        const single = ask(dividend, by, 1, form);
+        const read = solveDivision(rowsOf(single), () => true);
+        if (remainder === 0) {
+          const exact = { parts: [{ name: "answer", kind: "whole-number", value: String(quotient) }] };
+          expect(read).toEqual({ question: single, answer: exact });
+          expect(divisionAnswer(dividend, by, 1)).toEqual(exact);
+        } else expect(read).toBeNull();
+      }
+    }), { seed: 274, numRuns: 120, examples: [[99, 1001, 0], [99, 9999, 98], [10, 10, 0], [25, 4008, 1], [50, 2000, 0]] });
+  });
+
+  it("refuses a one-part key when a remainder is needed", () => {
+    expect(() => divisionAnswer(100001, 25, 1)).toThrow(RangeError);
+  });
+
+  it.each([["1000000÷20=□"], ["100000÷100=□"], ["100000÷0=□"], ["□R□", "09)100000"]])(
+    "rejects malformed or oversized division rows (%s)", (...rows) => expect(solveDivision(rows, () => true)).toBeNull(),
+  );
 });
