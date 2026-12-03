@@ -88,10 +88,10 @@ export const quadraticFormula: Shape<Limits, Question> = {
   },
   solveAgain(rows) {
     const text = expressionOf(rows) ?? "";
-    const fractional = /^x\^2\+x\/2=(\d+)\/16, x$/.exec(text);
-    const scaled = /^2x\^2(-\d+)x(-\d+)=0, x$/.exec(text);
-    const difference = /^x\^2-(\d+)=0, x$/.exec(text);
-    const leading = /^x\^2\/2-x\/2=(\d+), x$/.exec(text);
+    const fractional = /^x\^2\+x\/2=([1-9]\d{0,2})\/16, x$/.exec(text);
+    const scaled = /^2x\^2(-[1-9]\d{0,2})x(-[1-9]\d{0,2})=0, x$/.exec(text);
+    const difference = /^x\^2-([1-9]\d{0,2})=0, x$/.exec(text);
+    const leading = /^x\^2\/2-x\/2=([1-9]\d{0,2}), x$/.exec(text);
     let a: number, b: number, c: number, question: Question;
     if (fractional) {
       a = 16;
@@ -102,6 +102,7 @@ export const quadraticFormula: Shape<Limits, Question> = {
       a = 2;
       b = Number(scaled[1]);
       c = Number(scaled[2]);
+      if (c !== -(b * b)) return null;
       question = { form: "scaled", size: -b / 2 };
     } else if (difference) {
       a = 1;
@@ -117,8 +118,7 @@ export const quadraticFormula: Shape<Limits, Question> = {
     if (
       !Number.isInteger(question.size) ||
       question.size < full.size.min ||
-      question.size > full.size.max ||
-      equation(question).prompt !== text
+      question.size > full.size.max
     )
       return null;
     // Substitute quarter-integers into the coefficients recovered from the printed equation.
@@ -126,6 +126,10 @@ export const quadraticFormula: Shape<Limits, Question> = {
       (k) => a * k * k + 4 * b * k + 16 * c === 0,
     );
     if (roots.length !== 2) return null;
-    return { question, answer: key(fraction(roots[0], 4), fraction(roots[1], 4)) };
+    const value = roots.map(k => {
+      if (k % 4 === 0) return String(k / 4);
+      return k % 2 === 0 ? `${k / 2}/2` : `${k}/4`;
+    }).join(", ");
+    return { question, answer: { parts: [{ name: "answer", kind: "quadratic-solutions", value }] } };
   },
 };
