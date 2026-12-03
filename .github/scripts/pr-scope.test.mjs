@@ -114,6 +114,19 @@ test("worker-only PR runs voice-worker without engine, unit, or lint-and-types",
   assert.equal(scope.runMayaBehaviour, false);
 });
 
+test("placement engine and simulation PRs run the assessment launch bars; full runs always do; others do not", () => {
+  for (const file of ["src/lib/assessment-v2/steps.ts", "src/lib/assessment-v2-sim/child.ts"]) {
+    const scope = classifyScope({ eventName: "pull_request", changedFiles: [file] });
+    assert.equal(scope.mode, "affected");
+    assert.equal(scope.runAssessmentBars, true, file);
+  }
+  for (const file of ["src/lib/assessment/report.ts", "src/lib/assessment-v2.md", "src/lib/maya/claim.ts", "docs/ci/README.md"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runAssessmentBars, false, file);
+  }
+  assert.equal(classifyScope({ eventName: "pull_request", changedFiles: ["scripts/assessment-bars.ts"] }).runAssessmentBars, true);
+  assert.equal(classifyScope({ eventName: "push", changedFiles: ["docs/ci/README.md"] }).runAssessmentBars, true);
+});
+
 test("scoped Maya and family-time PRs enable their targeted suites", () => {
   const maya = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/maya/claim.ts"] });
   assert.equal(maya.mode, "affected");

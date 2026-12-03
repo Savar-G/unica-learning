@@ -20,6 +20,7 @@
     "import:curriculum": "node scripts/import-curriculum.mjs",
     "audit:curriculum-templates": "node scripts/audit-curriculum-templates.mjs",
     "area-levels:check": "node scripts/area-level-check.mjs",
+    "assessment:bars": "node scripts/assessment-bars.mjs",
     "maya:text": "node scripts/maya-text.mjs",
     "maya:demo-child": "node scripts/maya-demo-child.mjs",
     "maya:practice": "node scripts/maya-practice.mjs",

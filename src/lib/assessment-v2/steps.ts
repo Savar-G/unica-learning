@@ -1,6 +1,7 @@
 // The test written as one plain procedure. Each `yield` names the topic of the next question and gets back right or
 // wrong. The driver in engine.ts replays the answers so far through it, so the procedure keeps no state of its own
 // between calls.
+import type { TopicLine } from "./topic-line";
 import type { LadderLevel, LevelOutcome, PlacementRules, TopicCheckStep } from "./types";
 
 /** Asks about topics (yields a topic id, receives right or wrong) and returns T. */
@@ -71,6 +72,7 @@ export class Search {
   constructor(
     private readonly ladder: readonly LadderLevel[],
     readonly rules: PlacementRules,
+    private readonly line: TopicLine,
   ) {}
 
   record(rung: number, passed: boolean, by: LevelOutcome["by"]) {
@@ -143,7 +145,7 @@ export class Search {
     }
     const missed: string[] = [];
     let knownFail = false;
-    for (const topicId of keyTopicIds(this.ladder[rung - 1])) {
+    for (const topicId of this.line.keyIds(rung)) {
       const verdict = this.verdicts.get(topicId);
       if (verdict === false) knownFail = true;
       this.probing = true;

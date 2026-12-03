@@ -15,7 +15,7 @@ import type {
 
 export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, assessed: Assessed, answers: GivenAnswer[]): PlacementResult {
   const ref = (at: number) => ({ levelId: ladder[line.rungOf(at) - 1].id, topicId: line.id(at) });
-  const rungOf = new Map(line.topics.map((topic, at) => [topic.id, line.rungOf(at)]));
+  const rungOf = (topicId: string) => line.rungOf(line.index.get(topicId)!);
   const { start, gaps, rootCause } = assessed;
   const cutStep = search.cut;
   const status = cutStep === 2 || cutStep === 3 ? "early-sign" : start < line.end ? "placed" : "clear";
@@ -32,15 +32,15 @@ export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, as
     levelEvidence: levelEvidence(ladder, line, search, rungOf),
     topicStates: topicStates(line, search, answers, ref),
     levels: search.outcomes,
-    answers: answers.map((given) => ({ ...given, levelId: ladder[rungOf.get(given.topicId)! - 1].id })),
+    answers: answers.map((given) => ({ ...given, levelId: ladder[rungOf(given.topicId) - 1].id })),
   };
 }
 
 /** One state per level. Levels above the highest one the test asked about, probed or tried to probe are not reached. */
-function levelEvidence(ladder: Ladder, line: TopicLine, search: Search, rungOf: Map<string, number>): LevelEvidence[] {
+function levelEvidence(ladder: Ladder, line: TopicLine, search: Search, rungOf: (topicId: string) => number): LevelEvidence[] {
   const askedSteps = new Map<number, Set<number>>();
   for (const { topicId, step } of search.asked) {
-    const rung = rungOf.get(topicId)!;
+    const rung = rungOf(topicId);
     askedSteps.set(rung, (askedSteps.get(rung) ?? new Set()).add(step));
   }
   const rungOfLevel = new Map(ladder.map((level, i) => [level.id, i + 1]));
@@ -69,12 +69,20 @@ function topicStates(
   answers: GivenAnswer[],
   ref: (at: number) => { levelId: string; topicId: string },
 ): TopicEvidence[] {
+  const givenOn = new Map<string, boolean[]>();
+  for (const a of answers) {
+    const list = givenOn.get(a.topicId);
+    if (list) list.push(a.right);
+    else givenOn.set(a.topicId, [a.right]);
+  }
+  const outsideProbe = new Set(search.asked.filter((q) => !q.inProbe).map((q) => q.topicId));
   const out: TopicEvidence[] = [];
-  for (const [at, topic] of line.topics.entries()) {
-    const given = answers.filter((a) => a.topicId === topic.id).map((a) => a.right);
-    if (given.length === 0) continue;
+  const asked = [...givenOn.keys()].map((id) => line.index.get(id)!).sort((a, b) => a - b);
+  for (const at of asked) {
+    const topic = line.topics[at];
+    const given = givenOn.get(topic.id)!;
     const verdict = search.verdictOf(topic.id) ?? null;
-    const inProbeOnly = search.asked.filter((q) => q.topicId === topic.id).every((q) => q.inProbe);
+    const inProbeOnly = !outsideProbe.has(topic.id);
     const state: TopicEvidenceState =
       verdict === true
         ? "passed-test-questions"

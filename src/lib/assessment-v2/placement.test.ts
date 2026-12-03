@@ -319,6 +319,38 @@ describe("determinism and plain data", () => {
     expect(roundTripped.outcome).toEqual(plain.outcome);
     expect(JSON.parse(JSON.stringify(plain.state))).toEqual(plain.state);
   });
+
+  it("returns frozen states, so a state can never change after it is made", () => {
+    const state = begin(6, 42);
+    const served = next(state) as ServedQuestion;
+    const after = answer(state, served, true);
+    for (const value of [state, after, state.ladder[2].groups[0].topics[0], state.rules.topicCheck[0], after.answers, after.answers[0], served]) {
+      expect(Object.isFrozen(value)).toBe(true);
+    }
+    expect(() => after.answers.push(after.answers[0])).toThrow(TypeError);
+  });
+
+  it("answers the same state two ways, each as a replay of its own answers would", () => {
+    const fromJson = (state: PlacementState) => JSON.parse(JSON.stringify(state)) as PlacementState;
+    let state = begin(6, 42);
+    for (let i = 0; i < 5; i++) state = answer(state, next(state) as ServedQuestion, i !== 2);
+    const served = next(state) as ServedQuestion;
+    const right = takeTest(answer(state, served, true), noisyChild(1));
+    const wrong = takeTest(answer(state, served, false), noisyChild(2));
+    expect(next(state)).toEqual(served);
+    expect(right.outcome).toEqual(result(fromJson(right.state)));
+    expect(wrong.outcome).toEqual(result(fromJson(wrong.state)));
+    expect(right.state.answers[5].right).toBe(true);
+    expect(wrong.state.answers[5].right).toBe(false);
+  });
+
+  it("shares a ladder an earlier start checked, and still checks it against the rules", () => {
+    const first = begin(6, 42);
+    expect(begin(3, 1, first.ladder).ladder).toBe(first.ladder);
+    expect(() => begin(3, 1, first.ladder, { ...DEFAULT_PLACEMENT_RULES, probeKeyTopics: 2 })).toThrow(/key topics/);
+    const shared = takeTest(begin(6, 42, first.ladder), noisyChild(3));
+    expect(shared.outcome).toEqual(takeTest(begin(6, 42), noisyChild(3)).outcome);
+  });
 });
 
 describe("invariants for any child", () => {

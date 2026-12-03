@@ -18,6 +18,10 @@ export class TopicLine {
   readonly topics: LineTopic[] = [];
   /** `firsts[r - 1]` is the line number of rung r's first topic; the last entry is `end`. */
   private readonly firsts: number[] = [];
+  /** Topic id to line number. */
+  readonly index: ReadonlyMap<string, number>;
+  /** `keyLists[r - 1]` holds rung r's key topics, as line numbers and as ids. */
+  private readonly keyLists: { at: readonly number[]; ids: readonly string[] }[] = [];
 
   /** Throws when a topic builds on more than two topics, or on one that is not earlier on the ladder. */
   constructor(ladder: readonly LadderLevel[]) {
@@ -35,6 +39,12 @@ export class TopicLine {
       }
     }
     this.firsts.push(this.topics.length);
+    this.index = at;
+    for (let rung = 1; rung <= this.rungs; rung++) {
+      const keys: number[] = [];
+      for (let t = this.firsts[rung - 1]; t < this.firsts[rung]; t++) if (this.topics[t].key) keys.push(t);
+      this.keyLists.push({ at: keys, ids: keys.map((t) => this.topics[t].id) });
+    }
     for (const [n, topic] of this.topics.entries()) {
       if (links[n].length > MOST_LINKS) throw new Error(`Topic ${topic.id} builds on ${links[n].length} topics; at most ${MOST_LINKS}.`);
       topic.buildsOn = links[n].map((id) => {
@@ -64,10 +74,13 @@ export class TopicLine {
   }
 
   /** The line numbers of rung's key topics, in order. */
-  keys(rung: number): number[] {
-    const out: number[] = [];
-    for (let at = this.firsts[rung - 1]; at < this.firsts[rung]; at++) if (this.topics[at].key) out.push(at);
-    return out;
+  keys(rung: number): readonly number[] {
+    return this.keyLists[rung - 1].at;
+  }
+
+  /** The ids of rung's key topics, in order. */
+  keyIds(rung: number): readonly string[] {
+    return this.keyLists[rung - 1].ids;
   }
 
   /** Where a key topic's gap can begin: just after the key topic before it in its level, never before its group. */

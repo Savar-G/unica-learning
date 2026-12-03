@@ -44,6 +44,7 @@ jobs:
       run_maya_behaviour: ${{ steps.classify.outputs.run_maya_behaviour }}
       run_family_zones: ${{ steps.classify.outputs.run_family_zones }}
       run_voice_worker: ${{ steps.classify.outputs.run_voice_worker }}
+      run_assessment_bars: ${{ steps.classify.outputs.run_assessment_bars }}
       needs_full_history: ${{ steps.classify.outputs.needs_full_history }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -395,9 +396,36 @@ jobs:
         run: npm run voice:test
         timeout-minutes: 5
 
+  # The Assessment v2 launch bars (UNI-311, docs/assessment-v2-bars.md): 2,400,000 simulated placement tests through the
+  # real engine on an invented 12-level ladder, the three fixed answer sequences and the random-child rule check. Runs on
+  # every full run and on PRs that change src/lib/assessment-v2/ or its simulation, on its own machine beside the other
+  # jobs, with one worker thread a core. It fails when any bar fails for any seed.
+  assessment-bars:
+    name: Assessment launch bars
+    needs: [scope]
+    if: needs.scope.outputs.run_assessment_bars == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        timeout-minutes: 4
+        with:
+          node-version: '22.23.1'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - name: Simulate the placement test and check every launch bar
+        run: npm run assessment:bars
+        timeout-minutes: 4
+
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, lint-and-types, voice-worker]
+    needs: [scope, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, lint-and-types, voice-worker, assessment-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -413,6 +441,7 @@ jobs:
           RUN_MAYA: ${{ needs.scope.outputs.run_maya_behaviour }}
           RUN_ZONES: ${{ needs.scope.outputs.run_family_zones }}
           RUN_VOICE: ${{ needs.scope.outputs.run_voice_worker }}
+          RUN_BARS: ${{ needs.scope.outputs.run_assessment_bars }}
           UNIT_RESULT: ${{ needs.unit.result }}
           SCAN_BINDING_RESULT: ${{ needs.scan-binding-scale.result }}
           PR_UNIT_RESULT: ${{ needs.pr-unit.result }}
@@ -421,9 +450,10 @@ jobs:
           ZONES_RESULT: ${{ needs.family-zones.result }}
           LINT_RESULT: ${{ needs.lint-and-types.result }}
           VOICE_RESULT: ${{ needs.voice-worker.result }}
+          BARS_RESULT: ${{ needs.assessment-bars.result }}
         run: |
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
-          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT"
+          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
           case "$MODE" in
             full|affected|skip) ;;
@@ -463,3 +493,4 @@ jobs:
           check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
+          check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
