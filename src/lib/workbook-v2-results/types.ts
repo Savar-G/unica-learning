@@ -19,6 +19,8 @@ export interface BookRow {
   number: number;
   printedRevision: string | null;
   levels: number[];
+  /** The name of a level that has no number (Calc 1, Calc 2): such a book's levels are empty. Read from its allocation. */
+  levelName?: string;
   publication?: { snapshotId: string; snapshotHash: string; inputHash: string | null; inputPath: string | null };
 }
 

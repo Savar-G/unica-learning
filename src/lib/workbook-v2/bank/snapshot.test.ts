@@ -42,6 +42,17 @@ describe("a good snapshot", () => {
     expect(plain.ok && [plain.snapshot.level.groups, plain.snapshot.sheets.get("column-multiplication-1")?.topic.buildsOn]).toEqual([undefined, undefined]);
   });
 
+  it("reads a level named by a word and a digit, with topic codes such as Calc 2-20 and links to Calc 1 and Level 12", () => {
+    const s = copy();
+    put(s.level, "name", "Calc 2");
+    put(s.topics[0], "code", "Calc 2-20");
+    put(s.topics[0], "buildsOn", ["Calc 1-20", "12-18"]);
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(result.snapshot.level.name).toBe("Calc 2");
+    expect(result.snapshot.sheets.get("column-multiplication-1")?.topic).toMatchObject({ code: "Calc 2-20", buildsOn: ["Calc 1-20", "12-18"] });
+  });
+
   it("keeps the test rows and the tested flag of a topic", () => {
     const s = copy();
     const test = [
@@ -97,9 +108,9 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["a page number that is too large to count with", (s) => put(s.sheets[0], "firstPage", 2 ** 53), 'Sheet "column-multiplication-1": firstPage must be a whole number, 1 or more.'],
     ["a first page with no number left for the back", (s) => put(s.sheets[0], "firstPage", Number.MAX_SAFE_INTEGER), 'Sheet "column-multiplication-1": firstPage leaves no page number for the back.'],
     ["a negative page number", (s) => put(s.sheets[0], "firstPage", -1), 'Sheet "column-multiplication-1": firstPage must be a whole number, 1 or more.'],
-    ["a level name that is a word", (s) => { put(s.level, "name", "Mars"); put(s.topics[0], "code", "Mars-20"); }, 'The level: name must be a number from 1 to 99, and it is "Mars".'],
-    ["a level name with a zero in front", (s) => { put(s.level, "name", "03"); put(s.topics[0], "code", "03-20"); }, 'The level: name must be a number from 1 to 99, and it is "03".'],
-    ["a level name that is level 0", (s) => { put(s.level, "name", "0"); put(s.topics[0], "code", "0-20"); }, 'The level: name must be a number from 1 to 99, and it is "0".'],
+    ["a level name that is a word", (s) => { put(s.level, "name", "Mars"); put(s.topics[0], "code", "Mars-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "Mars".'],
+    ["a level name with a zero in front", (s) => { put(s.level, "name", "03"); put(s.topics[0], "code", "03-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "03".'],
+    ["a level name that is level 0", (s) => { put(s.level, "name", "0"); put(s.topics[0], "code", "0-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "0".'],
     ["an instruction that is too long", (s) => put(front(s), "instruction", "x".repeat(61)), 'Sheet "column-multiplication-1", front side: instruction has 61 characters and the limit is 60.'],
     ["an empty instruction", (s) => put(front(s), "instruction", "  "), 'Sheet "column-multiplication-1", front side: instruction must be text with no space at its ends.'],
     ["an instruction on two lines", (s) => put(front(s), "instruction", "Multiply.\nThen check."), 'Sheet "column-multiplication-1", front side: instruction has a character that the fonts cannot print.'],
@@ -119,7 +130,7 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["a key topic that is not a topic number", (s) => put(s.level, "groups", [{ keyTopic: "3-20" }]), "The level, group 1: keyTopic must be a whole number, 1 or more."],
     ["an unknown field on a group", (s) => put(s.level, "groups", [{ keyTopic: 20, topics: 8 }]), 'The level, group 1: unknown field "topics".'],
     ["builds-on links that are not a list", (s) => put(s.topics[0], "buildsOn", "3-19"), 'Topic "topic-20": buildsOn must be a list.'],
-    ["a builds-on link that is not a topic code", (s) => put(s.topics[0], "buildsOn", ["topic-19"]), 'Topic "topic-20": buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18, and it holds "topic-19".'],
+    ["a builds-on link that is not a topic code", (s) => put(s.topics[0], "buildsOn", ["topic-19"]), 'Topic "topic-20": buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18 or Calc 1-4, and it holds "topic-19".'],
     ["test rows that are not a list", (s) => put(s.topics[0], "test", {}), 'Topic "topic-20": test must be a list of test rows.'],
     ["a tested flag that is not true or false", (s) => put(s.topics[0], "tested", "yes"), 'Topic "topic-20": tested must be true or false.'],
     ["a test row of word problems", (s) => put(s.topics[0], "test", [{ id: "w", shape: "story", limits: { questions: ["q"] }, form: "number" }]), 'Topic "topic-20", test row "w": a word problem is never a test row: test rows are not taken from word sheets.'],

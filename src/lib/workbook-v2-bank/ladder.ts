@@ -5,6 +5,7 @@
 // 20261203120000_bank_freeze_ladder) checks the same rules again, with the words of ladderStoreProblem. The test rows of
 // each topic (`topics[].test`, UNI-313) travel the same way, in `config.ladder.test`; test-topics.ts holds their rules.
 import type { Json } from "@/lib/database";
+import { comesBefore, topicCodeParts } from "./level-names";
 import type { JsonObject, LevelRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -13,7 +14,6 @@ const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isR
 
 /** A level has exactly 3 groups, each of 6 to 8 topics in a row, and a topic builds on at most 2 others. */
 export const LADDER_RULES = { groups: 3, groupTopics: { min: 6, max: 8 }, mostLinks: 2 } as const;
-const TOPIC_CODE = /^([1-9]\d?)-([1-9]\d?)$/;
 
 /** `config.ladder` of a level row: the draft's groups, and the builds-on links and test rows of each topic by topic id. */
 export interface LevelLadder { groups?: Json[]; buildsOn?: { [topicId: string]: Json[] }; test?: { [topicId: string]: Json[] } }
@@ -66,12 +66,10 @@ const goodSize = (size: number): boolean => size >= LADDER_RULES.groupTopics.min
 
 /** Why a builds-on link of topic `number` of level `levelName` does not point to a topic earlier in the ladder, or null. */
 function wrongWay(link: unknown, levelName: string, number: number): string | null {
-  const match = typeof link === "string" ? TOPIC_CODE.exec(link) : null;
-  if (!match) return "which is not a topic code, such as 2-18";
-  const [onLevel, onTopic, level] = [Number(match[1]), Number(match[2]), Number(levelName)];
-  if (onLevel === level && onTopic === number) return "which is the topic itself";
-  if (onLevel > level || (onLevel === level && onTopic > number)) return "which comes later in the ladder: a topic builds only on topics before it";
-  return null;
+  const on = topicCodeParts(link);
+  if (!on) return "which is not a topic code, such as 2-18 or Calc 1-4";
+  if (on.levelName === levelName && on.topic === number) return "which is the topic itself";
+  return comesBefore(on, levelName, number) ? null : "which comes later in the ladder: a topic builds only on topics before it";
 }
 
 const linksOf = (topic: Rec): unknown[] => (Array.isArray(topic.buildsOn) ? topic.buildsOn : []);

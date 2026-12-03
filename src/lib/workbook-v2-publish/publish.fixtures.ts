@@ -98,7 +98,7 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   const pageId = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
   return {
     workbooks: [{
-      id: w.id, created_at: "2026-11-27T02:35:00+00:00", parent_id: parentId, child_id: w.childId, number: w.number, levels: w.levels, status: "draft", pdf_path: w.pdfPath,
+      id: w.id, created_at: "2026-11-27T02:35:00+00:00", parent_id: parentId, child_id: w.childId, number: w.number, levels: w.levels, level_name: w.levelName, status: "draft", pdf_path: w.pdfPath,
       profile_build: null, approved_at: null, printed_at: null, shipped_at: null, pdf_sha256: w.pdfSha256, print_manifest: w.printManifest, printed_revision: w.printedRevision,
       generator: "v2", input_hash: w.inputHash, input_path: w.inputPath, engine_version: w.engineVersion, renderer_version: w.rendererVersion, font_hashes: w.fontHashes,
     }],

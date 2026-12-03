@@ -7,6 +7,7 @@ import { parentSheetHelp } from "@/lib/sheet-help-server";
 import { DEFAULT_DAYS, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { nextBookSheets } from "@/lib/workbook-v2/assemble/plan-book";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
@@ -22,8 +23,9 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   ]);
   // Without a confirmed v2 workbook, let the independent history reader serve this tab.
   if (error || book?.generator !== "v2") return null;
-  const level = bookLevelLabel({ levelData: book });
-  if (!level || !book.bank_snapshot_id) throw new Error("Missing workbook level");
+  // A numbered level has its label in the book; Calc 1 and Calc 2 have no number, so their label comes from the snapshot.
+  const numbered = bookLevelLabel({ levelData: book });
+  if ((!numbered && book.levels.length > 0) || !book.bank_snapshot_id) throw new Error("Missing workbook level");
   if (!book.bank_snapshot_hash) throw new Error("Missing workbook snapshot hash");
   if (revision.error || (revision.data && revision.data.sheet_results_revision < revision.data.revision)) {
     throw new Error("Workbook marks unavailable");
@@ -36,8 +38,11 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   if (frozen.error) throw new Error("Missing workbook snapshot");
   const read = await readSnapshot(supabaseBankStore(db), frozen.data.id);
   const parsed = read.ok && validateSnapshot(read.snapshot);
-  if (!parsed || !parsed.ok || level !== `Level ${parsed.snapshot.level.name}`) throw new Error("Invalid workbook level");
+  if (!parsed || !parsed.ok) throw new Error("Invalid workbook level");
   const { snapshot } = parsed;
+  const level = levelLabel(snapshot.level.name);
+  const named = !numbered && isLevelName(snapshot.level.name) && levelNumber(snapshot.level.name) === null;
+  if (numbered ? numbered !== level : !named) throw new Error("Invalid workbook level");
   const position = await childPosition(supabaseBookStore(db, { parentId: parent, throughBook: book.number }), child, snapshot);
   if (!position.ok) throw new Error("Invalid workbook position");
   // A scan can arrive or finish marking while the position is being computed.

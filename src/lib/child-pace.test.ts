@@ -31,6 +31,12 @@ describe("the pages-a-day choice a parent sees", () => {
     expect(paceChoiceState(inputs({ levelName: "11", lastPagesPerDay: 4 }))!.options.fewer.outcome).toBe("fewer");
   });
 
+  it("offers Calc 1 and Calc 2 the choice of Levels 11 and 12: 6 minutes a page, from a range of 4 to 6", () => {
+    const of = (levelName: string) => Object.values(paceChoiceState(inputs({ levelName, lastPagesPerDay: 5 }))!.options).map((o) => [o.pagesPerDay, o.minutesPerDay]);
+    expect(of("Calc 1")).toEqual([[7, 42], [3, 18], [3, 18]]);
+    expect(of("Calc 2")).toEqual(of("12"));
+  });
+
   it("flags a day that more pages would take over 25 minutes", () => {
     // Level 10 estimates 4 minutes a page: 6 pages is 24 minutes, 8 pages would be 32, but the level stops at 6.
     expect(paceChoiceState(inputs({ levelName: "10", lastPagesPerDay: 4 }))!.options.more).toMatchObject({ pagesPerDay: 6, overLimit: false });
@@ -38,7 +44,7 @@ describe("the pages-a-day choice a parent sees", () => {
   });
 
   it("has nothing to choose without a confirmed pace and range, or without a book", () => {
-    expect(paceChoiceState(inputs({ levelName: "Calc 1" }))).toBeNull();
+    expect(paceChoiceState(inputs({ levelName: "Calc 3" }))).toBeNull();
     expect(paceChoiceState(inputs({ lastBook: 0 }))).toBeNull();
     expect(paceChoiceState(inputs({ lastPagesPerDay: 0 }))).toBeNull();
   });

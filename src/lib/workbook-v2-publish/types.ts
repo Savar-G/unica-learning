@@ -46,7 +46,10 @@ export interface AllocationRecord {
   inputDigest?: string;
   snapshotId: string;
   snapshotHash: string;
+  /** The number of a numbered level; empty for Calc 1 and Calc 2, which have no number. */
   levels: number[];
+  /** The name of a level that has no number (Calc 1, Calc 2). Absent for a numbered level, whose name is its number. */
+  levelName?: string;
   volume?: Volume;
   pagesPerDay: number;
   book: BookInputJson;
@@ -133,7 +136,10 @@ export interface PublishPayload {
     id: string;
     childId: string;
     number: number;
+    /** The number of a numbered level; empty for Calc 1 and Calc 2 (workbooks.levels). */
     levels: number[];
+    /** The snapshot's level name, such as "7" or "Calc 1" (workbooks.level_name). */
+    levelName: string;
     pdfPath: string;
     pdfSha256: string;
     printManifest: ScanManifest;

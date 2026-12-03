@@ -1,12 +1,13 @@
 // Reviews and snapshots in memory, with the rules of migrations 20261127205833_bank_freeze_snapshots,
-// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity, 20261203120000_bank_freeze_ladder and
-// 20261203121000_bank_freeze_test_rows: every table is insert only, a
+// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity, 20261203120000_bank_freeze_ladder,
+// 20261203121000_bank_freeze_test_rows and 20261203190000_calc_level_names: every table is insert only, a
 // snapshot item never holds `basis`, a review names the current revision of a live item, and a snapshot write is refused
 // (and writes nothing) for a stale read, a version that is not the next one, an item that is not approved at its current
 // revision, a ladder that breaks a rule, a test row or tested flag that breaks a rule (test-topics.ts), items that are
 // not exactly the items of the working copy (a topic's tested flag aside), or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
 // bank_freeze_level does, so two concurrent writes cannot both take one version.
 import { ladderStoreProblem } from "./ladder";
+import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
 import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import { testStoreProblem, withoutTested } from "./test-topics";
@@ -30,7 +31,6 @@ function frozen<T>(value: T): T {
   return value;
 }
 const NON_SHEET = new Set(["level", "topic", "question", "scenario", "region_pack"]);
-const LEVEL_NAME = /^[1-9]\d?$/;
 
 /** Reads of the working copy that answer at once (no await), so each write checks the rows it writes against. */
 export interface WorkingCopyReads {
@@ -52,7 +52,7 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, vers
     const next = [...tables.snapshots.values()].filter((s) => s.level_id === levelId).reduce((top, s) => Math.max(top, s.version), 0) + 1;
     if (write.version !== next) return { ok: false, problem: `bank level ${levelId}: version ${write.version} is taken or skipped; the next version is ${next}` };
     const rows = rowsOf(levelId);
-    if (!LEVEL_NAME.test(rows.level?.display_name ?? "")) return { ok: false, problem: `bank level ${levelId}: its name must be a number from 1 to 99` };
+    if (!isLevelName(rows.level?.display_name ?? "")) return { ok: false, problem: `bank level ${levelId}: its name must be ${LEVEL_NAME_RULE}` };
     const regionProblem = storyRegionProblem(rows);
     if (regionProblem) return { ok: false, problem: regionProblem };
     const latestReview = latestReviewOf(tables.reviews.filter((r) => r.level_id === levelId));
