@@ -1,3 +1,4 @@
+import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
 import { quadraticFormula } from "./quadratic-formula";
 import { squareTerm } from "./square-term";
@@ -106,6 +107,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rationalize,
   completeSquare,
   squareTerm,
+  inequalityIntersection,
   solidDistance,
   quadraticFormula,
 ]);

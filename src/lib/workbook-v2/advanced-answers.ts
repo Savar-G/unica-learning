@@ -1,3 +1,4 @@
+import { compoundInequality } from "./interval-answer";
 import { greatestCommonDivisor } from "./contract";
 // Exact written answers used by upper-level algebra. Restrict each reader to
 // the notation it can interpret unambiguously.
@@ -57,7 +58,7 @@ export function inequalityValue(raw: string): string | null {
   const right = /^x\s*(<=|>=|<|>)\s*([+-]?\d{1,9})$/.exec(text);
   const left = /^([+-]?\d{1,9})\s*(<=|>=|<|>)\s*x$/.exec(text);
   if (right) return `x${right[1]}${Number(right[2])}`;
-  return left ? `x${reverse[left[2]]}${Number(left[1])}` : null;
+  return left ? `x${reverse[left[2]]}${Number(left[1])}` : compoundInequality(text);
 }
 
 interface Radical { coefficient: number; radicand: number; denominator: number }

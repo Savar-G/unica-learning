@@ -2017,6 +2017,8 @@ it("uses the v2 registry for each supported kind and keeps undecidable readings 
     { kind: "simplified-expression", value: "-2x+3", right: "3−2x", wrong: "3+2x", unclear: "3−?" },
     { kind: "solution-pair", value: "(-2, 5)", right: "y=5, x=−2", wrong: "(5,-2)", unclear: "(?,5)" },
     { kind: "complex-number", value: "2-3i", right: "-3i+2", wrong: "3i+2", unclear: "2-i?" },
+    { kind: "linear-inequality", value: "-2<x<=5", right: "5≥x>−2", wrong: "-2≤x≤5", unclear: "-2<x≤" },
+    { kind: "linear-inequality", value: "empty set", right: "∅", wrong: "x≥3", unclear: "x>" },
     { kind: "linear-inequality", value: "x<=-3", right: "-3≥x", wrong: "-3>x", unclear: "x-3" },
     { kind: "quadratic-solutions", value: "-5/4, 3/4", right: "3/4 or -5/4", wrong: "-5/4, -3/4", unclear: "-5/4, ?"},
     { kind: "quadratic-solutions", value: "-2, 6", right: "2±4", wrong: "2, 6", unclear: "2±" },
