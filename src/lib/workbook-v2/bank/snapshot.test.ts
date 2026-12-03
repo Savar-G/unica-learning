@@ -30,6 +30,18 @@ describe("a good snapshot", () => {
     expect(result.snapshot.sheets.get("column-multiplication-1")?.front.rows.map((r) => [r.id, r.items])).toEqual([["no-carry", 4], ["one-carry", 4]]);
   });
 
+  it("keeps the groups of its level and the builds-on links of its topics", () => {
+    const s = copy();
+    put(s.level, "groups", [{ keyTopic: 7 }, { keyTopic: 14 }, { keyTopic: 20 }]);
+    put(s.topics[0], "buildsOn", ["3-19", "2-18"]);
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(result.snapshot.level.groups).toEqual([{ keyTopic: 7 }, { keyTopic: 14 }, { keyTopic: 20 }]);
+    expect(result.snapshot.sheets.get("column-multiplication-1")?.topic.buildsOn).toEqual(["3-19", "2-18"]);
+    const plain = validateSnapshot(copy());
+    expect(plain.ok && [plain.snapshot.level.groups, plain.snapshot.sheets.get("column-multiplication-1")?.topic.buildsOn]).toEqual([undefined, undefined]);
+  });
+
   it("has a hash that the order of keys does not change and any value does", () => {
     const hashOf = (s: unknown) => { const r = validateSnapshot(s); return r.ok ? r.hash : "refused"; };
     const turned = Object.fromEntries(Object.entries(copy()).reverse());
@@ -89,6 +101,12 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["no level", (s) => drop(s, "level"), "The snapshot: level is missing."],
     ["a level name as a number", (s) => put(s.level, "name", 3), "The level: name must be text with no space at its ends."],
     ["topics that are not a list", (s) => put(s, "topics", {}), "The snapshot: topics must be a list."],
+    ["groups that are not a list", (s) => put(s.level, "groups", { keyTopic: 20 }), "The level: groups must be a list."],
+    ["a group with no key topic", (s) => put(s.level, "groups", [{}]), "The level, group 1: keyTopic is missing."],
+    ["a key topic that is not a topic number", (s) => put(s.level, "groups", [{ keyTopic: "3-20" }]), "The level, group 1: keyTopic must be a whole number, 1 or more."],
+    ["an unknown field on a group", (s) => put(s.level, "groups", [{ keyTopic: 20, topics: 8 }]), 'The level, group 1: unknown field "topics".'],
+    ["builds-on links that are not a list", (s) => put(s.topics[0], "buildsOn", "3-19"), 'Topic "topic-20": buildsOn must be a list.'],
+    ["a builds-on link that is not a topic code", (s) => put(s.topics[0], "buildsOn", ["topic-19"]), 'Topic "topic-20": buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18, and it holds "topic-19".'],
   ])("%s", (_name, change, problem) => {
     expect(problemsAfter(change)).toContain(problem);
   });

@@ -1,11 +1,12 @@
 // The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every item that is not retired
-// must be approved at its current revision; the display codes come from the positions; freezeBank runs every check of a
-// full level; and the snapshot is written as insert-only items, one per item, with its content only (never `basis`).
+// must be approved at its current revision; the display codes come from the positions; the ladder has 3 groups and links
+// only down the ladder (ladder.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items, one per item, with its content only (never `basis`).
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { draftFromRows } from "./draft";
+import { ladderProblems } from "./ladder";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
 import type { BankStore, SnapshotMeta } from "./types";
@@ -56,7 +57,10 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
   const draft = draftFromRows(rows);
   if (!draft) return refuse([`There is no bank level "${levelId}".`]);
-  const frozen = await freezeBank(withDisplayCodes({ ...draft, id: name }, levelName), renderer, { ...checks, requireFullLevel: true });
+  const coded = withDisplayCodes({ ...draft, id: name }, levelName);
+  const ladder = ladderProblems(coded);
+  if (ladder.length > 0) return refuse(ladder);
+  const frozen = await freezeBank(coded, renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
 
   const items = snapshotItems(frozen.snapshot);
