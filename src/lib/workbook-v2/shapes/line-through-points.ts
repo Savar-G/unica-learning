@@ -50,10 +50,18 @@ function throughPoints(response: Response): Shape<Limits, Question> {
       if (!match || match[5] !== label) return null;
       const [x1,y1,x2,y2] = match.slice(1,5).map(Number);
       if (Math.abs(y1)>6 || x1 !== (y1 < 0 ? -3 : 0) || x2 !== x1+2) return null;
-      for (let m=-6; m<=6; m++) {
-        if (y1-m*x1 === y2-m*x2) return { question: {slope:m,startY:y1}, answer:key(m,y2-m*x2) };
+      const slope = (y2 - y1) / (x2 - x1);
+      if (!Number.isInteger(slope) || Math.abs(slope) > 6) return null;
+      const question = { slope, startY: y1 };
+      if (match[5] === "slope") {
+        return { question, answer: { parts: [{ name: "answer", kind: "signed-number", value: String(slope) }] } };
       }
-      return null;
+      const intercept = y2 - slope * x2;
+      const terms: string[] = [];
+      if (slope) terms.push(String(slope).replace(/^(-?)1$/, "$1") + "x");
+      if (intercept || !terms.length) terms.push(String(intercept));
+      const value = terms.join("+").replace("+-", "-");
+      return { question, answer: { parts: [{ name: "answer", kind: "simplified-expression", value }] } };
     },
   };
 }
