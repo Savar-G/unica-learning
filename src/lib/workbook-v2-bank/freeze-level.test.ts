@@ -118,6 +118,12 @@ async function namedLevel(store: BankStore, name: string, links: Record<number, 
   return levelOf(draft);
 }
 
+/** Moves a level to another place on the ladder. */
+async function moveLevel(store: BankStore, levelId: string, position: number): Promise<void> {
+  const rows = await store.readLevel(levelId);
+  expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level!, position }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
+}
+
 /** Without test rows on topic 10, so that topic is untested. */
 const untestedTen = (draft: Rec): Rec => {
   delete recs(draft.topics)[9].test;
@@ -484,7 +490,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         "Topic 3-5 of the frozen Level 3 builds on 2-7, which this level would no longer have: a topic builds only on tested topics.",
       ] });
       expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
-        `bank level ${two}: these builds-on links of frozen levels above point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-7` });
+        `bank level ${two}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-7` });
       expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
     }, 120_000);
 
@@ -501,9 +507,43 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         "Topic 3-5 of the frozen Level 3 builds on 2-10, which this level would leave untested: a topic builds only on tested topics.",
       ] });
       expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
-        `bank level ${two}: these builds-on links of frozen levels above point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-10` });
+        `bank level ${two}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-10` });
       expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
       // With 2-10 tested again, Level 2 freezes again.
+      await withTestRows(store, two, {});
+      expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
+    }, 120_000);
+
+    it("refuses a link into a frozen level that was moved to this level's place on the ladder or above it", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {}, untestedTen);
+      expect(await freeze(two)).toMatchObject({ ok: true });
+      await moveLevel(store, two, 40);
+      const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await freeze(three)).toEqual({ ok: false, problems: [
+        "Topic 3-5 builds on 2-10, and the frozen Level 2 is not below this level on the ladder: a topic builds only on topics of the levels below.",
+      ] });
+      expect(await store.readSnapshots(three)).toEqual([]);
+    }, 120_000);
+
+    it("refuses to freeze a level moved above a frozen level that builds on it when a linked topic would be left untested, and the write refuses it too", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
+      const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await freeze(three)).toMatchObject({ ok: true });
+
+      await moveLevel(store, two, 40);
+      await withTestRows(store, two, { 10: undefined });
+      expect(await freeze(two)).toEqual({ ok: false, test: expect.any(Array), problems: [
+        "Topic 3-5 of the frozen Level 3 builds on 2-10, which this level would leave untested: a topic builds only on tested topics.",
+      ] });
+      expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
+        `bank level ${two}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-10` });
+      expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
+      // With 2-10 tested again, Level 2 freezes again at its new place.
       await withTestRows(store, two, {});
       expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
     }, 120_000);
