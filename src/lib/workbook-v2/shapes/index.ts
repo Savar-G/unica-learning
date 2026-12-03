@@ -1,3 +1,4 @@
+import { solidDistance } from "./solid-distance";
 import { quadraticFormula } from "./quadratic-formula";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
@@ -105,5 +106,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rationalize,
   completeSquare,
   squareTerm,
+  solidDistance,
   quadraticFormula,
 ]);
