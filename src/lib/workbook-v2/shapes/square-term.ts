@@ -10,7 +10,7 @@ interface Limits {
 interface Question {
   coefficient: number;
 }
-const bounds = { min: 1, max: 12 };
+const bounds = { min: 1, max: 24 };
 const prompt = ({ coefficient }: Question) => `Perfect square x^2+${coefficient}x+c, c`;
 const key = (n: number): Answer => ({ parts: [{ name: "answer", kind: "whole-number", value: String(n) }] });
 const answer = ({ coefficient }: Question) => key((coefficient / 2) ** 2);
