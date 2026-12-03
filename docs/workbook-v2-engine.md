@@ -384,7 +384,7 @@ The harness (`testing/shape-harness.ts`, with the step checks in `shape-steps.ts
 
 - **Program:** it must be a regular file with the pinned SHA-256. `npm run typst:stage` puts the verified program (53 MB) in `.workbook-v2/`, which Git ignores. `workbookV2TraceFiles()` lists the files that the bundle of the function must hold.
 - **No permission to run:** the bundle can only be read. When the program in it may not run, each drawing copies the verified bytes into its private temp folder.
-- **Connected:** `/api/workbook-v2-publish` (see "Publishing") is the one function that builds books. `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment, and `next.config.ts` gives only that route `workbookV2TraceFiles()`.
+- **Connected:** these functions build v2 books: `/api/workbook-v2-publish` (see "Publishing"), `/api/workbook-v2-book-checks`, and, for the next book of a test family, `/api/admin/children/[id]/workbook-runs` and `/api/next-book-prepare` (see "The next book of a child"). `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment. `next.config.ts` gives `workbookV2TraceFiles()` to these routes only (`WORKBOOK_V2_ROUTES`). The admin route also keeps its Chromium files for the v1 run.
 
 ## Publishing
 
@@ -466,12 +466,50 @@ Measured on 2026-11-26 from a laptop against the hosted project, for the full-si
 
 **Replay:** `npm run workbook:v2:replay -- --workbook <uuid>` (with `SUPABASE_URL` and `SUPABASE_SECRET_KEY`) reads the book's identity and fingerprints, downloads its input file, and compares the input hash, the engine version, the renderer version and each font and drawing file hash before it builds; a difference is named and nothing is built. Then it proves that the PDF and every page image are the same bytes. `--bundle <folder>` (with `input.json` and `expected.json`) and `--input-file` with the expected hashes work offline. The full-size book replayed on a laptop in 4.4 s, the same bytes.
 
+## The next book of a child
+
+`makeBook(deps, childId)` (UNI-260, `src/lib/workbook-v2-publish/make-book.ts`) plans the next v2 book of a child from what is stored and publishes it with `publishV2Book`. It is only for families in `public.test_accounts`, and only while `WORKBOOK_V2_NEXT_BOOK` is `test-only` (`docs/environment.md`). Off, it reads and writes nothing.
+
+| Module | What it does |
+|---|---|
+| `make-book.ts` | `makeBook`, the request keys, the refusals, and `makeBookAnswer` (the admin answer) |
+| `next-book-policy.ts` | the defaults that are open product decisions (see "Policy") |
+| `next-book-claims.ts` | `runV2NextBooks`: the day-7 phase of the next-book cron |
+| `make-book-server.ts` | the Supabase reads, the team notice, monitoring and the claim reader (`server-only`) |
+
+**What it reads:** the family (`store.family`), the child's books of every status, the child's `child_bank_state` rows, the level's snapshot, the issued sheets, accepted scans and sheet results of the child's v2 books (`BookStore`), `scan_marking_revisions`, and `children.interests`. The job reads the pace history and the family's postal region itself.
+
+**The steps:**
+
+1. Refuse quietly (no report) a child id that is not a UUID, an unknown child and a family that is not a test family. Nothing is read about the child.
+2. The source book is the child's newest shipped workbook. The request key is `v2-next:<source workbook>`, and `v2-first:<child>` when no book is shipped. The second volume's key adds `:2`. The admin button and the day-7 trigger of the same book ask for the same keys. When the newest shipped book is the first volume of a split book whose second volume is not published yet, the source is that pair's own source (the newest shipped book before the first volume, whose first key holds that volume), so the pair is finished and no book is planned from the first volume alone; the day-7 trigger of the pair's source and of the shipped first volume both finish it. Any other day-7 trigger whose book is no longer the newest shipped book answers `superseded`.
+3. Refuse quietly (`not-enrolled`) a child with no `child_bank_state` row and no reservation of these keys: the child is not in the v2 program, so the admin button starts the v1 run and the v1 next-book step keeps the child. Refuse (`newer-book`) when an unshipped book is newer than the source and is not a volume of these keys.
+4. When the first key has a reservation, plan nothing again. When every reserved volume is published, give the books back (`existing`) with no build. Otherwise `resumeV2Book` publishes the saved reservations as they are: the sheets, days, queue reasons, pages a day, volume, region and scenario of each allocation, with the stored snapshot whose `content_hash` is the allocation's `snapshotHash` (`sha256(canonicalJson(snapshot))`), whatever level is open or live now. A split book gives back or publishes the first volume, then publishes the second from its own reservation. The second key is always read: a first reservation that an older writer saved with no volume marker is split when the second key holds a reservation of the same pace request, and its days are then checked as the first volume of that schedule. A missing reserved snapshot fails at the `snapshot` step, and a split book with no second reservation fails at the `publish` step. The answer is `published` when this call published any volume.
+5. With no reservation, the level is the one `child_bank_state` row whose level test is not `passed`. No open row (`no-level`) or more than one (`several-levels`) is refused and reported. The snapshot is the newest snapshot of a `live` level.
+6. Refuse (`results-behind`) while the sheet results are behind the marks. The recovery queue rebuilds them.
+7. `childPosition` over the child's v2 books numbered up to the source book only.
+8. Build the `PacedPublishRequest`: both keys, the snapshot, the position, the level config, the parent's saved request (`fewer`, `same` or `more` as `fewer`, `keep` or `more`) with the level's pace band, the first interest that the snapshot has stories for, the minimum read days and the estimator. `publishV2Book` then allocates both volumes in one transaction, saves the input at `<parent>/<workbook>/<input hash>.json` in the private `workbook-pages` bucket, builds with the three checks, uploads, and publishes with one database function. An existing file counts as stored, and a lost publish answer is read back before one retry.
+9. When less than half of the last book was scanned, `position.teamNotices` is not empty. `note_v2_scan_coverage` writes it once as a `next-book-scan-coverage` entry in `workbook_audit` on the new book (migrations `20261203191841` and `20261203192152`, which refuses a family that is not in `test_accounts`). It takes 1 to 50 notices of 1 to 240 bytes each, so the entry stays under the 20,000-byte `detail` check; `fitNotices` cuts a longer notice and puts a count of the rest in place of notices after the 49th. A retry writes nothing more. The book's admin page shows the notice above the print steps, and the audit log lists it. A failed notice keeps the book and is reported. On a resume (step 4), the position is read again with the reserved snapshot and its notices, if any, are written; a position that cannot be read now gives `unchecked` and no report.
+
+**Retry safety:** only the first try plans. Once the first key has a reservation, a retry after a lost answer or a stop at any step publishes that reservation (step 4) or gives back the book; new scans, a changed `pages_request`, changed interests, a newer snapshot or a passed level test between the tries cannot change or block it. It never publishes a second book.
+
+**Callers:**
+
+- Admin "Prepare next workbook" (`/api/admin/children/[id]/workbook-runs`): a test-family child gets the v2 book, built in this function. 201 published, 200 existing, 409 a refusal in plain words, 500 a stopped step. The page then opens the workbook. Other families, a `not-enrolled` test child, and every family while the switch is off, start the v1 run as before.
+- Day-7 cron (`/api/next-book-prepare`): the v1 step runs first, with the route's 55-second deadline. It skips a test family's child that has a `child_bank_state` row, but only when the v2 server could be made (the switch is on and the database client and book job keys exist); an unseeded test child keeps the v1 step. Then the v2 phase reads each test family's newest day-7 scan trigger claim whose next book is not out and calls `makeBook` with that claim's book as the source. It reads the claims in pages of 1,000 by id, so old claims never stop it. It builds at most one book a run in the time the v1 step left, and starts no claim read and no book with less than 45 seconds left, so a v2 book never delays the v1 step of other families. A stopped v2 phase is reported (`phase`). The answer holds counts only.
+
+**Policy** (`next-book-policy.ts`, each one replaceable through `deps.policy`): at least 3 verified read days before the child's own time is used (`DEFAULT_MINIMUM_READ_DAYS`); minutes a page as all minutes over all verified pages (`pooledMinutesPerPage`); the level config from `WORKBOOK_1_PACES` with the level's mastery line; the pace band from `PACE_RANGES`. A level with no confirmed pace is refused (`no-pace`). The fallback with too few read days is the job's: the stored paces from newest to oldest, then the level default.
+
+**Monitoring:** a failure sends `workbook.v2_book_failed` with the step only (`family`, `books`, `level`, `snapshot`, `position`, `publish`, `notice`, `claims` for the day-7 claim read, or `phase` when the day-7 v2 phase stopped). No child, family, workbook or problem text is sent (`docs/product-monitoring.md`).
+
+**Family deletion:** the input file, PDF and page images are in `<parent>/<workbook>/` of `workbook-pages`, which family deletion empties (`FAMILY_BUCKETS`). The allocations and the audit entry cascade from the parent and the child.
+
 ## Where the next parts connect
 
 - The freeze of a level is `freezeBank`; the bank tables and the admin tool (B1, B8) call it. The questions, scenarios and region packs of a snapshot are the rows of `bank_questions`, `bank_scenarios` and `bank_region_packs`.
 - A new book uses the approved story pack for the family's postal region when known. The job refuses a missing family pack before allocation. For test families with no known postal region, the job uses the snapshot default if the request gives no pack. A math-only book needs no pack. A retry uses its saved region. The builder uses the default scenario when none is set. UNI-243 stores the sheet results (`child_sheet_results`, `child_bank_state`).
 - Marking reads the captures of a page (B6): the time log is the first. When UNI-254 adds the level-test booklet, use `readTimeLogCapture` for its start and end times.
-- The book job for real families (UNI-260) uses the job of "Publishing" with the family's plan.
+- The next book of a test family (UNI-260) is "The next book of a child". Real families need a founder decision before the switch opens to them.
 - More shapes: follow "Adding a shape" above. A new look of a question is a new `Face` and a template that takes it.
 
 ## Signed numbers

@@ -181,6 +181,15 @@ export function nextBookDueStore(db: SupabaseClient<Database>): NextBookDueReade
   };
 }
 
+/** The child has a row of child_bank_state: it is in the v2 program (UNI-260). */
+export async function inBank(db: SupabaseClient<Database>, input: { parentId: string; childId: string }, signal?: AbortSignal): Promise<boolean> {
+  let q = db.from("child_bank_state").select("child_id").eq("child_id", input.childId).eq("parent_id", input.parentId);
+  if (signal) q = q.abortSignal(signal);
+  const { data, error } = await q.limit(1);
+  if (error || !data) throw new Error("next_book_bank_read");
+  return data.length > 0;
+}
+
 /** test_accounts still marks this parent. Throws on a failed read (the step counts it as an error on that item). */
 export async function isTestAccount(db: SupabaseClient<Database>, parentId: string, signal?: AbortSignal): Promise<boolean> {
   let q = db.from("test_accounts").select("parent_id").eq("parent_id", parentId);

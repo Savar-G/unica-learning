@@ -152,15 +152,30 @@ export async function planPace(request: PaceIntent, readHistory: () => Promise<P
   return { ok: true, request: [first, physicalBook(request, pagesPerDay, secondBook, request.secondRequestKey)] };
 }
 
+/** The sheets of a saved reservation: each sheet's attempt, day and queue reason, in book order. */
+const savedSheets = ({ book, days, reasons }: Allocation["allocation"]): PublishRequest["sheets"] =>
+  book.sheets.map(({ sheetId, attempt, startsDay }, i) => ({ sheetId, attempt, startsDay, day: days[i], reason: reasons?.[i] }));
+
+/**
+ * The fixed request of a saved reservation, with the snapshot of its saved hash: its sheets, days, reasons, pages a day,
+ * volume, region and scenario. A retry publishes this book whatever the child's scans, pace request or interests are now.
+ */
+export function savedRequest(active: Allocation, snapshot: unknown): PublishRequest {
+  const { book, pagesPerDay, volume, regionFromFamily } = active.allocation;
+  return {
+    childId: active.childId, snapshot, requestKey: active.requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
+    // A family region is pinned by the allocation itself; any other region was the request's.
+    ...(book.region !== undefined && !regionFromFamily ? { region: book.region } : {}),
+    ...(book.scenario !== undefined ? { scenario: book.scenario } : {}),
+  };
+}
+
 /** Both retries and compact history replacements use the schedule already reserved for this intent. */
 export function reservedPace(request: PaceIntent, active: Allocation): PublishRequest | null {
-  const { book, days, reasons, pagesPerDay, paceRequestHash, volume } = active.allocation;
+  const { pagesPerDay, paceRequestHash, volume } = active.allocation;
   if (active.requestKey !== request.requestKey || paceRequestHash !== request.paceRequestHash) return null;
-  const sheets = book.sheets.map(({ sheetId, attempt, startsDay }, i) => ({
-    sheetId, attempt, startsDay, day: days[i], reason: reasons?.[i],
-  }));
   const { childId, snapshot, region, scenario, requestKey } = request;
-  return { childId, snapshot, region, scenario, requestKey, sheets, pagesPerDay, volume };
+  return { childId, snapshot, region, scenario, requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume };
 }
 
 /** Resume the second physical book from the first allocation's effective pace. */

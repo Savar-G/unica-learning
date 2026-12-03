@@ -1106,7 +1106,7 @@ export interface RunDetail {
   /** The run's AI calls by provider (D-200): the Claude subscription or the API, and the API's cost. */
   aiCalls: AiCallSummary;
   /** The workbook approved from this run's draft (#314: it keeps the draft's id), or null. */
-  approved: { id: string; status: WorkbookSummary["status"] } | null;
+  approved: { id: string; status: WorkbookSummary["status"]; generator: string } | null;
   /** The saved work of a run being made. */
   activity?: RunActivity;
 }
@@ -1167,7 +1167,7 @@ export async function getWorkbookRun(a: AdminSession, id: string, { version }: {
     readPaged(async (from, to) => must<{ provider: "subscription" | "api"; outcome: "started" | "answered" | "failed" | "unavailable"; usd: number | null; note: string | null; requests: number | null }[]>(
       await a.db.from("workbook_run_ai_calls").select("provider, outcome, usd, note, requests").eq("run_id", run.id).order("id").range(from, to), "workbook AI calls")),
     run.draftId
-      ? a.db.from("workbooks").select("id, status").eq("id", run.draftId).maybeSingle().then((r) => must<{ id: string; status: WorkbookSummary["status"] } | null>(r, "approved workbook"))
+      ? a.db.from("workbooks").select("id, status, generator").eq("id", run.draftId).maybeSingle().then((r) => must<{ id: string; status: WorkbookSummary["status"]; generator: string } | null>(r, "approved workbook"))
       : null,
     run.draftId ? readPaged(async (from, to) => must(await a.db.from("workbook_comments").select("*").eq("draft_id", run.draftId!).order("created_at").order("id").range(from, to), "comments")) : [],
     run.draftId ? readPaged(async (from, to) => must(await a.db.from("workbook_edits").select("*").eq("draft_id", run.draftId!).order("created_at", { ascending: false }).order("id").range(from, to), "edits")) : [],
