@@ -1,5 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { workbookScanProgress, type AcceptedScanReceipt, type ScanProgressBook } from "@/lib/workbook-scan-progress";
+import { planNextBook } from "@/lib/workbook-v2/assemble/plan-book";
+import { levelOrder, position } from "@/lib/workbook-v2/assemble/position";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { buildBook, PART_OF_BOOK } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -12,7 +15,7 @@ import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, type JobDeps } from "./job";
 import { historyScope } from "./printed-history";
 import { readSavedInput } from "./replay";
-import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, deps, fakeSupabase, lateRequest, memory, request } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, deps, fakeSupabase, lateRequest, memory, request, rowsOf } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { PublishPayload, V2PublishStore } from "./types";
 
@@ -923,6 +926,49 @@ describe("the v2 book job", () => {
     if (result.status === "invalid") expect(result.problems.join("\n")).toMatch(problem);
     expect(store.tables.allocations).toHaveLength(0);
     expect(files.files.size).toBe(0);
+  });
+});
+
+/** The frozen scan-progress book of a published payload, delivered on `deliveredAt`: the rows publish_v2_workbook writes. */
+function scanBook(payload: PublishPayload, deliveredAt: string): ScanProgressBook {
+  const rows = rowsOf(payload, PARENT), w = payload.workbook;
+  const pages = rows.workbook_pages.map((p) => ({ id: String(p.id), number: Number(p.page_number), type: String(p.page_type),
+    dayLabel: p.day_label as string | null, questions: rows.workbook_questions.filter((q) => q.page_id === p.id) }));
+  return { workbookId: w.id, parentId: PARENT, childId: w.childId, number: w.number, printedRevision: String(w.printedRevision), manifest: w.printManifest, pages,
+    delivery: { workbookId: w.id, parentId: PARENT, childId: w.childId, number: w.number, deliveredAt, localTime: deliveredAt.slice(0, 16),
+      timeZone: "America/Vancouver", recordedAt: deliveredAt, actorId: "admin", auditId: 1 } };
+}
+
+describe("a book shorter than 7 days (UNI-327)", () => {
+  it("is published, scanned, and followed by a next book planned on its last day", async () => {
+    const { store, files } = memory();
+    expect(await publishV2Book(deps(store, files), request())).toMatchObject({ status: "published" });
+    const payload = store.tables.books[0].payload;
+    expect(payload.workbook.printManifest).toMatchObject({ snapshotDay: 2, days: [{ day: 1 }, { day: 2 }] });
+
+    const now = Date.parse("2026-12-03T18:00:00Z"), book = scanBook(payload, "2026-12-01T17:00:00.000Z");
+    const receipt = (page: number): AcceptedScanReceipt => ({ id: `receipt-${page}`, status: "accepted", parentId: PARENT, childId: book.childId,
+      workbookId: book.workbookId, printedRevision: book.printedRevision, pageId: book.pages[page - 1].id, photoRevision: `photo-${page}`, acceptedAt: "2026-12-03T17:00:00Z" });
+    const lastDay = book.manifest.days.find((d) => d.day === 2)!.pages;
+    expect(workbookScanProgress({ book, receipts: [1, 2, 3, 4].map(receipt), now })).toMatchObject({ status: "available", day7Ready: false, candidate: null });
+    const scanned = workbookScanProgress({ book, receipts: lastDay.map(receipt), now });
+    expect(scanned).toMatchObject({ status: "available", day7Ready: true, candidate: "day7_scanned", unfinished: true });
+
+    const snapshot = validateSnapshot(structuredClone(request().snapshot));
+    if (!snapshot.ok) throw new Error(snapshot.problems.join("\n"));
+    const issued = payload.sheets.map((s) => ({ bookId: book.workbookId, bookNumber: book.number, sheetId: s.sheetId, attempt: s.attempt, pages: [s.frontPageNumber, s.backPageNumber] as [number, number] }));
+    const at = position({ childId: CHILD }, issued, lastDay.map((pageNumber) => ({ bookId: book.workbookId, pageNumber })), [], snapshot.snapshot);
+    if (!at.ok) throw new Error(at.problems.join("\n"));
+    const qrTokens = Array.from({ length: 8 }, (_, i) => `https://unicalearning.com/tutor/p/next-${i + 1}`);
+    const next = planNextBook({ bookId: "next-book", childId: CHILD, snapshot: snapshot.snapshot, position: at, pagesPerDay: 4, days: 2, qrTokens });
+    if (!next.ok) throw new Error(next.problems.join("\n"));
+    const printed = new Set(payload.sheets.map((s) => s.sheetId));
+    expect(next.sheets.map((s) => s.sheetId)).toEqual(levelOrder(snapshot.snapshot).map((s) => s.id).filter((id) => !printed.has(id)).slice(0, 4));
+
+    let day = 0;
+    const sheets = next.request.sheets.map((s) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay === true, day: s.startsDay ? ++day : day }));
+    expect(await publishV2Book(deps(store, files, { seed: "b" }), request({ requestKey: "test-book-0002", sheets }))).toMatchObject({ status: "published" });
+    expect(store.tables.books[1].payload.workbook.printManifest).toMatchObject({ snapshotDay: 2 });
   });
 });
 

@@ -10,9 +10,9 @@ import {
   PRINT_CONTRACT_VERSION,
   SCAN_MANIFEST_VERSION,
   SCAN_MARKS,
-  SNAPSHOT_DAY,
   pageContentFingerprint,
   printedRevision,
+  snapshotDayOf,
   type PagePrintContract,
   type PrintedRegion,
   type ScanManifest,
@@ -167,9 +167,11 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   });
   if (itemAnswers.length !== built.items.length) throw new Error("a question of the book is on no page");
 
+  const days = [...new Set(allocation.days)];
+  // The next book is planned on Day 7, or on the last day of a book shorter than 7 days (UNI-327).
   const manifest: ScanManifest = {
-    version: SCAN_MANIFEST_VERSION, curriculum: { key: "workbook-v2", version: built.record.snapshot.id }, testWorkbook: false, snapshotDay: SNAPSHOT_DAY,
-    days: [...new Set(allocation.days)].map((day) => ({ day, pages: pages.filter((p) => p.printContract.day === day && questions.some((q) => q.pageNumber === p.number)).map((p) => p.number) })),
+    version: SCAN_MANIFEST_VERSION, curriculum: { key: "workbook-v2", version: built.record.snapshot.id }, testWorkbook: false, snapshotDay: snapshotDayOf(days),
+    days: days.map((day) => ({ day, pages: pages.filter((p) => p.printContract.day === day && questions.some((q) => q.pageNumber === p.number)).map((p) => p.number) })),
     levelTest: null,
   };
   const revisionSource = { id: workbookId, pdfPath, pdfSha256, printManifest: manifest, pages: pages.map((p) => ({ ...p, questions: questions.filter((q) => q.pageNumber === p.number) })) };

@@ -108,6 +108,15 @@ describe("canonical retained history through public reading and preview", () => 
     expect(complete(later).retained.held).toEqual([]);
   });
 
+  it("reads a book shorter than 7 days whose snapshot day is its last day, and refuses another snapshot day", async () => {
+    const f = historyFixture();
+    expect(f.input.books[1].manifest.days.map(d => d.day)).toEqual([1]);
+    f.input.books[1].manifest.snapshotDay = 1;
+    complete(await previewNextWorkbookPlanFromHistory(f.store, f.input, f.planning));
+    f.input.books[1].manifest.snapshotDay = 2;
+    expect(await readWorkbookProgressHistory(f.store, f.input)).toMatchObject({ ok: false, reason: "invalid-contract" });
+  });
+
   it("refuses current Day 8 scope under a normal Day 7 declaration", async () => {
     const f = historyFixture(); f.input.snapshot.scope[0].days = [1, 8];
     expect(await readWorkbookProgressHistory(f.store, f.input)).toMatchObject({ ok: false, reason: "invalid-contract" });

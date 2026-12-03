@@ -26,6 +26,13 @@ function book(number = 1): ScanProgressBook {
     manifest: { version: 1, curriculum: { key: "bc", version: "frozen" }, snapshotDay: 7, testWorkbook: false, levelTest: null,
       days: Array.from({ length: 10 }, (_, i) => ({ day: i + 1, pages: i === 6 ? [7, 70] : [i + 1] })) } };
 }
+/** A book shorter than 7 days, one page a day: its snapshot day is its last day. */
+function shortBook(days: number): ScanProgressBook {
+  const b = book();
+  b.pages = b.pages.filter((p) => p.number <= days || p.questions.length === 0);
+  b.manifest = { ...b.manifest, snapshotDay: days, days: Array.from({ length: days }, (_, i) => ({ day: i + 1, pages: [i + 1] })) };
+  return b;
+}
 function receipt(b: ScanProgressBook, page: number, acceptedAt = "2026-11-01T14:00:00Z", id = `receipt-${b.number}-${page}`): AcceptedScanReceipt {
   return { id, status: "accepted", parentId: b.parentId, childId: b.childId, workbookId: b.workbookId,
     printedRevision: b.printedRevision, pageId: `${b.workbookId}-page-${page}`, photoRevision: `photo-${id}`, acceptedAt };
@@ -127,6 +134,19 @@ describe("frozen printed-day progress", () => {
     variants[3].printedRevision = "";
     variants[4].manifest.snapshotDay = 10;
     for (const b of variants) expect(workbookScanProgress({ book: b, receipts: [], now: NOW })).toEqual({ status: "refused", reason: "invalid-workbook" });
+  });
+
+  it.each([6, 2])("plans the next book on the last day of a %i-day book with no Day 7", (length) => {
+    const b = shortBook(length);
+    const last = project(b, [receipt(b, length)]);
+    expect(last).toMatchObject({ day7Ready: true, candidate: "day7_scanned", unfinished: length > 1 });
+    expect(project(b, Array.from({ length: length - 1 }, (_, i) => receipt(b, i + 1)))).toMatchObject({ day7Ready: false, candidate: null });
+  });
+
+  it("refuses a short book whose manifest still names Day 7", () => {
+    const b = shortBook(6);
+    b.manifest.snapshotDay = 7;
+    expect(workbookScanProgress({ book: b, receipts: [], now: NOW })).toEqual({ status: "refused", reason: "invalid-workbook" });
   });
 
   it("deduplicates same-page receipts and excludes conflicting durable IDs in either order", () => {

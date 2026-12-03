@@ -32,6 +32,26 @@ export const isScanMarkName = (name: string) => name.startsWith("scan-");
 /** A printed day whose required pages trigger the next workbook's snapshot (D-213); the test workbook's level test day. */
 export const SNAPSHOT_DAY = 7;
 
+/**
+ * The snapshot day of a book with these printed days: Day 7, or the last day of a book shorter than 7 days (UNI-327). The
+ * SQL `_workbook_scan_day7` holds the same rule.
+ */
+export const snapshotDayOf = (days: readonly number[]): number => Math.min(SNAPSHOT_DAY, Math.max(...days));
+
+/**
+ * Whether printed history reads a manifest's snapshot day: `snapshotDayOf` its days, or Day 7, which every book stored
+ * before UNI-327 names. Scan progress is stricter (snapshotDayProblem): a short book that names Day 7 has no trigger day.
+ */
+export const historySnapshotDay = (m: Pick<ScanManifest, "snapshotDay" | "days">): boolean =>
+  m.snapshotDay === SNAPSHOT_DAY || (m.days.length > 0 && m.snapshotDay === snapshotDayOf(m.days.map((d) => d.day)));
+
+/** What is wrong with a manifest's snapshot day, or null: it must be `snapshotDayOf` its days, and one of them. */
+export function snapshotDayProblem(m: Pick<ScanManifest, "snapshotDay" | "days">): string | null {
+  const days = m.days.map((d) => d.day);
+  if (days.length === 0 || m.snapshotDay !== snapshotDayOf(days) || !days.includes(m.snapshotDay)) return `the snapshot day ${m.snapshotDay} is not Day 7 or the last day of a shorter book`;
+  return null;
+}
+
 const PAGE_TYPES_NEVER_REQUIRED = new Set(["cover", "how-plan", "back-cover", "blank"]);
 
 /** How far measured marks may differ and still count as lined up, in CSS pixels (the renderer's sub-pixel margin). */
@@ -533,7 +553,7 @@ export function scanManifest(frame: TeachingFrame, pages: readonly ManifestSourc
   } else if (testDays.length > 0) return none("a workbook that is not a test workbook has a level test");
   const manifest: ScanManifest = {
     version: SCAN_MANIFEST_VERSION, curriculum: { key: frame.curriculum, version: frame.curriculumVersion },
-    testWorkbook: frame.plan.testWorkbook, snapshotDay: SNAPSHOT_DAY, days, levelTest,
+    testWorkbook: frame.plan.testWorkbook, snapshotDay: snapshotDayOf(days.map((d) => d.day)), days, levelTest,
   };
   const problem = manifestProblem(manifest, pages);
   return problem ? none(problem) : { manifest, problem: null };

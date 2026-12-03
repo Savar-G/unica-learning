@@ -3,7 +3,7 @@ import type { Database } from "./database";
 import { expectedItems, observationProblem, type ItemIdentity, type Observation, type PageForObservation } from "./scan-observation";
 import { previewNextWorkbookPlan, type WorkbookPlanPreviewInput, type WorkbookPlanPreviewResult } from "./workbook-progress-plan";
 import { deriveWorkbookProgress, type ProgressOriginal, type ProgressReading, type ProgressSampleItem, type ProgressSnapshot } from "./workbook-progress";
-import { isPrintedRevision, manifestProblem, type ScanManifest } from "./workbook-print-contract";
+import { historySnapshotDay, isPrintedRevision, manifestProblem, type ScanManifest } from "./workbook-print-contract";
 
 type Tables = Database["public"]["Tables"];
 export type HistoryMarkRow = Omit<Tables["scan_marking_items"]["Row"], "owner_photo">;
@@ -129,7 +129,7 @@ function prepareHistoryInput(input: WorkbookProgressHistoryInput) {
   const bookIds = new Set(input.books.map(b => b.workbookId));
   if (bookIds.size !== input.books.length || s.scope.length !== input.books.length) fail("invalid-contract");
   for (const b of input.books) {
-    if (!isPrintedRevision(b.printedRevision) || b.manifest.snapshotDay !== 7
+    if (!isPrintedRevision(b.printedRevision) || !historySnapshotDay(b.manifest)
       || !same(b.manifest.curriculum, s.curriculum)
       || manifestProblem(b.manifest, b.pages.map(p => ({ number: p.number, dayLabel: `Day ${p.day}`, type: p.type, questions: p.questions })))) fail("invalid-contract");
     const selected = s.scope.filter(x => x.workbookId === b.workbookId && x.printedRevision === b.printedRevision);
@@ -139,7 +139,8 @@ function prepareHistoryInput(input: WorkbookProgressHistoryInput) {
   if (input.selection.kind === "day7") {
     const currentWorkbookId = input.selection.currentWorkbookId;
     const current = s.scope.find(b => b.workbookId === currentWorkbookId);
-    if (!current || current.days.some(d => d > 7)) fail("invalid-contract");
+    const snapshotDay = input.books.find(b => b.workbookId === currentWorkbookId)?.manifest.snapshotDay;
+    if (!current || snapshotDay === undefined || current.days.some(d => d > snapshotDay)) fail("invalid-contract");
   } else if (!["later-book", "backstop"].includes(input.selection.kind) || !text(input.selection.reference)) fail("invalid-contract");
   if (proof.corrections !== "unavailable" && (!text(proof.corrections.reference) || proof.corrections.completeThrough !== s.cutoff)) fail("invalid-contract");
   if (proof.causes !== "unavailable" && !text(proof.causes.reference)) fail("invalid-contract");

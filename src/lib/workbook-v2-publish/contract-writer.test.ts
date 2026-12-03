@@ -145,6 +145,8 @@ describe("the contract writer", () => {
     ]);
     expect(payload.timeLogs).toEqual([{ day: 1, firstSheetId: "times-facts", pageNumber: 1 }, { day: 2, firstSheetId: "equal-groups", pageNumber: 5 }]);
     expect(payload.workbook.printManifest.days).toEqual([{ day: 1, pages: [1, 2, 3, 4] }, { day: 2, pages: [5, 6, 7, 8] }]);
+    // A book shorter than 7 days plans the next book on its last day (UNI-327).
+    expect(payload.workbook.printManifest.snapshotDay).toBe(2);
     const revision = printedRevision({ ...payload.workbook, id: WORKBOOK, pages: payload.pages.map((p) => ({ ...p, questions: payload.questions.filter((q) => q.pageNumber === p.number) })) });
     expect(payload.workbook.printedRevision).toBe(revision);
     expect(payloadProblem(payload, PARENT)).toBeNull();
