@@ -4,7 +4,8 @@ import { completedPage, type HistoryPage } from "@/lib/scan-history";
 import type { ItemIdentity } from "@/lib/scan-observation";
 import { deliveryDeadlines, type DeliveryReceipt } from "@/lib/workbook-delivery";
 import { canonical } from "@/lib/workbook-digest";
-import { isPrintedRevision, manifestProblem, snapshotDayProblem, type ScanManifest } from "@/lib/workbook-print-contract";
+import { isPrintedRevision, manifestProblem, type ScanManifest } from "@/lib/workbook-print-contract";
+import { snapshotDayProblem } from "@/lib/workbook-snapshot-day";
 
 export interface ScanProgressIdentity extends Pick<ItemIdentity, "workbookId" | "printedRevision" | "pageId"> {
   parentId: string;

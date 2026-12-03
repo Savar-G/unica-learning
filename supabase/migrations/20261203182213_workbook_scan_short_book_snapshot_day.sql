@@ -1,6 +1,6 @@
 -- UNI-327: a book shorter than 7 days has no Day 7. Its snapshot day (the printed day whose required pages claim the next
 -- book) is its last day: the manifest's snapshotDay is least(7, its last day) and must be one of its days
--- (snapshotDayOf / snapshotDayProblem in src/lib/workbook-print-contract.ts). A book of 7 days or more still names Day 7,
+-- (snapshotDayOf / snapshotDayProblem in src/lib/workbook-snapshot-day.ts). A book of 7 days or more still names Day 7,
 -- so it is read exactly as before. A short book stored with snapshotDay 7 still has no trigger day (NULL), as before.
 -- The function keeps its name, signature, SECURITY DEFINER and privileges, so its callers (the claim, the reminder and
 -- family queues, the receipt check) need no change. A test workbook's level test is still Day 7.

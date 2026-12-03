@@ -16,6 +16,7 @@ import type { PageContent } from "@/lib/workbook-page-content";
 import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan-data";
 import { isScanLayout, printedCapture, printedPixels } from "@/lib/workbook-print-layout";
 import { CAPTURE_KINDS, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, timeLogCapture, type Capture, type ScanLayoutId } from "@/lib/workbook-v2/contract";
+import { SNAPSHOT_DAY, snapshotDayOf } from "@/lib/workbook-snapshot-day";
 
 export const PRINT_CONTRACT_VERSION = 1;
 export const TEACHING_CONTEXT_VERSION = 1;
@@ -29,28 +30,7 @@ export type ScanMark = (typeof SCAN_MARKS)[number];
 export const scanMarkName = (m: ScanMark) => `scan-${m}`;
 export const isScanMarkName = (name: string) => name.startsWith("scan-");
 
-/** A printed day whose required pages trigger the next workbook's snapshot (D-213); the test workbook's level test day. */
-export const SNAPSHOT_DAY = 7;
-
-/**
- * The snapshot day of a book with these printed days: Day 7, or the last day of a book shorter than 7 days (UNI-327). The
- * SQL `_workbook_scan_day7` holds the same rule.
- */
-export const snapshotDayOf = (days: readonly number[]): number => Math.min(SNAPSHOT_DAY, Math.max(...days));
-
-/**
- * Whether printed history reads a manifest's snapshot day: `snapshotDayOf` its days, or Day 7, which every book stored
- * before UNI-327 names. Scan progress is stricter (snapshotDayProblem): a short book that names Day 7 has no trigger day.
- */
-export const historySnapshotDay = (m: Pick<ScanManifest, "snapshotDay" | "days">): boolean =>
-  m.snapshotDay === SNAPSHOT_DAY || (m.days.length > 0 && m.snapshotDay === snapshotDayOf(m.days.map((d) => d.day)));
-
-/** What is wrong with a manifest's snapshot day, or null: it must be `snapshotDayOf` its days, and one of them. */
-export function snapshotDayProblem(m: Pick<ScanManifest, "snapshotDay" | "days">): string | null {
-  const days = m.days.map((d) => d.day);
-  if (days.length === 0 || m.snapshotDay !== snapshotDayOf(days) || !days.includes(m.snapshotDay)) return `the snapshot day ${m.snapshotDay} is not Day 7 or the last day of a shorter book`;
-  return null;
-}
+export { SNAPSHOT_DAY } from "@/lib/workbook-snapshot-day";
 
 const PAGE_TYPES_NEVER_REQUIRED = new Set(["cover", "how-plan", "back-cover", "blank"]);
 

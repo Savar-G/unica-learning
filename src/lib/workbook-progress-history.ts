@@ -3,7 +3,8 @@ import type { Database } from "./database";
 import { expectedItems, observationProblem, type ItemIdentity, type Observation, type PageForObservation } from "./scan-observation";
 import { previewNextWorkbookPlan, type WorkbookPlanPreviewInput, type WorkbookPlanPreviewResult } from "./workbook-progress-plan";
 import { deriveWorkbookProgress, type ProgressOriginal, type ProgressReading, type ProgressSampleItem, type ProgressSnapshot } from "./workbook-progress";
-import { historySnapshotDay, isPrintedRevision, manifestProblem, type ScanManifest } from "./workbook-print-contract";
+import { isPrintedRevision, manifestProblem, type ScanManifest } from "./workbook-print-contract";
+import { historySnapshotDay } from "./workbook-snapshot-day";
 
 type Tables = Database["public"]["Tables"];
 export type HistoryMarkRow = Omit<Tables["scan_marking_items"]["Row"], "owner_photo">;

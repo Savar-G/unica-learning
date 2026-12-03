@@ -5,7 +5,8 @@ import { normalizeTimeZone } from "@/lib/family-time";
 import { isUuid } from "@/lib/workbook-content";
 import type { DeliveryReceipt, DeliveryStore } from "@/lib/workbook-delivery";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
-import { isPrintedRevision, manifestProblem, snapshotDayProblem } from "@/lib/workbook-print-contract";
+import { isPrintedRevision, manifestProblem } from "@/lib/workbook-print-contract";
+import { snapshotDayProblem } from "@/lib/workbook-snapshot-day";
 import type { AcceptedScanReceipt, AdmittedScanProgressEvent, ScanProgressBook } from "@/lib/workbook-scan-progress";
 import type { ScanDeliveryCalendar, ScanProgressScope, ScanProgressStore, ScanTriggerClaim } from "@/lib/workbook-scan-progress-reader";
 

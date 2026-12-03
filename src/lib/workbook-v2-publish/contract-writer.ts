@@ -12,12 +12,12 @@ import {
   SCAN_MARKS,
   pageContentFingerprint,
   printedRevision,
-  snapshotDayOf,
   type PagePrintContract,
   type PrintedRegion,
   type ScanManifest,
 } from "@/lib/workbook-print-contract";
 import { printedCapture, printedPixels } from "@/lib/workbook-print-layout";
+import { snapshotDayOf } from "@/lib/workbook-snapshot-day";
 import { itemsPerBookFor } from "./input";
 import type { BuiltBook } from "@/lib/workbook-v2/build/build-book";
 import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
