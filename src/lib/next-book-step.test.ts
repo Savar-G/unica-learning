@@ -115,6 +115,19 @@ describe("the release switch", () => {
     // Off stays off: no read at all.
     expect(await s.step({ mode: "off", realFamilies: false })).toEqual({ status: "off" });
   });
+
+  // UNI-260: while WORKBOOK_V2_NEXT_BOOK is on, a test family gets the next v2 book (makeBook) and no v1 chain.
+  it("v2 families: a family that the v2 book handles is skipped; the others keep the v1 step", async () => {
+    const s = setup();
+    const v2 = s.w.family(1), v1 = s.w.family(2);
+    for (const f of [v2, v1]) { s.w.claim(f, T0 - 10 * MIN + f.n); s.testAccounts.add(f.parentId); }
+    const asked: string[] = [];
+    const r = ran(await s.step({ tests: `${v2.parentId},${v1.parentId}`, v2Family: async (parentId) => { asked.push(parentId); return parentId === v2.parentId; } }));
+    expect(r).toMatchObject({ due: 2, prepared: 1, skipped: 1, outcomes: { queued: 1 } });
+    expect(s.w.chainOf(v2)).toBeUndefined();
+    expect(s.w.chainOf(v1)?.runId).toBeTruthy();
+    expect(asked.sort()).toEqual([v1.parentId, v2.parentId].sort());
+  });
 });
 
 describe("the step", () => {

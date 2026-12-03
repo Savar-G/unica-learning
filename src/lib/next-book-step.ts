@@ -41,6 +41,8 @@ export const NEXT_BOOK_STEP_PAGE = 50;
 export interface NextBookStepEnvironment {
   NEXT_BOOK_PREPARE_ENABLED?: string;
   WORKBOOK_SCAN_TEST_PARENT_IDS?: string;
+  /** "test-only": test families get the next v2 book (UNI-260) and this v1 step skips them. */
+  WORKBOOK_V2_NEXT_BOOK?: string;
 }
 
 /**
@@ -121,6 +123,8 @@ export interface NextBookStepDeps {
   realFamilies: boolean;
   /** The child's plan is open (childPlanAccess). Read again before each item. */
   openPlan(input: { parentId: string; childId: string }, signal: AbortSignal): Promise<boolean>;
+  /** The family gets the next v2 book instead (WORKBOOK_V2_NEXT_BOOK), so this step skips it. Absent: no family does. */
+  v2Family?(parentId: string, signal: AbortSignal): Promise<boolean>;
   time: { now(): number; endAt: number };
 }
 
@@ -135,6 +139,7 @@ const outcomeKey = (o: PrepareOutcome) => o.status === "refused" ? `refused:${o.
 
 /** May this family's item be prepared now? Checked right before the item's writes. */
 async function released(item: NextBookDueItem, release: NextBookRelease, deps: NextBookStepDeps, signal: AbortSignal): Promise<boolean> {
+  if (deps.v2Family && await deps.v2Family(item.parentId, signal)) return false;
   if (release.testParents.includes(item.parentId) && await deps.testAccount(item.parentId, signal)) return true;
   return release.mode === "families" && deps.realFamilies && await deps.openPlan({ parentId: item.parentId, childId: item.childId }, signal);
 }

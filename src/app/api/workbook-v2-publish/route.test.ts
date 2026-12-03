@@ -88,12 +88,15 @@ it("answers 429 while this instance builds a book", async () => {
   expect((await first).status).toBe(201);
 });
 
-it("bundles the pinned Typst with this route and the book checks timing route only, and the build stages it first", async () => {
+it("bundles the pinned Typst with every route that builds a v2 book only, keeps the Chromium files, and the build stages it first", async () => {
   const { default: config } = await import("../../../../next.config");
   const includes = config.outputFileTracingIncludes ?? {};
   const withTypst = Object.entries(includes).filter(([, files]) => files.some((file) => file.includes(".workbook-v2/typst/"))).map(([route]) => route);
-  expect(withTypst).toEqual(["/api/workbook-v2-publish", "/api/workbook-v2-book-checks"]);
-  for (const route of withTypst) expect(includes[route]).toEqual([...workbookV2TraceFiles()]);
+  expect(withTypst.sort()).toEqual(["/api/admin/children/\\[id\\]/workbook-runs", "/api/next-book-prepare", "/api/workbook-v2-book-checks", "/api/workbook-v2-publish"]);
+  for (const route of withTypst) expect(includes[route]).toEqual(expect.arrayContaining([...workbookV2TraceFiles()]));
+  expect(includes["/api/workbook-v2-publish"]).toEqual([...workbookV2TraceFiles()]);
+  // The admin route builds v1 books with Chromium and v2 books with Typst: one entry holds both sets.
+  expect(includes["/api/admin/children/\\[id\\]/workbook-runs"]).toEqual(expect.arrayContaining(["./node_modules/@sparticuz/chromium/bin/**"]));
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { buildCommand?: string };
   expect(vercel.buildCommand).toBe("npm run typst:stage && npm run build");
   expect(readFileSync(".gitignore", "utf8").split("\n")).toContain("/.workbook-v2/");

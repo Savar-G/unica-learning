@@ -5,6 +5,8 @@ import { createNextBookStepServer } from "@/lib/next-book-step-server";
 import { monitorProduct, productAfter } from "@/lib/product-monitoring";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
+import { v2NextBookEnabled } from "@/lib/workbook-v2-publish/make-book";
+import { runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
 
 // The next-book step (#476, src/lib/next-book-step.ts): prepares book 2 from the frozen snapshot of a delivered book 1.
 // Supabase pg_cron posts here every 15 minutes (migration next_book_prepare_cron) with "Authorization: Bearer
@@ -13,6 +15,9 @@ import { adminClient } from "@/lib/supabase-auth";
 // sends no email. Preparation runs only when NEXT_BOOK_PREPARE_ENABLED turns it on and a planner is present.
 // The separate workbook job alert check runs even when preparation is off.
 // ?dry=1 answers at once and writes nothing. The answer holds counts only, never a family's details.
+// UNI-260: when WORKBOOK_V2_NEXT_BOOK is "test-only", a v2 phase runs first: it gives the newest day-7 trigger of each
+// test family to makeBook (src/lib/workbook-v2-publish/next-book-claims.ts), at most one book a run, and the v1 step
+// then skips test families. The v1 step keeps its deadline, so a v2 book can only shorten it, never extend the route.
 
 export const maxDuration = 60;
 /** The step's budget: it answers by this long after the request began, inside the 60-second limit. */
@@ -40,6 +45,18 @@ function authorized(header: string | null, secret: string): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** The v2 phase: absent from the answer when the switch is off. Loaded only when on, so the v1 path loads no v2 code. */
+async function v2Phase(endAt: number): Promise<{ v2?: V2PhaseResult }> {
+  const env = { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK };
+  if (!v2NextBookEnabled(env)) return {};
+  const { v2NextBookServer } = await import("@/lib/workbook-v2-publish/make-book-server");
+  const server = v2NextBookServer(env);
+  const v2 = await runV2NextBooks(server && { reader: server.claims, make: server.make, time: { now: () => Date.now(), endAt } });
+  if (v2.status === "ran" && v2.readFailed) monitorProduct("workbook.v2_book_failed", { step: "claims" });
+  if (v2.status === "ran" && v2.due > 0) console.info("[next book] v2 run", JSON.stringify(v2));
+  return { v2 };
+}
+
 async function run(request: Request) {
   // Never open: without a secret the step does not run at all.
   const secret = process.env.CRON_SECRET;
@@ -51,12 +68,14 @@ async function run(request: Request) {
   const step = createNextBookStepServer({
     NEXT_BOOK_PREPARE_ENABLED: process.env.NEXT_BOOK_PREPARE_ENABLED,
     WORKBOOK_SCAN_TEST_PARENT_IDS: process.env.WORKBOOK_SCAN_TEST_PARENT_IDS,
+    WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK,
   });
-  if (!step) return Response.json({ ok: true, status: "off" });
+  const v2 = await v2Phase(startedAt + STEP_MS);
+  if (!step) return Response.json({ ok: true, status: "off", ...v2 });
   try {
     const result = await step.run({ now: () => Date.now(), endAt: startedAt + STEP_MS });
     if (result.status === "ran" && result.due > 0) console.info("[next book] run", JSON.stringify(result));
-    return Response.json({ ok: true, ...result });
+    return Response.json({ ok: true, ...result, ...v2 });
   } catch {
     console.error("[next book] step stopped");
     return Response.json({ ok: false, error: "run_failed" }, { status: 500 });

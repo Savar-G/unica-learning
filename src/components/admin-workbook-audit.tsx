@@ -14,6 +14,7 @@ const ACTION: Record<string, string> = {
   "workbook-delivery-corrected": "Corrected delivery time",
   "snapshot-retaken": "Updated the plan with new marks",
   "approved-with-new-marks": "Approved for print without the new marks",
+  "v2-scan-coverage": "Planned from a book with less than half of its pages scanned",
 };
 
 /** An audit entry's details in plain words; the raw keys and values stay in the tooltip. */

@@ -22,7 +22,7 @@ import { failedBySolve, plainModel, QUESTION_SOLVE_TEXT, questionSolveState, sol
 import { Chip, Table, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
-import { BookStageTrack, PackageCells, WorkbookStatusChip } from "@/components/admin-workbook";
+import { BookStageTrack, GENERATOR_TEXT, generatorOf, PackageCells, WorkbookStatusChip } from "@/components/admin-workbook";
 import { RunRefresh } from "@/components/admin-run-refresh";
 import { RunOnServer } from "@/components/run-on-server";
 import { StopWorkbookRun } from "@/components/stop-workbook-run";
@@ -515,7 +515,7 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
       {active && <RunRefresh />}
       <section className="bk-head" aria-label={`${name}, draft of workbook ${run.number}`}>
         <div className="bk-head-top">
-          <span className="bk-who"><b><Link href={childPath(run.childId)}>{name}</Link> · Book {run.number}</b>
+          <span className="bk-who"><b><Link href={childPath(run.childId)}>{name}</Link> · Book {run.number} · {GENERATOR_TEXT[generatorOf(detail.approved?.generator)]}</b>
             <span>Started {when(run.createdAt)} (Pacific) by {run.startedBy.email ?? "unknown"}{run.finishedAt ? ` · finished ${when(run.finishedAt)}` : ""}</span>
             <span>Tries: {run.attempts} of {run.maxAttempts} allowed{run.resumes > 0 ? ` · taken up again ${run.resumes} ${run.resumes === 1 ? "time" : "times"}` : ""}{draft ? ` · ${draft.workbook.pages.length} pages, ${levelsText(draft.workbook.levels)}${draft.revision > 1 ? `, version ${draft.revision}` : ""}` : ""}</span></span>
           <span className="bk-head-end"><RunStateChip state={state} run={run} /><StopButton run={run} /></span>

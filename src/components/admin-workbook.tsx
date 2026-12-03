@@ -14,6 +14,8 @@ import { Chip, Table, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
 import { AuditLog } from "@/components/admin-workbook-audit";
+import { GENERATOR_TEXT, ScanCoverageNotice, type Generator } from "@/components/admin-generator";
+export { GENERATOR_TEXT, generatorOf } from "@/components/admin-generator";
 import { MarkWorkbook } from "@/components/workbook-ship-actions";
 import { WorkbookDelivery } from "@/components/workbook-delivery";
 import { Fold } from "@/components/admin-fold";
@@ -217,7 +219,7 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
   </li>;
 }
 
-export function AdminWorkbook({ email, detail, why, emails }: { email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode }) {
+export function AdminWorkbook({ email, detail, why, emails, generator = "v1" }: { email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator }) {
   const { workbook: w, child, images, audit } = detail;
   const questions = w.pages.flatMap((p) => p.questions);
   const printed = w.status === "printed" || w.status === "shipped";
@@ -232,11 +234,12 @@ export function AdminWorkbook({ email, detail, why, emails }: { email: string; d
       <section className="bk-head" aria-label={`${name}, workbook ${w.number}`}>
         <div className="bk-head-top">
           <span className="bk-who"><b><Link href={childPath(w.childId)}>{child?.first_name ?? w.childId}</Link> · Book {w.number}</b>
-            <span>{w.levels.map((l) => `U${l}`).join(", ")} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific)</span></span>
+            <span>{w.levels.map((l) => `U${l}`).join(", ")} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific) by the {GENERATOR_TEXT[generator]}</span></span>
           <WorkbookStatusChip status={w.status} />
         </div>
         <BookStageTrack stage={stage} />
       </section>
+      <ScanCoverageNotice audit={audit} />
       <PrintAndShip detail={detail} />
       {emails}
       <p className="adm-note"><Link href={`${ADMIN_PATH}/maya?workbook=${w.id}`}>Try Maya on a workbook question</Link>. Only printed workbooks from test families can start a session.</p>

@@ -13,6 +13,7 @@ import { nextBookRelease, runNextBookStep, type NextBookStepEnvironment, type Ne
 import { isTestAccount, nextBookDueStore } from "./next-book-step-store";
 import { childPlanAccess } from "./plan-access";
 import { adminClient } from "./supabase-auth";
+import { v2NextBookEnabled } from "./workbook-v2-publish/make-book";
 
 /** Null when the switch is off: the step does not run. */
 export function createNextBookStepServer(env: NextBookStepEnvironment,
@@ -41,6 +42,8 @@ export function createNextBookStepServer(env: NextBookStepEnvironment,
         reader: { page: input => nextBookDueStore(service(input.signal!)).page(input) },
         testAccount: (parentId, signal) => isTestAccount(service(signal), parentId, signal),
         openPlan: async (input, signal) => (await childPlanAccess(input, { db: service(signal) })).open,
+        // The next v2 book is only for test families, so a test family is a v2 family while the switch is on.
+        ...(v2NextBookEnabled(env) ? { v2Family: (parentId: string, signal: AbortSignal) => isTestAccount(service(signal), parentId, signal) } : {}),
       });
     },
   };
