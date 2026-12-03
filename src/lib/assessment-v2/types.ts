@@ -93,14 +93,23 @@ export interface LevelOutcome {
   by: "probe" | "jump" | "key-topics";
 }
 
-/** Where the child starts: a topic of the working level, or past the top of the ladder. */
+/** Where the child starts: a topic (of the working level or, after the confirm rule, the level below), or past the top. */
 export type Placement =
   | { kind: "topic"; levelId: string; topicId: string }
   | { kind: "clear"; topLevelId: string };
 
+/** A topic below the start that the child may not know, kept for repair. `source` says which rule found it. */
+export interface HoleCandidate {
+  levelId: string;
+  topicId: string;
+  source: "hole";
+}
+
 export interface PlacementResult {
   rulesVersion: string;
   placement: Placement;
+  /** Hole candidates below the start, in the order found. */
+  holes: HoleCandidate[];
   /** Every level result, in the order it became known. A working level whose key topics all pass shows twice. */
   levels: LevelOutcome[];
   answers: GivenAnswer[];

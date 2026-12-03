@@ -6,6 +6,7 @@ import type { Tables } from "./database";
 import { storedContent, isUuid } from "./workbook-content";
 import { expectedItems, observationProblem, type ItemIdentity, type Observation, type PageForObservation } from "./scan-observation";
 import { isPrintedRevision, manifestProblem, printContractProblem, teachingProblem } from "./workbook-print-contract";
+import { historySnapshotDay } from "./workbook-snapshot-day";
 import type { HistoryBook, HistoryMarkRow, HistoryChangeRow, HistoryEventRow } from "./workbook-progress-history";
 import type { Book1BaselineRecord } from "./workbook-book1-baseline";
 import type { Book1CorrectionSources } from "./workbook-correction-journal";
@@ -176,10 +177,10 @@ export function validateCatalog(request: WorkbookPreviewRequest, frozen: FrozenW
     requireSource(w.print_manifest);
     const manifest = w.print_manifest;
     requireSource(undated.every(p => !manifest.days.some(d => d.pages.includes(p.number))));
-    requireSource(manifest.snapshotDay === 7 && typeof manifest.curriculum.key === "string" && typeof manifest.curriculum.version === "string"
+    requireSource(historySnapshotDay(manifest) && typeof manifest.curriculum.key === "string" && typeof manifest.curriculum.version === "string"
       && manifest.curriculum.version.length > 0 && new Set(manifest.days.map(d => d.day)).size === manifest.days.length);
     // No currently marked-row filter defines the sample. Every eligible printed item enters, even without a result.
-    const days = [...new Set(manifest.days.map(d => d.day))].filter(d => request.scope !== "day7" || w.id !== request.workbookId || d <= 7).sort((a, b) => a - b);
+    const days = [...new Set(manifest.days.map(d => d.day))].filter(d => request.scope !== "day7" || w.id !== request.workbookId || d <= manifest.snapshotDay).sort((a, b) => a - b);
     scopes.push({ workbookId: w.id, printedRevision: w.printed_revision!, days });
     for (const p of pages) for (const e of expectedItems(p)) {
       const step = e.teaching?.itemStep;

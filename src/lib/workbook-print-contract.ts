@@ -16,6 +16,7 @@ import type { PageContent } from "@/lib/workbook-page-content";
 import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan-data";
 import { isScanLayout, printedCapture, printedPixels } from "@/lib/workbook-print-layout";
 import { CAPTURE_KINDS, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, timeLogCapture, type Capture, type ScanLayoutId } from "@/lib/workbook-v2/contract";
+import { SNAPSHOT_DAY, snapshotDayOf } from "@/lib/workbook-snapshot-day";
 
 export const PRINT_CONTRACT_VERSION = 1;
 export const TEACHING_CONTEXT_VERSION = 1;
@@ -29,8 +30,7 @@ export type ScanMark = (typeof SCAN_MARKS)[number];
 export const scanMarkName = (m: ScanMark) => `scan-${m}`;
 export const isScanMarkName = (name: string) => name.startsWith("scan-");
 
-/** A printed day whose required pages trigger the next workbook's snapshot (D-213); the test workbook's level test day. */
-export const SNAPSHOT_DAY = 7;
+export { SNAPSHOT_DAY } from "@/lib/workbook-snapshot-day";
 
 const PAGE_TYPES_NEVER_REQUIRED = new Set(["cover", "how-plan", "back-cover", "blank"]);
 
@@ -533,7 +533,7 @@ export function scanManifest(frame: TeachingFrame, pages: readonly ManifestSourc
   } else if (testDays.length > 0) return none("a workbook that is not a test workbook has a level test");
   const manifest: ScanManifest = {
     version: SCAN_MANIFEST_VERSION, curriculum: { key: frame.curriculum, version: frame.curriculumVersion },
-    testWorkbook: frame.plan.testWorkbook, snapshotDay: SNAPSHOT_DAY, days, levelTest,
+    testWorkbook: frame.plan.testWorkbook, snapshotDay: snapshotDayOf(days.map((d) => d.day)), days, levelTest,
   };
   const problem = manifestProblem(manifest, pages);
   return problem ? none(problem) : { manifest, problem: null };
