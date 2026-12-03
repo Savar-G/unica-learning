@@ -25,10 +25,10 @@ export type ReadLevelConfig = Required<LevelConfig>;
  * The Workbook 1 starting midpoints and per-page time estimates, with the mastery line of product spec 7.3 (90% at Levels 1
  * to 6, 80% from Level 7). Each record names the levels it is for by the snapshot's `level.name`. This is data for the
  * caller, which picks the record of a child's level outside the engine; the assembler takes the config alone. Level 1
- * and Calc 1 and 2 have no confirmed pace yet, so they have no record.
+ * shares the pace of Levels 2 to 6 (Savar, 2026-12-03). Calc 1 and 2 have no confirmed pace yet, so they have no record.
  */
 export const WORKBOOK_1_PACES: readonly { names: readonly string[]; config: LevelConfig }[] = [
-  { names: ["2", "3", "4", "5", "6"], config: { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 } },
+  { names: ["1", "2", "3", "4", "5", "6"], config: { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 } },
   { names: ["7", "8", "9"], config: { pagesPerDay: 7, minutesPerPage: 3, masteryPercent: 80 } },
   { names: ["10"], config: { pagesPerDay: 5, minutesPerPage: 4, masteryPercent: 80 } },
   { names: ["11", "12"], config: { pagesPerDay: 5, minutesPerPage: 6, masteryPercent: 80 } },
@@ -36,7 +36,7 @@ export const WORKBOOK_1_PACES: readonly { names: readonly string[]; config: Leve
 
 /**
  * The mastery line of every numeric launch level (product spec 7.3: 90% at Levels 1 to 6, 80% from Level 7). Kept as
- * data alongside WORKBOOK_1_PACES so Level 1 has its mastery line even before its Workbook 1 pace is confirmed.
+ * data alongside WORKBOOK_1_PACES, so a level has its mastery line even before its Workbook 1 pace is confirmed.
  */
 export const LEVEL_MASTERY_PERCENTS: readonly { names: readonly string[]; masteryPercent: number }[] = [
   { names: ["1", "2", "3", "4", "5", "6"], masteryPercent: 90 },

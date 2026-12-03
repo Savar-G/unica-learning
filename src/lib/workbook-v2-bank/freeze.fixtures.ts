@@ -29,9 +29,17 @@ export const SMALL_TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map([...TE
 /** The quickest freeze that still runs every check of a level once. */
 export const QUICK_FREEZE = { seeds: 1, figureSamples: 0, templates: SMALL_TEMPLATES };
 
+/** The builds-on links of the full level: topic 2 builds on topic 1, topic 8 on topic 7 and on the last topic of Level 2. */
+export const LINKS: Readonly<Record<number, readonly string[]>> = { 2: ["3-1"], 8: ["3-7", "2-20"] };
+
+/** Three groups of 6 to 8 topics in a row for a level of 18 to 24 topics (7, 13 and 20 for 20 topics); none for fewer. */
+export const groupsFor = (topics: number): { keyTopic: number }[] | undefined =>
+  (topics < 18 ? undefined : [Math.round(topics / 3), Math.round((2 * topics) / 3), topics].map((keyTopic) => ({ keyTopic })));
+
 /**
  * A full level `synth-test-<tag>`: 20 topics of 10 sheets, with notes (basis) on the level, every topic and sheet, and
- * the rows, questions, scenarios and region packs of the invented draft. `topics` makes a level with fewer topics.
+ * the rows, questions, scenarios and region packs of the invented draft, its 3 groups and the builds-on links of LINKS.
+ * `topics` makes a level with fewer topics.
  */
 export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { topics?: number } = {}): Rec {
   const base = inventedDraft();
@@ -59,7 +67,9 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
       }
       sheets.push(sheet);
     }
-    draftTopics.push({ id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, sheets: ids, basis: { note: `Invented topic ${t}.` } });
+    draftTopics.push({
+      id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, ...(LINKS[t] ? { buildsOn: [...LINKS[t]] } : {}), sheets: ids, basis: { note: `Invented topic ${t}.` },
+    });
   }
   const regionPacks = recs(base.regionPacks).map((pack) => ({
     ...pack,
@@ -68,7 +78,8 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
     dateFormat: "Test date",
     gradeNames: Object.fromEntries(["K", ...Array.from({ length: 12 }, (_, i) => String(i + 1))].map((grade) => [grade, `Test grade ${grade}`])),
   }));
-  return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3" }, topics: draftTopics, sheets };
+  const groups = groupsFor(topics);
+  return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3", ...(groups ? { groups } : {}) }, topics: draftTopics, sheets };
 }
 
 /** A made-up source, put in every place a draft may hold a note, so a test can look for it in the snapshot. */

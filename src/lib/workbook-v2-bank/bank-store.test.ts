@@ -77,6 +77,20 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
       expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
     }, timeout);
 
+    it("keeps the groups of a draft's level and its topics' builds-on links, and a later draft replaces them", async () => {
+      const store = makeStore();
+      const draft = draftFor();
+      (draft.level as Rec).groups = [{ keyTopic: 1 }];
+      recs(draft.topics)[0].buildsOn = ["2-18", "1-20"];
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
+      const without = structuredClone(draft);
+      Reflect.deleteProperty(without.level as Rec, "groups");
+      Reflect.deleteProperty(recs(without.topics)[0], "buildsOn");
+      expect(await importDraft(without, store)).toMatchObject({ ok: true, counts: { added: 0, changed: 0, retired: 0 } });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(without);
+    }, timeout);
+
     it("bumps the revision of each edited sheet, question and scenario, and of nothing else", async () => {
       const store = makeStore();
       const draft = draftFor();

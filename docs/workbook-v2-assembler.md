@@ -16,12 +16,12 @@ A level config is data. The assembler reads its fields and never asks which leve
 
 | Levels | Pages a day | Minutes a page | Mastery | 10-day book |
 | -- | -- | -- | -- | -- |
-| 2 to 6 | 9 | 2 | 90% | 46 sheets, 96 pages |
+| 1 to 6 | 9 | 2 | 90% | 46 sheets, 96 pages |
 | 7 to 9 | 7 | 3 | 80% | 36 sheets, 76 pages |
 | 10 | 5 | 4 | 80% | 26 sheets, 56 pages |
 | 11 and 12 | 5 | 6 | 80% | 26 sheets, 56 pages |
 
-Level 1 and Calc 1 and 2 have no confirmed pace, so they have no record. `days` defaults to 10 (Monday to Friday, two weeks). `LevelConfig` extends the `ResultConfig` of `results/sheet-results.ts`, so one config also gives the mastery line to `sheetResult`.
+Level 1 shares the pace of Levels 2 to 6 (Savar, 2026-12-03). Calc 1 and 2 have no confirmed pace, so they have no record. `days` defaults to 10 (Monday to Friday, two weeks). `LevelConfig` extends the `ResultConfig` of `results/sheet-results.ts`, so one config also gives the mastery line to `sheetResult`.
 
 ## Pace of the next book (UNI-225)
 

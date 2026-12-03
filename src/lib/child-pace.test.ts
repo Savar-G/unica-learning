@@ -20,6 +20,11 @@ describe("the pages-a-day choice a parent sees", () => {
     expect(savedChoiceFor({ next_pace_choice: null, next_pace_book: null }, 2)).toBe("keep");
   });
 
+  it("offers Level 1 a choice from its confirmed pace of 9 pages a day", () => {
+    const state = paceChoiceState(inputs({ levelName: "1", lastPagesPerDay: 9 }))!;
+    expect([state.options.more.pagesPerDay, state.options.fewer.pagesPerDay, state.options.keep.pagesPerDay]).toEqual([11, 7, 9]);
+  });
+
   it("moves one sheet from the last book's pace, even beyond the starting range", () => {
     const state = paceChoiceState(inputs({ levelName: "4", lastPagesPerDay: 9 }))!;
     expect([state.options.more.pagesPerDay, state.options.fewer.pagesPerDay, state.options.keep.pagesPerDay]).toEqual([11, 7, 9]);
@@ -33,7 +38,6 @@ describe("the pages-a-day choice a parent sees", () => {
   });
 
   it("has nothing to choose without a confirmed pace and range, or without a book", () => {
-    expect(paceChoiceState(inputs({ levelName: "1" }))).toBeNull();
     expect(paceChoiceState(inputs({ levelName: "Calc 1" }))).toBeNull();
     expect(paceChoiceState(inputs({ lastBook: 0 }))).toBeNull();
     expect(paceChoiceState(inputs({ lastPagesPerDay: 0 }))).toBeNull();
