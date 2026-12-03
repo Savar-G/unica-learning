@@ -7,7 +7,7 @@
 --   2. bank_topics.code holds 1 to 12 characters, so "Calc 1-20" fits.
 --   3. workbooks.level_name keeps the level of a v2 book. A numbered level keeps its number in levels as before; Calc 1
 --      and Calc 2 have no number, so their levels are empty and only level_name names them. Existing v2 books get their
---      name from their one number. publish_v2_workbook (20261127222236 otherwise unchanged) writes both.
+--      name from their one number. publish_v2_workbook (20261202140240 otherwise unchanged) writes both.
 
 create or replace function public.bank_level_place(p_name text)
 returns integer language sql immutable set search_path = '' as $$
@@ -416,6 +416,10 @@ begin
     return jsonb_build_object('status', 'existing', 'workbookId', w_existing.id, 'printedRevision', w_existing.printed_revision);
   end if;
 
+  if workbook_ops.lock_v2_allocation(w_alloc.id) is not null then
+    return jsonb_build_object('status', 'refused', 'reason', 'the workbook reservation was retired');
+  end if;
+
   if jsonb_typeof(p_payload->'pages') is distinct from 'array'
     or jsonb_typeof(p_payload->'questions') is distinct from 'array'
     or jsonb_typeof(p_payload->'itemAnswers') is distinct from 'array'
@@ -432,9 +436,26 @@ begin
     or v_questions < 1 or v_answers <> v_questions or v_time_logs < 1 then
     return jsonb_build_object('status', 'refused', 'reason', 'the book payload is incomplete');
   end if;
+  if w_alloc.allocation ? 'maxItems' or w_alloc.allocation ? 'itemCount' then
+    if coalesce(w_alloc.allocation->>'maxItems','') !~ '^[1-9][0-9]{0,3}$'
+      or coalesce(w_alloc.allocation->>'itemCount','') !~ '^[1-9][0-9]{0,3}$' then
+      return jsonb_build_object('status','refused','reason','the allocation has an invalid item limit or count');
+    end if;
+    if v_questions <> (w_alloc.allocation->>'itemCount')::integer
+      or v_questions > least((w_alloc.allocation->>'maxItems')::integer, 4000) then
+      return jsonb_build_object('status','refused','reason','the item count does not match the allocation or exceeds its limit');
+    end if;
+  end if;
   if jsonb_typeof(w_alloc.allocation->'qrTokens') is distinct from 'array'
     or jsonb_array_length(w_alloc.allocation->'qrTokens') <> v_pages then
     return jsonb_build_object('status', 'refused', 'reason', 'the book does not match its allocation');
+  end if;
+
+  -- The allocation determines the protocol, even when the caller is an older deployment.
+  if w_alloc.allocation ?| array['historyVersion', 'inputDigest']
+    and (w_alloc.allocation->>'historyVersion')
+      is distinct from public.workbook_v2_history_version(w_child, w_parent) then
+    return jsonb_build_object('status', 'refused', 'reason', 'the issued workbook history changed');
   end if;
 
   -- One level: a numbered level from 1 to 30 as its number with its name, or Calc 1 or Calc 2 as its name with no number.
