@@ -1,3 +1,4 @@
+import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
 import { pointSlope, lineIntercept } from "./point-slope";
@@ -100,4 +101,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineIntercept,
   lineIntersections,
   rationalize,
+  completeSquare,
 ]);
