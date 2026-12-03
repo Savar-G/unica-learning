@@ -41,6 +41,15 @@ describe("the day-7 v2 phase", () => {
     expect(make).toHaveBeenCalledTimes(3);
   });
 
+  it("skips a read-only existing replay, but counts a recovered lost-reply build toward the per-run limit", async () => {
+    const { deps, make } = phase([item(1), item(2), item(3)], [
+      { status: "existing", requestKey: "k1", workbookIds: ["w1"], notice: "none", built: false },
+      { status: "existing", requestKey: "k2", workbookIds: ["w2"], notice: "none", built: true },
+    ]);
+    expect(await runV2NextBooks(deps)).toMatchObject({ due: 3, built: V2_BOOKS_PER_RUN, outOfTime: false, outcomes: { existing: 2 } });
+    expect(make.mock.calls).toEqual([["child-1", { sourceWorkbookId: "book-1" }], ["child-2", { sourceWorkbookId: "book-2" }]]);
+  });
+
   it("reads no claim and starts no book when the v1 step left less than the reserve", async () => {
     const due = vi.fn(async () => [item(1)]);
     const { deps, make } = phase([item(1)], []);

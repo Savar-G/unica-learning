@@ -26,8 +26,9 @@ export type V2PhaseResult =
   | { status: "ran"; due: number; built: number; outOfTime: boolean; readFailed: boolean; outcomes: Record<string, number> };
 
 const outcomeKey = (r: MakeBookResult) => r.status === "refused" ? `refused:${r.reason}` : r.status === "failed" ? `failed:${r.step}` : r.status;
-/** A call that reached the build: it took the time of one book. */
-const built = (r: MakeBookResult) => r.status === "published" || (r.status === "failed" && r.step === "publish");
+/** A call that reached the build: it took the time of one book, including a recovered lost-reply commit. */
+const built = (r: MakeBookResult) =>
+  r.status === "published" || (r.status === "existing" && r.built === true) || (r.status === "failed" && r.step === "publish");
 
 /** Null deps: the switch is off and nothing is read. The answer holds counts only. */
 export async function runV2NextBooks(deps: V2NextBookPhaseDeps | null): Promise<V2PhaseResult> {

@@ -263,9 +263,9 @@ describe("the book", () => {
       return written;
     } };
     const first = ok(await makeBook(setup({ policy: SHORT, store }), CHILD));
-    expect(first.status).toBe("existing");
+    expect(first).toMatchObject({ status: "existing", built: true });
     const again = ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD));
-    expect(again).toMatchObject({ status: "existing", workbookIds: first.workbookIds, requestKey: first.requestKey });
+    expect(again).toMatchObject({ status: "existing", built: false, workbookIds: first.workbookIds, requestKey: first.requestKey });
     expect(w.store.tables.books).toHaveLength(1);
     expect(w.store.tables.allocations).toHaveLength(1);
   });

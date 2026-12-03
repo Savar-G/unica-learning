@@ -1195,6 +1195,24 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual(outcome === "both" ? [first.workbookId, reserved.workbookId] : [first.workbookId]);
   });
 
+  it("builds and publishes an unfinished marker-less first volume using its companion's volume schedule", async () => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const secondRequestKey = "paced-book-next-volume";
+    const pacedStore = { ...store, paceHistory: async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+    const stopFirst = { ...files, put: async (file: V2File) => {
+      if (file.path.endsWith(".pdf")) throw new Error("first volume upload stopped");
+      return files.put(file);
+    } };
+    await publishV2Book(deps(pacedStore, stopFirst), req).catch(() => null);
+    expect(store.tables.books).toHaveLength(0);
+    const [first, reserved] = store.tables.allocations;
+    delete first.allocation.volume;
+    const result = await resumeV2Book(deps(pacedStore, files, { seed: "b" }), { childId: req.childId, requestKey: req.requestKey, secondRequestKey }, req.snapshot);
+    expect(result).toMatchObject({ status: "published", record: { workbookId: first.workbookId }, secondVolume: { status: "published", workbookId: reserved.workbookId } });
+    expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual([first.workbookId, reserved.workbookId]);
+  });
+
   it("checks actual day lengths when a parent asks to keep an odd pace", async () => {
     const { store, files } = memory();
     const pacedStore = { ...store, paceHistory: async () => ({ priorPaces: [13], readDays: [{ minutes: 18, pages: 10 }] }) };

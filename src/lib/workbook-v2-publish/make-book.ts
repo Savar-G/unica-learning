@@ -77,7 +77,7 @@ export type MakeBookResult =
   | { status: "off" }
   /** The asked source book (a day-7 trigger) is not the child's newest shipped book: nothing to do. */
   | { status: "superseded" }
-  | { status: "published" | "existing"; requestKey: string; workbookIds: string[]; notice: BookNotice }
+  | { status: "published" | "existing"; requestKey: string; workbookIds: string[]; notice: BookNotice; built?: boolean }
   | { status: "refused"; reason: NextBookRefusal; problems: string[] }
   | { status: "failed"; step: NextBookStep; problems: string[] };
 
@@ -194,7 +194,7 @@ async function resumedNotice(deps: MakeBookDeps, childId: string, parentId: stri
   }
 }
 
-type Published = { ok: true; status: "published" | "existing"; workbookIds: string[] } | { ok: false; result: MakeBookResult & { status: "refused" | "failed" } };
+type Published = { ok: true; status: "published" | "existing"; workbookIds: string[]; built: boolean } | { ok: false; result: MakeBookResult & { status: "refused" | "failed" } };
 
 /** The job's answer as makeBook's: a book is "published" when this call published any of its volumes. */
 function jobAnswer(result: JobResult): Published {
@@ -205,7 +205,12 @@ function jobAnswer(result: JobResult): Published {
     return { ok: false, result: failed("publish", [result.detail]) };
   }
   const volumes = [result.record, ...(result.secondVolume ? [result.secondVolume] : [])];
-  return { ok: true, status: volumes.some((v) => v.status === "published") ? "published" : "existing", workbookIds: volumes.map((v) => v.workbookId) };
+  return {
+    ok: true,
+    status: volumes.some((v) => v.status === "published") ? "published" : "existing",
+    workbookIds: volumes.map((v) => v.workbookId),
+    built: volumes.some((v) => v.bytes.total > 0),
+  };
 }
 
 /** Plans and publishes the child's next v2 book. Never throws: a failure is reported with its step only. */
@@ -247,7 +252,7 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
       // The book is reserved: publish the reservation as it was saved. Its notices are written again when the position can be read.
       const reserved = () => deps.source.snapshot(null, first.allocation.snapshotHash);
       const done = await finished(store, first, second);
-      if (done) return { status: "existing", requestKey: keys.requestKey, workbookIds: done, notice: await resumedNotice(deps, childId, family.parentId, source, reserved, done[0]) };
+      if (done) return { status: "existing", requestKey: keys.requestKey, workbookIds: done, notice: await resumedNotice(deps, childId, family.parentId, source, reserved, done[0]), built: false };
       setStep("snapshot");
       const pinned = await reserved();
       if (!pinned.ok) return outcome(failed("snapshot", [pinned.problem]));
@@ -257,7 +262,7 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
       if (!answer.ok) return outcome(answer.result);
       setStep("notice");
       const notice = await resumedNotice(deps, childId, family.parentId, source, async () => pinned, answer.workbookIds[0]);
-      return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice };
+      return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice, built: answer.built };
     }
     setStep("level");
     const planned = await planRequest(deps, childId, family.parentId, source, levels, setStep);
@@ -267,7 +272,7 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     if (!answer.ok) return outcome(answer.result);
     setStep("notice");
     const notice = await notify(deps, answer.workbookIds[0], planned.position);
-    return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice };
+    return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice, built: answer.built };
   } catch {
     deps.report(step);
     return failed(step, [`The ${step} step stopped with an error.`]);
