@@ -91,6 +91,24 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
       expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(without);
     }, timeout);
 
+    it("keeps the test rows of a draft's topics, refuses a tested flag in a draft, and a later draft replaces the rows", async () => {
+      const store = makeStore();
+      const draft = draftFor();
+      recs(draft.topics)[0].test = [
+        { id: "sevens", shape: "fact.mul", limits: { tables: [7], second: { min: 0, max: 10 }, result: { min: 0, max: 100 }, order: "mixed" }, form: "number" },
+        { id: "typed", prompt: "3/4 - 1/4 =", entries: [{ by: "Ana", answer: ["1", "2"] }, { by: "Ben", answer: ["1", "2"] }], form: "fraction", lowestTerms: true },
+      ];
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
+      const flagged = structuredClone(draft);
+      recs(flagged.topics)[0].tested = true;
+      expect(await importDraft(flagged, store)).toEqual({ ok: false, problems: [`Topic "${String(recs(draft.topics)[0].id)}": tested is set by the freeze, so a draft leaves it out.`] });
+      const without = structuredClone(draft);
+      Reflect.deleteProperty(recs(without.topics)[0], "test");
+      expect(await importDraft(without, store)).toMatchObject({ ok: true, counts: { added: 0, changed: 0, retired: 0 } });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(without);
+    }, timeout);
+
     it("bumps the revision of each edited sheet, question and scenario, and of nothing else", async () => {
       const store = makeStore();
       const draft = draftFor();
