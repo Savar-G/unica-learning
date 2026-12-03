@@ -41,8 +41,26 @@ describe("the day-7 v2 phase", () => {
     expect(make).toHaveBeenCalledTimes(3);
   });
 
+  it("reads no claim and starts no book when the v1 step left less than the reserve", async () => {
+    const due = vi.fn(async () => [item(1)]);
+    const { deps, make } = phase([item(1)], []);
+    const result = await runV2NextBooks({ ...deps, reader: { due }, time: { now: () => 0, endAt: V2_BOOK_RESERVE_MS - 1 } });
+    expect(result).toEqual({ status: "ran", due: 0, built: 0, outOfTime: true, readFailed: false, outcomes: {} });
+    expect(due).not.toHaveBeenCalled();
+    expect(make).not.toHaveBeenCalled();
+  });
+
+  it("starts no book when the claim read used the time down to under the reserve", async () => {
+    let now = 0;
+    const { deps, make } = phase([item(1)], []);
+    const reader = { due: async () => { now = 20_000; return [item(1)]; } };
+    const result = await runV2NextBooks({ ...deps, reader, time: { now: () => now, endAt: V2_BOOK_RESERVE_MS + 10_000 } });
+    expect(result).toMatchObject({ due: 1, built: 0, outOfTime: true });
+    expect(make).not.toHaveBeenCalled();
+  });
+
   it("starts no book with less than the reserve left", async () => {
-    fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 120_000 }), async (left) => {
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 120_000 }), async (left) => {
       const { deps, make } = phase([item(1)], []);
       const result = await runV2NextBooks({ ...deps, time: { now: () => 0, endAt: left } });
       expect(make.mock.calls.length).toBe(left >= V2_BOOK_RESERVE_MS ? 1 : 0);

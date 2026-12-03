@@ -10,7 +10,7 @@ import { writeBook } from "./contract-writer";
 import legacyIssued from "./fixtures/legacy-issued.json";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { allocationOf, bookInput } from "./input";
-import { publishOnce, publishV2Book, type JobDeps } from "./job";
+import { publishOnce, publishV2Book, resumeV2Book, type JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
 import { historyScope, issuedVersion } from "./printed-history";
 import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, memory, request, rowsOf, type IssuedBookFixture } from "./publish.fixtures";
@@ -1162,6 +1162,37 @@ describe("a paced book through the publish job", () => {
     await expect(publishV2Book(d, req)).resolves.toMatchObject({ status: "existing", secondVolume: { status: "published" } });
     expect(store.tables.allocations.map(a => a.allocation.volume)).toEqual([undefined, { days: 7, part: 2 }]);
     expect(store.tables.books.flatMap(b => b.payload.sheets.map(s => s.sheetId))).toEqual(req.position.queue.slice(0, 60).map(s => s.sheetId));
+  });
+
+  // UNI-260 review: resumeV2Book reads the second key even when an older writer dropped the first reservation's volume
+  // marker. Without the marker, only a second reservation of the same pace request is the companion, and the first
+  // reservation's days are then checked as the first volume of the companion's schedule.
+  it.each([
+    ["a split book, with its companion", "split", "companion", "both"],
+    ["a split book whose companion is gone", "split", "none", "invalid"],
+    ["an unsplit book, with no second reservation", "unsplit", "none", "first"],
+    ["an unsplit book, with a second reservation of another request", "unsplit", "other", "first"],
+  ] as const)("resumes the reservation of %s when the first reservation has no volume marker", async (_, shape, second, outcome) => {
+    const { store, files } = memory();
+    const req = shape === "split" ? splitPaceRequest() : pacedRequest();
+    const secondRequestKey = "paced-book-next-volume";
+    const pacedStore = { ...store, paceHistory: async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+    const stopSecond = { ...files, put: async (file: V2File) => {
+      if (store.tables.books.length > 0) throw new Error("upload stopped");
+      return files.put(file);
+    } };
+    await publishV2Book(deps(pacedStore, stopSecond), req).catch(() => null);
+    expect(store.tables.books).toHaveLength(1);
+    const [first, reserved] = store.tables.allocations;
+    delete first.allocation.volume;
+    if (second === "none") store.tables.allocations = [first];
+    if (second === "other") expect(await store.allocate(holding(secondRequestKey, []))).toMatchObject({ status: "allocated" });
+    const result = await resumeV2Book(deps(pacedStore, files, { seed: "b" }), { childId: req.childId, requestKey: req.requestKey, secondRequestKey }, req.snapshot);
+    if (outcome === "invalid") expect(result).toMatchObject({ status: "invalid" });
+    else expect(result).toMatchObject({ status: "existing", record: { workbookId: first.workbookId } });
+    if (outcome === "both") expect(result).toMatchObject({ secondVolume: { status: "published", workbookId: reserved.workbookId } });
+    else expect(result).not.toHaveProperty("secondVolume");
+    expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual(outcome === "both" ? [first.workbookId, reserved.workbookId] : [first.workbookId]);
   });
 
   it("checks actual day lengths when a parent asks to keep an odd pace", async () => {

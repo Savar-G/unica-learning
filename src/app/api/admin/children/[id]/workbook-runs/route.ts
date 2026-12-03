@@ -16,7 +16,8 @@ import { makeBookAnswer, v2NextBookEnabled } from "@/lib/workbook-v2-publish/mak
 // run is working), or { ok: false, error }. Admins only: everyone else gets 404.
 // UNI-260: with WORKBOOK_V2_NEXT_BOOK=test-only, a child of a test family gets the next v2 book instead (makeBook, built in
 // this function): { ok: true, generator: "v2", status, workbookId } or { ok: false, generator: "v2", error }. Pressing again
-// gives back the same book. Other families, and every family while the switch is off, keep the v1 run.
+// gives back the same book. Other families, a test child with no level in the bank and no reserved book (makeBook's
+// "not-enrolled"), and every family while the switch is off, keep the v1 run.
 
 // On the server path the job writes every day page with the AI, then renders: give it the longest time the plan allows.
 export const maxDuration = 300;

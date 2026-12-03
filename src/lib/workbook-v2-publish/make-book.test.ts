@@ -190,6 +190,23 @@ describe("refusals before the job", () => {
     expect(w.reports).toEqual([step]);
   });
 
+  // UNI-260 review: a test child with no level in the bank is not in the v2 program, so the admin button keeps the v1 run.
+  it("refuses an unseeded test child quietly, reads no snapshot and writes nothing, so the admin button falls back to v1", async () => {
+    w.levels = [];
+    const result = await makeBook(setup(), CHILD);
+    expect(result).toMatchObject({ status: "refused", reason: "not-enrolled" });
+    expect(makeBookAnswer(result)).toBeNull();
+    expect(w.calls).toEqual(["books", "levels"]);
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual([]);
+  });
+
+  it("still publishes a reserved book of a child whose bank rows are gone", async () => {
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    w.levels = [];
+    expect(ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD))).toMatchObject({ status: "published", workbookIds: [w.store.tables.allocations[0].workbookId] });
+  });
+
   it("refuses a level with no confirmed pace", async () => {
     expect(await makeBook(setup({ policy: { levelConfig: () => null } }), CHILD)).toMatchObject({ status: "refused", reason: "no-pace" });
     expect(w.reports).toEqual(["position"]);
@@ -348,6 +365,34 @@ describe("a retry of a reserved book", () => {
     const again = setup({ policy, store, seed: "c" });
     expect(ok(await makeBook(again, CHILD))).toMatchObject({ status: "existing", workbookIds: [volume1, volume2] });
     expect(opened(again)).toBe(0);
+  }, 120_000);
+
+  // UNI-260 review: a split book whose first volume shipped before its second published. The pair's own source keeps
+  // its keys, so every caller finishes that pair instead of planning a new book from the first volume alone.
+  it.each([
+    ["the admin button", () => undefined],
+    ["the day-7 trigger of the pair's source", () => BOOK_1],
+    ["the day-7 trigger of the shipped first volume", (volume1: string) => volume1],
+  ] as const)("finishes a split book whose first volume shipped before the second published, from %s", async (_, asked) => {
+    unscannedBook1();
+    const { policy, store } = splitBook();
+    const failing: V2Storage = { ...w.files, put: async (file: V2File) => {
+      if (w.store.tables.books.length > 0) throw new Error("upload stopped");
+      return w.files.put(file);
+    } };
+    expect(await makeBook(setup({ policy, store, files: failing }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    const volume1 = w.store.tables.books[0].payload.workbook.id;
+    const volume2 = w.store.tables.allocations.find((a) => a.requestKey === `v2-next:${BOOK_1}:2`)!.workbookId;
+    w.books.push({ workbookId: volume1, number: 2, status: "shipped" });
+    const sourceWorkbookId = asked(volume1);
+    const retry = ok(await makeBook(setup({ policy, store, seed: "b" }), CHILD, sourceWorkbookId === undefined ? {} : { sourceWorkbookId }));
+    expect(retry).toMatchObject({ status: "published", requestKey: `v2-next:${BOOK_1}`, workbookIds: [volume1, volume2] });
+    expect(w.store.tables.allocations.map((a) => a.requestKey).sort()).toEqual([`v2-next:${BOOK_1}`, `v2-next:${BOOK_1}:2`]);
+    expect(w.store.tables.books.map((b) => b.payload.workbook.id)).toEqual([volume1, volume2]);
+    // Once the pair is out, the next book waits for the second volume to ship.
+    w.books.push({ workbookId: volume2, number: 3, status: "draft" });
+    expect(await makeBook(setup({ policy, store, seed: "c" }), CHILD)).toMatchObject({ status: "refused", reason: "newer-book" });
+    expect(w.store.tables.allocations).toHaveLength(2);
   }, 120_000);
 
   it("fails and reports a split book whose second volume has no reservation, after giving the first back", async () => {

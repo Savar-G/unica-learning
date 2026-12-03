@@ -1,7 +1,8 @@
 // The day-7 path of the next v2 book (UNI-260): the /api/next-book-prepare cron gives each test family's newest day-7
 // scan trigger to makeBook (make-book.ts) with the trigger's book as the source, so the book after it is made one time.
 // A claim whose next book is published leaves the list; a refused or failed one stays and is tried on the next run.
-// The v1 step (next-book-step.ts) skips these families while the switch is on, so no family gets a v1 and a v2 book.
+// The v1 step (next-book-step.ts) runs first and skips these children while the switch is on, so no child gets a v1 and a
+// v2 book; this phase then uses the time that is left.
 import type { MakeBookResult } from "./make-book";
 
 export interface V2ClaimItem { claimId: string; workbookId: string; parentId: string; childId: string; claimedAt: string }
@@ -11,7 +12,7 @@ export interface V2ClaimReader { due(): Promise<V2ClaimItem[]> }
 
 /** A run builds at most this many books: one full book takes most of a function's minute. */
 export const V2_BOOKS_PER_RUN = 1;
-/** No book starts with less than this left of the phase's time. */
+/** No claim read and no book starts with less than this left of the phase's time. */
 export const V2_BOOK_RESERVE_MS = 45_000;
 
 export interface V2NextBookPhaseDeps {
@@ -32,6 +33,8 @@ const built = (r: MakeBookResult) => r.status === "published" || (r.status === "
 export async function runV2NextBooks(deps: V2NextBookPhaseDeps | null): Promise<V2PhaseResult> {
   if (!deps) return { status: "off" };
   const result = { status: "ran" as const, due: 0, built: 0, outOfTime: false, readFailed: false, outcomes: {} as Record<string, number> };
+  const outOfTime = () => deps.time.endAt - deps.time.now() < V2_BOOK_RESERVE_MS;
+  if (outOfTime()) return { ...result, outOfTime: true };
   let items: V2ClaimItem[];
   try {
     items = await deps.reader.due();
@@ -41,7 +44,7 @@ export async function runV2NextBooks(deps: V2NextBookPhaseDeps | null): Promise<
   result.due = items.length;
   for (const item of items) {
     if (result.built >= V2_BOOKS_PER_RUN) break;
-    if (deps.time.endAt - deps.time.now() < V2_BOOK_RESERVE_MS) { result.outOfTime = true; break; }
+    if (outOfTime()) { result.outOfTime = true; break; }
     const outcome = await deps.make(item.childId, { sourceWorkbookId: item.workbookId });
     const key = outcomeKey(outcome);
     result.outcomes[key] = (result.outcomes[key] ?? 0) + 1;

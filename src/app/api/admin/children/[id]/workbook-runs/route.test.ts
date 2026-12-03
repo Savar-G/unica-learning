@@ -59,3 +59,19 @@ it("answers a refused v2 book in plain words, and starts no v1 run for it", asyn
   expect(await res.json()).toMatchObject({ ok: false, generator: "v2", reason: "newer-book" });
   expect(h.start).not.toHaveBeenCalled();
 });
+
+// UNI-260 review: a test child with no level in the bank (and no reserved book) is not in the v2 program: the button
+// starts the v1 run, as with the switch off. A seeded child with a v2 fault is still refused, never sent to v1.
+it.each([
+  ["an unseeded test child", { status: "refused", reason: "not-enrolled", problems: [] }, 200, { ok: true, runId: "run-1", runner: "mac" }, 1],
+  ["a seeded test child with several open levels", { status: "refused", reason: "several-levels", problems: [] }, 409, { ok: false, generator: "v2", reason: "several-levels" }, 0],
+  ["a seeded test child whose level has no live snapshot", { status: "refused", reason: "no-live-snapshot", problems: [] }, 409, { ok: false, generator: "v2", reason: "no-live-snapshot" }, 0],
+] as const)("answers %s while the switch is on", async (_, made, status, body, v1Runs) => {
+  vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+  h.handles.mockResolvedValue(true);
+  h.make.mockResolvedValue(made);
+  const res = await post();
+  expect(res.status).toBe(status);
+  expect(await res.json()).toMatchObject(body);
+  expect(h.start).toHaveBeenCalledTimes(v1Runs);
+});

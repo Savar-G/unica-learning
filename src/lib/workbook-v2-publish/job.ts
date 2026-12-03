@@ -172,6 +172,18 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
     : second;
 }
 
+/**
+ * The second volume's reservation of a split book, or null. A first reservation with a volume marker is split, so any
+ * reservation of the second key is its companion (publishing checks its pace identity). One without the marker (an older
+ * writer) is split only when the second key holds a reservation of the same pace request.
+ */
+export function companionOf(first: Allocation, second: Allocation | null): Allocation | null {
+  if (!second) return null;
+  if (first.allocation.volume) return second;
+  const paceHash = first.allocation.paceRequestHash;
+  return paceHash !== undefined && second.allocation.paceRequestHash === paceHash ? second : null;
+}
+
 /** The keys of a book that may be reserved already: the first volume's, and the second volume's of a split book. */
 export interface ReservedKeys { childId: string; requestKey: string; secondRequestKey: string }
 
@@ -190,13 +202,16 @@ export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: 
   if (!first) return null;
   // The pace identity of the reservation pins every later replacement of these keys to the same planning request.
   const paceHash = first.allocation.paceRequestHash;
+  // An older writer can drop the volume marker of the first reservation, so the second key is always read.
+  const second = companionOf(first, await deps.store.findAllocation(keys.secondRequestKey, keys.childId, family.parentId));
   const firstRequest = savedRequest(first, snapshot);
-  const problem = requestProblem(firstRequest);
+  // A first reservation with no marker and a companion is the first volume of the companion's schedule: its days are checked as that.
+  const companionVolume = !first.allocation.volume ? second?.allocation.volume : undefined;
+  const problem = requestProblem(companionVolume ? { ...firstRequest, volume: { ...companionVolume, part: 1 } } : firstRequest);
   if (problem) return replayLegacyRequest(deps, firstRequest, family, started, problem);
   const firstResult = await publishWithRetries(deps, firstRequest, family, started, paceHash);
-  if (!first.allocation.volume || (firstResult.status !== "published" && firstResult.status !== "existing")) return firstResult;
-  const second = await deps.store.findAllocation(keys.secondRequestKey, keys.childId, family.parentId);
-  if (!second) return { status: "failed", problems: ["the second book of this split book has no reservation"] };
+  if (firstResult.status !== "published" && firstResult.status !== "existing") return firstResult;
+  if (!second) return first.allocation.volume ? { status: "failed", problems: ["the second book of this split book has no reservation"] } : firstResult;
   const secondFamily = { ...family, region: first.allocation.regionFromFamily ? first.allocation.book.region : undefined };
   const secondResult = await publishWithRetries(deps, savedRequest(second, snapshot), secondFamily, deps.clock(), paceHash);
   return secondResult.status === "published" || secondResult.status === "existing" ? { ...firstResult, secondVolume: secondResult.record } : secondResult;

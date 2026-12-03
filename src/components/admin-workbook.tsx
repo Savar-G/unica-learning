@@ -15,7 +15,6 @@ import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
 import { AuditLog } from "@/components/admin-workbook-audit";
 import { GENERATOR_TEXT, ScanCoverageNotice, type Generator } from "@/components/admin-generator";
-export { GENERATOR_TEXT, generatorOf } from "@/components/admin-generator";
 import { MarkWorkbook } from "@/components/workbook-ship-actions";
 import { WorkbookDelivery } from "@/components/workbook-delivery";
 import { Fold } from "@/components/admin-fold";

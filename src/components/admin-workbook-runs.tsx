@@ -1,11 +1,10 @@
 // The admin Workbooks area (#312): the child page's list of runs with their check results, and one run's page (D-315):
-// its header and progress or its error, the check results with the approval, the draft's pages as thumbnails, then
-// its draft for review, page by page, the page image beside each question's data. Failed
-// questions, pages that failed the fit check, pages that did not render and questions code could not check are marked
-// on the page and listed at the top, with the solve check's results (#380 round 7: the questions a separate reader
-// answered otherwise than the key, with both answers, and who wrote each printed text). Server components; the refresh
-// while a run works and the "Prepare next workbook" button are the only client parts. The Production list is
-// admin-production.tsx.
+// its header and progress or its error, the check results with the approval, the draft's pages as thumbnails, then its
+// draft for review, page by page, the page image beside each question's data. Failed questions, pages that failed the
+// fit check, pages that did not render and questions code could not check are marked on the page and listed at the top,
+// with the solve check's results (#380 round 7: the questions a separate reader answered otherwise than the key, with
+// both answers, and who wrote each printed text). Server components; the refresh while a run works and the "Prepare
+// next workbook" button are the only client parts. The Production list is admin-production.tsx.
 import Link from "next/link";
 import { WorkbookCommentReviewer } from "@/components/workbook-comment-reviewer";
 import type { ReactNode } from "react";
@@ -22,7 +21,8 @@ import { failedBySolve, plainModel, QUESTION_SOLVE_TEXT, questionSolveState, sol
 import { Chip, Table, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
-import { BookStageTrack, GENERATOR_TEXT, generatorOf, PackageCells, WorkbookStatusChip } from "@/components/admin-workbook";
+import { GENERATOR_TEXT, generatorOf } from "@/components/admin-generator";
+import { BookStageTrack, PackageCells, WorkbookStatusChip } from "@/components/admin-workbook";
 import { RunRefresh } from "@/components/admin-run-refresh";
 import { RunOnServer } from "@/components/run-on-server";
 import { StopWorkbookRun } from "@/components/stop-workbook-run";

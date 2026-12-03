@@ -6,6 +6,7 @@
 //
 // One book for one source: the request keys come from the child's newest shipped workbook (the book the child works in),
 // so the admin button and the day-7 trigger of that book ask for the same book, and a retry after a lost answer finds it.
+// A shipped first volume whose second volume is not published yet keeps its pair's source (bookSource).
 // Only the first try plans: once the keys hold a reservation, a retry publishes that reservation (resumeV2Book) with the
 // snapshot of its saved hash, and new scans, a changed pace request or changed interests cannot change or block the book.
 import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
@@ -13,7 +14,7 @@ import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildPosition } from "@/lib/workbook-v2/assemble/position";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-results/types";
-import { publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
+import { companionOf, publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
 import { DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, scenarioFor, type NextBookPolicy } from "./next-book-policy";
 import type { Allocation, PacedPublishRequest, V2PublishStore } from "./types";
 
@@ -61,10 +62,10 @@ export interface MakeBookDeps {
   policy?: Partial<NextBookPolicy>;
 }
 
-export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "newer-book" | "results-behind" | "no-level"
-  | "several-levels" | "no-live-snapshot" | "no-pace" | "plan";
+export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "newer-book" | "results-behind"
+  | "no-level" | "several-levels" | "no-live-snapshot" | "no-pace" | "plan";
 /** Refusals that say "not now" or "not this family": no fault, so no report to monitoring. */
-const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "newer-book", "results-behind"];
+const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "newer-book", "results-behind"];
 
 /** WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for families in public.test_accounts. Anything else is off. */
 export const v2NextBookEnabled = (env: { WORKBOOK_V2_NEXT_BOOK?: string }): boolean => env.WORKBOOK_V2_NEXT_BOOK === "test-only";
@@ -90,6 +91,24 @@ export function nextBookKeys(childId: string, source: Pick<ChildBook, "workbookI
 export const sourceBook = (books: readonly ChildBook[]): ChildBook | null =>
   books.filter((b) => b.status === "shipped").reduce<ChildBook | null>((newest, b) => (!newest || b.number > newest.number ? b : newest), null);
 
+/**
+ * The source of the book the next book is planned from. That is the newest shipped book, except when the newest shipped
+ * book is the first volume of a split book whose second volume is still not published: then it is that pair's own source,
+ * so its reservations are resumed and no new book is planned from the first volume alone. The pair's source is the newest
+ * shipped book before the first volume (no book after it was unshipped when the pair was planned, "newer-book"), and its
+ * first reservation must hold that volume.
+ */
+async function bookSource(store: V2PublishStore, childId: string, parentId: string, books: readonly ChildBook[]): Promise<{ source: ChildBook | null; pendingSplit: boolean }> {
+  const newest = sourceBook(books);
+  if (!newest) return { source: null, pendingSplit: false };
+  const before = sourceBook(books.filter((b) => b.number < newest.number));
+  const keys = nextBookKeys(childId, before);
+  const first = await store.findAllocation(keys.requestKey, childId, parentId);
+  if (first?.workbookId !== newest.workbookId) return { source: newest, pendingSplit: false };
+  const second = companionOf(first, await store.findAllocation(keys.secondRequestKey, childId, parentId));
+  return second && !await published(store, second) ? { source: before, pendingSplit: true } : { source: newest, pendingSplit: false };
+}
+
 /** The store's v2 books up to `number`: the history that the book after that number is planned from. */
 export function booksThrough(store: BookStore, number: number): BookStore {
   return { ...store, books: async (childId) => (await store.books(childId)).filter((b) => b.number <= number) };
@@ -101,8 +120,9 @@ async function published(store: V2PublishStore, allocation: Allocation | null): 
 }
 
 /** The workbook ids when every reserved volume of these keys is published already, else null. */
-async function finished(store: V2PublishStore, first: Allocation | null, second: Allocation | null): Promise<string[] | null> {
+async function finished(store: V2PublishStore, first: Allocation | null, found: Allocation | null): Promise<string[] | null> {
   if (!first || !await published(store, first)) return null;
+  const second = companionOf(first, found);
   if (!first.allocation.volume && !second) return [first.workbookId];
   return second && await published(store, second) ? [first.workbookId, second.workbookId] : null;
 }
@@ -112,10 +132,9 @@ type Planned = { ok: true; request: PacedPublishRequest; position: ChildPosition
 const refused = (reason: NextBookRefusal, ...problems: string[]) => ({ status: "refused" as const, reason, problems });
 const failed = (step: NextBookStep, problems: string[]) => ({ status: "failed" as const, step, problems });
 
-async function planRequest(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null,
+async function planRequest(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null, levels: readonly ChildLevel[],
   setStep: (step: NextBookStep) => void): Promise<Planned> {
-  setStep("level");
-  const open = (await deps.source.levels(childId, parentId)).filter((level) => level.levelTestState !== "passed");
+  const open = levels.filter((level) => level.levelTestState !== "passed");
   if (open.length !== 1) {
     return { ok: false, result: open.length === 0 ? refused("no-level", "The child has no open level.") : refused("several-levels", "The child has more than one open level.") };
   }
@@ -207,12 +226,20 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     if (family.status === "not-test") return outcome(refused("not-test-family", "v2 books are only for test families."));
     setStep("books");
     const books = await deps.source.books(childId, family.parentId);
-    const source = sourceBook(books);
-    if (options.sourceWorkbookId !== undefined && options.sourceWorkbookId !== source?.workbookId) return { status: "superseded" };
+    const { source, pendingSplit } = await bookSource(store, childId, family.parentId, books);
+    // A day-7 trigger asks for the book after its own book. While a split book waits for its second volume, the trigger of
+    // the pair's source and the trigger of its shipped first volume both finish that pair.
+    const asked = new Set([source?.workbookId, ...(pendingSplit ? [sourceBook(books)?.workbookId] : [])]);
+    if (options.sourceWorkbookId !== undefined && !asked.has(options.sourceWorkbookId)) return { status: "superseded" };
     const keys = nextBookKeys(childId, source);
     const [first, second] = await Promise.all([
       store.findAllocation(keys.requestKey, childId, family.parentId), store.findAllocation(keys.secondRequestKey, childId, family.parentId),
     ]);
+    // A child with no level in the bank and no reserved next book is not in the v2 program: callers keep the v1 path.
+    setStep("level");
+    const levels = first ? [] : await deps.source.levels(childId, family.parentId);
+    if (!first && levels.length === 0) return outcome(refused("not-enrolled", "The child has no level in the bank."));
+    setStep("books");
     const ours = new Set([first?.workbookId, second?.workbookId]);
     const newer = books.find((b) => b.number > (source?.number ?? 0) && !ours.has(b.workbookId));
     if (newer) return outcome(refused("newer-book", `Workbook ${newer.number} is newer than the last shipped workbook.`));
@@ -232,7 +259,8 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
       const notice = await resumedNotice(deps, childId, family.parentId, source, async () => pinned, answer.workbookIds[0]);
       return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice };
     }
-    const planned = await planRequest(deps, childId, family.parentId, source, setStep);
+    setStep("level");
+    const planned = await planRequest(deps, childId, family.parentId, source, levels, setStep);
     if (!planned.ok) return outcome(planned.result);
     setStep("publish");
     const answer = jobAnswer(await publishV2Book(deps.job, planned.request));
@@ -250,6 +278,7 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
   "invalid-child": "This child is unavailable.",
   "unknown-child": "This child is unavailable.",
   "not-test-family": "v2 workbooks are only for test families.",
+  "not-enrolled": "This child has no level in the bank.",
   "newer-book": "A newer workbook of this child is not shipped yet, so no next workbook is made.",
   "results-behind": "This child's sheet results are being rebuilt from new marks. Try again in a few minutes.",
   "no-level": "This child has no open level in the bank.",
@@ -259,13 +288,17 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
   plan: "The next workbook cannot be planned.",
 };
 
-/** The admin "Prepare next workbook" answer of a v2 book. Null when the switch is off: the v1 run starts instead. */
+/**
+ * The admin "Prepare next workbook" answer of a v2 book. Null when the switch is off or the child is not in the v2
+ * program (no level in the bank and no reserved book): the v1 run starts instead.
+ */
 export function makeBookAnswer(result: MakeBookResult): { status: number; body: Record<string, unknown> } | null {
   switch (result.status) {
     case "off": case "superseded": return null;
     case "published": case "existing":
       return { status: result.status === "published" ? 201 : 200, body: { ok: true, generator: "v2", status: result.status, workbookId: result.workbookIds[0], workbookIds: result.workbookIds } };
     case "refused":
+      if (result.reason === "not-enrolled") return null;
       return { status: 409, body: { ok: false, generator: "v2", error: REFUSAL_TEXT[result.reason], reason: result.reason, ...(result.reason === "plan" ? { problems: result.problems } : {}) } };
     case "failed":
       return { status: 500, body: { ok: false, generator: "v2", error: `The v2 workbook stopped at the ${result.step} step. Try again; a retry makes the same workbook.` } };

@@ -7,6 +7,7 @@ import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
 import { v2NextBookEnabled } from "@/lib/workbook-v2-publish/make-book";
 import { runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
+import type { V2NextBookServer } from "@/lib/workbook-v2-publish/make-book-server";
 
 // The next-book step (#476, src/lib/next-book-step.ts): prepares book 2 from the frozen snapshot of a delivered book 1.
 // Supabase pg_cron posts here every 15 minutes (migration next_book_prepare_cron) with "Authorization: Bearer
@@ -15,11 +16,12 @@ import { runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/ne
 // sends no email. Preparation runs only when NEXT_BOOK_PREPARE_ENABLED turns it on and a planner is present.
 // The separate workbook job alert check runs even when preparation is off.
 // ?dry=1 answers at once and writes nothing. The answer holds counts only, never a family's details.
-// UNI-260: when WORKBOOK_V2_NEXT_BOOK is "test-only", a v2 phase runs first: it gives the newest day-7 trigger of each
-// test family to makeBook (src/lib/workbook-v2-publish/next-book-claims.ts), at most one book a run. The v1 step then
-// skips test families only when the v2 server could be made (a database client and the book job's keys); without it,
-// test families keep the v1 step. A stopped v2 phase is reported with its step and the v1 step still runs. The v1 step
-// keeps its deadline, so a v2 book can only shorten it, never extend the route.
+// UNI-260: when WORKBOOK_V2_NEXT_BOOK is "test-only", the v1 step runs first and skips each test family's child with a
+// level in the bank, but only when the v2 server could be made (a database client and the book job's keys); without it,
+// and for a test child with no level in the bank, the v1 step runs as before. A v2 phase then gives the newest day-7
+// trigger of each test family to makeBook (src/lib/workbook-v2-publish/next-book-claims.ts), at most one book a run, in
+// the time the v1 step left: no claim read or book starts with less than 45 seconds left, so a v2 book never delays the
+// v1 step of other families. A stopped v2 phase is reported with its step only.
 
 export const maxDuration = 60;
 /** The step's budget: it answers by this long after the request began, inside the 60-second limit. */
@@ -47,25 +49,32 @@ function authorized(header: string | null, secret: string): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/**
- * The v2 phase: absent from the answer when the switch is off. Loaded only when on, so the v1 path loads no v2 code.
- * `v2Families`: the v2 server was made, so test families get v2 books and the v1 step skips them.
- */
-async function v2Phase(endAt: number): Promise<{ answer: { v2?: V2PhaseResult | { status: "failed" } }; v2Families: boolean }> {
-  const env = { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK };
-  if (!v2NextBookEnabled(env)) return { answer: {}, v2Families: false };
-  let made = false;
+type V2Setup = { on: false } | { on: true; server: V2NextBookServer | null; failed: boolean };
+
+/** The v2 server, made before the v1 step: only a made server takes test children from it. Loaded only when the switch is on. */
+async function v2Setup(env: { WORKBOOK_V2_NEXT_BOOK?: string }): Promise<V2Setup> {
+  if (!v2NextBookEnabled(env)) return { on: false };
   try {
     const { v2NextBookServer } = await import("@/lib/workbook-v2-publish/make-book-server");
-    const server = v2NextBookServer(env);
-    made = server !== null;
+    return { on: true, server: v2NextBookServer(env), failed: false };
+  } catch {
+    return { on: true, server: null, failed: true };
+  }
+}
+
+/** The v2 phase, after the v1 step: absent from the answer when the switch is off. */
+async function v2Phase(setup: V2Setup, endAt: number): Promise<{ v2?: V2PhaseResult | { status: "failed" } }> {
+  if (!setup.on) return {};
+  try {
+    if (setup.failed) throw new Error("v2 server");
+    const { server } = setup;
     const v2 = await runV2NextBooks(server && { reader: server.claims, make: server.make, time: { now: () => Date.now(), endAt } });
     if (v2.status === "ran" && v2.readFailed) monitorProduct("workbook.v2_book_failed", { step: "claims" });
     if (v2.status === "ran" && v2.due > 0) console.info("[next book] v2 run", JSON.stringify(v2));
-    return { answer: { v2 }, v2Families: made };
+    return { v2 };
   } catch {
     monitorProduct("workbook.v2_book_failed", { step: "phase" });
-    return { answer: { v2: { status: "failed" } }, v2Families: made };
+    return { v2: { status: "failed" } };
   }
 }
 
@@ -77,21 +86,24 @@ async function run(request: Request) {
   if (new URL(request.url).searchParams.get("dry") === "1") return Response.json({ ok: true, dry: true });
   const startedAt = Date.now();
   scheduleWorkbookAlerts();
+  const endAt = startedAt + STEP_MS;
+  const setup = await v2Setup({ WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK });
+  let v1: Record<string, unknown> | null;
   try {
-    const { answer: v2, v2Families } = await v2Phase(startedAt + STEP_MS);
     const step = createNextBookStepServer({
       NEXT_BOOK_PREPARE_ENABLED: process.env.NEXT_BOOK_PREPARE_ENABLED,
       WORKBOOK_SCAN_TEST_PARENT_IDS: process.env.WORKBOOK_SCAN_TEST_PARENT_IDS,
-      ...(v2Families ? { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK } : {}),
+      ...(setup.on && setup.server ? { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK } : {}),
     });
-    if (!step) return Response.json({ ok: true, status: "off", ...v2 });
-    const result = await step.run({ now: () => Date.now(), endAt: startedAt + STEP_MS });
+    const result = step ? await step.run({ now: () => Date.now(), endAt }) : { status: "off" as const };
     if (result.status === "ran" && result.due > 0) console.info("[next book] run", JSON.stringify(result));
-    return Response.json({ ok: true, ...result, ...v2 });
+    v1 = result;
   } catch {
     console.error("[next book] step stopped");
-    return Response.json({ ok: false, error: "run_failed" }, { status: 500 });
+    v1 = null;
   }
+  const v2 = await v2Phase(setup, endAt);
+  return v1 ? Response.json({ ok: true, ...v1, ...v2 }) : Response.json({ ok: false, error: "run_failed" }, { status: 500 });
 }
 
 // Each scheduled call checks in with Sentry (src/lib/sentry-cron.ts).

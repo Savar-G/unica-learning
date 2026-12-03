@@ -110,22 +110,45 @@ describe("the next-book cron route", () => {
     expect(JSON.stringify(await res.json())).not.toContain("private family diagnostic");
   });
 
-  // UNI-260: the day-7 v2 phase runs before the v1 step only while WORKBOOK_V2_NEXT_BOOK is "test-only".
-  it("runs the day-7 v2 phase first when its switch is on, inside the step's budget, and answers counts only", async () => {
+  // UNI-260: the day-7 v2 phase runs after the v1 step only while WORKBOOK_V2_NEXT_BOOK is "test-only".
+  it("runs the v1 step first and then the day-7 v2 phase when its switch is on, inside the step's budget, and answers counts only", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
+    const order: string[] = [];
     const answer = { status: "ran", due: 0, prepared: 0, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: {} };
-    h.create.mockReturnValue({ run: h.run.mockResolvedValue(answer) });
-    const make = vi.fn(async () => ({ status: "published", requestKey: "v2-next:x", workbookIds: ["private-book"], notice: "none" }));
-    h.v2Server.mockReturnValue({ claims: { due: async () => [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }] }, make });
+    h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { order.push("v1"); return answer; }) });
+    const make = vi.fn(async () => { order.push("v2 book"); return { status: "published", requestKey: "v2-next:x", workbookIds: ["private-book"], notice: "none" }; });
+    const due = async () => { order.push("v2 claims"); return [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }]; };
+    h.v2Server.mockReturnValue({ claims: { due }, make });
     expect(await (await post()).json()).toEqual({ ok: true, ...answer });
     expect(h.v2Server).not.toHaveBeenCalled();
     vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    order.length = 0;
     const body = await (await post()).json();
     expect(body).toEqual({ ok: true, ...answer, v2: { status: "ran", due: 1, built: 1, outOfTime: false, readFailed: false, outcomes: { published: 1 } } });
+    expect(order).toEqual(["v1", "v2 claims", "v2 book"]);
     expect(make).toHaveBeenCalledWith("private-child", { sourceWorkbookId: "w" });
     expect(h.create).toHaveBeenLastCalledWith(expect.objectContaining({ WORKBOOK_V2_NEXT_BOOK: "test-only" }));
     expect(h.run.mock.calls.at(-1)![0].endAt).toBe(Date.UTC(2026, 10, 9, 18) + 55_000);
     expect(JSON.stringify(body)).not.toMatch(/private/);
+  });
+
+  it("gives the v1 step its whole budget: a slow v1 step leaves the v2 phase out of time, and a stopped v1 step still lets it run", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    const answer = { status: "ran", due: 3, prepared: 3, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: { queued: 3 } };
+    // The v1 step uses 15 of the 55 seconds: 40 are left, under the v2 reserve of 45.
+    h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { vi.setSystemTime(Date.now() + 15_000); return answer; }) });
+    const due = vi.fn(async () => []);
+    const make = vi.fn();
+    h.v2Server.mockReturnValue({ claims: { due }, make });
+    expect(await (await post()).json()).toEqual({ ok: true, ...answer, v2: { status: "ran", due: 0, built: 0, outOfTime: true, readFailed: false, outcomes: {} } });
+    expect(due).not.toHaveBeenCalled();
+    expect(make).not.toHaveBeenCalled();
+    h.create.mockReturnValue({ run: async () => { throw new Error("private family diagnostic"); } });
+    const res = await post();
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("private");
+    expect(due).toHaveBeenCalledTimes(1);
   });
 
   it("reports a failed claim read of the v2 phase with its step only, and the v1 step still runs", async () => {
