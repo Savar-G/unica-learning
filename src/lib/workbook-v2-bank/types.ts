@@ -197,7 +197,12 @@ export interface SnapshotWrite {
 }
 export type SnapshotWriteResult = { ok: true; snapshotId: string; version: number } | { ok: false; problem: string };
 
+/** A level of the bank as the ladder lists it: the ladder runs by `position`, lowest first, never by the name. */
+export type LevelListing = Pick<LevelRow, "id" | "display_name" | "position" | "status">;
+
 export interface BankStore {
+  /** Every level, retired ones too, by position and then by id. */
+  readLevels(): Promise<LevelListing[]>;
   /** Every row of the level, read in pages so that no PostgREST row cap cuts it short. */
   readLevel(levelId: string): Promise<LevelRows>;
   /**

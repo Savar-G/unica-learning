@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { draftFromRows } from "./draft";
 import { supabaseSnapshotStore } from "./supabase-snapshots";
-import type { BankStore, LevelRows, LevelWrite, WriteResult } from "./types";
+import type { BankStore, LevelListing, LevelRows, LevelWrite, WriteResult } from "./types";
 
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the range asks. */
 export const BANK_PAGE_ROWS = 1000;
@@ -74,5 +74,9 @@ export function supabaseBankStore(db: SupabaseClient<Database>): BankStore {
     return { ok: true, version };
   };
 
-  return { readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)), ...supabaseSnapshotStore(db, allPages) };
+  const readLevels = async (): Promise<LevelListing[]> => (await allPages("levels", (from, to) => db.from("bank_levels")
+    .select("id, display_name, position, status").order("position").order("id").range(from, to)))
+    .map(({ id, display_name, position, status }) => ({ id, display_name, position, status }));
+
+  return { readLevels, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)), ...supabaseSnapshotStore(db, allPages) };
 }

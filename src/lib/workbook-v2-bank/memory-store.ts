@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { draftFromRows } from "./draft";
 import { memorySnapshotStore, type MemorySnapshotTables } from "./memory-snapshots";
-import type { BankStore, LevelRow, LevelRows, LevelWrite, QuestionRow, RegionPackRow, ReviewKind, ScenarioRow, SheetRow, TopicRow, WriteResult } from "./types";
+import type { BankStore, LevelListing, LevelRow, LevelRows, LevelWrite, QuestionRow, RegionPackRow, ReviewKind, ScenarioRow, SheetRow, TopicRow, WriteResult } from "./types";
 
 export interface MemoryBankTables extends MemorySnapshotTables {
   levels: Map<string, { row: LevelRow; version: string }>;
@@ -89,8 +89,12 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
     return { ok: true, version };
   };
 
+  const readLevels = async (): Promise<LevelListing[]> => [...tables.levels.values()]
+    .map(({ row: { id, display_name, position, status } }) => ({ id, display_name, position, status }))
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
   return {
-    tables, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)),
+    tables, readLevels, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)),
     ...memorySnapshotStore(tables, { rowsOf, versionOf: (levelId) => tables.levels.get(levelId)?.version ?? null, liveRevision }, uuid),
   };
 }
