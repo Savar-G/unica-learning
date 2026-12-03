@@ -1,12 +1,15 @@
 // Reviews and snapshots in memory, with the rules of migrations 20261127205833_bank_freeze_snapshots,
-// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity and 20261203120000_bank_freeze_ladder: every table is insert only, a
+// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity, 20261203120000_bank_freeze_ladder and
+// 20261203121000_bank_freeze_test_rows: every table is insert only, a
 // snapshot item never holds `basis`, a review names the current revision of a live item, and a snapshot write is refused
 // (and writes nothing) for a stale read, a version that is not the next one, an item that is not approved at its current
-// revision, a ladder that breaks a rule, items that are not exactly the items of the working copy, or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
+// revision, a ladder that breaks a rule, a test row or tested flag that breaks a rule (test-topics.ts), items that are
+// not exactly the items of the working copy (a topic's tested flag aside), or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
 // bank_freeze_level does, so two concurrent writes cannot both take one version.
 import { ladderStoreProblem } from "./ladder";
 import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
 import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
+import { testStoreProblem, withoutTested } from "./test-topics";
 import type { BankStore, LevelRows, NewReview, ReviewKind, ReviewResult, ReviewRow, SnapshotItemRow, SnapshotMeta, SnapshotWrite, SnapshotWriteResult } from "./types";
 
 export interface MemorySnapshotTables {
@@ -58,14 +61,21 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, vers
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
-    const ladder = ladderStoreProblem(levelId, frozenSnapshot(rows, write.name) ?? {});
+    const working = frozenSnapshot(rows, write.name) ?? {};
+    const ladder = ladderStoreProblem(levelId, working);
     if (ladder) return { ok: false, problem: ladder };
+    // The working copy's topics, with the tested flags that the write gives them, as bank_freeze_level reads them.
+    const flags = new Map(write.items.filter((item) => item.kind === "topic" && Object.hasOwn(item.content, "tested")).map((item) => [item.key, item.content.tested]));
+    const topics = (Array.isArray(working.topics) ? (working.topics as Record<string, unknown>[]) : []).map((topic) => (flags.has(String(topic.id)) ? { ...topic, tested: flags.get(String(topic.id)) } : topic));
+    const wordSheets = new Set(rows.sheets.filter((sheet) => sheet.status !== "retired" && sheet.kind === "word").map((sheet) => sheet.sheet_id));
+    const test = testStoreProblem(levelId, (working.level as Record<string, unknown> | undefined)?.groups, topics, wordSheets);
+    if (test) return { ok: false, problem: test };
     const live = new Set(liveRows.map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     const mismatch = [...live].filter((k) => !given.has(k)).concat([...given].filter((k) => !live.has(k)));
     if (mismatch.length > 0) return { ok: false, problem: `bank level ${levelId}: the snapshot items do not match the working copy: ${mismatch.join(", ")}` };
     if (write.items.some((item) => holdsBasis(item.content))) throw new Error('new row for relation "bank_snapshot_items" violates check constraint "bank_snapshot_items_content_check"');
-    const differ = itemsThatDiffer(frozenItems(rows, write.name) ?? [], write.items);
+    const differ = itemsThatDiffer(frozenItems(rows, write.name) ?? [], write.items.map((item) => (item.kind === "topic" ? { ...item, content: withoutTested(item.content) as typeof item.content } : item)));
     if (differ.length > 0) return { ok: false, problem: `bank level ${levelId}: the content of these snapshot items is not the approved working copy: ${differ.join(", ")}` };
     const hashes = snapshotWriteProblem(write);
     if (hashes) return { ok: false, problem: `bank level ${levelId}: ${hashes}` };

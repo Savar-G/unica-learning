@@ -2,7 +2,8 @@
 // topic's builds-on links to topics earlier in the ladder. A draft holds them as `level.groups` and `topics[].buildsOn`;
 // the working copy keeps them in `bank_levels.config.ladder`, so an import sets them as it sets the draft's id and format.
 // The freeze refuses a level that breaks a rule, with a sentence for each problem; bank_freeze_level (migration
-// 20261203120000_bank_freeze_ladder) checks the same rules again, with the words of ladderStoreProblem.
+// 20261203120000_bank_freeze_ladder) checks the same rules again, with the words of ladderStoreProblem. The test rows of
+// each topic (`topics[].test`, UNI-313) travel the same way, in `config.ladder.test`; test-topics.ts holds their rules.
 import type { Json } from "@/lib/database";
 import type { JsonObject, LevelRow } from "./types";
 
@@ -14,16 +15,21 @@ const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isR
 export const LADDER_RULES = { groups: 3, groupTopics: { min: 6, max: 8 }, mostLinks: 2 } as const;
 const TOPIC_CODE = /^([1-9]\d?)-([1-9]\d?)$/;
 
-/** `config.ladder` of a level row: the draft's groups, and the builds-on links of each topic by topic id. */
-export interface LevelLadder { groups?: Json[]; buildsOn?: { [topicId: string]: Json[] } }
+/** `config.ladder` of a level row: the draft's groups, and the builds-on links and test rows of each topic by topic id. */
+export interface LevelLadder { groups?: Json[]; buildsOn?: { [topicId: string]: Json[] }; test?: { [topicId: string]: Json[] } }
+
+/** Each topic's list in the field `name`, by topic id, for the topics that have one. */
+const byTopic = (draft: Rec, name: string): [string, Json[]][] =>
+  recs(draft.topics).filter((topic) => Array.isArray(topic[name])).map((topic) => [String(topic.id), topic[name] as Json[]]);
 
 /** The ladder that a draft holds, for `config.ladder`. A draft without groups or links gives an empty ladder. */
 export function ladderOfDraft(draft: Rec): JsonObject {
   const level = draft.level as Rec;
-  const links = recs(draft.topics).filter((topic) => Array.isArray(topic.buildsOn)).map((topic) => [String(topic.id), topic.buildsOn as Json[]]);
+  const [links, test] = [byTopic(draft, "buildsOn"), byTopic(draft, "test")];
   const ladder: LevelLadder = {
     ...(Array.isArray(level.groups) ? { groups: level.groups as Json[] } : {}),
     ...(links.length > 0 ? { buildsOn: Object.fromEntries(links) } : {}),
+    ...(test.length > 0 ? { test: Object.fromEntries(test) } : {}),
   };
   return ladder as JsonObject;
 }
@@ -36,11 +42,16 @@ export function groupsField(level: LevelRow): { groups?: Json[] } {
   return Array.isArray(groups) ? { groups: groups as Json[] } : {};
 }
 
-/** The `buildsOn` field of a topic of the draft, when the topic has links. */
-export function linksField(level: LevelRow, topicId: string): { buildsOn?: Json[] } {
-  const { buildsOn } = ladderOf(level);
-  const links = isRec(buildsOn) && Object.hasOwn(buildsOn, topicId) ? buildsOn[topicId] : undefined;
-  return Array.isArray(links) ? { buildsOn: links as Json[] } : {};
+const topicList = (level: LevelRow, name: string, topicId: string): Json[] | undefined => {
+  const lists = ladderOf(level)[name];
+  const list = isRec(lists) && Object.hasOwn(lists, topicId) ? lists[topicId] : undefined;
+  return Array.isArray(list) ? (list as Json[]) : undefined;
+};
+
+/** The `buildsOn` and `test` fields of a topic of the draft, when the topic has links and test rows. */
+export function linksField(level: LevelRow, topicId: string): { buildsOn?: Json[]; test?: Json[] } {
+  const [buildsOn, test] = [topicList(level, "buildsOn", topicId), topicList(level, "test", topicId)];
+  return { ...(buildsOn ? { buildsOn } : {}), ...(test ? { test } : {}) };
 }
 
 /** The key topics of the groups, or null for a level with no list of groups. A group that is not `{ keyTopic: n }` gives NaN. */
