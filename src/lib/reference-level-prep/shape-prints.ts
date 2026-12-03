@@ -48,6 +48,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
+  "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
   "quadratic.square-term": "find the constant that completes a perfect square",
   "quadratic.complete-square": "find both roots by completing the square",
   "root.rationalize": "write a radical quotient with a rational denominator",
