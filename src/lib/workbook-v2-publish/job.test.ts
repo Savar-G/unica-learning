@@ -951,27 +951,32 @@ function issuedBook(number: number, days: { pages: number; minutes: number | nul
   return { ...book, print_manifest: { version: SCAN_MANIFEST_VERSION, days: manifestDays }, ...change };
 }
 
+/** Seven days at 17 pages a day: 60 sheets, cut after sheet 30 into two physical books. */
+function splitPaceRequest(): PacedPublishRequest {
+  const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({
+    ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1,
+  }));
+  const snapshot = {
+    ...FULL_BOOK_SNAPSHOT, id: "invented-level-3-split",
+    sheets: [...FULL_BOOK_SNAPSHOT.sheets, ...extra],
+    topics: [...FULL_BOOK_SNAPSHOT.topics, {
+      id: "split-practice", code: `3-${FULL_BOOK_SNAPSHOT.topics.length + 1}`, title: "More practice", sheets: extra.map(s => s.id),
+    }],
+  };
+  const where = pacedRequest().position;
+  return pacedRequest({
+    snapshot, position: { ...where, queue: [...where.queue, ...extra.map(s => ({ sheetId: s.id, attempt: 1, reason: "new" as const }))] },
+    levelConfig: { ...levelConfig, pagesPerDay: 9, days: 7 },
+    paceChoice: { choice: "more", range: { min: 8, max: 10 } },
+    secondRequestKey: "paced-book-next-volume",
+    minimumReadDays: 1,
+  });
+}
+
 describe("a paced book through the publish job", () => {
   it.each(["legacy", "compact"] as const)("keeps one parent adjustment for both volumes through a %s retry", async historyWriter => {
     const { store, files } = memory();
-    const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({
-      ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1,
-    }));
-    const snapshot = {
-      ...FULL_BOOK_SNAPSHOT, id: "invented-level-3-split",
-      sheets: [...FULL_BOOK_SNAPSHOT.sheets, ...extra],
-      topics: [...FULL_BOOK_SNAPSHOT.topics, {
-        id: "split-practice", code: `3-${FULL_BOOK_SNAPSHOT.topics.length + 1}`, title: "More practice", sheets: extra.map(s => s.id),
-      }],
-    };
-    const where = pacedRequest().position;
-    const req = pacedRequest({
-      snapshot, position: { ...where, queue: [...where.queue, ...extra.map(s => ({ sheetId: s.id, attempt: 1, reason: "new" as const }))] },
-      levelConfig: { ...levelConfig, pagesPerDay: 9, days: 7 },
-      paceChoice: { choice: "more", range: { min: 8, max: 10 } },
-      secondRequestKey: "paced-book-next-volume",
-      minimumReadDays: 1,
-    });
+    const req = splitPaceRequest();
     const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }));
     let interrupt = true;
     const pacedStore = { ...store, paceHistory, allocate: async (candidate: Parameters<typeof store.allocate>[0]) => {
@@ -1005,6 +1010,56 @@ describe("a paced book through the publish job", () => {
     expect(await publishV2Book(retry, { ...req, secondRequestKey: "another-volume-key" })).toMatchObject({ status: "invalid" });
     expect(retry.opened()).toBe(0);
     expect(paceHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["legacy", "compact"] as const)("resumes the reserved second volume after its %s publish is interrupted", async historyWriter => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }));
+    let interrupts = 2;
+    const pacedStore = { ...store, paceHistory, publish: async (payload: PublishPayload) => {
+      if (interrupts > 0 && store.tables.books.length === 1) {
+        interrupts -= 1;
+        throw new Error("interrupted before the second write");
+      }
+      return store.publish(payload);
+    } };
+    await expect(publishV2Book(deps(pacedStore, files, { historyWriter }), req)).rejects.toThrow("interrupted before the second write");
+    const reserved = structuredClone(store.tables.allocations);
+    expect(reserved.map(a => a.allocation.volume)).toEqual([{ days: 7, part: 1 }, { days: 7, part: 2 }]);
+    const resumed = await publishV2Book(deps(pacedStore, files, { seed: "b", historyWriter }), req);
+    expect(resumed).toMatchObject({ status: "existing", secondVolume: { status: "published", workbookId: reserved[1].workbookId } });
+    expect(store.tables.allocations).toEqual(reserved);
+    expect(store.tables.books.map(b => b.payload.workbook.pagesPerDay)).toEqual([17, 17]);
+    expect(paceHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes a pair whose first reservation has no volume marker only when its sheets match the first volume", async () => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const pacedStore = { ...store, paceHistory: async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+    const d = deps(pacedStore, files, { seed: "b" });
+    let interrupt = true;
+    const firstOnly = { ...pacedStore, allocate: async (candidate: Parameters<typeof store.allocate>[0]) => {
+      if (interrupt && candidate.requestKey === req.secondRequestKey) {
+        interrupt = false;
+        throw new Error("interrupted before the second reservation");
+      }
+      return store.allocate(candidate);
+    } };
+    await expect(publishV2Book(deps(firstOnly, files), req)).rejects.toThrow("interrupted before the second reservation");
+    // An older writer saved the same first 30 sheets without the volume marker.
+    const [first] = store.tables.allocations;
+    delete first.allocation.volume;
+    const changed = structuredClone(first);
+    changed.allocation.days = changed.allocation.days.map(() => 1);
+    store.tables.allocations[0] = changed;
+    await expect(publishV2Book(d, req)).resolves.toMatchObject({ status: "invalid" });
+    expect(store.tables.allocations).toHaveLength(1);
+    store.tables.allocations[0] = first;
+    await expect(publishV2Book(d, req)).resolves.toMatchObject({ status: "existing", secondVolume: { status: "published" } });
+    expect(store.tables.allocations.map(a => a.allocation.volume)).toEqual([undefined, { days: 7, part: 2 }]);
+    expect(store.tables.books.flatMap(b => b.payload.sheets.map(s => s.sheetId))).toEqual(req.position.queue.slice(0, 60).map(s => s.sheetId));
   });
 
   it("checks actual day lengths when a parent asks to keep an odd pace", async () => {
