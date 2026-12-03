@@ -7,22 +7,42 @@ interface LineTopic {
   key: boolean;
   /** Line number of the first topic of this topic's group. */
   groupStart: number;
+  /** Line numbers of the earlier topics this one builds on, in the ladder's order of links. */
+  buildsOn: number[];
 }
+
+/** The most topics one topic may build on. */
+const MOST_LINKS = 2;
 
 export class TopicLine {
   readonly topics: LineTopic[] = [];
   /** `firsts[r - 1]` is the line number of rung r's first topic; the last entry is `end`. */
   private readonly firsts: number[] = [];
 
+  /** Throws when a topic builds on more than two topics, or on one that is not earlier on the ladder. */
   constructor(ladder: readonly LadderLevel[]) {
+    const at = new Map<string, number>();
+    const links: string[][] = [];
     for (const rung of ladder) {
       this.firsts.push(this.topics.length);
       for (const group of rung.groups) {
         const groupStart = this.topics.length;
-        for (const topic of group.topics) this.topics.push({ id: topic.id, tested: topic.tested, key: topic.key, groupStart });
+        for (const topic of group.topics) {
+          at.set(topic.id, this.topics.length);
+          links.push(topic.buildsOn);
+          this.topics.push({ id: topic.id, tested: topic.tested, key: topic.key, groupStart, buildsOn: [] });
+        }
       }
     }
     this.firsts.push(this.topics.length);
+    for (const [n, topic] of this.topics.entries()) {
+      if (links[n].length > MOST_LINKS) throw new Error(`Topic ${topic.id} builds on ${links[n].length} topics; at most ${MOST_LINKS}.`);
+      topic.buildsOn = links[n].map((id) => {
+        const earlier = at.get(id);
+        if (earlier === undefined || earlier >= n) throw new Error(`Topic ${topic.id} builds on ${id}, which is not an earlier topic.`);
+        return earlier;
+      });
+    }
   }
 
   /** Just past the last topic of the top level: the start of a Clear. */

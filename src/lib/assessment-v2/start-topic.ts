@@ -4,10 +4,10 @@ import type { Asking, Search } from "./steps";
 import type { TopicLine } from "./topic-line";
 
 export interface Placed {
-  /** None: a Clear. */
-  topicId?: string;
-  /** Hole candidates below the start, in the order found. */
-  holes: string[];
+  /** The start topic's line number; `line.end` for a Clear. */
+  start: number;
+  /** Line numbers of the hole candidates below the start, in the order found. */
+  holes: number[];
 }
 
 /** Steps 2 and 3: the working level, then the start topic and the holes below it. */
@@ -28,10 +28,7 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
   start = yield* boundary(search, line, rung, start, holes);
   start = yield* confirm(search, line, start, holes);
   if (start < line.end) start = line.walkDownUntested(start);
-  return {
-    topicId: start < line.end ? line.id(start) : undefined,
-    holes: holes.filter((t) => t < start).map((t) => line.id(t)),
-  };
+  return { start, holes: holes.filter((t) => t < start) };
 }
 
 const check = (search: Search, line: TopicLine, at: number, fresh = false) => search.check(line.id(at), fresh);

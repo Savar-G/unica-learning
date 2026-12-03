@@ -41,6 +41,8 @@ export class Search {
   private readonly counted = new Map<string, boolean[]>();
   /** Topic id to the result of its topic check, once one has run. */
   private readonly verdicts = new Map<string, boolean>();
+  /** Topic id to the first answer ever given on it. */
+  private readonly firsts = new Map<string, boolean>();
   readonly outcomes: LevelOutcome[] = [];
 
   constructor(
@@ -62,9 +64,14 @@ export class Search {
     return this.counted.get(topicId) ?? [];
   }
 
+  firstAnswerOn(topicId: string): boolean | undefined {
+    return this.firsts.get(topicId);
+  }
+
   /** Asks one question on the topic and counts its answer for the topic's next check. */
   *ask(topicId: string): Asking<boolean> {
     const right = yield topicId;
+    if (!this.firsts.has(topicId)) this.firsts.set(topicId, right);
     const answers = this.counted.get(topicId) ?? [];
     answers.push(right);
     this.counted.set(topicId, answers);

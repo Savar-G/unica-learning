@@ -11,7 +11,7 @@ export interface LadderTopic {
   /** A key topic is one the quick probe asks about. */
   key: boolean;
   tested: boolean;
-  /** Ids of the topics this one builds on. */
+  /** Ids of up to two earlier topics this one builds on. The root-cause check asks about them below a start here. */
   buildsOn: string[];
   questions: TestQuestion[];
 }
@@ -57,6 +57,8 @@ export interface PlacementRules {
   confirmStreak: number;
   maxConfirmSteps: number;
   safetyNetQuestions: number;
+  /** Step 4, the root-cause check, runs unless this is false. It never changes the start. */
+  runRootCause?: boolean;
 }
 
 export interface PlacementInput {
@@ -93,23 +95,25 @@ export interface LevelOutcome {
   by: "probe" | "jump" | "key-topics";
 }
 
-/** Where the child starts: a topic (of the working level or, after the confirm rule, the level below), or past the top. */
-export type Placement =
-  | { kind: "topic"; levelId: string; topicId: string }
-  | { kind: "clear"; topLevelId: string };
-
-/** A topic below the start that the child may not know, kept for repair. `source` says which rule found it. */
-export interface HoleCandidate {
+export interface TopicRef {
   levelId: string;
   topicId: string;
-  source: "hole";
 }
+
+/** Where the child starts: a topic (of the working level or, after the confirm rule, the level below), or past the top. */
+export type Placement = ({ kind: "topic" } & TopicRef) | { kind: "clear"; topLevelId: string };
+
+/**
+ * A topic below the start that the child may not know, kept for repair. `source` says which rule found it: the hole rule
+ * of step 3, or the root-cause check of step 4, whose topic `explains` the start topic it builds on.
+ */
+export type GapTopic = TopicRef & ({ source: "hole" } | { source: "builds-on"; explains: TopicRef });
 
 export interface PlacementResult {
   rulesVersion: string;
   placement: Placement;
-  /** Hole candidates below the start, in the order found. */
-  holes: HoleCandidate[];
+  /** At most `maxGapSlots` gap topics below the start: holes first, then builds-on topics, each lowest first. */
+  gapTopics: GapTopic[];
   /** Every level result, in the order it became known. A working level whose key topics all pass shows twice. */
   levels: LevelOutcome[];
   answers: GivenAnswer[];

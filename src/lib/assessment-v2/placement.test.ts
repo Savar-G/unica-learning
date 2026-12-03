@@ -7,6 +7,7 @@ import {
   result,
   start,
   type Ladder,
+  type PlacementRules,
   type PlacementState,
   type ServedQuestion,
 } from "@/lib/assessment-v2";
@@ -46,8 +47,8 @@ type Child = (question: ServedQuestion, asked: ServedQuestion[]) => boolean;
 /** A child who knows every level up to `knows` and nothing above it. */
 const knowsUpTo = (knows: number): Child => (question) => rungOf(question) <= knows;
 
-function begin(grade: number, seed = 7, ladder = inventedLadder()) {
-  return start({ grade, ladder, rules: DEFAULT_PLACEMENT_RULES, seed });
+function begin(grade: number, seed = 7, ladder = inventedLadder(), rules: PlacementRules = DEFAULT_PLACEMENT_RULES) {
+  return start({ grade, ladder, rules, seed });
 }
 
 function takeTest(state: PlacementState, child: Child, { roundTrip = false } = {}) {
@@ -86,7 +87,8 @@ const rightFor = (n: number) => (askedBefore: number) => askedBefore < n;
 /** Wrong on the first `n` questions on a topic, right after. */
 const wrongFor = (n: number) => (askedBefore: number) => askedBefore >= n;
 
-const holesOf = (outcome: ReturnType<typeof result>) => outcome.holes.map((hole) => hole.topicId);
+const holesOf = (outcome: ReturnType<typeof result>) =>
+  outcome.gapTopics.filter((gap) => gap.source === "hole").map((gap) => gap.topicId);
 const timesAsked = (asked: ServedQuestion[], topicId: string) => asked.filter((q) => q.topicId === topicId).length;
 const mostOnOneTopic = (asked: ServedQuestion[]) => Math.max(0, ...asked.map((q) => timesAsked(asked, q.topicId)));
 
@@ -349,8 +351,9 @@ describe("invariants for any child", () => {
 });
 
 // A second invented ladder for the start topic: 12 levels, groups a, b and c of four topics each; the third topic of
-// each group (a3, b3, c3) is its key topic. `untested` lists topic ids marked tested: false.
-function groupedLadder(untested: string[] = []): Ladder {
+// each group (a3, b3, c3) is its key topic. `untested` lists topic ids marked tested: false; `links` gives a topic's
+// builds-on topics.
+function groupedLadder(untested: string[] = [], links: Record<string, string[]> = {}): Ladder {
   return Array.from({ length: LEVELS }, (_, i) => {
     const id = `lv${i + 1}`;
     return {
@@ -364,7 +367,7 @@ function groupedLadder(untested: string[] = []): Ladder {
             id: topicId,
             key: n === 3,
             tested: !untested.includes(topicId),
-            buildsOn: [],
+            buildsOn: links[topicId] ?? [],
             questions: Array.from({ length: QUESTIONS_PER_TOPIC }, (_, q) => ({ id: `${topicId}.q${q}`, prompt: `${topicId} prompt ${q}` })),
           };
         }),
@@ -386,8 +389,8 @@ function lastOnRung(asked: ServedQuestion[], rung: number) {
   return asked.slice(offRung + 1).map((q) => q.topicId);
 }
 
-function placeWith(grade: number, child: Child, untested: string[] = []) {
-  return takeTest(begin(grade, 7, groupedLadder(untested)), child);
+function placeWith(grade: number, child: Child, untested: string[] = [], links: Record<string, string[]> = {}, rootCause = true) {
+  return takeTest(begin(grade, 7, groupedLadder(untested, links), { ...DEFAULT_PLACEMENT_RULES, runRootCause: rootCause }), child);
 }
 
 describe("start topic", () => {
@@ -506,11 +509,11 @@ describe("start topic invariants for any child", () => {
         // Holes sit below the start, and only a topic that was asked, or an untested one, is a hole.
         const order = ladder.flatMap((level) => level.groups.flatMap((group) => group.topics.map((topic) => topic.id)));
         const startAt = outcome.placement.kind === "topic" ? order.indexOf(outcome.placement.topicId) : order.length;
-        for (const hole of outcome.holes) {
+        for (const hole of outcome.gapTopics) {
           expect(order.indexOf(hole.topicId)).toBeLessThan(startAt);
           expect(untested.includes(hole.topicId) || asked.some((q) => q.topicId === hole.topicId)).toBe(true);
         }
-        expect(outcome.holes.length).toBeLessThanOrEqual(DEFAULT_PLACEMENT_RULES.maxGapSlots);
+        expect(outcome.gapTopics.length).toBeLessThanOrEqual(DEFAULT_PLACEMENT_RULES.maxGapSlots);
         if (outcome.placement.kind !== "topic") return;
         const { levelId, topicId } = outcome.placement;
         const topics = ladder.find((level) => level.id === levelId)!.groups.flatMap((group) => group.topics);
@@ -530,7 +533,7 @@ describe("hole rule", () => {
   it("keeps a two-topic gap as holes when its key topic fails a second, fresh check, and searches on above it", () => {
     const child = withTopics({ "lv5.a2": false, "lv5.a3": false, "lv5.c1": false, "lv5.c2": false, "lv5.c3": false }, knowsUpTo(5));
     const { asked, outcome } = placeWith(6, child);
-    expect(outcome.holes).toEqual([
+    expect(outcome.gapTopics).toEqual([
       { levelId: "lv5", topicId: "lv5.a2", source: "hole" },
       { levelId: "lv5", topicId: "lv5.a3", source: "hole" },
     ]);
@@ -667,5 +670,169 @@ describe("Clear", () => {
     const { outcome } = placeWith(6, withTopics({ "lv5.c3": false }, knowsUpTo(12)));
     expect(outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
     expect(holesOf(outcome)).toEqual(["lv5.c3"]);
+  });
+});
+
+const gapsOf = (outcome: ReturnType<typeof result>) =>
+  outcome.gapTopics.map((gap) => (gap.source === "hole" ? gap.topicId : `${gap.topicId} for ${gap.explains?.topicId}`));
+
+describe("builds-on links", () => {
+  it.each([
+    ["a topic not on the ladder", { "lv5.b2": ["lv0.a1"] }],
+    ["the topic itself", { "lv5.b2": ["lv5.b2"] }],
+    ["a later topic", { "lv5.b2": ["lv5.b3"] }],
+  ])("refuses a link to %s", (_name, links) => {
+    expect(() => begin(6, 7, groupedLadder([], links))).toThrow(/builds on/);
+  });
+
+  it("refuses more than two links on one topic", () => {
+    expect(() => begin(6, 7, groupedLadder([], { "lv5.b2": ["lv3.a1", "lv3.a2", "lv3.a3"] }))).toThrow(/builds on 3/);
+  });
+});
+
+describe("root-cause check", () => {
+  const onB2 = (child: Child) => placeWith(6, child, [], { "lv5.b2": ["lv3.b2"] });
+
+  it("makes a builds-on topic in a lower level a gap when it misses one question and a fresh check", () => {
+    const { asked, outcome } = onB2(withTopics({ "lv3.b2": false }, frontierChild(5, "b2")));
+    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.b2" });
+    // One question, then a fresh check that stops at two wrong.
+    expect(asked.slice(-3).map((q) => q.topicId)).toEqual(["lv3.b2", "lv3.b2", "lv3.b2"]);
+    expect(outcome.gapTopics).toEqual([
+      { levelId: "lv3", topicId: "lv3.b2", source: "builds-on", explains: { levelId: "lv5", topicId: "lv5.b2" } },
+    ]);
+  });
+
+  it("asks a builds-on topic once and moves on when it is right", () => {
+    const { asked, outcome } = onB2(frontierChild(5, "b2"));
+    expect(timesAsked(asked, "lv3.b2")).toBe(1);
+    expect(asked.at(-1)!.topicId).toBe("lv3.b2");
+    expect(outcome.gapTopics).toEqual([]);
+  });
+
+  it("is no gap when the fresh check after one miss is mastered", () => {
+    const { asked, outcome } = onB2(withTopics({ "lv3.b2": wrongFor(1) }, frontierChild(5, "b2")));
+    expect(timesAsked(asked, "lv3.b2")).toBe(4);
+    expect(outcome.gapTopics).toEqual([]);
+  });
+
+  it("asks nothing about a builds-on topic already mastered in a check or answered right in a probe", () => {
+    // Step 3 checked lv5.a3 (mastered); the probe of level 3 asked lv3.b3 once, right.
+    const child = frontierChild(5, "b2");
+    const plain = placeWith(6, child);
+    const linked = placeWith(6, child, [], { "lv5.b2": ["lv5.a3", "lv3.b3"] });
+    expect(linked.asked).toEqual(plain.asked);
+    expect(linked.outcome.gapTopics).toEqual([]);
+  });
+
+  it("does not ask a builds-on topic that is already a hole, and keeps it once, as a hole", () => {
+    // Holes: a2 (failed its check). Start: c1.
+    const child = withTopics({ "lv5.a2": false, "lv5.a3": wrongFor(2), "lv5.c1": false, "lv5.c2": false, "lv5.c3": false }, knowsUpTo(5));
+    const plain = placeWith(6, child);
+    const linked = placeWith(6, withTopics({ "lv4.b2": false }, child), [], { "lv5.c1": ["lv5.a2", "lv4.b2"] });
+    expect(timesAsked(linked.asked, "lv5.a2")).toBe(timesAsked(plain.asked, "lv5.a2"));
+    expect(gapsOf(linked.outcome)).toEqual(["lv5.a2", "lv4.b2 for lv5.c1"]);
+  });
+
+  it("asks a topic linked twice only once", () => {
+    const { asked, outcome } = placeWith(6, withTopics({ "lv3.b2": false }, frontierChild(5, "c1")), [], { "lv5.c1": ["lv3.b2", "lv3.b2"] });
+    expect(timesAsked(asked, "lv3.b2")).toBe(3);
+    expect(gapsOf(outcome)).toEqual(["lv3.b2 for lv5.c1"]);
+  });
+
+  it("asks no builds-on topic when two holes fill the list", () => {
+    const child = withTopics({ "lv5.a2": false, "lv5.a3": false, "lv5.c1": false, "lv5.c2": false, "lv5.c3": false, "lv3.b2": false }, knowsUpTo(5));
+    const { asked, outcome } = placeWith(6, child, [], { "lv5.c1": ["lv3.b2"] });
+    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c1" });
+    expect(timesAsked(asked, "lv3.b2")).toBe(0);
+    expect(gapsOf(outcome)).toEqual(["lv5.a2", "lv5.a3"]);
+  });
+
+  it("stops asking once a hole and a failed builds-on topic fill the list, and lists holes first", () => {
+    const child = withTopics(
+      { "lv5.a2": false, "lv5.a3": wrongFor(2), "lv5.c1": false, "lv5.c2": false, "lv5.c3": false, "lv3.b2": false, "lv4.b2": false },
+      knowsUpTo(5),
+    );
+    const { asked, outcome } = placeWith(6, child, [], { "lv5.c1": ["lv3.b2", "lv4.b2"] });
+    expect(timesAsked(asked, "lv4.b2")).toBe(0);
+    // lv3.b2 is lower than the hole lv5.a2, but holes come first.
+    expect(gapsOf(outcome)).toEqual(["lv5.a2", "lv3.b2 for lv5.c1"]);
+  });
+
+  it("lists failed builds-on topics lowest first, whatever the order of the links", () => {
+    const child = withTopics({ "lv3.b2": false, "lv4.b2": false }, frontierChild(5, "c1"));
+    const { asked, outcome } = placeWith(6, child, [], { "lv5.c1": ["lv4.b2", "lv3.b2"] });
+    expect(asked.slice(-6).map((q) => q.topicId.split(".")[0])).toEqual(["lv4", "lv4", "lv4", "lv3", "lv3", "lv3"]);
+    expect(gapsOf(outcome)).toEqual(["lv3.b2 for lv5.c1", "lv4.b2 for lv5.c1"]);
+  });
+
+  it("skips a builds-on topic that is not tested", () => {
+    const { asked, outcome } = placeWith(6, frontierChild(5, "b2"), ["lv3.b2"], { "lv5.b2": ["lv3.b2"] });
+    expect(timesAsked(asked, "lv3.b2")).toBe(0);
+    expect(outcome.gapTopics).toEqual([]);
+  });
+
+  it("can be turned off, and then asks no builds-on topic", () => {
+    const { asked, outcome } = placeWith(6, withTopics({ "lv3.b2": false }, frontierChild(5, "b2")), [], { "lv5.b2": ["lv3.b2"] }, false);
+    expect(timesAsked(asked, "lv3.b2")).toBe(0);
+    expect(outcome.gapTopics).toEqual([]);
+  });
+
+  it("asks nothing on a Clear and keeps its holes", () => {
+    const links = { "lv12.c4": ["lv5.b2"], "lv12.a1": ["lv5.b1"] };
+    const child = withTopics({ "lv5.c3": false, "lv5.b2": false, "lv5.b1": false }, knowsUpTo(12));
+    const on = placeWith(6, child, [], links);
+    const off = placeWith(6, child, [], links, false);
+    expect(on.outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    expect(on.asked).toEqual(off.asked);
+    expect(gapsOf(on.outcome)).toEqual(["lv5.c3"]);
+  });
+});
+
+describe("gap topics for any child", () => {
+  it("keep the same start with the root-cause check on or off, and fill at most two slots, holes first, lowest first", () => {
+    const untested = ["lv3.a1", "lv4.b1", "lv6.c4"];
+    // Every topic of levels 4 to 9 builds on the same topic one and two levels down.
+    const links: Record<string, string[]> = {};
+    for (let rung = 4; rung <= 9; rung++) {
+      for (const t of TOPIC_ORDER) links[`lv${rung}.${t}`] = [`lv${rung - 2}.${t}`, `lv${rung - 1}.${t}`];
+    }
+    const ladder = groupedLadder(untested, links);
+    const order = ladder.flatMap((level) => level.groups.flatMap((group) => group.topics.map((topic) => topic.id)));
+    const sources = new Set<string>();
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 9 }), fc.integer(), fc.array(fc.boolean(), { minLength: 1, maxLength: 60 }), (grade, seed, script) => {
+        const child: Child = (_question, asked) => script[asked.length % script.length];
+        const run = (runRootCause: boolean) =>
+          takeTest(begin(grade, seed, ladder, { ...DEFAULT_PLACEMENT_RULES, runRootCause }), child);
+        const on = run(true);
+        const off = run(false);
+        expect(on.outcome.placement).toEqual(off.outcome.placement);
+        expect(on.asked.slice(0, off.asked.length)).toEqual(off.asked);
+        expect(off.outcome.gapTopics.every((gap) => gap.source === "hole")).toBe(true);
+        expect(mostOnOneTopic(on.asked)).toBeLessThanOrEqual(MOST_ON_ONE_TOPIC);
+
+        const gaps = on.outcome.gapTopics;
+        sources.add(gaps.map((gap) => gap.source).join(" "));
+        const { placement } = on.outcome;
+        const startAt = placement.kind === "topic" ? order.indexOf(placement.topicId) : order.length;
+        expect(gaps.length).toBeLessThanOrEqual(DEFAULT_PLACEMENT_RULES.maxGapSlots);
+        expect(new Set(gaps.map((gap) => gap.topicId)).size).toBe(gaps.length);
+        const ranks = gaps.map((gap) => (gap.source === "hole" ? 0 : order.length) + order.indexOf(gap.topicId));
+        expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+        for (const gap of gaps) {
+          expect(order.indexOf(gap.topicId)).toBeLessThan(startAt);
+          if (gap.source === "hole") expect("explains" in gap).toBe(false);
+          else {
+            expect(placement.kind).toBe("topic");
+            expect(gap.explains).toEqual(placement.kind === "topic" ? { levelId: placement.levelId, topicId: placement.topicId } : undefined);
+            expect(links[gap.explains.topicId]).toContain(gap.topicId);
+          }
+        }
+      }),
+      { seed: 309, numRuns: 300 },
+    );
+    // The children reach a builds-on gap and a list full of holes.
+    expect([...sources]).toEqual(expect.arrayContaining(["builds-on", "hole hole"]));
   });
 });

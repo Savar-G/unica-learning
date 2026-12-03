@@ -1,10 +1,11 @@
 // The public engine: start, next, answer, result. Pure: no database, network, clock or Math.random. The state holds
 // the inputs and the answers given; each call replays those answers through the search in steps.ts.
 import { seededShuffle } from "./rng";
-import { place } from "./start-topic";
+import { assess, type Assessed } from "./root-cause";
 import { Search, keyTopicIds } from "./steps";
 import { TopicLine } from "./topic-line";
 import type {
+  GapTopic,
   GivenAnswer,
   LadderTopic,
   PlacementInput,
@@ -23,6 +24,8 @@ export function start(input: PlacementInput): PlacementState {
     const untestedKey = rung.groups.flatMap((group) => group.topics).find((topic) => topic.key && !topic.tested);
     if (untestedKey) throw new Error(`Level ${rung.id} has an untested key topic, ${untestedKey.id}.`);
   }
+  // Throws on a builds-on link that is not to an earlier topic, or on more than two links.
+  new TopicLine(input.ladder);
   const { grade, ladder, rules, seed } = structuredClone(input);
   return { grade, ladder, rules, seed, answers: [] };
 }
@@ -46,20 +49,20 @@ export function result(state: PlacementState): PlacementResult {
   const run = replay(state);
   if (run.kind === "ask") throw new Error("The test is not finished.");
   const { ladder, rules } = state;
-  const levelOf = new Map(
-    ladder.flatMap((rung) => rung.groups.flatMap((group) => group.topics.map((topic) => [topic.id, rung.id] as const))),
-  );
+  const line = new TopicLine(ladder);
+  const ref = (at: number) => ({ levelId: ladder[line.rungOf(at) - 1].id, topicId: line.id(at) });
+  const { start, gaps } = run.assessed;
   const placement: PlacementResult["placement"] =
-    run.topicId !== undefined
-      ? { kind: "topic", levelId: levelOf.get(run.topicId)!, topicId: run.topicId }
-      : { kind: "clear", topLevelId: ladder[ladder.length - 1].id };
-  const holes = run.holes.map((topicId) => ({ levelId: levelOf.get(topicId)!, topicId, source: "hole" as const }));
-  return { rulesVersion: rules.version, placement, holes, levels: run.levels, answers: state.answers };
+    start < line.end ? { kind: "topic", ...ref(start) } : { kind: "clear", topLevelId: ladder[ladder.length - 1].id };
+  const gapTopics = gaps.map(({ at, source }): GapTopic =>
+    source === "hole" ? { ...ref(at), source } : { ...ref(at), source, explains: ref(start) },
+  );
+  return { rulesVersion: rules.version, placement, gapTopics, levels: run.levels, answers: state.answers };
 }
 
 type Replay =
   | { kind: "ask"; question: ServedQuestion }
-  | { kind: "done"; topicId?: string; holes: string[]; levels: PlacementResult["levels"] };
+  | { kind: "done"; assessed: Assessed; levels: PlacementResult["levels"] };
 
 function replay(state: PlacementState): Replay {
   const { ladder, rules, grade, answers } = state;
@@ -68,7 +71,7 @@ function replay(state: PlacementState): Replay {
 
   const search = new Search(ladder, rules);
   const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset));
-  const steps = place(search, new TopicLine(ladder), startRung);
+  const steps = assess(search, new TopicLine(ladder), startRung);
   const servedIds = new Set<string>();
   const servedPrompts = new Set<string>();
   let step = steps.next();
@@ -90,5 +93,5 @@ function replay(state: PlacementState): Replay {
     step = steps.next(past.right);
   }
   if (given !== answers.length) throw new Error("The state has more answers than the test asked.");
-  return { kind: "done", ...step.value, levels: search.outcomes };
+  return { kind: "done", assessed: step.value, levels: search.outcomes };
 }
