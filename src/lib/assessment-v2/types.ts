@@ -83,11 +83,14 @@ export interface ServedQuestion {
   question: TestQuestion;
 }
 
-/** How a level's result became known: its own probe, or a passed jump over it. */
+/**
+ * How a level's result became known: its own probe, a passed jump over it, or (after a failed probe) topic checks
+ * that found every key topic mastered.
+ */
 export interface LevelOutcome {
   levelId: string;
   passed: boolean;
-  by: "probe" | "jump";
+  by: "probe" | "jump" | "key-topics";
 }
 
 /** Where the child starts: a topic of the working level, or past the top of the ladder. */
@@ -98,7 +101,7 @@ export type Placement =
 export interface PlacementResult {
   rulesVersion: string;
   placement: Placement;
-  /** Every level result, in the order it became known. */
+  /** Every level result, in the order it became known. A working level whose key topics all pass shows twice. */
   levels: LevelOutcome[];
   answers: GivenAnswer[];
 }
