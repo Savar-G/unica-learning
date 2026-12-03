@@ -169,7 +169,7 @@ describe("a book that ends its level", () => {
     expect(daysOf(outcome.request)).toEqual(days);
     expect(outcome.request.sheets.length % 2).toBe(0);
     const built = await buildBook({ snapshot: raw, book: outcome.request }, fakeRenderer(), wholeBook(pagesPerDay));
-    expect(built.status === "built" ? [] : built.problems.concat(built.findings.map(formatFinding))).toEqual([]);
+    expect(built.status === "built" ? [] : built.problems.concat((built.findings ?? []).map(formatFinding))).toEqual([]);
   });
 
   it("keeps the whole-day rule for a book that does not end its level: a short last day is refused", async () => {
