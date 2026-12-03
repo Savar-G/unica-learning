@@ -11,12 +11,12 @@ import legacyIssued from "./fixtures/legacy-issued.json";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, type JobDeps } from "./job";
-import { memoryFiles, memoryPublishStore } from "./memory-store";
-import { historyScope } from "./printed-history";
+import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
+import { historyScope, issuedVersion } from "./printed-history";
 import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, memory, request, rowsOf, type IssuedBookFixture } from "./publish.fixtures";
 import { readSavedInput, replayBook } from "./replay";
 import { v2Files, v2PublishStore } from "./supabase-store";
-import type { PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2PublishStore } from "./types";
+import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
 
 // The v2 book job (UNI-141): its order, test families only, one book for one input, and a lost answer read before a retry.
 
@@ -973,19 +973,44 @@ function splitPaceRequest(): PacedPublishRequest {
   });
 }
 
-describe("a paced book through the publish job", () => {
-  it.each(["legacy", "compact"] as const)("keeps one parent adjustment for both volumes through a %s retry", async historyWriter => {
-    const { store, files } = memory();
-    const req = splitPaceRequest();
-    const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }));
-    let interrupt = true;
-    const pacedStore = { ...store, paceHistory, allocate: async (candidate: Parameters<typeof store.allocate>[0]) => {
-      if (interrupt && candidate.requestKey === req.secondRequestKey) {
+/** A reservation of another request, with no input file. */
+function holding(requestKey: string, sheets: { sheetId: string; attempt: number }[]): AllocationCandidate {
+  const workbookId = crypto.randomUUID();
+  const inputHash = sha256(workbookId);
+  return {
+    childId: CHILD, workbookId, requestKey, inputHash, inputPath: `${PARENT}/${workbookId}/${inputHash}.json`, allocatedAt: "2026-12-03T10:00:00.000Z",
+    allocation: {
+      format: 1, snapshotId: "held", snapshotHash: "b".repeat(64), levels: [3], pagesPerDay: 2, days: sheets.map(() => 1), qrTokens: [],
+      book: { bookId: workbookId, childId: CHILD, sheets: sheets.map(({ sheetId, attempt }) => ({ sheetId, attempt, startsDay: true, qr: { front: "f", back: "b" } })) },
+    },
+  };
+}
+
+/** A writer from before pair reservation: it reserved the first volume alone and stopped before the second. */
+function olderWriter<T extends V2PublishStore>(store: T, secondKey: string): T {
+  let interrupt = true;
+  return {
+    ...store,
+    allocatePair: async (first) => {
+      const alone = await store.allocate(first);
+      return alone.status === "refused" ? alone : { status: "existing", first: alone };
+    },
+    allocate: async (candidate) => {
+      if (interrupt && candidate.requestKey === secondKey) {
         interrupt = false;
         throw new Error("interrupted before the second reservation");
       }
       return store.allocate(candidate);
-    } };
+    },
+  };
+}
+
+describe("a paced book through the publish job", () => {
+  it.each(["legacy", "compact"] as const)("keeps one parent adjustment for both volumes when an older %s writer stopped before the second reservation", async historyWriter => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }));
+    const pacedStore = olderWriter({ ...store, paceHistory }, req.secondRequestKey!);
     await expect(publishV2Book(deps(pacedStore, files, { historyWriter }), req)).rejects.toThrow("interrupted before the second reservation");
     expect(store.tables.books).toHaveLength(1);
     expect(store.tables.allocations).toHaveLength(1);
@@ -1034,19 +1059,96 @@ describe("a paced book through the publish job", () => {
     expect(paceHistory).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["the second request key already belongs to another book", (req: PacedPublishRequest) => holding(req.secondRequestKey!, []), PAIR_KEY_TAKEN],
+    ["another request holds an attempt from its second volume", (req: PacedPublishRequest) => holding("another-request-key", [req.position.queue[30]]), "a sheet attempt was already issued or reserved"],
+  ])("refuses a split book before it reserves or publishes the first volume when %s", async (_case, held, detail) => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const blocker = await store.allocate(held(req));
+    expect(blocker.status).toBe("allocated");
+    const d = deps({ ...store, paceHistory: async () => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) }, files);
+    expect(await publishV2Book(d, req)).toEqual({ status: "refused", reason: "database", detail });
+    expect(store.tables.allocations).toHaveLength(1);
+    expect(store.tables.books).toHaveLength(0);
+    expect(files.files.size).toBe(0);
+    expect(d.opened()).toBe(0);
+  });
+
+  it.each([
+    ["legacy", "after the pair reservation"], ["compact", "after the pair reservation"],
+    ["legacy", "right after the first volume publishes"], ["compact", "right after the first volume publishes"],
+  ] as const)("keeps both %s volumes reserved when the job stops %s, then finishes them on a retry", async (historyWriter, stop) => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }));
+    const beforePublish = stop === "after the pair reservation";
+    let stopped = false;
+    const halt = () => {
+      stopped = true;
+      throw new Error("the job stopped");
+    };
+    const stoppingStore = { ...store, paceHistory, findAllocation: async (...args: Parameters<typeof store.findAllocation>) => {
+      if (!stopped && !beforePublish && store.tables.books.length === 1) halt();
+      return store.findAllocation(...args);
+    } };
+    const stoppingFiles = { ...files, put: async (file: V2File) => {
+      if (!stopped && beforePublish && file.contentType === "application/pdf") halt();
+      return files.put(file);
+    } };
+    await expect(publishV2Book(deps(stoppingStore, stoppingFiles, { historyWriter }), req)).rejects.toThrow("the job stopped");
+    const reserved = structuredClone(store.tables.allocations);
+    expect(reserved.map(a => [a.requestKey, a.allocation.volume])).toEqual([[req.requestKey, { days: 7, part: 1 }], [req.secondRequestKey, { days: 7, part: 2 }]]);
+    expect(reserved[1].workbookNumber).toBe(reserved[0].workbookNumber + 1);
+    expect(store.tables.books).toHaveLength(beforePublish ? 0 : 1);
+
+    // Another request can take neither the second key nor an attempt of the second volume.
+    const { sheetId, attempt } = reserved[1].allocation.book.sheets[0];
+    expect(await store.allocate(holding("another-request-key", [{ sheetId, attempt }]))).toEqual({ status: "refused", reason: "a sheet attempt was already issued or reserved" });
+    expect(await store.allocate(holding(req.secondRequestKey!, []))).toMatchObject({ status: "existing", workbookId: reserved[1].workbookId });
+
+    paceHistory.mockRejectedValue(new Error("a retry must use the saved pace"));
+    const retry = deps({ ...store, paceHistory }, files, { seed: "b", historyWriter });
+    expect(await publishV2Book(retry, req)).toMatchObject({
+      status: beforePublish ? "published" : "existing", record: { workbookId: reserved[0].workbookId },
+      secondVolume: { status: "published", workbookId: reserved[1].workbookId },
+    });
+    expect(retry.opened()).toBe(beforePublish ? 2 : 1);
+    const pinned = ({ requestKey, workbookId, workbookNumber, allocatedAt, allocation: { qrTokens, days, volume, paceRequestHash } }: Allocation) =>
+      ({ requestKey, workbookId, workbookNumber, allocatedAt, qrTokens, days, volume, paceRequestHash });
+    expect(store.tables.allocations.map(pinned)).toEqual(reserved.map(pinned));
+    expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual(reserved.map(a => a.workbookId));
+    if (historyWriter === "compact") {
+      // The second volume was planned before the first was issued. Its stale history was replaced with one that has the first.
+      const [first, second] = store.tables.allocations;
+      const firstBook = { workbookId: first.workbookId, number: first.workbookNumber, printedRevision: store.tables.books[0].payload.workbook.printedRevision };
+      expect(second.allocation.historyVersion).toBe(issuedVersion([firstBook]));
+      const saved = readSavedInput(JSON.parse(new TextDecoder().decode((await files.get(second.inputPath))!)));
+      if (typeof saved === "string") throw new Error(saved);
+      expect(saved.book.history?.latestIssuedBook).toBe(first.workbookNumber);
+    }
+  });
+
+  it("lets one of two racing split requests reserve and publish both volumes, and the other nothing", async () => {
+    const { store, files } = memory();
+    const pacedStore = { ...store, paceHistory: async () => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+    const base = splitPaceRequest();
+    const requests = [base, { ...base, requestKey: "paced-book-rival", secondRequestKey: "paced-book-rival-next" }];
+    const results = await Promise.all(requests.map((r, i) => publishV2Book(deps(pacedStore, files, { seed: ["a", "b"][i] }), r)));
+    const winner = results.findIndex(r => r.status === "published");
+    expect(winner).not.toBe(-1);
+    expect(results[winner]).toMatchObject({ secondVolume: { status: "published" } });
+    expect(results[1 - winner]).toEqual({ status: "refused", reason: "database", detail: "a sheet attempt was already issued or reserved" });
+    expect(store.tables.allocations.map(a => a.requestKey)).toEqual([requests[winner].requestKey, requests[winner].secondRequestKey]);
+    expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual(store.tables.allocations.map(a => a.workbookId));
+  });
+
   it("resumes a pair whose first reservation has no volume marker only when its sheets match the first volume", async () => {
     const { store, files } = memory();
     const req = splitPaceRequest();
     const pacedStore = { ...store, paceHistory: async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
     const d = deps(pacedStore, files, { seed: "b" });
-    let interrupt = true;
-    const firstOnly = { ...pacedStore, allocate: async (candidate: Parameters<typeof store.allocate>[0]) => {
-      if (interrupt && candidate.requestKey === req.secondRequestKey) {
-        interrupt = false;
-        throw new Error("interrupted before the second reservation");
-      }
-      return store.allocate(candidate);
-    } };
+    const firstOnly = olderWriter(pacedStore, req.secondRequestKey!);
     await expect(publishV2Book(deps(firstOnly, files), req)).rejects.toThrow("interrupted before the second reservation");
     // An older writer saved the same first 30 sheets without the volume marker.
     const [first] = store.tables.allocations;

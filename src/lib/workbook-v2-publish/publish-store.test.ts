@@ -11,10 +11,10 @@ import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import { workbookStore } from "@/lib/workbook-store";
 import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
-import { memoryFiles, memoryPublishStore } from "./memory-store";
+import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
 import { issuedVersion } from "./printed-history";
 import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
-import { allocateAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
+import { allocateAnswer, allocatePairAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
 import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } from "./types";
 
 vi.mock("server-only", () => ({}));
@@ -308,6 +308,39 @@ describe.each(adapters)("the %s v2 publish store", (_name, make) => {
     expect(counts().allocations).toBe(2);
   });
 
+  it("reserves both volumes of a pair in order, or neither", async () => {
+    const { store, counts } = make();
+    const volume = (n: number, change: Partial<AllocationCandidate> = {}, sheets = [`pair-sheet-${n}`]) => {
+      const workbookId = `7777777${n}-7777-4777-8777-777777777777`;
+      const inputHash = String(n).repeat(64);
+      const c = candidate({ workbookId, inputHash, requestKey: `pair-volume-${n}`, inputPath: `${PARENT}/${workbookId}/${inputHash}.json`, ...change });
+      c.allocation = { ...c.allocation, book: { ...c.allocation.book, bookId: workbookId, sheets: sheets.map((sheetId) => ({ sheetId, attempt: 1, startsDay: true, qr: { front: "f", back: "b" } })) } };
+      return c;
+    };
+    const held = await store.allocate(volume(9));
+    if (held.status !== "allocated") throw new Error(JSON.stringify(held));
+    const refusals: [AllocationCandidate, AllocationCandidate, string][] = [
+      [volume(1), volume(2, { requestKey: "pair-volume-9" }), PAIR_KEY_TAKEN],
+      [volume(1), volume(2, {}, ["pair-sheet-9"]), "a sheet attempt was already issued or reserved"],
+      [volume(1), volume(2, {}, ["pair-sheet-1"]), "a sheet attempt was already issued or reserved"],
+      [volume(1, { childId: REAL_CHILD }), volume(2, { childId: REAL_CHILD }), "v2 books are only for test families"],
+      [volume(1), volume(2, { childId: SECOND_CHILD }), "both volumes must be for the same child"],
+      [volume(1), volume(1), "the two volumes need different request keys, workbooks and inputs"],
+    ];
+    for (const [first, second, reason] of refusals) {
+      expect(await store.allocatePair(first, second)).toEqual({ status: "refused", reason });
+      expect(counts().allocations).toBe(1);
+    }
+    const pair = await store.allocatePair(volume(1), volume(2));
+    if (pair.status !== "allocated") throw new Error(JSON.stringify(pair));
+    expect([pair.first, pair.second].map((a) => [a.requestKey, a.workbookNumber])).toEqual([["pair-volume-1", held.workbookNumber + 1], ["pair-volume-2", held.workbookNumber + 2]]);
+    expect(await store.findAllocation("pair-volume-2", CHILD, PARENT)).toMatchObject(pair.second);
+    // A retry with the same first key gives back that reservation alone and reserves nothing.
+    expect(await store.allocatePair(volume(1, { workbookId: "88888888-8888-4888-8888-888888888888", inputHash: "8".repeat(64), inputPath: `${PARENT}/88888888-8888-4888-8888-888888888888/${"8".repeat(64)}.json` }), volume(3)))
+      .toEqual({ status: "existing", first: pair.first });
+    expect(counts().allocations).toBe(3);
+  });
+
   it("says which family may get a v2 book", async () => {
     const { store } = make();
     expect(await store.family(CHILD)).toEqual({ status: "test", parentId: PARENT });
@@ -411,6 +444,15 @@ describe("the Supabase v2 publish store", () => {
   it("checks the answers of its functions", () => {
     expect(() => publishAnswer({ status: "published" })).toThrow(/unexpected answer/);
     expect(() => allocateAnswer({ status: "allocated", workbookId: 3 })).toThrow(/unexpected answer/);
+    const volume = { parentId: PARENT, childId: CHILD, workbookId: "w", workbookNumber: 3, requestKey: "k", inputHash: "h", inputPath: "p", allocatedAt: "t", allocation: {} };
+    expect(allocatePairAnswer({ status: "existing", first: { ...volume, status: "existing" } })).toEqual({ status: "existing", first: volume });
+    expect(allocatePairAnswer({ status: "refused", reason: "no" })).toEqual({ status: "refused", reason: "no" });
+    for (const answer of [
+      { status: "allocated", first: { ...volume, status: "allocated" } },
+      { status: "allocated", first: { ...volume, status: "existing" }, second: { ...volume, status: "allocated" } },
+      { status: "existing", first: { ...volume, status: "existing" }, second: { ...volume, status: "allocated" } },
+      { status: "allocated", first: { ...volume, status: "allocated" }, second: { ...volume, status: "allocated", workbookNumber: "4" } },
+    ]) expect(() => allocatePairAnswer(answer)).toThrow(/unexpected answer/);
     expect(publishAnswer({ status: "refused", reason: "no" })).toEqual({ status: "refused", reason: "no" });
   });
 });

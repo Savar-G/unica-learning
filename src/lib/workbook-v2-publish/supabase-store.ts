@@ -7,25 +7,41 @@ import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { readPaceHistory } from "./pace-history";
 import { historyFold, issuedVersion } from "./printed-history";
 import { readIssuedBooks, verifiedAnswers } from "./verify-history";
-import type { AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
+
+/** One reservation in an allocator answer. */
+function readAllocation(data: Record<string, unknown>): Allocation {
+  const { parentId, childId, workbookId, workbookNumber, requestKey, inputHash, inputPath, allocatedAt, allocation } = data;
+  if (![parentId, childId, workbookId, requestKey, inputHash, inputPath, allocatedAt].every(isText) || !Number.isInteger(workbookNumber) || !isObject(allocation)) {
+    throw new Error("v2 allocation: unexpected answer");
+  }
+  return {
+    parentId: parentId as string, childId: childId as string, workbookId: workbookId as string, workbookNumber: workbookNumber as number,
+    requestKey: requestKey as string, inputHash: inputHash as string, inputPath: inputPath as string, allocatedAt: allocatedAt as string,
+    allocation: allocation as unknown as AllocationRecord,
+  };
+}
 
 /** allocate_v2_workbook's answer, checked: a change of its shape fails here, not in a caller. */
 export function allocateAnswer(data: unknown): AllocateResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   if (!isObject(data) || (data.status !== "allocated" && data.status !== "existing")) throw new Error("v2 allocation: unexpected answer");
-  const { parentId, childId, workbookId, workbookNumber, requestKey, inputHash, inputPath, allocatedAt, allocation } = data;
-  if (![parentId, childId, workbookId, requestKey, inputHash, inputPath, allocatedAt].every(isText) || !Number.isInteger(workbookNumber) || !isObject(allocation)) {
-    throw new Error("v2 allocation: unexpected answer");
-  }
-  const a: Allocation = {
-    parentId: parentId as string, childId: childId as string, workbookId: workbookId as string, workbookNumber: workbookNumber as number,
-    requestKey: requestKey as string, inputHash: inputHash as string, inputPath: inputPath as string, allocatedAt: allocatedAt as string,
-    allocation: allocation as unknown as AllocationRecord,
+  return { status: data.status, ...readAllocation(data) };
+}
+
+/** allocate_v2_workbook_pair's answer, checked. Each volume has the shape of allocate_v2_workbook's answer. */
+export function allocatePairAnswer(data: unknown): AllocatePairResult {
+  if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
+  const volume = (v: unknown, status: "allocated" | "existing"): Allocation => {
+    if (!isObject(v) || v.status !== status) throw new Error("v2 pair allocation: unexpected answer");
+    return readAllocation(v);
   };
-  return { status: data.status, ...a };
+  if (isObject(data) && data.status === "allocated") return { status: "allocated", first: volume(data.first, "allocated"), second: volume(data.second, "allocated") };
+  if (isObject(data) && data.status === "existing" && data.second === undefined) return { status: "existing", first: volume(data.first, "existing") };
+  throw new Error("v2 pair allocation: unexpected answer");
 }
 
 /** publish_v2_workbook's answer, checked. */
@@ -112,6 +128,12 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: toJson(candidate) });
       if (error) throw new Error(`v2 allocation: ${error.message}`);
       return allocateAnswer(data);
+    },
+
+    async allocatePair(first, second) {
+      const { data, error } = await db.rpc("allocate_v2_workbook_pair", { p_first: toJson(first), p_second: toJson(second) });
+      if (error) throw new Error(`v2 pair allocation: ${error.message}`);
+      return allocatePairAnswer(data);
     },
 
     async findAllocation(requestKey, childId, parentId) {

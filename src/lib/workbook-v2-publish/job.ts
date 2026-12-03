@@ -1,5 +1,6 @@
 // The v2 book job (UNI-141, architecture 10.3 "Book job order"):
 // 1. Check the family and plan the book. Reserve its allocation before saving the immutable input file.
+//    A split paced book reserves both volumes in one transaction; each is built and published later from its reservation.
 //    A retry with the same
 //    request key reuses them. A book that is published under that input hash already is given back with no build.
 // 2. Build with buildBook.
@@ -18,7 +19,7 @@ import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, r
 import { planPace, preparePace, reservedPace, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { readSavedInput } from "./replay";
-import type { Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
+import type { AllocateResult, Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
   /** Format for new reservations. Existing keys always resume with their saved format. */
@@ -244,6 +245,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     return issued?.workbookId === a.workbookId ? alreadyPublished(deps, a, issued, started) : null;
   };
   let request: PublishRequest;
+  let companion: PublishRequest | undefined;
   if (active) {
     const pinned = matchingRequest(active);
     if (!pinned) return changedRequest;
@@ -253,7 +255,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   } else if ("position" in intent) {
     const planned = await planPace(intent, () => deps.store.paceHistory(childId, family.parentId));
     if (!planned.ok) return rejectPlan(planned.problems);
-    request = planned.request;
+    [request, companion] = planned.request;
   } else request = intent;
   let inputPlan: Uint8Array | undefined;
   const compact = active ? active.allocation.historyVersion !== undefined : deps.historyWriter === "compact";
@@ -261,7 +263,14 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash });
     if (!planned.ok) return rejectPlan(planned.problems);
-    const allocated = await deps.store.allocate(planned.candidate);
+    let allocated: AllocateResult;
+    if (companion) {
+      // Reserve the second volume's key and sheet attempts with the first. Each volume is published later from its own reservation.
+      const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
+      if (!second.ok) return rejectPlan(second.problems);
+      const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
+      allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
+    } else allocated = await deps.store.allocate(planned.candidate);
     if (allocated.status === "refused") {
       return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
     }

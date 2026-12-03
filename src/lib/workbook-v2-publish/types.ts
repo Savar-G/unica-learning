@@ -103,6 +103,12 @@ export interface Allocation extends AllocationCandidate { parentId: string; work
 
 export type AllocateResult = ({ status: "allocated" | "existing" } & Allocation) | { status: "refused"; reason: string };
 
+/** Both volumes of a split book are reserved together, or neither is. A first key that is reserved already comes back alone. */
+export type AllocatePairResult =
+  | { status: "allocated"; first: Allocation; second: Allocation }
+  | { status: "existing"; first: Allocation }
+  | { status: "refused"; reason: string };
+
 /** A child's family for the job: a test family may get v2 books; any other family gets none. */
 export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
 
@@ -200,6 +206,8 @@ export interface V2PublishStore {
   historyVersion(childId: string, parentId: string): Promise<string>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
+  /** Reserves two new volumes of one book in one transaction. A refusal of either volume saves neither. */
+  allocatePair(first: AllocationCandidate, second: AllocationCandidate): Promise<AllocatePairResult>;
   /** Reads a previous request for this family without reserving a new book. */
   findAllocation(requestKey: string, childId: string, parentId: string): Promise<Allocation | null>;
   /** The published book with this input hash, or null. */

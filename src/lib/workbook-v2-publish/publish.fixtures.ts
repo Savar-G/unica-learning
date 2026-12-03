@@ -10,7 +10,7 @@ import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
-import type { PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
 
 export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -131,6 +131,13 @@ function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[]
   return select(rows, new URLSearchParams(fields));
 }
 
+/** allocate_v2_workbook_pair answers with each volume in the shape of allocate_v2_workbook's answer. */
+function pairAnswer(result: AllocatePairResult) {
+  if (result.status === "refused") return result;
+  if (result.status === "existing") return { status: "existing", first: { status: "existing", ...result.first } };
+  return { status: "allocated", first: { status: "allocated", ...result.first }, second: { status: "allocated", ...result.second } };
+}
+
 export type IssuedBookFixture = Row & { times: Row[]; pages: Row[]; sheets?: Row[] };
 
 export interface FakeSupabase {
@@ -185,6 +192,7 @@ export function fakeSupabase(
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
       const answer = name === "allocate_v2_workbook" ? await m.store.allocate(body.p_allocation)
+        : name === "allocate_v2_workbook_pair" ? pairAnswer(await m.store.allocatePair(body.p_first, body.p_second))
         : name === "publish_v2_workbook" ? await m.store.publish(body.p_payload) : null;
       if (answer === null) throw new Error(`rpc ${name} is not modelled`);
       if (loseNext.delete(name)) return json(504, { message: "upstream timed out" });

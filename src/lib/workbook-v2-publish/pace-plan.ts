@@ -135,14 +135,21 @@ function physicalBook(request: PaceIntent, pagesPerDay: number, book: PaceBook, 
   return { childId, snapshot, region, scenario, requestKey, sheets, pagesPerDay, volume: book.volume };
 }
 
+/** The planned physical books, in order: the second uses the second request key. */
+export type PacedVolumes = readonly [PublishRequest] | readonly [PublishRequest, PublishRequest];
+
 /** Choose the schedule before reserving a book. A failure leaves the pace decision with the caller. */
-export async function planPace(request: PaceIntent, readHistory: () => Promise<PaceHistory>): Promise<Checked<PublishRequest>> {
+export async function planPace(request: PaceIntent, readHistory: () => Promise<PaceHistory>): Promise<Checked<PacedVolumes>> {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
   const plan = planAtPace(request, bank.snapshot, await readHistory());
   if (!plan.ok) return plan;
-  const { pagesPerDay, books } = plan.request;
-  return { ok: true, request: physicalBook(request, pagesPerDay, books[0], request.requestKey) };
+  const { pagesPerDay, books: [firstBook, secondBook] } = plan.request;
+  const first = physicalBook(request, pagesPerDay, firstBook, request.requestKey);
+  if (!secondBook) return { ok: true, request: [first] };
+  // schedulePace refuses a split book without the second key.
+  if (!request.secondRequestKey) return invalid("The schedule needs a second physical book and a second request key.");
+  return { ok: true, request: [first, physicalBook(request, pagesPerDay, secondBook, request.secondRequestKey)] };
 }
 
 /** Both retries and compact history replacements use the schedule already reserved for this intent. */

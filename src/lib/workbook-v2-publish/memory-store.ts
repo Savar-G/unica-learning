@@ -1,11 +1,12 @@
 // The v2 publish store and file store in memory, for tests. They keep the rules of allocate_v2_workbook and
 // publish_v2_workbook (migration 20261127023500_workbook_v2_publish): test families only, one allocation for a request
 // key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
-// writes nothing. publish-store.test.ts runs the same tests on this store and on the Supabase store.
+// writes nothing. allocatePair keeps the rules of allocate_v2_workbook_pair: both volumes of a split book or neither.
+// publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { payloadProblem } from "./contract-writer";
 import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
-import type { Allocation, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
+import type { Allocation, AllocatePairResult, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface MemoryTables {
   allocations: Allocation[];
@@ -20,6 +21,13 @@ export interface MemoryStoreOptions {
   numbers?: Record<string, number[]>;
   issuedPaceBooks?: { childId: string; parentId: string; number: number; pagesPerDay: number | null; readDays: ReadPracticeDay[] }[];
 }
+
+/** The pair allocator's refusal when the second request key or input already has a book. */
+export const PAIR_KEY_TAKEN = "the second request key was used for another book";
+const withoutStatus = (a: Allocation): Allocation => ({
+  parentId: a.parentId, childId: a.childId, workbookId: a.workbookId, workbookNumber: a.workbookNumber, requestKey: a.requestKey,
+  inputHash: a.inputHash, inputPath: a.inputPath, allocatedAt: a.allocatedAt, allocation: a.allocation,
+});
 
 const attemptKey = ({ sheetId, attempt }: { sheetId: string; attempt: number }) => JSON.stringify([sheetId, attempt]);
 
@@ -52,6 +60,43 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     .filter(({ payload, parentId: owner }) => owner === parentId && payload.workbook.childId === childId)
     .map(({ payload }) => ({ workbookId: payload.workbook.id, number: payload.workbook.number, printedRevision: payload.workbook.printedRevision, answers: payload.itemAnswers }))
     .sort((a, b) => a.number - b.number);
+  // Synchronous, so that a pair cannot interleave with another caller.
+  const allocateNow = (c: AllocationCandidate): AllocateResult => {
+    const parentId = parentOf(c.childId);
+    if (!parentId) return { status: "refused", reason: "the child is not known" };
+    if (!o.testParents.includes(parentId)) return { status: "refused", reason: "v2 books are only for test families" };
+    const found = tables.allocations.find((a) => a.requestKey === c.requestKey || a.inputHash === c.inputHash);
+    const books = issued(c.childId, parentId);
+    const current = issuedVersion(books);
+    if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
+    const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
+      && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+    if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
+    if (found && !replaces) return { status: "existing", ...structuredClone(found) };
+    if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
+    const [folderParent, folderBook] = c.inputPath.split("/");
+    if (folderParent !== parentId || folderBook !== c.workbookId) return { status: "refused", reason: "the input file is not in the workbook's folder" };
+    if (!replaces && tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
+    const childAllocations = tables.allocations.filter((a) => a.childId === c.childId && a.parentId === parentId);
+    const issuedIds = new Set(books.map((book) => book.workbookId));
+    const pending = childAllocations.filter((a) => !issuedIds.has(a.workbookId) && !(replaces && a === found));
+    const taken = new Set([
+      ...tables.books.filter(({ payload }) => issuedIds.has(payload.workbook.id)).flatMap(({ payload }) => payload.sheets),
+      ...pending.flatMap((a) => a.allocation.book.sheets),
+    ].map(attemptKey));
+    if (c.allocation.book.sheets.some((sheet) => taken.has(attemptKey(sheet)))) {
+      return { status: "refused", reason: "a sheet attempt was already issued or reserved" };
+    }
+    const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...childAllocations.map((a) => a.workbookNumber),
+      ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
+    const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
+    if (replaces) {
+      // Older compact writers omit the pace identity. Only the reservation can supply it.
+      if (found.allocation.paceRequestHash !== undefined) allocation.allocation.paceRequestHash = found.allocation.paceRequestHash;
+      tables.allocations[tables.allocations.indexOf(found)] = allocation;
+    } else tables.allocations.push(allocation);
+    return { status: "allocated", ...structuredClone(allocation) };
+  };
   return {
     tables,
     async family(childId): Promise<FamilyCheck> {
@@ -74,40 +119,29 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
       return { priorPaces: books.map((book) => book.pagesPerDay), readDays: structuredClone(books.flatMap((book) => book.readDays)) };
     },
     async allocate(c: AllocationCandidate): Promise<AllocateResult> {
-      const parentId = parentOf(c.childId);
-      if (!parentId) return { status: "refused", reason: "the child is not known" };
-      if (!o.testParents.includes(parentId)) return { status: "refused", reason: "v2 books are only for test families" };
-      const found = tables.allocations.find((a) => a.requestKey === c.requestKey || a.inputHash === c.inputHash);
-      const books = issued(c.childId, parentId);
-      const current = issuedVersion(books);
-      if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
-      const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
-        && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
-      if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
-      if (found && !replaces) return { status: "existing", ...structuredClone(found) };
-      if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
-      const [folderParent, folderBook] = c.inputPath.split("/");
-      if (folderParent !== parentId || folderBook !== c.workbookId) return { status: "refused", reason: "the input file is not in the workbook's folder" };
-      if (!replaces && tables.allocations.some((a) => a.workbookId === c.workbookId)) return { status: "refused", reason: "the allocation does not pass the database check (workbook id)" };
-      const childAllocations = tables.allocations.filter((a) => a.childId === c.childId && a.parentId === parentId);
-      const issuedIds = new Set(books.map((book) => book.workbookId));
-      const pending = childAllocations.filter((a) => !issuedIds.has(a.workbookId) && !(replaces && a === found));
-      const taken = new Set([
-        ...tables.books.filter(({ payload }) => issuedIds.has(payload.workbook.id)).flatMap(({ payload }) => payload.sheets),
-        ...pending.flatMap((a) => a.allocation.book.sheets),
-      ].map(attemptKey));
-      if (c.allocation.book.sheets.some((sheet) => taken.has(attemptKey(sheet)))) {
-        return { status: "refused", reason: "a sheet attempt was already issued or reserved" };
+      return allocateNow(c);
+    },
+    async allocatePair(first, second): Promise<AllocatePairResult> {
+      if (first.childId !== second.childId) return { status: "refused", reason: "both volumes must be for the same child" };
+      if (first.requestKey === second.requestKey || first.workbookId === second.workbookId || first.inputHash === second.inputHash) {
+        return { status: "refused", reason: "the two volumes need different request keys, workbooks and inputs" };
       }
-      const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...childAllocations.map((a) => a.workbookNumber),
-        ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
-      const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
-      if (replaces) {
-        // Older compact writers omit the pace identity. Only the reservation can supply it.
-        if (found.allocation.paceRequestHash !== undefined) allocation.allocation.paceRequestHash = found.allocation.paceRequestHash;
-        tables.allocations[tables.allocations.indexOf(found)] = allocation;
-      } else tables.allocations.push(allocation);
-      return { status: "allocated", ...structuredClone(allocation) };
+      const known = tables.allocations.some((a) => a.requestKey === first.requestKey || a.inputHash === first.inputHash);
+      const saved = tables.allocations.slice();
+      const rollback = () => { tables.allocations.splice(0, tables.allocations.length, ...saved); };
+      const a = allocateNow(first);
+      if (a.status === "refused") return a;
+      if (known) {
+        if (a.status === "existing") return { status: "existing", first: withoutStatus(a) };
+        rollback();
+        return { status: "refused", reason: "the first volume is reserved already" };
+      }
+      const b = allocateNow(second);
+      if (b.status !== "allocated") {
+        rollback();
+        return { status: "refused", reason: b.status === "refused" ? b.reason : PAIR_KEY_TAKEN };
+      }
+      return { status: "allocated", first: withoutStatus(a), second: withoutStatus(b) };
     },
     async findAllocation(requestKey, childId, parentId) {
       const found = tables.allocations.find((a) => a.requestKey === requestKey && a.childId === childId && a.parentId === parentId);
