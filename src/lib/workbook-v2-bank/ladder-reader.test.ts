@@ -179,12 +179,12 @@ describe("readLadder on frozen synthetic levels", () => {
   it("places a scripted child through a whole test on the frozen ladder", () => {
     const partway = takeTest(first, 4, 11, new Set([ids.two, ids.three]));
     expect(partway.asked.length).toBeGreaterThan(0);
-    expect(partway.outcome.placement).toEqual({ kind: "topic", levelId: ids.calc, topicId: "4-1" });
+    expect(partway.outcome).toMatchObject({ status: "placed", start: { levelId: ids.calc, topicId: "4-1" } });
     expect(partway.outcome.levels.find((level) => level.levelId === ids.calc)).toMatchObject({ passed: false });
     const everything = takeTest(first, 2, 11, new Set([ids.two, ids.three, ids.calc]));
-    expect(everything.outcome.placement).toEqual({ kind: "clear", topLevelId: ids.calc });
+    expect(everything.outcome).toMatchObject({ status: "clear", start: null });
     const nothing = takeTest(first, 4, 11, new Set());
-    expect(nothing.outcome.placement).toEqual({ kind: "topic", levelId: ids.two, topicId: "2-1" });
+    expect(nothing.outcome).toMatchObject({ status: "placed", start: { levelId: ids.two, topicId: "2-1" } });
   });
 
   it("does not change a ladder already read when a level is frozen again, and reads it again from its pinned versions", () => {
