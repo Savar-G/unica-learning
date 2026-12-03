@@ -2,11 +2,11 @@
 // each sheet, and the facts that the 4 cover pages print. Workbook 1 is the same for every child who starts at the same
 // sheet of a level: the queue, the config and the snapshot decide the sheets, and only the child's id (and so the
 // numbers of the questions and the QR texts) differs. Pure, with no decision on a level: the config is data.
-import { volumeSchedule, type Volume } from "./physical-schedule";
+import type { Volume } from "./physical-schedule";
 import type { Snapshot } from "../bank/snapshot";
 import { readLevelConfig, type LevelConfig, type ReadLevelConfig } from "./level-config";
-import { COVER_PAGES, MAX_SHEETS, physicalRequest, positionProblems, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
-import { applyPaceChoice, type PaceChoice, type PaceRange, type PaceResult } from "./pace-choice";
+import { COVER_PAGES, MAX_SHEETS, physicalRequest, planBookVolumes, dayOf, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { applyPaceChoice, type PacePreference, type PaceResult } from "./pace-choice";
 import type { MayaNudge, QueueEntry } from "./position";
 
 export interface WorkbookPlanInput extends Omit<NextBookInput, "pagesPerDay" | "days" | "sheetsCount"> {
@@ -19,7 +19,7 @@ export interface WorkbookPlanInput extends Omit<NextBookInput, "pagesPerDay" | "
    * before it makes the QR texts (`applyPaceChoice` gives it): a book has 2 QR texts for each sheet.
    */
   secondBookId?: string;
-  paceChoice?: { choice: PaceChoice; range: PaceRange };
+  paceChoice?: PacePreference;
 }
 
 /** A sheet of the book: its place in the queue, its day from 1, and its printed page numbers (front, back), as `IssuedSheet.pages` wants them. */
@@ -110,22 +110,16 @@ export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
     const sheets = workbookSheets(next.sheets, input.snapshot, pace);
     books.push({ request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace) });
   } else {
-    const problems = positionProblems(input.position);
-    if (problems.length) return { ok: false, problems };
-    const count = wanted + wanted % 2;
-    if (count > 2 * MAX_SHEETS || input.position.queue.length < count)
-      return { ok: false, problems: ["The requested schedule needs more sheets than the queue or two books can hold."] };
+    const split = planBookVolumes(input.position, pace.pagesPerDay, pace.days);
+    if (!split.ok) return split;
+    const count = split.books[0].sheets.length + split.books[1].sheets.length;
     if (input.childId !== input.position.childId || input.secondBookId === input.bookId)
       return { ok: false, problems: ["Both books need distinct IDs and the child's own queue."] };
     if (input.qrTokens?.length !== count * 2 || new Set(input.qrTokens).size !== count * 2)
       return { ok: false, problems: [`The two books need ${count * 2} distinct QR texts.`] };
-    for (const part of [1, 2] as const) {
-      const volume = { days: pace.days, part };
-      const { start, end, days } = volumeSchedule(pace.pagesPerDay, volume)!;
-      const chosen = input.position.queue.slice(start, end);
-      const starts = days.map((day, i) => day !== days[i - 1]);
+    for (const { volume, start, days, sheets: chosen, starts } of split.books) {
       const next = physicalRequest({ ...size, bookId: start ? input.secondBookId ?? `${input.bookId}-2` : input.bookId,
-        qrTokens: input.qrTokens.slice(start * 2, end * 2) }, chosen, starts);
+        qrTokens: input.qrTokens.slice(start * 2, (start + chosen.length) * 2) }, chosen, starts);
       if (!next.ok) return next;
       const sheets = workbookSheets(chosen, input.snapshot, pace).map((s, i) => ({ ...s, day: days[i] }));
       const coverFacts = coverFactsOf(sheets, input.snapshot, pace);

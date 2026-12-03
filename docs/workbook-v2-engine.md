@@ -411,6 +411,14 @@ The book job (UNI-141) puts a v2 book into today's workbook tables, so that the 
 
 **The check route:** `POST /api/workbook-v2-publish` with `Authorization: Bearer <CRON_SECRET>` and `{"childId": ..., "requestKey": ..., "sheets": 60}` builds the full-size invented book in the function (`maxDuration` 60) and answers with the timing record: 201 published, 200 existing, 400 a bad body, 401, 403 a family that is not a test family, 404 in production unless `WORKBOOK_V2_TEST_PUBLISH=on`, 422 a book that cannot be made, 429 while the instance builds one.
 
+### Time-based pace and physical volumes
+
+For Workbook 2 and later, the job can take a child position, a level config, a minimum number of read days, and a time estimator. With enough verified readings, automatic pacing chooses the largest whole-sheet target that fits the publishing limits and keeps each scheduled day below 25 minutes. With fewer readings, it tries the stored paces from newest to oldest, then the level default. The first target with a valid schedule is used.
+
+The caller can include the saved parent's pace choice. More or fewer moves the last usable stored pace by one sheet a day, with the level default used when there is no stored pace. More may exceed the time limit. With enough readings, fewer must still fit below the limit and keep can shorten the schedule. With fewer readings, keep uses the same fallback as automatic pacing. Odd targets use the whole sheets assigned by the planner. The time check includes both portions of a day that crosses the split.
+
+Supply distinct `requestKey` and `secondRequestKey` values to allow two physical volumes. Each volume has its own allocation, item limit and publication transaction. Before the job saves or publishes the first volume, `allocate_v2_workbook_pair` (migration `20261203180819`) reserves both volumes in one transaction: both request keys, both sets of sheet attempts and two consecutive workbook numbers. If the database refuses either volume, it saves neither. Examples are a second key that has another book, an attempt that another reservation holds, a retired reservation and a family that is not a test family. The job then builds, uploads and publishes the first volume, and after it the second volume from its own reservation. A compact second volume sees stale history after the first is issued. The allocator then replaces its history and keeps its workbook ID, number, QR tokens, keys and pace identity. If the job stops between the two publications, another request cannot take the second key or its sheets. Retry with the same request and both keys. The job gives back the first book with no build and resumes the second with the saved pace. Each volume's timing record gives its own publication status. A first reservation from an older writer can have no second reservation. A retry then reserves the second volume alone. An older fixed-schedule writer can also omit the volume marker. A retry then checks the saved pace identity and exact sheets before it resumes the pair.
+
 ### Compact history rollout and rollback
 
 The production route uses the existing `WORKBOOK_V2_TEST_PUBLISH` gate. The bridge release can read and resume both allocation formats. `WORKBOOK_V2_COMPACT_HISTORY=on` selects compact history for new reservations. With the switch unset, new reservations use the legacy format. A retry always uses the stored format. A stale compact reservation can refresh even when new compact reservations are disabled.
@@ -421,6 +429,36 @@ The production route uses the existing `WORKBOOK_V2_TEST_PUBLISH` gate. The brid
 4. To roll back dispatch, unset `WORKBOOK_V2_COMPACT_HISTORY` and deploy the bridge. Keep the existing database functions and files. Retry a compact request with its original key and request. A committed key returns its book. A pending key resumes the saved input or reconstructs it from its reservation. A release that reads only the first compact format cannot resume a new-format pending key. A stale retry can create this format even with compact dispatch off.
 
 A legacy print contract has no item membership fingerprint. Page and sheet counts, topic labels, and the remaining answer rows cannot prove that a book supplies no eligible facts, story phrasings, or prior attempts. The history reader verifies the complete printed chain and the saved input for these books, including when the rows it can see appear irrelevant. If verification fails during a stale compact retry, the reservation stays pending and the job stops before a replacement or upload. Restore access to the original saved input and printed records, verify their hashes, and retry the same request key. If that evidence cannot be recovered, the request stays blocked. Changing the writer switch does not change this retry.
+
+### Retire an unrecoverable reservation
+
+First retry the original request with the same key. If the request failed on issued evidence, restore and verify that evidence before the retry. Retirement leaves the issued evidence checks in force.
+
+Use retirement only when the reservation cannot be recovered and its writer has stopped. Find each attempt for the exact child and request key. For an HTTP attempt, record the matching server invocation ID and its terminal status. For a local job, record the matching process or job ID and its exit. Confirm with the caller that no retry is queued or running for that key.
+
+A client timeout or the age of a reservation gives no evidence that the writer stopped. If the activity of any attempt is uncertain, leave the reservation alone.
+
+The database operator reads the exact row and records the reason and evidence for retirement. Use the observed row ID and input hash in the operator call.
+
+Run the operator call in a `READ COMMITTED` transaction.
+
+```sql
+select id, input_hash, workbook_id, workbook_number
+from public.workbook_v2_allocations
+where child_id = '<child ID>'::uuid and request_key = '<request key>';
+
+select workbook_ops.retire_v2_workbook_allocation('<observed row ID>'::uuid, '<observed input hash>');
+```
+
+`retired` records retirement. `existing` reports that the same row was already retired. A refusal for a changed reservation or an issued workbook requires a review of the current state.
+
+Retirement releases that row's claim on unissued sheet attempts. Other active reservations and issued attempts keep their claims. The original key, workbook ID and number stay reserved. Publication and new writes to that workbook folder stop. Existing files stay in the folder for family deletion. Use a new request key only when the child can be planned from verified evidence.
+
+A writer with an older database snapshot can receive `40001`. Retry in a new transaction so the writer can read the current reservation state.
+
+Storage writes without a visible reservation share a guard row selected by the workbook ID. A registration changes that row. Two workbook IDs that select the same row can cause a registration to wait or require a retry.
+
+Child deletion removes the allocation. A private record keeps the retired folder blocked until family deletion removes that record.
 
 Measured on 2026-11-26 from a laptop against the hosted project, for the full-size book (1,990 questions, PDF 0.92 MB, images 8.9 MB, input 29 KB): allocate 1.3 s, build 4.5 s, upload 3.2 s, publish 8.6 s, total 17.5 s. In the database `publish_v2_workbook` takes 1.1 to 1.4 s (the triggers of the tables are most of it), and the call through PostgREST with its 4.3 MB argument took 5.2 s the first time. A second run gave back the book in 3.6 s and wrote nothing. A function in `sfo1` is near the database; its time is not measured yet.
 

@@ -81,8 +81,6 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
   return null;
 }
 
-
-
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
 
@@ -107,6 +105,7 @@ export interface AllocationSource {
   history?: BookHistory;
   historyVersion?: string;
   familyRegion?: string;
+  paceRequestHash?: string;
 }
 
 /**
@@ -141,6 +140,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
     days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    ...(source.paceRequestHash === undefined ? {} : { paceRequestHash: source.paceRequestHash }),
     ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
   return {

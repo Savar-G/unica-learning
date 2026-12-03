@@ -9,6 +9,7 @@ export const DAY_MINUTES_LIMIT = 25;
 export const SHEET_PAGES = 2;
 /** The level’s starting range. Parent choices can move outside it. */
 export interface PaceRange { min: number; max: number }
+export interface PacePreference { choice: PaceChoice; range: PaceRange }
 
 /**
  * Starting pace bands, keyed by the level name stored in the snapshot.
@@ -46,6 +47,8 @@ export interface PaceInput {
 }
 
 const isEvenWhole = (n: unknown, min: number): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= min && n % 2 === 0;
+export const isPaceRange = (range: PaceRange | undefined): range is PaceRange =>
+  isEvenWhole(range?.min, 2) && isEvenWhole(range?.max, 2) && range.min <= range.max;
 
 /** The pace of the next book, or every problem with the input. */
 export function choosePace(input: PaceInput): ({ ok: true } & PaceResult) | { ok: false; problems: string[] } {
@@ -54,7 +57,7 @@ export function choosePace(input: PaceInput): ({ ok: true } & PaceResult) | { ok
   if (!Number.isSafeInteger(base) || base < 2 || base > Number.MAX_SAFE_INTEGER - 2) problems.push(`Pages a day must be a whole number, 2 or more, not ${String(base)}.`);
   if (typeof minutesPerPage !== "number" || !Number.isFinite(minutesPerPage) || minutesPerPage <= 0) problems.push(`Minutes a page must be a number more than 0, not ${String(minutesPerPage)}.`);
   if (typeof days !== "number" || !Number.isSafeInteger(days) || days < 1) problems.push(`Days must be a whole number, 1 or more, not ${String(days)}.`);
-  if (!isEvenWhole(range?.min, 2) || !isEvenWhole(range?.max, 2) || range.min > range.max) problems.push("The pace range must be two even whole numbers, 2 or more, with the least first.");
+  if (!isPaceRange(range)) problems.push("The pace range must be two even whole numbers, 2 or more, with the least first.");
   if (!isPaceChoice(choice)) problems.push(`The choice must be more, fewer or keep, not ${String(choice)}.`);
   if (problems.length > 0) return { ok: false, problems };
 

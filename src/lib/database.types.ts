@@ -10993,6 +10993,10 @@ export type Database = {
       ai_history_row_line: { Args: { j: Json }; Returns: string }
       ai_history_valid_row: { Args: { j: Json }; Returns: boolean }
       allocate_v2_workbook: { Args: { p_allocation: Json }; Returns: Json }
+      allocate_v2_workbook_pair: {
+        Args: { p_first: Json; p_second: Json }
+        Returns: Json
+      }
       append_maya_call_connection: {
         Args: { p_call: string; p_kind: string; p_revision: number }
         Returns: string

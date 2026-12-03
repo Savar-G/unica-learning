@@ -1,7 +1,7 @@
 // The request of a child's next book: the first sheets of the queue, an even number of them, each day starting on its
 // first sheet, with a QR text for each page and the child's history. Pure: the caller gives the ids and the QR texts, and
 // the result is plain JSON for `planBook` and `buildBook`.
-import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf } from "./physical-schedule";
+import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf, volumeSchedule, type Volume } from "./physical-schedule";
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
 import { historyItems, phrasingOf, type BookHistory, type LastAttempt, type SeenPhrasing } from "../build/book-history";
@@ -144,11 +144,15 @@ export { dayOf } from "./physical-schedule";
 /** Whether a sheet starts a day: the first sheet of its day. */
 const startsDay = (index: number, pagesPerDay: number, days: number): boolean => index === 0 || dayOf(index, pagesPerDay, days) !== dayOf(index - 1, pagesPerDay, days);
 
-/** The request of the next book, which `planBook` accepts, or every problem. */
-export function planNextBook(input: NextBookInput): NextBook {
+export interface BookDays { sheets: QueueEntry[]; days: number[]; starts: boolean[] }
+interface VolumeDays extends BookDays { volume: Volume; start: number }
+type PlanFailure = { ok: false; problems: string[] };
+
+/** The queue prefix and day boundaries before the caller makes QR texts. */
+export function planBookDays(position: ChildPosition, input: BookSize): ({ ok: true } & BookDays) | PlanFailure {
   const size = readBookSize(input);
   if (Array.isArray(size)) return { ok: false, problems: size };
-  const sheets = nextBookSheets(input.position, input);
+  const sheets = nextBookSheets(position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
   const chosen = sheets as QueueEntry[];
   // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size.
@@ -157,9 +161,37 @@ export function planNextBook(input: NextBookInput): NextBook {
   const wrong = wrongDay(lengths, input.pagesPerDay);
   if (wrong >= 0) {
     const perDay = Math.floor((wrong + 1) * input.pagesPerDay / 2) - Math.floor(wrong * input.pagesPerDay / 2);
-    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${input.position.queue.length} ${input.position.queue.length === 1 ? "sheet" : "sheets"}.`] };
+    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
   }
-  return physicalRequest(input, chosen, starts);
+  return { ok: true, sheets: chosen, days: chosen.map((_, i) => dayOf(i, input.pagesPerDay, size.days)), starts };
+}
+
+/** Split one oversized schedule before assigning either book's IDs or QR texts. */
+export function planBookVolumes(position: ChildPosition, pagesPerDay: number, days: number): { ok: true; books: readonly [VolumeDays, VolumeDays] } | PlanFailure {
+  const problems = positionProblems(position);
+  if (problems.length > 0) return { ok: false, problems };
+  const first = volumeSchedule(pagesPerDay, { days, part: 1 });
+  const second = volumeSchedule(pagesPerDay, { days, part: 2 });
+  if (!first || !second || position.queue.length < second.end) {
+    return { ok: false, problems: ["The requested schedule needs more sheets than the queue or two books can hold."] };
+  }
+  const attempts = position.queue.slice(0, second.end).map(({ sheetId, attempt }) => `${sheetId}/${attempt}`);
+  if (new Set(attempts).size !== attempts.length) {
+    return { ok: false, problems: ["The schedule has the same sheet attempt more than once."] };
+  }
+  const book = ({ start, end, days: scheduledDays }: typeof first, part: Volume["part"]): VolumeDays => ({
+    volume: { days, part },
+    start, days: scheduledDays, sheets: position.queue.slice(start, end),
+    starts: scheduledDays.map((day, i) => day !== scheduledDays[i - 1]),
+  });
+  return { ok: true, books: [book(first, 1), book(second, 2)] };
+}
+
+/** The request of the next book, which `planBook` accepts, or every problem. */
+export function planNextBook(input: NextBookInput): NextBook {
+  const scheduled = planBookDays(input.position, input);
+  if (!scheduled.ok) return scheduled;
+  return physicalRequest(input, scheduled.sheets, scheduled.starts);
 }
 
 export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], starts: boolean[]): NextBook {
