@@ -1,11 +1,12 @@
 // Reviews and snapshots in memory, with the rules of migrations 20261127205833_bank_freeze_snapshots,
-// 20261127224116_bank_freeze_review_repair and 20261127231335_bank_freeze_integrity: every table is insert only, a
+// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity and 20261203120000_bank_freeze_ladder: every table is insert only, a
 // snapshot item never holds `basis`, a review names the current revision of a live item, and a snapshot write is refused
 // (and writes nothing) for a stale read, a version that is not the next one, an item that is not approved at its current
-// revision, items that are not exactly the items of the working copy, or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
+// revision, a ladder that breaks a rule, items that are not exactly the items of the working copy, or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
 // bank_freeze_level does, so two concurrent writes cannot both take one version.
+import { ladderStoreProblem } from "./ladder";
 import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
-import { frozenItems, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
+import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import type { BankStore, LevelRows, NewReview, ReviewKind, ReviewResult, ReviewRow, SnapshotItemRow, SnapshotMeta, SnapshotWrite, SnapshotWriteResult } from "./types";
 
 export interface MemorySnapshotTables {
@@ -57,6 +58,8 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, vers
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
+    const ladder = ladderStoreProblem(levelId, frozenSnapshot(rows, write.name) ?? {});
+    if (ladder) return { ok: false, problem: ladder };
     const live = new Set(liveRows.map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     const mismatch = [...live].filter((k) => !given.has(k)).concat([...given].filter((k) => !live.has(k)));

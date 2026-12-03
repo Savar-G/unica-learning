@@ -8,6 +8,7 @@ import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
+import { groupsField, ladderOfDraft, linksField } from "./ladder";
 import type { BankSheetKind, JsonObject, LevelRow, LevelRows, QuestionRow, RegionPackRow, ScenarioRow, SheetBasis, SheetRow, TopicRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -184,7 +185,7 @@ function rowsOf(draft: Rec): DraftRows {
   return {
     level: {
       id: levelId, display_name: String(level.name), position: Number(level.name),
-      config: { draft: { id: json(draft.id), format: json(draft.format) } }, basis: noteOf(draft),
+      config: { draft: { id: json(draft.id), format: json(draft.format) }, ladder: ladderOfDraft(draft) }, basis: noteOf(draft),
       default_region: typeof draft.defaultRegion === "string" ? draft.defaultRegion : null,
     },
     topics: topics.map((topic, position) => ({
@@ -264,8 +265,10 @@ export function draftFromRows(rows: LevelRows): Rec | null {
     }, q.basis)),
   };
   return withNote({
-    format: draft?.format, id: draft?.id, level: { id: level.id, name: level.display_name }, ...stories,
-    topics: topics.map((topic) => withNote({ id: topic.id, code: topic.code, title: topic.title, sheets: sheetsOf(topic.id).map((sheet) => sheet.sheet_id) }, topic.basis)),
+    format: draft?.format, id: draft?.id, level: { id: level.id, name: level.display_name, ...groupsField(level) }, ...stories,
+    topics: topics.map((topic) => withNote({
+      id: topic.id, code: topic.code, title: topic.title, ...linksField(level, topic.id), sheets: sheetsOf(topic.id).map((sheet) => sheet.sheet_id),
+    }, topic.basis)),
     sheets: topics.flatMap((topic) => sheetsOf(topic.id).map(sheetOf)),
   }, level.basis);
 }
