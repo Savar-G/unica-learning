@@ -16,7 +16,7 @@ import { ladderProblems } from "./ladder";
 import { shortTopics, snapshotKeys } from "./ladder-level";
 import { frozenLevels, type FrozenLevel } from "./ladder-reader";
 import { isLevelName, LEVEL_NAME_RULE, levelLabel, topicCodeParts } from "./level-names";
-import { linksFromAbove } from "./links-from-above";
+import { frozenHeaderName, linksFromAbove } from "./links-from-above";
 import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
@@ -61,12 +61,19 @@ const nextVersion = (snapshots: readonly SnapshotMeta[]): number => snapshots.re
 type Rec = Record<string, unknown>;
 const topicsOf = (level: FrozenLevel): Rec[] => (Array.isArray(level.snapshot.topics) ? (level.snapshot.topics as Rec[]) : []);
 
-/** What the other frozen levels tell the test check: the tested flags below, and the questions every other level gives. */
+/** The level name that a frozen level's topic codes start with ("2" in "2-18"). */
+const codeLevelNames = (level: FrozenLevel): string[] => topicsOf(level).flatMap((topic) => topicCodeParts(topic.code)?.levelName ?? []);
+
+/**
+ * What the other frozen levels tell the test check: the tested flags below, and the questions every other level gives.
+ * `testedElsewhere` counts only for levels with no frozen snapshot: a frozen level's own topics always decide.
+ */
 function againstFrozen(levels: readonly FrozenLevel[], position: number, testedElsewhere: ReadonlyMap<string, boolean> = new Map()): TestOptions {
   const below = levels.filter((level) => level.position < position);
-  const tested = new Map(testedElsewhere);
+  const frozenNames = new Set(levels.flatMap((level) => [level.levelName, ...codeLevelNames(level)]));
+  const tested = new Map([...testedElsewhere].filter(([code]) => !frozenNames.has(topicCodeParts(code)?.levelName ?? "")));
   for (const topic of below.flatMap(topicsOf)) tested.set(String(topic.code), topic.tested === true);
-  const frozenBelow = new Set(below.flatMap(topicsOf).flatMap((topic) => topicCodeParts(topic.code)?.levelName ?? []));
+  const frozenBelow = new Set(below.flatMap(codeLevelNames));
   return { testedElsewhere: tested, frozenBelow, taken: new Set(levels.flatMap((level) => [...snapshotKeys(level.snapshot)])) };
 }
 
@@ -80,11 +87,22 @@ function crowdedOut(levels: readonly FrozenLevel[], added: ReadonlySet<string>):
   });
 }
 
-/** The links of the frozen levels above `position` that the tested flags of `topics` would break, in plain words. */
-function brokenFromAbove(levels: readonly FrozenLevel[], position: number, levelName: string, topics: readonly TopicTest[]): string[] {
+/**
+ * The links of the frozen levels above `position` that the tested flags of `topics` would break, in plain words. Links
+ * into the level's new name and into the name of its latest snapshot (a level renamed since) both count.
+ */
+function brokenFromAbove(levels: readonly FrozenLevel[], position: number, levelNames: readonly string[], topics: readonly TopicTest[]): string[] {
   const above = levels.filter((level) => level.position > position).map((level) => ({ levelName: level.levelName, topics: topicsOf(level) }));
-  return linksFromAbove(above, levelName, topics).map(({ levelName: name, code, link, missing }) =>
+  return linksFromAbove(above, levelNames, topics).map(({ levelName: name, code, link, missing }) =>
     `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, which this level ${missing ? "would no longer have" : "would leave untested"}: a topic builds only on tested topics.`);
+}
+
+/** The level name in the header of the level's latest snapshot, if it has one. */
+async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]): Promise<string[]> {
+  const latest = snapshots.reduce<SnapshotMeta | undefined>((top, s) => (!top || s.version > top.version ? s : top), undefined);
+  if (!latest) return [];
+  const header = (await store.readSnapshotItems(latest.id, [])).find((item) => item.kind === "level");
+  return frozenHeaderName(header?.content);
 }
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
@@ -101,7 +119,8 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const unapproved = approvalProblems(rows, await store.readReviews(levelId));
   if (unapproved.length > 0) return refuse(unapproved);
 
-  const version = nextVersion(await store.readSnapshots(levelId));
+  const snapshots = await store.readSnapshots(levelId);
+  const version = nextVersion(snapshots);
   const name = snapshotName(levelId, version);
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
   const draft = draftFromRows(rows);
@@ -115,7 +134,8 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   if (report.problems.length > 0) return { ok: false, problems: report.problems, test: report.topics };
   const crowded = crowdedOut(others.levels, report.keys);
   if (crowded.length > 0) return { ok: false, problems: crowded, test: report.topics };
-  const broken = brokenFromAbove(others.levels, rows.level.position, levelName, report.topics);
+  const names = [levelName, ...(await frozenNameOf(store, snapshots))];
+  const broken = brokenFromAbove(others.levels, rows.level.position, names, report.topics);
   if (broken.length > 0) return { ok: false, problems: broken, test: report.topics };
   const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
@@ -132,7 +152,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
 
   const written = await store.writeSnapshot({
     levelId, expected: rows.version, version, name, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: frozen.hash, manifestHash: manifest, items,
-    expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId }) => ({ levelId: id, snapshotId })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),
+    expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId, position }) => ({ levelId: id, snapshotId, position })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),
   });
   if (!written.ok) return refuse([written.problem]);
   return {

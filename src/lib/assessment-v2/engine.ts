@@ -5,12 +5,14 @@
 // the same result.
 import { resultRecord } from "./record";
 import { answerList, liveRun, prepared, remember, sealLadder, sealRules, sealedLadder, sealedProbeKeys } from "./run-cache";
+import { validateRules } from "./rules";
 import { Run } from "./run";
 import { keyTopicIds } from "./steps";
 import type { PlacementInput, PlacementResult, PlacementState, ServedQuestion } from "./types";
 
 export function start(input: PlacementInput): PlacementState {
   if (input.ladder.length === 0) throw new Error("The ladder has no levels.");
+  validateRules(input.rules);
   // A ladder an earlier start checked and froze is shared as it is: it cannot have changed. Sealing any other copy
   // throws on a builds-on link that is not to an earlier topic, or on more than two links.
   const shared = sealedLadder(input.ladder);

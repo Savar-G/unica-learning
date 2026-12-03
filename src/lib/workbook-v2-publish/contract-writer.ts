@@ -252,6 +252,8 @@ export function payloadProblem(p: PublishPayload, parentId: string, allocation?:
   const place = levelName === null ? null : ladderPosition(levelName);
   const number = levelName === null ? null : levelNumber(levelName);
   if (levelName === null || place === null || p.workbook.levels.length !== (number === null ? 0 : 1) || (number !== null && p.workbook.levels[0] !== number)) return "a v2 book needs one level";
+  // Every question package carries the ladder place of the book's level, so Calc 1 questions cannot pass as Calc 2.
+  if (p.questions.some((q) => q.package.level !== place)) return "a question package is not of the book's level";
   const input: WorkbookInput = {
     id: p.workbook.id, childId: p.workbook.childId, number: p.workbook.number, levels: [place], pdfPath: p.workbook.pdfPath, profileBuild: null,
     pdfSha256: p.workbook.pdfSha256, printManifest: p.workbook.printManifest, printedRevision: p.workbook.printedRevision,

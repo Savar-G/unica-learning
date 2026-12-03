@@ -1093,6 +1093,28 @@ describe("a paced book through the publish job", () => {
     expect(short.store.tables.allocations).toHaveLength(0);
   });
 
+  it("plans one short book that ends the level when a schedule too long for one book has few sheets left", async () => {
+    // 12 pages a day for 10 days asks for 60 sheets, more than one book holds; the 4 sheets left end the level.
+    const ending = (secondRequestKey?: string) => pacedRequest({
+      snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue: lateStartQueue(20).slice(-4) },
+      levelConfig: { ...levelConfig, pagesPerDay: 12, days: 10 }, ...(secondRequestKey && { secondRequestKey }),
+    });
+    const noHistory = async (): Promise<PaceHistory> => ({ priorPaces: [], readDays: [] });
+    for (const second of [undefined, "paced-book-002"]) {
+      const { store, files } = memory();
+      const result = await publishV2Book(deps({ ...store, paceHistory: noHistory }, files), ending(second));
+      expect(result, String(second)).toMatchObject({ status: "published" });
+      expect(result, String(second)).not.toHaveProperty("secondVolume");
+      expect(store.tables.allocations.map((a) => [a.allocation.days, a.allocation.volume]), String(second)).toEqual([[[1, 1, 1, 1], undefined]]);
+      expect(store.tables.books.map((b) => b.payload.sheets.map((s) => s.sheetId)), String(second)).toEqual([lateStartQueue(20).slice(-4).map((s) => s.sheetId)]);
+    }
+    // 4 sheets that do not end the level are still a two-book schedule, which the queue cannot fill.
+    const { store, files } = memory();
+    const middle = { ...ending("paced-book-002"), position: { ...pacedRequest().position, queue: lateStartQueue(19, 19).slice(0, 4) } };
+    expect(await publishV2Book(deps({ ...store, paceHistory: noHistory }, files), middle)).toMatchObject({ status: "invalid" });
+    expect(store.tables.allocations).toHaveLength(0);
+  });
+
   it.each(["legacy", "compact"] as const)("keeps one parent adjustment for both volumes when an older %s writer stopped before the second reservation", async historyWriter => {
     const { store, files } = memory();
     const req = splitPaceRequest();
@@ -1318,10 +1340,8 @@ describe("a paced book through the publish job", () => {
   it("requires a distinct second key before starting a split pace request", async () => {
     const { store, files } = memory();
     const pacedStore = { ...store, paceHistory: async () => ({ priorPaces: [15], readDays: [] }) };
-    const req = pacedRequest({
-      levelConfig: { ...levelConfig, days: 7 },
-      paceChoice: { choice: "more", range: { min: 8, max: 10 } },
-    });
+    // 60 sheets left: more than one book holds, so the schedule is split (a queue that ends the level in one book is not).
+    const req = { ...splitPaceRequest(), secondRequestKey: undefined };
     const d = deps(pacedStore, files);
     await expect(publishV2Book(d, req)).resolves.toMatchObject({ status: "invalid", problems: [expect.stringContaining("second request key")] });
     await expect(publishV2Book(d, { ...req, secondRequestKey: req.requestKey })).resolves.toMatchObject({ status: "invalid" });

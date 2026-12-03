@@ -206,6 +206,37 @@ describe("answer", () => {
   });
 });
 
+describe("rules", () => {
+  it.each([
+    ["fastClimbStep", 0],
+    ["fastClimbStep", -1],
+    ["fastClimbStep", 1.5],
+    ["fastClimbAfterPasses", -1],
+    ["probeFailWrong", 0],
+    ["safetyNetQuestions", 0],
+    ["confirmStreak", 0],
+    ["maxConfirmSteps", -1],
+    ["holeMaxSize", 0.5],
+    ["maxGapSlots", Number.NaN],
+    ["startOffset", "1"],
+  ])("refuses %s = %s", (field, value) => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, [field]: value } as PlacementRules;
+    expect(() => begin(5, 7, inventedLadder(), rules)).toThrow(`Rule ${field} must be a whole number`);
+  });
+
+  it.each([
+    ["fastClimbStep", 1],
+    ["fastClimbAfterPasses", 0],
+    ["probeFailWrong", 1],
+    ["maxConfirmSteps", 0],
+    ["holeMaxSize", 0],
+    ["maxGapSlots", 0],
+  ])("accepts %s = %s and finishes", (field, value) => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, [field]: value } as PlacementRules;
+    expect(takeTest(begin(5, 7, inventedLadder(), rules), knowsUpTo(7)).outcome.start).not.toBeUndefined();
+  });
+});
+
 describe("result", () => {
   it("refuses a test that is not finished", () => {
     expect(() => result(begin(5))).toThrow(/not finished/);
@@ -217,7 +248,8 @@ function probeChild(rung: number, onKeys: boolean[], otherwise: Child, checkAnsw
   return (question, asked) => {
     if (rungOf(question) !== rung) return otherwise(question, asked);
     const onRung = asked.filter((q) => rungOf(q) === rung).length;
-    return onRung < onKeys.length ? onKeys[onRung] : checkAnswers[onRung - onKeys.length];
+    const entry = onRung < onKeys.length ? onKeys[onRung] : checkAnswers[onRung - onKeys.length];
+    return entry !== undefined ? entry : otherwise(question, asked);
   };
 }
 
@@ -247,6 +279,17 @@ describe("quick probe", () => {
   it("fails the level when that topic check is not mastered", () => {
     const { outcome } = takeTest(begin(5), probeChild(4, [false, true, true], knowsUpTo(9), [false, false]));
     expect(outcome.levels[0]).toEqual({ levelId: "lv4", passed: false, by: "probe" });
+  });
+
+  it.each([
+    ["both checks mastered", [true, true, true, true, true, true], true],
+    ["the second missed topic not mastered", [true, true, true, false, false], false],
+    ["the first missed topic not mastered", [false, false], false],
+  ])("with probeFailWrong 3, two misses each get a fresh check: %s", (_name, checkAnswers, passed) => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, probeFailWrong: 3 };
+    const { asked, outcome } = takeTest(begin(5, 7, inventedLadder(), rules), probeChild(4, [false, false, true], knowsUpTo(3), checkAnswers));
+    expect(outcome.levels[0]).toEqual({ levelId: "lv4", passed, by: "probe" });
+    if (passed) expect(asked.slice(3, 9).map((q) => q.topicId)).toEqual([...Array(3).fill("lv4.a1"), ...Array(3).fill("lv4.b1")]);
   });
 });
 
@@ -299,6 +342,16 @@ describe("working level", () => {
     const outcome = takeTest(begin(3, 7, inventedLadder(), { ...DEFAULT_PLACEMENT_RULES, fastClimbStep: 3 }), knowsUpTo(knows)).outcome;
     expect(probedRungs(outcome)).toEqual(probes);
     expect(workingRung(outcome)).toBe(working);
+  });
+
+  it("never jumps over a level that already failed its probe", () => {
+    // Level 10 fails going down; level 5 fails its probe, then its key topics are mastered, so the climb restarts at 6.
+    // After 6, 7 and a jump to 9, a jump to 11 would pass over the failed level 10.
+    const child = withTopics({ "lv5.a1": wrongFor(1), "lv5.b1": wrongFor(1) }, (q) => ![10, 12].includes(rungOf(q)));
+    const outcome = takeTest(begin(13), child).outcome;
+    expect(probedRungs(outcome)).toEqual([12, 10, 5, 3, 4, 6, 7, 9]);
+    expect(outcome.levels).not.toContainEqual({ levelId: "lv10", passed: true, by: "jump" });
+    expect(workingRung(outcome)).toBe(10);
   });
 
   it("child far behind steps down two levels, then halves", () => {

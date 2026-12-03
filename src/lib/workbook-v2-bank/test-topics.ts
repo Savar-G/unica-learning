@@ -167,7 +167,10 @@ export function withoutTested(content: Rec): Rec {
  * person and has an answer of at least one box.
  */
 function twoAlike(row: Rec): boolean {
-  const entries = recs(row.entries);
+  const list: unknown[] = Array.isArray(row.entries) ? row.entries : [];
+  // A null or other entry that is not an object is refused, never skipped.
+  if (!list.every(isRec)) return false;
+  const entries = list as Rec[];
   const named = entries.every((entry) => typeof entry.by === "string" && entry.by.trim() !== "");
   const answered = entries.every((entry) => Array.isArray(entry.answer) && entry.answer.length >= 1);
   const people = new Set(entries.map((entry) => String(entry.by).trim().toLowerCase()));

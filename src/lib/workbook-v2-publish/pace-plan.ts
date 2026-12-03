@@ -1,7 +1,7 @@
 import { MOST_PAGES_A_DAY, readLevelConfig, type ReadLevelConfig } from "@/lib/workbook-v2/assemble/level-config";
 import { choosePace, DAY_MINUTES_LIMIT, isPaceChoice, isPaceRange, SHEET_PAGES } from "@/lib/workbook-v2/assemble/pace-choice";
 import type { Volume } from "@/lib/workbook-v2/assemble/physical-schedule";
-import { dayLengths, MAX_SHEETS, planBookDays, planBookVolumes, type BookDays } from "@/lib/workbook-v2/assemble/plan-book";
+import { dayLengths, MAX_SHEETS, planBookDays, planBookVolumes, planEndingBook, type BookDays } from "@/lib/workbook-v2/assemble/plan-book";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -28,7 +28,12 @@ function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number):
   const { days, maxItemsPerBook } = request.levelConfig;
   const maxItems = Math.min(maxItemsPerBook, itemsPerBookFor(bank.level.name));
   let books: PaceSchedule["books"];
-  if (needsTwoBooks(pagesPerDay, days)) {
+  // A schedule too long for one book still prints one short book when the sheets left end the level and fit it.
+  const ending = needsTwoBooks(pagesPerDay, days) ? planEndingBook(request.position, pagesPerDay, days, bank) : null;
+  if (ending) {
+    if (!ending.ok) return ending;
+    books = [ending];
+  } else if (needsTwoBooks(pagesPerDay, days)) {
     if (!request.secondRequestKey) return invalid("The schedule needs a second physical book and a second request key.");
     const split = planBookVolumes(request.position, pagesPerDay, days);
     if (!split.ok) return split;
@@ -178,12 +183,24 @@ export function reservedPace(request: PaceIntent, active: Allocation): PublishRe
   return { childId, snapshot, region, scenario, requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume };
 }
 
+/** Whether the saved book is the one short book that ends the level for this schedule (planEndingBook). */
+function endsInOneBook(request: PaceIntent, active: Allocation): boolean {
+  const bank = validateSnapshot(request.snapshot);
+  if (!bank.ok) return false;
+  const ending = planEndingBook(request.position, active.allocation.pagesPerDay, request.levelConfig.days, bank.snapshot);
+  const saved = reservedPace(request, active);
+  return ending?.ok === true && saved !== null
+    && canonicalJson(saved.sheets) === canonicalJson(physicalBook(request, active.allocation.pagesPerDay, ending, request.requestKey).sheets);
+}
+
 /** Resume the second physical book from the first allocation's effective pace. */
 export function secondPaceVolume(request: PaceIntent, active: Allocation): Checked<PublishRequest | null> {
   const { volume, pagesPerDay } = active.allocation;
   const { days } = request.levelConfig;
   const mismatch = "The saved first book does not match this two-book schedule.";
   if (!needsTwoBooks(pagesPerDay, days)) return volume ? invalid(mismatch) : { ok: true, request: null };
+  // A short book that ends the level is the whole schedule: there is no second book.
+  if (!volume && endsInOneBook(request, active)) return { ok: true, request: null };
   if (!request.secondRequestKey || (volume && (volume.part !== 1 || volume.days !== days))) return invalid(mismatch);
   const split = planBookVolumes(request.position, pagesPerDay, days);
   if (!split.ok) return split;

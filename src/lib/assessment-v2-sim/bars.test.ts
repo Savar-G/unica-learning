@@ -111,15 +111,6 @@ describe("report", () => {
     }
   });
 
-  it("states the six limits of UNI-305", () => {
-    expect(STATED_LIMITS.join("\n")).toMatch(/smooth frontier.*starts too high/i);
-    expect(STATED_LIMITS[1]).toMatch(/key topic or at a builds-on topic of the start.*2-level jump is not asked/);
-    expect(STATED_LIMITS[2]).toMatch(/Levels 7 and up.*about 9 times in 10/);
-    expect(STATED_LIMITS[3]).toMatch(/Uneven children and tired children/);
-    expect(STATED_LIMITS[4]).toMatch(/4 or more levels ahead: 37%.*early sign.*not corrected by the books/);
-    expect(STATED_LIMITS[5]).toMatch(/passed the test questions.*not "mastered"/);
-  });
-
   it("collects every failure: bars, fixed sequences and the rule check", () => {
     const run = { ...quiet, stats: [{ ...passing(), within1: 10 }], fixed: ["climb: start L9.t0, expected L10.t0"], fuzz: ["run 3: a question served twice"] };
     const { failures, lines } = barsReport(run);

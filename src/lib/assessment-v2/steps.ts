@@ -133,8 +133,9 @@ export class Search {
   }
 
   /**
-   * The quick probe: one question on each key topic; a single miss gets a fresh topic check that decides. A key topic
-   * already checked is not asked: its verdict stands in for the answer, and a single miss on it fails the level.
+   * The quick probe: one question on each key topic; fewer misses than `probeFailWrong` get a fresh topic check on
+   * each missed topic, and all must pass. A key topic already checked is not asked: its verdict stands in for the
+   * answer, and a single miss on it fails the level.
    */
   *probe(rung: number): Asking<Outcome> {
     const before = this.known.get(rung);
@@ -158,13 +159,22 @@ export class Search {
         return false;
       }
     }
-    const passed = missed.length === 0 || (!knownFail && (yield* this.check(missed[0], true)));
+    const passed = knownFail ? false : yield* this.recheck(missed);
     if (passed === null) {
       this.stoppedRungs.add(rung);
       return null;
     }
     this.record(rung, passed, "probe");
     return passed;
+  }
+
+  /** A fresh topic check on each missed key topic, in order: passes only when every one is mastered. */
+  private *recheck(missed: readonly string[]): Asking<Outcome> {
+    for (const topicId of missed) {
+      const mastered = yield* this.check(topicId, true);
+      if (mastered !== true) return mastered;
+    }
+    return true;
   }
 
   /**
@@ -179,7 +189,7 @@ export class Search {
     let passes = passesSoFar;
     while (rung <= top) {
       const target = rung + step - 1;
-      const jump = passes >= this.rules.fastClimbAfterPasses && target <= top && this.known.get(target) !== false;
+      const jump = passes >= this.rules.fastClimbAfterPasses && target <= top && !this.failedIn(rung, target);
       const probed = jump ? target : rung;
       const passed = yield* this.probe(probed);
       if (passed) {
@@ -193,6 +203,12 @@ export class Search {
       return target;
     }
     return rung;
+  }
+
+  /** True when any rung from `low` to `high` already failed: a jump never passes over a failed rung. */
+  private failedIn(low: number, high: number): boolean {
+    for (let rung = low; rung <= high; rung++) if (this.known.get(rung) === false) return true;
+    return false;
   }
 
   /** Steps down two levels from a failed start, then halves the range below if that fails too. */

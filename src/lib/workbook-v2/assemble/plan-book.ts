@@ -174,17 +174,34 @@ export function planBookDays(position: ChildPosition, input: BookSize, snapshot?
   if (Array.isArray(size)) return { ok: false, problems: size };
   const sheets = nextBookSheets(position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
-  const chosen = sheets as QueueEntry[];
+  return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot);
+}
+
+/**
+ * The one short book of a schedule too long for one book (more than MAX_SHEETS sheets), when the sheets left in the queue
+ * end the level and fit one book: every sheet of the queue, on the days of the schedule, its last day short. Null when
+ * the queue does not end the level in one book of an even number of sheets: then the schedule needs two books.
+ */
+export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure | null {
+  const problems = positionProblems(position);
+  if (problems.length > 0) return { ok: false, problems };
+  const { queue } = position;
+  if (queue.length < 2 || queue.length > MAX_SHEETS || queue.length % 2 !== 0 || !endsSnapshot(queue[queue.length - 1].sheetId, snapshot)) return null;
+  return bookDays(position, [...queue], pagesPerDay, days, snapshot);
+}
+
+/** The days of the chosen sheets at `pagesPerDay` pages a day over `days` days, or the first day that is wrong. */
+function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
   // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size, unless it
   // takes the last sheet of the level, and then its last day may be short.
-  const starts = chosen.map((_, i) => startsDay(i, input.pagesPerDay, size.days));
+  const starts = chosen.map((_, i) => startsDay(i, pagesPerDay, days));
   const lengths = dayLengths(starts);
-  const wrong = wrongDay(lengths, input.pagesPerDay, snapshot !== undefined && endsSnapshot(chosen[chosen.length - 1]?.sheetId, snapshot));
+  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsSnapshot(chosen[chosen.length - 1]?.sheetId, snapshot));
   if (wrong >= 0) {
-    const perDay = sheetsOfDay(wrong, input.pagesPerDay);
-    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
+    const perDay = sheetsOfDay(wrong, pagesPerDay);
+    return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
   }
-  return { ok: true, sheets: chosen, days: chosen.map((_, i) => dayOf(i, input.pagesPerDay, size.days)), starts };
+  return { ok: true, sheets: chosen, days: chosen.map((_, i) => dayOf(i, pagesPerDay, days)), starts };
 }
 
 /** Split one oversized schedule before assigning either book's IDs or QR texts. */

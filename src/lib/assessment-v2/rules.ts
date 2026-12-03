@@ -20,3 +20,27 @@ export const DEFAULT_PLACEMENT_RULES: PlacementRules = {
   maxConfirmSteps: 2,
   safetyNetQuestions: 40,
 };
+
+/** The whole-number rule fields and the least value each may take. */
+const RULE_MINIMUMS = {
+  startOffset: 0,
+  probeKeyTopics: 1,
+  probeFailWrong: 1,
+  fastClimbAfterPasses: 0,
+  fastClimbStep: 1,
+  holeMaxSize: 0,
+  maxGapSlots: 0,
+  confirmStreak: 1,
+  maxConfirmSteps: 0,
+  safetyNetQuestions: 1,
+} as const satisfies Partial<Record<keyof PlacementRules, number>>;
+
+/** Throws on a numeric rule that is not a whole number at or above its least value (a step of 0 would never end). */
+export function validateRules(rules: PlacementRules): void {
+  for (const [field, least] of Object.entries(RULE_MINIMUMS)) {
+    const value: unknown = rules[field as keyof typeof RULE_MINIMUMS];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < least) {
+      throw new Error(`Rule ${field} must be a whole number of at least ${least}; it is ${String(value)}.`);
+    }
+  }
+}

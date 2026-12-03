@@ -294,6 +294,8 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
           ["Topic 3-5, test row \"typed\", entry 1: answer is missing.", "Topic 3-5, test row \"typed\", entry 2: answer is missing."], "these test rows have no answer that two people entered alike: 3-5/typed"],
         ["an answer with no boxes", { 5: [...TEST_ROWS[5], typed([{ by: "Ana", answer: [] }, { by: "Ben", answer: [] }])] },
           ["Topic 3-5, test row \"typed\", entry 1: answer must be a list of the texts of its boxes.", "Topic 3-5, test row \"typed\", entry 2: answer must be a list of the texts of its boxes."], "these test rows have no answer that two people entered alike: 3-5/typed"],
+        ["an entry that is not an object", { 5: [...TEST_ROWS[5], { ...typed([]), entries: [{ by: "Ana", answer: ["1", "2"] }, { by: "Ben", answer: ["1", "2"] }, null] }] },
+          ["Topic 3-5, test row \"typed\", entry 3: this must be an object."], "these test rows have no answer that two people entered alike: 3-5/typed"],
         ["an entry that names no person", { 5: [...TEST_ROWS[5], typed([{ by: " ", answer: ["1", "2"] }, { by: "Ben", answer: ["1", "2"] }])] },
           ["Topic 3-5, test row \"typed\", entry 1: by must be text with no space at its ends."], "these test rows have no answer that two people entered alike: 3-5/typed"],
         ["an answer in another form", { 5: [{ ...TEST_ROWS[5][0], form: "fraction" }] },
@@ -392,6 +394,12 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
         "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
       ] });
+      // testedElsewhere never speaks for a level that has a frozen snapshot: the snapshot decides.
+      const claimed = await freezeLevel(store, three, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-25", true], ["2-10", true]]) });
+      expect(claimed).toEqual({ ok: false, test: expect.any(Array), problems: [
+        "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
+        "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
+      ] });
 
       // Level 4 has the very test questions of Level 2, so none counts for any of its topics.
       const copied = await freeze(await level("4", {}));
@@ -439,6 +447,45 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await store.writeSnapshot({ ...flaggedWriteOf(await store.readLevel(three), 1), expectedOtherSnapshots: [] })).toEqual({ ok: false, problem: conflict });
       // Run again, the freeze reads the frozen Level 2 and refuses the link to its untested topic.
       expect(await freeze(store, three)).toEqual({ ok: false, test: expect.any(Array), problems: ["Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics."] });
+    }, 120_000);
+
+    it("refuses a write when another frozen level moved to another place on the ladder while the level was checked", async () => {
+      const { store } = makeStore();
+      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(store, two)).toMatchObject({ ok: true });
+      const three = await namedLevel(store, "3", {}, (draft) => withOwnPrompts(draft, "L3"));
+      let moved = false;
+      const moving: BankStore = { ...store, writeSnapshot: async (write) => {
+        if (!moved) {
+          moved = true;
+          const rows = await store.readLevel(two);
+          expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level!, position: 40 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
+        }
+        return store.writeSnapshot(write);
+      } };
+      expect(await freeze(moving, three)).toEqual({ ok: false, problems: [`bank level ${three}: another level was frozen while this level was being checked; retry the freeze`] });
+      expect(await store.readSnapshots(three)).toEqual([]);
+      // Run again, the freeze reads Level 2 at its new place and writes.
+      expect(await freeze(store, three)).toMatchObject({ ok: true });
+    }, 120_000);
+
+    it("refuses to freeze a renamed level again when a frozen level above builds on a topic of its old name", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
+      const three = await namedLevel(store, "3", { 5: ["2-7"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await freeze(three)).toMatchObject({ ok: true });
+
+      const rows = await store.readLevel(two);
+      expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level!, display_name: "1" }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
+      expect(await freeze(two)).toEqual({ ok: false, test: expect.any(Array), problems: [
+        "Topic 3-5 of the frozen Level 3 builds on 2-7, which this level would no longer have: a topic builds only on tested topics.",
+      ] });
+      expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
+        `bank level ${two}: these builds-on links of frozen levels above point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-7` });
+      expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
     }, 120_000);
 
     it("refuses to freeze a level again when a frozen level above builds on a topic it would leave untested, and the write refuses it too", async () => {

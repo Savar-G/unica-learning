@@ -156,6 +156,7 @@ describe("the contract writer", () => {
     expect(payload.workbook).toMatchObject({ number: 3, levels: [3], levelName: "3", pagesPerDay: 4, engineVersion: built.record.engine, inputHash: allocation.inputHash });
     expect(allocation.allocation).not.toHaveProperty("levelName");
     expect(new Set(payload.questions.map((q) => q.package.level))).toEqual(new Set([3]));
+    expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, levels: [4], levelName: "4" } }, PARENT)).toBe("a question package is not of the book's level");
   });
 
   it("allocates and writes a Calc 1 book: no level number, the name kept, and its ladder place in each question package", async () => {
@@ -176,6 +177,8 @@ describe("the contract writer", () => {
     for (const workbook of [{ levels: [13] }, { levels: [3] }, { levelName: "Calc 3" }]) {
       expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, ...workbook } }, PARENT), JSON.stringify(workbook)).toBe("a v2 book needs one level");
     }
+    // Calc 2 is a level, but these question packages carry the place of Calc 1.
+    expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, levelName: "Calc 2" } }, PARENT)).toBe("a question package is not of the book's level");
     snapshot.level.name = "Calc 3";
     for (const topic of snapshot.topics) topic.code = `Calc 3-${topic.code.split("-")[1]}`;
     expect(allocationOf(calc, { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT }))

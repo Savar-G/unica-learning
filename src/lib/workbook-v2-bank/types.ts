@@ -196,11 +196,13 @@ export interface SnapshotWrite {
   items: SnapshotItemRow[];
   /**
    * The latest snapshot of every other frozen level that is not retired, as the freeze read them for its checks. When it
-   * is given, the write is refused if any of them changed before the write: another level was frozen in between.
+   * is given, the write is refused if any of them changed before the write: another level was frozen in between, or
+   * moved to another place on the ladder.
    */
   expectedOtherSnapshots?: OtherSnapshot[];
 }
-export interface OtherSnapshot { levelId: string; snapshotId: string }
+/** Another frozen level as the freeze read it: its latest snapshot and its place on the ladder. */
+export interface OtherSnapshot { levelId: string; snapshotId: string; position: number }
 export type SnapshotWriteResult = { ok: true; snapshotId: string; version: number } | { ok: false; problem: string };
 
 /** A level of the bank as the ladder lists it: the ladder runs by `position`, lowest first, never by the name. */
