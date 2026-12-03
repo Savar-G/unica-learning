@@ -2012,6 +2012,8 @@ it("uses the v2 registry for each supported kind and keeps undecidable readings 
     { kind: "quantity", value: "12", unit: "litres", right: "12 litres", wrong: "13", unclear: "12 grams" },
     { kind: "radical", value: "2sqrt(3)", right: "√12", wrong: "√18", unclear: "√" },
     { kind: "simplest-radical", value: "2sqrt(3)", right: "2√3", wrong: "√12", unclear: "2√" },
+    { kind: "signed-number", value: "-4", right: "−4", wrong: "4", unclear: "−?" },
+    { kind: "simplified-expression", value: "-2x+3", right: "3−2x", wrong: "3+2x", unclear: "3−?" },
     { kind: "solution-pair", value: "(-2, 5)", right: "y=5, x=−2", wrong: "(5,-2)", unclear: "(?,5)" },
     { kind: "complex-number", value: "2-3i", right: "-3i+2", wrong: "3i+2", unclear: "2-i?" },
     { kind: "linear-inequality", value: "x<=-3", right: "-3≥x", wrong: "-3>x", unclear: "x-3" },
