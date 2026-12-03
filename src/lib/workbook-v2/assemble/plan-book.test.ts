@@ -8,7 +8,9 @@ import rawStories from "../fixtures/snapshot-invented-topic.json";
 import storyBook from "../fixtures/book-invented-topic.json";
 import { canonicalJson } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
-import { historyFromBooks, MAX_SHEETS, nextBookSheets, planNextBook, type NextBookInput } from "./plan-book";
+import { formatFinding } from "../checks/findings";
+import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
+import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
 import { levelOrder, type ChildPosition, type QueueEntry } from "./position";
 
 const bank = validateSnapshot(structuredClone(rawFacts));
@@ -142,6 +144,55 @@ describe("the next book", () => {
       expect(chosen.length).toBeLessThanOrEqual(MAX_SHEETS);
       expect(chosen.length).toBe(taken % 2 === 0 ? taken : taken + 1);
       expect(chosen).toEqual(queue.slice(0, chosen.length));
+    }));
+  });
+});
+
+describe("a book that ends its level", () => {
+  const raw = lateStartSnapshot();
+  const late = validateSnapshot(structuredClone(raw));
+  if (!late.ok) throw new Error(late.problems.join("\n"));
+  const plan = (queue: QueueEntry[], pagesPerDay: number, sheets: number) =>
+    planNextBook(input({ snapshot: late.snapshot, position: positionOf(queue), pagesPerDay, days: 10, qrTokens: tokens(2 * sheets) }));
+  const daysOf = (request: BookRequestJson) => dayLengths(request.sheets.map((s) => s.startsDay === true));
+
+  // A start at topic 18 leaves 30 sheets of the level, and one at topic 19 leaves 20. The pages a day are the paces of Levels 3, 8, 10 and 12.
+  it.each<[string, number, number, number[]]>([
+    ["10 pages a day from topic 18 is 6 whole days, 30 sheets", 10, 18, [5, 5, 5, 5, 5, 5]],
+    ["8 pages a day from topic 18 is 7 days of 4 sheets and a short last day of 2", 8, 18, [4, 4, 4, 4, 4, 4, 4, 2]],
+    ["6 pages a day from topic 19 is 6 days of 3 sheets and a short last day of 2", 6, 19, [3, 3, 3, 3, 3, 3, 2]],
+    ["4 pages a day from topic 18 is a full book of 20 sheets that does not end the level", 4, 18, Array<number>(10).fill(2)],
+  ])("plans %s, and a whole book of it builds", async (_name, pagesPerDay, from, days) => {
+    const sheets = days.reduce((sum, n) => sum + n, 0);
+    const outcome = plan(lateStartQueue(from), pagesPerDay, sheets);
+    if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+    expect(daysOf(outcome.request)).toEqual(days);
+    expect(outcome.request.sheets.length % 2).toBe(0);
+    const built = await buildBook({ snapshot: raw, book: outcome.request }, fakeRenderer(), wholeBook(pagesPerDay));
+    expect(built.status === "built" ? [] : built.problems.concat(built.findings.map(formatFinding))).toEqual([]);
+  });
+
+  it("keeps the whole-day rule for a book that does not end its level: a short last day is refused", async () => {
+    // Topics 18 and 19 are 20 sheets, and topic 20 is still left: at 6 pages a day the last day would have 2 sheets.
+    expect(problemsOf(plan(lateStartQueue(18, 19), 6, 20))).toMatch(/^Day 7 of the book has 2 sheets, and at 6 pages a day this day needs 3 sheets/);
+    const ends = plan(lateStartQueue(19), 6, 20);
+    if (!ends.ok) throw new Error(ends.problems.join("\n"));
+    // The same days on sheets that do not reach the end of the level do not build as a whole book.
+    const early = lateStartQueue(18, 19);
+    const book = { ...ends.request, sheets: ends.request.sheets.map((s, i) => ({ ...s, sheetId: early[i].sheetId })) };
+    const built = await buildBook({ snapshot: raw, book }, fakeRenderer(), wholeBook(6));
+    expect(built).toMatchObject({ status: "failed", findings: [expect.objectContaining({ check: "level", rule: "pages-a-day" })] });
+  });
+
+  it("allows a short day only as the last day of an even book that reaches the last sheet of the level", () => {
+    const order = levelOrder(late.snapshot).map((s) => s.id);
+    fc.assert(fc.property(fc.integer({ min: 2, max: 10 }), fc.integer({ min: 0, max: 9 }), fc.integer({ min: 1, max: 9 }), fc.boolean(), (perDay, whole, cut, reachesEnd) => {
+      const short = 1 + (cut % (perDay - 1));
+      const count = whole * perDay + short;
+      const ends = endsSnapshot(reachesEnd ? order[order.length - 1] : order[count - 1], late.snapshot);
+      expect(ends).toBe(reachesEnd);
+      expect(isWholeDay(short, true, count, 2 * perDay, whole, ends)).toBe(reachesEnd && count % 2 === 0);
+      expect(isWholeDay(short, false, count, 2 * perDay, whole, true)).toBe(false);
     }));
   });
 });
