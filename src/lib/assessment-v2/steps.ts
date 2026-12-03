@@ -1,7 +1,7 @@
 // The test written as one plain procedure. Each `yield` names the topic of the next question and gets back right or
 // wrong. The driver in engine.ts replays the answers so far through it, so the procedure keeps no state of its own
 // between calls.
-import type { LadderLevel, LadderTopic, LevelOutcome, PlacementRules, TopicCheckStep } from "./types";
+import type { LadderLevel, LevelOutcome, PlacementRules, TopicCheckStep } from "./types";
 
 /** Asks about topics (yields a topic id, receives right or wrong) and returns T. */
 export type Asking<T> = Generator<string, T, boolean>;
@@ -45,16 +45,25 @@ export class Search {
 
   constructor(
     private readonly ladder: readonly LadderLevel[],
-    private readonly rules: PlacementRules,
+    readonly rules: PlacementRules,
   ) {}
 
-  private record(rung: number, passed: boolean, by: LevelOutcome["by"]) {
+  record(rung: number, passed: boolean, by: LevelOutcome["by"]) {
     this.known.set(rung, passed);
     this.outcomes.push({ levelId: this.ladder[rung - 1].id, passed, by });
   }
 
+  verdictOf(topicId: string): boolean | undefined {
+    return this.verdicts.get(topicId);
+  }
+
+  /** The answers that count for the topic: since its last fresh check, or all of them. */
+  answersOn(topicId: string): readonly boolean[] {
+    return this.counted.get(topicId) ?? [];
+  }
+
   /** Asks one question on the topic and counts its answer for the topic's next check. */
-  private *ask(topicId: string): Asking<boolean> {
+  *ask(topicId: string): Asking<boolean> {
     const right = yield topicId;
     const answers = this.counted.get(topicId) ?? [];
     answers.push(right);
@@ -141,53 +150,6 @@ export class Search {
     if (yield* this.probe(startRung)) return yield* this.climb(startRung + 1, 1);
     return yield* this.descend(startRung);
   }
-
-  /** The first topic that is not mastered, halving over `topicIds` (tested topics, the last one not mastered). */
-  private *firstUnmastered(topicIds: readonly string[]): Asking<string> {
-    let lo = 0;
-    let hi = topicIds.length - 1;
-    while (lo < hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (yield* this.check(topicIds[mid])) lo = mid + 1;
-      else hi = mid;
-    }
-    return topicIds[lo];
-  }
-
-  /** Checks the key topics in order; at the first not mastered, halves its group up to it. None: every key passed. */
-  private *startTopic(rung: number): Asking<string | undefined> {
-    for (const group of this.ladder[rung - 1].groups) {
-      for (const [index, topic] of group.topics.entries()) {
-        if (!topic.key || (yield* this.check(topic.id))) continue;
-        const tested = group.topics.slice(0, index + 1).filter((t) => t.tested);
-        return yield* this.firstUnmastered(tested.map((t) => t.id));
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Steps 2 and 3 of UNI-305 so far: the working level and the start topic inside it. A working level whose key topics
-   * are all mastered passes after all, and the climb goes on from the level above. Past the top gives no topic.
-   */
-  *place(startRung: number): Asking<{ rung: number; topicId?: string }> {
-    let rung = yield* this.workingRung(startRung);
-    while (rung <= this.ladder.length) {
-      const found = yield* this.startTopic(rung);
-      if (found !== undefined) return { rung, topicId: walkDownUntested(this.ladder[rung - 1], found) };
-      this.record(rung, true, "key-topics");
-      rung = yield* this.climb(rung + 1, 0);
-    }
-    return { rung };
-  }
-}
-
-/** Moves the start down over untested topics right below it, never past the level's first topic. */
-function walkDownUntested(rung: LadderLevel, topicId: string): string {
-  const topics: LadderTopic[] = rung.groups.flatMap((group) => group.topics);
-  let index = topics.findIndex((topic) => topic.id === topicId);
-  while (index > 0 && !topics[index - 1].tested) index -= 1;
-  return topics[index].id;
 }
 
 /** How far the search steps down from a failed start; the step below it then checks the one level skipped. */
