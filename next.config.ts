@@ -5,6 +5,23 @@ import { workbookV2TraceFiles } from "./src/lib/workbook-v2/render/vercel";
 const POSTHOG = process.env.NEXT_PUBLIC_POSTHOG_INGEST ?? "https://us.i.posthog.com";
 const POSTHOG_ASSETS = POSTHOG.replace(".i.posthog.com", "-assets.i.posthog.com");
 
+const CHROMIUM_ROUTES = [
+  "/api/workbook-render-check", "/api/admin/children/[id]/workbook-runs", "/api/workbook-runs/[id]/resume", "/api/account/children/[id]/monthly-summary",
+  "/api/first-pages/[id]/run", "/api/admin/workbook-runs/[id]/server", "/api/admin/workbooks/runs/[id]/edit",
+];
+const CHROMIUM_FILES = [
+  "./node_modules/@sparticuz/chromium/bin/**", "./src/ds/fonts/Geist.woff2", "./src/ds/fonts/GeistMono.woff2",
+  "./THIRD_PARTY_NOTICES.md", "./node_modules/@sparticuz/chromium/LICENSE", "./node_modules/qrcode/license",
+  "./node_modules/jsqr/LICENSE", "./node_modules/sharp/LICENSE",
+];
+// The v2 book job (UNI-141) draws with the pinned Typst that `npm run typst:stage` puts in .workbook-v2/ at build time
+// (vercel.json buildCommand), with its drawing file and fonts, and so does the timing check of the three checks of each
+// book (UNI-259). The next book of a test family (UNI-260) runs the same job from the admin "Prepare next workbook" route
+// and the day-7 cron. No other route gets Typst. A route in both lists gets both sets of files.
+const WORKBOOK_V2_ROUTES = [
+  "/api/workbook-v2-publish", "/api/workbook-v2-book-checks", "/api/admin/children/[id]/workbook-runs", "/api/next-book-prepare",
+];
+
 const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
@@ -35,19 +52,9 @@ const nextConfig: NextConfig = {
   // no notice (route.js.nft.json in .next), so the brackets are escaped.
   // Every route that runs a render: the ones that call runWorkbookJobNow or runFirstPagesNow (first pages, #322), the render
   // check and the monthly summary. Routes that only queue a run (report finish, reminders, admin first pages) run no engine.
-  outputFileTracingIncludes: Object.fromEntries([
-    "/api/workbook-render-check", "/api/admin/children/[id]/workbook-runs", "/api/workbook-runs/[id]/resume", "/api/account/children/[id]/monthly-summary",
-    "/api/first-pages/[id]/run", "/api/admin/workbook-runs/[id]/server", "/api/admin/workbooks/runs/[id]/edit",
-  ].map((route) => [route.replace(/[[\]]/g, "\\$&"), [
-    "./node_modules/@sparticuz/chromium/bin/**", "./src/ds/fonts/Geist.woff2", "./src/ds/fonts/GeistMono.woff2",
-    "./THIRD_PARTY_NOTICES.md", "./node_modules/@sparticuz/chromium/LICENSE", "./node_modules/qrcode/license",
-    "./node_modules/jsqr/LICENSE", "./node_modules/sharp/LICENSE",
-  ]]).concat([
-    // The v2 book job (UNI-141) draws with the pinned Typst that `npm run typst:stage` puts in .workbook-v2/ at build
-    // time (vercel.json buildCommand), with its drawing file and fonts, and so does the timing check of the three checks
-    // of each book (UNI-259). No other route gets Typst.
-    ["/api/workbook-v2-publish", [...workbookV2TraceFiles()]],
-    ["/api/workbook-v2-book-checks", [...workbookV2TraceFiles()]],
+  outputFileTracingIncludes: Object.fromEntries([...new Set([...CHROMIUM_ROUTES, ...WORKBOOK_V2_ROUTES])].map((route) => [
+    route.replace(/[[\]]/g, "\\$&"),
+    [...(CHROMIUM_ROUTES.includes(route) ? CHROMIUM_FILES : []), ...(WORKBOOK_V2_ROUTES.includes(route) ? workbookV2TraceFiles() : [])],
   ])),
   // Pages whose address can hold an id or a token (a Stripe session, a report id, a sign-in or unsubscribe token) send
   // only the origin as the referrer, so the next page, and any tag on it, never sees the full address (D-126).

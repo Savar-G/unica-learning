@@ -68,6 +68,8 @@ The production next-book cron checks workbook generation, edits, and first-page 
 | `workbook.job_stalled` | A running job has missed its six-minute check-in limit, or a generation job recently expired. An admin stop is excluded. |
 | `workbook.job_waiting` | A job has waited at least 30 minutes for the server, or for the Mac while its worker is offline. |
 
+`workbook.v2_book_failed` (UNI-260) alerts when the next v2 book of a test family stops: a failed read, an invalid plan, a failed build, upload or publish, a failed team notice, a failed day-7 claim read, or a stopped day-7 v2 phase (`phase`). It carries only `step`. Refusals for an unknown child, a family that is not a test family, a newer unshipped book or sheet results that are being rebuilt send nothing.
+
 Slack gets one count and a link to the protected Workbooks admin page for each condition with newly detected jobs. An empty queue and a first-page job in the unavailable state produce no alert. The database records each condition once per job before Slack delivery. The check does not retry an uncertain delivery. These events create structured logs. A database check failure creates the fixed Sentry issue `workbook.alert_check_failed`.
 
 ## Configuration and verification

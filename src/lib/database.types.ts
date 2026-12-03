@@ -12144,6 +12144,10 @@ export type Database = {
         Args: { p_child: string }
         Returns: undefined
       }
+      note_v2_scan_coverage: {
+        Args: { p_notices: string[]; p_workbook: string }
+        Returns: Json
+      }
       note_workbook_approved_with_new_marks: {
         Args: {
           p_by: string
