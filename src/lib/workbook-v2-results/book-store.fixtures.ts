@@ -10,7 +10,8 @@ import type { BookItemRow, BookRow, IssuedSheetRow, StoredSheetResult } from "./
 
 /** One issued sheet attempt of an invented book, with `items` questions: the first half on its front, the rest on its back. */
 export interface SeedSheet { sheetId: string; attempt: number; items: number; reason?: QueueReason | null; shapes?: readonly string[] }
-export interface SeedBook { workbookId: string; number: number; printedRevision: string; levels: number[]; sheets: SeedSheet[] }
+/** `levelName` names a level with no number (Calc 1, Calc 2), whose `levels` are empty; its allocation keeps the name. */
+export interface SeedBook { workbookId: string; number: number; printedRevision: string; levels: number[]; levelName?: string; sheets: SeedSheet[] }
 export interface SeedFamily { parentId: string; childId: string; books: SeedBook[] }
 
 /** The engine's id of the `i`th question (from 1) of a sheet attempt. */
@@ -42,7 +43,7 @@ export function seedRows(family: SeedFamily, book: SeedBook): SeedRows {
       });
     }
   });
-  return { book: { workbookId: book.workbookId, parentId: family.parentId, number: book.number, printedRevision: book.printedRevision, levels: book.levels }, sheets, items };
+  return { book: { workbookId: book.workbookId, parentId: family.parentId, number: book.number, printedRevision: book.printedRevision, levels: book.levels, ...(book.levelName === undefined ? {} : { levelName: book.levelName }) }, sheets, items };
 }
 
 /** Puts a family into a store, and adds accepted page scans. */
@@ -132,7 +133,10 @@ export function fakeBookSupabase(): FakeBookSupabase {
       bank_levels: fake.bankLevels ?? [],
       bank_sheets: fake.bankSheets ?? [],
       bank_snapshots: fake.bankSnapshots ?? [],
-      workbook_v2_allocations: fake.allocations ?? [],
+      workbook_v2_allocations: [
+        ...(fake.allocations ?? []),
+        ...all(t.books).filter(({ row: b }) => b.levelName !== undefined).map(({ childId, row: b }) => ({ workbook_id: b.workbookId, child_id: childId, allocation: { levels: b.levels, levelName: b.levelName } })),
+      ],
       children: [...t.children.entries()].map(([childId, parentId]) => ({ id: childId, parent_id: parentId })),
       workbooks: all(t.books).map(({ childId, row: b }) => ({ id: b.workbookId, parent_id: b.parentId, child_id: childId, number: b.number, printed_revision: b.printedRevision, levels: b.levels, generator: "v2", ...fake.bookMetadata?.[b.workbookId] })),
       workbook_sheets: all(t.sheets).map(({ childId, row: s }) => ({ id: rowId(s), child_id: childId, workbook_id: s.workbookId, sheet_id: s.sheetId, attempt: s.attempt, front_page_number: s.frontPage, back_page_number: s.backPage, queue_reason: s.reason })),

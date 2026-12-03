@@ -4,11 +4,12 @@
 // field for field.
 import type { Json } from "@/lib/database";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { TOPIC_CODE_LENGTH, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
 import { groupsField, ladderOfDraft, linksField } from "./ladder";
+import { ladderPosition, LEVEL_NAME_RULE } from "./level-names";
 import type { BankSheetKind, JsonObject, LevelRow, LevelRows, QuestionRow, RegionPackRow, ScenarioRow, SheetBasis, SheetRow, TopicRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -98,12 +99,11 @@ function columnProblems(draft: Rec): string[] {
   const level = draft.level as Rec;
   checkPattern(level.id, SLUG_ID, "level.id");
   checkLen(level.name, 1, 8, "level.name");
-  const levelPos = Number(level.name);
-  if (!Number.isSafeInteger(levelPos) || levelPos < 0) problems.push(`level.name ${JSON.stringify(level.name)} must be a non-negative integer position.`);
+  if (typeof level.name !== "string" || ladderPosition(level.name) === null) problems.push(`level.name ${JSON.stringify(level.name)} must be ${LEVEL_NAME_RULE}.`);
   if (typeof draft.defaultRegion === "string") checkPattern(draft.defaultRegion, REGION_ID, "defaultRegion");
   recs(draft.topics).forEach((t, i) => {
     checkPattern(t.id, SLUG_ID, `topics[${i}].id`);
-    checkLen(t.code, 1, 8, `topics[${i}].code`);
+    checkLen(t.code, 1, TOPIC_CODE_LENGTH, `topics[${i}].code`);
     checkLen(t.title, 1, 200, `topics[${i}].title`);
   });
   recs(draft.sheets).forEach((s, i) => {
@@ -188,7 +188,7 @@ function rowsOf(draft: Rec): DraftRows {
   const sheetsById = new Map(recs(draft.sheets).map((sheet) => [sheet.id, sheet]));
   return {
     level: {
-      id: levelId, display_name: String(level.name), position: Number(level.name),
+      id: levelId, display_name: String(level.name), position: ladderPosition(String(level.name)) as number,
       config: { draft: { id: json(draft.id), format: json(draft.format) }, ladder: ladderOfDraft(draft) }, basis: noteOf(draft),
       default_region: typeof draft.defaultRegion === "string" ? draft.defaultRegion : null,
     },

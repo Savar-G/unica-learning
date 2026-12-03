@@ -59,6 +59,21 @@ describe("replay", () => {
     expect(await replayBook(short, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 40 });
   });
 
+  it("publishes and replays a Calc 1 book byte for byte", async () => {
+    const { store, files } = memory();
+    const calc = request({ requestKey: "test-calc-book-0001" });
+    const snapshot = calc.snapshot as { level: { name: string }; topics: { code: string }[] };
+    snapshot.level.name = "Calc 1";
+    for (const topic of snapshot.topics) topic.code = `Calc 1-${topic.code.split("-")[1]}`;
+    const result = await publishV2Book(deps(store, files), calc);
+    if (result.status !== "published") throw new Error(JSON.stringify(result));
+    const book = (await store.storedBook(result.record.workbookId))!;
+    const input = JSON.parse(new TextDecoder().decode((await files.get(book.inputPath))!)) as { snapshot: { level: { name: string } } };
+    expect(input.snapshot.level.name).toBe("Calc 1");
+    const same: ReplayExpected = { ...book, pdfSha256: book.pdfSha256!, pageSha256s: book.pages.map((p) => p.imageSha256!) };
+    expect(await replayBook(input, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 8 });
+  });
+
   it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };

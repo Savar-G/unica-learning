@@ -9,13 +9,12 @@ import { sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
+import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
 import { testReport, withTestedFlags, type TopicTest } from "./test-topics";
 import type { BankStore, SnapshotMeta } from "./types";
 
-/** Level names are numbers from 1 to 99 (Savar, 2026-11-24). */
-const LEVEL_NAME = /^[1-9]\d?$/;
 const SNAPSHOT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export interface FreezeLevelOptions {
@@ -56,7 +55,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const rows = await store.readLevel(levelId);
   if (!rows.level || rows.version === null) return refuse([`There is no bank level "${levelId}".`]);
   const levelName = rows.level.display_name;
-  if (!LEVEL_NAME.test(levelName)) return refuse([`Level "${levelId}" is named "${levelName}", and a level name must be a number from 1 to 99.`]);
+  if (!isLevelName(levelName)) return refuse([`Level "${levelId}" is named "${levelName}", and a level name must be ${LEVEL_NAME_RULE}.`]);
   const regionProblem = storyRegionProblem(rows);
   if (regionProblem) return refuse([regionProblem]);
   const unapproved = approvalProblems(rows, await store.readReviews(levelId));

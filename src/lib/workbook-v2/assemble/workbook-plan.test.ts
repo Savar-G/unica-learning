@@ -135,16 +135,16 @@ describe("W1-1: a level config is data", () => {
     expect(totals).toEqual([96, 76, 56, 56]);
   });
 
-  it("has the pace and the mastery line of each level from 1 to 12 as data", () => {
-    const table = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"].map((name) => {
+  it("has the pace and the mastery line of each level from 1 to 12, Calc 1 and Calc 2 as data", () => {
+    const table = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "Calc 1", "Calc 2"].map((name) => {
       const { pagesPerDay, minutesPerPage, masteryPercent } = paceOf(name);
       return `${name}: ${pagesPerDay}p ${minutesPerPage}m ${masteryPercent}%`;
     });
     expect(table).toEqual([
       "1: 9p 2m 90%", "2: 9p 2m 90%", "3: 9p 2m 90%", "4: 9p 2m 90%", "5: 9p 2m 90%", "6: 9p 2m 90%",
-      "7: 7p 3m 80%", "8: 7p 3m 80%", "9: 7p 3m 80%", "10: 5p 4m 80%", "11: 5p 6m 80%", "12: 5p 6m 80%",
+      "7: 7p 3m 80%", "8: 7p 3m 80%", "9: 7p 3m 80%", "10: 5p 4m 80%", "11: 5p 6m 80%", "12: 5p 6m 80%", "Calc 1: 5p 6m 80%", "Calc 2: 5p 6m 80%",
     ]);
-    expect(WORKBOOK_1_PACES.flatMap((p) => p.names)).toHaveLength(12);
+    expect(WORKBOOK_1_PACES.flatMap((p) => p.names)).toHaveLength(14);
     for (const { config } of WORKBOOK_1_PACES) expect(readLevelConfig(config)).toEqual({ ok: true, config: { ...config, days: DEFAULT_DAYS, maxItemsPerBook: DEFAULT_ITEMS_PER_BOOK } });
   });
 

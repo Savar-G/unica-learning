@@ -312,6 +312,45 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await store.writeSnapshot(third)).toMatchObject({ ok: true });
     }, 60_000);
 
+    it("freezes Calc 1 and Calc 2 above Level 12, with codes such as Calc 1-20 and links down the ladder, and refuses links up it", async () => {
+      const { store } = makeStore();
+      /** A full level named `name`, whose topic 2 builds on `links` and no other topic builds on any. */
+      const named = async (name: string, links: readonly string[]) => {
+        const draft = fullLevelDraft(freshTag());
+        (draft.level as Rec).name = name;
+        recs(draft.topics).forEach((topic, i) => {
+          topic.code = `${name}-${i + 1}`;
+          delete topic.buildsOn;
+          if (i === 1) topic.buildsOn = [...links];
+        });
+        expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+        await approveAll(store, levelOf(draft));
+        return levelOf(draft);
+      };
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+
+      const calc1 = await named("Calc 1", ["12-20"]);
+      expect((await store.readLevel(calc1)).level).toMatchObject({ display_name: "Calc 1", position: 13 });
+      const frozen1 = await freeze(calc1);
+      if (!frozen1.ok) throw new Error(frozen1.problems.join("\n"));
+      expect(recs(frozen1.snapshot.topics).map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `Calc 1-${i + 1}`));
+      expect(recs(frozen1.snapshot.topics)[1].buildsOn).toEqual(["12-20"]);
+
+      const calc2 = await named("Calc 2", ["Calc 1-20", "11-4"]);
+      expect((await store.readLevel(calc2)).level?.position).toBe(14);
+      const frozen2 = await freeze(calc2);
+      if (!frozen2.ok) throw new Error(frozen2.problems.join("\n"));
+      expect(frozen2.snapshot.level).toMatchObject({ name: "Calc 2" });
+
+      const up = 'which comes later in the ladder: a topic builds only on topics before it.';
+      for (const [name, link] of [["12", "Calc 1-1"], ["Calc 1", "Calc 2-1"], ["Calc 1", "13-1"]] as const) {
+        const levelId = await named(name, [link]);
+        expect(await freeze(levelId), `${name} -> ${link}`).toEqual({ ok: false, problems: [`Topic ${name}-2 builds on "${link}", ${up}`] });
+        expect(await store.writeSnapshot(writeOf(await store.readLevel(levelId), 1)), `${name} -> ${link}`)
+          .toMatchObject({ ok: false, problem: expect.stringContaining(`do not point to an earlier topic: ${name}-2 -> ${link}`) });
+      }
+    }, 120_000);
+
     it("freezes a level with a maximum-length id and keeps the original level and sheet keys", async () => {
       const { store } = makeStore();
       const tag = freshTag();
@@ -516,7 +555,7 @@ describe("the checks of a freeze", () => {
     expect(result.ok ? [] : result.problems).toContain(`Sheet "${id}", front side, row "easier": this row is easier than the row above it.`);
   });
 
-  it("refuses a level name that is not a number, a missing level and a freeze with no person", async () => {
+  it("refuses a level name that is not a level, a missing level and a freeze with no person", async () => {
     const store = memoryBankStore();
     const draft = await importedLevel(store, freshTag());
     const options = { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE };
@@ -524,8 +563,8 @@ describe("the checks of a freeze", () => {
     expect(await freezeLevel(store, levelOf(draft), { ...options, frozenBy: " " })).toMatchObject({ ok: false });
     const level = store.tables.levels.get(levelOf(draft));
     if (!level) throw new Error("no level");
-    level.row.display_name = "Calc 1";
-    expect(await freezeLevel(store, levelOf(draft), options)).toEqual({ ok: false, problems: [`Level "${levelOf(draft)}" is named "Calc 1", and a level name must be a number from 1 to 99.`] });
+    level.row.display_name = "Calc 3";
+    expect(await freezeLevel(store, levelOf(draft), options)).toEqual({ ok: false, problems: [`Level "${levelOf(draft)}" is named "Calc 3", and a level name must be a number from 1 to 99, Calc 1 or Calc 2.`] });
   });
 
   it("freezes a topic whose title is the word basis: only a property named basis is a note", async () => {

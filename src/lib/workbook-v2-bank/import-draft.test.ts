@@ -97,6 +97,31 @@ describe("planImport", () => {
   });
 });
 
+describe("level names of a draft", () => {
+  /** The synthetic draft (one topic, 3-20) with its level named `name` and its topic code made from that name. */
+  const named = (name: string) => {
+    const draft = synthDraft("names");
+    (draft.level as Rec).name = name;
+    for (const topic of draft.topics as Rec[]) topic.code = `${name}-${String(topic.code).split("-")[1]}`;
+    return checkDraft(draft);
+  };
+
+  it.each([["3", 3], ["12", 12], ["Calc 1", 13], ["Calc 2", 14]] as const)("keeps level %s at ladder place %i, with its topic code from its name", (name, position) => {
+    const checked = named(name);
+    if (!checked.ok) throw new Error(checked.problems.join("\n"));
+    expect(checked.rows.level).toMatchObject({ display_name: name, position });
+    expect(checked.rows.topics.at(-1)?.code).toBe(`${name}-20`);
+  });
+
+  it("refuses a name that is not a level, and a topic code longer than 12 characters", () => {
+    expect(named("Calc 3")).toMatchObject({ ok: false, problems: expect.arrayContaining(['level.name "Calc 3" must be a number from 1 to 99, Calc 1 or Calc 2.']) });
+    expect(named("0")).toMatchObject({ ok: false });
+    const long = synthDraft("names");
+    (long.topics as Rec[])[0].code = "Calc 1-1-xyz";
+    expect(checkDraft(long)).toMatchObject({ ok: false });
+  });
+});
+
 describe("region pack conventions", () => {
   it("imports a profile, keeps it on an older draft import, and revises the pack when it changes", async () => {
     const store = memoryBankStore();

@@ -36,9 +36,15 @@ interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories:
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-const LEVEL_LABEL = /^[1-9]\d?$/;
-/** The code of a topic anywhere in the ladder: a level name, a dash and the place of the topic, such as 2-18. */
-const TOPIC_CODE = /^[1-9]\d?-[1-9]\d?$/;
+/**
+ * The form of a level name: a number from 1 to 99, or a word and a digit, such as "Calc 1". The bank freeze says which
+ * names are levels and where each stands in the ladder (src/lib/workbook-v2-bank/level-names.ts); this file reads the form.
+ */
+const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
+/** The code of a topic anywhere in the ladder: a level name, a dash and the place of the topic, such as 2-18 or Calc 1-20. */
+const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
+/** The longest topic code: a level name of 8 characters, a dash and a two-digit place. */
+export const TOPIC_CODE_LENGTH = 12;
 const SIDES: readonly Side[] = ["front", "back"];
 const sheetPlace = (id: string) => `Sheet "${id}"`;
 
@@ -159,7 +165,7 @@ function readTopic(r: FieldReader, raw: unknown, index: number, levelName: strin
   if (!fields) return null;
   const id = r.id(name, fields);
   const title = r.text(name, fields, "title", PRINT_RULES.maxTitleCharacters);
-  const code = r.text(name, fields, "code", 8);
+  const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
   const [label, number, ...more] = (code ?? "").split("-");
   const codeIsGood = code !== null && label === levelName && /^[1-9]\d?$/.test(number ?? "") && more.length === 0;
   if (code !== null && !codeIsGood) r.problem(name, `the code "${code}" must be the level name, a dash and a number, such as ${levelName}-1`);
@@ -179,7 +185,7 @@ function readTopic(r: FieldReader, raw: unknown, index: number, levelName: strin
 function readLinks(r: FieldReader, place: string, fields: Fields): string[] | null {
   const links = r.list(place, fields, "buildsOn");
   const bad = links.filter((link) => typeof link !== "string" || !TOPIC_CODE.test(link));
-  for (const link of bad) r.problem(place, `buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18, and it holds ${JSON.stringify(link)}`);
+  for (const link of bad) r.problem(place, `buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18 or Calc 1-4, and it holds ${JSON.stringify(link)}`);
   return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
 }
 
@@ -198,7 +204,7 @@ function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
-  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, and it is "${name}"`);
+  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
   const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
   return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
 }

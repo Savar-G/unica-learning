@@ -11,6 +11,7 @@ import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
+import { isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
@@ -93,17 +94,27 @@ function endsLevelOf(r: PublishRequest): boolean {
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
 
-/** Read the configured item limit for the snapshot, including levels that have no pacing policy yet. */
-export function itemsPerBookFor(level: number): number {
-  return WORKBOOK_1_PACES.find(entry => entry.names.includes(String(level)))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
+/** Read the configured item limit for the snapshot's level name, including levels that have no pacing policy yet. */
+export function itemsPerBookFor(levelName: string): number {
+  return WORKBOOK_1_PACES.find(entry => entry.names.includes(levelName))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
 }
 
 export const reasonsOf = (request: PublishRequest) => request.sheets.map((sheet) => sheet.reason ?? "new");
 
-/** The levels of a snapshot: its level name as a number, U1 to U30. */
+/**
+ * The levels of a snapshot as `workbooks.levels` holds them: a numbered level from 1 to 30 as its number, and Calc 1 or
+ * Calc 2, which have no number, as no number (the book then keeps the name, AllocationRecord.levelName). Null otherwise.
+ */
 function levelsOf(levelName: string): number[] | null {
-  const n = Number(levelName);
-  return Number.isInteger(n) && n >= 1 && n <= 30 ? [n] : null;
+  const n = levelNumber(levelName);
+  if (n !== null) return n <= 30 ? [n] : null;
+  return isLevelName(levelName) ? [] : null;
+}
+
+/** The level name of an allocation: its own name, or the number of its one level (allocations of numbered levels hold no name). */
+export function allocationLevelName(allocation: Pick<AllocationRecord, "levels" | "levelName">): string | null {
+  if (allocation.levelName !== undefined) return allocation.levelName;
+  return allocation.levels.length === 1 ? String(allocation.levels[0]) : null;
 }
 
 export interface AllocationSource {
@@ -131,11 +142,12 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const snapshot = request.snapshot as { level: { name: string } };
-  const levels = levelsOf(snapshot.level.name);
-  if (!levels) return { ok: false, problems: ["the level of the snapshot is not U1 to U30"] };
+  const levelName = snapshot.level.name;
+  const levels = levelsOf(levelName);
+  if (!levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
   const pagesPerDay = pagesPerDayOf(request);
-  const maxItems = itemsPerBookFor(levels[0]), itemCount = plan.items.length;
-  if (itemCount > maxItems) return { ok: false, problems: [`Level ${levels[0]} allows ${maxItems} items per book. This book has ${itemCount}.`] };
+  const maxItems = itemsPerBookFor(levelName), itemCount = plan.items.length;
+  if (itemCount > maxItems) return { ok: false, problems: [`${levelLabel(levelName)} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
@@ -143,7 +155,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const input = new TextEncoder().encode(canonicalJson(saved));
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
-    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
+    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
