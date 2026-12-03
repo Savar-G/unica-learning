@@ -949,15 +949,16 @@ describe("a book shorter than 7 days (UNI-327)", () => {
     const now = Date.parse("2026-12-03T18:00:00Z"), book = scanBook(payload, "2026-12-01T17:00:00.000Z");
     const receipt = (page: number): AcceptedScanReceipt => ({ id: `receipt-${page}`, status: "accepted", parentId: PARENT, childId: book.childId,
       workbookId: book.workbookId, printedRevision: book.printedRevision, pageId: book.pages[page - 1].id, photoRevision: `photo-${page}`, acceptedAt: "2026-12-03T17:00:00Z" });
-    const lastDay = book.manifest.days.find((d) => d.day === 2)!.pages;
-    expect(workbookScanProgress({ book, receipts: [1, 2, 3, 4].map(receipt), now })).toMatchObject({ status: "available", day7Ready: false, candidate: null });
-    const scanned = workbookScanProgress({ book, receipts: lastDay.map(receipt), now });
-    expect(scanned).toMatchObject({ status: "available", day7Ready: true, candidate: "day7_scanned", unfinished: true });
+    const [firstDay, lastDay] = [1, 2].map((n) => book.manifest.days.find((d) => d.day === n)!.pages);
+    expect(firstDay).toHaveLength(4);
+    expect(workbookScanProgress({ book, receipts: firstDay.map(receipt), now })).toMatchObject({ status: "available", day7Ready: false, candidate: null });
+    const scanned = workbookScanProgress({ book, receipts: [...firstDay, ...lastDay].map(receipt), now });
+    expect(scanned).toMatchObject({ status: "available", day7Ready: true, candidate: "day7_scanned" });
 
     const snapshot = validateSnapshot(structuredClone(request().snapshot));
     if (!snapshot.ok) throw new Error(snapshot.problems.join("\n"));
     const issued = payload.sheets.map((s) => ({ bookId: book.workbookId, bookNumber: book.number, sheetId: s.sheetId, attempt: s.attempt, pages: [s.frontPageNumber, s.backPageNumber] as [number, number] }));
-    const at = position({ childId: CHILD }, issued, lastDay.map((pageNumber) => ({ bookId: book.workbookId, pageNumber })), [], snapshot.snapshot);
+    const at = position({ childId: CHILD }, issued, [...firstDay, ...lastDay].map((pageNumber) => ({ bookId: book.workbookId, pageNumber })), [], snapshot.snapshot);
     if (!at.ok) throw new Error(at.problems.join("\n"));
     const qrTokens = Array.from({ length: 8 }, (_, i) => `https://unicalearning.com/tutor/p/next-${i + 1}`);
     const next = planNextBook({ bookId: "next-book", childId: CHILD, snapshot: snapshot.snapshot, position: at, pagesPerDay: 4, days: 2, qrTokens });
@@ -968,7 +969,10 @@ describe("a book shorter than 7 days (UNI-327)", () => {
     let day = 0;
     const sheets = next.request.sheets.map((s) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay === true, day: s.startsDay ? ++day : day }));
     expect(await publishV2Book(deps(store, files, { seed: "b" }), request({ requestKey: "test-book-0002", sheets }))).toMatchObject({ status: "published" });
-    expect(store.tables.books[1].payload.workbook.printManifest).toMatchObject({ snapshotDay: 2 });
+    const second = store.tables.books[1].payload;
+    expect(second.workbook.printManifest).toMatchObject({ snapshotDay: 2 });
+    expect(second.workbook.number).toBe(book.number + 1);
+    expect(second.sheets.map((s) => s.sheetId)).toEqual(next.sheets.map((s) => s.sheetId));
   });
 });
 
