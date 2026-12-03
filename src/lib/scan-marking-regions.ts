@@ -5,6 +5,7 @@ import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import { ANSWER_RULES } from "@/lib/workbook-v2/answer-kinds";
 import type { AnswerPart } from "@/lib/workbook-v2/contract";
 import { MAX_READ_TEXT, type V2MarkingItem } from "@/lib/scan-observation";
+import { DRAWING_REGION } from "@/lib/workbook-v2/line-graph";
 import type { FractionRule } from "@/lib/scan-marking-fractions";
 import { methodRuleFor, type MethodRule } from "@/lib/scan-marking-methods";
 
@@ -32,8 +33,9 @@ function methodAnswer(answer: { type: string; value?: unknown; whole?: unknown; 
 }
 
 export type V2MarkingRegion = { kind: "v2-answer"; id: string; box: Box; printedReach: Box; part: AnswerPart };
+export type DrawingMarkingRegion = NonNullable<V2MarkingItem["drawing"]> & { kind: "drawing"; id: "drawing" };
 
-export function v2MarkingRegions(q: RegionQuestion): V2MarkingRegion[] {
+export function v2MarkingRegions(q: RegionQuestion): (V2MarkingRegion | DrawingMarkingRegion)[] {
   const parts = q.v2?.parts ?? [];
   const regions = parts.flatMap(part => {
     const matches = q.regions?.filter(region => region.id === part.name && region.kind === ANSWER_RULES[part.kind].region);
@@ -41,7 +43,9 @@ export function v2MarkingRegions(q: RegionQuestion): V2MarkingRegion[] {
     return region && usableBox(region.box)
       ? [{ kind: "v2-answer" as const, id: part.name, box: region.box, printedReach: region.reach ?? region.box, part }] : [];
   });
-  return regions.length === parts.length ? regions : [];
+  if (regions.length !== parts.length) return [];
+  const drawing = q.v2?.drawing;
+  return drawing ? [...regions, { ...drawing, id: DRAWING_REGION, kind: DRAWING_REGION }] : regions;
 }
 
 /** Empty means unsupported or unmeasured. Never dispatch only part of an item. */

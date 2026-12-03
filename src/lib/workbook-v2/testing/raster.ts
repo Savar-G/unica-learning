@@ -2,6 +2,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import { IMAGE_PIXELS_PER_INCH, type Ink, type PageModel, type Rect } from "../contract";
 import { barOf, linesOf } from "./fake-typesetter";
+import { INK_GREYS } from "../line-graph";
 
 const pixels = (points: number) => Math.round((points * IMAGE_PIXELS_PER_INCH) / 72);
 
@@ -34,7 +35,7 @@ export function paintSmooth({ width, height, grey }: Canvas, r: Rect, value = 0)
 }
 
 export function paintInk(canvas: Canvas, ink: Ink): void {
-  if (ink.kind === "fill") paint(canvas, ink.rect);
+  if (ink.kind === "fill") paint(canvas, ink.rect, INK_GREYS[ink.color] ?? 0);
   else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line));
   else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line);
 }

@@ -42,7 +42,9 @@ function answerAt(payload: PublishPayload, number: number, handwriting: Readonly
 }
 
 export async function markPublishedPage(payload: PublishPayload, number: number, bytes: Uint8Array, calibration: ScanCalibrationResult,
-  { alreadyScored = false, handwriting = new Map() }: { alreadyScored?: boolean; handwriting?: ReadonlyMap<string, string> } = {}) {
+  { alreadyScored = false, handwriting = new Map(), drawings = new Map() }: {
+    alreadyScored?: boolean; handwriting?: ReadonlyMap<string, string>; drawings?: ReadonlyMap<string, string>;
+  } = {}) {
   const published = rowsOf(payload, PARENT);
   const page = published.workbook_pages[number - 1];
   const questions = published.workbook_questions.filter(q => q.page_id === page.id);
@@ -63,6 +65,7 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
         return Response.json(items.map(a => ({
           ...scope, item_id: a.itemId, question_number: a.questionNumber, sheet_id: a.sheetId, attempt: a.attempt, snapshot_id: a.snapshotId,
           parts: a.parts, unit: a.unit, answer_kind: a.answerKind, answer_value: a.answerValue, accepted_forms: a.acceptedForms,
+          shape: a.shape, params: a.params,
         })), { headers: { "Content-Range": `*/${items.length}` } });
       }
       if (!url.pathname.endsWith("/rpc/scan_marking_command")) throw Error(url.pathname);
@@ -109,10 +112,10 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
     const content = request.messages.find((m: { role: string }) => m.role === "user").content;
     const metadata: Alias[] = JSON.parse(content[0].text).items;
     requests.push({ metadata, content, auth: new Headers(init?.headers).get("authorization"), serialized });
-    const readings = metadata.map(({ item, region, box }) => {
-      const text = item === "c1" ? (region === "c1-1" ? "9:05" : "9:23") : read(box);
+    const readings = metadata.map(({ item, region, box, kind }) => {
+      const text = item === "c1" ? (region === "c1-1" ? "9:05" : "9:23") : kind === "drawing" ? drawings.get(item) ?? null : read(box);
       return text === null ? { item, region, text, state: "uncertain", issue: "unreadable", verdict: null, reason: null }
-        : { item, region, text, state: "written", issue: null, verdict: null, reason: null };
+        : { item, region, text, state: text === "" ? "blank" : "written", issue: null, verdict: null, reason: null };
     });
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ readings }) } }], usage: { cost: 0.01 } });
   });

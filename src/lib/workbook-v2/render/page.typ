@@ -4,7 +4,8 @@
 #assert(str(sys.version) == model.typst, message: "expected Typst " + model.typst + " and this is " + str(sys.version))
 
 #let points(n) = n * 1pt
-#let colors = (black: black)
+// Black is the ink of text and rules. Each other grey comes from the model, from 0 (black) to 255 (paper).
+#let colors = (black: black) + model.greys.pairs().filter(((name, _)) => name != "black").map(((name, grey)) => (name, luma(grey))).to-dict()
 #let sides = (left: left, center: center, right: right)
 #let origin = top + left
 #let reports = "report" in sys.inputs

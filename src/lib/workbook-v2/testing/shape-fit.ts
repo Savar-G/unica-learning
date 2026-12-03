@@ -1,6 +1,6 @@
 // The fit checks of the harness: the form of each question, and the templates that hold it. They use the function of the bank.
 import type { Answer, Face } from "../contract";
-import { fitProblem, needsOf, tokensOf, type Needs, type PageTemplate } from "../layout/templates";
+import { fitProblem, needsOf, supportsGraphTemplate, tokensOf, type Needs, type PageTemplate } from "../layout/templates";
 import type { Shape } from "../shapes";
 import { formsOf } from "../shapes/shape";
 import type { Limits, Rows } from "./shape-registration";
@@ -25,7 +25,7 @@ export class FitChecks {
     const key = `${template.id} ${form} ${Object.values(needs).join()}`;
     const known = this.known.get(key);
     if (known !== undefined) return known;
-    const fits = fitProblem(template, face, answer) === null;
+    const fits = supportsGraphTemplate(template, this.shape.id) && fitProblem(template, face, answer) === null;
     this.known.set(key, fits);
     return fits;
   }

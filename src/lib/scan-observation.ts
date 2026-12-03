@@ -9,7 +9,8 @@
 // Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { packageItem, type ItemFormat, type QuestionPackage } from "@/lib/question-package";
 import type { AnswerPart } from "@/lib/workbook-v2/contract";
-import type { StepReference, TeachingContext } from "@/lib/workbook-print-contract";
+import { DRAWING_REGION, type LineGraph } from "@/lib/workbook-v2/line-graph";
+import type { Box, StepReference, TeachingContext } from "@/lib/workbook-print-contract";
 import type { AnswerNote } from "@/lib/workbook-v2/answer-kinds";
 
 export const OBSERVATION_VERSION = 1;
@@ -230,6 +231,7 @@ export interface V2MarkingItem {
   snapshotId: string;
   sheetId: string;
   attempt: number;
+  drawing?: { box: Box; graph: LineGraph; visible: boolean };
 }
 
 export interface PageForObservation {
@@ -252,7 +254,7 @@ export function expectedItems(page: PageForObservation): ExpectedItem[] {
     identity: { workbookId: page.workbookId, printedRevision: page.printedRevision, pageId: page.pageId, itemId: q.v2.itemId },
     number: q.number,
     method: "code",
-    scoredRegions: q.v2.parts.map(part => part.name),
+    scoredRegions: [...q.v2.parts.map(part => part.name), ...(q.v2.drawing ? [DRAWING_REGION] : [])],
     mastery: { eligible: false, reason: "no-item-step" },
     teaching: { version: 2, sheetId: q.v2.sheetId, attempt: q.v2.attempt,
       curriculum: { key: "workbook-v2", version: q.v2.snapshotId }, part: q.v2.sheetId, slot: q.v2.itemId, practiceType: null, itemStep: null },
