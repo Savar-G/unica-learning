@@ -1,3 +1,4 @@
+import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
@@ -93,4 +94,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineSlopeRegistration,
   lineEquationRegistration,
   parabolaGridRegistration,
+  vertexFormRegistration,
 ];

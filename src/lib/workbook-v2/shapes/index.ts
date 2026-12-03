@@ -1,3 +1,4 @@
+import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineGrid } from "./line-grid";
@@ -91,4 +92,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineSlope,
   lineEquation,
   parabolaGrid,
+  vertexForm,
 ]);
