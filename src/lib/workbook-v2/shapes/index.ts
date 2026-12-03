@@ -1,3 +1,4 @@
+import { quadraticFormula } from "./quadratic-formula";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
@@ -104,4 +105,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rationalize,
   completeSquare,
   squareTerm,
+  quadraticFormula,
 ]);
