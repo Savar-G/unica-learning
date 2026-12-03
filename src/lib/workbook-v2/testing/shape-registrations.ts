@@ -1,3 +1,4 @@
+import { rationalizeFacts } from "./registrations/root-rationalize";
 import { lineIntersectionFacts } from "./registrations/line-intersections";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
@@ -101,4 +102,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   pointSlopeFacts,
   lineInterceptFacts,
   lineIntersectionFacts,
+  rationalizeFacts,
 ];

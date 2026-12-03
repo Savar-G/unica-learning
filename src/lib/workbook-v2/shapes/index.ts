@@ -1,3 +1,4 @@
+import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
@@ -98,4 +99,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   pointSlope,
   lineIntercept,
   lineIntersections,
+  rationalize,
 ]);
