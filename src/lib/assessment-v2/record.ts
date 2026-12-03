@@ -31,7 +31,8 @@ export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, as
     gapTopics,
     levelEvidence: levelEvidence(ladder, line, search, rungOf),
     topicStates: topicStates(line, search, answers, ref),
-    levels: search.outcomes,
+    // A copy: the search's own list belongs to a run that may be remembered and asked for its result again.
+    levels: search.outcomes.map((outcome) => ({ ...outcome })),
     answers: answers.map((given) => ({ ...given, levelId: ladder[rungOf(given.topicId) - 1].id })),
   };
 }

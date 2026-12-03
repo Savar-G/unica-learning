@@ -22,6 +22,18 @@ export const isLevelName = (name: string): boolean => ladderPosition(name) !== n
 /** The number of a numbered level, as `workbooks.levels` holds it; null for Calc 1 and Calc 2, which have none. */
 export const levelNumber = (name: string): number | null => (NUMBERED.test(name) ? Number(name) : null);
 
+/**
+ * The level name of a v2 book or allocation: its own name (workbooks.level_name, which Calc 1 and Calc 2 books always
+ * have), or else the number of its one level. Null unless the name is a level that agrees with the levels: a numbered
+ * level is their one number, and a level with no number has none.
+ */
+export function bookLevelName(levels: readonly number[], levelName?: string | null): string | null {
+  const name = typeof levelName === "string" ? levelName : levels.length === 1 ? String(levels[0]) : null;
+  if (name === null || !isLevelName(name)) return null;
+  const number = levelNumber(name);
+  return (number === null ? levels.length === 0 : levels.length === 1 && levels[0] === number) ? name : null;
+}
+
 /** How a parent sees a level: "Level 7", or the name of a level that has no number, such as "Calc 1". */
 export const levelLabel = (name: string): string => (NUMBERED.test(name) ? `Level ${name}` : name);
 

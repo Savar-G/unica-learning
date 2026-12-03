@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { paceChoiceState, type PaceChoiceState } from "@/lib/child-pace";
 import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
-import { allocationLevelName } from "@/lib/workbook-v2-publish/input";
+import { bookLevelName } from "@/lib/workbook-v2-bank/level-names";
 
 type Db = SupabaseClient<Database>;
 
@@ -15,18 +15,18 @@ function allocatedName(allocation: unknown): string | null {
   if (typeof allocation !== "object" || allocation === null || Array.isArray(allocation)) return null;
   const { levels, levelName } = allocation as Record<string, unknown>;
   if (!Array.isArray(levels) || !levels.every(isCount)) return null;
-  return allocationLevelName({ levels, ...(typeof levelName === "string" && { levelName }) });
+  return bookLevelName(levels, typeof levelName === "string" ? levelName : undefined);
 }
 
 /**
  * The child's last book that is planned or issued, from the books (any status) and the allocations of a book that is
  * not published yet: its number, level name and pages a day. Null when the child has no v2 book, or the newest book is
  * not a v2 book of one level (an older book has no pace that a choice could move). A book of Calc 1 or Calc 2 has no
- * level number; its allocation keeps its name.
+ * level number; workbooks.level_name (and, before it is published, its allocation) keeps its name.
  */
 async function lastBook(admin: Db, parent: string, childId: string): Promise<{ number: number; levelName: string; pagesPerDay: number } | null> {
   const [books, allocations] = await Promise.all([
-    admin.from("workbooks").select("number, generator, levels, pages_per_day").eq("parent_id", parent).eq("child_id", childId).order("number", { ascending: false }).limit(1),
+    admin.from("workbooks").select("number, generator, levels, level_name, pages_per_day").eq("parent_id", parent).eq("child_id", childId).order("number", { ascending: false }).limit(1),
     admin.from("workbook_v2_allocations").select("workbook_number, allocation").eq("parent_id", parent).eq("child_id", childId).order("workbook_number", { ascending: false }).limit(1),
   ]);
   if (books.error || allocations.error) {
@@ -40,7 +40,7 @@ async function lastBook(admin: Db, parent: string, childId: string): Promise<{ n
     return allocated !== null && isCount(pagesPerDay) ? { number: allocation.workbook_number, levelName: allocated, pagesPerDay } : null;
   }
   if (!book || book.generator !== "v2" || !isCount(book.pages_per_day)) return null;
-  const levelName = book.levels.length === 1 ? String(book.levels[0]) : book.levels.length === 0 && allocation?.workbook_number === book.number ? allocated : null;
+  const levelName = bookLevelName(book.levels, book.level_name);
   return levelName === null ? null : { number: book.number, levelName, pagesPerDay: book.pages_per_day };
 }
 

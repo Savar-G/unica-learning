@@ -28,7 +28,7 @@ export function answer(state: PlacementState, question: ServedQuestion, right: b
   const run = runOf(state);
   const served = run.question;
   if (!served) throw new Error("The test is finished.");
-  if (served.topicId !== question.topicId || served.question.id !== question.question.id) {
+  if (!sameQuestion(served, { levelId: question.levelId, topicId: question.topicId, questionId: question.question.id })) {
     throw new Error(`Question ${question.question.id} is not the question served (${served.question.id}).`);
   }
   const after = Object.freeze({ ...state, answers: answerList(state.answers, { topicId: served.topicId, questionId: served.question.id, right }) });
@@ -58,11 +58,25 @@ function runOf(state: PlacementState): Run {
   const run = new Run(state, topics, line);
   for (const [i, past] of state.answers.entries()) {
     if (!run.question) throw new Error("The state has more answers than the test asked.");
-    if (past.questionId !== run.question.question.id) throw new Error(`Answer ${i + 1} does not match the question served.`);
+    if (!sameQuestion(run.question, past) || typeof past.right !== "boolean") {
+      throw new Error(`Answer ${i + 1} does not match the question served.`);
+    }
     run.feed(past.right);
   }
   remember.set(state, run);
   return run;
+}
+
+/**
+ * True when an answer names the question served: its topic and question, and its level when it names one (a saved answer
+ * holds no level; a served question and a recorded answer do). One check for live answers and replayed ones.
+ */
+function sameQuestion(served: ServedQuestion, given: { levelId?: unknown; topicId: unknown; questionId: unknown }): boolean {
+  return (
+    given.topicId === served.topicId &&
+    given.questionId === served.question.id &&
+    (given.levelId === undefined || given.levelId === served.levelId)
+  );
 }
 
 function checkKeys({ ladder, rules }: PlacementInput) {

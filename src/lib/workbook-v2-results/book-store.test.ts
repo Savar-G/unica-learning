@@ -120,6 +120,21 @@ describe("the Supabase book store over PostgREST", () => {
     expect(family.books.map(book => items.filter(item => item.workbookId === book.workbookId).length)).toEqual([2, 3, 4]);
   });
 
+  it("names Calc books by workbooks.level_name past 1,000 books, with no allocation read", async () => {
+    const fake = fakeBookSupabase();
+    const family = emptyFamily();
+    const nameOf = (n: number) => (n % 3 === 0 ? "Calc 1" : n % 3 === 1 ? "Calc 2" : undefined);
+    family.books = Array.from({ length: BOOK_PAGE_ROWS + 5 }, (_, i) => ({
+      workbookId: crypto.randomUUID(), number: i + 1, printedRevision: REV, levels: nameOf(i + 1) ? [] : [12], sheets: [],
+      ...(nameOf(i + 1) ? { levelName: nameOf(i + 1) } : {}),
+    }));
+    await fake.seeder.seed(family);
+    const books = await supabaseBookStore(fake.db).books(family.childId);
+    expect(books.map((b) => b.levelName ?? b.levels.join())).toEqual(family.books.map((b) => b.levelName ?? "12"));
+    expect(fake.calls.filter((c) => c.includes("workbook_v2_allocations"))).toEqual([]);
+    expect(fake.calls.filter((c) => c.startsWith("GET /rest/v1/workbooks"))).toHaveLength(2);
+  });
+
   it("reads the questions with keyset pagination of 1,000 rows and writes the results in one call", async () => {
     const fake = fakeBookSupabase();
     const store = supabaseBookStore(fake.db);

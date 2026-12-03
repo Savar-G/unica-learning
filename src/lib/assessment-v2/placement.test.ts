@@ -162,6 +162,33 @@ describe("answer", () => {
     expect(() => answer(state, other, true)).toThrow(/not the question served/);
   });
 
+  it.each([
+    ["level", (q: ServedQuestion) => ({ ...q, levelId: "lv1" })],
+    ["topic", (q: ServedQuestion) => ({ ...q, topicId: "lv1.a1" })],
+    ["question", (q: ServedQuestion) => ({ ...q, question: { ...q.question, id: "lv1.a1.q0" } })],
+  ])("refuses an answer that names another %s than the question served", (_, tamper) => {
+    const state = begin(5);
+    expect(() => answer(state, tamper(next(state) as ServedQuestion), true)).toThrow(/not the question served/);
+  });
+
+  it.each([
+    ["level", (a: Record<string, unknown>, q: ServedQuestion) => ({ ...a, levelId: q.levelId === "lv1" ? "lv2" : "lv1" })],
+    ["topic", (a: Record<string, unknown>, q: ServedQuestion) => ({ ...a, topicId: q.topicId === "lv1.a1" ? "lv1.a2" : "lv1.a1" })],
+    ["question", (a: Record<string, unknown>) => ({ ...a, questionId: "lv1.a1.q0" })],
+    ["answer value", (a: Record<string, unknown>) => ({ ...a, right: "yes" })],
+  ])("refuses a saved state whose answer names another %s than the question served", (_, tamper) => {
+    const { state, asked } = takeTest(begin(5), knowsUpTo(4));
+    const saved = JSON.parse(JSON.stringify(state)) as PlacementState;
+    for (const at of [0, 4, asked.length - 1]) {
+      const tampered = structuredClone(saved);
+      tampered.answers[at] = tamper(tampered.answers[at] as unknown as Record<string, unknown>, asked[at]) as unknown as PlacementState["answers"][number];
+      expect(() => result(tampered)).toThrow(`Answer ${at + 1} does not match the question served.`);
+    }
+    const named = structuredClone(saved);
+    named.answers = named.answers.map((a, i) => ({ ...a, levelId: asked[i].levelId }));
+    expect(result(named)).toEqual(result(saved));
+  });
+
   it("refuses an answer after the test is finished", () => {
     const { state } = takeTest(begin(5), knowsUpTo(4));
     const question = { levelId: "lv1", topicId: "lv1.a1", question: { id: "lv1.a1.q0", prompt: "" } };
@@ -328,6 +355,24 @@ describe("determinism and plain data", () => {
       expect(Object.isFrozen(value)).toBe(true);
     }
     expect(() => after.answers.push(after.answers[0])).toThrow(TypeError);
+  });
+
+  it("gives each result its own copy, so changing one changes no later result", () => {
+    const { state } = takeTest(begin(6, 42), noisyChild(3));
+    const replayed = () => result(JSON.parse(JSON.stringify(state)) as PlacementState);
+    const first = result(state);
+    first.levels.splice(0);
+    first.answers.splice(0);
+    first.gapTopics.splice(0);
+    first.levelEvidence.splice(0);
+    first.topicStates.splice(0);
+    const second = result(state);
+    for (const list of [second.levels, second.answers, second.gapTopics, second.levelEvidence, second.topicStates] as object[][]) {
+      for (const entry of list) Object.assign(entry, { levelId: "changed", answers: [], right: null, passed: null });
+    }
+    if (second.start) second.start.topicId = "changed";
+    expect(result(state)).toEqual(replayed());
+    expect(result(state).levels.length).toBeGreaterThan(0);
   });
 
   it("answers the same state two ways, each as a replay of its own answers would", () => {

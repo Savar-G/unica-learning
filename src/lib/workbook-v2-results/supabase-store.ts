@@ -6,7 +6,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
-import { allocationLevelName } from "@/lib/workbook-v2-publish/input";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type ChildBankState, type LevelTestState, type PagesRequest, type WriteResultsOutcome } from "./types";
 
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
@@ -80,20 +79,8 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
 }
 
 export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }): BookStore {
-  /** Each book with no level number (Calc 1, Calc 2) with the level name that its allocation keeps. */
-  const withLevelNames = async (rows: BookRow[]): Promise<BookRow[]> => {
-    const unnumbered = rows.filter((b) => b.levels.length === 0).map((b) => b.workbookId);
-    if (unnumbered.length === 0) return rows;
-    const { data, error } = await db.from("workbook_v2_allocations").select("workbook_id, allocation").in("workbook_id", unnumbered);
-    if (error) throw new Error(`book store read level names: ${error.message}`);
-    const names = new Map(data.map((a) => [a.workbook_id, allocationLevelName(a.allocation)]));
-    return rows.map((b) => {
-      const levelName = names.get(b.workbookId);
-      return b.levels.length === 0 && levelName ? { ...b, levelName } : b;
-    });
-  };
-  const books = async (childId: string): Promise<BookRow[]> => withLevelNames((await allKeysetPages("books", (after: number | null) => {
-    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
+  const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
+    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, level_name, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
     if (shipped) q.eq("parent_id", shipped.parentId).eq("status", "shipped").lte("number", shipped.throughBook);
     return after === null ? q : q.gt("number", after);
@@ -101,9 +88,11 @@ export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { pare
     const { bank_snapshot_id: snapshotId, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath } = b;
     return {
       workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels,
+      // A book with no level number (Calc 1, Calc 2) is named by workbooks.level_name, which the database requires then.
+      ...(b.levels.length === 0 && b.level_name ? { levelName: b.level_name } : {}),
       ...(snapshotId && snapshotHash ? { publication: { snapshotId, snapshotHash, inputHash, inputPath } } : {}),
     };
-  }));
+  });
 
   return {
     books,

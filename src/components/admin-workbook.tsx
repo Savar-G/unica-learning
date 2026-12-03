@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
 import { ADMIN_PATH, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
-import type { WorkbookPage, WorkbookQuestion, WorkbookStatus } from "@/lib/workbook-content";
+import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
 import { curriculumFor } from "@/lib/workbook-curriculum";
 import { Chip, Table, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
@@ -232,7 +232,7 @@ export function AdminWorkbook({ email, detail, why, emails }: { email: string; d
       <section className="bk-head" aria-label={`${name}, workbook ${w.number}`}>
         <div className="bk-head-top">
           <span className="bk-who"><b><Link href={childPath(w.childId)}>{child?.first_name ?? w.childId}</Link> · Book {w.number}</b>
-            <span>{w.levels.map((l) => `U${l}`).join(", ")} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific)</span></span>
+            <span>{workbookLevelsText(w)} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific)</span></span>
           <WorkbookStatusChip status={w.status} />
         </div>
         <BookStageTrack stage={stage} />

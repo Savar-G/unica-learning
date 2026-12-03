@@ -1,5 +1,6 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { comesBefore, isLevelName, ladderPosition, levelLabel, levelNumber, topicCodeParts } from "./level-names";
+import { bookLevelName, comesBefore, isLevelName, ladderPosition, levelLabel, levelNumber, topicCodeParts } from "./level-names";
 
 describe("level names", () => {
   it.each([
@@ -16,6 +17,23 @@ describe("level names", () => {
 
   it("gives the number of a numbered level only", () => {
     expect([levelNumber("1"), levelNumber("12"), levelNumber("Calc 1"), levelNumber("Calc 2"), levelNumber("x")]).toEqual([1, 12, null, null, null]);
+  });
+
+  it.each([
+    [[7], null, "7"], [[7], "7", "7"], [[], "Calc 1", "Calc 1"], [[], "Calc 2", "Calc 2"], [[12], undefined, "12"],
+    [[], null, null], [[], "7", null], [[7], "Calc 1", null], [[7], "8", null], [[5, 6], null, null], [[], "Calc 3", null], [[100], null, null],
+  ] as const)("names a book of levels %j and level_name %j as %j", (levels, levelName, name) => {
+    expect(bookLevelName(levels, levelName)).toBe(name);
+  });
+
+  it("names a book only by a level name that agrees with its levels", () => {
+    const names = fc.oneof(fc.integer({ min: 1, max: 30 }).map(String), fc.constantFrom("Calc 1", "Calc 2", "Calc 3", "0", ""));
+    fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 31 }), { maxLength: 3 }), fc.option(names), (levels, levelName) => {
+      const name = bookLevelName(levels, levelName);
+      if (name === null) return;
+      expect(isLevelName(name)).toBe(true);
+      expect(levelNumber(name) === null ? levels : levels.map(String)).toEqual(levelNumber(name) === null ? [] : [name]);
+    }));
   });
 
   it("labels a numbered level by its number and Calc by its name", () => {

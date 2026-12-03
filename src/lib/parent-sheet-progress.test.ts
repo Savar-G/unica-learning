@@ -15,16 +15,15 @@ vi.mock("./workbook-v2-bank/snapshot-read", () => ({
   readSnapshot: async (_store: unknown, id: string) => ({ ok: id === "frozen-row", snapshot }),
 }));
 
-function database(generator: string, pending = false, reads: string[] = [], issued = 2, repeatIndex = 1, levels = [3]) {
+function database(generator: string, pending = false, reads: string[] = [], issued = 2, repeatIndex = 1, levels = [3], levelName = levels.length === 1 ? String(levels[0]) : "Calc 1") {
   const sheets = snapshot.sheets.slice(0, issued);
-  const book = { id: "book", generator, levels, bank_snapshot_id: snapshot.id, bank_snapshot_hash: "hash",
+  const book = { id: "book", generator, levels, level_name: levelName, bank_snapshot_id: snapshot.id, bank_snapshot_hash: "hash",
     number: 1, pages_per_day: 4, parent_id: "family", printed_revision: "rev" };
   const rows: Record<string, object[]> = {
     workbooks: [book],
     bank_snapshots: [{ id: "frozen-row" }],
     scan_marking_revisions: [{ revision: 2, sheet_results_revision: pending ? 1 : 2 }],
     child_bank_state: [], workbook_scan_receipts: [], workbook_pages: [],
-    workbook_v2_allocations: [{ workbook_id: book.id, allocation: { levels, levelName: snapshot.level.name } }],
     workbook_sheets: sheets.map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
       attempt: 1, front_page_number: i * 2 + 1, back_page_number: i * 2 + 2, queue_reason: "new" })),
     child_sheet_results: sheets.map((sheet, i) => ({ id: String(i), workbook_id: book.id, sheet_id: sheet.id,
@@ -60,10 +59,14 @@ describe("parent sheet progress", () => {
     });
   });
 
-  it("labels a Calc 1 book, which has no level number, by its snapshot's level name, and refuses a numbered snapshot for it", async () => {
+  it("labels a Calc 1 book, which has no level number, by workbooks.level_name, and refuses a snapshot of another level", async () => {
     snapshot = calc;
     try {
-      expect(await parentSheetProgress(database("v2", false, [], 2, 1, []), "family", "child")).toMatchObject({ level: "Calc 1", mastered: 1, topic: { code: "Calc 1-1" } });
+      const reads: string[] = [];
+      expect(await parentSheetProgress(database("v2", false, reads, 2, 1, []), "family", "child")).toMatchObject({ level: "Calc 1", mastered: 1, topic: { code: "Calc 1-1" } });
+      expect(reads).not.toContain("workbook_v2_allocations");
+      await expect(parentSheetProgress(database("v2", false, [], 2, 1, [], "Calc 2"), "family", "child")).rejects.toThrow("Invalid workbook level");
+      await expect(parentSheetProgress(database("v2", false, [], 2, 1, [], "7"), "family", "child")).rejects.toThrow("Missing workbook level");
       await expect(parentSheetProgress(database("v2"), "family", "child")).rejects.toThrow("Invalid workbook level");
       snapshot = numbered;
       await expect(parentSheetProgress(database("v2", false, [], 2, 1, []), "family", "child")).rejects.toThrow("Invalid workbook level");

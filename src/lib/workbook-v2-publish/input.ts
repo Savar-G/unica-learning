@@ -11,7 +11,7 @@ import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
-import { isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
+import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
@@ -113,8 +113,7 @@ function levelsOf(levelName: string): number[] | null {
 
 /** The level name of an allocation: its own name, or the number of its one level (allocations of numbered levels hold no name). */
 export function allocationLevelName(allocation: Pick<AllocationRecord, "levels" | "levelName">): string | null {
-  if (allocation.levelName !== undefined) return allocation.levelName;
-  return allocation.levels.length === 1 ? String(allocation.levels[0]) : null;
+  return bookLevelName(allocation.levels, allocation.levelName);
 }
 
 export interface AllocationSource {
