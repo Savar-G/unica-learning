@@ -1,5 +1,17 @@
 import type { Rect } from "./contract";
-import { isRecord, wholeFields } from "./shapes/shape";
+
+// Inlined (not imported from shapes/shape) so this module, which the print contract reaches, never pulls node:crypto into a client bundle.
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+function wholeFields<K extends string>(given: unknown, names: readonly K[]): Record<K, number> | null {
+  if (!isRecord(given)) return null;
+  const out = {} as Record<K, number>;
+  for (const name of names) {
+    const value = given[name];
+    if (typeof value !== "number" || !Number.isSafeInteger(value)) return null;
+    out[name] = value;
+  }
+  return out;
+}
 
 export interface GridPoint { x: number; y: number }
 export interface LineGraph {
@@ -70,5 +82,8 @@ export function isLineGraph(value: unknown): value is LineGraph {
     (line[1].x - line[0].x) * (line[2].y - line[0].y) === (line[1].y - line[0].y) * (line[2].x - line[0].x));
 }
 
+/** The printed grid, in points: its side between the centres of the outside rules, and the width of each rule and of the two axes. */
+export const GRID_SIZE = 120, RULE_WIDTH = 1.35, AXIS_WIDTH = 2.5;
+
 /** The printed grid spans this rectangle between the centres of its outside rules. */
-export const gridRect = ({ x, y }: Rect): Rect => ({ x: x + 28, y: y + 6, w: 120, h: 120 });
+export const gridRect = ({ x, y }: Rect): Rect => ({ x: x + 28, y: y + 6, w: GRID_SIZE, h: GRID_SIZE });

@@ -2,8 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Raster } from "@/lib/scan-calibration";
 import type { DrawingMarkingRegion } from "@/lib/scan-marking-regions";
-import { blankPage, drawGridLabel, drawGridStroke, drawLineGrid, fillBox } from "@/lib/scan-synthetic";
-import { lineGraphOf, type GridPoint, type LineGraph } from "@/lib/workbook-v2/line-graph";
+import { blankPage, drawGridLabel, drawGridStroke, drawLineGrid, fillBox, gridPixel } from "@/lib/scan-synthetic";
+import { AXIS_WIDTH, GRID_SIZE, RULE_WIDTH, lineGraphOf, type GridPoint, type LineGraph } from "@/lib/workbook-v2/line-graph";
 import { readDrawing, visibleRegion } from "./scan-marking-drawing";
 
 const BOX = { x: 20, y: 20, width: 250, height: 250 };
@@ -11,6 +11,7 @@ const ONE = lineGraphOf("line.point-slope", { slope: 1, ordinate: 1 })!; // y = 
 const TWO = lineGraphOf("graph.line-grid", { rising: 0, falling: 0 })!; // ① y = x, ② y = -x on -4..4
 
 type Stroke = readonly [GridPoint, GridPoint];
+type PartResultOrNull = "right" | "wrong" | null;
 interface Ink { strokes?: readonly Stroke[]; labels?: readonly (readonly [GridPoint, number])[]; grid?: boolean; box?: typeof BOX; paint?: (r: Raster) => void }
 function scan(graph: LineGraph, { strokes = [], labels = [], grid = true, box = BOX, paint }: Ink = {}): Raster {
   const r = blankPage(300, 300);
@@ -28,6 +29,15 @@ const p = (x: number, y: number): GridPoint => ({ x, y });
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 const row = (label: number, [a, b]: Stroke, at?: GridPoint) =>
   [label, ...[a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b, ...(at ? [at] : [])].map(q => `${fmt(q.x)},${fmt(q.y)}`)].join(" ");
+
+/** A printed rule photographed dark (a crease, a shadow edge or heavy toner): the rule at `at`, `shift` pixels from its place. */
+const darkRule = (graph: LineGraph, vertical: boolean, at: number, grey: number, shift = 0) => (r: Raster) => {
+  const c = gridPixel(BOX, graph, vertical ? { x: at, y: graph.bottom } : { x: graph.left, y: at });
+  const w = (at === 0 ? AXIS_WIDTH : RULE_WIDTH) * BOX.width / GRID_SIZE;
+  if (vertical) fillBox(r, c.x - w / 2 + shift, BOX.y - 1, w, BOX.height + 2, grey);
+  else fillBox(r, BOX.x - 1, c.y - w / 2 + shift, BOX.width + 2, w, grey);
+};
+const both = (...paints: ((r: Raster) => void)[]) => (r: Raster) => paints.forEach(paint => paint(r));
 
 const RIGHT_ONE: Stroke = [p(-2, -3), p(4, 3)];
 const RISING: Stroke = [p(-3, -3), p(3, 3)], FALLING: Stroke = [p(-3, 3), p(3, -3)];
@@ -59,6 +69,7 @@ describe("a single drawn line", () => {
     expect(mark(ONE, {}, null, said(null, "blank"))).toMatchObject({ result: "blank" });
     expect(mark(ONE, { strokes: [RIGHT_ONE] }, "")).toMatchObject({ result: null, issue: "unreadable" });
     expect(mark(ONE, { paint: r => fillBox(r, 100, 100, 3, 3) }, "")).toMatchObject({ result: null });
+    expect(mark(ONE, { paint: both(darkRule(ONE, false, 1, 60), darkRule(ONE, true, 0, 60)) }, "")).toMatchObject({ result: "blank" });
   });
 
   it("refuses to decide when the printed grid is not where the contract puts it", () => {
@@ -82,12 +93,43 @@ describe("a single drawn line", () => {
   });
 });
 
+describe("printed rules that photograph dark", () => {
+  const FLAT = lineGraphOf("line.point-slope", { slope: 0, ordinate: 1 })!; // y = 1 on x -3..5, y -4..4
+  const ON_AXIS = lineGraphOf("line.point-slope", { slope: 0, ordinate: 0 })!; // y = 0, the x axis
+  const across = (graph: LineGraph, y: number): Stroke => [p(graph.left + 0.5, y), p(graph.left + graph.cells - 0.5, y)];
+  const UP_Y_AXIS: Stroke = [p(0, -3.5), p(0, 3.5)];
+  it.each([
+    ...[60, 100, 120].flatMap(grey => [
+      [`a flat line claimed along a rule at grey ${grey} on an empty grid`, FLAT, { paint: darkRule(FLAT, false, 1, grey) }, row(1, across(FLAT, 1)), null, "unreadable"],
+      [`a flat line claimed along the x axis at grey ${grey} on an empty grid`, ON_AXIS, { paint: darkRule(ON_AXIS, false, 0, grey) }, row(1, across(ON_AXIS, 0)), null, "unreadable"],
+      [`a steep line claimed along the y axis at grey ${grey} on an empty grid`, ONE, { paint: darkRule(ONE, true, 0, grey) }, row(1, UP_Y_AXIS), null, "unreadable"],
+    ] as const),
+    ["a flat line claimed along a dark rule a pixel off its place", FLAT, { paint: darkRule(FLAT, false, 1, 60, 1) }, row(1, across(FLAT, 1)), null, "unreadable"],
+    ["a flat key line drawn on its rule", FLAT, { strokes: [across(FLAT, 1)] }, row(1, across(FLAT, 1)), null, "unreadable"],
+    ["a flat key line drawn on the x axis", ON_AXIS, { strokes: [across(ON_AXIS, 0)] }, row(1, across(ON_AXIS, 0)), null, "unreadable"],
+    ["a flat key line drawn just beside its rule", FLAT, { strokes: [across(FLAT, 1.15)] }, row(1, across(FLAT, 1.15)), "right", null],
+    ["the key line across a dark y axis and a dark rule", ONE, { strokes: [RIGHT_ONE], paint: both(darkRule(ONE, true, 0, 60), darkRule(ONE, false, 1, 60)) }, row(1, RIGHT_ONE), "right", null],
+    ["a wrong line across a dark y axis", ONE, { strokes: [[p(-2, -2), p(4, 4)] as Stroke], paint: darkRule(ONE, true, 0, 60) }, row(1, [p(-2, -2), p(4, 4)]), "wrong", null],
+  ] as const)("%s", (_, graph, ink, text, result, issue) => {
+    expect(mark(graph, ink, text)).toMatchObject({ result, issue });
+  });
+
+  it("never takes a dark rule for a missing label", () => {
+    const strokes = [RISING, FALLING], labels = [[LABEL_2, 2]] as [GridPoint, number][], text = `${row(1, RISING, LABEL_1)}\n${row(2, FALLING, LABEL_2)}`;
+    for (const paint of [darkRule(TWO, false, 3, 60), darkRule(TWO, true, 2, 60), darkRule(TWO, false, 3, 100, -1)]) {
+      expect(mark(TWO, { strokes, labels, paint }, text)).toMatchObject({ result: null, issue: "unreadable" });
+    }
+    expect(mark(TWO, { strokes, labels: [[LABEL_1, 1], [LABEL_2, 2]], paint: darkRule(TWO, false, 3, 60) }, text)).toMatchObject({ result: "right" });
+  });
+});
+
 describe("two labelled lines", () => {
   const both = { strokes: [RISING, FALLING], labels: [[LABEL_1, 1], [LABEL_2, 2]] as [GridPoint, number][] };
   const read = (one: Stroke, two: Stroke, at1 = LABEL_1, at2 = LABEL_2) => `${row(1, one, at1)}\n${row(2, two, at2)}`;
   it.each([
     ["both lines with their labels", both, read(RISING, FALLING), "right", null],
-    ["the labels in the other order", { ...both, labels: [[LABEL_1, 2], [LABEL_2, 1]] as [GridPoint, number][] }, read(FALLING, RISING, LABEL_2, LABEL_1), "wrong", null],
+    // Each line is right for the other key: code cannot tell a swapped pair from a misread label, so the team decides.
+    ["the labels in the other order", { ...both, labels: [[LABEL_1, 2], [LABEL_2, 1]] as [GridPoint, number][] }, read(FALLING, RISING, LABEL_2, LABEL_1), null, "unreadable"],
     ["one right line and one wrong line", { strokes: [RISING, [p(-3, 2), p(3, -4)] as Stroke], labels: [[LABEL_1, 1], [p(1, -3), 2]] as [GridPoint, number][] }, read(RISING, [p(-3, 2), p(3, -4)], LABEL_1, p(1, -3)), "wrong", null],
     ["only one line read", both, row(1, RISING, LABEL_1), null, "unreadable"],
     ["one label read twice", both, `${row(1, RISING, LABEL_1)}\n${row(1, FALLING, LABEL_2)}`, null, "unreadable"],
@@ -99,6 +141,21 @@ describe("two labelled lines", () => {
     ["no lines on an empty grid", {}, read(RISING, FALLING), null, "unreadable"],
   ] as const)("%s", (_, ink, text, result, issue) => {
     expect(mark(TWO, ink, text)).toMatchObject({ result, issue });
+  });
+
+  it("keeps the drawing unsure when one line is unsure, even beside a wrong line", () => {
+    type Line = readonly [Stroke, GridPoint];
+    const first: Record<string, Line> = { right: [RISING, LABEL_1], wrong: [[p(-3, -1.5), p(2, 3.5)], p(0.5, 2.9)], unsure: [[p(-3, -2.58), p(3, 3.42)], p(2, 3.3)] };
+    const second: Record<string, Line> = { right: [FALLING, LABEL_2], wrong: [[p(-3, 2), p(3, -4)], p(1, -3)], unsure: [[p(-3, 3.42), p(3, -2.58)], p(2, -2.5)] };
+    const expected: Record<string, PartResultOrNull> = {
+      "right right": "right", "right wrong": "wrong", "right unsure": null,
+      "wrong right": "wrong", "wrong wrong": "wrong", "wrong unsure": null,
+      "unsure right": null, "unsure wrong": null, "unsure unsure": null,
+    };
+    for (const [pair, result] of Object.entries(expected)) {
+      const [[one, at1], [two, at2]] = [first[pair.split(" ")[0]], second[pair.split(" ")[1]]];
+      expect([pair, mark(TWO, { strokes: [one, two], labels: [[at1, 1], [at2, 2]] }, read(one, two, at1, at2)).result]).toEqual([pair, result]);
+    }
   });
 });
 
@@ -120,11 +177,11 @@ describe("the drawing check as a property", () => {
     return [at(lo), at(hi)];
   };
 
-  it("marks every key line right, read within a tenth of a cell", () => {
+  it("marks every key line right, read within a tenth of a cell, and leaves a flat line on its printed rule to the team", () => {
     fc.assert(fc.property(single, ({ graph, jitter: [ja, jb] }) => {
-      const stroke = across(graph, graph.lines[0]);
+      const stroke = across(graph, graph.lines[0]), flat = graph.lines[0][0].y === graph.lines[0][2].y;
       const said = row(1, [{ x: stroke[0].x, y: stroke[0].y + ja }, { x: stroke[1].x, y: stroke[1].y + jb }]);
-      expect(readDrawing(region(graph), { state: "written", text: said, issue: null, verdict: null, reason: null }, said, scan(graph, { strokes: [stroke] })).result).toBe("right");
+      expect(readDrawing(region(graph), { state: "written", text: said, issue: null, verdict: null, reason: null }, said, scan(graph, { strokes: [stroke] })).result).toBe(flat ? null : "right");
     }), { numRuns: 60, seed: 302 });
   });
 
@@ -137,11 +194,22 @@ describe("the drawing check as a property", () => {
     }), { numRuns: 60, seed: 302 });
   });
 
-  it("never scores a claimed line on an empty grid", () => {
-    const text = fc.oneof(fc.string(), fc.constantFrom(row(1, RIGHT_ONE), row(1, RISING), `${row(1, RISING, LABEL_1)}\n${row(2, FALLING, LABEL_2)}`));
-    fc.assert(fc.property(fc.constantFrom(ONE, TWO), text, fc.constantFrom("written", "uncertain"), (graph, said, state) => {
-      expect(readDrawing(region(graph), { state, text: said, issue: null, verdict: null, reason: null }, said, scan(graph)).result).toBeNull();
-    }), { numRuns: 60, seed: 302 });
+  it("never scores a claimed line on an empty grid, even where printed rules or axes photograph dark", () => {
+    const rule = fc.record({ vertical: fc.boolean(), index: fc.integer({ min: 0, max: 8 }), grey: fc.constantFrom(60, 100, 120), shift: fc.constantFrom(-1, 0, 1) });
+    const fixed = fc.constantFrom(row(1, RIGHT_ONE), row(1, RISING), `${row(1, RISING, LABEL_1)}\n${row(2, FALLING, LABEL_2)}`);
+    fc.assert(fc.property(fc.constantFrom(ONE, TWO), fc.array(rule, { maxLength: 2 }), fc.oneof(fc.string(), fixed, fc.constant("along")), fc.constantFrom("written", "uncertain"),
+      (graph, rules, choice, state) => {
+        const lines = rules.map(({ vertical, index }) => {
+          const at = (vertical ? graph.left : graph.bottom) + index, q = (t: number) => vertical ? p(at, graph.bottom + t) : p(graph.left + t, at);
+          return { stroke: [q(0.5), q(graph.cells - 0.5)] as Stroke, label: q(graph.cells / 2 + 1.3) };
+        });
+        // A claim along the dark rules, with each label on a dark rule too.
+        const along = lines.length >= graph.lines.length
+          ? graph.lines.map((_, i) => row(i + 1, lines[i].stroke, graph.lines.length === 2 ? lines[1 - i].label : undefined)).join("\n") : row(1, RIGHT_ONE);
+        const said = choice === "along" ? along : choice;
+        const paint = both(...rules.map(({ vertical, index, grey, shift }) => darkRule(graph, vertical, (vertical ? graph.left : graph.bottom) + index, grey, shift)));
+        expect(readDrawing(region(graph), { state, text: said, issue: null, verdict: null, reason: null }, said, scan(graph, { paint })).result).toBeNull();
+      }), { numRuns: 200, seed: 302 });
   });
 });
 

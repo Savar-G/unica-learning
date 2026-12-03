@@ -326,11 +326,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     expect(JSON.stringify(marked.requests[0].metadata)).not.toContain('"lines":');
   });
 
-  it("marks a wrong line and the correct lines with swapped labels as wrong", async () => {
+  it("marks a wrong line wrong, and leaves correct lines with swapped labels to the team", async () => {
+    // Code sees that each label is ink, not which digit it is, so a swapped pair reads like a misread label.
     const swapped = rising.replace(/^1/, "2") + "\n" + falling.replace(/^2/, "1");
     const marked = await run([wrong, swapped], [wrong, swapped]);
-    expect(marked.rows.map(row => row.observation.regions.map(r => r.result))).toEqual([["right", "wrong"], ["right", "wrong"]]);
-    expect(marked.rows.map(row => row.observation.result)).toEqual(["wrong", "wrong"]);
+    expect(marked.rows.map(row => row.observation.regions.map(r => r.result))).toEqual([["right", "wrong"], ["right", null]]);
+    expect(marked.rows.map(row => [row.observation.result, row.observation.state])).toEqual([["wrong", "scored"], [null, "pending"]]);
+    expect(waitsForTeam(marked.rows[1])).toBe(true);
   });
 
   it("preserves boxed marks when strokes are missing, duplicated, or cut off", async () => {

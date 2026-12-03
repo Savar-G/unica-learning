@@ -146,11 +146,16 @@ Levels 9 to 12 can print `line-graphs-1x3`: each question has its answer box and
 The reader gets the grid's origin and size, never its key. It reports each stroke as a label and 3 points (and the label's centre for two lines). `readDrawing` (`src/lib/scan-marking-drawing.ts`) then checks the straightened page in pixels:
 
 - The printed grey rules must be at their contract places. If not, the issue is `alignment`.
-- Each claimed stroke must be ink along its length, so a claimed line on an empty grid is never scored. A blank needs the reader's blank and no ink.
-- Each key point within 0.24 cells of the line (with ink at 2 key points) is right. A key point at least 0.45 cells from every line that the ink allows is wrong. Anything between, a missing or unclear label, or extra strokes stay pending for the team.
-- A grid not wholly inside the photo is `cut-off`, is never sent to the reader or the second look, and stays pending.
+- No pixel on a printed rule or axis is child ink. Each band is the rule's printed width (1.35 pt, or 2.5 pt for the x and y axes) plus 1.5 image pixels on each side. A shadow, a crease or heavy toner can make a rule as dark as pencil, so a dark rule is never a stroke, a label or a reason for a blank to fail.
+- Each claimed stroke must be ink along its length, so a claimed line on an empty grid is never scored. Points that lie on a rule with no ink beside them show nothing. At least a third of the points along a stroke must show, so a stroke drawn on a rule or an axis (every flat line, y = k) stays pending for the team. A blank needs the reader's blank and no ink.
+- Each key point within 0.24 cells of the read line (with 2 key points that are not clear paper) is right. The read line can sit up to the ink radius (0.17 cells) from the pencil, so the pencil itself can be about 0.30 cells from a key point and still be right. A key point at least 0.45 cells from every line that the ink allows is wrong. Anything between, or a missing or unclear label, stays pending for the team.
+- Extra ink of up to about one cell of stroke (a stray mark) is ignored. More extra ink makes the drawing pending (`multiple-marks`).
+- With two lines, code checks that each label is ink near its own line, but not which digit it is. When each line is right for the other line's key, the drawing stays pending instead of wrong, because a misread label gives the same reading.
+- A grid not wholly inside the photo is `cut-off`, is never sent to the reader or the second look, and stays pending. An `alignment` or `read-failed` grid is not sent to the second look either: the second reading sees the same pixels, so it cannot settle it.
 
-The drawing counts as one more part of the item: a right box never hides a wrong, missing or unsure line, and a right line never hides a wrong box. The tests use synthetic straightened scans only. A physical-photo check of real pencil lines is still needed.
+**Unsure wins over wrong.** The same rule applies to the lines of one drawing and to the parts of an item: any unsure part keeps the result unsure (pending). Otherwise one wrong part makes it wrong, and every part must be right for right. The drawing counts as one more part of the item: a right box never hides a wrong, missing or unsure line, and a right line never hides a wrong box. A wrong box beside an unsure line stays pending.
+
+The tests use synthetic straightened scans only. A physical-photo check of real pencil lines is still needed.
 
 ### Time log rules (UNI-246)
 

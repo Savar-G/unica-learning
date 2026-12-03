@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { applyTransform, perspectiveTransform, type Raster } from "@/lib/scan-calibration";
 import type { Box, Point, ScanMark } from "@/lib/workbook-print-contract";
-import type { LineGraph } from "@/lib/workbook-v2/line-graph";
+import { AXIS_WIDTH, GRID_SIZE, RULE_WIDTH, type LineGraph } from "@/lib/workbook-v2/line-graph";
 
 export const blankPage = (width: number, height: number): Raster => ({ width, height, channels: 1, data: new Uint8Array(width * height).fill(248) });
 
@@ -192,12 +192,13 @@ export function cutOut(r: Raster, b: Box): Raster {
   return { width: b.width, height: b.height, channels: r.channels, data: out };
 }
 
-/** A printed coordinate grid as a scan shows it: grey rules (as `GRAPH_GREY`) on paper, inside `box`. */
+/** A printed coordinate grid as a scan shows it: grey rules (as `GRAPH_GREY`) on paper, inside `box`, with the thicker axes. */
 export function drawLineGrid(r: Raster, box: Box, graph: LineGraph, rule = 184) {
-  const step = box.width / graph.cells;
+  const step = box.width / graph.cells, perPoint = box.width / GRID_SIZE, thin = RULE_WIDTH * perPoint;
   for (let i = 0; i <= graph.cells; i++) {
-    fillBox(r, box.x + i * step - 1, box.y - 1, 3, box.height + 2, rule);
-    fillBox(r, box.x - 1, box.y + i * step - 1, box.width + 2, 3, rule);
+    const vw = (graph.left + i === 0 ? AXIS_WIDTH : RULE_WIDTH) * perPoint, hh = (graph.bottom + graph.cells - i === 0 ? AXIS_WIDTH : RULE_WIDTH) * perPoint;
+    fillBox(r, box.x + i * step - vw / 2, box.y - thin / 2, vw, box.height + thin, rule);
+    fillBox(r, box.x - thin / 2, box.y + i * step - hh / 2, box.width + thin, hh, rule);
   }
 }
 

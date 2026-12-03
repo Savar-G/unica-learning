@@ -1,7 +1,7 @@
 import type { Raster } from "@/lib/scan-calibration";
 import type { DrawingMarkingRegion } from "@/lib/scan-marking-regions";
 import { MODEL_READING_ISSUES, type ReadingIssue, type RegionReading } from "@/lib/scan-observation";
-import { DRAWING_REGION, type GridPoint } from "@/lib/workbook-v2/line-graph";
+import { AXIS_WIDTH, DRAWING_REGION, GRID_SIZE, RULE_WIDTH, type GridPoint } from "@/lib/workbook-v2/line-graph";
 
 export type DrawingRaster = Raster;
 
@@ -12,6 +12,10 @@ export type DrawingRaster = Raster;
  * WRONG: a key point lies at least this far from every line the ink allows. Between RIGHT and WRONG the team decides.
  */
 const INK = 0.17, RIGHT = 0.24, WRONG = 0.45;
+/** Image pixels a printed rule may sit from where the contract puts it: the alignment check finds each rule within one pixel, plus scan blur. */
+const RULE_JITTER = 1.5;
+/** What the photo shows near a point: child ink, clear paper, or only printed rules (a darkened rule is never child ink, so it shows nothing). */
+type Seen = "ink" | "clear" | "hidden";
 const coordinate = /^-?\d{1,2}(?:\.\d{1,2})?,-?\d{1,2}(?:\.\d{1,2})?$/;
 interface Trace { a: GridPoint; b: GridPoint; label?: GridPoint }
 const distance = (a: GridPoint, b: GridPoint) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -19,6 +23,9 @@ const along = (a: GridPoint, b: GridPoint, t: number) => ({ x: a.x + (b.x - a.x)
 const offset = (a: GridPoint, b: GridPoint, p: GridPoint) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / distance(a, b);
 const position = (a: GridPoint, b: GridPoint, p: GridPoint) =>
   ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y)) / distance(a, b) ** 2;
+
+/** A drawing issue that code found in the page's pixels. A second reading sees the same pixels, so it cannot settle it. */
+export const rasterIssue = (regions: readonly RegionReading[]) => regions.some(r => r.regionId === DRAWING_REGION && (r.issue === "alignment" || r.issue === "read-failed"));
 
 /** A drawing region is read only when the whole printed grid is inside the photo. Every other region is read as before. */
 export const visibleRegion = (region: { kind: string; visible?: boolean }) => region.kind !== DRAWING_REGION || region.visible === true;
@@ -50,11 +57,18 @@ function gridImage(raster: Raster, { box, graph }: DrawingMarkingRegion) {
   if (raster.channels !== 1 || x < 1 || y < 1 || x + width >= raster.width || y + height >= raster.height || Math.abs(width - height) > 1 || width / graph.cells < 9) return null;
   const step = width / graph.cells, top = graph.bottom + graph.cells;
   const pixel = (u: number, v: number) => raster.data[Math.round(v) * raster.width + Math.round(u)];
-  const isDark = (u: number, v: number) => pixel(u, v) < 128;
   const toPixel = (p: GridPoint) => ({ x: x + (p.x - graph.left) * step, y: y + (top - p.y) * height / graph.cells });
+  // The bands of the printed rules and the thicker axes. A shadow, a crease or heavy toner can make a rule as dark as pencil,
+  // so no pixel in a band is ever child ink: a stroke on a rule cannot be seen, and a dark rule cannot be a stroke or a label.
+  const perPoint = width / GRID_SIZE, rowStep = height / graph.cells;
+  const onRule = (d: number, axis: boolean) => Math.abs(d) <= (axis ? AXIS_WIDTH : RULE_WIDTH) * perPoint / 2 + RULE_JITTER;
+  const printed = (u: number, v: number) => {
+    const i = Math.round((u - x) / step), j = Math.round((v - y) / rowStep);
+    return onRule(u - x - i * step, graph.left + i === 0) || onRule(v - y - j * rowStep, top - j === 0);
+  };
   const dark: GridPoint[] = [];
   for (let v = Math.ceil(y); v < y + height; v++) for (let u = Math.ceil(x); u < x + width; u++) {
-    if (isDark(u, v)) dark.push({ x: (u - x) / step + graph.left, y: top - (v - y) * graph.cells / height });
+    if (pixel(u, v) < 128 && !printed(u, v)) dark.push({ x: (u - x) / step + graph.left, y: top - (v - y) * graph.cells / height });
   }
   // A light print rule and light paper must both be visible across the grid. A white fill, a dark shadow,
   // reduced contrast or a shifted grid therefore cannot give a blank or a mark.
@@ -73,14 +87,15 @@ function gridImage(raster: Raster, { box, graph }: DrawingMarkingRegion) {
     if (!ruleSeen(false)) missingRows++;
     if (missingCols > 1 || missingRows > 1) return null;
   }
-  const nearby = (p: GridPoint) => {
+  // Ink beside a rule shows. A point on a rule with no ink beside it shows nothing: the rule may cover the stroke there.
+  const seen = (p: GridPoint): Seen => {
     const at = toPixel(p), radius = step * INK;
     for (let u = Math.ceil(at.x - radius); u <= at.x + radius; u++) for (let v = Math.ceil(at.y - radius); v <= at.y + radius; v++) {
-      if (u >= x && u < x + width && v >= y && v < y + height && Math.hypot(u - at.x, v - at.y) <= radius && isDark(u, v)) return true;
+      if (u >= x && u < x + width && v >= y && v < y + height && Math.hypot(u - at.x, v - at.y) <= radius && !printed(u, v) && pixel(u, v) < 128) return "ink";
     }
-    return false;
+    return printed(at.x, at.y) ? "hidden" : "clear";
   };
-  return { dark, nearby };
+  return { dark, seen };
 }
 
 /** Each line whose ends move up to INK across the stroke: the ink found along the read stroke allows all of them. */
@@ -105,12 +120,14 @@ export function readDrawing(region: DrawingMarkingRegion, read: Record<string, u
   const segments = read.state === "written" && text ? transcribedLines(text, region) : null;
   if (!segments) return answer(null, "unreadable");
   if (segments.length === 2 && segments.every(({ a, b }, i) => [a, b].every(p => offset(segments[1 - i].a, segments[1 - i].b, p) < 0.45))) return answer(null, "multiple-marks");
-  // A claimed stroke must be ink in the photo: most samples along it are dark and no gap is longer than two samples.
+  // A claimed stroke must be ink in the photo. Samples hidden by a printed rule show nothing either way, so at least a third of
+  // the samples must be visible (a stroke along a rule never is), most visible samples are dark, and no gap is longer than two
+  // visible samples.
   for (const { a, b } of segments) {
     const count = Math.ceil(distance(a, b) * 12);
-    const present = Array.from({ length: count + 1 }, (_, i) => ink.nearby(along(a, b, i / count)));
-    if (present.filter(Boolean).length / present.length < 0.85 ||
-      present.some((hit, i) => !hit && present[i + 1] === false && present[i + 2] === false)) return answer(null, "unreadable");
+    const visible = Array.from({ length: count + 1 }, (_, i) => ink.seen(along(a, b, i / count))).filter(s => s !== "hidden");
+    if (visible.length < (count + 1) / 3 || visible.filter(s => s === "ink").length / visible.length < 0.85 ||
+      visible.some((s, i) => s === "clear" && visible[i + 1] === "clear" && visible[i + 2] === "clear")) return answer(null, "unreadable");
   }
   const residual = ink.dark.filter(p => segments.every(({ a, b }) => offset(a, b, p) > 0.25));
   const labels = segments.flatMap(({ label }) => label ?? []);
@@ -122,12 +139,18 @@ export function readDrawing(region: DrawingMarkingRegion, read: Record<string, u
   })) return answer(null, "unreadable");
   const offStroke = residual.filter(p => labels.every(label => distance(p, label) >= 0.55)).length;
   if (offStroke > Math.max(20, ink.dark.length * 0.18)) return answer(null, "multiple-marks");
-  const checks = segments.map((trace, index) => {
-    const key = region.graph.lines[index], { a, b } = trace;
+  const check = (trace: Trace, key: GridPoint[]) => {
+    const { a, b } = trace;
     if (allowedLines(trace).every(([p, q]) => key.some(k => offset(p, q, k) >= WRONG))) return "wrong";
-    const inked = key.filter(p => position(a, b, p) >= -0.05 && position(a, b, p) <= 1.05 && ink.nearby(p)).length;
+    // At least two key points lie along the read stroke and are not clear paper (a key point on a rule shows nothing).
+    const inked = key.filter(p => position(a, b, p) >= -0.05 && position(a, b, p) <= 1.05 && ink.seen(p) !== "clear").length;
     return key.every(p => offset(a, b, p) <= RIGHT) && inked >= 2 ? "right" : null;
-  });
-  // One clearly wrong line makes the drawing wrong. Otherwise each line must be clearly right.
-  return checks.includes("wrong") ? answer("wrong") : checks.every(check => check === "right") ? answer("right") : answer(null, "unreadable");
+  };
+  const keys = region.graph.lines, checks = segments.map((trace, i) => check(trace, keys[i]));
+  // Code sees that each label is ink, not which digit it is. When each line is right for the other line's key, a misread
+  // label would turn a right drawing wrong, so the team decides.
+  if (segments.length === 2 && checks.includes("wrong") && segments.every((trace, i) => check(trace, keys[1 - i]) === "right")) return answer(null, "unreadable");
+  // As for the parts of an item: an unsure line keeps the drawing unsure, even beside a wrong one. Otherwise one wrong line
+  // makes the drawing wrong, and each line must be right for a right drawing.
+  return checks.includes(null) ? answer(null, "unreadable") : checks.includes("wrong") ? answer("wrong") : answer("right");
 }

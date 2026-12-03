@@ -18,10 +18,10 @@ import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
 import type { SkillMark } from "@/lib/assessment/skill-state";
 import type { HelpMark } from "@/lib/needs-help";
 import type { ScanCleanFailure } from "@/lib/scan-states";
-import { readDrawing, visibleRegion, type DrawingRaster } from "@/lib/scan-marking-drawing";
+import { rasterIssue, readDrawing, visibleRegion, type DrawingRaster } from "@/lib/scan-marking-drawing";
 
 export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v11";
-export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v1";
+export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v2";
 export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
 /**
  * The second look (decision 2026-11-13): the answers MARKING_MODEL leaves unsure are read once more by this model, on the
@@ -208,7 +208,7 @@ export function markingSecondLookRequest(frame: MarkingFrame, image: Uint8Array,
 export function unsureItems(observations: readonly Observation[], frame: MarkingFrame, asked?: readonly string[]): string[] {
   const held = new Set(expectedItems(frame).filter(e => heldIssue(frame, e.number)).map(e => e.identity.itemId));
   const cutDrawings = new Set(frame.questions.flatMap(q => q.v2?.drawing?.visible === false ? [q.v2.itemId] : []));
-  return observations.filter(o => o.method === "code" && o.state === "pending" && (!asked || asked.includes(o.identity.itemId)) && !held.has(o.identity.itemId) && !cutDrawings.has(o.identity.itemId)).map(o => o.identity.itemId);
+  return observations.filter(o => o.method === "code" && o.state === "pending" && (!asked || asked.includes(o.identity.itemId)) && !held.has(o.identity.itemId) && !cutDrawings.has(o.identity.itemId) && !rasterIssue(o.regions)).map(o => o.identity.itemId);
 }
 /**
  * The second look's marks replace the first read's only where the first was unsure and the second is a mark (scored).

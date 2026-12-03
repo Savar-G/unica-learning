@@ -5,7 +5,7 @@ import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { expectedItems, firstObservation, itemKey, markingEvent, observationProblem, PHOTO_ISSUES, type Observation } from "@/lib/scan-observation";
-import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
+import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
 import type { AiJsonRequest } from "@/lib/ai-client";
 import { markingEscalationClient } from "@/lib/scan-marking-ai";
 import { checkQuestionPackage, workedSteps, type NumberValue, type Operation, type QuestionPackage } from "@/lib/question-package";
@@ -19,6 +19,7 @@ import { cropPlan } from "@/lib/scan-calibration";
 import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
 import { divisionAnswer, productAnswer } from "@/lib/workbook-v2/shapes/whole-arithmetic";
 import { lineGraphOf } from "@/lib/workbook-v2/line-graph";
+import { v2MarkedParts } from "@/lib/scan-marking-v2";
 import { blankPage, drawGridStroke, drawLineGrid } from "@/lib/scan-synthetic";
 import { V2_SCAN_LAYOUT_VERSION, type AnswerPart } from "@/lib/workbook-v2/contract";
 import type { PagePrintContract } from "@/lib/workbook-print-contract";
@@ -2102,6 +2103,24 @@ describe("v2 answer layouts", () => {
       expect(marked.regions[0].result).toBe(box === "-1" ? "right" : box === "5" ? "wrong" : "blank");
     });
 
+    it("marks every box and drawing pair with one rule: unsure wins over wrong, and wrong over right", () => {
+      const parts: AnswerPart[] = [{ name: "answer", kind: "signed-number", value: "-1" }];
+      const reading = (regionId: string, result: "right" | "wrong" | "blank" | null) =>
+        ({ regionId, text: result === "blank" ? "" : "x", value: null, certainty: result ? "certain" as const : "uncertain" as const, result, issue: result ? null : "unreadable" as const });
+      // Rows: the box. Columns: the drawing, in the order right, wrong, blank, unsure.
+      const grid = {
+        right: ["right", "wrong", null, null],
+        wrong: ["wrong", "wrong", "wrong", null],
+        blank: [null, "wrong", "blank", null],
+        unsure: [null, null, null, null],
+      } as const;
+      const results = ["right", "wrong", "blank", null] as const;
+      for (const [box, row] of Object.entries(grid)) {
+        const boxResult = box === "unsure" ? null : box as "right" | "wrong" | "blank";
+        expect(results.map(drawn => v2MarkedParts(parts, [reading("answer", boxResult), reading("drawing", drawn)]).result)).toEqual(row);
+      }
+    });
+
     it("never reads a cut-off grid or a grid with no image, and keeps its box reading", () => {
       const cut = drawingFrame(false);
       expect(markDrawn("-1", RIGHT, RIGHT, cut)).toMatchObject({ result: null, state: "pending", issue: "cut-off" });
@@ -2118,6 +2137,8 @@ describe("v2 answer layouts", () => {
       expect(visible.items.map(i => i.kind)).toEqual(["text", "drawing"]);
       expect(visible.items[1]).toEqual({ item: "i1", region: "r1-2", box: grid, reach: grid, kind: "drawing", grid: { left: graph.left, bottom: graph.bottom, cells: graph.cells, lineCount: 1 } });
       expect(visible.system).toContain("For a drawing region");
+      // Drawing pages change what the reader is sent, so v2 readings record a new prompt version.
+      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v2");
       expect(cut.items.map(i => i.kind)).toEqual(["text"]);
       expect(sent(v2Frame([{ name: "answer", kind: "signed-number", value: "-1" }])).system).not.toContain("For a drawing region");
     });
@@ -2131,6 +2152,17 @@ describe("v2 answer layouts", () => {
       expect(mergeSecondLook(first, second, asked).observations[0]).toMatchObject({ result: "right", state: "scored" });
       const cut = drawingFrame(false);
       expect(unsureItems(readMarkingOutput(cut, texts(["-1", null]), { raster: photo(RIGHT) }), cut)).toEqual([]);
+    });
+
+    it("never pays for a second look at a grid that code could not check in its pixels", () => {
+      const f = drawingFrame(), unprinted = blankPage(300, 380);
+      drawGridStroke(unprinted, grid, graph, ...strokes[RIGHT]);
+      for (const [box, raster, issue] of [["-1", unprinted, "alignment"], [null, unprinted, "alignment"], ["-1", undefined, "read-failed"], [null, undefined, "read-failed"]] as const) {
+        const first = readMarkingOutput(f, texts([box, RIGHT]), { raster });
+        expect(first[0]).toMatchObject({ result: null, state: "pending" });
+        expect(first[0].regions[1]).toMatchObject({ regionId: "drawing", issue });
+        expect(unsureItems(first, f)).toEqual([]);
+      }
     });
   });
 

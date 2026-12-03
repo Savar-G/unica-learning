@@ -68,7 +68,7 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `4dee79c89374c255450f975f9d26543bf9f0398f`.
+Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `9b733ea0cbcf50ca9895a0d229bc49472aebcd2b`.
 
 Engine `2.0.0-s14` prints word-problem units beneath the answer box. Replay `2.0.0-s13` with commit `1ceaf7b3ed7e2e5cdcbf11f06922ef348a874cbe`. For `2.0.0-s12`, use commit `ed42c34c14ded6a623d4c3ffdef28479130612af` with its pinned Typst and fonts.
 
