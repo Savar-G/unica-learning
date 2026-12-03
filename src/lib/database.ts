@@ -195,7 +195,26 @@ type NullArgs = KnownArgs<{
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
   : never;
-type Functions = { [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F] } & {
+// Postgres does not expose nullable result columns for table-returning functions.
+type NullableResultColumns = {
+  scan_review_offers: "page_number";
+  scan_manual_review_queue: "page_number" | "book_number";
+  scan_review_admin_items: "page_number" | "book_number" | "reason";
+  place_review_on_page: "old_photo_id";
+};
+type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
+  ? Fns[F]["Returns"] | null
+  : F extends keyof NullableResultColumns
+    ? Fns[F]["Returns"] extends (infer Row)[]
+      ? { [K in keyof Row]: K extends NullableResultColumns[F] ? Row[K] | null : Row[K] }[]
+      : never
+    : Fns[F]["Returns"];
+type Functions = {
+  [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
+    : F extends keyof NullableResultColumns | "dismiss_scan_manual_review"
+      ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
+      : Fns[F]
+} & {
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

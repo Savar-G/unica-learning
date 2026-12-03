@@ -1,12 +1,13 @@
 "use client";
 
-// Parent account screens for the online assessment (#62, D-082): signup, sign-in, the children list.
 // Server writes go through /api/account/*; the browser holds only the publishable key and the parent's own session.
+import { interestPickerOpen } from "@/lib/learning-style";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CURRICULA, EMAIL, type CurriculumId } from "@/lib/signup";
 import type { StartState } from "@/lib/assessment";
+import { InterestPicker } from "@/components/interest-picker";
 import { gradeLabel, gradeShort } from "@/lib/assessment/grades";
 import { normalizePhone } from "@/lib/phone-number";
 import { goalsPath } from "@/lib/child-goals";
@@ -87,9 +88,6 @@ const described = (id: string, bad: boolean | undefined, hint = false) =>
 /** A new family's first child: no province until the parent chooses one (D-234). */
 const FIRST_CHILD: ChildInput = { firstName: "", grade: 4, province: "" as CurriculumId };
 
-/**
- * First name, grade and province of one child. An empty province shows "Choose a province" until one is picked.
- */
 function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean }) {
   return (
     <>
@@ -116,6 +114,7 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
           {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{CURRICULA[k]}</option>)}
         </select>
       </Field>
+      {interestPickerOpen() && <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />}
     </>
   );
 }
@@ -640,6 +639,7 @@ export function AddChild({ province }: { province: CurriculumId }) {
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const creationId = useRef<string | null>(null);
   if (!open) return <button className="btn ghost" type="button" onClick={() => setOpen(true)}>Add another child</button>;
 
   const submit = async (e: FormEvent) => {
@@ -653,16 +653,17 @@ export function AddChild({ province }: { province: CurriculumId }) {
       return;
     }
     setBusy(true);
-    const res = await post("/api/account/children", { ...child, firstName: child.firstName.trim() });
+    creationId.current ??= crypto.randomUUID();
+    const res = await post("/api/account/children", { ...child, creationId: creationId.current, firstName: child.firstName.trim() });
     setBusy(false);
     if (!res.ok) {
       setFailure(res.error ?? "store_failed");
       return;
     }
+    creationId.current = null;
     track("child_added", { curriculum: child.province });
     setChild({ firstName: "", grade: 4, province: child.province });
     setOpen(false);
-    // D-325: the new child's goals step, then back to Parent home.
     router.push(goalsPath("/account"));
   };
 

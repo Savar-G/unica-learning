@@ -29,7 +29,7 @@ describe("replay", () => {
     expect(result).toMatchObject({ ok: true, pdfSha256: expected.pdfSha256, pages: 8 });
   });
 
-  it("matches the pre-change child-scoped repeat input, page models, image and PDF hashes", async () => {
+  it("pins the child-scoped repeat input and its under-box layout, images and PDF", async () => {
     const first = request({ snapshot: FULL_BOOK_SNAPSHOT });
     const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
     const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
@@ -39,20 +39,20 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // Produced at 3fa4438f0694e534fc70b7db763a9e4c84d33bd5 with the same fixture and renderer.
+    // The repeat input is unchanged. The output hashes pin the s14 word-problem layout.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("86fcbcfe1d47468be2ed683d7fd6d1edb64a84e4f688f722e936454d0d711a2b");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("17458d55c6961997ddc83c750d463a1b67aaae668b49b50ba59b471e27c640e4");
-    expect(sha256(result.pdf)).toBe("dab42f9acbe619bcd1eeae283ee65351dcc07723b96ad3b5be263663547964e3");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("54802dc36cfcf0bf5aa7ea1808230d73b5de0dd228cf0ce93dc43084b7e601e7");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("5376c838276c6d0fab3c0a831b1b6ea80835f85f9d031eaa839af6e3afdbea88");
+    expect(sha256(result.pdf)).toBe("4f6d157ce8dee271909fc76b12ea194e7640273a001f285adf7b13b16cccb006");
   });
 
-  it("names the archived engine before drawing a book saved with s11", async () => {
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
-    const result = await replayBook(older, { ...expected, engineVersion: "2.0.0-s11" }, renderer);
+    const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: "2.0.0-s11", actual: "2.0.0-s12" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s14" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });

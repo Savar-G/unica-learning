@@ -141,13 +141,13 @@ function figurePrint({ figure: { parts, totalLabel }, prompt, blank }: FigureFac
 
 const STORY = PRINT_RULES.story;
 
-/** The flow text across the top of the question, and the unit right after the reach of the answer area, in the middle of its height. */
+/** The flow text across the top of the question, and the unit below the answer reach, aligned with the box. */
 function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
   return [
     { text: null, rect: { x: question.x, y: question.y + STORY.top, w: question.w, h: STORY.flow.h }, flow: tokens },
-    beside(unit, right(area.reach), STORY.unit.w, area.answer, "left"),
+    text(unit, area.answer.x, question.y + STORY.unit.top, right(question) - area.answer.x, TEXT_HEIGHT, "left"),
   ];
 }
 

@@ -1,3 +1,13 @@
+import { rationalizeFacts } from "./registrations/root-rationalize";
+import { lineIntersectionFacts } from "./registrations/line-intersections";
+import { pointSlopeFacts } from "./registrations/line-point-slope";
+import { lineInterceptFacts } from "./registrations/line-intercept";
+import { vertexFormRegistration } from "./registrations/graph-vertex-form";
+import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { lineSlopeRegistration } from "./registrations/graph-line-slope";
+import { lineEquationRegistration } from "./registrations/line-equation";
+import { lineGridRegistration } from "./registrations/graph-line-grid";
+import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
 import { inequalityRegistration } from "./registrations/ineq-linear";
 import { simplifyRootRegistration } from "./registrations/root-simplify";
@@ -83,4 +93,14 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   productRootRegistration,
   inequalityRegistration,
   complexRegistration,
+  rationalRootsRegistration,
+  lineGridRegistration,
+  lineSlopeRegistration,
+  lineEquationRegistration,
+  parabolaGridRegistration,
+  vertexFormRegistration,
+  pointSlopeFacts,
+  lineInterceptFacts,
+  lineIntersectionFacts,
+  rationalizeFacts,
 ];

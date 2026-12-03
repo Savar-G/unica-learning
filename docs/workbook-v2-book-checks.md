@@ -46,7 +46,7 @@ Layout check, sheet "times-facts", page 121, slot "answer-3": the image has ink 
 | Level | `page-order` | Pages that do not print the planned sheets in their order, front then back (every book) |
 | Level | `day-start` | A first page of a day with no time log, or another page with one, read in the order of the pages (every book; `planBook` checks it before drawing too) |
 | Level | `repeats-first`, `order` | In a whole book: a repeat after a new sheet, or repeats or new sheets out of snapshot order |
-| Level | `pages-a-day` | In a whole book: a day with another number of pages than `pagesPerDay` (only the last day may have one more sheet, when the book's sheet count is even), or a first sheet that does not start a day. `planNextBook` refuses a book that breaks this rule (`wrongDay` in `assemble/plan-book.ts`), for example a short queue that leaves 2 sheets at 6 pages a day |
+| Level | `pages-a-day` | In a whole book: a day whose sheet count differs from the [rounded schedule for that physical book](workbook-v2-assembler.md#book-size), or a first sheet that does not start a day. `planNextBook` refuses a book that breaks this rule (`wrongDay` in `assemble/plan-book.ts`), for example a short queue that leaves 2 sheets at 6 pages a day |
 
 Selection 2 compares the printed assignment of each listed shape with an optimal legal assignment across both sides. It minimizes repeats within sides first, then repeats across the sheet, then seen questions, runs unchanged from the last attempt, and exposure age. The planner and checker split rows that share no eligible facts. Two matching problems bound the cost of the remaining choices. One uses the capacity of groups of overlapping runs. The other allows the facts of an ordered row to be chosen separately. For small pools, a table records a lower bound for each count of ordered rows and mixed questions supplied. It can share the choices of ordered rows on the same side with the same length. It keeps disjoint run domains separate. The planner must match each chosen run to a legal row and include that row's history cost. If the scores differ or the match fails, the search fixes real rows and checks the remaining domains again. It stops a branch when its bound rules out a better assignment. It can still examine many branches when the bounds do not settle the result. The checker also uses the indexed skip-count space.
 
@@ -68,7 +68,9 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-This release records engine `2.0.0-s12` because question selection can change the printed pages. A replay of a book saved with `2.0.0-s11` reports the engine difference before rendering. Use Git commit `d94c3932a4db052c26d6e33ce2d68dc17c48aa68` and its pinned Typst and fonts to replay that book. The same replay command accepts a saved bundle offline.
+Engine `2.0.0-s14` prints word-problem units beneath the answer box. Replay `2.0.0-s13` with commit `1ceaf7b3ed7e2e5cdcbf11f06922ef348a874cbe`. For `2.0.0-s12`, use commit `ed42c34c14ded6a623d4c3ffdef28479130612af` with its pinned Typst and fonts.
+
+The previous release recorded engine `2.0.0-s12` because question selection can change the printed pages. A replay of a book saved with `2.0.0-s11` reports the engine difference before rendering. Use Git commit `d94c3932a4db052c26d6e33ce2d68dc17c48aa68` and its pinned Typst and fonts to replay that book. The same replay command accepts a saved bundle offline.
 
 ## Timing (target: under 5 s)
 

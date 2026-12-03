@@ -1,3 +1,4 @@
+import type { Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
 // the file store. Each has a memory adapter (memory-store.ts) and a Supabase adapter (supabase-store.ts), and both pass the
 // tests of publish-store.test.ts. The engine (src/lib/workbook-v2) knows none of this.
@@ -6,6 +7,7 @@ import type { PagePrintContract, PrintedRegion, ScanManifest } from "@/lib/workb
 import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { LevelConfig } from "@/lib/workbook-v2/assemble/level-config";
+import type { PacePreference } from "@/lib/workbook-v2/assemble/pace-choice";
 import type { ChildPosition, QueueReason } from "@/lib/workbook-v2/assemble/position";
 import type { HistoryScope, IssuedHistory } from "./printed-history";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
@@ -18,10 +20,8 @@ export interface PublishRequest {
   childId: string;
   snapshot: unknown;
   sheets: PlannedBookSheet[];
-  /**
-   * The pages a day set for this book (product spec 7.2). Each day has half as many sheets, and the last day may have one
-   * more so that the book has an even number of sheets. When absent, it is twice the sheets of day 1.
-   */
+  volume?: Volume;
+  /** Requested daily average. Older requests infer it from the first day. */
   pagesPerDay?: number;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
@@ -37,9 +37,13 @@ export interface PaceHistory {
 }
 
 /** Server-side plan request. The caller supplies the sample minimum, estimator and child's position. */
-export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay"> {
+export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume"> {
   position: ChildPosition;
   levelConfig: LevelConfig;
+  /** The saved parent choice, when the caller has one for this schedule. */
+  paceChoice?: PacePreference;
+  /** Allows the job to publish a second physical book under a distinct retry key. */
+  secondRequestKey?: string;
   minimumReadDays: number;
   /** If no permitted pace fits this estimate, the job returns invalid before it reserves a book. */
   estimateMinutesPerPage: (days: readonly ReadPracticeDay[]) => number;
@@ -66,6 +70,7 @@ export interface AllocationRecord {
   snapshotId: string;
   snapshotHash: string;
   levels: number[];
+  volume?: Volume;
   pagesPerDay: number;
   book: BookInputJson;
   /** The book uses its family's region, pinned at allocation. */

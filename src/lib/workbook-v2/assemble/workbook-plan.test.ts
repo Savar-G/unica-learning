@@ -1,3 +1,4 @@
+import { volumeSchedule } from "./physical-schedule";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
@@ -8,6 +9,7 @@ import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { TEMPLATES } from "../layout/templates";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
+import { applyPaceChoice, type PaceChoice, type PaceRange } from "./pace-choice";
 import { DEFAULT_DAYS, DEFAULT_ITEMS_PER_BOOK, readLevelConfig, WORKBOOK_1_PACES, type LevelConfig } from "./level-config";
 import { COVER_PAGES, historyFromBooks, MAX_SHEETS, MAX_TOTAL_PAGES, nextBookSheets, planNextBook } from "./plan-book";
 import { position, type ChildPosition, type IssuedSheet, type QueueEntry, type ScanReceipt, type SheetResultRecord } from "./position";
@@ -123,14 +125,14 @@ const daysOf = (plan: Planned) => plan.coverFacts.days.map((d) => d.sheetIds.map
 }));
 
 describe("W1-1: a level config is data", () => {
-  it("plans 104, 84, 64 and 44 pages for the four Workbook 1 configs of UNI-167, 10 days each, with no level named", () => {
+  it("plans the midpoint pace for each Workbook 1 config, 10 days each, with no level named", () => {
     const totals = WORKBOOK_1_PACES.map(({ config }) => {
       const plan = planned(placed("child-1", empty()), config, "book-1");
-      expect(plan.coverFacts.days.map((d) => d.sheets)).toEqual(Array(DEFAULT_DAYS).fill(config.pagesPerDay / 2));
+      expect(plan.coverFacts.days).toHaveLength(DEFAULT_DAYS);
       expect([plan.coverFacts.pagesPerDay, plan.coverFacts.minutesPerPage]).toEqual([config.pagesPerDay, config.minutesPerPage]);
       return plan.coverFacts.totalPages;
     });
-    expect(totals).toEqual([104, 84, 64, 44]);
+    expect(totals).toEqual([96, 76, 56, 56]);
   });
 
   it("has the pace and the mastery line of each level from 2 to 12 as data", () => {
@@ -139,15 +141,14 @@ describe("W1-1: a level config is data", () => {
       return `${name}: ${pagesPerDay}p ${minutesPerPage}m ${masteryPercent}%`;
     });
     expect(table).toEqual([
-      "2: 10p 2m 90%", "3: 10p 2m 90%", "4: 10p 2m 90%", "5: 10p 2m 90%", "6: 10p 2m 90%",
-      "7: 8p 3m 80%", "8: 8p 3m 80%", "9: 8p 3m 80%", "10: 6p 4m 80%", "11: 4p 6m 80%", "12: 4p 6m 80%",
+      "2: 9p 2m 90%", "3: 9p 2m 90%", "4: 9p 2m 90%", "5: 9p 2m 90%", "6: 9p 2m 90%",
+      "7: 7p 3m 80%", "8: 7p 3m 80%", "9: 7p 3m 80%", "10: 5p 4m 80%", "11: 5p 6m 80%", "12: 5p 6m 80%",
     ]);
     expect(WORKBOOK_1_PACES.flatMap((p) => p.names)).toHaveLength(11);
     for (const { config } of WORKBOOK_1_PACES) expect(readLevelConfig(config)).toEqual({ ok: true, config: { ...config, days: DEFAULT_DAYS, maxItemsPerBook: DEFAULT_ITEMS_PER_BOOK } });
   });
 
   it.each<[string, unknown, RegExp]>([
-    ["an odd number of pages a day", { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 }, /Pages a day must be an even whole number, 2 or more, not 9/],
     ["0 pages a day", { pagesPerDay: 0, minutesPerPage: 2, masteryPercent: 90 }, /not 0/],
     ["pages a day that are not whole", { pagesPerDay: 2.5, minutesPerPage: 2, masteryPercent: 90 }, /not 2.5/],
     ["0 minutes a page", { pagesPerDay: 10, minutesPerPage: 0, masteryPercent: 90 }, /Minutes a page must be a number more than 0, not 0/],
@@ -208,14 +209,14 @@ describe("W1-1: a level config is data", () => {
   });
 
   it("names every problem of a config at once", () => {
-    const read = readLevelConfig({ pagesPerDay: 3, minutesPerPage: 0, masteryPercent: 0, days: 0 });
+    const read = readLevelConfig({ pagesPerDay: 1, minutesPerPage: 0, masteryPercent: 0, days: 0 });
     expect(read.ok ? 0 : read.problems.length).toBe(4);
   });
 });
 
 describe("W1-2: Workbook 1 is the same for every child who starts at the same sheet", () => {
   it("gives two children the same sheets, attempts, day starts and cover facts, and other numbers", () => {
-    const config = paceOf("3");
+    const config = { ...paceOf("3"), pagesPerDay: 10 };
     const [a, b] = ["child-a", "child-b"].map((childId) => nextBook(childId, empty(), config, `${childId}-book-1`, "3-9-4"));
     const sheetsOf = (plan: Planned) => plan.request.sheets.map(({ sheetId, attempt, startsDay }) => ({ sheetId, attempt, startsDay }));
     expect(sheetsOf(a)).toEqual(sheetsOf(b));
@@ -255,8 +256,6 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
   });
 
   it.each<[string, Partial<LevelConfig>, string | undefined, RegExp]>([
-    ["59 sheets", { pagesPerDay: 2, days: 59 }, undefined, /at most 58 sheets .* asks for 59/],
-    ["60 sheets", { pagesPerDay: 12, days: 10 }, undefined, /at most 58 sheets .* asks for 60/],
     ["an odd count with no sheet left to round up", { pagesPerDay: 6, days: 1 }, "3-20-8", /has 3 sheets, and a book needs an even number of sheets/],
   ])("refuses %s", (_name, change, startSheetId, problem) => {
     const outcome = planWorkbook({ bookId: "book-1", childId: "child-1", snapshot: LEVEL_3, position: placed("child-1", empty(), startSheetId), levelConfig: { pagesPerDay: 2, minutesPerPage: 2, masteryPercent: 90, ...change }, qrTokens: tokens(120, "x") });
@@ -295,7 +294,7 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
 
 describe("W1-4: the cover facts of each day", () => {
   it("lists every topic of a day in the order met, with no limit, the repeats, and every sheet on one day", () => {
-    const config = paceOf("3");
+    const config = { ...paceOf("3"), pagesPerDay: 10 };
     const plan = nextBook("child-1", empty(), config, "book-1", "3-7-8");
     const one = plan.coverFacts.days[0];
     expect(one.topics).toEqual([{ id: "topic-7", code: "3-7", title: "Topic 3-7" }, { id: "topic-8", code: "3-8", title: "Topic 3-8" }]);
@@ -365,10 +364,10 @@ describe("W1-5: the sample book of product spec 16.5", () => {
 });
 
 describe("W1-6: the scenarios of product spec 2.3", () => {
-  const LEVEL_3_PACE = paceOf("3");
+  const LEVEL_3_PACE = { ...paceOf("3"), pagesPerDay: 10 };
 
   it("S1: repeats a failed sheet, goes on past the unmarked days 8 to 10, and a late fail on those days opens the book after", () => {
-    const pace = paceOf("7");
+    const pace = { ...paceOf("7"), pagesPerDay: 8 };
     const book1 = nextBook("child-1", empty(), pace, "book-1");
     expect(book1.sheets.map((s) => s.sheetId)).toEqual(range("3-7", 1, "3-10", 10));
     const history = printed(empty(), book1, 1, DAYS_1_TO_7, failing("3-9-3"), pace.masteryPercent);
@@ -449,7 +448,7 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
     const l6 = validateSnapshot(rawLevel6);
     if (!l6.ok) throw new Error(l6.problems.join("\n"));
     const order6 = [...l6.snapshot.sheets.keys()];
-    const config = paceOf("6");
+    const config = { ...paceOf("6"), pagesPerDay: 10 };
     const book1 = nextBook("child-1", empty(), config, "book-1", undefined, { snapshot: l6.snapshot });
     expect(book1.sheets[0].sheetId).toBe("6-1-1");
     expect(book1.sheets.map((s) => s.sheetId)).toEqual(order6.slice(0, 50));
@@ -458,5 +457,69 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
     expect(book2.sheets.map((s) => s.sheetId)).toEqual(order6.slice(50, 100));
     expect(book2.sheets.every((s) => s.attempt === 1)).toBe(true);
     expect(placed("child-1", history, undefined, l6.snapshot).done).toEqual(order6.slice(0, 50));
+  });
+});
+
+describe("UNI-225: a parent asks for more or fewer pages a day in the next book", () => {
+  const RANGE: PaceRange = { min: 6, max: 10 };
+  const BASE: LevelConfig = { pagesPerDay: 8, minutesPerPage: 2, masteryPercent: 90 };
+
+  /** Book 2 of an invented child whose Book 1 ran at 8 pages a day, with the parent's choice. */
+  function bookTwo(choice: PaceChoice | null, range: PaceRange = RANGE, base: LevelConfig = BASE): { plan: Planned; book1: Planned } {
+    const book1 = nextBook("child-9", empty(), base, "book-1");
+    const where = placed("child-9", printed(empty(), book1, 1, ALL_DAYS, allMastered, base.masteryPercent));
+    if (choice === null) return { plan: planned(where, base, "book-2"), book1 };
+    const applied = applyPaceChoice(base, range, choice);
+    if (!applied.ok) throw new Error(applied.problems.join("\n"));
+    const chosen = nextBookSheets(where, { pagesPerDay: applied.config.pagesPerDay, days: DEFAULT_DAYS });
+    if (typeof chosen[0] === "string") throw new Error((chosen as string[]).join("\n"));
+    const outcome = planWorkbook({ bookId: "book-2", childId: "child-9", snapshot: LEVEL_3, position: where, levelConfig: base, paceChoice: { choice, range }, qrTokens: tokens(2 * chosen.length, "book-2") });
+    if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+    return { plan: outcome, book1 };
+  }
+
+  it("changes the pages a day by one whole sheet in the chosen direction, in whole days, within 120 pages", () => {
+    const more = bookTwo("more").plan, fewer = bookTwo("fewer").plan, keep = bookTwo("keep").plan;
+    expect([more, keep, fewer].map((p) => p.coverFacts.pagesPerDay)).toEqual([10, 8, 6]);
+    expect([more, keep, fewer].map((p) => p.coverFacts.days.map((d) => d.sheets))).toEqual([Array(10).fill(5), Array(10).fill(4), Array(10).fill(3)]);
+    expect([more, keep, fewer].map((p) => p.coverFacts.totalPages)).toEqual([104, 84, 64]);
+    for (const plan of [more, keep, fewer]) expect(plan.coverFacts.totalPages).toBeLessThanOrEqual(MAX_TOTAL_PAGES);
+    expect(more.pace).toMatchObject({ choice: "more", from: 8, pagesPerDay: 10, outcome: "more" });
+    expect(fewer.pace).toMatchObject({ outcome: "fewer", minutesPerDay: 12 });
+  });
+
+  it("keep as is plans the same book as no choice at all", () => {
+    const { plan: none } = bookTwo(null), { plan: keep } = bookTwo("keep");
+    // The QR texts differ only because each helper names them its own way.
+    expect([keep.sheets, keep.coverFacts]).toEqual([none.sheets, none.coverFacts]);
+  });
+
+  it("goes on from the child's place in the queue and leaves the planned Book 1 as it was", () => {
+    const { plan, book1 } = bookTwo("more");
+    expect(plan.sheets[0].sheetId).toBe(book1.sheets.at(-1) ? ORDER[ORDER.indexOf(book1.sheets.at(-1)!.sheetId) + 1] : "");
+    expect(book1.coverFacts.pagesPerDay).toBe(8);
+    expect(book1.sheets).toHaveLength(40);
+  });
+
+  it.each<[number, number, number[]]>([[7, 72, [76]], [11, 112, [116]], [13, 132, [68, 72]], [15, 152, [80, 80]], [12, 120, [64, 64]]])("plans a %i page average across physical covers", (target, pages, totals) => {
+    const where = placed("child-9", empty());
+    const qrTokens = tokens(pages, "physical");
+    const plan = planWorkbook({ bookId: "first", secondBookId: "second", childId: where.childId, snapshot: LEVEL_3,
+      position: where, levelConfig: { ...BASE, pagesPerDay: target === 7 ? 9 : target - 2, maxItemsPerBook: 4000 },
+      paceChoice: { range: { min: 8, max: 10 }, choice: target === 7 ? "fewer" : "more" }, qrTokens });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.books.map(b => b.coverFacts.totalPages)).toEqual(totals);
+    expect(plan.books.flatMap(b => b.sheets.map(s => s.sheetId))).toEqual(where.queue.slice(0, pages / 2).map(s => s.sheetId));
+    expect(plan.books.flatMap(b => b.request.sheets.flatMap(s => [s.qr.front, s.qr.back]))).toEqual(qrTokens);
+    for (const b of plan.books) {
+      if (b.volume) expect(volumeSchedule(target, b.volume)?.lengths).toEqual(b.coverFacts.days.map(day => day.sheets));
+    }
+    if (target === 11) expect(plan.coverFacts.days.map(d => d.sheets)).toEqual([5,6,5,6,5,6,5,6,5,7]);
+  });
+
+  it("refuses a book that the request cannot size, with the problem", () => {
+    const where = placed("child-9", empty());
+    const out = planWorkbook({ bookId: "book-2", childId: "child-9", snapshot: LEVEL_3, position: where, levelConfig: BASE, paceChoice: { choice: "more", range: { min: 3, max: 4 } }, qrTokens: [] });
+    expect(out.ok).toBe(false);
   });
 });

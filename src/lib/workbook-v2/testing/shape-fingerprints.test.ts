@@ -6,7 +6,7 @@ import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Face } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
-import { shapeLibrary, type Shape } from "../shapes";
+import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { mulColumn } from "../shapes/mul-column";
 import { wholeNumber } from "../shapes/shape";
 import { addItem, addQuestions, addRegistration, addShape, lessRegistration, lessShape, type AddLimits, type AddQuestion, type LessLimits, type LessQuestion } from "./example-shapes";
@@ -154,7 +154,11 @@ describe("the command", () => {
     mkdirSync(missing);
     mkdirSync(changed);
     const fileName = fingerprintFileName("mul.column");
-    writeFileSync(join(missing, fileName), fingerprintFileText("mul.column", olderVersions));
+    // The command can regenerate current versions only. Seed every historical version.
+    for (const [id, shape] of SHAPES) {
+      const history = Object.fromEntries(Object.entries(committed[id]).filter(([v]) => v !== String(shape.version)));
+      if (Object.keys(history).length) writeFileSync(join(missing, fingerprintFileName(id)), fingerprintFileText(id, history));
+    }
     writeFileSync(join(changed, fileName), fingerprintFileText("mul.column", { ...olderVersions, [current]: A }));
     const [added, refused] = await Promise.all([run(missing), run(changed, "--shape", "mul.column")]);
     expect(added).toEqual({ code: 0, output: expect.stringContaining(`mul.column@${current}`) as unknown });

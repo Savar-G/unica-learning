@@ -26,7 +26,8 @@ vi.mock("@/lib/scan-photo-check-start", () => ({ startPhotoCheck: async (_a: unk
 vi.mock("@/lib/scan-crops", () => ({ readScanPreview: async () => ({ status: later.preview }), runScanCrops: async (store: { finish?: unknown }, ref: { photo: string }) => { if (store.finish) return { status: later.retake, reason: "qr-mismatch", original: later.retakeOriginal }; if (later.fail) throw new Error("storage"); later.crops.push(ref.photo); return { status: "ready" }; } }));
 vi.mock("@/lib/scan-photo-image", () => ({
   readScanBody: async () => new Uint8Array([1]),
-  normalizeScanPhoto: async (_input: Uint8Array, _limits: unknown, contractFor: (token: string) => Promise<unknown>) => {
+  normalizeScanPhoto: async (_input: Uint8Array, _limits: unknown, contractFor: (token: string) => Promise<unknown>, allowUnreadable = false) => {
+    if (!f.normalize && allowUnreadable && f.refuse === "qr") return { bytes: new Uint8Array([1]), width: 10, height: 20, token: "", spread: null };
     if (!f.normalize) throw new Error(f.refuse);
     if (layoutRow.value) {
       layoutRow.result = await contractFor("qrTokenLeft000000000");
@@ -69,6 +70,8 @@ vi.mock("@/lib/scan-photo-server", () => ({
       if (name === "change_scan_photo" && args.p_action === "save") f.saved.push(args.p_id!);
       if (name === "change_scan_photo" && args.p_action === "delete") { f.deleted.push(args.p_id!); return { data: "deleted" }; }
       // The swap rechecks under the family lock; `keep` is its answer for a photo sent or marked meanwhile.
+      if (name === "stage_unmatched_scan" || name === "finish_unmatched_scan") return { data: true };
+      if (name === "retain_scan_manual_review") return { data: true };
       if (name === "stage_scan_retake") return { data: true };
       if (name === "commit_scan_retake") {
         if (f.keep) return { data: "duplicate" };
@@ -97,6 +100,17 @@ afterEach(() => { setProductObserver(null); vi.unstubAllEnvs(); vi.restoreAllMoc
 it("stores one normalized photo with zero AI dispatches when a key is configured", async () => {
   expect((await put()).status).toBe(200); expect(f.uploads).toBe(1);
   expect(f.calls).toEqual(["start_scan_photo", "identify_scan_photo", "finish_scan_photo"]);
+  expect(ai).not.toHaveBeenCalled();
+});
+
+it.each(["qr", "page"])("offers a normalized %s refusal without submitting it", async (reason) => {
+  vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
+  f.normalize = reason !== "qr";
+  f.identify = "page";
+  expect(await (await put()).json()).toEqual({ error: reason });
+  expect(f.calls).toEqual(["start_scan_photo", ...(reason === "qr" ? [] : ["identify_scan_photo"]), "stage_unmatched_scan", "finish_unmatched_scan"]);
+  expect(f.uploads).toBe(1);
+  expect(f.cleaned).toEqual([]);
   expect(ai).not.toHaveBeenCalled();
 });
 
@@ -303,6 +317,22 @@ it.each(["refused", "review"])("keeps a saved photo when the replacement has a %
   expect(f.cleaned).toEqual([id]);
   expect(f.uploads).toBe(0);
   expect(f.calls).not.toContain("stage_scan_retake");
+});
+
+it("retains the second QR-matched refusal for opt-in review when the flag is on", async () => {
+  vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
+  f.identify = "duplicate";
+  f.held = { id: "old", printed_revision: "r1", sent_at: null };
+  f.calibration = { state: "refused", printed_revision: "r1" };
+  later.retake = "refused";
+  const response = await put();
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: "flat" });
+  expect(f.uploads).toBe(1);
+  expect(f.calls).toContain("retain_scan_manual_review");
+  expect(f.calls).not.toContain("commit_scan_retake");
+  expect(f.deleted).toEqual([]);
+  expect(f.cleaned).toEqual([]);
 });
 
 it("keeps a page's photo that is ready, still being checked, of another printing or sent: the new photo is a duplicate (F5)", async () => {

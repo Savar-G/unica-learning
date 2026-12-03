@@ -174,6 +174,38 @@ describe("the templates of tokens", () => {
     expect(answers[10][0] - answers[0][0]).toBe(246);
   });
 
+  it.each([1, 2, 4, 8, 10, 11, 12, 19])("use the practice area for %i facts per side", (count) => {
+    const snapshot = structuredClone(factsSnapshot);
+    const sheet = snapshot.sheets[0];
+    for (const side of [sheet.front, sheet.back]) {
+      side.rows.shift();
+      side.rows[0].items = count;
+    }
+    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+
+    for (const page of plan.pages) {
+      const labels = regions(page, "label");
+      const numbered = plan.items.filter((item) => item.side === page.side).map((item) => String(item.number));
+      expect(labels.flatMap(texts)).toEqual(numbered);
+      expect(regions(page, "slot").every(({ rect }) => rect.h === regions(facts, "slot")[0].rect.h)).toBe(true);
+      if (count === 1) {
+        const slot = one(page, "slot").rect;
+        const heading = one(page, "heading").rect;
+        expect(slot.x + slot.w / 2).toBeCloseTo(heading.x + heading.w / 2);
+        continue;
+      }
+      const leftCount = Math.ceil(count / 2);
+      expect(labels.slice(0, leftCount).every(({ rect }) => rect.x === labels[0].rect.x)).toBe(true);
+      expect(labels.slice(leftCount).every(({ rect }) => rect.x > labels[0].rect.x)).toBe(true);
+      for (const column of [labels.slice(0, leftCount), labels.slice(leftCount)]) {
+        expect(column.every(({ rect }, i) => i === 0 || rect.y > column[i - 1].rect.y)).toBe(true);
+        if (column.length > 1) expect(column[column.length - 1].rect.y - column[0].rect.y).toBeGreaterThan(300);
+      }
+    }
+  });
+
   it("keep the answer areas of a side in one or two columns, wherever the blank stands", () => {
     expect([facts, sums, blanks, short, long].map((page) => columnsOf(page).length)).toEqual([2, 1, 1, 2, 2]);
     const kinds = new Set(book.items.filter((i) => i.id.startsWith(`${blanks.id}/`)).map((i) => (i.question as { blank: string }).blank));
@@ -438,7 +470,7 @@ describe("the template of word problems", () => {
     expect(lowest).toBeLessThan(700);
   });
 
-  it("puts the number beside the first line of the text, the text across the place, the work below it and the unit after the area", () => {
+  it("puts the number beside the first line of the text, the text across the place, the work below it and the unit beneath the area", () => {
     for (const [page, x] of [[front, 90], [back, 36]] as const) {
       [82, 287, 492].forEach((y, i) => {
         const n = i + 1;
@@ -447,7 +479,7 @@ describe("the template of word problems", () => {
         expect(own(page, n, "work").map((w) => [w.rect, w.ink])).toEqual([[r(x + 22, y + 82, 220, 104), []]]);
         expect(own(page, n, "answer")[0].rect).toEqual(r(x + 267.2, y + 91.6, 72, 42));
         expect(own(page, n, "reach")[0].rect).toEqual(r(x + 248, y + 82, 120, 61.2));
-        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 368, y + 98.6, 118, 28), size: 16, weight: 400, align: "left" });
+        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 267.2, y + 146, 218.8, 28), size: 16, weight: 400, align: "left" });
         expect(own(page, n, "question")[0].rect).toEqual(r(x + 22, y, 464, 186));
       });
     }

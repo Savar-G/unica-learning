@@ -1,3 +1,11 @@
+import { rationalize } from "./rationalize";
+import { lineIntersections } from "./line-intersections";
+import { pointSlope, lineIntercept } from "./point-slope";
+import { vertexForm } from "./vertex-form";
+import { parabolaGrid } from "./parabola-grid";
+import { lineSlope, lineEquation } from "./line-through-points";
+import { lineGrid } from "./line-grid";
+import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
 import { inequality } from "./inequality";
 import { simplifyRadical, radicalProduct } from "./radical";
@@ -82,4 +90,14 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   radicalProduct,
   inequality,
   complexProduct,
+  rationalRoots,
+  lineGrid,
+  lineSlope,
+  lineEquation,
+  parabolaGrid,
+  vertexForm,
+  pointSlope,
+  lineIntercept,
+  lineIntersections,
+  rationalize,
 ]);

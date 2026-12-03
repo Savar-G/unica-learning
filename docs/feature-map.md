@@ -116,6 +116,7 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Skill Map | `/admin/skill-map` | Curriculum skill graph |
 | Scans List | `/admin/scans` | Uploaded scans & escalation queue |
 | Scan Detail | `/admin/scans/[id]` | Crops, calibration & marking inspection |
+| Scan Placement Queue | `/admin/scans/manual-review` | Place and mark a submitted photo, or dismiss and delete it |
 | Work Reviews | `/admin/reviews` | Human review queue |
 | Maya Calls List | `/admin/maya` | Voice/chat call records |
 | Maya Call Detail | `/admin/maya/[id]` | Transcript, board replay, flags |

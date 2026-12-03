@@ -1,5 +1,4 @@
-// The page templates: fixed rectangles in points. Nothing here depends on what a page holds. The design of the
-// templates is not chosen yet; these prove the path. A template writes both sides out from the same numbers: the
+// The page templates: rectangles in points. A template writes both sides out from the same numbers: the
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 
@@ -58,7 +57,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 
 /**
  * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
- * the right of the work area with the unit after its reach. The question holds them all; only the text and the unit ink it.
+ * the right of the work area with the unit below its reach. The question holds them all; only the text and the unit ink it.
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
@@ -73,6 +72,8 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   /** The largest question that each place holds, under the names that `needsOf` uses. */
   holds: Needs;
   sides: Record<Side, { frame: PageFrame; places: P[] }>;
+  /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
+  endBlankLayout?: EndBlankLayout;
 }
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -180,21 +181,51 @@ const WIDE_FACT = { number: 36.9375, sign: 12.0625, gap: 1.96875 };
 const FACT_LINE = [WIDE_FACT.number, WIDE_FACT.sign, WIDE_FACT.number, WIDE_FACT.sign];
 const SUM_LINE = Array.from({ length: SUM_NUMBERS }, () => [SUM.number, SUM.sign]).flat();
 
-/** Equations that end in their one blank. `gap` is the space before its area. */
-function endBlank(id: string, columns: number, texts: readonly number[], gap: number, width: number, characters: number, textSize: number): PageTemplate<TokenPlace> {
-  const place = (s: Side, i: number): TokenPlace => {
-    const x = liveLeft(s) + Math.floor(i / LINE.rows) * TWO.pitch;
-    const y = rowTop(i % LINE.rows);
-    const area = x + width - CLEAR_WIDTH;
-    const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
-    const [first] = form;
-    const textLeft = first.text?.x ?? x;
-    return {
-      slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", textSize, rule: null,
-      question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
-    };
+interface EndBlankLayout {
+  columns: 1 | 2;
+  texts: readonly number[];
+  gap: number;
+  width: number;
+  textSize: number;
+}
+
+/** One equation ending in its answer box. `gap` is the space before the box's reach. */
+function endBlankPlace({ texts, gap, width, textSize }: EndBlankLayout, x: number, y: number): TokenPlace {
+  const area = x + width - CLEAR_WIDTH;
+  const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
+  const [first] = form;
+  const textLeft = first.text?.x ?? x;
+  return {
+    slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", textSize, rule: null,
+    question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
   };
-  return { id, faces: ["equation"], holds: { "places in its line": texts.length + 1, "characters in a number": characters }, sides: bothSides(columns * LINE.rows, place) };
+}
+
+function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: number, width: number, characters: number, textSize: number): PageTemplate<TokenPlace> {
+  const endBlankLayout = { columns, texts, gap, width, textSize };
+  return {
+    id, faces: ["equation"], holds: { "places in its line": texts.length + 1, "characters in a number": characters },
+    sides: bothSides(columns * LINE.rows, (side, i) => endBlankPlace(endBlankLayout, liveLeft(side) + Math.floor(i / LINE.rows) * TWO.pitch, rowTop(i % LINE.rows))),
+    endBlankLayout,
+  };
+}
+
+export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+  const { places } = template.sides[side];
+  const layout = template.endBlankLayout;
+  if (!layout || count >= places.length) return places;
+  // A reader finishes the left column before starting the right, as on a full facts page.
+  const leftCount = Math.ceil(count / layout.columns);
+  const left = liveLeft(side);
+  return Array.from({ length: count }, (_, index) => {
+    const onRight = index >= leftCount;
+    const rows = onRight ? count - leftCount : leftCount;
+    const pitch = LINE.pitch * LINE.rows / rows;
+    const row = onRight ? index - leftCount : index;
+    const x = count === 1 ? left + (LIVE - layout.width) / 2 : left + (onRight ? TWO.pitch : 0);
+    // Center the question crop in its row without enlarging the scan region.
+    return endBlankPlace(layout, x, LINE.top + row * pitch + (pitch - LINE.pitch) / 2);
+  });
 }
 
 /** Equations with one blank in the place of the first or the second number. The answer areas are in one column. */
@@ -380,11 +411,10 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
     const left = x + LABEL;
     const flow = rect(left, y + STORY.top, LIVE - LABEL, STORY.flow.h);
     const work = rect(left, flow.y + flow.h + STORY.gap, PRINT_RULES.storyWork.w, PRINT_RULES.storyWork.h);
-    const unitLeft = x + LIVE - STORY.unit.w;
-    const area = areaAt(rect(unitLeft - PRINT_RULES.reach.right - AREA.w, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
+    const area = areaAt(rect(x + STORY.answerOffset, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
     return {
       slot: rect(x, y, LIVE, STORIES.pitch), label: rect(x, flow.y, PRINT_RULES.label.w, STORY.label), flow, work,
-      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(unitLeft, area.answer.y + (AREA.h - TEXT_HEIGHT) / 2, STORY.unit.w, TEXT_HEIGHT), ...area,
+      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(area.answer.x, y + STORY.unit.top, LIVE - STORY.answerOffset, TEXT_HEIGHT), ...area,
     };
   };
   return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };
