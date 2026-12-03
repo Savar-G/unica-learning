@@ -9,7 +9,6 @@
 //    input hash before one retry: a book that was written is given back, never written twice.
 // The record of each run says the time of each step and the bytes and rows it wrote.
 import { isUuid } from "@/lib/workbook-content";
-import type { Volume } from "@/lib/workbook-v2/assemble/physical-schedule";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
@@ -203,14 +202,13 @@ export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: 
   if (!first) return null;
   // The pace identity of the reservation pins every later replacement of these keys to the same planning request.
   const paceHash = first.allocation.paceRequestHash;
-  // An older writer can drop the volume marker of the first reservation, so the second key is always read.
+  // Always read the second key so a corrupted marker-less first volume with a split companion fails loudly instead of skipping volume 2.
   const second = companionOf(first, await deps.store.findAllocation(keys.secondRequestKey, keys.childId, family.parentId));
+  if (!first.allocation.volume && second) return { status: "failed", problems: ["the first book of this split book has no volume marker"] };
   const firstRequest = savedRequest(first, snapshot);
-  // A first reservation with no marker and a companion is the first volume of the companion's schedule: its days and build checks use that.
-  const firstVolume = !first.allocation.volume && second?.allocation.volume ? { ...second.allocation.volume, part: 1 as const } : undefined;
-  const problem = requestProblem(firstVolume ? { ...firstRequest, volume: firstVolume } : firstRequest);
+  const problem = requestProblem(firstRequest);
   if (problem) return replayLegacyRequest(deps, firstRequest, family, started, problem);
-  const firstResult = await publishWithRetries(deps, firstRequest, family, started, paceHash, firstVolume);
+  const firstResult = await publishWithRetries(deps, firstRequest, family, started, paceHash);
   if (firstResult.status !== "published" && firstResult.status !== "existing") return firstResult;
   if (!second) return first.allocation.volume ? { status: "failed", problems: ["the second book of this split book has no reservation"] } : firstResult;
   const secondFamily = { ...family, region: first.allocation.regionFromFamily ? first.allocation.book.region : undefined };
@@ -218,10 +216,10 @@ export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: 
   return secondResult.status === "published" || secondResult.status === "existing" ? { ...firstResult, secondVolume: secondResult.record } : secondResult;
 }
 
-async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, checkVolume?: Volume): Promise<JobResult> {
+async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string): Promise<JobResult> {
   // A stale plan can lose to another job again. Give the caller its key back if this request cannot converge.
   for (let attempt = 0; attempt < 4; attempt++) {
-    const result = await publishAttempt(deps, intent, family, started, companionPaceHash, checkVolume);
+    const result = await publishAttempt(deps, intent, family, started, companionPaceHash);
     if (result) return result;
   }
   return { status: "failed", problems: [STALE_HISTORY] };
@@ -265,7 +263,7 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
-async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, checkVolume?: Volume): Promise<JobResult | null> {
+async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string): Promise<JobResult | null> {
   const changedRequest = { status: "invalid" as const, problems: ["the request key was used for another book"] };
   const { childId, requestKey } = intent;
   const find = () => deps.store.findAllocation(requestKey, childId, family.parentId);
@@ -329,7 +327,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (sameInput(active, planned.candidate)) inputPlan = planned.input;
   }
   const pinned = active;
-  const checks = wholeBook(pinned.allocation.pagesPerDay, pinned.allocation.volume ?? checkVolume);
+  const checks = wholeBook(pinned.allocation.pagesPerDay, pinned.allocation.volume);
   const digest = pinned.allocation.inputDigest;
   const versioned = pinned.allocation.historyVersion !== undefined;
   if (versioned && !digest) return INPUT_CHANGED;
