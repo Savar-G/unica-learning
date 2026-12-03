@@ -44,6 +44,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.equation": "write the equation through two points",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
   "graph.vertex-form": "read the vertex of a scaled and translated parabola",
+  "line.point-slope": "write a line from its slope and one point",
+  "line.intercept": "find the intercept from a slope and a point",
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
