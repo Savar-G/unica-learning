@@ -1,3 +1,4 @@
+import { lineSlope, lineEquation } from "./line-through-points";
 import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
@@ -86,4 +87,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   complexProduct,
   rationalRoots,
   lineGrid,
+  lineSlope,
+  lineEquation,
 ]);
