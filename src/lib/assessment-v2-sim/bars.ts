@@ -142,6 +142,40 @@ export function barsReport(run: BarsRun): { lines: string[]; failures: string[] 
   return { lines, failures };
 }
 
+export interface BarsOptions {
+  children: number;
+  seeds: number[];
+  workers: number;
+  fuzzRuns: number;
+}
+
+const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1;
+
+/**
+ * The command-line options of `npm run assessment:bars` (`--name=value`), each a whole number of 1 or more, or every
+ * problem. Zero children or workers would simulate nothing and still print PASS.
+ */
+export function barsOptions(argv: readonly string[], cores: number): BarsOptions | string[] {
+  const option = (name: string, fallback: string) => {
+    const prefix = `--${name}=`;
+    return argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) ?? fallback;
+  };
+  const problems: string[] = [];
+  const count = (name: string, fallback: string): number => {
+    const text = option(name, fallback);
+    const n = text.trim() === "" ? Number.NaN : Number(text);
+    if (!isCount(n)) problems.push(`--${name} must be a whole number, 1 or more, not "${text}".`);
+    return n;
+  };
+  const children = count("children", "20000");
+  const workers = count("workers", String(Math.max(1, cores)));
+  const fuzzRuns = count("fuzz", "2000");
+  const seedsText = option("seeds", "1,2,3,4,5");
+  const seeds = seedsText.split(",").map((s) => (s.trim() === "" ? Number.NaN : Number(s)));
+  if (!seeds.every(isCount)) problems.push(`--seeds must be whole numbers, 1 or more, separated by commas, not "${seedsText}".`);
+  return problems.length > 0 ? problems : { children, seeds, workers, fuzzRuns };
+}
+
 /** Simulates the cells (in worker threads in the CLI, in process in tests), runs the fixed checks and reports. */
 export async function runBars(options: {
   children: number;

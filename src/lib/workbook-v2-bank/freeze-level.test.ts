@@ -106,6 +106,24 @@ async function withTestRows(store: BankStore, levelId: string, change: Record<nu
   if (!written.ok) throw new Error(written.problem);
 }
 
+/** Imports and approves a full level named `name` with the builds-on links `links` (topic number to codes) and no other. */
+async function namedLevel(store: BankStore, name: string, links: Record<number, string[]>, change: (draft: Rec) => Rec = (draft) => draft): Promise<string> {
+  const draft = change(renamed(fullLevelDraft(freshTag()), name));
+  recs(draft.topics).forEach((topic, i) => {
+    delete topic.buildsOn;
+    if (links[i + 1]) topic.buildsOn = links[i + 1];
+  });
+  expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+  await approveAll(store, levelOf(draft));
+  return levelOf(draft);
+}
+
+/** Without test rows on topic 10, so that topic is untested. */
+const untestedTen = (draft: Rec): Rec => {
+  delete recs(draft.topics)[9].test;
+  return draft;
+};
+
 interface ContractStore { store: BankStore; tables: MemoryBankTables; calls?: string[] }
 
 function runFreezeContract(name: string, makeStore: () => ContractStore) {
@@ -270,6 +288,14 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         ["two answers that differ", { 5: [...TEST_ROWS[5], typed([{ by: "Ana", answer: ["2", "4"] }, { by: "Ben", answer: ["1", "2"] }])] },
           ['Topic 3-5, test row "typed": Ana entered "2, 4" and Ben entered "1, 2", so its answer is not checked.'],
           "these test rows have no answer that two people entered alike: 3-5/typed"],
+        ["an entry with no answer", { 5: [...TEST_ROWS[5], { ...typed([{ by: "Ana", answer: ["1", "2"] }]), entries: [{ by: "Ana", answer: ["1", "2"] }, { by: "Ben" }] }] },
+          ["Topic 3-5, test row \"typed\", entry 2: answer is missing."], "these test rows have no answer that two people entered alike: 3-5/typed"],
+        ["two entries with no answer", { 5: [...TEST_ROWS[5], { ...typed([]), entries: [{ by: "Ana" }, { by: "Ben" }] }] },
+          ["Topic 3-5, test row \"typed\", entry 1: answer is missing.", "Topic 3-5, test row \"typed\", entry 2: answer is missing."], "these test rows have no answer that two people entered alike: 3-5/typed"],
+        ["an answer with no boxes", { 5: [...TEST_ROWS[5], typed([{ by: "Ana", answer: [] }, { by: "Ben", answer: [] }])] },
+          ["Topic 3-5, test row \"typed\", entry 1: answer must be a list of the texts of its boxes.", "Topic 3-5, test row \"typed\", entry 2: answer must be a list of the texts of its boxes."], "these test rows have no answer that two people entered alike: 3-5/typed"],
+        ["an entry that names no person", { 5: [...TEST_ROWS[5], typed([{ by: " ", answer: ["1", "2"] }, { by: "Ben", answer: ["1", "2"] }])] },
+          ["Topic 3-5, test row \"typed\", entry 1: by must be text with no space at its ends."], "these test rows have no answer that two people entered alike: 3-5/typed"],
         ["an answer in another form", { 5: [{ ...TEST_ROWS[5][0], form: "fraction" }] },
           [/^Topic 3-5, test row "test-5-1": the question ".+" has the answer "\d+", which is not a fraction in two boxes\.$/], null],
         ["a row taken from a word sheet", { 2: [{ ...TEST_ROWS[2][0], fromSheet: storySheet }] },
@@ -354,22 +380,9 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
     it("checks a level against the frozen levels in the store: its links into them, and questions no two levels share", async () => {
       const { store } = makeStore();
       const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
-      /** A full level named `name` with the builds-on links `links` (topic number to codes) and no other. */
-      const level = async (name: string, links: Record<number, string[]>, change: (draft: Rec) => Rec = (draft) => draft) => {
-        const draft = change(renamed(fullLevelDraft(freshTag()), name));
-        recs(draft.topics).forEach((topic, i) => {
-          delete topic.buildsOn;
-          if (links[i + 1]) topic.buildsOn = links[i + 1];
-        });
-        expect(await importDraft(draft, store)).toMatchObject({ ok: true });
-        await approveAll(store, levelOf(draft));
-        return levelOf(draft);
-      };
+      const level = (name: string, links: Record<number, string[]>, change?: (draft: Rec) => Rec) => namedLevel(store, name, links, change);
       // Level 2 is frozen with topic 2-10 untested: it has no test rows.
-      const two = await level("2", {}, (draft) => {
-        delete recs(draft.topics)[9].test;
-        return draft;
-      });
+      const two = await level("2", {}, untestedTen);
       const frozenTwo = await freeze(two);
       expect(frozenTwo.ok && frozenTwo.test.filter((t) => !t.tested).map((t) => t.code)).toEqual(["2-10"]);
 
@@ -403,6 +416,50 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
       expect(await freeze(await level("3", { 5: ["2-9"], 8: ["2-11", "1-20"] }, (draft) => withOwnPrompts(draft, "L3b")))).toMatchObject({ ok: true });
     }, 180_000);
+
+    it("refuses a write when another level was frozen while the level was checked, and the freeze run again sees that level", async () => {
+      const { store } = makeStore();
+      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      // Level 3 builds on 2-10 while Level 2 is not frozen yet; Level 2 is frozen with 2-10 untested between the checks
+      // of Level 3 and its write.
+      const two = await namedLevel(store, "2", {}, untestedTen);
+      const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
+      let raced = false;
+      const racing: BankStore = { ...store, writeSnapshot: async (write) => {
+        if (!raced) {
+          raced = true;
+          expect(await freeze(store, two)).toMatchObject({ ok: true });
+        }
+        return store.writeSnapshot(write);
+      } };
+      const conflict = `bank level ${three}: another level was frozen while this level was being checked; retry the freeze`;
+      expect(await freeze(racing, three)).toEqual({ ok: false, problems: [conflict] });
+      expect(await store.readSnapshots(three)).toEqual([]);
+      // A write that names no other frozen level is refused the same way; one with no list is not checked against them.
+      expect(await store.writeSnapshot({ ...flaggedWriteOf(await store.readLevel(three), 1), expectedOtherSnapshots: [] })).toEqual({ ok: false, problem: conflict });
+      // Run again, the freeze reads the frozen Level 2 and refuses the link to its untested topic.
+      expect(await freeze(store, three)).toEqual({ ok: false, test: expect.any(Array), problems: ["Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics."] });
+    }, 120_000);
+
+    it("refuses to freeze a level again when a frozen level above builds on a topic it would leave untested, and the write refuses it too", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
+      const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await freeze(three)).toMatchObject({ ok: true });
+
+      await withTestRows(store, two, { 10: undefined });
+      expect(await freeze(two)).toEqual({ ok: false, test: expect.any(Array), problems: [
+        "Topic 3-5 of the frozen Level 3 builds on 2-10, which this level would leave untested: a topic builds only on tested topics.",
+      ] });
+      expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
+        `bank level ${two}: these builds-on links of frozen levels above point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-10` });
+      expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
+      // With 2-10 tested again, Level 2 freezes again.
+      await withTestRows(store, two, {});
+      expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
+    }, 120_000);
 
     it("freezes a level with a maximum-length id and keeps the original level and sheet keys", async () => {
       const { store } = makeStore();

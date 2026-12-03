@@ -23,15 +23,22 @@ export class TopicLine {
   /** `keyLists[r - 1]` holds rung r's key topics, as line numbers and as ids. */
   private readonly keyLists: { at: readonly number[]; ids: readonly string[] }[] = [];
 
-  /** Throws when a topic builds on more than two topics, or on one that is not earlier on the ladder. */
+  /**
+   * Throws when two levels share an id, when two topics share an id, or when a topic builds on more than two topics or
+   * on one that is not earlier on the ladder.
+   */
   constructor(ladder: readonly LadderLevel[]) {
     const at = new Map<string, number>();
     const links: string[][] = [];
+    const levelIds = new Set<string>();
     for (const rung of ladder) {
+      if (levelIds.has(rung.id)) throw new Error(`Level id ${rung.id} is on the ladder twice.`);
+      levelIds.add(rung.id);
       this.firsts.push(this.topics.length);
       for (const group of rung.groups) {
         const groupStart = this.topics.length;
         for (const topic of group.topics) {
+          if (at.has(topic.id)) throw new Error(`Topic id ${topic.id} is on the ladder twice.`);
           at.set(topic.id, this.topics.length);
           links.push(topic.buildsOn);
           this.topics.push({ id: topic.id, tested: topic.tested, key: topic.key, groupStart, buildsOn: [] });

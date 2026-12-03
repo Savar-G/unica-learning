@@ -13,7 +13,8 @@ planner makes those decisions, behind a seam.
 There is one chain of snapshots per delivered workbook 1. Three paths reach it, and they all reach the same chain:
 
 - **Day 7 scanned.** Every required Day 7 page has an accepted scan (#475 claim `day7_scanned`). For a book shorter than 7
-  days, its last day stands in for Day 7 (UNI-327, [scan progress](workbook-scan-progress.md)).
+  days, its last day stands in for Day 7 (UNI-327, [scan progress](workbook-scan-progress.md)). A short book whose
+  manifest still names Day 7 is refused by scan progress: no automatic claim, backstop or hold reaches its chain, and its next book is planned by hand.
 - **Backstop.** 21 local days after confirmed delivery without Day 7 (#475 claim `delivery_backstop`).
 - **Admin: Prepare from snapshot.** Uses the book's claim if there is one. Otherwise it starts an `admin_prepare`
   chain, which needs a delivery receipt and at least one accepted scan.

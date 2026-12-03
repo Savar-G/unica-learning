@@ -117,8 +117,11 @@ function* confirm(search: Search, line: TopicLine, start: number, holes: number[
     if (search.verdictOf(topicId) === undefined && (yield* search.check(topicId)) === null) return below;
     const answers = () => search.answersOn(topicId);
     const more = () => answers().length < confirmStreak && answers().every(Boolean);
-    if (more() && search.over()) return below;
-    while (more()) yield* search.ask(topicId);
+    while (more()) {
+      // The safety net may stop any extra question, not only the first.
+      if (search.over()) return below;
+      yield* search.ask(topicId);
+    }
     if (answers().slice(0, confirmStreak).filter(Boolean).length === confirmStreak) break;
     at = below;
   }

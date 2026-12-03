@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAUNCH_BARS, STATED_LIMITS, barsReport, cellFailures, median, percentile, runBars, type BarsRun } from "./bars";
+import { LAUNCH_BARS, STATED_LIMITS, barsOptions, barsReport, cellFailures, median, percentile, runBars, type BarsRun } from "./bars";
 import { runCell, simSetup, type Cell, type CellStats } from "./simulate";
 
 /** Stats for 100 children that pass every bar: 95 within 1, 2 at +3, 92 at -3 or better, 10 early signs. */
@@ -13,6 +13,20 @@ function passing(cell: Partial<Cell> = {}): CellStats {
     within1: 95, high3: 2, low3: 92, earlySign: 10, clear: 0, questions, mostOnKey: 15, mostOnOther: 8, overCeiling: 0, errors: 0,
   };
 }
+
+describe("command-line options", () => {
+  it("defaults to 20,000 children, seeds 1 to 5, one worker a core and 2,000 fuzz runs", () => {
+    expect(barsOptions([], 8)).toEqual({ children: 20000, seeds: [1, 2, 3, 4, 5], workers: 8, fuzzRuns: 2000 });
+    expect(barsOptions(["--children=50", "--seeds=7,9", "--workers=2", "--fuzz=10"], 8)).toEqual({ children: 50, seeds: [7, 9], workers: 2, fuzzRuns: 10 });
+  });
+
+  it.each(["0", "-1", "1.5", "NaN", "", "abc", "Infinity", "9007199254740993"])("refuses %j for each count", (value) => {
+    for (const name of ["children", "workers", "fuzz"]) {
+      expect(barsOptions([`--${name}=${value}`], 8)).toEqual([`--${name} must be a whole number, 1 or more, not "${value}".`]);
+    }
+    expect(barsOptions([`--seeds=1,${value}`], 8)).toEqual([`--seeds must be whole numbers, 1 or more, separated by commas, not "1,${value}".`]);
+  });
+});
 
 describe("launch bars", () => {
   it("has the UNI-305 numbers", () => {

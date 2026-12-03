@@ -67,15 +67,18 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
 
     it("lists every level with its name, place on the ladder and state, lowest place first", async () => {
       const store = makeStore();
-      const [high, low] = [named(draftFor(), "9"), named(draftFor(), "2")];
-      await importDraft(high, store);
-      await importDraft(low, store);
+      const [top, high, low] = [named(draftFor(), "12"), named(draftFor(), "9"), named(draftFor(), "2")];
+      // Imported in neither ladder order nor name order ("12", "2", "9"): the list is in ladder order.
+      for (const draft of [top, high, low]) await importDraft(draft, store);
+      const listed = async () => (await store.readLevels()).map((level) => level.display_name);
+      expect(await listed()).toEqual(["2", "9", "12"]);
       const rows = await store.readLevel(levelOf(high));
       if (!rows.level) throw new Error("no level");
       // An admin edit renames the level and moves it up the ladder; the list follows the place, never the name.
       expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level, display_name: "Calc 1", position: 13 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
       expect(await store.readLevels()).toEqual([
         { id: levelOf(low), display_name: "2", position: 2, status: "draft" },
+        { id: levelOf(top), display_name: "12", position: 12, status: "draft" },
         { id: levelOf(high), display_name: "Calc 1", position: 13, status: "draft" },
       ]);
     }, timeout);

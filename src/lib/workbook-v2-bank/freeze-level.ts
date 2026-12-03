@@ -3,8 +3,10 @@
 // only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
 // (test-topics.ts), read against the other frozen levels in the store: a builds-on link into a frozen level below must
 // point to a tested topic of it, and no question may be one another frozen level gives, or crowd out a topic of that
-// level (own-questions.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only
-// items, one per item, with its content only (never `basis`).
+// level (own-questions.ts); a builds-on link of a frozen level above must still point to a tested topic of this level
+// (links-from-above.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items,
+// one per item, with its content only (never `basis`). The write names the other frozen levels the checks read, so it is
+// refused when another level was frozen in between.
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
@@ -13,7 +15,8 @@ import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
 import { shortTopics, snapshotKeys } from "./ladder-level";
 import { frozenLevels, type FrozenLevel } from "./ladder-reader";
-import { isLevelName, LEVEL_NAME_RULE, topicCodeParts } from "./level-names";
+import { isLevelName, LEVEL_NAME_RULE, levelLabel, topicCodeParts } from "./level-names";
+import { linksFromAbove } from "./links-from-above";
 import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
@@ -77,6 +80,13 @@ function crowdedOut(levels: readonly FrozenLevel[], added: ReadonlySet<string>):
   });
 }
 
+/** The links of the frozen levels above `position` that the tested flags of `topics` would break, in plain words. */
+function brokenFromAbove(levels: readonly FrozenLevel[], position: number, levelName: string, topics: readonly TopicTest[]): string[] {
+  const above = levels.filter((level) => level.position > position).map((level) => ({ levelName: level.levelName, topics: topicsOf(level) }));
+  return linksFromAbove(above, levelName, topics).map(({ levelName: name, code, link, missing }) =>
+    `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, which this level ${missing ? "would no longer have" : "would leave untested"}: a topic builds only on tested topics.`);
+}
+
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
 export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
@@ -105,6 +115,8 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   if (report.problems.length > 0) return { ok: false, problems: report.problems, test: report.topics };
   const crowded = crowdedOut(others.levels, report.keys);
   if (crowded.length > 0) return { ok: false, problems: crowded, test: report.topics };
+  const broken = brokenFromAbove(others.levels, rows.level.position, levelName, report.topics);
+  if (broken.length > 0) return { ok: false, problems: broken, test: report.topics };
   const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
 
@@ -120,6 +132,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
 
   const written = await store.writeSnapshot({
     levelId, expected: rows.version, version, name, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: frozen.hash, manifestHash: manifest, items,
+    expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId }) => ({ levelId: id, snapshotId })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),
   });
   if (!written.ok) return refuse([written.problem]);
   return {

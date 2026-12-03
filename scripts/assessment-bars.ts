@@ -4,13 +4,8 @@
 // Run: npm run assessment:bars [-- --children=20000 --seeds=1,2,3,4,5 --workers=<cores> --fuzz=2000]
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
-import { runBars } from "@/lib/assessment-v2-sim/bars";
+import { barsOptions, runBars } from "@/lib/assessment-v2-sim/bars";
 import { runCell, simSetup, type Cell, type CellStats } from "@/lib/assessment-v2-sim/simulate";
-
-function option(name: string, fallback: string): string {
-  const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) ?? fallback;
-}
 
 /** Hands the cells out one at a time to `workers` threads, so a slow cell never holds the others up. */
 function inWorkers(cells: Cell[], workers: number): Promise<CellStats[]> {
@@ -40,10 +35,13 @@ function inWorkers(cells: Cell[], workers: number): Promise<CellStats[]> {
 
 async function main() {
   const began = performance.now();
-  const children = Number(option("children", "20000"));
-  const seeds = option("seeds", "1,2,3,4,5").split(",").map(Number);
-  const workers = Number(option("workers", String(availableParallelism())));
-  const fuzzRuns = Number(option("fuzz", "2000"));
+  const options = barsOptions(process.argv.slice(2), availableParallelism());
+  if (Array.isArray(options)) {
+    console.error(options.join("\n"));
+    process.exitCode = 1;
+    return;
+  }
+  const { children, seeds, workers, fuzzRuns } = options;
   const { lines, failures } = await runBars({ children, seeds, fuzzRuns, simulate: (cells) => inWorkers(cells, workers) });
   console.log(lines.join("\n"));
   const tests = children * (seeds.length * 24);

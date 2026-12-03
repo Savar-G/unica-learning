@@ -168,7 +168,8 @@ export class Search {
   }
 
   /**
-   * Probes upward from `rung` until one fails; jumps after enough passes in a row. Past the top gives top + 1. When the
+   * Probes upward from `rung` until one fails; jumps after enough passes in a row. A failed jump probes the levels it
+   * skipped, lowest first, and the first one not passed is the working level. Past the top gives top + 1. When the
    * safety net stops a probe, the lowest level not yet passed.
    */
   *climb(from: number, passesSoFar: number): Asking<number> {
@@ -188,7 +189,8 @@ export class Search {
         continue;
       }
       if (passed === null || !jump) return rung;
-      return (yield* this.probe(rung)) ? target : rung;
+      for (let skipped = rung; skipped < target; skipped++) if ((yield* this.probe(skipped)) !== true) return skipped;
+      return target;
     }
     return rung;
   }
@@ -212,10 +214,13 @@ export class Search {
 
   /**
    * Step 2 of UNI-305: the working level's rung, or ladder.length + 1 when the top level passes. Going down always
-   * finishes: the safety net never stops it.
+   * finishes: the safety net never stops it. A start probe that the safety net stopped keeps the start level: only a
+   * failed one goes down.
    */
   *workingRung(startRung: number): Asking<number> {
-    if (yield* this.probe(startRung)) return yield* this.climb(startRung + 1, 1);
+    const started = yield* this.probe(startRung);
+    if (started === true) return yield* this.climb(startRung + 1, 1);
+    if (started === null) return startRung;
     this.exempt = true;
     const rung = yield* this.descend(startRung);
     this.exempt = false;

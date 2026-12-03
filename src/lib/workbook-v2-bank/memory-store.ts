@@ -95,6 +95,6 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
 
   return {
     tables, readLevels, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)),
-    ...memorySnapshotStore(tables, { rowsOf, versionOf: (levelId) => tables.levels.get(levelId)?.version ?? null, liveRevision }, uuid),
+    ...memorySnapshotStore(tables, { rowsOf, levelRows: () => [...tables.levels.values()].map((level) => copy(level.row)), versionOf: (levelId) => tables.levels.get(levelId)?.version ?? null, liveRevision }, uuid),
   };
 }

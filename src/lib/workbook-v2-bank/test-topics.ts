@@ -162,11 +162,16 @@ export function withoutTested(content: Rec): Rec {
   return Object.fromEntries(Object.entries(content).filter(([key]) => key !== "tested"));
 }
 
-/** Whether two or more different people entered an answer with no shape, all with the same boxes. */
+/**
+ * Whether two or more different people entered an answer with no shape, all with the same boxes: every entry names a
+ * person and has an answer of at least one box.
+ */
 function twoAlike(row: Rec): boolean {
   const entries = recs(row.entries);
+  const named = entries.every((entry) => typeof entry.by === "string" && entry.by.trim() !== "");
+  const answered = entries.every((entry) => Array.isArray(entry.answer) && entry.answer.length >= 1);
   const people = new Set(entries.map((entry) => String(entry.by).trim().toLowerCase()));
-  return entries.length >= 2 && people.size === entries.length && new Set(entries.map((entry) => JSON.stringify(entry.answer))).size === 1;
+  return entries.length >= 2 && named && answered && people.size === entries.length && new Set(entries.map((entry) => JSON.stringify(entry.answer))).size === 1;
 }
 
 /**

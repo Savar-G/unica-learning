@@ -8,7 +8,7 @@ import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { buildBook, PART_OF_BOOK, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
+import { lateStartQueue, lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { writeBook } from "./contract-writer";
 import legacyIssued from "./fixtures/legacy-issued.json";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
@@ -1078,6 +1078,21 @@ function olderWriter<T extends V2PublishStore>(store: T, secondKey: string): T {
 }
 
 describe("a paced book through the publish job", () => {
+  it("plans a paced book that ends its level on a short last day, and refuses a short last day that does not end it", async () => {
+    // 6 pages a day for 7 days asks for 21 sheets; the 20 sheets from topic 19 end the level on a day of 2.
+    const late = (queue: ReturnType<typeof lateStartQueue>) => pacedRequest({
+      snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue }, levelConfig: { ...levelConfig, pagesPerDay: 6, days: 7 },
+    });
+    const noHistory = async (): Promise<PaceHistory> => ({ priorPaces: [], readDays: [] });
+    const ends = memory();
+    expect(await publishV2Book(deps({ ...ends.store, paceHistory: noHistory }, ends.files), late(lateStartQueue(19)))).toMatchObject({ status: "published" });
+    expect(ends.store.tables.allocations.map((a) => a.allocation.days)).toEqual([[1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7]]);
+    const short = memory();
+    expect(await publishV2Book(deps({ ...short.store, paceHistory: noHistory }, short.files), late(lateStartQueue(18, 19))))
+      .toEqual({ status: "invalid", problems: [expect.stringMatching(/^Day 7 of the book has 2 sheets, and at 6 pages a day this day needs 3 sheets/)] });
+    expect(short.store.tables.allocations).toHaveLength(0);
+  });
+
   it.each(["legacy", "compact"] as const)("keeps one parent adjustment for both volumes when an older %s writer stopped before the second reservation", async historyWriter => {
     const { store, files } = memory();
     const req = splitPaceRequest();

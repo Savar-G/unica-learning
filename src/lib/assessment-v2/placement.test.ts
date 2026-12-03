@@ -134,6 +134,16 @@ describe("start", () => {
     expect(() => begin(5, 7, ladder)).toThrow(/key topics/);
   });
 
+  it.each([
+    ["a topic id in two levels", (ladder: Ladder) => { ladder[5].groups[0].topics[1].id = ladder[2].groups[0].topics[1].id; }, /Topic id lv3\.a2 is on the ladder twice/],
+    ["a topic id twice in one level", (ladder: Ladder) => { ladder[2].groups[1].topics[1].id = ladder[2].groups[0].topics[1].id; }, /Topic id lv3\.a2 is on the ladder twice/],
+    ["a level id twice", (ladder: Ladder) => { ladder[6].id = ladder[2].id; }, /Level id lv3 is on the ladder twice/],
+  ])("refuses %s", (_case, change, problem) => {
+    const ladder = inventedLadder();
+    change(ladder);
+    expect(() => begin(5, 7, ladder)).toThrow(problem);
+  });
+
   it("refuses an empty ladder", () => {
     expect(() => begin(5, 7, [])).toThrow(/ladder/);
   });
@@ -282,6 +292,15 @@ describe("working level", () => {
     expect(workingRung(outcome)).toBe(10);
   });
 
+  it.each([
+    [4, [2, 3, 6, 4, 5], 5],
+    [5, [2, 3, 6, 4, 5], 6],
+  ])("a failed three-level jump probes each skipped level, lowest first (knows %i)", (knows, probes, working) => {
+    const outcome = takeTest(begin(3, 7, inventedLadder(), { ...DEFAULT_PLACEMENT_RULES, fastClimbStep: 3 }), knowsUpTo(knows)).outcome;
+    expect(probedRungs(outcome)).toEqual(probes);
+    expect(workingRung(outcome)).toBe(working);
+  });
+
   it("child far behind steps down two levels, then halves", () => {
     const outcome = takeTest(begin(9), knowsUpTo(1)).outcome;
     expect(probedRungs(outcome)).toEqual([8, 6, 3, 2, 1]);
@@ -315,10 +334,11 @@ describe("working level", () => {
     expect(outcome.rulesVersion).toBe(DEFAULT_PLACEMENT_RULES.version);
   });
 
-  it("finds the first level a threshold child does not know, from every grade", () => {
+  it.each([2, 3, 4])("finds the first level a threshold child does not know, from every grade, with jumps of %i levels", (fastClimbStep) => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, fastClimbStep };
     for (let grade = 0; grade <= 9; grade++) {
       for (let knows = 0; knows <= LEVELS; knows++) {
-        const working = workingRung(takeTest(begin(grade), knowsUpTo(knows)).outcome);
+        const working = workingRung(takeTest(begin(grade, 7, inventedLadder(), rules), knowsUpTo(knows)).outcome);
         expect(working, `grade ${grade}, knows ${knows}`).toBe(knows === LEVELS ? "clear" : knows + 1);
       }
     }
@@ -1008,6 +1028,14 @@ describe("safety net: stop paths", () => {
     expect(outcome.start).toEqual({ levelId: "lv2", topicId: "lv2.a1" });
   });
 
+  it("stopped in the start probe's check: the start level stays, and nothing goes down", () => {
+    // Grade 5 starts at level 4: right on a3 and b3, wrong on c3; the fresh check of c3 would start at question 4.
+    const { asked, outcome } = placeNetAt(3, 5, withTopics({ "lv4.c3": false }, knowsUpTo(10)));
+    expect(asked.map((q) => q.topicId)).toEqual(["lv4.a3", "lv4.b3", "lv4.c3"]);
+    expect(probedRungs(outcome)).toEqual([]);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 2, start: { levelId: "lv4", topicId: "lv4.a1" } });
+  });
+
   it("stopped in the climb: topic 1 of the lowest level not yet passed, and nothing more is asked", () => {
     const { asked, outcome } = placeNetAt(3, 6, knowsUpTo(8));
     expect(asked).toHaveLength(3);
@@ -1076,6 +1104,7 @@ describe("safety net: stop paths", () => {
   it.each([
     ["before its check", 15],
     ["before its extra questions", 18],
+    ["after its first extra question", 19],
   ])("stopped in the confirm rule %s: the start moves down to the topic not confirmed", (_name, net) => {
     const { asked, outcome } = placeNetAt(net, 6, knowsUpTo(4));
     expect(asked).toHaveLength(net);
