@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { checkDraft } from "./draft";
 import { importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
-import { fakeBankSupabase, synthDraft, withExtraQuestions } from "./store.fixtures";
+import { fakeBankSupabase, named, synthDraft, withExtraQuestions } from "./store.fixtures";
 import { BANK_PAGE_ROWS, supabaseBankStore } from "./supabase-store";
 import type { BankStore, LevelRows } from "./types";
 
@@ -63,6 +63,21 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
       for (const sheet of rows.sheets) expect(JSON.stringify(sheet.content)).not.toContain('"basis"');
       const story = rows.sheets.find((s) => s.kind === "word");
       expect(story?.basis).toEqual({ sheet: { note: "Invented sheet: word problems." }, rows: { "one-step": { note: "Invented row: one step, one of them a half." } } });
+    }, timeout);
+
+    it("lists every level with its name, place on the ladder and state, lowest place first", async () => {
+      const store = makeStore();
+      const [high, low] = [named(draftFor(), "9"), named(draftFor(), "2")];
+      await importDraft(high, store);
+      await importDraft(low, store);
+      const rows = await store.readLevel(levelOf(high));
+      if (!rows.level) throw new Error("no level");
+      // An admin edit renames the level and moves it up the ladder; the list follows the place, never the name.
+      expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level, display_name: "Calc 1", position: 13 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
+      expect(await store.readLevels()).toEqual([
+        { id: levelOf(low), display_name: "2", position: 2, status: "draft" },
+        { id: levelOf(high), display_name: "Calc 1", position: 13, status: "draft" },
+      ]);
     }, timeout);
 
     it("keeps every revision on a re-import with no change", async () => {

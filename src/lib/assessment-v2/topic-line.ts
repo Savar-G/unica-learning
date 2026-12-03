@@ -58,6 +58,11 @@ export class TopicLine {
     return this.topics[at].id;
   }
 
+  /** The line number of rung's first topic; `end` past the top. */
+  first(rung: number): number {
+    return this.firsts[Math.min(rung, this.rungs + 1) - 1];
+  }
+
   /** The line numbers of rung's key topics, in order. */
   keys(rung: number): number[] {
     const out: number[] = [];
@@ -81,7 +86,7 @@ export class TopicLine {
 
   /** Moves down over untested topics right below `at`, never past its level's first topic. */
   walkDownUntested(at: number): number {
-    const first = this.firsts[this.rungOf(at) - 1];
+    const first = this.first(this.rungOf(at));
     let t = at;
     while (t > first && !this.topics[t - 1].tested) t -= 1;
     return t;
