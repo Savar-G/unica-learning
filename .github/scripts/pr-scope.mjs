@@ -40,8 +40,8 @@ const ALWAYS_FULL_PATTERNS = [
   // Scan marking and workbook planning share this module. The affected tests include pinned Git fixtures.
   /^src\/lib\/workbook-v2-results\/marks\.ts$/,
   /^src\/lib\/question-package.*\.ts$/,
-  // The answer registry reaches both workbook publication and scan marking. Use the sharded suite.
-  /^src\/lib\/workbook-v2\/answer-kinds\.ts$/,
+  // The answer registry and its algebra readers reach both workbook publication and scan marking. Use the sharded suite.
+  /^src\/lib\/workbook-v2\/(answer-kinds|advanced-answers|interval-answer)\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
