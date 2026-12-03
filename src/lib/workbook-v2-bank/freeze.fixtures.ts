@@ -2,7 +2,10 @@
 // invented topic. Every sheet is a column-multiplication sheet with one row a side; one sheet is a sheet of word
 // problems, so that the questions, scenarios and region packs travel through the freeze too. Every topic has test rows
 // (TEST_ROWS) with enough distinct checked questions to be tested. All content is invented.
+import { FieldReader } from "@/lib/workbook-v2/bank/fields";
+import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
 import { TEMPLATES, type PageTemplate } from "@/lib/workbook-v2/layout/templates";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { inventedDraft } from "@/lib/workbook-v2/testing/sample";
 import { FULL_LEVEL } from "@/lib/workbook-v2/build/freeze-bank";
 import { liveItems } from "./reviews";
@@ -46,6 +49,27 @@ export const TEST_ROWS: Readonly<Record<number, readonly Rec[]>> = Object.fromEn
   const rows = t <= 7 ? [add(t - 1)] : t <= 14 ? [sub(t + 6)] : t <= 19 ? [mul(2 * (t - 15), 2 * (t - 15) + 1)] : [add(7), mul(10)];
   return [t, rows.map((row, r) => ({ id: `test-${t}-${r + 1}`, ...row }))];
 }));
+
+/**
+ * The draft with test questions of its own: each shape test row becomes one entered row per question it gives, its
+ * prompt on one line, marked with `mark` and with "?" for the box (the fonts print no box), so two levels made from the
+ * full level share no test question (no two levels of a ladder may). Questions two topics of the draft share stay shared.
+ */
+export function withOwnPrompts(draft: Rec, mark: string): Rec {
+  const copy = structuredClone(draft);
+  for (const topic of recs(copy.topics).filter((one) => Array.isArray(one.test))) {
+    const rows = readTestRows(new FieldReader(), "fixture", topic.test, SHAPES) ?? [];
+    topic.test = rows.flatMap((row) => {
+      const checked = checkedRow(row, SHAPES);
+      if (!checked.ok) throw new Error(checked.problem);
+      return checked.questions.map((q, k) => ({
+        id: `${row.id}-${k + 1}`, prompt: `${mark}: ${q.prompt.replace(/□/g, "?").replace(/\s+/g, " ")}`, form: q.form, ...(q.lowestTerms ? { lowestTerms: true } : {}),
+        entries: [{ by: "Test admin A", answer: q.boxes }, { by: "Test admin B", answer: q.boxes }],
+      }));
+    });
+  }
+  return copy;
+}
 
 /** Three groups of 6 to 8 topics in a row for a level of 18 to 24 topics (7, 13 and 20 for 20 topics); none for fewer. */
 export const groupsFor = (topics: number): { keyTopic: number }[] | undefined =>

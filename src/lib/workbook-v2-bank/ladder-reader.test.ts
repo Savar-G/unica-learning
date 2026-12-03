@@ -5,13 +5,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type Ladder, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { freezeLevel } from "./freeze-level";
-import { approveAll, fullLevelDraft, QUICK_FREEZE, TEST_ROWS } from "./freeze.fixtures";
+import { approveAll, fullLevelDraft, QUICK_FREEZE, TEST_ROWS, withOwnPrompts } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { readLadder, readLadderAtVersions, type LadderInput, type LadderRead, type QuestionAnswer } from "./ladder-reader";
 import { memoryBankStore } from "./memory-store";
-import { frozenItems, frozenSnapshot, hashOf, manifestHash } from "./snapshot-items";
+import { frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
 import { fakeBankSupabase, named } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
+import { testReport, withTestedFlags } from "./test-topics";
 import type { BankStore } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -50,6 +51,24 @@ async function moveLevel(store: BankStore, levelId: string, display_name: string
   if (!written.ok) throw new Error(written.problem);
 }
 
+/**
+ * Writes the level's first snapshot with the tested flags its own topics give, and no check against the other levels:
+ * a snapshot that a freeze before those checks could have written.
+ */
+async function writeUnchecked(store: BankStore, draft: Rec): Promise<void> {
+  const levelId = levelOf(draft);
+  const rows = await store.readLevel(levelId);
+  const name = `${levelId}-v1`;
+  const snapshot = frozenSnapshot(rows, name);
+  if (!snapshot) throw new Error("no level");
+  const flagged = withTestedFlags(snapshot, testReport(snapshot));
+  const items = snapshotItems(flagged);
+  const written = await store.writeSnapshot({
+    levelId, expected: String(rows.version), version: 1, name, frozenBy: "Test admin", minEngineVersion: "test", contentHash: hashOf(flagged), manifestHash: manifestHash(items), items,
+  });
+  if (!written.ok) throw new Error(written.problem);
+}
+
 function readOk(read: LadderRead): LadderInput {
   if (!read.ok) throw new Error(read.problems.join("\n"));
   return read;
@@ -82,14 +101,15 @@ function takeTest(input: LadderInput, grade: number, seed: number, knows: Readon
 
 describe("readLadder on frozen synthetic levels", () => {
   // Level 2 (position 2), Level 3 (position 3, whose topic 20 shares a test row with topic 1), and a level frozen as "4"
+  // (each level with test questions of its own)
   // and then renamed "Calc 1" and moved to position 13. Level 5 is imported and approved but never frozen.
   const levels = {
     two: levelDraft("two", "2", { 8: ["2-7", "1-20"] }),
-    three: levelDraft("three", "3", { 8: ["3-7", "2-20"] }, (draft) => {
+    three: withOwnPrompts(levelDraft("three", "3", { 8: ["3-7", "2-20"] }, (draft) => {
       const last = recs(draft.topics)[19];
       last.test = [...recs(last.test), { ...structuredClone(TEST_ROWS[1][0]), id: "test-20-3" }];
-    }),
-    calc: levelDraft("calc", "4", { 2: ["4-1"], 8: ["4-7", "3-20"] }),
+    }), "L3"),
+    calc: withOwnPrompts(levelDraft("calc", "4", { 2: ["4-1"], 8: ["4-7", "3-20"] }), "L4"),
     draft: levelDraft("draft", "5", {}),
   };
   const ids = { two: levelOf(levels.two), three: levelOf(levels.three), calc: levelOf(levels.calc), draft: levelOf(levels.draft) };
@@ -187,6 +207,15 @@ describe("readLadder on frozen synthetic levels", () => {
     expect(nothing.outcome).toMatchObject({ status: "placed", start: { levelId: ids.two, topicId: "2-1" } });
   });
 
+  it("serves every scripted child a whole test without running out of questions", () => {
+    const all = [ids.two, ids.three, ids.calc];
+    for (let seed = 1; seed <= 6; seed++) {
+      for (const grade of [0, 2, 4, 9]) {
+        for (let known = 0; known <= all.length; known++) expect(() => takeTest(first, grade, seed, new Set(all.slice(0, known)))).not.toThrow();
+      }
+    }
+  });
+
   it("does not change a ladder already read when a level is frozen again, and reads it again from its pinned versions", () => {
     expect(first).toStrictEqual(firstCopy);
     expect(afterRefreeze.versions[0]).toEqual({ ...first.versions[0], snapshotId: frozen.twoAgain.snapshotId, snapshotName: frozen.twoAgain.name, version: 2, contentHash: frozen.twoAgain.hash });
@@ -234,6 +263,33 @@ describe("readLadder refusals", () => {
     await store.writeLevel({ expected: (await store.readLevel(levelOf(draft))).version, level: { ...level, status: "retired" }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] });
     expect(await readLadder(store)).toEqual({ ok: false, problems: ["No level is frozen yet, so there is no ladder to place a child on."] });
   });
+
+  it("refuses two levels whose tested topics share their test questions, instead of running out of questions mid-test", async () => {
+    const store = memoryBankStore();
+    const [two, three] = [levelDraft("share2", "2", {}), levelDraft("share3", "3", {})];
+    for (const draft of [two, three]) await importApproved(store, draft);
+    await freeze(store, two);
+    await writeUnchecked(store, three);
+    const read = await readLadder(store);
+    expect(read.ok ? [] : read.problems).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^Level 2 \(snapshot .+\), topic 2-7 is tested and has 0 test questions that no other topic of the ladder gives, and it needs at least 15\.$/),
+      expect.stringMatching(/^Level 3 \(snapshot .+\), topic 3-1 is tested and has 0 test questions that no other topic of the ladder gives, and it needs at least 8\.$/),
+    ]));
+    expect(read.ok ? [] : read.problems).toHaveLength(40);
+  }, 120_000);
+
+  it("refuses a builds-on link to an untested topic of the ladder, or to a topic a level of the ladder does not have", async () => {
+    const store = memoryBankStore();
+    const two = levelDraft("link2", "2", {}, (draft) => { delete recs(draft.topics)[9].test; });
+    const three = withOwnPrompts(levelDraft("link3", "3", { 5: ["2-10"], 6: ["2-25"], 8: ["2-9", "1-20"] }), "L3");
+    for (const draft of [two, three]) await importApproved(store, draft);
+    await freeze(store, two);
+    await writeUnchecked(store, three);
+    expect(await readLadder(store)).toEqual({ ok: false, problems: [
+      "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
+      "Topic 3-6 builds on 2-25, which no level of the ladder has.",
+    ] });
+  }, 120_000);
 
   it("refuses a pinned version that is not the snapshot it names", async () => {
     const store = memoryBankStore();

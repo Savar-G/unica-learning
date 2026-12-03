@@ -1,7 +1,8 @@
 // The tested topics of a level (UNI-313). Each topic's test rows give checked questions (workbook-v2/bank/test-rows.ts);
 // the freeze counts each topic's distinct checked questions, known by what the child sees. A question that two or more
-// topics of the level give is shared, and counts for none of them: the test could not tell which topic a right answer
-// shows. (Every topic with test rows takes part, so the count does not depend on which topics end up tested.) A key
+// topics of the level give, or that another frozen level gives, is shared, and counts for none of them (own-questions.ts):
+// the test could not tell which topic a right answer shows. (Every topic with test rows takes part, so the count does not
+// depend on which topics end up tested.) A key
 // topic is tested with at least 15 distinct checked questions, any other topic with at least 8. The freeze refuses an
 // unchecked test row, a key topic that is not tested, fewer than 18 tested topics, more than 1 untested topic in a group,
 // and a builds-on link to an untested topic, with a sentence for each problem. bank_freeze_level (migration
@@ -10,6 +11,8 @@ import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, NUMERIC_ANSWER_KINDS, readTestRows, type CheckedTestQuestion } from "@/lib/workbook-v2/bank/test-rows";
 import { SHAPES, type ShapeLibrary } from "@/lib/workbook-v2/shapes";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
+import { topicCodeParts } from "./level-names";
+import { keysOf, ownQuestions } from "./own-questions";
 
 type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -18,17 +21,26 @@ const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isR
 /** Distinct checked questions that make a topic tested, and the tested topics and untested topics a group a level needs. */
 export const TEST_RULES = { keyQuestions: 15, otherQuestions: 8, testedTopics: 18, untestedInGroup: 1 } as const;
 
+/** The distinct questions of its own that a tested topic needs: the most the placement test asks on one topic. */
+export const questionsNeeded = (key: boolean): number => (key ? TEST_RULES.keyQuestions : TEST_RULES.otherQuestions);
+
 /** One line of the freeze report: a topic, whether it is a key topic, its distinct checked questions and whether it is tested. */
 export interface TopicTest { id: string; code: string; key: boolean; questions: number; tested: boolean }
-export interface TestReport { topics: TopicTest[]; problems: string[] }
+/** `keys`: every question key the level's test rows give, for the check of the other frozen levels. */
+export interface TestReport { topics: TopicTest[]; problems: string[]; keys: Set<string> }
 
 export interface TestOptions {
   shapes?: ShapeLibrary;
   /**
    * Whether a topic of another level is tested, by its code ("2-18"), as the frozen snapshots of the levels below say. A
-   * builds-on link to a topic this map calls untested is refused; a link to a topic it does not know is not checked.
+   * builds-on link to a topic this map calls untested is refused; a link to a topic it does not know is not checked,
+   * unless its level is in `frozenBelow`.
    */
   testedElsewhere?: ReadonlyMap<string, boolean>;
+  /** The level names, as topic codes start ("2" in "2-18"), of the frozen levels below whose topics testedElsewhere lists. */
+  frozenBelow?: ReadonlySet<string>;
+  /** The question keys that other frozen levels give: such a question counts for no topic of this level. */
+  taken?: ReadonlySet<string>;
 }
 
 /** The numbers of the key topics, from the groups of the level. */
@@ -87,7 +99,7 @@ function checkedTopics(draft: Rec, shapes: ShapeLibrary): { questions: CheckedTe
 const listed = (codes: readonly string[]) => codes.join(", ");
 
 /** The problems of tested flags: key topics, the number of tested topics, the groups and the builds-on links. */
-function flagProblems(draft: Rec, topics: readonly TopicTest[], testedElsewhere: ReadonlyMap<string, boolean>): string[] {
+function flagProblems(draft: Rec, topics: readonly TopicTest[], { testedElsewhere = new Map(), frozenBelow = new Set() }: TestOptions): string[] {
   const level = draft.level as Rec;
   const keys = keyTopicsOf(level);
   const problems: string[] = [];
@@ -106,7 +118,11 @@ function flagProblems(draft: Rec, topics: readonly TopicTest[], testedElsewhere:
   recs(draft.topics).forEach((topic, i) => {
     for (const link of Array.isArray(topic.buildsOn) ? topic.buildsOn : []) {
       const target = byCode.get(String(link)) ?? testedElsewhere.get(String(link));
+      const linkLevel = topicCodeParts(link)?.levelName;
       if (target === false) problems.push(`Topic ${topics[i].code} builds on ${String(link)}, which is not tested: a topic builds only on tested topics.`);
+      else if (target === undefined && linkLevel !== undefined && frozenBelow.has(linkLevel)) {
+        problems.push(`Topic ${topics[i].code} builds on ${String(link)}, and the frozen Level ${linkLevel} has no such topic: a topic builds only on tested topics.`);
+      }
     }
   });
   return problems;
@@ -117,18 +133,23 @@ function flagProblems(draft: Rec, topics: readonly TopicTest[], testedElsewhere:
  * test questions and whether it is tested, and every problem in plain words. An unchecked test row is told alone: the
  * counts without it would only repeat it as other problems.
  */
-export function testReport(draft: Rec, { shapes = SHAPES, testedElsewhere = new Map() }: TestOptions = {}): TestReport {
+export function testReport(draft: Rec, options: TestOptions = {}): TestReport {
+  const { shapes = SHAPES, taken = new Set() } = options;
   const keys = new Set(keyTopicsOf(draft.level as Rec));
   const checked = checkedTopics(draft, shapes);
-  const seen = checked.questions.map((questions) => new Set(questions.map((q) => q.key)));
-  const owners = new Map<string, number>();
-  for (const one of seen) for (const key of one) owners.set(key, (owners.get(key) ?? 0) + 1);
+  const own = ownQuestions(checked.questions, taken);
+  const inLevel = ownQuestions(checked.questions);
   const topics = recs(draft.topics).map((topic, i): TopicTest => {
-    const questions = [...seen[i]].filter((key) => owners.get(key) === 1).length;
+    const questions = own[i].length;
     const key = keys.has(i + 1);
-    return { id: String(topic.id), code: String(topic.code), key, questions, tested: questions >= (key ? TEST_RULES.keyQuestions : TEST_RULES.otherQuestions) };
+    return { id: String(topic.id), code: String(topic.code), key, questions, tested: questions >= questionsNeeded(key) };
   });
-  return { topics, problems: checked.problems.length > 0 ? checked.problems : flagProblems(draft, topics, testedElsewhere) };
+  const problems = checked.problems.length > 0 ? checked.problems : flagProblems(draft, topics, options);
+  const crowded = topics.filter((topic, i) => own[i].length < inLevel[i].length).map((topic) => topic.code);
+  if (problems.length > 0 && checked.problems.length === 0 && crowded.length > 0) {
+    problems.push(`Topics ${listed(crowded)} give test questions that another frozen level already gives, and such a question counts for no topic.`);
+  }
+  return { topics, problems, keys: keysOf(checked.questions) };
 }
 
 /** The draft with the tested flag of the report on each topic, as the frozen snapshot carries it. */

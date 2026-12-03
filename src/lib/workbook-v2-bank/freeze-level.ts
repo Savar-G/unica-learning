@@ -1,18 +1,23 @@
 // The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every item that is not retired
 // must be approved at its current revision; the display codes come from the positions; the ladder has 3 groups and links
 // only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
-// (test-topics.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items, one per
-// item, with its content only (never `basis`).
+// (test-topics.ts), read against the other frozen levels in the store: a builds-on link into a frozen level below must
+// point to a tested topic of it, and no question may be one another frozen level gives, or crowd out a topic of that
+// level (own-questions.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only
+// items, one per item, with its content only (never `basis`).
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
-import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
+import { shortTopics, snapshotKeys } from "./ladder-level";
+import { frozenLevels, type FrozenLevel } from "./ladder-reader";
+import { isLevelName, LEVEL_NAME_RULE, topicCodeParts } from "./level-names";
+import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
-import { testReport, withTestedFlags, type TopicTest } from "./test-topics";
+import { testReport, withTestedFlags, type TestOptions, type TopicTest } from "./test-topics";
 import type { BankStore, SnapshotMeta } from "./types";
 
 const SNAPSHOT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -23,7 +28,10 @@ export interface FreezeLevelOptions {
   frozenBy: string;
   /** Settings of the checks, for tests. A level is always frozen whole: 20 topics of 10 sheets. */
   checks?: Omit<FreezeOptions, "requireFullLevel">;
-  /** Whether topics of other levels are tested, by code, for the builds-on links that point to them (TestOptions). */
+  /**
+   * Whether topics of levels with no frozen snapshot in the store are tested, by code, for the builds-on links that point
+   * to them (TestOptions). The frozen levels below in the store always say it for their own topics.
+   */
   testedElsewhere?: ReadonlyMap<string, boolean>;
 }
 
@@ -47,6 +55,28 @@ export function snapshotName(levelId: string, version: number): string {
 
 const nextVersion = (snapshots: readonly SnapshotMeta[]): number => snapshots.reduce((top, s) => Math.max(top, s.version), 0) + 1;
 
+type Rec = Record<string, unknown>;
+const topicsOf = (level: FrozenLevel): Rec[] => (Array.isArray(level.snapshot.topics) ? (level.snapshot.topics as Rec[]) : []);
+
+/** What the other frozen levels tell the test check: the tested flags below, and the questions every other level gives. */
+function againstFrozen(levels: readonly FrozenLevel[], position: number, testedElsewhere: ReadonlyMap<string, boolean> = new Map()): TestOptions {
+  const below = levels.filter((level) => level.position < position);
+  const tested = new Map(testedElsewhere);
+  for (const topic of below.flatMap(topicsOf)) tested.set(String(topic.code), topic.tested === true);
+  const frozenBelow = new Set(below.flatMap(topicsOf).flatMap((topic) => topicCodeParts(topic.code)?.levelName ?? []));
+  return { testedElsewhere: tested, frozenBelow, taken: new Set(levels.flatMap((level) => [...snapshotKeys(level.snapshot)])) };
+}
+
+/** The tested topics of other frozen levels that the questions in `added` would leave with too few questions of their own. */
+function crowdedOut(levels: readonly FrozenLevel[], added: ReadonlySet<string>): string[] {
+  const keys = levels.map((level) => snapshotKeys(level.snapshot));
+  const [before, after] = [sharedKeys(keys), sharedKeys([...keys, added])];
+  return levels.flatMap((level) => {
+    const was = shortTopics(level.snapshot, level.levelName, before);
+    return [...shortTopics(level.snapshot, level.levelName, after)].filter(([code]) => !was.has(code)).map(([, problem]) => `${problem} This level gives the same questions.`);
+  });
+}
+
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
 export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
@@ -69,8 +99,12 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const coded = withDisplayCodes({ ...draft, id: name }, levelName);
   const ladder = ladderProblems(coded);
   if (ladder.length > 0) return refuse(ladder);
-  const report = testReport(coded, { testedElsewhere });
+  const others = await frozenLevels(store, levelId);
+  if (!others.ok) return refuse(others.problems.map((problem) => `${problem} The freeze checks this level against every frozen level.`));
+  const report = testReport(coded, againstFrozen(others.levels, rows.level.position, testedElsewhere));
   if (report.problems.length > 0) return { ok: false, problems: report.problems, test: report.topics };
+  const crowded = crowdedOut(others.levels, report.keys);
+  if (crowded.length > 0) return { ok: false, problems: crowded, test: report.topics };
   const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
 

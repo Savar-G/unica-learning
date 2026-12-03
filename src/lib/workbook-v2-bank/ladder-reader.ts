@@ -2,10 +2,14 @@
 // every frozen level that is not retired, in ladder order (bank_levels.position, lowest first, never the level's name, so
 // "Calc 1" above Level 12 sorts by its place), and pins the snapshot it used for each level. A level with no snapshot is
 // not on the ladder yet. The result is plain JSON, a copy of nothing the store holds: an attempt keeps `versions`, and
-// readLadderAtVersions reads that same ladder again however often the levels are frozen later. The placement engine
+// readLadderAtVersions reads that same ladder again however often the levels are frozen later. No two levels' tested
+// topics share a question (own-questions.ts), every tested topic keeps the questions the test may ask, and a builds-on
+// link to a level on the ladder points to a tested topic of it. The placement engine
 // (src/lib/assessment-v2) stays pure: this module is the only place that turns bank snapshots into its ladder.
 import type { Ladder } from "@/lib/assessment-v2";
-import { ladderLevelOf, type QuestionAnswer, type ReadLevel } from "./ladder-level";
+import { ladderLevelOf, snapshotKeys, type QuestionAnswer, type ReadLevel } from "./ladder-level";
+import { topicCodeParts } from "./level-names";
+import { sharedKeys } from "./own-questions";
 import { readSnapshot } from "./snapshot-read";
 import type { BankStore, LevelListing } from "./types";
 
@@ -20,11 +24,14 @@ export type LadderRead = ({ ok: true } & LadderInput) | { ok: false; problems: s
 
 type LevelSource = Pick<PinnedLevel, "levelId" | "levelName" | "position" | "snapshotId">;
 
-/** Each rung read from its snapshot, checked against the level and version that pin it when there is a pin. */
-async function readLevels(store: BankStore, sources: readonly LevelSource[], pins?: readonly PinnedLevel[]): Promise<LadderRead> {
+/** One frozen level: where it is on the ladder and the content of the snapshot read for it. */
+export interface FrozenLevel extends LevelSource { snapshot: Record<string, unknown>; snapshotName: string; version: number; contentHash: string }
+type FrozenRead = { ok: true; levels: FrozenLevel[] } | { ok: false; problems: string[] };
+
+/** Each level's snapshot, checked against the level and version that pin it when there is a pin. */
+async function readSnapshots(store: BankStore, sources: readonly LevelSource[], pins?: readonly PinnedLevel[]): Promise<FrozenRead> {
   const problems: string[] = [];
-  const rungs: ReadLevel[] = [];
-  const versions: PinnedLevel[] = [];
+  const levels: FrozenLevel[] = [];
   for (const [i, source] of sources.entries()) {
     const read = await readSnapshot(store, source.snapshotId);
     if (!read.ok) { problems.push(`Level ${source.levelName}: ${read.problem}`); continue; }
@@ -33,10 +40,30 @@ async function readLevels(store: BankStore, sources: readonly LevelSource[], pin
       problems.push(`Level ${source.levelName}: the snapshot "${source.snapshotId}" is not the pinned version of level ${source.levelId}.`);
       continue;
     }
-    const level = ladderLevelOf(read.snapshot, source.levelId, source.levelName);
+    levels.push({ ...source, snapshot: read.snapshot, snapshotName: read.meta.name, version: read.meta.version, contentHash: read.meta.content_hash });
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, levels };
+}
+
+/** The latest snapshot of every frozen level that is not retired, but `except`, in ladder order. */
+export async function frozenLevels(store: BankStore, except?: string): Promise<FrozenRead> {
+  const { sources } = await latestSnapshots(store);
+  return readSnapshots(store, sources.filter((source) => source.levelId !== except));
+}
+
+/** Each rung read from its snapshot, leaving out of every topic the questions that another level also gives. */
+async function readLevels(store: BankStore, sources: readonly LevelSource[], pins?: readonly PinnedLevel[]): Promise<LadderRead> {
+  const read = await readSnapshots(store, sources, pins);
+  if (!read.ok) return read;
+  const shared = sharedKeys(read.levels.map((level) => snapshotKeys(level.snapshot)));
+  const problems: string[] = [];
+  const rungs: ReadLevel[] = [];
+  const versions: PinnedLevel[] = [];
+  for (const { snapshot, ...pinned } of read.levels) {
+    const level = ladderLevelOf(snapshot, pinned.levelId, pinned.levelName, undefined, shared);
     if (!level.ok) { problems.push(...level.problems); continue; }
     rungs.push(level.read);
-    versions.push({ ...source, snapshotName: read.meta.name, version: read.meta.version, contentHash: read.meta.content_hash });
+    versions.push(pinned);
   }
   if (problems.length > 0) return { ok: false, problems };
   const linked = linkProblems(rungs);
@@ -46,12 +73,14 @@ async function readLevels(store: BankStore, sources: readonly LevelSource[], pin
 
 /**
  * Keeps each builds-on link to a topic on the ladder, and drops a link to a level that is not on it (not frozen yet).
- * Gives a problem for two topics with one code, and for a link to a topic that is on the ladder but not below the topic.
+ * Gives a problem for two topics with one code, and for a link to a topic that is on the ladder but not below the topic,
+ * not tested, or missing from a level that is on the ladder.
  */
 function linkProblems(rungs: readonly ReadLevel[]): string[] {
   const at = new Map<string, number>();
   const problems: string[] = [];
   const topics = rungs.flatMap((rung) => rung.level.groups.flatMap((group) => group.topics));
+  const onLadder = new Set(topics.map((topic) => topicCodeParts(topic.id)?.levelName));
   topics.forEach((topic, n) => {
     if (at.has(topic.id)) problems.push(`Two topics of the ladder have the code ${topic.id}.`);
     at.set(topic.id, n);
@@ -60,6 +89,8 @@ function linkProblems(rungs: readonly ReadLevel[]): string[] {
     for (const link of topic.buildsOn) {
       const target = at.get(link);
       if (target !== undefined && target >= n) problems.push(`Topic ${topic.id} builds on ${link}, which is not below it on the ladder.`);
+      else if (target !== undefined && !topics[target].tested) problems.push(`Topic ${topic.id} builds on ${link}, which is not tested: a topic builds only on tested topics.`);
+      else if (target === undefined && onLadder.has(topicCodeParts(link)?.levelName)) problems.push(`Topic ${topic.id} builds on ${link}, which no level of the ladder has.`);
     }
     topic.buildsOn = topic.buildsOn.filter((link) => at.has(link));
   });
