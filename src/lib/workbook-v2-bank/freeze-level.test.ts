@@ -11,7 +11,7 @@ import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { testAssets } from "@/lib/workbook-v2/testing/typst";
 import { freezeLevel, snapshotName } from "./freeze-level";
-import { approveAll, editSheet, fullLevelDraft, LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT, withSentinelNotes } from "./freeze.fixtures";
+import { approveAll, editSheet, fullLevelDraft, groupsFor, LINKS, LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT, withSentinelNotes } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
 import { approvalProblems, reviewItem } from "./reviews";
@@ -137,10 +137,12 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(JSON.stringify(frozen.snapshot)).not.toContain('"basis"');
       expect(JSON.stringify(frozen.snapshot)).not.toContain(SENTINEL);
 
-      // The whole snapshot and one book's part come back from the store.
+      // The whole snapshot and one book's part come back from the store, with the groups and the builds-on links.
       const whole = await readSnapshot(store, frozen.snapshotId);
       if (!whole.ok) throw new Error(whole.problem);
       expect(canonicalJson(whole.snapshot)).toBe(canonicalJson(frozen.snapshot));
+      expect((whole.snapshot.level as Rec).groups).toEqual([{ keyTopic: 7 }, { keyTopic: 13 }, { keyTopic: 20 }]);
+      expect(recs(whole.snapshot.topics).filter((t) => t.buildsOn).map((t) => [t.code, t.buildsOn])).toEqual([["3-2", ["3-1"]], ["3-8", ["3-7", "2-20"]]]);
       expect(whole.hash).toBe(frozen.hash);
       const request = bookRequest(tag);
       const part = await readBookSnapshot(store, frozen.snapshotId, request.sheets.map((s) => s.sheetId));
@@ -169,6 +171,43 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await store.writeSnapshot({ ...write, version: 2, expected: "2000-01-01T00:00:00+00:00" })).toMatchObject({ ok: false, problem: expect.stringContaining("changed since it was read") });
       expect(await store.readSnapshots(levelId)).toHaveLength(1);
     }, 120_000);
+
+    it("refuses a level whose groups or builds-on links break a rule, with a sentence for each problem, and the write refuses it too", async () => {
+      const { store } = makeStore();
+      const draft = await importedLevel(store, freshTag());
+      const levelId = levelOf(draft);
+      const withLadder = async (groups: unknown, links: Record<number, unknown>) => {
+        const rows = await store.readLevel(levelId);
+        if (!rows.level) throw new Error("no level");
+        const buildsOn = Object.fromEntries(Object.entries({ ...LINKS, ...links }).map(([t, one]) => [`topic-${t}`, one]));
+        const ladder = { ...(groups === undefined ? {} : { groups }), buildsOn };
+        const written = await store.writeLevel({ expected: rows.version, level: { ...rows.level, config: { ...rows.level.config, ladder } as typeof rows.level.config }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] });
+        if (!written.ok) throw new Error(written.problem);
+      };
+      const keys = (...topics: number[]) => topics.map((keyTopic) => ({ keyTopic }));
+      const cases: [string, unknown, Record<number, unknown>, string[], string | null][] = [
+        ["no groups", undefined, {}, ["The level has no groups: give it 3 groups of 6 to 8 topics in a row, each ending at its key topic."], null],
+        ["2 groups", keys(10, 20), {}, ["The level has 2 groups, and a level has exactly 3 groups of 6 to 8 topics in a row."], "it must have exactly 3 groups"],
+        ["a group of 5 topics", keys(5, 13, 20), {}, ["Group 1 ends at topic 5 and holds 5 topics, and a group holds 6 to 8 topics in a row."], "each group must hold 6 to 8 topics in a row"],
+        ["a group of 9 topics", keys(6, 15, 20), {}, ["Group 2 ends at topic 15 and holds 9 topics, and a group holds 6 to 8 topics in a row.", "Group 3 ends at topic 20 and holds 5 topics, and a group holds 6 to 8 topics in a row."], "each group must hold 6 to 8 topics in a row"],
+        ["a group with no key topic", [{ keyTopic: 7 }, {}, { keyTopic: 20 }], {}, ['Group 2 has no key topic: give it the number of its last topic, such as { "keyTopic": 7 }.'], "each group must hold 6 to 8 topics in a row"],
+        ["a last group that stops short", keys(6, 12, 18), {}, ["The last group ends at topic 18, and it must end at topic 20, the last topic of the level."], "the last group must end at the last topic"],
+        ["a link to the topic itself", groupsFor(20), { 8: ["3-8"] }, ['Topic 3-8 builds on "3-8", which is the topic itself.'], "do not point to an earlier topic: 3-8 -> 3-8"],
+        ["links up the ladder", groupsFor(20), { 8: ["3-9", "4-1"] }, [
+          'Topic 3-8 builds on "3-9", which comes later in the ladder: a topic builds only on topics before it.',
+          'Topic 3-8 builds on "4-1", which comes later in the ladder: a topic builds only on topics before it.',
+        ], "do not point to an earlier topic: 3-8 -> 3-9, 3-8 -> 4-1"],
+        ["3 links", groupsFor(20), { 8: ["3-1", "3-2", "2-5"] }, ["Topic 3-8 has 3 builds-on links, and a topic has at most 2."], "these topics have more than 2 builds-on links: 3-8"],
+      ];
+      for (const [name, groups, links, problems, refusal] of cases) {
+        await withLadder(groups, links);
+        const renderer = fakeRenderer();
+        expect(await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE }), name).toEqual({ ok: false, problems });
+        expect(renderer.drawn.render, name).toEqual([]);
+        if (refusal) expect(await store.writeSnapshot(writeOf(await store.readLevel(levelId), 1)), name).toMatchObject({ ok: false, problem: expect.stringContaining(refusal) });
+      }
+      expect(await store.readSnapshots(levelId)).toEqual([]);
+    });
 
     it("freezes a level with a maximum-length id and keeps the original level and sheet keys", async () => {
       const { store } = makeStore();

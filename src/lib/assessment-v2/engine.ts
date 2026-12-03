@@ -18,6 +18,8 @@ export function start(input: PlacementInput): PlacementState {
     if (keys !== input.rules.probeKeyTopics) {
       throw new Error(`Level ${rung.id} has ${keys} key topics; the probe needs ${input.rules.probeKeyTopics}.`);
     }
+    const untestedKey = rung.groups.flatMap((group) => group.topics).find((topic) => topic.key && !topic.tested);
+    if (untestedKey) throw new Error(`Level ${rung.id} has an untested key topic, ${untestedKey.id}.`);
   }
   const { grade, ladder, rules, seed } = structuredClone(input);
   return { grade, ladder, rules, seed, answers: [] };
@@ -43,15 +45,16 @@ export function result(state: PlacementState): PlacementResult {
   if (run.kind === "ask") throw new Error("The test is not finished.");
   const { ladder, rules } = state;
   const working = ladder[run.workingRung - 1];
-  const placement: PlacementResult["placement"] = working
-    ? { kind: "topic", levelId: working.id, topicId: working.groups[0].topics[0].id }
-    : { kind: "clear", topLevelId: ladder[ladder.length - 1].id };
+  const placement: PlacementResult["placement"] =
+    working && run.topicId !== undefined
+      ? { kind: "topic", levelId: working.id, topicId: run.topicId }
+      : { kind: "clear", topLevelId: ladder[ladder.length - 1].id };
   return { rulesVersion: rules.version, placement, levels: run.levels, answers: state.answers };
 }
 
 type Replay =
   | { kind: "ask"; question: ServedQuestion }
-  | { kind: "done"; workingRung: number; levels: PlacementResult["levels"] };
+  | { kind: "done"; workingRung: number; topicId?: string; levels: PlacementResult["levels"] };
 
 function replay(state: PlacementState): Replay {
   const { ladder, rules, grade, answers } = state;
@@ -60,7 +63,7 @@ function replay(state: PlacementState): Replay {
 
   const search = new Search(ladder, rules);
   const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset));
-  const steps = search.workingRung(startRung);
+  const steps = search.place(startRung);
   const servedIds = new Set<string>();
   const servedPrompts = new Set<string>();
   let step = steps.next();
@@ -82,5 +85,5 @@ function replay(state: PlacementState): Replay {
     step = steps.next(past.right);
   }
   if (given !== answers.length) throw new Error("The state has more answers than the test asked.");
-  return { kind: "done", workingRung: step.value, levels: search.outcomes };
+  return { kind: "done", workingRung: step.value.rung, topicId: step.value.topicId, levels: search.outcomes };
 }
