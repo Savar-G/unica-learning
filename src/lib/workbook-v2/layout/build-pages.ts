@@ -3,6 +3,8 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { lineGraphOf } from "../line-graph";
+import { graphInk } from "./graph-ink";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -43,7 +45,7 @@ const digitsInk = (cells: readonly Rect[], digits: string): Ink[] =>
   [...digits].map((digit, i) => text(cells[cells.length - digits.length + i], digit, 22, REGULAR, "center"));
 
 /** The parts of a question that decide its rectangles. */
-export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer">;
+export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer"> & Partial<Pick<BookItem, "shape" | "question">>;
 
 type MakeRegion = (role: RegionRole, rect: Rect, ink?: Ink[], part?: string | null) => Region;
 
@@ -174,10 +176,13 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
 export function itemRegions(place: ItemPlace, item: LaidOut, at: (name: string) => string): Region[] {
   const { number } = item;
   const make: MakeRegion = (role, rect, ink = [], part = null) => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink });
+  const graphPlace = "graph" in place ? place.graph : null;
+  const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
     make("slot", place.slot),
     make("label", place.label, [text(place.label, String(number), LABEL.size, LABEL.weight, "left")]),
     ...faceRegions(make, place, item),
+    ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
 }
 
@@ -206,9 +211,10 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
   const places = placesForPage(template, side, onSide.length);
-  for (const [i, { number, face, answer }] of onSide.entries()) {
+  for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
+    if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const timeLog = startsDay && side === "front" ? timeLogOf(frame, at("time-log")) : null;
   if (typeof timeLog === "string") return fail("time-log", timeLog);

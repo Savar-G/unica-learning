@@ -6,6 +6,7 @@ import { readQr, strayQrTexts } from "./find-qr";
 import { readPageImage, type PageImage } from "./page-image";
 import { regionName } from "./page-rules";
 import { bottom, right } from "./rects";
+import { GRAPH_GREY, INK_GREYS } from "../line-graph";
 
 const SCALE = IMAGE_PIXELS_PER_INCH / 72;
 /** How far the corners of a QR code may be from their place: about one square. */
@@ -16,8 +17,6 @@ export interface ImageProblem { rule: "image" | "drawn-ink" | "colour" | "qr" | 
 
 type Tell = (problem: string, slot?: string, rule?: ImageProblem["rule"]) => void;
 
-/** The grey of each colour of the model, as the image has it. */
-const GREYS: Readonly<Record<string, number>> = { black: 0 };
 const PAPER_WHITE = 255;
 
 /** Each letter and each thin line has a pixel that is at least this dark, so that grey in place of black is found. */
@@ -56,7 +55,7 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
 
 function isDrawn(image: PageImage, ink: Ink): boolean {
   if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side)));
-  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), GREYS[ink.color]) : hasInk(image, inner(ink.rect));
+  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), INK_GREYS[ink.color]) : hasInk(image, inner(ink.rect));
 }
 
 function checkInk(image: PageImage, region: Region, tell: Tell): void {
@@ -90,9 +89,10 @@ function checkQr(image: PageImage, page: PageModel, tell: Tell): void {
 
 const points = (at: { x: number; y: number }) => `(${Math.round(at.x)}, ${Math.round(at.y)})`;
 
-function checkColours(image: PageImage, tell: Tell): void {
+function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
-  const grey = flatGrey(image, [...Object.values(GREYS), PAPER_WHITE]);
+  const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
+  const grey = flatGrey(image, allowed);
   if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");
 }
 
@@ -109,7 +109,7 @@ function readInk(page: PageModel, png: Uint8Array, tell: Tell): PageImage | null
     return null;
   }
   for (const region of page.regions) checkInk(image, region, tell);
-  checkColours(image, tell);
+  checkColours(image, page, tell);
   return image;
 }
 

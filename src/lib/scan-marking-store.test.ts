@@ -203,6 +203,45 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
   for (const [name, attempt] of refused) expect([name, await attempt()]).toEqual([name, null]);
 });
 
+it("binds a line drawing only to its own printed grid and the key computed from the issued question", async () => {
+  const { v2MarkingQuestions } = await import("./scan-marking-v2");
+  const { lineGraphOf } = await import("./workbook-v2/line-graph");
+  type Box = { x: number; y: number; width: number; height: number };
+  type Printed = { id: string; kind: string; box: Box | null; reach?: Box; graph?: unknown };
+  const question = { slope: 1, ordinate: 1 }, graph = lineGraphOf("line.intercept", question)!;
+  const key = { parent: ref.parent, child: "22222222-2222-4222-8222-222222222222", workbook: "33333333-3333-4333-8333-333333333333", page: "page-3", revision: "rev", number: 3 };
+  const slot: Box = { x: 0, y: 0, width: 600, height: 400 }, grid: Box = { x: 60, y: 80, width: 250, height: 250 };
+  const answer: Printed = { id: "answer", kind: "box", box: { x: 400, y: 10, width: 100, height: 40 }, reach: { x: 390, y: 0, width: 120, height: 60 } };
+  const drawing: Printed = { id: "drawing", kind: "drawing", box: grid, graph };
+  async function bind(printed: Printed[], { params = question as unknown, shape = "line.intercept", inPhoto = true } = {}) {
+    const rows = [{ parent_id: key.parent, child_id: key.child, workbook_id: key.workbook, page_id: key.page, printed_revision: key.revision, page_number: key.number,
+      question_number: 1, item_id: "sheet/1/front/1", sheet_id: "sheet", attempt: 1, snapshot_id: "snapshot", shape, params,
+      parts: [{ name: "answer", kind: "signed-number", value: "-1" }], answer_kind: "signed-number", answer_value: "-1", accepted_forms: [], unit: null }];
+    const api = createClient<Database>("https://marking-v2-drawing.example.test", "synthetic-key", {
+      auth: { persistSession: false },
+      global: { fetch: async () => Response.json(rows, { headers: { "Content-Range": `0-0/1` } }) },
+    });
+    return v2MarkingQuestions(api, key, [{ number: 1, package: null, teaching: null, printedItemId: "v2:sheet/1/front/1", regions: [answer],
+      drawingInPhoto: (box: Box) => inPhoto && box === grid, printed: { box: slot, regions: printed } } as unknown as Parameters<typeof v2MarkingQuestions>[2][number]]);
+  }
+  expect(await bind([answer, drawing])).toMatchObject([{ v2: { parts: [{ name: "answer" }], drawing: { box: grid, graph, visible: true } } }]);
+  expect(await bind([answer, drawing], { inPhoto: false })).toMatchObject([{ v2: { drawing: { visible: false } } }]);
+  // A book printed before line drawings binds exactly as before.
+  const [legacy] = (await bind([answer]))!;
+  expect(legacy.v2).not.toHaveProperty("drawing");
+  expect(legacy).not.toHaveProperty("drawingInPhoto");
+  const refused: [string, ReturnType<typeof bind>][] = [
+    ["a key for another question", bind([answer, drawing], { params: { slope: 1, ordinate: 2 } })],
+    ["a key for another shape", bind([answer, drawing], { shape: "line.equation" })],
+    ["a stored key that differs from the question", bind([answer, { ...drawing, graph: { ...graph, lines: [graph.lines[0].map(p => ({ ...p, y: p.y + 1 }))] } }])],
+    ["a grid with no key", bind([answer, { ...drawing, graph: undefined }])],
+    ["a grid with no box", bind([answer, { ...drawing, box: null }])],
+    ["a grid outside its question", bind([answer, { ...drawing, box: { ...grid, y: 300 } }])],
+    ["a grid over the answer's reach", bind([answer, { ...drawing, box: { ...grid, x: 300, y: 40 } }])],
+  ];
+  for (const [name, attempt] of refused) expect([name, await attempt]).toEqual([name, null]);
+});
+
 it("reads the single selected quadratic solution kind and leaves ambiguous ticks for review", async () => {
   const { request } = await import("./scan-marking-request");
   const { readV2Region } = await import("./scan-marking-v2");

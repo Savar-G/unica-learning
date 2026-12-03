@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import jsQR from "jsqr";
 import { blankPage, drawPrintedContent, drawQr, photographed, rasterSharp, uprightCorners } from "./scan-synthetic";
 import { buildPrintContract } from "./workbook-print-contract";
-import { normalizeScanPhoto, readScanBody } from "./scan-photo-image";
+import { normalizeScanPhoto, readScanBody, scanGreyRaster } from "./scan-photo-image";
 
 const token = "syntheticScanPage454Token";
 async function page(url = `https://unicalearning.com/tutor/p/${token}`) {
@@ -149,4 +149,13 @@ describe("scan photo normalization", () => {
     await expect(readScanBody(request(), 19)).rejects.toThrow("size");
     expect((await readScanBody(request(), 20)).length).toBe(20);
   });
+});
+
+it("decodes a straightened page to one grey channel for drawn-line checks, and refuses bytes that are not an image", async () => {
+  const page = blankPage(40, 30);
+  page.data[5 * 40 + 7] = 20;
+  const raster = await scanGreyRaster(await rasterSharp(page).png().toBuffer());
+  expect(raster && { width: raster.width, height: raster.height, channels: raster.channels, ink: raster.data[5 * 40 + 7], paper: raster.data[0] })
+    .toEqual({ width: 40, height: 30, channels: 1, ink: 20, paper: 248 });
+  expect(await scanGreyRaster(new Uint8Array([1, 2, 3]))).toBeNull();
 });

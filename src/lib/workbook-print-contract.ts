@@ -16,6 +16,7 @@ import type { PageContent } from "@/lib/workbook-page-content";
 import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan-data";
 import { isScanLayout, printedCapture, printedPixels } from "@/lib/workbook-print-layout";
 import { CAPTURE_KINDS, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, timeLogCapture, type Capture, type ScanLayoutId } from "@/lib/workbook-v2/contract";
+import { DRAWING_REGION, isLineGraph, type LineGraph } from "@/lib/workbook-v2/line-graph";
 
 export const PRINT_CONTRACT_VERSION = 1;
 export const TEACHING_CONTEXT_VERSION = 1;
@@ -96,6 +97,7 @@ export interface PrintedRegion {
   kind: string;
   box: Box | null;
   reach?: Box;
+  graph?: LineGraph;
 }
 
 export type MasteryReason = "not-scorable" | "parent-checked" | "try-first" | "no-item-step";
@@ -330,6 +332,9 @@ export function regionsProblem(regions: unknown, image: { width: number; height:
     if (!isObject(r) || typeof r.id !== "string" || r.id === "" || typeof r.kind !== "string") return "a region has no id or kind";
     if (ids.has(r.id)) return `region ${r.id} is listed twice`;
     ids.add(r.id);
+    if (r.kind === DRAWING_REGION || r.graph !== undefined) {
+      if (r.kind !== DRAWING_REGION || r.id !== DRAWING_REGION || !r.box || r.reach !== undefined || !isLineGraph(r.graph)) return "the drawing region has no valid grid";
+    }
     if (r.box === null) continue;
     const b = r.box;
     if (!isObject(b) || ![b.x, b.y, b.width, b.height].every(isNumber) || b.x < 0 || b.y < 0 || b.width <= 0 || b.height <= 0) return `region ${r.id}'s box is not a box`;

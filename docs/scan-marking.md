@@ -139,6 +139,24 @@ On the first page of a day, the answer-marking request also reads the two visibl
 
 Each optional attempt reserves and settles against the shared UTC monthly marking budget (D-208), including retries. A confirmed clean 429 releases its reservation. An unknown charge keeps the full reservation. If the budget refuses admission, the worker sends no optional request and preserves the saved marks. Check shared remaining capacity in the scan marking monitor when optional captures increase.
 
+### Drawn lines (UNI-302)
+
+Levels 9 to 12 can print `line-graphs-1x3`: each question has its answer box and a coordinate grid. Two lines on one grid are labelled ① and ②. The publisher stores the grid as a `drawing` region with its key (`LineGraph`, `src/lib/workbook-v2/line-graph.ts`). The key holds 3 lattice points per line, computed from the issued question and never from the boxed answer. The marking worker binds the drawing only when the stored key equals the key computed again from `workbook_item_answers.shape` and `params`, the grid is inside its question, and it does not overlap an answer reach. A book without drawing regions is read as before.
+
+The reader gets the grid's origin and size, never its key. It reports each stroke as a label and 3 points (and the label's centre for two lines). `readDrawing` (`src/lib/scan-marking-drawing.ts`) then checks the straightened page in pixels:
+
+- The printed grey rules must be at their contract places. If not, the issue is `alignment`.
+- No pixel on a printed rule or axis is child ink. Each band is the rule's printed width (1.35 pt, or 2.5 pt for the x and y axes) plus 1.5 image pixels on each side. A shadow, a crease or heavy toner can make a rule as dark as pencil, so a dark rule is never a stroke, a label or a reason for a blank to fail.
+- Each claimed stroke must be ink along its length, so a claimed line on an empty grid is never scored. Points that lie on a rule with no ink beside them show nothing. At least a third of the points along a stroke must show, so a stroke drawn on a rule or an axis (every flat line, y = k) stays pending for the team. A blank needs the reader's blank and no ink.
+- Each key point within 0.24 cells of the read line (with 2 key points that are not clear paper) is right. The read line can sit up to the ink radius (0.17 cells) from the pencil, so the pencil itself can be about 0.30 cells from a key point and still be right. A key point at least 0.45 cells from every line that the ink allows is wrong. Anything between, or a missing or unclear label, stays pending for the team.
+- Extra ink of up to about one cell of stroke (a stray mark) is ignored. More extra ink makes the drawing pending (`multiple-marks`).
+- With two lines, code checks that each label is ink near its own line, but not which digit it is. When each line is right for the other line's key, the drawing stays pending instead of wrong, because a misread label gives the same reading.
+- A grid not wholly inside the photo is `cut-off`, is never sent to the reader or the second look, and stays pending. An `alignment` or `read-failed` grid is not sent to the second look either: the second reading sees the same pixels, so it cannot settle it.
+
+**Unsure wins over wrong.** The same rule applies to the lines of one drawing and to the parts of an item: any unsure part keeps the result unsure (pending). Otherwise one wrong part makes it wrong, and every part must be right for right. The drawing counts as one more part of the item: a right box never hides a wrong, missing or unsure line, and a right line never hides a wrong box. A wrong box beside an unsure line stays pending.
+
+The tests use synthetic straightened scans only. A physical-photo check of real pencil lines is still needed.
+
 ### Time log rules (UNI-246)
 
 `readTimeLogCapture` in `src/lib/scan-marking-time-log.ts` is the one shared reading of a time log. The marking worker calls it, and the level-test booklet (UNI-254) must call it for its start and end times. Its input is the text of each box: `""` for an empty box and `null` for a box that could not be read. It gives a reading state (`read`, `blank` or `unclear`), the text of each box as read (also when the state is `unclear`), the resolved clock times as minutes of the day, and the minutes as a whole number.

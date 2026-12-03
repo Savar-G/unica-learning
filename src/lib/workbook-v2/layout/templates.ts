@@ -1,6 +1,7 @@
 // The page templates: rectangles in points. A template writes both sides out from the same numbers: the
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
+import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 
 export interface PageFrame {
   heading: Rect;
@@ -35,6 +36,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null }
  * A `rule` is a line above a question that stands below another one.
  */
 export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null }
+export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
  * A place for one bracket. `above` are the cells over it, which a question must have exactly: the first area stands over
@@ -61,7 +63,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
-export type ItemPlace = ColumnPlace | TokenPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
+export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
 
 /** How large a question is, in each way that a template cares about. */
 export type Needs = Readonly<Record<string, number>>;
@@ -304,6 +306,21 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters): Page
   return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(LINE.rows, place) };
 }
 
+function graphTemplate(): PageTemplate<GraphPlace> {
+  const expression = expressions(LINE_GRAPH_TEMPLATE);
+  return { ...expression, sides: bothSides(3, (side, i) => {
+    const base = expression.sides[side].places[0], y = i * 204;
+    const move = (r: Rect): Rect => ({ ...r, y: r.y + y });
+    return {
+      ...base, slot: { ...move(base.slot), h: 204 }, label: move(base.label), question: move(base.question),
+      forms: base.forms.map(form => form.map(({ text, area }) => ({
+        text: text && move(text), area: area && { answer: move(area.answer), reach: move(area.reach) },
+      }))),
+      graph: rect(base.question.x, base.slot.y + y + LINE.pitch, 370, 204 - LINE.pitch),
+    };
+  }) };
+}
+
 /** The brackets of a side: where they start, the room for a text between two areas, and the room above the work. */
 const BRACKET = { ...PRINT_RULES.bracket, top: 82, height: 616, between: 16, gap: 2 };
 const CLEAR_HEIGHT = PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom;
@@ -430,6 +447,7 @@ const ALL: readonly PageTemplate[] = [
   twoBlanks("remainders-1x10"),
   expressions("expressions-1x10"),
   expressions("expressions-wide-1x10", "thousandths".length),
+  graphTemplate(),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
@@ -437,6 +455,7 @@ const ALL: readonly PageTemplate[] = [
   storiesTemplate("stories-1x3", 3),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, t]));
+export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
 
 /** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
 export function needsOf(face: Face, { parts }: Answer): Needs {

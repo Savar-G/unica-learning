@@ -12,7 +12,7 @@ import { CALIBRATION_VERSION, calibratePhoto, cropMargin, photoPoint, sheetCheck
 import { runScanCrops, scanPartPath, type ScanCalibrationResult } from "@/lib/scan-crops";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import { normalizeScanPhoto } from "@/lib/scan-photo-image";
-import { blankPage, fillBox, greyRaster, pagePng } from "@/lib/scan-synthetic";
+import { blankPage, drawGridLabel, drawGridStroke, fillBox, greyRaster, pagePng } from "@/lib/scan-synthetic";
 import { printContractProblem, printContractForPhoto, printedRevision, regionsProblem, storedPrintContract, storedScanPrintContract, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
 import { buildBook, wholeBook, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
@@ -21,6 +21,8 @@ import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
+import { DRAWING_REGION, LINE_GRAPH_TEMPLATE } from "@/lib/workbook-v2/line-graph";
+import { waitsForTeam } from "@/lib/scan-observation";
 import { IMAGE, SCALE, answerValueOf, boxOf, payloadProblem, pngSize, writeBook } from "./contract-writer";
 import { allocationOf } from "./input";
 import { promptOf } from "./package-copy";
@@ -247,6 +249,131 @@ describe("a question's box", () => {
   it("reads the size of a PNG from its header, and nothing from other bytes", () => {
     expect(pngSize(built.pages[0].image)).toEqual({ width: 1275, height: 1650 });
     expect(pngSize(new Uint8Array(30))).toBeNull();
+  });
+});
+
+describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("scanning lines on the frozen Typst grid", () => {
+  const fixed = (n: number) => ({ min: n, max: n });
+  const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
+  const input = request({ snapshot: {
+    ...base, level: { id: "level-9", name: "9" },
+    topics: base.topics.map(t => ({ ...t, code: t.code.replace(/^3-/, "9-") })),
+    sheets: base.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {
+      ...sheet,
+      front: { instruction: "Draw the lines. Fill the boxes.", template: LINE_GRAPH_TEMPLATE, rows: [
+        { id: "one-line", shape: "line.intercept", items: 1, limits: { slope: fixed(1), ordinate: fixed(1) } },
+        { id: "two-lines", shape: "graph.line-grid", items: 1, limits: { x: fixed(0), y: fixed(0) } },
+      ] },
+    }),
+  } });
+  let published: ReturnType<typeof writeBook>["payload"];
+  let printed: Uint8Array;
+  beforeAll(async () => {
+    const planned = allocationOf(input, { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const approved = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
+    const result = await buildBook({ snapshot: input.snapshot, book: approved.allocation.book }, await openRenderer(testAssets()), wholeBook(approved.allocation.pagesPerDay));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    ({ payload: published } = writeBook(result, approved));
+    drawnPages.push(result.pages[0].model, result.pages[1].model);
+    printed = result.pages[0].image;
+  }, 30_000);
+
+  const one = "1 -1,-2 1,0 3,2", wrong = "1 -1,-1 1,1 3,3";
+  const rising = "1 -3,-3 0,0 3,3 2,2.85", falling = "2 -3,3 0,0 3,-3 2,-2.85";
+  const pair = rising + "\n" + falling;
+  async function run(actual: readonly string[], read: readonly string[], { crop = false, noisy = false, boxBlank = false, boxes = [] as (string | undefined)[] } = {}) {
+    const png = await greyRaster(printed);
+    const page = published.pages[0], questions = published.questions.filter(q => q.pageNumber === 1);
+    const grids = questions.map(q => q.regions.find(r => r.id === DRAWING_REGION)!);
+    for (const [i, grid] of grids.entries()) {
+      const box = grid.box!, graph = grid.graph!;
+      for (const row of actual[i].split("\n").filter(Boolean)) {
+        const [label, ...coords] = row.split(" ");
+        const [a, , b, at] = coords.map(point => { const [x, y] = point.split(",").map(Number); return { x, y }; });
+        drawGridStroke(png, box, graph, a, b);
+        if (at) drawGridLabel(png, box, graph, at, Number(label));
+      }
+      if (noisy) for (let k = 0; k < 6; k++) fillBox(png, box.x + 10 + k * 17, box.y + 10, 1, 1, 73);
+    }
+    const ref = { parent: PARENT, photo: "graph-photo" }, clock = Date.parse("2026-11-27T12:00:00Z"), revision = published.workbook.printedRevision;
+    const memory = memoryScanCropStore({ now: () => clock });
+    memory.printed.set(page.image.path, printed);
+    const image = await pagePng(png);
+    memory.photos.set(ref.photo, { parent: PARENT, state: "saved", createdAt: clock, expiresAt: clock + 100_000, bytes: image, storedBytes: image.length,
+      frame: { book: { printedRevision: revision }, printedRevision: revision, page: { printContract: page.printContract, qrToken: page.qrToken, imagePath: page.image.path, others: [], questions } } });
+    expect(await runScanCrops(memory.store, ref, "graph-lease")).toMatchObject({ status: "ready", notSupported: [] });
+    const calibration = memory.calibrations.get(ref.photo)!.result!;
+    expect(calibration.crops?.map(c => c.number)).toEqual([1, 2]);
+    if (crop) calibration.calibration!.photo.height = Math.floor(grids[1].box!.y + grids[1].box!.height / 2);
+    const straight = memory.objects.get(scanPartPath(ref.parent, ref.photo, "graph-lease", "straight"))!;
+    return markPublishedPage(published, 1, straight, calibration, {
+      drawings: new Map(read.map((line, i) => [`i${i + 1}`, line])),
+      handwriting: new Map(published.itemAnswers.filter(a => a.pageNumber === 1).flatMap((a, i) => boxBlank ? [[`${a.itemId}/answer`, ""]] : boxes[i] === undefined ? [] : [[`${a.itemId}/answer`, boxes[i]!]])),
+    });
+  }
+
+  it("marks both drawings, keeps the boxed readings, and sends no grid key to the reader", async () => {
+    const marked = await run([one, pair], [one, pair], { noisy: true });
+    expect(marked.status).toBe("finished");
+    expect(marked.rows.map(row => row.observation.regions.map(r => [r.regionId, r.result]))).toEqual([
+      [["answer", "right"], ["drawing", "right"]], [["answer", "right"], ["drawing", "right"]],
+    ]);
+    expect(marked.rows.map(row => row.observation.result)).toEqual(["right", "right"]);
+    expect(marked.requests[0].metadata.filter(a => a.kind === "drawing").map(a => Object.keys(a))).toEqual([
+      ["item", "region", "box", "reach", "kind", "grid"], ["item", "region", "box", "reach", "kind", "grid"],
+    ]);
+    expect(JSON.stringify(marked.requests[0].metadata)).not.toContain('"lines":');
+  });
+
+  it("marks a wrong line wrong, and leaves correct lines with swapped labels to the team", async () => {
+    // Code sees that each label is ink, not which digit it is, so a swapped pair reads like a misread label.
+    const swapped = rising.replace(/^1/, "2") + "\n" + falling.replace(/^2/, "1");
+    const marked = await run([wrong, swapped], [wrong, swapped]);
+    expect(marked.rows.map(row => row.observation.regions.map(r => r.result))).toEqual([["right", "wrong"], ["right", null]]);
+    expect(marked.rows.map(row => [row.observation.result, row.observation.state])).toEqual([["wrong", "scored"], [null, "pending"]]);
+    expect(waitsForTeam(marked.rows[1])).toBe(true);
+  });
+
+  it("preserves boxed marks when strokes are missing, duplicated, or cut off", async () => {
+    for (const [actual, read, crop] of [
+      [["", pair], [one, pair.replace("\n2", "\n1")], false],
+      [[one, pair], [one, pair], true],
+      [[one, pair.split("\n").map(row => row.split(" ").slice(0, 4).join(" ")).join("\n")], [one, pair], false],
+    ] as const) {
+      const marked = await run(actual, read, { crop });
+      expect(marked.rows.map(row => row.observation.regions[0].result)).toEqual(["right", "right"]);
+      expect(marked.rows[1].observation).toMatchObject({ result: null, state: "pending" });
+      expect(waitsForTeam(marked.rows[1])).toBe(true);
+      if (!actual[0]) expect(marked.rows[0].observation.result).toBeNull();
+      if (crop) expect(marked.requests[0].metadata.filter(a => a.kind === "drawing").map(a => a.item)).toEqual(["i1"]);
+    }
+  }, 30_000);
+
+  it("never lets a right box hide a missing line, or a right line hide a wrong box", async () => {
+    const marked = await run(["", pair], ["", pair], { boxes: [undefined, "(1, 1)"] });
+    expect(marked.rows.map(row => row.observation.regions.map(r => [r.regionId, r.result]))).toEqual([
+      [["answer", "right"], ["drawing", "blank"]], [["answer", "wrong"], ["drawing", "right"]],
+    ]);
+    expect(marked.rows.map(row => [row.observation.result, row.observation.state])).toEqual([[null, "pending"], ["wrong", "scored"]]);
+    expect(waitsForTeam(marked.rows[0])).toBe(true);
+  });
+
+  it("publishes each grid with its key, and refuses a drawing region the scanner could misread", () => {
+    const questions = published.questions.filter(q => q.pageNumber === 1), image = published.pages[0].image;
+    for (const q of questions) expect(regionsProblem(q.regions, image)).toBeNull();
+    expect(questions.map(q => q.regions.map(r => r.id))).toEqual([["answer", "drawing"], ["answer", "drawing"]]);
+    const [answer, drawing] = questions[1].regions;
+    for (const bad of [{ ...drawing, graph: undefined }, { ...drawing, graph: { ...drawing.graph!, cells: 3 } }, { ...drawing, id: "grid" },
+      { ...drawing, box: null }, { ...drawing, reach: drawing.box! }, { ...answer, graph: drawing.graph }]) {
+      expect(regionsProblem(bad.id === "answer" ? [bad] : [answer, bad], image)).toMatch(/drawing region has no valid grid/);
+    }
+  });
+
+  it("treats clear empty grids and boxes as an unfinished page", async () => {
+    const marked = await run(["", ""], ["", ""], { boxBlank: true });
+    expect(marked.status).toBe("unfinished");
+    expect(marked.calls).not.toContain("apply");
   });
 });
 
