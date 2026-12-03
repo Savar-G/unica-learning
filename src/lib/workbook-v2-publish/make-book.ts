@@ -6,13 +6,14 @@
 //
 // One book for one source: the request keys come from the child's newest shipped workbook (the book the child works in),
 // so the admin button and the day-7 trigger of that book ask for the same book, and a retry after a lost answer finds it.
-// The position is computed from the books up to that source only, so a retry sees the queue that the first try saw.
+// Only the first try plans: once the keys hold a reservation, a retry publishes that reservation (resumeV2Book) with the
+// snapshot of its saved hash, and new scans, a changed pace request or changed interests cannot change or block the book.
 import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildPosition } from "@/lib/workbook-v2/assemble/position";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-results/types";
-import { publishV2Book, type JobDeps } from "./job";
+import { publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
 import { DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, scenarioFor, type NextBookPolicy } from "./next-book-policy";
 import type { Allocation, PacedPublishRequest, V2PublishStore } from "./types";
 
@@ -28,8 +29,11 @@ export interface NextBookSource {
   interests(childId: string, parentId: string): Promise<string[]>;
   /** Every workbook of the child, v1 and v2, of every status. */
   books(childId: string, parentId: string): Promise<ChildBook[]>;
-  /** The newest snapshot of a live level; with `contentHash`, the snapshot of the level with that hash. */
-  snapshot(levelId: string, contentHash?: string): Promise<LevelSnapshot>;
+  /**
+   * The newest snapshot of a live level. With `contentHash` (a reservation's snapshotHash), the stored snapshot with that
+   * hash instead, whatever its level and whether that level is live; `levelId` is then not read.
+   */
+  snapshot(levelId: string | null, contentHash?: string): Promise<LevelSnapshot>;
   /** The issued sheets, accepted scans and sheet results of the child's v2 books. */
   results: BookStore;
   /** False while the child's sheet results are behind the child's marks (the recovery queue rebuilds them). */
@@ -65,11 +69,14 @@ const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "no
 /** WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for families in public.test_accounts. Anything else is off. */
 export const v2NextBookEnabled = (env: { WORKBOOK_V2_NEXT_BOOK?: string }): boolean => env.WORKBOOK_V2_NEXT_BOOK === "test-only";
 
+/** The team notice of a book: none needed, written now or before, not written (reported), or not checked on a resume. */
+export type BookNotice = "none" | NoticeOutcome | "failed" | "unchecked";
+
 export type MakeBookResult =
   | { status: "off" }
   /** The asked source book (a day-7 trigger) is not the child's newest shipped book: nothing to do. */
   | { status: "superseded" }
-  | { status: "published" | "existing"; requestKey: string; workbookIds: string[]; notice: "none" | NoticeOutcome | "failed" | "unchecked" }
+  | { status: "published" | "existing"; requestKey: string; workbookIds: string[]; notice: BookNotice }
   | { status: "refused"; reason: NextBookRefusal; problems: string[] }
   | { status: "failed"; step: NextBookStep; problems: string[] };
 
@@ -105,7 +112,7 @@ type Planned = { ok: true; request: PacedPublishRequest; position: ChildPosition
 const refused = (reason: NextBookRefusal, ...problems: string[]) => ({ status: "refused" as const, reason, problems });
 const failed = (step: NextBookStep, problems: string[]) => ({ status: "failed" as const, step, problems });
 
-async function planRequest(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null, pinnedSnapshot: string | undefined,
+async function planRequest(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null,
   setStep: (step: NextBookStep) => void): Promise<Planned> {
   setStep("level");
   const open = (await deps.source.levels(childId, parentId)).filter((level) => level.levelTestState !== "passed");
@@ -114,7 +121,7 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   }
   const [level] = open;
   setStep("snapshot");
-  const read = await deps.source.snapshot(level.levelId, pinnedSnapshot);
+  const read = await deps.source.snapshot(level.levelId);
   if (!read.ok) return { ok: false, result: refused("no-live-snapshot", read.problem) };
   const bank = validateSnapshot(read.snapshot);
   if (!bank.ok) return { ok: false, result: failed("snapshot", bank.problems) };
@@ -149,6 +156,39 @@ async function notify(deps: MakeBookDeps, workbookId: string, position: ChildPos
   }
 }
 
+/**
+ * The notice of a reserved book on a resume: the position is read again with the reserved snapshot, and its notices are
+ * written when it has any (the first entry on a book is kept). A position that cannot be read now leaves the resume as
+ * it is: "unchecked", with no report, since the book itself is not at fault.
+ */
+async function resumedNotice(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null,
+  snapshot: () => Promise<LevelSnapshot>, workbookId: string): Promise<BookNotice> {
+  try {
+    const read = await snapshot();
+    const bank = read.ok ? validateSnapshot(read.snapshot) : null;
+    const open = (await deps.source.levels(childId, parentId)).filter((level) => level.levelTestState !== "passed");
+    if (!bank?.ok || open.length !== 1 || !await deps.source.resultsCurrent(childId, parentId)) return "unchecked";
+    const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, open[0].startSheetId);
+    return position.ok ? await notify(deps, workbookId, position) : "unchecked";
+  } catch {
+    return "unchecked";
+  }
+}
+
+type Published = { ok: true; status: "published" | "existing"; workbookIds: string[] } | { ok: false; result: MakeBookResult & { status: "refused" | "failed" } };
+
+/** The job's answer as makeBook's: a book is "published" when this call published any of its volumes. */
+function jobAnswer(result: JobResult): Published {
+  if (result.status === "invalid") return { ok: false, result: refused("plan", ...result.problems) };
+  if (result.status === "failed") return { ok: false, result: failed("publish", result.problems) };
+  if (result.status === "refused") {
+    if (result.reason === "not-test-family" || result.reason === "unknown-child") return { ok: false, result: refused(result.reason, result.detail) };
+    return { ok: false, result: failed("publish", [result.detail]) };
+  }
+  const volumes = [result.record, ...(result.secondVolume ? [result.secondVolume] : [])];
+  return { ok: true, status: volumes.some((v) => v.status === "published") ? "published" : "existing", workbookIds: volumes.map((v) => v.workbookId) };
+}
+
 /** Plans and publishes the child's next v2 book. Never throws: a failure is reported with its step only. */
 export async function makeBook(deps: MakeBookDeps, childId: string, options: { sourceWorkbookId?: string } = {}): Promise<MakeBookResult> {
   if (!deps.enabled) return { status: "off" };
@@ -176,26 +216,30 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     const ours = new Set([first?.workbookId, second?.workbookId]);
     const newer = books.find((b) => b.number > (source?.number ?? 0) && !ours.has(b.workbookId));
     if (newer) return outcome(refused("newer-book", `Workbook ${newer.number} is newer than the last shipped workbook.`));
-    const done = await finished(store, first, second);
-    const planned = await planRequest(deps, childId, family.parentId, source, first?.allocation.snapshotHash, setStep);
-    if (done) {
-      // The book is out already. Its notices are written again only when the plan can still be read.
-      const notice = planned.ok ? await notify(deps, done[0], planned.position) : "unchecked";
-      return { status: "existing", requestKey: keys.requestKey, workbookIds: done, notice };
+    if (first) {
+      // The book is reserved: publish the reservation as it was saved. Its notices are written again when the position can be read.
+      const reserved = () => deps.source.snapshot(null, first.allocation.snapshotHash);
+      const done = await finished(store, first, second);
+      if (done) return { status: "existing", requestKey: keys.requestKey, workbookIds: done, notice: await resumedNotice(deps, childId, family.parentId, source, reserved, done[0]) };
+      setStep("snapshot");
+      const pinned = await reserved();
+      if (!pinned.ok) return outcome(failed("snapshot", [pinned.problem]));
+      setStep("publish");
+      const resumed = await resumeV2Book(deps.job, { childId, ...keys }, pinned.snapshot);
+      const answer = jobAnswer(resumed ?? { status: "failed", problems: ["the reservation of this book is gone"] });
+      if (!answer.ok) return outcome(answer.result);
+      setStep("notice");
+      const notice = await resumedNotice(deps, childId, family.parentId, source, async () => pinned, answer.workbookIds[0]);
+      return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice };
     }
+    const planned = await planRequest(deps, childId, family.parentId, source, setStep);
     if (!planned.ok) return outcome(planned.result);
     setStep("publish");
-    const result = await publishV2Book(deps.job, planned.request);
-    if (result.status === "invalid") return outcome(refused("plan", ...result.problems));
-    if (result.status === "failed") return outcome(failed("publish", result.problems));
-    if (result.status === "refused") {
-      if (result.reason === "not-test-family" || result.reason === "unknown-child") return outcome(refused(result.reason, result.detail));
-      return outcome(failed("publish", [result.detail]));
-    }
-    const workbookIds = [result.record.workbookId, ...(result.secondVolume ? [result.secondVolume.workbookId] : [])];
+    const answer = jobAnswer(await publishV2Book(deps.job, planned.request));
+    if (!answer.ok) return outcome(answer.result);
     setStep("notice");
-    const notice = await notify(deps, workbookIds[0], planned.position);
-    return { status: result.status, requestKey: keys.requestKey, workbookIds, notice };
+    const notice = await notify(deps, answer.workbookIds[0], planned.position);
+    return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice };
   } catch {
     deps.report(step);
     return failed(step, [`The ${step} step stopped with an error.`]);

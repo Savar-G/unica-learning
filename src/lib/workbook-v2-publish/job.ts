@@ -1,8 +1,8 @@
 // The v2 book job (UNI-141, architecture 10.3 "Book job order"):
 // 1. Check the family and plan the book. Reserve its allocation before saving the immutable input file.
 //    A split paced book reserves both volumes in one transaction; each is built and published later from its reservation.
-//    A retry with the same
-//    request key reuses them. A book that is published under that input hash already is given back with no build.
+//    A retry with the same request key reuses them; resumeV2Book publishes them from the saved reservations alone. A book
+//    that is published under that input hash already is given back with no build.
 // 2. Build with buildBook.
 // 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
@@ -16,7 +16,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
-import { planPace, preparePace, reservedPace, secondPaceVolume, type PaceIntent } from "./pace-plan";
+import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { readSavedInput } from "./replay";
 import type { AllocateResult, Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
@@ -170,6 +170,36 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
   return second.status === "published" || second.status === "existing"
     ? { ...first, secondVolume: second.record }
     : second;
+}
+
+/** The keys of a book that may be reserved already: the first volume's, and the second volume's of a split book. */
+export interface ReservedKeys { childId: string; requestKey: string; secondRequestKey: string }
+
+/**
+ * Publishes the book that `keys` reserved already, from the saved reservations only (savedRequest), with `snapshot`, the
+ * snapshot of the first reservation's saved hash. Nothing of the child's live state is planned again, so a retry after
+ * new scans, a changed pace request or changed interests publishes the reserved book. A split book resumes the first
+ * volume (given back with no build when it is out) and then the second from its own reservation. Null: no reservation.
+ */
+export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: unknown): Promise<JobResult | null> {
+  const started = deps.clock();
+  const family = await deps.store.family(keys.childId);
+  if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
+  if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
+  const first = await deps.store.findAllocation(keys.requestKey, keys.childId, family.parentId);
+  if (!first) return null;
+  // The pace identity of the reservation pins every later replacement of these keys to the same planning request.
+  const paceHash = first.allocation.paceRequestHash;
+  const firstRequest = savedRequest(first, snapshot);
+  const problem = requestProblem(firstRequest);
+  if (problem) return replayLegacyRequest(deps, firstRequest, family, started, problem);
+  const firstResult = await publishWithRetries(deps, firstRequest, family, started, paceHash);
+  if (!first.allocation.volume || (firstResult.status !== "published" && firstResult.status !== "existing")) return firstResult;
+  const second = await deps.store.findAllocation(keys.secondRequestKey, keys.childId, family.parentId);
+  if (!second) return { status: "failed", problems: ["the second book of this split book has no reservation"] };
+  const secondFamily = { ...family, region: first.allocation.regionFromFamily ? first.allocation.book.region : undefined };
+  const secondResult = await publishWithRetries(deps, savedRequest(second, snapshot), secondFamily, deps.clock(), paceHash);
+  return secondResult.status === "published" || secondResult.status === "existing" ? { ...firstResult, secondVolume: secondResult.record } : secondResult;
 }
 
 async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string): Promise<JobResult> {

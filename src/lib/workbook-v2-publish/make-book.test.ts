@@ -11,7 +11,8 @@ import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { CHILD, PARENT, REAL_CHILD, STORE_OPTIONS, deps } from "./publish.fixtures";
 import { readSavedInput } from "./replay";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import type { V2Storage } from "./types";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import type { V2File, V2Storage } from "./types";
 
 // makeBook (UNI-260): the next v2 book of a test-family child, planned from stored state and published by the book job.
 const BOOK_1 = "66666666-6666-4666-8666-666666666666";
@@ -28,6 +29,10 @@ interface World {
   levels: ChildLevel[];
   interests: string[];
   snapshot: Record<string, unknown> | null;
+  /** Every snapshot the live read gave, by sha256(canonicalJson(snapshot)): the stored snapshots a reservation reads back. */
+  frozen: Map<string, Record<string, unknown>>;
+  /** The content hashes that reserved-snapshot reads asked for. */
+  reservedHashes: string[];
   current: boolean;
   noticed: Map<string, readonly string[]>;
   reports: string[];
@@ -40,7 +45,7 @@ beforeEach(() => {
   w = {
     store: memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } }), files: memoryFiles(), results: memoryBookStore(),
     books: [{ workbookId: BOOK_1, number: 1, status: "shipped" }], levels: [LEVEL], interests: ["space"],
-    snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, current: true, noticed: new Map(), reports: [], calls: [],
+    snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, frozen: new Map(), reservedHashes: [], current: true, noticed: new Map(), reports: [], calls: [],
   };
 });
 
@@ -50,7 +55,16 @@ function source(): NextBookSource {
     levels: async () => seen("levels", structuredClone(w.levels)),
     interests: async () => seen("interests", [...w.interests]),
     books: async () => seen("books", structuredClone(w.books)),
-    snapshot: async () => seen("snapshot", w.snapshot ? { ok: true as const, snapshot: structuredClone(w.snapshot) } : { ok: false as const, problem: "The child's level has no live snapshot." }),
+    snapshot: async (_levelId, contentHash) => {
+      if (contentHash !== undefined) {
+        w.reservedHashes.push(contentHash);
+        const stored = w.frozen.get(contentHash);
+        return seen("snapshot", stored ? { ok: true as const, snapshot: structuredClone(stored) } : { ok: false as const, problem: "The reserved snapshot is not stored." });
+      }
+      if (!w.snapshot) return seen("snapshot", { ok: false as const, problem: "The child's level has no live snapshot." });
+      w.frozen.set(sha256(canonicalJson(w.snapshot)), structuredClone(w.snapshot));
+      return seen("snapshot", { ok: true as const, snapshot: structuredClone(w.snapshot) });
+    },
     results: w.results,
     resultsCurrent: async () => seen("resultsCurrent", w.current),
   };
@@ -124,6 +138,25 @@ describe("request keys", () => {
     expect(sourceBook([{ workbookId: "c", number: 1, status: "printed" }])).toBeNull();
   });
 });
+
+/** A level with four more sheets and a child who reads fast: seven days at 17 pages a day is cut into two books. */
+function splitBook() {
+  const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({ ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1 }));
+  w.snapshot = {
+    ...structuredClone(FULL_BOOK_SNAPSHOT), id: "invented-level-3-split", sheets: [...FULL_BOOK_SNAPSHOT.sheets, ...extra],
+    topics: [...FULL_BOOK_SNAPSHOT.topics, { id: "split-practice", code: `3-${FULL_BOOK_SNAPSHOT.topics.length + 1}`, title: "More practice", sheets: extra.map((s) => s.id) }],
+  } as unknown as Record<string, unknown>;
+  w.levels = [{ ...LEVEL, pagesRequest: "more" }];
+  const policy: Partial<NextBookPolicy> = { levelConfig: () => ({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90, days: 7 }), minimumReadDays: 1 };
+  // The child read 8 pages in 20 minutes at a stored pace of 15.
+  const store = { ...w.store, paceHistory: async () => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+  return { policy, store };
+}
+
+const brokenUpload = (): V2Storage => ({ ...w.files, put: async () => { throw new Error("upload stopped"); } });
+/** Each page of book 1 has an accepted scan now. */
+const scanBook1 = () => { w.results.tables.receipts.set(CHILD, [1, 2, 3, 4].map((pageNumber) => ({ workbookId: BOOK_1, pageNumber }))); };
+const opened = (d: MakeBookDeps) => (d.job as ReturnType<typeof deps>).opened();
 
 describe("refusals before the job", () => {
   it("is superseded when the day-7 trigger's book is no longer the newest shipped book", async () => {
@@ -221,8 +254,7 @@ describe("the book", () => {
   });
 
   it("resumes its reservation after a failed upload, and the admin button and the day-7 trigger make the same book", async () => {
-    const broken = { ...w.files, put: async () => { throw new Error("upload stopped"); } };
-    expect(await makeBook(setup({ policy: SHORT, files: broken }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
     expect(w.reports).toEqual(["publish"]);
     const [reserved] = w.store.tables.allocations;
     const fromTrigger = ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD, { sourceWorkbookId: BOOK_1 }));
@@ -233,15 +265,7 @@ describe("the book", () => {
   });
 
   it("publishes both volumes of a split book once, and a retry gives both back", async () => {
-    const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({ ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1 }));
-    w.snapshot = {
-      ...structuredClone(FULL_BOOK_SNAPSHOT), id: "invented-level-3-split", sheets: [...FULL_BOOK_SNAPSHOT.sheets, ...extra],
-      topics: [...FULL_BOOK_SNAPSHOT.topics, { id: "split-practice", code: `3-${FULL_BOOK_SNAPSHOT.topics.length + 1}`, title: "More practice", sheets: extra.map((s) => s.id) }],
-    } as unknown as Record<string, unknown>;
-    w.levels = [{ ...LEVEL, pagesRequest: "more" }];
-    const policy: Partial<NextBookPolicy> = { levelConfig: () => ({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90, days: 7 }), minimumReadDays: 1 };
-    // The child read 8 pages in 20 minutes at a stored pace of 15: seven days at 17 pages is cut into two books.
-    const store = { ...w.store, paceHistory: async () => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
+    const { policy, store } = splitBook();
     const first = ok(await makeBook(setup({ policy, store }), CHILD));
     expect(first.workbookIds).toHaveLength(2);
     expect(w.store.tables.allocations.map((a) => a.requestKey).sort()).toEqual([`v2-next:${BOOK_1}`, `v2-next:${BOOK_1}:2`]);
@@ -261,6 +285,92 @@ describe("the book", () => {
     expect(paces[1]).toBe(9);
     expect(paces[0]).toBeLessThan(paces[1]);
     expect(paces[2]).toBeGreaterThan(paces[1]);
+  });
+});
+
+// The class of UNI-260 review finding 1: a retry's identity came from the child's live state. Only the saved reservation
+// may decide a retry, so each change of live state between a failed try and its retry is one row.
+describe("a retry of a reserved book", () => {
+  const changes: [string, () => void, string][] = [
+    ["new scans of book 1 arrive", scanBook1, "none"],
+    ["the parent asks for more pages a day", () => { w.levels = [{ ...LEVEL, pagesRequest: "more" }]; }, "noted"],
+    ["the parent asks for fewer pages a day", () => { w.levels = [{ ...LEVEL, pagesRequest: "fewer" }]; }, "noted"],
+    ["the child's interests change", () => { w.interests = []; }, "noted"],
+    ["a newer snapshot of the level is frozen", () => { w.snapshot = { ...w.snapshot!, id: "invented-level-3-newer" }; }, "noted"],
+    ["the child passes the level test", () => { w.levels = [{ ...LEVEL, levelTestState: "passed" }]; }, "unchecked"],
+    ["new scans arrive and the parent asks for more pages", () => { scanBook1(); w.levels = [{ ...LEVEL, pagesRequest: "more" }]; }, "none"],
+  ];
+
+  it.each(changes)("publishes the one reserved book after a failed upload when %s", async (_, change, notice) => {
+    unscannedBook1();
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    const [reserved] = structuredClone(w.store.tables.allocations);
+    const planned = [...w.frozen.values()][0];
+    change();
+    const retry = ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD));
+    expect(retry).toMatchObject({ status: "published", workbookIds: [reserved.workbookId], notice });
+    expect(w.store.tables.allocations).toHaveLength(1);
+    expect(w.store.tables.books).toHaveLength(1);
+    const { payload } = w.store.tables.books[0];
+    expect(payload.sheets.map((s) => [s.sheetId, s.attempt, s.day, s.reason])).toEqual(
+      reserved.allocation.book.sheets.map((s, i) => [s.sheetId, s.attempt, reserved.allocation.days[i], reserved.allocation.reasons![i]]));
+    expect(payload.workbook.pagesPerDay).toBe(reserved.allocation.pagesPerDay);
+    // The retry read the snapshot of the reservation by its hash: bank_snapshots.content_hash = sha256(canonicalJson(snapshot)).
+    expect(w.reservedHashes).toEqual([reserved.allocation.snapshotHash]);
+    expect(reserved.allocation.snapshotHash).toBe(sha256(canonicalJson(planned)));
+    expect(payload.workbook.bankSnapshotHash).toBe(reserved.allocation.snapshotHash);
+    const saved = readSavedInput(JSON.parse(new TextDecoder().decode((await w.files.get(reserved.inputPath))!)));
+    if (typeof saved === "string") throw new Error(saved);
+    expect(saved.book).toMatchObject({ scenario: "space" });
+    expect(w.reports).toEqual(["publish"]);
+  });
+
+  it.each([false, true])("recovers a split book whose second upload failed (scans and pace request changed: %s), building only the second volume", async (changed) => {
+    unscannedBook1();
+    const { policy, store } = splitBook();
+    const failing: V2Storage = { ...w.files, put: async (file: V2File) => {
+      if (w.store.tables.books.length > 0) throw new Error("upload stopped");
+      return w.files.put(file);
+    } };
+    expect(await makeBook(setup({ policy, store, files: failing }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    expect(w.store.tables.books).toHaveLength(1);
+    const volume1 = w.store.tables.books[0].payload.workbook.id;
+    const volume2 = w.store.tables.allocations.find((a) => a.requestKey === `v2-next:${BOOK_1}:2`)!.workbookId;
+    w.books.push({ workbookId: volume1, number: 2, status: "draft" });
+    if (changed) { scanBook1(); w.levels = [{ ...LEVEL, pagesRequest: "fewer" }]; }
+    const d = setup({ policy, store, seed: "b" });
+    const retry = ok(await makeBook(d, CHILD));
+    expect(retry).toMatchObject({ status: "published", workbookIds: [volume1, volume2] });
+    expect(makeBookAnswer(retry)).toMatchObject({ status: 201, body: { status: "published" } });
+    expect(opened(d)).toBe(1);
+    expect(w.store.tables.books.map((b) => b.payload.workbook.id)).toEqual([volume1, volume2]);
+    expect(w.store.tables.books[1].payload.workbook.pagesPerDay).toBe(w.store.tables.books[0].payload.workbook.pagesPerDay);
+    const again = setup({ policy, store, seed: "c" });
+    expect(ok(await makeBook(again, CHILD))).toMatchObject({ status: "existing", workbookIds: [volume1, volume2] });
+    expect(opened(again)).toBe(0);
+  }, 120_000);
+
+  it("fails and reports a split book whose second volume has no reservation, after giving the first back", async () => {
+    unscannedBook1();
+    const { policy, store } = splitBook();
+    const failing: V2Storage = { ...w.files, put: async (file: V2File) => {
+      if (w.store.tables.books.length > 0) throw new Error("upload stopped");
+      return w.files.put(file);
+    } };
+    await makeBook(setup({ policy, store, files: failing }), CHILD);
+    w.store.tables.allocations = w.store.tables.allocations.filter((a) => !a.requestKey.endsWith(":2"));
+    w.reports = [];
+    expect(await makeBook(setup({ policy, store, seed: "b" }), CHILD)).toEqual({ status: "failed", step: "publish", problems: ["the second book of this split book has no reservation"] });
+    expect(w.reports).toEqual(["publish"]);
+  }, 120_000);
+
+  it("fails at the snapshot step when the reserved snapshot is not stored", async () => {
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed" });
+    w.frozen.clear();
+    w.reports = [];
+    expect(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD)).toMatchObject({ status: "failed", step: "snapshot" });
+    expect(w.reports).toEqual(["snapshot"]);
+    expect(w.store.tables.books).toHaveLength(0);
   });
 });
 

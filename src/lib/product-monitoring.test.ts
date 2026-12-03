@@ -38,7 +38,7 @@ it("keeps tasks alive through the scheduler and reports both registration and la
 
 it("reports a stopped next v2 book with its step only, never the child, the family or the problem text", () => {
   const observer = vi.fn(); setProductObserver(observer);
-  for (const step of ["family", "books", "level", "snapshot", "position", "publish", "notice"]) {
+  for (const step of ["family", "books", "level", "snapshot", "position", "publish", "notice", "claims", "phase"]) {
     monitorProduct("workbook.v2_book_failed", { step, childId: "22222222-2222-4222-8222-222222222222", parentId: "11111111-1111-4111-8111-111111111111",
       workbookId: "33333333-3333-4333-8333-333333333333", name: "Alice", email: "parent@example.test", problems: ["Sheet times-facts"] });
     expect(observer).toHaveBeenLastCalledWith({ code: "workbook.v2_book_failed", attributes: { step } });

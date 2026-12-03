@@ -138,6 +138,31 @@ describe("the next-book cron route", () => {
     expect(seen).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "claims" } }]);
   });
 
+  it.each<[string, () => void, boolean, unknown]>([
+    ["the v2 server cannot be made", () => { h.v2Server.mockReturnValue(null); }, false, { status: "off" }],
+    ["making the v2 server throws", () => { h.v2Server.mockImplementation(() => { throw new Error("private import"); }); }, false, { status: "failed" }],
+    ["a v2 book throws after the server was made", () => {
+      h.v2Server.mockReturnValue({ claims: { due: async () => [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }] },
+        make: async () => { throw new Error("private book"); } });
+    }, true, { status: "failed" }],
+  ])("when %s, reports a stopped phase with its step only, and the v1 step runs and skips test families only with a v2 server", async (_, arrange, skips, v2) => {
+    const seen: { code: string; attributes: unknown }[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    const answer = { status: "ran", due: 0, prepared: 0, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: {} };
+    h.create.mockReturnValue({ run: h.run.mockResolvedValue(answer) });
+    arrange();
+    const res = await post();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ ok: true, ...answer, v2 });
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.create.mock.calls[0][0].WORKBOOK_V2_NEXT_BOOK).toBe(skips ? "test-only" : undefined);
+    const failed = (v2 as { status: string }).status === "failed";
+    expect(seen.filter((e) => e.code === "workbook.v2_book_failed")).toEqual(failed ? [{ code: "workbook.v2_book_failed", attributes: { step: "phase" } }] : []);
+    expect(JSON.stringify(body)).not.toMatch(/private/);
+  });
+
   it("answers before its 60-second limit when the real step's candidate read stalls, with no request sent again", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.UTC(2026, 10, 9, 18) });
     h.real = true;

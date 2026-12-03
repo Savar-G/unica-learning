@@ -10,13 +10,42 @@ import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesRequest } from "@/lib/workbook-v2-results/types";
-import { makeBook, nextBookKeys, v2NextBookEnabled, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
+import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { serverDeps } from "./server";
 
-/** The most test families and claims one read takes. More is a fault, never a silent cut. */
+/** The most test families one read takes. More is a fault, never a silent cut. */
 const TEST_FAMILIES_MAX = 200;
-const CLAIMS_MAX = 1000;
+/** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
+const CLAIMS_PAGE = 1000;
+const CLAIM_PAGES_MAX = 100;
+/** Request keys and workbook ids per `in` filter: each answer stays under the row cap and each URL short. */
+const IN_CHUNK = 200;
+
+const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
+
+/** note_v2_scan_coverage takes 1 to 50 notices of 1 to 240 bytes each, which keeps workbook_audit.detail under its size check. */
+export const NOTICES_MAX = 50;
+export const NOTICE_BYTES_MAX = 240;
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+function shorten(text: string): string {
+  if (bytes(text) <= NOTICE_BYTES_MAX) return text;
+  let kept = "";
+  for (const char of text) {
+    if (bytes(`${kept}${char}...`) > NOTICE_BYTES_MAX) break;
+    kept += char;
+  }
+  return `${kept}...`;
+}
+
+/** The notices as note_v2_scan_coverage takes them: a longer list ends with a count of the rest, a longer notice is cut. */
+export function fitNotices(notices: readonly string[]): string[] {
+  const given = notices.filter((n) => n.length > 0);
+  const kept = given.length <= NOTICES_MAX ? given
+    : [...given.slice(0, NOTICES_MAX - 1), `${given.length - NOTICES_MAX + 1} more sheets also repeat because too few pages of the book were scanned.`];
+  return kept.map(shorten);
+}
 const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "shipped"];
 
 function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
@@ -26,6 +55,19 @@ function oneOf<T extends string>(list: readonly T[], value: string, what: string
 
 export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
   const bank = supabaseBankStore(db);
+  /**
+   * A reservation keeps the snapshot it was planned from, also after a newer freeze or a retirement of its level, and after
+   * the child's open level changed. bank_snapshots.content_hash is sha256(canonicalJson(snapshot)), the allocation's
+   * snapshotHash; readSnapshot checks the assembled snapshot against it.
+   */
+  async function reservedSnapshot(contentHash: string): Promise<LevelSnapshot> {
+    const { data, error } = await db.from("bank_snapshots").select("id").eq("content_hash", contentHash).order("frozen_at").limit(1);
+    if (error || !data) throw new Error("next v2 book: reserved snapshot read");
+    if (data.length === 0) return { ok: false, problem: "The reserved snapshot is not stored." };
+    const read = await readSnapshot(bank, data[0].id);
+    if (!read.ok) return { ok: false, problem: read.problem };
+    return read.hash === contentHash ? { ok: true, snapshot: read.snapshot } : { ok: false, problem: "The stored snapshot does not match the reserved hash." };
+  }
   return {
     async levels(childId, parentId) {
       const { data, error } = await db.from("child_bank_state").select("level_id, start_sheet_id, level_test_state, pages_request")
@@ -49,14 +91,15 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       return data.map((b) => ({ workbookId: b.id, number: b.number, status: oneOf(STATUSES, b.status, "workbook status") }));
     },
     async snapshot(levelId, contentHash) {
+      if (contentHash !== undefined) return reservedSnapshot(contentHash);
+      if (levelId === null) throw new Error("next v2 book: no level to read");
       const [level, metas] = await Promise.all([
         db.from("bank_levels").select("status").eq("id", levelId).maybeSingle(),
         bank.readSnapshots(levelId),
       ]);
       if (level.error) throw new Error("next v2 book: level status read");
-      // A reservation keeps the snapshot it was planned from, also after a newer freeze or a retirement of the level.
-      const meta = contentHash ? metas.find((m) => m.content_hash === contentHash) : level.data?.status === "live" ? metas.at(-1) : undefined;
-      if (!meta) return { ok: false, problem: contentHash ? "The reserved snapshot is not stored." : "The child's level has no live snapshot." };
+      const meta = level.data?.status === "live" ? metas.at(-1) : undefined;
+      if (!meta) return { ok: false, problem: "The child's level has no live snapshot." };
       const read = await readSnapshot(bank, meta.id);
       return read.ok ? { ok: true, snapshot: read.snapshot } : { ok: false, problem: read.problem };
     },
@@ -74,7 +117,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
 export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
   return {
     async scanCoverage(workbookId, notices) {
-      const { data, error } = await db.rpc("note_v2_scan_coverage", { p_workbook: workbookId, p_notices: [...notices] });
+      const { data, error } = await db.rpc("note_v2_scan_coverage", { p_workbook: workbookId, p_notices: fitNotices(notices) });
       if (error) throw new Error("next v2 book: notice write");
       const answer = data as { status?: unknown } | null;
       if (answer?.status === "noted" || answer?.status === "existing") return answer.status;
@@ -94,21 +137,33 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
       if (families.error || !families.data || (families.count ?? 0) > families.data.length) throw new Error("next v2 book: test families read");
       const parents = families.data.map((f) => f.parent_id);
       if (parents.length === 0) return [];
-      const claims = await db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at", { count: "exact" })
-        .in("parent_id", parents).order("claimed_at", { ascending: false }).limit(CLAIMS_MAX);
-      if (claims.error || !claims.data || (claims.count ?? 0) > claims.data.length) throw new Error("next v2 book: claims read");
-      const newest = new Map<string, (typeof claims.data)[number]>();
-      for (const c of claims.data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
+      type Claim = { id: string; workbook_id: string; parent_id: string; child_id: string; number: number; claimed_at: string };
+      const newest = new Map<string, Claim>();
+      for (let page = 0, after: string | null = null; ; page++) {
+        if (page >= CLAIM_PAGES_MAX) throw new Error("next v2 book: claims read");
+        let query = db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at").in("parent_id", parents);
+        if (after !== null) query = query.gt("id", after);
+        const { data, error }: { data: Claim[] | null; error: unknown } = await query.order("id").limit(CLAIMS_PAGE);
+        if (error || !data) throw new Error("next v2 book: claims read");
+        for (const c of data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
+        if (data.length < CLAIMS_PAGE) break;
+        after = data[data.length - 1].id;
+      }
       const keyed = [...newest.values()].map((c) => ({ claim: c, keys: nextBookKeys(c.child_id, { workbookId: c.workbook_id }) }));
       if (keyed.length === 0) return [];
-      const allocations = await db.from("workbook_v2_allocations").select("request_key, workbook_id")
-        .in("request_key", keyed.flatMap((k) => [k.keys.requestKey, k.keys.secondRequestKey]));
-      if (allocations.error || !allocations.data) throw new Error("next v2 book: allocations read");
-      const ids = allocations.data.map((a) => a.workbook_id);
-      const books = ids.length === 0 ? { data: [], error: null } : await db.from("workbooks").select("id").in("id", ids);
-      if (books.error || !books.data) throw new Error("next v2 book: published books read");
-      const issued = new Set(books.data.map((b) => b.id));
-      const bookOf = new Map(allocations.data.map((a) => [a.request_key, a.workbook_id]));
+      const allocations: { request_key: string; workbook_id: string }[] = [];
+      for (const part of chunks(keyed.flatMap((k) => [k.keys.requestKey, k.keys.secondRequestKey]))) {
+        const read = await db.from("workbook_v2_allocations").select("request_key, workbook_id").in("request_key", part);
+        if (read.error || !read.data) throw new Error("next v2 book: allocations read");
+        allocations.push(...read.data);
+      }
+      const issued = new Set<string>();
+      for (const part of chunks(allocations.map((a) => a.workbook_id))) {
+        const read = await db.from("workbooks").select("id").in("id", part);
+        if (read.error || !read.data) throw new Error("next v2 book: published books read");
+        for (const b of read.data) issued.add(b.id);
+      }
+      const bookOf = new Map(allocations.map((a) => [a.request_key, a.workbook_id]));
       const isOut = (key: string) => { const id = bookOf.get(key); return id !== undefined && issued.has(id); };
       return keyed
         .filter(({ keys }) => !(isOut(keys.requestKey) && (!bookOf.has(keys.secondRequestKey) || isOut(keys.secondRequestKey))))
