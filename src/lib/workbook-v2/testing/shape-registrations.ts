@@ -1,3 +1,4 @@
+import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
 import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
@@ -109,6 +110,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rationalizeFacts,
   completeSquareFacts,
   squareTermFacts,
+  inequalityIntersectionFacts,
   solidDistanceFacts,
   quadraticFormulaFacts,
 ];

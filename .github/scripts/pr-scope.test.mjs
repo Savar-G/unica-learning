@@ -150,6 +150,8 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
     "src/lib/database.ts",
     "src/lib/maya/session.ts",
     "src/lib/workbook-v2/answer-kinds.ts",
+    "src/lib/workbook-v2/advanced-answers.ts",
+    "src/lib/workbook-v2/interval-answer.ts",
     "src/lib/print-engine-chromium.ts",
     "src/lib/assessment/adaptive.ts",
     "src/lib/assessment/grades.ts",
