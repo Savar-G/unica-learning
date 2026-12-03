@@ -1,3 +1,5 @@
+import { squareTermFacts } from "./registrations/quadratic-square-term";
+import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
 import { lineIntersectionFacts } from "./registrations/line-intersections";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
@@ -103,4 +105,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineInterceptFacts,
   lineIntersectionFacts,
   rationalizeFacts,
+  completeSquareFacts,
+  squareTermFacts,
 ];
