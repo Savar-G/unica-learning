@@ -100,21 +100,82 @@ export interface TopicRef {
   topicId: string;
 }
 
-/** Where the child starts: a topic (of the working level or, after the confirm rule, the level below), or past the top. */
-export type Placement = ({ kind: "topic" } & TopicRef) | { kind: "clear"; topLevelId: string };
-
 /**
  * A topic below the start that the child may not know, kept for repair. `source` says which rule found it: the hole rule
  * of step 3, or the root-cause check of step 4, whose topic `explains` the start topic it builds on.
  */
 export type GapTopic = TopicRef & ({ source: "hole" } | { source: "builds-on"; explains: TopicRef });
 
+/**
+ * placed: a start topic. clear: past the top level (no start). early-sign: the safety net stopped step 2 or 3, so the
+ * start is the safe one the first stop decided, never a Clear.
+ */
+export type PlacementStatus = "placed" | "early-sign" | "clear";
+
+/**
+ * checked: step 4 ran to the end. not-checked: the safety net stopped it. not-needed: a Clear, two holes already fill
+ * the gap list, or the start topic builds on no tested topic. skipped: the rules turn step 4 off.
+ */
+export type RootCauseStatus = "checked" | "not-checked" | "not-needed" | "skipped";
+
+/**
+ * What the test found about one level, lowest first:
+ * - not-asked: no answer in the level, below the highest level the test reached (or skipped by a jump)
+ * - not-assessed: only root-cause (step 4) questions were asked there
+ * - checked: the probe passed (or a jump passed it and later questions there all held)
+ * - mastered: every key topic passed a full check
+ * - not-passed: a probe or a key-topic check failed, and the level was not mastered after
+ * - not-finished: the safety net stopped the level's probe before it had a result
+ * - not-reached: above every level the test asked
+ */
+export type LevelEvidenceState =
+  | "not-asked"
+  | "not-assessed"
+  | "checked"
+  | "mastered"
+  | "not-passed"
+  | "not-finished"
+  | "not-reached";
+
+export interface LevelEvidence {
+  levelId: string;
+  state: LevelEvidenceState;
+}
+
+/**
+ * passed-test-questions: a full topic check found it mastered (met only through test rows, so never "mastered").
+ * not-passed: a full topic check did not. checked-in-probe: only probe answers, no check. answered: answers without a
+ * check outside a probe (a root-cause question answered right). not-finished: the safety net stopped its check.
+ */
+export type TopicEvidenceState = "passed-test-questions" | "not-passed" | "checked-in-probe" | "answered" | "not-finished";
+
+export interface TopicEvidence extends TopicRef {
+  state: TopicEvidenceState;
+  /** Every answer on the topic, in order. */
+  answers: boolean[];
+  /** The result of its last full topic check; null when none finished. */
+  verdict: boolean | null;
+}
+
+export interface RecordedAnswer extends GivenAnswer {
+  levelId: string;
+}
+
 export interface PlacementResult {
   rulesVersion: string;
-  placement: Placement;
+  status: PlacementStatus;
+  /** The start topic; null for a Clear. */
+  start: TopicRef | null;
+  /** The step the safety net first stopped; null when it never did. */
+  cutStep: 2 | 3 | 4 | null;
+  rootCauseStatus: RootCauseStatus;
   /** At most `maxGapSlots` gap topics below the start: holes first, then builds-on topics, each lowest first. */
   gapTopics: GapTopic[];
+  /** One entry per ladder level, lowest first. */
+  levelEvidence: LevelEvidence[];
+  /** Every topic asked, in ladder order. */
+  topicStates: TopicEvidence[];
   /** Every level result, in the order it became known. A working level whose key topics all pass shows twice. */
   levels: LevelOutcome[];
-  answers: GivenAnswer[];
+  answers: RecordedAnswer[];
 }

@@ -17,6 +17,9 @@ const LEVELS = 12;
 // The most questions one topic can take: the probe, its fresh check (7), and the hole rule's second, fresh check (7).
 const MOST_ON_ONE_TOPIC = 15;
 const QUESTIONS_PER_TOPIC = MOST_ON_ONE_TOPIC + 1;
+// On a 12-level ladder: going down from the start takes at most 6 probes of 10 questions, and the safety net (40) lets
+// no new check start after it; before 40, an open check ends by question 46.
+const MOST_QUESTIONS = 60;
 const KEY_TOPICS = ["a1", "b1", "b3"];
 
 function inventedLadder(levels = LEVELS): Ladder {
@@ -54,9 +57,7 @@ function begin(grade: number, seed = 7, ladder = inventedLadder(), rules: Placem
 function takeTest(state: PlacementState, child: Child, { roundTrip = false } = {}) {
   const asked: ServedQuestion[] = [];
   for (let step = next(state); step !== "finished"; step = next(state)) {
-    // No cap on length yet (the safety net comes later): a child who fails every probe and then passes every level on
-    // its key topics takes over 200 questions on 12 levels.
-    if (asked.length > 400) throw new Error("the test never finished");
+    if (asked.length >= MOST_QUESTIONS) throw new Error("the test never finished");
     const right = child(step, asked);
     asked.push(step);
     state = answer(state, step, right);
@@ -69,7 +70,7 @@ const probedRungs = (outcome: ReturnType<typeof result>) =>
   outcome.levels.filter((level) => level.by === "probe").map((level) => Number(level.levelId.slice(2)));
 
 function workingRung(outcome: ReturnType<typeof result>) {
-  return outcome.placement.kind === "topic" ? Number(outcome.placement.levelId.slice(2)) : "clear";
+  return outcome.start ? Number(outcome.start.levelId.slice(2)) : "clear";
 }
 
 /** How a scripted topic is answered: always the same, or by how many times the topic was asked before. */
@@ -234,7 +235,7 @@ describe("working level", () => {
   it("on-track child: start passes, next level fails", () => {
     const outcome = takeTest(begin(5), knowsUpTo(4)).outcome;
     expect(probedRungs(outcome)).toEqual([4, 5]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
   });
 
   it("child far ahead climbs two levels at a time after two passes, counting skipped levels as passed", () => {
@@ -263,7 +264,7 @@ describe("working level", () => {
   it("a child who knows nothing works at level 1", () => {
     const outcome = takeTest(begin(9), knowsUpTo(0)).outcome;
     expect(workingRung(outcome)).toBe(1);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv1", topicId: "lv1.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv1", topicId: "lv1.a1" });
   });
 
   it.each([
@@ -283,7 +284,7 @@ describe("working level", () => {
 
   it("a child who passes the top level clears the ladder", () => {
     const outcome = takeTest(begin(9), knowsUpTo(LEVELS)).outcome;
-    expect(outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    expect(outcome.status).toBe("clear");
     expect(outcome.rulesVersion).toBe(DEFAULT_PLACEMENT_RULES.version);
   });
 
@@ -339,6 +340,8 @@ describe("invariants for any child", () => {
         // boundary check or the confirm rule moved down, sits just below a failed one (or is in the top level).
         const placed = workingRung(outcome);
         const result = new Map(outcome.levels.map((l) => [Number(l.levelId.slice(2)), l.passed]));
+        // A start the safety net decided need not sit next to a level result.
+        if (outcome.status === "early-sign") return;
         if (placed === "clear") expect(result.get(LEVELS)).toBe(true);
         else if (result.get(placed) === false) {
           if (placed > 1) expect(result.get(placed - 1)).toBe(true);
@@ -400,13 +403,13 @@ describe("start topic", () => {
 
   it("frontier in the first group: halves a1..a3 after its key topic fails", () => {
     const { outcome } = placeWith(6, frontierChild(5, "a2"));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a2" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a2" });
   });
 
   it("frontier in a middle group: passes the earlier key topic, then halves b1..b3", () => {
     const { asked, outcome } = placeWith(6, frontierChild(5, "b2"));
     expect(probedRungs(outcome)).toEqual([5, 3, 4]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.b2" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.b2" });
     // Key topics a3 (needs 2 more right) and b3 (fails at 1 more wrong), then halving checks b2 (fails) and b1 (3/3).
     // The gap b2..b3 is small, so the hole rule checks the next key topic, c3 (fails at 1 more wrong): b2 is the start.
     // The confirm rule asks b1 two more.
@@ -423,7 +426,7 @@ describe("start topic", () => {
 
   it("frontier in the last group: reuses the probe's fresh check verdict on c3", () => {
     const { asked, outcome } = placeWith(6, frontierChild(5, "c3"));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c3" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.c3" });
     // The probe asks c3 once and its fresh check asks it twice more (2 wrong); step 3 never asks c3 again. The hole rule
     // checks lv6.a3 (not mastered), so c3 is the start, and the confirm rule asks c2 two more.
     expect(asked.slice(0, 5).map((q) => q.topicId)).toEqual(["lv5.a3", "lv5.b3", "lv5.c3", "lv5.c3", "lv5.c3"]);
@@ -440,7 +443,7 @@ describe("start topic", () => {
 
   it("a child who knows nothing of the working level starts at its first topic", () => {
     const { outcome } = placeWith(6, frontierChild(5, "a1"));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
   });
 
   it("never asks an untested topic, and moves the start down over untested topics right below it", () => {
@@ -448,14 +451,14 @@ describe("start topic", () => {
     const { asked, outcome } = placeWith(6, frontierChild(5, "b2"), untested);
     expect(asked.some((q) => untested.includes(q.topicId))).toBe(false);
     // Halving over the tested b2, b3 finds b2; b1 and a4 below it are untested, so the start is a4.
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a4" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a4" });
   });
 
   it("the walk down stops at the level's first topic, even when the level below ends untested", () => {
     const untested = ["lv5.a1", "lv5.a2", "lv4.c4"];
     const { asked, outcome } = placeWith(6, frontierChild(5, "a1"), untested);
     expect(asked.some((q) => untested.includes(q.topicId))).toBe(false);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
   });
 });
 
@@ -472,7 +475,7 @@ describe("every key topic mastered", () => {
     // confirm rule checks c4 below it (3/3) and asks it to 5 of 5.
     const step3 = asked.filter((q) => rungOf(q) === 5).slice(2).map((q) => q.topicId.split(".")[1]);
     expect(step3).toEqual(["a3", "a3", "a3", "a3", "b3", "b3", "b3", "b3", "c3", "c3", "c3", "c4", "c4", "c4", "c4", "c4"]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv6", topicId: "lv6.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.a1" });
   });
 
   it("makes a level above that already failed the working level, without a new probe", () => {
@@ -485,13 +488,13 @@ describe("every key topic mastered", () => {
     // The boundary check reuses lv7.c3's verdict; the confirm rule asks lv7.c4, below the start, to 5 of 5.
     expect(timesAsked(asked, "lv7.c3")).toBe(3);
     expect(timesAsked(asked, "lv7.c4")).toBe(5);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv8", topicId: "lv8.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv8", topicId: "lv8.a1" });
   });
 
   it("clears the ladder when every key topic of the top level is mastered", () => {
     const { outcome } = placeWith(20, slipsOnProbe(12, knowsUpTo(12)));
     expect(outcome.levels).toContainEqual({ levelId: "lv12", passed: true, by: "key-topics" });
-    expect(outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    expect(outcome.status).toBe("clear");
   });
 });
 
@@ -508,14 +511,14 @@ describe("start topic invariants for any child", () => {
         expect(mostOnOneTopic(asked)).toBeLessThanOrEqual(MOST_ON_ONE_TOPIC);
         // Holes sit below the start, and only a topic that was asked, or an untested one, is a hole.
         const order = ladder.flatMap((level) => level.groups.flatMap((group) => group.topics.map((topic) => topic.id)));
-        const startAt = outcome.placement.kind === "topic" ? order.indexOf(outcome.placement.topicId) : order.length;
+        const startAt = outcome.start ? order.indexOf(outcome.start.topicId) : order.length;
         for (const hole of outcome.gapTopics) {
           expect(order.indexOf(hole.topicId)).toBeLessThan(startAt);
           expect(untested.includes(hole.topicId) || asked.some((q) => q.topicId === hole.topicId)).toBe(true);
         }
         expect(outcome.gapTopics.length).toBeLessThanOrEqual(DEFAULT_PLACEMENT_RULES.maxGapSlots);
-        if (outcome.placement.kind !== "topic") return;
-        const { levelId, topicId } = outcome.placement;
+        if (!outcome.start || outcome.status === "early-sign") return;
+        const { levelId, topicId } = outcome.start;
         const topics = ladder.find((level) => level.id === levelId)!.groups.flatMap((group) => group.topics);
         const index = topics.findIndex((topic) => topic.id === topicId);
         expect(index).toBeGreaterThanOrEqual(0);
@@ -537,7 +540,7 @@ describe("hole rule", () => {
       { levelId: "lv5", topicId: "lv5.a2", source: "hole" },
       { levelId: "lv5", topicId: "lv5.a3", source: "hole" },
     ]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.c1" });
     // a3: the probe, one more wrong for its check, then two wrong in the fresh second check.
     expect(timesAsked(asked, "lv5.a3")).toBe(4);
   });
@@ -546,20 +549,20 @@ describe("hole rule", () => {
     const child = withTopics({ "lv5.a2": false, "lv5.a3": wrongFor(2), "lv5.c1": false, "lv5.c2": false, "lv5.c3": false }, knowsUpTo(5));
     const { outcome } = placeWith(6, child);
     expect(holesOf(outcome)).toEqual(["lv5.a2"]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.c1" });
   });
 
   it("makes a gap of three topics the start, without checking the next key topic", () => {
     const { asked, outcome } = placeWith(6, withTopics({ "lv5.a1": false, "lv5.a2": false, "lv5.a3": false }, knowsUpTo(5)));
     expect(holesOf(outcome)).toEqual([]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
     expect(timesAsked(asked, "lv5.b3")).toBe(1);
   });
 
   it("makes a hole the start when the list of holes has no room for it", () => {
     const { asked, outcome } = placeWith(6, withTopics({ "lv5.a2": false, "lv5.a3": false, "lv5.c3": false }, knowsUpTo(5)));
     expect(holesOf(outcome)).toEqual(["lv5.a2", "lv5.a3"]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c3" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.c3" });
     expect(asked.some((q) => rungOf(q) === 6)).toBe(false);
   });
 
@@ -572,7 +575,7 @@ describe("hole rule", () => {
     expect(timesAsked(asked, "lv6.a3")).toBe(3);
     expect(outcome.levels).toContainEqual({ levelId: "lv5", passed: true, by: "key-topics" });
     expect(outcome.levels).toContainEqual({ levelId: "lv6", passed: false, by: "probe" });
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv6", topicId: "lv6.b1" });
+    expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.b1" });
   });
 
   it("still gives a fresh check when the one miss of a probe that reused a verdict is a probe answer", () => {
@@ -580,25 +583,25 @@ describe("hole rule", () => {
     const { asked, outcome } = placeWith(6, withTopics({ "lv5.c3": false, ...lv6ab }, knowsUpTo(5)));
     expect(asked.filter((q) => rungOf(q) === 6).slice(0, 7).map((q) => q.topicId.split(".")[1])).toEqual(["a3", "a3", "a3", "b3", "c3", "c3", "c3"]);
     expect(outcome.levels).toContainEqual({ levelId: "lv6", passed: false, by: "probe" });
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv6", topicId: "lv6.c1" });
+    expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.c1" });
   });
 
   it("has no next key topic after the top level's last key topic, so a gap there is the start", () => {
     const { outcome } = placeWith(20, withTopics({ "lv12.c3": false }, knowsUpTo(12)));
     expect(holesOf(outcome)).toEqual([]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv12", topicId: "lv12.c3" });
+    expect(outcome.start).toEqual({ levelId: "lv12", topicId: "lv12.c3" });
   });
 
   it("counts untested topics right below a gap toward its size", () => {
     const { outcome } = placeWith(6, withTopics({ "lv5.a3": false }, knowsUpTo(5)), ["lv5.a2"]);
     expect(holesOf(outcome)).toEqual(["lv5.a2", "lv5.a3"]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv6", topicId: "lv6.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.a1" });
   });
 
   it("makes a gap the start when the untested topics below it bring it to three topics", () => {
     const { outcome } = placeWith(6, withTopics({ "lv5.a3": false }, knowsUpTo(5)), ["lv5.a1", "lv5.a2"]);
     expect(holesOf(outcome)).toEqual([]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
   });
 });
 
@@ -608,13 +611,13 @@ describe("boundary check", () => {
     expect(outcome.levels).toContainEqual({ levelId: "lv4", passed: true, by: "probe" });
     // Its probe answer counts as the first answer of the check: two more questions, both wrong.
     expect(timesAsked(asked, "lv4.c3")).toBe(3);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv4", topicId: "lv4.c3" });
+    expect(outcome.start).toEqual({ levelId: "lv4", topicId: "lv4.c3" });
   });
 
   it("gives the top level's last key topic a full check before a Clear", () => {
     const { asked, outcome } = placeWith(20, withTopics({ "lv12.c3": rightFor(1) }, knowsUpTo(12)));
     expect(timesAsked(asked, "lv12.c3")).toBe(3);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv12", topicId: "lv12.c3" });
+    expect(outcome.start).toEqual({ levelId: "lv12", topicId: "lv12.c3" });
   });
 });
 
@@ -624,19 +627,19 @@ describe("confirm rule", () => {
     expect(timesAsked(asked, "lv5.b1")).toBe(4);
     // The second step checks a4 (5 of 5), so the start stays at b1.
     expect(timesAsked(asked, "lv5.a4")).toBe(5);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.b1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.b1" });
   });
 
   it("moves the start down at most twice", () => {
     const { asked, outcome } = placeWith(6, withTopics({ "lv5.b1": rightFor(3), "lv5.a4": rightFor(3) }, frontierChild(5, "b2")));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.a4" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a4" });
     // a3 is never confirmed: its probe answer and the two more of its check.
     expect(timesAsked(asked, "lv5.a3")).toBe(3);
   });
 
   it("crosses into the level below", () => {
     const { outcome } = placeWith(6, withTopics({ "lv4.c4": rightFor(3) }, frontierChild(5, "a1")));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv4", topicId: "lv4.c4" });
+    expect(outcome.start).toEqual({ levelId: "lv4", topicId: "lv4.c4" });
   });
 
   it("stops at a hole, then walks the start down over untested topics but not into the level below", () => {
@@ -646,30 +649,30 @@ describe("confirm rule", () => {
     // c3: the probe, two in its fresh check, two in the hole rule's second check; never confirmed.
     expect(timesAsked(asked, "lv5.c3")).toBe(5);
     expect(holesOf(outcome)).toEqual(["lv5.c3"]);
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv6", topicId: "lv6.a1" });
+    expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.a1" });
   });
 });
 
 describe("Clear", () => {
   it("needs the top level's last topic right 5 of 5", () => {
     const clear = placeWith(20, knowsUpTo(12));
-    expect(clear.outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    expect(clear.outcome.status).toBe("clear");
     expect(timesAsked(clear.asked, "lv12.c4")).toBe(5);
     const slip = placeWith(20, withTopics({ "lv12.c4": rightFor(3) }, knowsUpTo(12)));
-    expect(slip.outcome.placement).toEqual({ kind: "topic", levelId: "lv12", topicId: "lv12.c4" });
+    expect(slip.outcome.start).toEqual({ levelId: "lv12", topicId: "lv12.c4" });
   });
 
   it("can come with a level that was never asked", () => {
     const { asked, outcome } = placeWith(10, knowsUpTo(12));
     expect(outcome.levels).toContainEqual({ levelId: "lv11", passed: true, by: "jump" });
     expect(asked.some((q) => rungOf(q) === 11)).toBe(false);
-    expect(outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    expect(outcome.status).toBe("clear");
   });
 
   it("keeps every hole", () => {
-    const { outcome } = placeWith(6, withTopics({ "lv5.c3": false }, knowsUpTo(12)));
-    expect(outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
-    expect(holesOf(outcome)).toEqual(["lv5.c3"]);
+    const { outcome } = placeWith(12, withTopics({ "lv11.c3": false }, knowsUpTo(12)));
+    expect(outcome.status).toBe("clear");
+    expect(holesOf(outcome)).toEqual(["lv11.c3"]);
   });
 });
 
@@ -695,7 +698,7 @@ describe("root-cause check", () => {
 
   it("makes a builds-on topic in a lower level a gap when it misses one question and a fresh check", () => {
     const { asked, outcome } = onB2(withTopics({ "lv3.b2": false }, frontierChild(5, "b2")));
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.b2" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.b2" });
     // One question, then a fresh check that stops at two wrong.
     expect(asked.slice(-3).map((q) => q.topicId)).toEqual(["lv3.b2", "lv3.b2", "lv3.b2"]);
     expect(outcome.gapTopics).toEqual([
@@ -743,7 +746,7 @@ describe("root-cause check", () => {
   it("asks no builds-on topic when two holes fill the list", () => {
     const child = withTopics({ "lv5.a2": false, "lv5.a3": false, "lv5.c1": false, "lv5.c2": false, "lv5.c3": false, "lv3.b2": false }, knowsUpTo(5));
     const { asked, outcome } = placeWith(6, child, [], { "lv5.c1": ["lv3.b2"] });
-    expect(outcome.placement).toEqual({ kind: "topic", levelId: "lv5", topicId: "lv5.c1" });
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.c1" });
     expect(timesAsked(asked, "lv3.b2")).toBe(0);
     expect(gapsOf(outcome)).toEqual(["lv5.a2", "lv5.a3"]);
   });
@@ -779,13 +782,14 @@ describe("root-cause check", () => {
   });
 
   it("asks nothing on a Clear and keeps its holes", () => {
-    const links = { "lv12.c4": ["lv5.b2"], "lv12.a1": ["lv5.b1"] };
-    const child = withTopics({ "lv5.c3": false, "lv5.b2": false, "lv5.b1": false }, knowsUpTo(12));
-    const on = placeWith(6, child, [], links);
-    const off = placeWith(6, child, [], links, false);
-    expect(on.outcome.placement).toEqual({ kind: "clear", topLevelId: "lv12" });
+    const links = { "lv12.c4": ["lv11.b2"], "lv12.a1": ["lv11.b1"] };
+    const child = withTopics({ "lv11.c3": false, "lv11.b2": false, "lv11.b1": false }, knowsUpTo(12));
+    const on = placeWith(12, child, [], links);
+    const off = placeWith(12, child, [], links, false);
+    expect(on.outcome.status).toBe("clear");
+    expect(on.outcome.rootCauseStatus).toBe("not-needed");
     expect(on.asked).toEqual(off.asked);
-    expect(gapsOf(on.outcome)).toEqual(["lv5.c3"]);
+    expect(gapsOf(on.outcome)).toEqual(["lv11.c3"]);
   });
 });
 
@@ -807,15 +811,15 @@ describe("gap topics for any child", () => {
           takeTest(begin(grade, seed, ladder, { ...DEFAULT_PLACEMENT_RULES, runRootCause }), child);
         const on = run(true);
         const off = run(false);
-        expect(on.outcome.placement).toEqual(off.outcome.placement);
+        expect(on.outcome.start).toEqual(off.outcome.start);
         expect(on.asked.slice(0, off.asked.length)).toEqual(off.asked);
         expect(off.outcome.gapTopics.every((gap) => gap.source === "hole")).toBe(true);
         expect(mostOnOneTopic(on.asked)).toBeLessThanOrEqual(MOST_ON_ONE_TOPIC);
 
         const gaps = on.outcome.gapTopics;
         sources.add(gaps.map((gap) => gap.source).join(" "));
-        const { placement } = on.outcome;
-        const startAt = placement.kind === "topic" ? order.indexOf(placement.topicId) : order.length;
+        const placement = on.outcome.start;
+        const startAt = placement ? order.indexOf(placement.topicId) : order.length;
         expect(gaps.length).toBeLessThanOrEqual(DEFAULT_PLACEMENT_RULES.maxGapSlots);
         expect(new Set(gaps.map((gap) => gap.topicId)).size).toBe(gaps.length);
         const ranks = gaps.map((gap) => (gap.source === "hole" ? 0 : order.length) + order.indexOf(gap.topicId));
@@ -824,8 +828,7 @@ describe("gap topics for any child", () => {
           expect(order.indexOf(gap.topicId)).toBeLessThan(startAt);
           if (gap.source === "hole") expect("explains" in gap).toBe(false);
           else {
-            expect(placement.kind).toBe("topic");
-            expect(gap.explains).toEqual(placement.kind === "topic" ? { levelId: placement.levelId, topicId: placement.topicId } : undefined);
+            expect(gap.explains).toEqual(placement);
             expect(links[gap.explains.topicId]).toContain(gap.topicId);
           }
         }
@@ -834,5 +837,295 @@ describe("gap topics for any child", () => {
     );
     // The children reach a builds-on gap and a list full of holes.
     expect([...sources]).toEqual(expect.arrayContaining(["builds-on", "hole hole"]));
+  });
+});
+
+// The UNI-305 prototype ladder (placement_sim_v15): 12 levels of 20 topics, "L<n>.t<i>" (i from 0), in three groups
+// that end at the key topics 6, 13 and 19.
+const SIM_KEYS = [6, 13, 19];
+function simLadder({ untested = [] as string[], questions = (key: boolean) => (key ? 15 : 8) } = {}): Ladder {
+  return Array.from({ length: LEVELS }, (_, i) => {
+    const id = `L${i + 1}`;
+    const group = (from: number, to: number) => ({
+      id: `${id}.g${from}`,
+      topics: Array.from({ length: to - from + 1 }, (_, n) => {
+        const topicId = `${id}.t${from + n}`;
+        const key = SIM_KEYS.includes(from + n);
+        return {
+          id: topicId,
+          key,
+          tested: key || !untested.includes(topicId),
+          buildsOn: [],
+          questions: Array.from({ length: questions(key) }, (_, q) => ({ id: `${topicId}.q${q}`, prompt: `${topicId} prompt ${q}` })),
+        };
+      }),
+    });
+    return { id, name: String(i + 1), groups: [group(0, 6), group(7, 13), group(14, 19)] };
+  });
+}
+
+const simRung = (question: ServedQuestion) => Number(question.levelId.slice(1));
+const F = false;
+const T = true;
+/** Answers each topic by the n-th entry of its script, n counting earlier questions on it; the rest right. */
+const scripted = (scriptOf: (topicId: string) => boolean[] | undefined): Child => (question, asked) => {
+  const script = scriptOf(question.topicId);
+  return script ? script[timesAsked(asked, question.topicId)] : true;
+};
+const simTest = (grade: number, child: Child, rules: Partial<PlacementRules> = {}) =>
+  takeTest(begin(grade, 7, simLadder(), { ...DEFAULT_PLACEMENT_RULES, ...rules }), child);
+
+describe("safety net: the fixed answer sequences of UNI-305", () => {
+  it("descent: going down always finishes, then the net stops step 3 at once", () => {
+    for (const runRootCause of [true, false]) {
+      const { asked, outcome } = simTest(12, scripted((t) => (t.endsWith(".t6") ? [F, T, T, F, T, F, T, F] : undefined)), { runRootCause });
+      expect(outcome.levels.filter((l) => l.by === "probe").map((l) => l.levelId)).toEqual(["L11", "L9", "L5", "L3", "L2", "L1"]);
+      expect(asked).toHaveLength(60);
+      expect(outcome.status).toBe("early-sign");
+      expect(outcome.cutStep).toBe(3);
+      expect(outcome.start).toEqual({ levelId: "L1", topicId: "L1.t0" });
+    }
+  });
+
+  it("climb: the net stops a two-level jump at question 40; the start is topic 1 of the skipped level", () => {
+    const { asked, outcome } = simTest(3, scripted((t) => (t.endsWith(".t6") ? [F, T, T, F, T, T, T, T] : undefined)));
+    expect(asked).toHaveLength(40);
+    expect(outcome.levels.filter((l) => l.by === "probe").map((l) => l.levelId)).toEqual(["L2", "L3", "L5", "L7", "L9"]);
+    expect(outcome.status).toBe("early-sign");
+    expect(outcome.cutStep).toBe(2);
+    expect(outcome.start).toEqual({ levelId: "L10", topicId: "L10.t0" });
+    expect(outcome.levelEvidence.find((l) => l.levelId === "L10")?.state).toBe("not-asked");
+    expect(outcome.levelEvidence.find((l) => l.levelId === "L11")?.state).toBe("not-finished");
+  });
+
+  it("climb-known-key: the net stops the re-climb; the start is topic 1 of the next level, and the hole stays", () => {
+    const scripts: Record<string, boolean[]> = { "L11.t19": [F, F, F, F, F, F, F, F], "L11.t13": [T, F, T, T, T, T, T, T] };
+    const { outcome } = simTest(12, scripted((t) => scripts[t] ?? (t.startsWith("L11.") ? [T, F, T, F, T, T, T, T] : undefined)));
+    expect(outcome.status).toBe("early-sign");
+    expect(outcome.cutStep).toBe(3);
+    expect(outcome.start).toEqual({ levelId: "L12", topicId: "L12.t0" });
+    expect(outcome.gapTopics).toEqual([{ levelId: "L11", topicId: "L11.t19", source: "hole" }]);
+    expect(outcome.levelEvidence.find((l) => l.levelId === "L11")?.state).toBe("mastered");
+  });
+});
+
+/** The grouped ladder with the safety net at `net` questions. */
+const placeNetAt = (net: number, grade: number, child: Child, links: Record<string, string[]> = {}) =>
+  takeTest(begin(grade, 7, groupedLadder([], links), { ...DEFAULT_PLACEMENT_RULES, safetyNetQuestions: net }), child);
+
+describe("safety net: stop paths", () => {
+  it("lets a check already open finish, and starts no new one", () => {
+    // Halving a1..a3 checks a2 from question 11 (two wrong, to question 12); a1's check would start at question 13.
+    const child = withTopics({ "lv5.a2": false, "lv5.a3": false, "lv5.c1": false, "lv5.c2": false, "lv5.c3": false }, knowsUpTo(5));
+    const { asked, outcome } = placeNetAt(11, 6, child);
+    expect(asked).toHaveLength(12);
+    expect(timesAsked(asked, "lv5.a1")).toBe(0);
+    expect(outcome.start).toEqual({ levelId: "lv5", topicId: "lv5.a1" });
+  });
+
+  it("never stops going down from a failed start", () => {
+    const { asked, outcome } = placeNetAt(1, 9, knowsUpTo(1));
+    expect(probedRungs(outcome)).toEqual([8, 6, 3, 2, 1]);
+    expect(asked).toHaveLength(11);
+    expect(outcome.cutStep).toBe(3);
+    expect(outcome.start).toEqual({ levelId: "lv2", topicId: "lv2.a1" });
+  });
+
+  it("stopped in the climb: topic 1 of the lowest level not yet passed, and nothing more is asked", () => {
+    const { asked, outcome } = placeNetAt(3, 6, knowsUpTo(8));
+    expect(asked).toHaveLength(3);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 2, start: { levelId: "lv6", topicId: "lv6.a1" } });
+    expect(outcome.levelEvidence.slice(4, 7).map((l) => l.state)).toEqual(["checked", "not-finished", "not-reached"]);
+  });
+
+  it("stopped checking the level a failed jump skipped: topic 1 of that level", () => {
+    // Levels 2 and 3 pass (6), the jump to level 5 fails (8); the probe of level 4 would start next.
+    const { asked, outcome } = placeNetAt(8, 3, knowsUpTo(4));
+    expect(asked).toHaveLength(8);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 2, start: { levelId: "lv4", topicId: "lv4.a1" } });
+    expect(outcome.levelEvidence.slice(3, 5).map((l) => l.state)).toEqual(["not-finished", "not-passed"]);
+  });
+
+  it.each([
+    ["the first key topic: the level's first topic", 8, "lv5.a1"],
+    ["a later key topic: the topic after the last key topic passed", 12, "lv5.a4"],
+  ])("stopped in the key-topic checks, at %s", (_name, net, topicId) => {
+    // Probe 5 fails (2), levels 3 and 4 pass (8); a3's check asks to 5 (12), then b3's would start.
+    const { asked, outcome } = placeNetAt(net, 6, slipsOnProbe(5, knowsUpTo(5)));
+    expect(asked).toHaveLength(net);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 3, start: { levelId: "lv5", topicId } });
+  });
+
+  it("stopped in halving: the lowest tested topic still in doubt", () => {
+    // Sim ladder, level 5 known below t3: t6 fails (9), halving checks t3 (fails, 11), t1 (mastered, 14), then t2 stops.
+    const child: Child = (q) => simRung(q) < 5 || (simRung(q) === 5 && Number(q.topicId.split(".t")[1]) < 3);
+    const { asked, outcome } = takeTest(begin(6, 7, simLadder(), { ...DEFAULT_PLACEMENT_RULES, safetyNetQuestions: 14 }), child);
+    expect(asked).toHaveLength(14);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 3, start: { levelId: "L5", topicId: "L5.t2" } });
+  });
+
+  it.each([
+    ["checking the next key topic", 18],
+    ["the key topic's second, fresh check", 21],
+  ])("stopped in the hole rule at %s: the gap is the start, with no hole", (_name, net) => {
+    const child = withTopics({ "lv5.c3": false, "lv6.a1": true, "lv6.a2": true, "lv6.a3": true, "lv6.a4": true }, knowsUpTo(5));
+    const { asked, outcome } = placeNetAt(net, 6, child);
+    expect(asked).toHaveLength(net);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 3, start: { levelId: "lv5", topicId: "lv5.c3" }, gapTopics: [] });
+  });
+
+  it("stopped before the boundary check: the start stays and the confirm rule does not run", () => {
+    const { asked, outcome } = placeNetAt(13, 6, withTopics({ "lv4.c3": rightFor(1) }, knowsUpTo(4)));
+    expect(asked).toHaveLength(13);
+    expect(outcome).toMatchObject({ status: "early-sign", start: { levelId: "lv5", topicId: "lv5.a1" } });
+  });
+
+  it.each([
+    ["before the boundary check", 3],
+    ["in the confirm rule's check", 5],
+    ["before the confirm rule's extra questions", 8],
+  ])("stopped at the top %s: the last tested topic of the top level, never a Clear", (_name, net) => {
+    const { asked, outcome } = placeNetAt(net, 20, knowsUpTo(12));
+    expect(asked).toHaveLength(net);
+    expect(outcome).toMatchObject({ status: "early-sign", start: { levelId: "lv12", topicId: "lv12.c4" } });
+  });
+
+  it("stopped while halving after the boundary check failed: halving sets the start, and no confirm runs", () => {
+    const { asked, outcome } = placeNetAt(5, 20, withTopics({ "lv12.c3": rightFor(1) }, knowsUpTo(12)));
+    expect(asked).toHaveLength(5);
+    expect(outcome).toMatchObject({ status: "early-sign", start: { levelId: "lv12", topicId: "lv12.c1" } });
+  });
+
+  it.each([
+    ["before its check", 15],
+    ["before its extra questions", 18],
+  ])("stopped in the confirm rule %s: the start moves down to the topic not confirmed", (_name, net) => {
+    const { asked, outcome } = placeNetAt(net, 6, knowsUpTo(4));
+    expect(asked).toHaveLength(net);
+    expect(outcome).toMatchObject({ status: "early-sign", cutStep: 3, start: { levelId: "lv4", topicId: "lv4.c4" } });
+  });
+
+  it("stopped only in step 4: the placement stands, a builds-on topic already failed stays, and step 4 is not checked", () => {
+    const links = { "lv5.c1": ["lv2.b2", "lv3.b2"] };
+    const child = withTopics({ "lv3.b2": false, "lv2.b2": false }, frontierChild(5, "c1"));
+    const full = placeNetAt(40, 6, child, links);
+    expect(full.outcome).toMatchObject({ status: "placed", cutStep: null, rootCauseStatus: "checked" });
+    expect(gapsOf(full.outcome)).toEqual(["lv2.b2 for lv5.c1", "lv3.b2 for lv5.c1"]);
+    const cut = placeNetAt(27, 6, child, links);
+    expect(timesAsked(cut.asked, "lv3.b2")).toBe(0);
+    expect(cut.outcome).toMatchObject({ status: "placed", cutStep: 4, rootCauseStatus: "not-checked", start: full.outcome.start });
+    expect(gapsOf(cut.outcome)).toEqual(["lv2.b2 for lv5.c1"]);
+  });
+});
+
+describe("result record", () => {
+  const stateOf = (outcome: ReturnType<typeof result>, levelId: string) => outcome.levelEvidence.find((l) => l.levelId === levelId)?.state;
+  const topicOf = (outcome: ReturnType<typeof result>, topicId: string) => outcome.topicStates.find((t) => t.topicId === topicId);
+
+  it("gives every level one evidence state, lowest first", () => {
+    // Probe 5 fails, levels 3 and 4 pass; the confirm rule moves the start down into level 4. lv2.b2 is asked only in step 4.
+    const child = withTopics({ "lv4.c4": rightFor(3) }, frontierChild(5, "a1"));
+    const { outcome } = placeWith(6, child, [], { "lv4.c4": ["lv2.b2"] });
+    expect(outcome.start).toEqual({ levelId: "lv4", topicId: "lv4.c4" });
+    expect(outcome.levelEvidence.map((l) => l.levelId)).toEqual(Array.from({ length: LEVELS }, (_, i) => `lv${i + 1}`));
+    expect(outcome.levelEvidence.slice(0, 6).map((l) => l.state)).toEqual([
+      "not-asked", "not-assessed", "checked", "checked", "not-passed", "not-reached",
+    ]);
+  });
+
+  it("reads mastered for a level whose probe failed but whose key topics all passed, with a hole", () => {
+    const { outcome } = placeWith(6, withTopics({ "lv5.c3": false, "lv6.a1": true, "lv6.a2": true, "lv6.a3": true, "lv6.a4": true }, knowsUpTo(5)));
+    expect(stateOf(outcome, "lv5")).toBe("mastered");
+    expect(stateOf(outcome, "lv6")).toBe("not-passed");
+  });
+
+  it("gives each asked topic its state, its answers and its verdict", () => {
+    const { outcome } = placeNetAt(12, 6, slipsOnProbe(5, knowsUpTo(5)), { "lv5.a4": ["lv2.b2"] });
+    expect(topicOf(outcome, "lv5.a3")).toEqual({ levelId: "lv5", topicId: "lv5.a3", state: "passed-test-questions", answers: [F, T, T, T, T], verdict: true });
+    expect(topicOf(outcome, "lv5.b3")).toMatchObject({ state: "not-finished", answers: [F], verdict: null });
+    expect(topicOf(outcome, "lv3.a3")).toMatchObject({ state: "checked-in-probe", answers: [T], verdict: null });
+    expect(topicOf(outcome, "lv2.b2")).toBeUndefined();
+    const failed = placeWith(6, frontierChild(5, "b2")).outcome;
+    expect(topicOf(failed, "lv5.b2")).toMatchObject({ state: "not-passed", verdict: false });
+    const once = placeWith(6, frontierChild(5, "b2"), [], { "lv5.b2": ["lv2.b2"] }).outcome;
+    expect(topicOf(once, "lv2.b2")).toMatchObject({ state: "answered", answers: [T], verdict: null });
+  });
+
+  it("records every answer with its level, and the rules version", () => {
+    const { asked, outcome } = placeWith(6, frontierChild(5, "b2"));
+    expect(outcome.answers).toHaveLength(asked.length);
+    expect(outcome.answers[0]).toEqual({ levelId: "lv5", topicId: asked[0].topicId, questionId: asked[0].question.id, right: true });
+    expect(outcome).toMatchObject({ rulesVersion: DEFAULT_PLACEMENT_RULES.version, status: "placed", cutStep: null, rootCauseStatus: "not-needed" });
+  });
+
+  it("says when step 4 is turned off", () => {
+    expect(placeWith(6, frontierChild(5, "b2"), [], {}, false).outcome.rootCauseStatus).toBe("skipped");
+  });
+});
+
+/** A child with its own accuracy on each topic, from a seed: the same seed, topic and count give the same answer. */
+function randomChild(seed: number): Child {
+  const unit = (text: string) => {
+    let h = 2166136261 ^ seed;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return (h >>> 0) / 4294967296;
+  };
+  return (question, asked) => unit(`${question.topicId}#${timesAsked(asked, question.topicId)}`) < unit(question.topicId) * 1.3;
+}
+
+describe("safety net invariants for any child", () => {
+  // Every topic builds on the same topic one level down; some topics are untested. Banks hold exactly 15 questions per
+  // key topic and 8 per other topic, so running out of questions would throw.
+  const untested = ["L3.t2", "L4.t5", "L5.t10", "L6.t0", "L7.t18", "L8.t12", "L9.t1", "L10.t16"];
+  const ladder = simLadder({ untested });
+  for (const [i, level] of ladder.entries()) {
+    if (i === 0) continue;
+    for (const topic of level.groups.flatMap((g) => g.topics)) topic.buildsOn = [topic.id.replace(level.id, ladder[i - 1].id)];
+  }
+  const order = ladder.flatMap((level) => level.groups.flatMap((group) => group.topics));
+  const isKey = new Map(order.map((topic) => [topic.id, topic.key]));
+
+  it("ends within 60 questions, at most 15 on a key topic and 8 on another, nothing served twice, gaps below the start", () => {
+    const statuses = new Set<string>();
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 14 }), fc.integer(), fc.integer(), (grade, seed, childSeed) => {
+        const { asked, outcome } = takeTest(begin(grade, seed, ladder), randomChild(childSeed));
+        statuses.add(outcome.status);
+        expect(asked.length).toBeLessThanOrEqual(MOST_QUESTIONS);
+        for (const q of asked) expect(timesAsked(asked, q.topicId)).toBeLessThanOrEqual(isKey.get(q.topicId) ? 15 : 8);
+        expect(new Set(asked.map((q) => q.question.id)).size).toBe(asked.length);
+        expect(new Set(asked.map((q) => q.question.prompt)).size).toBe(asked.length);
+        const probed = outcome.levels.filter((l) => l.by === "probe").map((l) => l.levelId);
+        expect(new Set(probed).size).toBe(probed.length);
+        const startAt = outcome.start ? order.findIndex((t) => t.id === outcome.start!.topicId) : order.length;
+        for (const gap of outcome.gapTopics) expect(order.findIndex((t) => t.id === gap.topicId)).toBeLessThan(startAt);
+        expect(outcome.levelEvidence).toHaveLength(LEVELS);
+        if (outcome.status === "early-sign") expect([2, 3]).toContain(outcome.cutStep);
+        if (outcome.status !== "clear") return;
+        expect(outcome.start).toBeNull();
+        const lastTested = order.findLast((t) => t.tested)!;
+        expect(outcome.topicStates.find((t) => t.topicId === lastTested.id)?.answers.slice(0, 5)).toEqual([T, T, T, T, T]);
+      }),
+      { seed: 310, numRuns: 300 },
+    );
+    expect([...statuses].sort()).toEqual(["clear", "early-sign", "placed"]);
+  });
+
+  it("never serves one visible prompt twice when two topics share questions", () => {
+    // In every level, t1 and t2 share four prompts (with their own ids) on top of eight of their own.
+    const shared = simLadder();
+    for (const level of shared) {
+      const [t1, t2] = [1, 2].map((n) => level.groups[0].topics[n]);
+      for (const topic of [t1, t2]) {
+        for (let q = 0; q < 4; q++) topic.questions.push({ id: `${topic.id}.shared${q}`, prompt: `${level.id} shared prompt ${q}` });
+      }
+    }
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 14 }), fc.integer(), fc.integer(), (grade, seed, childSeed) => {
+        const { asked } = takeTest(begin(grade, seed, shared), randomChild(childSeed));
+        expect(new Set(asked.map((q) => q.question.prompt)).size).toBe(asked.length);
+      }),
+      { seed: 311, numRuns: 200 },
+    );
   });
 });

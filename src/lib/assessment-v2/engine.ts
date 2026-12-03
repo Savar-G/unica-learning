@@ -1,11 +1,11 @@
 // The public engine: start, next, answer, result. Pure: no database, network, clock or Math.random. The state holds
 // the inputs and the answers given; each call replays those answers through the search in steps.ts.
 import { seededShuffle } from "./rng";
+import { resultRecord } from "./record";
 import { assess, type Assessed } from "./root-cause";
 import { Search, keyTopicIds } from "./steps";
 import { TopicLine } from "./topic-line";
 import type {
-  GapTopic,
   GivenAnswer,
   LadderTopic,
   PlacementInput,
@@ -48,21 +48,10 @@ export function answer(state: PlacementState, question: ServedQuestion, right: b
 export function result(state: PlacementState): PlacementResult {
   const run = replay(state);
   if (run.kind === "ask") throw new Error("The test is not finished.");
-  const { ladder, rules } = state;
-  const line = new TopicLine(ladder);
-  const ref = (at: number) => ({ levelId: ladder[line.rungOf(at) - 1].id, topicId: line.id(at) });
-  const { start, gaps } = run.assessed;
-  const placement: PlacementResult["placement"] =
-    start < line.end ? { kind: "topic", ...ref(start) } : { kind: "clear", topLevelId: ladder[ladder.length - 1].id };
-  const gapTopics = gaps.map(({ at, source }): GapTopic =>
-    source === "hole" ? { ...ref(at), source } : { ...ref(at), source, explains: ref(start) },
-  );
-  return { rulesVersion: rules.version, placement, gapTopics, levels: run.levels, answers: state.answers };
+  return resultRecord(state.ladder, run.line, run.search, run.assessed, state.answers);
 }
 
-type Replay =
-  | { kind: "ask"; question: ServedQuestion }
-  | { kind: "done"; assessed: Assessed; levels: PlacementResult["levels"] };
+type Replay = { kind: "ask"; question: ServedQuestion } | { kind: "done"; assessed: Assessed; search: Search; line: TopicLine };
 
 function replay(state: PlacementState): Replay {
   const { ladder, rules, grade, answers } = state;
@@ -70,8 +59,9 @@ function replay(state: PlacementState): Replay {
   for (const rung of ladder) for (const group of rung.groups) for (const topic of group.topics) topics.set(topic.id, { levelId: rung.id, topic });
 
   const search = new Search(ladder, rules);
+  const line = new TopicLine(ladder);
   const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset));
-  const steps = assess(search, new TopicLine(ladder), startRung);
+  const steps = assess(search, line, startRung);
   const servedIds = new Set<string>();
   const servedPrompts = new Set<string>();
   let step = steps.next();
@@ -93,5 +83,5 @@ function replay(state: PlacementState): Replay {
     step = steps.next(past.right);
   }
   if (given !== answers.length) throw new Error("The state has more answers than the test asked.");
-  return { kind: "done", assessed: step.value, levels: search.outcomes };
+  return { kind: "done", assessed: step.value, search, line };
 }

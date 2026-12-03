@@ -6,6 +6,19 @@ import type { LadderLevel, LevelOutcome, PlacementRules, TopicCheckStep } from "
 /** Asks about topics (yields a topic id, receives right or wrong) and returns T. */
 export type Asking<T> = Generator<string, T, boolean>;
 
+/** A check or probe result; null when the safety net stopped it before it started, so it has no result. */
+export type Outcome = boolean | null;
+
+/** Step 2 finds the working level, step 3 the start topic, step 4 the topics the start builds on. */
+export type Step = 2 | 3 | 4;
+
+/** One question asked: its topic, the step, and whether a probe asked it. */
+export interface AskedQuestion {
+  topicId: string;
+  step: Step;
+  inProbe: boolean;
+}
+
 /**
  * A topic check over `answers`, the answers that already count for the topic. `ask` asks one more question and adds
  * its answer to `answers`.
@@ -44,6 +57,16 @@ export class Search {
   /** Topic id to the first answer ever given on it. */
   private readonly firsts = new Map<string, boolean>();
   readonly outcomes: LevelOutcome[] = [];
+  readonly asked: AskedQuestion[] = [];
+  /** Rungs whose probe the safety net stopped, and topics whose check it stopped. */
+  readonly stoppedRungs = new Set<number>();
+  readonly stoppedTopics = new Set<string>();
+  step: Step = 2;
+  /** The step the safety net first stopped. */
+  cut: Step | null = null;
+  /** While true (step 2 going down from a failed start), the safety net stops nothing. */
+  private exempt = false;
+  private probing = false;
 
   constructor(
     private readonly ladder: readonly LadderLevel[],
@@ -68,9 +91,20 @@ export class Search {
     return this.firsts.get(topicId);
   }
 
+  /**
+   * The safety net: once `safetyNetQuestions` questions are asked, no new probe, check or extra question starts (one
+   * already open finishes). Going down in step 2 is exempt. Notes the step it first stopped.
+   */
+  over(): boolean {
+    if (this.exempt || this.asked.length < this.rules.safetyNetQuestions) return false;
+    this.cut ??= this.step;
+    return true;
+  }
+
   /** Asks one question on the topic and counts its answer for the topic's next check. */
   *ask(topicId: string): Asking<boolean> {
     const right = yield topicId;
+    this.asked.push({ topicId, step: this.step, inProbe: this.probing });
     if (!this.firsts.has(topicId)) this.firsts.set(topicId, right);
     const answers = this.counted.get(topicId) ?? [];
     answers.push(right);
@@ -78,10 +112,17 @@ export class Search {
     return right;
   }
 
-  /** A topic check. Earlier answers on the topic count, and a topic already checked keeps its verdict, unless fresh. */
-  *check(topicId: string, fresh = false): Asking<boolean> {
+  /**
+   * A topic check. Earlier answers on the topic count, and a topic already checked keeps its verdict, unless fresh. Null
+   * when the safety net stops it.
+   */
+  *check(topicId: string, fresh = false): Asking<Outcome> {
     const before = this.verdicts.get(topicId);
     if (!fresh && before !== undefined) return before;
+    if (this.over()) {
+      this.stoppedTopics.add(topicId);
+      return null;
+    }
     const answers: boolean[] = fresh ? [] : (this.counted.get(topicId) ?? []);
     this.counted.set(topicId, answers);
     const mastered = yield* topicCheck(this.rules.topicCheck, answers, () => this.ask(topicId));
@@ -93,15 +134,22 @@ export class Search {
    * The quick probe: one question on each key topic; a single miss gets a fresh topic check that decides. A key topic
    * already checked is not asked: its verdict stands in for the answer, and a single miss on it fails the level.
    */
-  *probe(rung: number): Asking<boolean> {
+  *probe(rung: number): Asking<Outcome> {
     const before = this.known.get(rung);
     if (before !== undefined) return before;
+    if (this.over()) {
+      this.stoppedRungs.add(rung);
+      return null;
+    }
     const missed: string[] = [];
     let knownFail = false;
     for (const topicId of keyTopicIds(this.ladder[rung - 1])) {
       const verdict = this.verdicts.get(topicId);
       if (verdict === false) knownFail = true;
-      if (verdict ?? (yield* this.ask(topicId))) continue;
+      this.probing = true;
+      const right = verdict ?? (yield* this.ask(topicId));
+      this.probing = false;
+      if (right) continue;
       missed.push(topicId);
       if (missed.length >= this.rules.probeFailWrong) {
         this.record(rung, false, "probe");
@@ -109,11 +157,18 @@ export class Search {
       }
     }
     const passed = missed.length === 0 || (!knownFail && (yield* this.check(missed[0], true)));
+    if (passed === null) {
+      this.stoppedRungs.add(rung);
+      return null;
+    }
     this.record(rung, passed, "probe");
     return passed;
   }
 
-  /** Probes upward from `rung` until one fails; jumps after enough passes in a row. Past the top gives top + 1. */
+  /**
+   * Probes upward from `rung` until one fails; jumps after enough passes in a row. Past the top gives top + 1. When the
+   * safety net stops a probe, the lowest level not yet passed.
+   */
   *climb(from: number, passesSoFar: number): Asking<number> {
     const top = this.ladder.length;
     const step = this.rules.fastClimbStep;
@@ -123,13 +178,14 @@ export class Search {
       const target = rung + step - 1;
       const jump = passes >= this.rules.fastClimbAfterPasses && target <= top && this.known.get(target) !== false;
       const probed = jump ? target : rung;
-      if (yield* this.probe(probed)) {
+      const passed = yield* this.probe(probed);
+      if (passed) {
         if (jump) for (let skipped = rung; skipped < target; skipped++) this.record(skipped, true, "jump");
         passes += 1;
         rung = probed + 1;
         continue;
       }
-      if (!jump) return rung;
+      if (passed === null || !jump) return rung;
       return (yield* this.probe(rung)) ? target : rung;
     }
     return rung;
@@ -152,10 +208,16 @@ export class Search {
     return failed;
   }
 
-  /** Step 2 of UNI-305: the working level's rung, or ladder.length + 1 when the top level passes. */
+  /**
+   * Step 2 of UNI-305: the working level's rung, or ladder.length + 1 when the top level passes. Going down always
+   * finishes: the safety net never stops it.
+   */
   *workingRung(startRung: number): Asking<number> {
     if (yield* this.probe(startRung)) return yield* this.climb(startRung + 1, 1);
-    return yield* this.descend(startRung);
+    this.exempt = true;
+    const rung = yield* this.descend(startRung);
+    this.exempt = false;
+    return rung;
   }
 }
 

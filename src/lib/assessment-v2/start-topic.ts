@@ -1,5 +1,6 @@
 // Step 3 of UNI-305: the start topic inside the working level, made exact by the hole rule, the boundary check and the
-// confirm rule. Topics are line numbers on a TopicLine; `line.end` (past the top) is the start of a Clear.
+// confirm rule. Topics are line numbers on a TopicLine; `line.end` (past the top) is the start of a Clear. When the
+// safety net stops step 2 or 3, the first stop decides the start and no other check of those steps runs.
 import type { Asking, Search } from "./steps";
 import type { TopicLine } from "./topic-line";
 
@@ -14,26 +15,32 @@ export interface Placed {
 export function* place(search: Search, line: TopicLine, startRung: number): Asking<Placed> {
   const holes: number[] = [];
   let rung = yield* search.workingRung(startRung);
-  let start = line.end;
-  while (rung <= line.rungs) {
-    const found = yield* locate(search, line, rung, holes);
-    if (found !== undefined) {
-      start = found;
-      break;
-    }
+  search.step = 3;
+  // Stopped in a climb: topic 1 of the lowest level not yet passed, whatever its key topics already show.
+  let start = search.cut === null ? undefined : line.first(rung);
+  while (start === undefined && rung <= line.rungs) {
+    start = yield* locate(search, line, rung, holes);
+    if (start !== undefined) break;
     // Every key topic is mastered: the working level passes after all, and the climb goes on from the level above.
     search.record(rung, true, "key-topics");
     rung = yield* search.climb(rung + 1, 0);
+    if (search.cut !== null) start = line.first(rung);
   }
-  start = yield* boundary(search, line, rung, start, holes);
-  start = yield* confirm(search, line, start, holes);
+  start ??= line.end;
+  if (search.cut === null) start = yield* boundary(search, line, rung, start, holes);
+  // Stopped before a Clear is confirmed: the last tested topic of the top level, never a Clear.
+  if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
+  if (search.cut === null) start = yield* confirm(search, line, start, holes);
   if (start < line.end) start = line.walkDownUntested(start);
   return { start, holes: holes.filter((t) => t < start) };
 }
 
 const check = (search: Search, line: TopicLine, at: number, fresh = false) => search.check(line.id(at), fresh);
 
-/** The first topic that is not mastered, halving over the tested topics from..to (`to` is tested and not mastered). */
+/**
+ * The first topic that is not mastered, halving over the tested topics from..to (`to` is tested and not mastered). When
+ * the safety net stops a check, the lowest tested topic still in doubt.
+ */
 function* firstUnmastered(search: Search, line: TopicLine, from: number, to: number): Asking<number> {
   const tested: number[] = [];
   for (let at = from; at <= to; at++) if (line.topics[at].tested) tested.push(at);
@@ -41,7 +48,9 @@ function* firstUnmastered(search: Search, line: TopicLine, from: number, to: num
   let hi = tested.length - 1;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (yield* check(search, line, tested[mid])) lo = mid + 1;
+    const mastered = yield* check(search, line, tested[mid]);
+    if (mastered === null) break;
+    if (mastered) lo = mid + 1;
     else hi = mid;
   }
   return tested[lo];
@@ -50,25 +59,30 @@ function* firstUnmastered(search: Search, line: TopicLine, from: number, to: num
 /**
  * Checks rung's key topics in order. At one not mastered, halving finds the gap below it. A small gap becomes holes when
  * the next key topic is mastered and the key topic gets a second, fresh check; any other gap is the start. None: every
- * key topic is mastered.
+ * key topic is mastered. When the safety net stops a check: after the last key topic passed, the first topic above it;
+ * in halving, the lowest topic still in doubt; in the hole rule, the gap, with no hole added.
  */
 function* locate(search: Search, line: TopicLine, rung: number, holes: number[]): Asking<number | undefined> {
   const { holeMaxSize, maxGapSlots } = search.rules;
   const keys = line.keys(rung);
   for (const [i, key] of keys.entries()) {
-    if (yield* check(search, line, key)) continue;
+    const mastered = yield* check(search, line, key);
+    if (mastered === null) return i === 0 ? line.first(rung) : keys[i - 1] + 1;
+    if (mastered) continue;
     const floor = line.gapFloor(key);
     let gap = yield* firstUnmastered(search, line, floor, key);
     // Untested topics right below the gap belong to it.
     while (gap > floor && !line.topics[gap - 1].tested) gap -= 1;
+    if (search.cut !== null) return gap;
     const size = key - gap + 1;
     const nextKey = keys[i + 1] ?? (rung < line.rungs ? line.keys(rung + 1)[0] : undefined);
     const fits = size <= holeMaxSize && holes.length + size <= maxGapSlots;
     if (!fits || nextKey === undefined || !(yield* check(search, line, nextKey))) return gap;
+    const again = yield* check(search, line, key, true);
+    if (again === null) return gap;
     const gapTopics = Array.from({ length: size }, (_, n) => gap + n);
-    if (yield* check(search, line, key, true)) {
-      holes.push(...gapTopics.filter((t) => t !== key && search.verdictOf(line.id(t)) === false));
-    } else holes.push(...gapTopics);
+    if (again) holes.push(...gapTopics.filter((t) => t !== key && search.verdictOf(line.id(t)) === false));
+    else holes.push(...gapTopics);
   }
   return undefined;
 }
@@ -79,7 +93,8 @@ function* locate(search: Search, line: TopicLine, rung: number, holes: number[])
  */
 function* boundary(search: Search, line: TopicLine, rung: number, start: number, holes: number[]): Asking<number> {
   const recheck = function* (lastKey: number): Asking<number> {
-    if (yield* check(search, line, lastKey)) return start;
+    // Mastered, or stopped by the safety net: the start stays.
+    if ((yield* check(search, line, lastKey)) !== false) return start;
     return yield* firstUnmastered(search, line, line.gapFloor(lastKey), lastKey);
   };
   if (start >= line.end) return yield* recheck(line.keys(line.rungs).at(-1)!);
@@ -88,7 +103,10 @@ function* boundary(search: Search, line: TopicLine, rung: number, start: number,
   return holes.includes(lastKey) ? start : yield* recheck(lastKey);
 }
 
-/** The tested topic below the start must be right `confirmStreak` in a row, or the start moves down to it. */
+/**
+ * The tested topic below the start must be right `confirmStreak` in a row, or the start moves down to it. When the
+ * safety net stops its check or its extra questions, the start moves down to it too.
+ */
 function* confirm(search: Search, line: TopicLine, start: number, holes: number[]): Asking<number> {
   const { confirmStreak, maxConfirmSteps } = search.rules;
   let at = start;
@@ -96,9 +114,11 @@ function* confirm(search: Search, line: TopicLine, start: number, holes: number[
     const below = line.below(at);
     if (below === undefined || holes.includes(below)) break;
     const topicId = line.id(below);
-    if (search.verdictOf(topicId) === undefined) yield* search.check(topicId);
+    if (search.verdictOf(topicId) === undefined && (yield* search.check(topicId)) === null) return below;
     const answers = () => search.answersOn(topicId);
-    while (answers().length < confirmStreak && answers().every(Boolean)) yield* search.ask(topicId);
+    const more = () => answers().length < confirmStreak && answers().every(Boolean);
+    if (more() && search.over()) return below;
+    while (more()) yield* search.ask(topicId);
     if (answers().slice(0, confirmStreak).filter(Boolean).length === confirmStreak) break;
     at = below;
   }
