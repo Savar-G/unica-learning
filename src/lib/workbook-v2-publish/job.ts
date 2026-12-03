@@ -1,5 +1,6 @@
 // The v2 book job (UNI-141, architecture 10.3 "Book job order"):
 // 1. Check the family and plan the book. Reserve its allocation before saving the immutable input file.
+//    A split paced book reserves both volumes in one transaction; each is built and published later from its reservation.
 //    A retry with the same
 //    request key reuses them. A book that is published under that input hash already is given back with no build.
 // 2. Build with buildBook.
@@ -7,6 +8,7 @@
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
 //    input hash before one retry: a book that was written is given back, never written twice.
 // The record of each run says the time of each step and the bytes and rows it wrote.
+import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
@@ -14,9 +16,10 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
+import { planPace, preparePace, reservedPace, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { readSavedInput } from "./replay";
-import type { Allocation, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
+import type { AllocateResult, Allocation, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
   /** Format for new reservations. Existing keys always resume with their saved format. */
@@ -48,7 +51,7 @@ export interface TimingRecord {
 }
 
 export type JobResult =
-  | { status: "published" | "existing"; record: TimingRecord }
+  | { status: "published" | "existing"; record: TimingRecord; secondVolume?: TimingRecord }
   | { status: "refused"; reason: "unknown-child" | "not-test-family" | "database"; detail: string }
   | { status: "invalid"; problems: string[] }
   | { status: "failed"; problems: string[] };
@@ -137,39 +140,66 @@ function alreadyPublished(deps: JobDeps, allocation: Allocation, ref: PublishedR
   };
 }
 
-export async function publishV2Book(deps: JobDeps, request: PublishRequest): Promise<JobResult> {
+export async function publishV2Book(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
   const started = deps.clock();
+  if ("position" in request && !isUuid(request.childId)) return { status: "invalid", problems: ["The book request needs a valid child ID."] };
   const family = await deps.store.family(request.childId);
   if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
 
-  const problem = requestProblem(request);
-  if (problem) {
-    // Only a matching, published allocation from before queue reasons can use this read-only path.
-    if (!requestProblem(request, true)) {
-      const prior = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
-      if (prior && prior.allocation.reasons === undefined && prior.allocation.historyVersion === undefined && sameBook(request, prior)) {
-        const issued = await deps.store.findByInputHash(prior.inputHash);
-        if (issued?.workbookId === prior.workbookId) return alreadyPublished(deps, prior, issued, started);
-      }
-    }
-    return { status: "invalid", problems: [problem] };
+  let intent: PublishRequest | PaceIntent;
+  if ("position" in request) {
+    const checked = preparePace(request);
+    if (!checked.ok) return { status: "invalid", problems: checked.problems };
+    intent = checked.request;
+  } else {
+    intent = request;
+    const problem = requestProblem(request);
+    if (problem) return replayLegacyRequest(deps, request, family, started, problem);
   }
+  const first = await publishWithRetries(deps, intent, family, started);
+  if (!("position" in intent) || !intent.secondRequestKey || (first.status !== "published" && first.status !== "existing")) return first;
+  const active = await deps.store.findAllocation(intent.requestKey, intent.childId, family.parentId);
+  if (!active || active.workbookId !== first.record.workbookId || active.inputHash !== first.record.inputHash
+    || active.allocation.paceRequestHash !== intent.paceRequestHash) return INPUT_CHANGED;
+  const companion = secondPaceVolume(intent, active);
+  if (!companion.ok) return { status: "invalid", problems: companion.problems };
+  if (!companion.request) return first;
+  const secondFamily = { ...family, region: active.allocation.regionFromFamily ? active.allocation.book.region : undefined };
+  const second = await publishWithRetries(deps, companion.request, secondFamily, deps.clock(), intent.paceRequestHash);
+  return second.status === "published" || second.status === "existing"
+    ? { ...first, secondVolume: second.record }
+    : second;
+}
+
+async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string): Promise<JobResult> {
   // A stale plan can lose to another job again. Give the caller its key back if this request cannot converge.
   for (let attempt = 0; attempt < 4; attempt++) {
-    const result = await publishAttempt(deps, request, family, started);
+    const result = await publishAttempt(deps, intent, family, started, companionPaceHash);
     if (result) return result;
   }
   return { status: "failed", problems: [STALE_HISTORY] };
 }
 
-async function planInput(deps: JobDeps, request: PublishRequest, family: TestFamily, active: Allocation | null, compact: boolean, previousCompactFormat = false): Promise<InputPlan> {
+async function replayLegacyRequest(deps: JobDeps, request: PublishRequest, family: TestFamily, started: number, problem: string): Promise<JobResult> {
+  // Only a matching, published allocation from before queue reasons can use this read-only path.
+  if (!requestProblem(request, true)) {
+    const prior = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
+    if (prior && prior.allocation.reasons === undefined && prior.allocation.historyVersion === undefined && sameBook(request, prior)) {
+      const issued = await deps.store.findByInputHash(prior.inputHash);
+      if (issued?.workbookId === prior.workbookId) return alreadyPublished(deps, prior, issued, started);
+    }
+  }
+  return { status: "invalid", problems: [problem] };
+}
+
+async function planInput(deps: JobDeps, request: PublishRequest, family: TestFamily, active: Allocation | null, compact: boolean, options: { previousCompactFormat?: boolean; paceRequestHash?: string } = {}): Promise<InputPlan> {
   const region = active ? (active.allocation.regionFromFamily ? active.allocation.book.region : undefined) : family.region;
   const missingPack = familyPackProblem(request.snapshot, region);
   if (missingPack) return { ok: false, problems: [missingPack] };
   let issued: IssuedHistory | undefined;
   if (compact) {
-    const scope = historyScope(request, region, previousCompactFormat);
+    const scope = historyScope(request, region, options.previousCompactFormat);
     if (Array.isArray(scope)) return { ok: false, problems: scope };
     issued = await deps.store.history(request.childId, family.parentId, scope);
   }
@@ -178,37 +208,75 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
     allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),
     parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
-    familyRegion: region,
+    familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
   });
 }
 
 function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash" | "inputPath" | "allocation">): boolean {
   return a.workbookId === b.workbookId && a.inputHash === b.inputHash && a.inputPath === b.inputPath
-    && a.allocation.inputDigest === b.allocation.inputDigest && a.allocation.historyVersion === b.allocation.historyVersion;
+    && a.allocation.inputDigest === b.allocation.inputDigest && a.allocation.historyVersion === b.allocation.historyVersion
+    && a.allocation.paceRequestHash === b.allocation.paceRequestHash
+    && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
-async function publishAttempt(deps: JobDeps, request: PublishRequest, family: TestFamily, started: number): Promise<JobResult | null> {
+async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string): Promise<JobResult | null> {
   const changedRequest = { status: "invalid" as const, problems: ["the request key was used for another book"] };
-  let active = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
+  const { childId, requestKey } = intent;
+  const find = () => deps.store.findAllocation(requestKey, childId, family.parentId);
+  const matchingRequest = (a: Allocation): PublishRequest | null => {
+    if (a.parentId !== family.parentId || a.childId !== childId) return null;
+    if (companionPaceHash !== undefined && (a.requestKey !== requestKey || a.allocation.paceRequestHash !== companionPaceHash)) return null;
+    const request = "position" in intent ? reservedPace(intent, a) : intent;
+    if (!request) return null;
+    // An older writer can omit the volume on an exact stale replacement and keep its pace identity.
+    const pinned = companionPaceHash !== undefined && !a.allocation.volume ? { ...request, volume: undefined } : request;
+    return sameBook(pinned, a) ? pinned : null;
+  };
+  let active = await find();
+  const rejectPlan = async (problems: string[]): Promise<JobResult | null> => {
+    if ("position" in intent && !active) {
+      const winner = await find();
+      if (winner) return matchingRequest(winner) ? null : changedRequest;
+    }
+    return { status: "invalid", problems };
+  };
   const existing = async (a: Allocation) => {
     const issued = await deps.store.findByInputHash(a.inputHash);
     return issued?.workbookId === a.workbookId ? alreadyPublished(deps, a, issued, started) : null;
   };
+  let request: PublishRequest;
+  let companion: PublishRequest | undefined;
   if (active) {
-    if (!sameBook(request, active)) return changedRequest;
+    const pinned = matchingRequest(active);
+    if (!pinned) return changedRequest;
+    request = pinned;
     const issued = await existing(active);
     if (issued) return issued;
-  }
+  } else if ("position" in intent) {
+    const planned = await planPace(intent, () => deps.store.paceHistory(childId, family.parentId));
+    if (!planned.ok) return rejectPlan(planned.problems);
+    [request, companion] = planned.request;
+  } else request = intent;
   let inputPlan: Uint8Array | undefined;
   const compact = active ? active.allocation.historyVersion !== undefined : deps.historyWriter === "compact";
   if (!active || compact && active.allocation.historyVersion !== await deps.store.historyVersion(request.childId, family.parentId)) {
-    const planned = await planInput(deps, request, family, active, compact);
-    if (!planned.ok) return { status: "invalid", problems: planned.problems };
-    const allocated = await deps.store.allocate(planned.candidate);
+    const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
+    const planned = await planInput(deps, request, family, active, compact, { paceRequestHash });
+    if (!planned.ok) return rejectPlan(planned.problems);
+    let allocated: AllocateResult;
+    if (companion) {
+      // Reserve the second volume's key and sheet attempts with the first. Each volume is published later from its own reservation.
+      const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
+      if (!second.ok) return rejectPlan(second.problems);
+      const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
+      allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
+    } else allocated = await deps.store.allocate(planned.candidate);
     if (allocated.status === "refused") {
       return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
     }
-    if (!sameBook(request, allocated)) return changedRequest;
+    const reserved = matchingRequest(allocated);
+    if (!reserved) return changedRequest;
+    request = reserved;
     active = allocated;
     const issued = await existing(active);
     if (issued) return issued;
@@ -231,7 +299,7 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
   if (input === null) {
     if (!inputPlan) {
       // A reservation can survive an interrupted upload. Rebuild the exact input from its pinned values.
-      const planned = await planInput(deps, request, family, pinned, true, pinned.allocation.historyFormat === undefined);
+      const planned = await planInput(deps, request, family, pinned, true, { previousCompactFormat: pinned.allocation.historyFormat === undefined });
       if (!planned.ok) return { status: "invalid", problems: planned.problems };
       if (planned.candidate.allocation.historyVersion !== pinned.allocation.historyVersion) return null;
       if (!sameInput(pinned, planned.candidate)) return INPUT_CHANGED;
@@ -263,7 +331,8 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
   const saved = readSavedInput(raw);
   if (typeof saved === "string") return { status: "failed", problems: [saved] };
   if (!versioned && (canonicalJson(saved.book) !== canonicalJson(pinned.allocation.book) ||
-    canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot))) return INPUT_CHANGED;
+    canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot) ||
+    (pinned.allocation.volume && canonicalJson(saved.checks ?? null) !== canonicalJson(checks)))) return INPUT_CHANGED;
   const allocate = deps.clock() - started;
 
   const buildStart = deps.clock();
@@ -276,6 +345,7 @@ async function publishAttempt(deps: JobDeps, request: PublishRequest, family: Te
   const currentFamily = await deps.store.family(request.childId);
   if (currentFamily.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (currentFamily.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
+  if (currentFamily.parentId !== family.parentId) return { status: "refused", reason: "database", detail: "the child's family changed" };
 
   const uploadStart = deps.clock();
   const { payload, files } = writeBook(built, pinned);

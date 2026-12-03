@@ -3,11 +3,11 @@
 import type { DrawnText, Ink, PageModel, Rect } from "../contract";
 import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
 import { near } from "./rects";
+import { INK_GREYS } from "../line-graph";
 import type { PlacedTexts } from "./texts";
 
 /** The weight of each font file of the engine. */
 const WEIGHTS: Readonly<Record<string, number>> = { "Geist-Regular": 400, "Geist-SemiBold": 600 };
-const BLACK = 0;
 const PAPER_WHITE = 1;
 /**
  * How far the width of a text in the PDF may be from the width that Typst measures. Typst writes the width of each letter
@@ -22,11 +22,13 @@ const at = ({ x, y, w, h }: Rect) => `at (${show(x)}, ${show(y)}, ${show(w)} by 
 const same = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /** What a page must draw: the shapes of the model, and the texts where the typesetter reports them. */
-type Wanted = { kind: "fill"; rect: Rect } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText };
+type Wanted = { kind: "fill"; rect: Rect; grey: number } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText };
 type Shown = { kind: "fill"; rect: Rect } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; x: number; y: number; text: string; size: number; weight: number };
 
 const shownText = ({ start, text, size, weight }: DrawnText): Shown => ({ kind: "text", x: start.x, y: start.y, text, size, weight });
-const shownWanted = (wanted: Wanted): Shown => (wanted.kind === "text" ? shownText(wanted.drawn) : wanted);
+const shownWanted = (wanted: Wanted): Shown => (wanted.kind === "text" ? shownText(wanted.drawn) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect } : wanted);
+/** The grey of an ink colour as the PDF writes it, from 0 (black) to 1 (paper). Only black and the graph grey exist. */
+const pdfGrey = (color: string) => (INK_GREYS[color] ?? Number.NaN) / 255;
 const shownInk = (ink: PdfInk): Shown => (ink.kind === "text" ? { ...ink, weight: WEIGHTS[ink.font] ?? Number.NaN } : ink);
 
 function name(ink: Shown | undefined): string {
@@ -50,7 +52,7 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
     const [ink, model] = [inks[i], wanted[i]];
     const [drawn, asked] = [ink && shownInk(ink), model && shownWanted(model)];
     if (!drawn || !asked || !matches(drawn, asked)) return `the PDF draws ${name(drawn)} and the model has ${name(asked)}`;
-    if (ink.grey !== BLACK) return `the PDF draws ${ink.kind === "text" ? `the text "${ink.text}"` : name(drawn)} in the grey ${ink.grey}, which the model does not use`;
+    if (Math.abs(ink.grey - (model.kind === "fill" ? model.grey : 0)) > 1e-6) return `the PDF draws ${ink.kind === "text" ? `the text "${ink.text}"` : name(drawn)} in the grey ${ink.grey}, which the model does not use`;
     if (ink.kind === "text" && model.kind === "text" && !(Math.abs(ink.w - model.drawn.natural.w) <= ink.glyphs * ink.size * WIDTH_ROOM.perLetter + WIDTH_ROOM.fixed)) return `the PDF draws the text "${ink.text}" ${show(ink.w)} points wide and it wants ${show(model.drawn.natural.w)}`;
   }
   return null;
@@ -61,7 +63,7 @@ function wantedInk(pages: readonly PageModel[], { texts, flows }: PlacedTexts): 
   const reported = new Map<Ink, readonly DrawnText[]>();
   for (const { ink, drawn: one } of texts) reported.set(ink, [one]);
   for (const { ink, pieces } of flows) reported.set(ink, pieces.map((p) => p.drawn));
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" || ink.kind === "outline" ? [ink] : (reported.get(ink) ?? []).map((one) => ({ kind: "text", drawn: one })))));
+  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : (reported.get(ink) ?? []).map((one) => ({ kind: "text", drawn: one })))));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */

@@ -2,7 +2,7 @@
 // it, so it imports nothing. All lengths are points (72 to the inch) from the top left corner of the page.
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s14";
+export const ENGINE_VERSION = "2.0.0-s15";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -176,7 +176,7 @@ export interface BookItem {
 }
 
 /** Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers. */
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture"] as const;
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
 /** A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one piece. */
@@ -379,5 +379,5 @@ export function pagePixels(rect: Rect, paper: { w: number; h: number }, image: {
 }
 
 /** The characters that every bundled font holds. The typesetter prints an empty box, with no warning, for any other. */
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾]*$/;
+const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

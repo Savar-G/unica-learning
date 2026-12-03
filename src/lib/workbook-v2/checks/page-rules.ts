@@ -3,6 +3,8 @@ import { isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES,
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
+import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
+import { graphInk } from "../layout/graph-ink";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -63,7 +65,7 @@ function checkFlows(region: Region, tell: Tell): void {
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
-    if (region.ink.some((i) => i.color !== "black")) tell(`${regionName(region)} has ink that is not black`);
+    if (region.ink.some((i) => i.color !== "black" && !(region.role === "graph" && i.kind === "fill" && i.color === "graph-grey"))) tell(`${regionName(region)} has ink that is not black`);
     region.ink.forEach((ink, i) => {
       const printed = textOf(ink);
       if (printed === null) return;
@@ -287,6 +289,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
     else if (works.length === 1) parts.set("work", works[0]);
   }
   const [slot, label, question] = ITEM_ROLES.map((role) => parts.get(role));
+  const graphs = page.regions.filter(r => r.item === item.id && r.role === "graph");
+  if (page.template === LINE_GRAPH_TEMPLATE) {
+    const graph = lineGraphOf(item.shape, item.question);
+    if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphInk(graphs[0].rect, graph))) tell(`question ${item.number} must print its coordinate grid and directions`);
+  } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== String(item.number)) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
   if (item.face.kind === "figure") {
@@ -322,7 +329,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (work) checkWork(work, item, question, areas, tell);
 }
 
-const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work"];
+const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
 
 /** Each rectangle says by its fields and by its whole id what it is. Two with one id would be one in the record of a page. */
 function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, tell: Tell): void {

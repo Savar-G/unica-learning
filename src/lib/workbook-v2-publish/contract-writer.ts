@@ -26,6 +26,7 @@ import { acceptedAnswerForms, ANSWER_RULES, storedAnswerValue } from "@/lib/work
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { answerKindOf, copiedPackage, promptOf } from "./package-copy";
 import type { Allocation, PayloadItemAnswer, PayloadPage, PayloadQuestion, PublishPayload, V2File } from "./types";
+import { DRAWING_REGION, LINE_GRAPH_TEMPLATE, gridRect, lineGraphOf } from "@/lib/workbook-v2/line-graph";
 
 /** Image pixels a point. */
 export const SCALE = IMAGE_PIXELS_PER_INCH / 72;
@@ -64,12 +65,19 @@ function scanMarks(model: PageModel): PagePrintContract["marks"]["points"] {
 
 /** The answer areas of a question, named by part, in image pixels. */
 function printedRegions(model: PageModel, item: BookItem, image: { width: number; height: number }): PrintedRegion[] {
-  return item.answer.parts.map((part) => {
+  const boxes: PrintedRegion[] = item.answer.parts.map((part) => {
     const regions = model.regions.filter((r) => r.item === item.id && r.part === part.name);
     const area = regions.find((r) => r.role === "answer"), reach = regions.find((r) => r.role === "reach");
     if (!area || !reach) throw new Error(`question ${item.id} has no answer area or reach for ${part.name}`);
     return { id: part.name, kind: ANSWER_RULES[part.kind].region, box: printedPixels(area.rect, model.size, image), reach: printedPixels(reach.rect, model.size, image) };
   });
+  if (model.template === LINE_GRAPH_TEMPLATE) {
+    const areas = model.regions.filter(r => r.role === "graph" && r.item === item.id);
+    const graph = lineGraphOf(item.shape, item.question);
+    if (areas.length !== 1 || !graph) throw new Error(`question ${item.id} has no coordinate grid`);
+    boxes.push({ id: DRAWING_REGION, kind: DRAWING_REGION, box: printedPixels(gridRect(areas[0].rect), model.size, image), graph });
+  }
+  return boxes;
 }
 
 const storyIds = (question: unknown) => {

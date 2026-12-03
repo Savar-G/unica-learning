@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import jsQR from "jsqr";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
+import type { Raster } from "@/lib/scan-calibration";
 import { SCAN_MARKS, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { isScanLayout } from "@/lib/workbook-print-layout";
 import { SCAN_LAYOUTS, SCAN_QR_QUIET_MODULES, type ScanLayoutId } from "@/lib/workbook-v2/contract";
@@ -22,6 +23,14 @@ export async function zoomScanAnswerReach(image: Uint8Array, reach: Box, page?: 
   }
   return source.extract({ left, top, width, height })
     .resize(Math.round(width * 2.5), Math.round(height * 2.5), { fit: "fill" }).jpeg().toBuffer();
+}
+
+/** The straightened page as one grey channel, for code that checks drawn ink in pixels. Null when it cannot be decoded. */
+export async function scanGreyRaster(image: Uint8Array): Promise<Raster | null> {
+  try {
+    const { data, info } = await sharp(image, { limitInputPixels: SCAN_PIXELS, failOn: "warning" }).greyscale().raw().toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height, channels: 1 };
+  } catch { return null; }
 }
 
 /** Decode actual bytes before persistence. Sharp strips metadata unless explicitly asked to keep it. */

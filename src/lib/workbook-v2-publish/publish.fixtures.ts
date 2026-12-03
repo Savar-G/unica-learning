@@ -11,7 +11,7 @@ import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
-import type { PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
 
 export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -117,9 +117,10 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
 /** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => {
-    if (["select", "order", "limit", "offset"].includes(k)) return true;
+    if (["select", "order", "limit", "offset"].includes(k) || k.includes(".")) return true;
     if (v.startsWith("eq.")) return String(r[k]) === v.slice(3);
     if (v.startsWith("gt.")) return typeof r[k] === "number" ? r[k] > Number(v.slice(3)) : String(r[k]) > v.slice(3);
+    if (v.startsWith("lt.")) return Number(r[k]) < Number(v.slice(3));
     return false;
   }));
   const order = params.get("order");
@@ -132,6 +133,20 @@ function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   return out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000));
 }
 
+function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[] {
+  const fields = [...params].flatMap(([k, v]) => k.startsWith(`${alias}.`) ? [[k.slice(alias.length + 1), v]] : []);
+  return select(rows, new URLSearchParams(fields));
+}
+
+/** allocate_v2_workbook_pair answers with each volume in the shape of allocate_v2_workbook's answer. */
+function pairAnswer(result: AllocatePairResult) {
+  if (result.status === "refused") return result;
+  if (result.status === "existing") return { status: "existing", first: { status: "existing", ...result.first } };
+  return { status: "allocated", first: { status: "allocated", ...result.first }, second: { status: "allocated", ...result.second } };
+}
+
+export type IssuedBookFixture = Row & { times: Row[]; pages: Row[]; sheets?: Row[] };
+
 export interface FakeSupabase {
   db: ReturnType<typeof createClient<Database>>;
   memory: ReturnType<typeof memory>;
@@ -143,6 +158,7 @@ export interface FakeSupabase {
 export function fakeSupabase(
   postal: string | null = null,
   tableRead?: (url: URL, respond: () => Response) => Response | Promise<Response>,
+  paceBooks: IssuedBookFixture[] = [],
 ): FakeSupabase {
   const m = memory();
   const calls: string[] = [];
@@ -183,6 +199,7 @@ export function fakeSupabase(
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
       const answer = name === "allocate_v2_workbook" ? await m.store.allocate(body.p_allocation)
+        : name === "allocate_v2_workbook_pair" ? pairAnswer(await m.store.allocatePair(body.p_first, body.p_second))
         : name === "publish_v2_workbook" ? await m.store.publish(body.p_payload) : null;
       if (answer === null) throw new Error(`rpc ${name} is not modelled`);
       if (loseNext.delete(name)) return json(504, { message: "upstream timed out" });
@@ -204,6 +221,15 @@ export function fakeSupabase(
       const table = path.replace("/rest/v1/", "");
       const all = tables();
       if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
+      if (table === "workbooks" && url.searchParams.get("select")?.includes("times:workbook_time_logs!")) {
+        const books = select(paceBooks, url.searchParams) as IssuedBookFixture[];
+        return json(200, books.map((book) => ({
+          ...book,
+          times: selectEmbed(book.times, url.searchParams, "times"),
+          pages: selectEmbed(book.pages, url.searchParams, "pages"),
+          sheets: selectEmbed(book.sheets ?? [], url.searchParams, "sheets"),
+        })));
+      }
       const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
       if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
         return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });

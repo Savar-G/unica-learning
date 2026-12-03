@@ -2,7 +2,7 @@
 // other module can trust its ids, references, limits and item counts.
 import { PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
-import { fitProblem, questionText, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits } from "../shapes/story";
@@ -116,6 +116,10 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
   if (asked > places) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places} places`);
   for (const row of rows) {
     const at = `${place}, row "${row.id}"`;
+    if (!supportsGraphTemplate(template, row.shape.id)) {
+      r.problem(at, "the graph template requires a supported line shape");
+      continue;
+    }
     const forms = ofShape(at, () => (row.shape.id === STORY_SHAPE_ID && stories ? storyForms((row.limits as StoryLimits).ids, stories) : formsOf(row.shape, row.limits)));
     if (forms.length === 0) r.problem(at, "the shape gives no form of its questions, so their size is not known");
     for (const { question, answer } of forms) {

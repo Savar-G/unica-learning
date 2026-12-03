@@ -7,7 +7,7 @@ import { printContractForPhoto, storedScanPrintContract, type PagePrintContract 
 import { printedPixels } from "@/lib/workbook-print-layout";
 import { SCAN_LAYOUTS } from "@/lib/workbook-v2/contract";
 import type { MarkingReachCrop } from "@/lib/scan-marking-request";
-import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
+import { scanGreyRaster, zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { limitReachToPhoto } from "@/lib/scan-answer-crops";
 import { placedRegions, scanContentBounds } from "@/lib/scan-answer-reach";
 import { calibrationForPhoto, cropInPhoto } from "@/lib/scan-calibration";
@@ -51,6 +51,7 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
   const reader = scanMarkingReader(db);
   return {
     cropReach: zoomScanAnswerReach,
+    greyRaster: scanGreyRaster,
     async frame(ref) {
       const raw = await command("frame", ref.parent, ref.photo, null, { v2: true });
       if (typeof raw === "string" || raw === null) return null;
@@ -78,6 +79,7 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
           regions: q.regions, teaching: q.teaching }, { source: "workbook", workbookId, page: pageNumber, question: num(q.question_number) }, image);
         const regions = placedRegions(read, snaps);
         return { number: read.number, package: read.content.status === "found" ? read.content.package : null, regions, teaching: read.teaching, printedItemId: q.question_key,
+          drawingInPhoto: (box: Parameters<typeof cropInPhoto>[2]) => !review && !!calibration && cropInPhoto(calibration, usable.contract, box, true),
           printed: { box: read.box, regions: read.regions } };
       });
       const childId = str(p.child_id), pageId = str(p.page_id);

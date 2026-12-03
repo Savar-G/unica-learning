@@ -124,6 +124,7 @@ export interface AllocationSource {
   history?: BookHistory;
   historyVersion?: string;
   familyRegion?: string;
+  paceRequestHash?: string;
 }
 
 /**
@@ -159,6 +160,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
     days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
+    ...(source.paceRequestHash === undefined ? {} : { paceRequestHash: source.paceRequestHash }),
     ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
   return {

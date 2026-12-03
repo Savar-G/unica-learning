@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { IMAGE_PIXELS_PER_INCH, type PageModel } from "../contract";
 import { sha256 } from "../hash";
+import { INK_GREYS } from "../line-graph";
 import { RenderError, type Renderer, type Rendering, type Report } from "../renderer";
 import { isRecord } from "../shapes/shape";
 import { PINS, type Pins } from "./pins";
@@ -194,7 +195,7 @@ async function fillFolder({ pins, program, template, fonts }: DrawingKit, folder
     await chmod(executable, EXECUTABLE_MODE);
   }
   await writeFile(join(folder, "page.typ"), template);
-  await writeFile(join(folder, "pages.json"), JSON.stringify({ typst: pins.version, pages }));
+  await writeFile(join(folder, "pages.json"), JSON.stringify({ typst: pins.version, greys: INK_GREYS, pages }));
   await mkdir(join(folder, "fonts"));
   for (const { file, bytes } of fonts) await writeFile(join(folder, "fonts", file), bytes);
   return executable;

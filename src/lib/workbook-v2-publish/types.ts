@@ -6,7 +6,9 @@ import type { Json } from "@/lib/database.types";
 import type { PagePrintContract, PrintedRegion, ScanManifest } from "@/lib/workbook-print-contract";
 import type { QuestionBox } from "@/lib/workbook-content";
 import type { QuestionPackage } from "@/lib/question-package";
-import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
+import type { LevelConfig } from "@/lib/workbook-v2/assemble/level-config";
+import type { PacePreference } from "@/lib/workbook-v2/assemble/pace-choice";
+import type { ChildPosition, QueueReason } from "@/lib/workbook-v2/assemble/position";
 import type { HistoryScope, IssuedHistory } from "./printed-history";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
@@ -24,6 +26,27 @@ export interface PublishRequest {
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
   scenario?: string;
+}
+
+export interface ReadPracticeDay { minutes: number; pages: number }
+
+export interface PaceHistory {
+  /** Stored paces of issued books, newest first. */
+  priorPaces: (number | null)[];
+  readDays: ReadPracticeDay[];
+}
+
+/** Server-side plan request. The caller supplies the sample minimum, estimator and child's position. */
+export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume"> {
+  position: ChildPosition;
+  levelConfig: LevelConfig;
+  /** The saved parent choice, when the caller has one for this schedule. */
+  paceChoice?: PacePreference;
+  /** Allows the job to publish a second physical book under a distinct retry key. */
+  secondRequestKey?: string;
+  minimumReadDays: number;
+  /** If no permitted pace fits this estimate, the job returns invalid before it reserves a book. */
+  estimateMinutesPerPage: (days: readonly ReadPracticeDay[]) => number;
 }
 
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
@@ -62,6 +85,8 @@ export interface AllocationRecord {
   days: number[];
   /** One queue reason per sheet, in book order. Absent on allocations saved before queue reasons. */
   reasons?: QueueReason[];
+  /** The inputs of the planning request, before the job reads time logs. Absent on preplanned requests. */
+  paceRequestHash?: string;
   /** The QR token of each page, in page order (the front, then the back of each sheet). */
   qrTokens: string[];
 }
@@ -80,6 +105,12 @@ export interface AllocationCandidate {
 export interface Allocation extends AllocationCandidate { parentId: string; workbookNumber: number }
 
 export type AllocateResult = ({ status: "allocated" | "existing" } & Allocation) | { status: "refused"; reason: string };
+
+/** Both volumes of a split book are reserved together, or neither is. A first key that is reserved already comes back alone. */
+export type AllocatePairResult =
+  | { status: "allocated"; first: Allocation; second: Allocation }
+  | { status: "existing"; first: Allocation }
+  | { status: "refused"; reason: string };
 
 /** A child's family for the job: a test family may get v2 books; any other family gets none. */
 export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
@@ -174,11 +205,15 @@ export interface StoredV2Book {
 
 export interface V2PublishStore {
   family(childId: string): Promise<FamilyCheck>;
+  /** Time and printed practice pages of the child's previously issued books. A read failure throws. */
+  paceHistory(childId: string, parentId: string): Promise<PaceHistory>;
   /** The child's published v2 answer rows, in book and page order. */
   history(childId: string, parentId: string, scope?: HistoryScope): Promise<IssuedHistory>;
   historyVersion(childId: string, parentId: string): Promise<string>;
   /** Saves the candidate, or gives back the allocation that its request key or input hash already has. */
   allocate(candidate: AllocationCandidate): Promise<AllocateResult>;
+  /** Reserves two new volumes of one book in one transaction. A refusal of either volume saves neither. */
+  allocatePair(first: AllocationCandidate, second: AllocationCandidate): Promise<AllocatePairResult>;
   /** Reads a previous request for this family without reserving a new book. */
   findAllocation(requestKey: string, childId: string, parentId: string): Promise<Allocation | null>;
   /** The published book with this input hash, or null. */

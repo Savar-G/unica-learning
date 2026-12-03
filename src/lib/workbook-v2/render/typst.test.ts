@@ -31,7 +31,7 @@ describe("the drawing file", () => {
   it("holds no position, size or colour of its own", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
     expect(source.match(/\d+(\.\d+)?\s*(pt|mm|cm|in|em|%|fr|deg)\b|\d+(\.\d+)?%/g)?.filter((length) => length !== "1pt" && length !== "0pt") ?? []).toEqual([]);
-    expect(source).not.toMatch(/rgb\(|cmyk\(|luma\(|@preview|\bv\(|\bh\(|\bgrid\(|\btable\(/);
+    expect(source).not.toMatch(/rgb\(|cmyk\(|luma\(\s*\d|@preview|\bv\(|\bh\(|\bgrid\(|\btable\(/);
   });
 });
 

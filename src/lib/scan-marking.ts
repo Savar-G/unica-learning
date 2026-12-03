@@ -6,11 +6,11 @@ import type { AiClient, AiJsonRequest } from "@/lib/ai-client";
 import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, MODEL_READING_ISSUES, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
 import { answerReach } from "@/lib/scan-answer-reach";
 import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
-import { markingRegions, v2MarkingRegions, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
+import { markingRegions, v2MarkingRegions, type DrawingMarkingRegion, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
 import { readTimeLog, readTimeLogCapture, timeLogAliases, type TimeLogVisibility, type TimeLogReading } from "@/lib/scan-marking-time-log";
-import { readV2Region, v2ItemResult } from "@/lib/scan-marking-v2";
+import { readV2Region, v2MarkedParts } from "@/lib/scan-marking-v2";
 import { exactNumber } from "@/lib/workbook-v2/contract";
 import { checkWordsReading } from "@/lib/scan-marking-words";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
@@ -18,9 +18,10 @@ import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
 import type { SkillMark } from "@/lib/assessment/skill-state";
 import type { HelpMark } from "@/lib/needs-help";
 import type { ScanCleanFailure } from "@/lib/scan-states";
+import { rasterIssue, readDrawing, visibleRegion, type DrawingRaster } from "@/lib/scan-marking-drawing";
 
 export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v11";
-export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v1";
+export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v2";
 export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
 /**
  * The second look (decision 2026-11-13): the answers MARKING_MODEL leaves unsure are read once more by this model, on the
@@ -128,6 +129,7 @@ export interface MarkingStore {
   /** One whole normalized page. The adapter strips metadata again before dispatch. */
   image(ref: MarkingRef): Promise<Uint8Array>;
   cropReach?: MarkingReachCrop;
+  greyRaster?: (image: Uint8Array) => Promise<DrawingRaster | null>; // The page in pixels for line drawings; without it they stay unscored.
   /** Called by AiClient immediately before EACH transport attempt, including its retry. */
   admit(ref: MarkingRef, token: string, model: string, role?: "escalation"): Promise<{ dispatch: string } | "terminal" | "budget" | "price-unverified" | "attempts">;
   /**
@@ -178,12 +180,12 @@ export interface MarkingTransport {
 /** The factory must bind beforeAttempt to the existing AiClient transport hook. Tests use the same hook. */
 export type MarkingClientFactory = (beforeAttempt: () => Promise<void>) => MarkingTransport | null;
 
-type Alias = (MarkingRegion | V2MarkingRegion) & { item: string; region: string; regionId: string; reach?: Box; expected: ExpectedItem };
+type Alias = (MarkingRegion | V2MarkingRegion | DrawingMarkingRegion) & { item: string; region: string; regionId: string; reach?: Box; expected: ExpectedItem };
 function aliases(frame: MarkingFrame, expected: readonly ExpectedItem[]): Alias[] {
   return expected.flatMap((e, n) => {
     const q = frame.questions.find(q => q.number === e.number && (q.v2?.itemId ?? q.package?.id) === e.identity.itemId);
     return q ? (q.v2 ? v2MarkingRegions(q) : markingRegions(q)).map((r, k) => {
-      const reach = r.kind === "v2-answer" ? r.printedReach : frame.contentBounds && answerReach(r, q.number, frame.questions, frame.contentBounds);
+      const reach = r.kind === "v2-answer" ? r.printedReach : r.kind === "drawing" ? r.box : frame.contentBounds && answerReach(r, q.number, frame.questions, frame.contentBounds);
       return { ...r, reach: reach && (frame.limitReach?.(r.box, reach) ?? reach), regionId: r.id, item: `i${n + 1}`, region: `r${n + 1}${k === 0 ? "" : `-${k + 1}`}`, expected: e };
     }) : [];
   });
@@ -199,13 +201,14 @@ export function initialMarkingObservation(frame: MarkingFrame, e: ExpectedItem):
 }
 /** The request for some of the page's items only (their aliases stay those of the whole page). */
 export function markingSecondLookRequest(frame: MarkingFrame, image: Uint8Array, itemIds: readonly string[], cropReach?: MarkingReachCrop): Promise<AiJsonRequest> {
-  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number) && itemIds.includes(a.expected.identity.itemId));
+  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && visibleRegion(a) && !heldIssue(frame, a.expected.number) && itemIds.includes(a.expected.identity.itemId));
   return secondLookRequest(image, local, cropReach);
 }
 /** The second look gets only previously requested, pending items the photo can support. */
 export function unsureItems(observations: readonly Observation[], frame: MarkingFrame, asked?: readonly string[]): string[] {
   const held = new Set(expectedItems(frame).filter(e => heldIssue(frame, e.number)).map(e => e.identity.itemId));
-  return observations.filter(o => o.method === "code" && o.state === "pending" && (!asked || asked.includes(o.identity.itemId)) && !held.has(o.identity.itemId)).map(o => o.identity.itemId);
+  const cutDrawings = new Set(frame.questions.flatMap(q => q.v2?.drawing?.visible === false ? [q.v2.itemId] : []));
+  return observations.filter(o => o.method === "code" && o.state === "pending" && (!asked || asked.includes(o.identity.itemId)) && !held.has(o.identity.itemId) && !cutDrawings.has(o.identity.itemId) && !rasterIssue(o.regions)).map(o => o.identity.itemId);
 }
 /**
  * The second look's marks replace the first read's only where the first was unsure and the second is a mark (scored).
@@ -223,12 +226,12 @@ export function mergeSecondLook(first: readonly Observation[], second: readonly 
   return { observations, decided };
 }
 export function markingRequest(frame: MarkingFrame, image: Uint8Array): AiJsonRequest {
-  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number));
+  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && visibleRegion(a) && !heldIssue(frame, a.expected.number));
   return firstLook(image, [...local, ...timeLogAliases(frame.timeLogFields, frame.limitReach)]);
 }
 /** Strict comparison acceptance. Production recovery can still preserve partial uncertain readings. */
 export function validMarkingOutput(frame: MarkingFrame, output: unknown): boolean {
-  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && !heldIssue(frame, a.expected.number));
+  const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && visibleRegion(a) && !heldIssue(frame, a.expected.number));
   return validMarkingReadings([...local, ...timeLogAliases(frame.timeLogFields, frame.limitReach)], output);
 }
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -239,11 +242,13 @@ export function currentSheetCheck(result: unknown): boolean {
 function heldRegion(a: Alias, issue: ReadingIssue): RegionReading {
   return { regionId: a.regionId, text: null, value: null, certainty: "uncertain", result: null, issue, ...(a.kind === "method" ? { verdict: null, verdictReason: null, methodKind: null } : {}) };
 }
-function readRegion(a: Alias, readings: unknown[]): RegionReading {
+function readRegion(a: Alias, readings: unknown[], raster?: DrawingRaster | null): RegionReading {
+  if (!visibleRegion(a)) return heldRegion(a, "cut-off");
   const matches = readings.filter(r => object(r) && r.item === a.item && r.region === a.region);
   const r = matches.length === 1 && object(matches[0]) ? matches[0] : null;
   if (!r) return { regionId: a.regionId, text: null, value: null, certainty: "not-read", result: null, issue: "missing" };
   const text = typeof r.text === "string" && r.text.length <= MAX_READ_TEXT ? r.text : null;
+  if (a.kind === "drawing") return readDrawing(a, r, text, raster);
   const issue = r.issue == null ? null : typeof r.issue === "string" && (MODEL_READING_ISSUES as readonly string[]).includes(r.issue) ? r.issue as ReadingIssue : "unreadable";
   const blank = r.state === "blank" && issue === null && (text === "" || (r.text === null && r.issue === null));
   const input = text?.trim() ?? "";
@@ -300,7 +305,7 @@ function twoWaysText(group: readonly Alias[], regions: readonly RegionReading[])
   return [...answer, ...methods].join("; ").slice(0, MAX_READ_TEXT);
 }
 /** `methodMarks` overrides the switch only so a test can prove the off path. */
-export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean } = {}): Observation[] {
+export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean; raster?: DrawingRaster | null } = {}): Observation[] {
   const methodMarks = options.methodMarks ?? TWO_WAYS_METHOD_MARKS;
   const expected = expectedItems(frame), local = aliases(frame, expected);
   const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= (Array.isArray(frame.timeLogFields) ? 402 : 400) ? output.readings : [];
@@ -311,13 +316,13 @@ export function readMarkingOutput(frame: MarkingFrame, output: unknown, options:
     if (hold) return { ...first, issue: hold, certainty: "uncertain", regions: group.map((a) => heldRegion(a, hold)) };
     if (!group.length) return first;
     const twoWays = e.twoWays === true;
-    const read = group.map(a => readRegion(a, readings));
+    const read = group.map(a => readRegion(a, readings, options.raster));
     const regions = twoWays ? twoWaysRegions(group, read) : read;
-    const result = twoWays ? (methodMarks ? twoWaysResult(regions) : null)
-      : group[0].kind === "v2-answer" ? v2ItemResult(group.flatMap(a => a.kind === "v2-answer" ? [a.part] : []), regions)
+    const v2 = group[0].kind === "v2-answer" ? v2MarkedParts(group.flatMap(a => a.kind === "v2-answer" ? [a.part] : []), regions) : null;
+    const result = v2 ? v2.result : twoWays ? (methodMarks ? twoWaysResult(regions) : null)
         : regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
           : regions.every(r => r.result === "blank") ? "blank" : null;
-    const readAnswerText = group.length === 1 ? regions[0].text : regions.every(r => r.result === "blank") ? "" : twoWays ? twoWaysText(group, regions)
+    const readAnswerText = v2?.text !== undefined ? v2.text : group.length === 1 ? regions[0].text : regions.every(r => r.result === "blank") ? "" : twoWays ? twoWaysText(group, regions)
       : regions.map((r, n) => `${group[n].kind === "choice" ? "Choice" : group[n].kind === "text" ? "Words" : "Number"}: ${r.text ?? "Not read"}`).join("; ").slice(0, MAX_READ_TEXT);
     return { ...first, readAnswerText, regions, certainty: regions.every(r => r.certainty === "certain") ? "certain" : "uncertain",
       state: result === null ? "pending" : "scored", result, help: "none", issue: twoWays ? (methodMarks ? twoWaysIssue(group, regions, result) : regions.find(r => r.issue && PHOTO_ISSUES.includes(r.issue))?.issue ?? "method-form") : regions.find(r => r.issue)?.issue ?? (result === null ? "incomplete" : null) };
@@ -398,10 +403,10 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   let observations = job.extraction;
   let model = MARKING_MODEL;
   let escalation: MarkingEscalation | null = null;
-  let image: Uint8Array | null = null;
+  let image: Uint8Array | null = null, raster: DrawingRaster | null = null;
   if (!observations) {
     const pending = job.items.filter(toRead);
-    const local = aliases(frame, expected).filter((a) => !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
+    const local = aliases(frame, expected).filter((a) => visibleRegion(a) && !heldIssue(frame, a.expected.number) && pending.some((m) => itemKey(m.expected.identity) === itemKey(a.expected.identity)));
     const captures = frame.review ? [] : timeLogAliases(frame.timeLogFields, frame.limitReach);
     // Missing evidence for a printed time log is unclear, including a cut-off box or a failed capture-only call.
     let timeLog = !frame.review && frame.timeLogFields
@@ -469,7 +474,8 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         callSignal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(remaining)]) : AbortSignal.timeout(remaining);
         const output = await transport.client.json(prepared, callSignal);
         // Use the complete local alias set when reading: aliases do not change when only pending items were requested.
-        observations = readMarkingOutput(frame, captureOnly ? null : output);
+        if (local.some(a => a.kind === "drawing")) raster = (await store.greyRaster?.(image)) ?? null;
+        observations = readMarkingOutput(frame, captureOnly ? null : output, { raster });
         timeLog = readTimeLog(output, captures) ?? timeLog;
       } catch (e) {
         // A dispatch-count refusal can end a retry after a clean 429. Other admission refusals do not report it.
@@ -506,7 +512,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         }
       }
       if (!captureOnly && options.escalate && image && observations) {
-        const second = await secondLook(store, ref, token, frame, image, observations, local.map((a) => a.expected.identity.itemId), claimedAt, options.escalate, options);
+        const second = await secondLook(store, ref, token, frame, image, observations, local.map((a) => a.expected.identity.itemId), claimedAt, options.escalate, options, raster);
         observations = second.observations;
         escalation = second.escalation;
       }
@@ -535,7 +541,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
  * failure: the first read's observations stand. Its one dispatch is settled exactly once, with the clean 429 kept as
  * evidence (#868), so a refused or rate-limited call frees its hold like any other.
  */
-async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, frame: MarkingFrame, image: Uint8Array, first: Observation[], firstAsked: readonly string[], claimedAt: number, makeClient: MarkingClientFactory, options: MarkingRunOptions): Promise<{ observations: Observation[]; escalation: MarkingEscalation | null }> {
+async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, frame: MarkingFrame, image: Uint8Array, first: Observation[], firstAsked: readonly string[], claimedAt: number, makeClient: MarkingClientFactory, options: MarkingRunOptions, raster: DrawingRaster | null): Promise<{ observations: Observation[]; escalation: MarkingEscalation | null }> {
   const asked = unsureItems(first, frame, firstAsked);
   const none = { observations: first, escalation: null };
   if (!asked.length) return none;
@@ -570,7 +576,7 @@ async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, f
     if (timeout === null) return none;
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
     const output = await transport.client.json(prepared, signal);
-    const merged = mergeSecondLook(first, readMarkingOutput(frame, output), asked);
+    const merged = mergeSecondLook(first, readMarkingOutput(frame, output, { raster }), asked);
     return { observations: merged.observations, escalation: merged.decided.length ? { model: transport.client.model, prompt: MARKING_ESCALATION_PROMPT_VERSION, items: merged.decided } : null };
   } catch (error) {
     failed = true;

@@ -1,3 +1,7 @@
+import { combineRadicals } from "./combine-radicals";
+import { inequalityIntersection } from "./inequality-intersection";
+import { solidDistance } from "./solid-distance";
+import { quadraticFormula } from "./quadratic-formula";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
@@ -104,4 +108,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rationalize,
   completeSquare,
   squareTerm,
+  combineRadicals,
+  inequalityIntersection,
+  solidDistance,
+  quadraticFormula,
 ]);
