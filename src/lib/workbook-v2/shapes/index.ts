@@ -1,3 +1,4 @@
+import { lineIntersections } from "./line-intersections";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
@@ -96,4 +97,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   vertexForm,
   pointSlope,
   lineIntercept,
+  lineIntersections,
 ]);

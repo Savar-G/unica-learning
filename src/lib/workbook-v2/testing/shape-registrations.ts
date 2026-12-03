@@ -1,3 +1,4 @@
+import { lineIntersectionFacts } from "./registrations/line-intersections";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
@@ -99,4 +100,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
+  lineIntersectionFacts,
 ];
