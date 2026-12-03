@@ -1,3 +1,4 @@
+import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
@@ -102,4 +103,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineIntersections,
   rationalize,
   completeSquare,
+  squareTerm,
 ]);
