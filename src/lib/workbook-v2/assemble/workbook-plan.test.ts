@@ -292,6 +292,22 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
   });
 });
 
+describe("W1-3b: a child who starts late ends the level on a short last day", () => {
+  // From topic 3-18, 30 sheets are left in the level; from 3-19, 20. The paces of the pages a day are data, not a level.
+  it.each<[number, string, number[]]>([
+    [10, "3-18-1", [5, 5, 5, 5, 5, 5]],
+    [8, "3-18-1", [4, 4, 4, 4, 4, 4, 4, 2]],
+    [6, "3-19-1", [3, 3, 3, 3, 3, 3, 2]],
+    [4, "3-18-1", Array<number>(10).fill(2)],
+  ])("plans %i pages a day from %s as days of %j sheets, with the cover facts of each day", (pagesPerDay, start, lengths) => {
+    const plan = planned(placed("child-1", empty(), start), { pagesPerDay, minutesPerPage: 3, masteryPercent: 80 }, "book-1");
+    expect(plan.coverFacts.days.map((d) => d.sheetIds.length)).toEqual(lengths);
+    expect(plan.sheets.length % 2).toBe(0);
+    expect(plan.coverFacts.totalPages % 4).toBe(0);
+    expect(planBook({ snapshot: RAW_LEVEL_3, book: plan.request }).ok).toBe(true);
+  });
+});
+
 describe("W1-4: the cover facts of each day", () => {
   it("lists every topic of a day in the order met, with no limit, the repeats, and every sheet on one day", () => {
     const config = { ...paceOf("3"), pagesPerDay: 10 };

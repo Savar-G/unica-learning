@@ -4,6 +4,7 @@ import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { buildBook, PART_OF_BOOK } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
 import { writeBook } from "./contract-writer";
 import legacyIssued from "./fixtures/legacy-issued.json";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
@@ -11,7 +12,7 @@ import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, type JobDeps } from "./job";
 import { historyScope } from "./printed-history";
 import { readSavedInput } from "./replay";
-import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, deps, fakeSupabase, memory, request } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, deps, fakeSupabase, lateRequest, memory, request } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { PublishPayload, V2PublishStore } from "./types";
 
@@ -880,6 +881,28 @@ describe("the v2 book job", () => {
     expect(result.status).toBe("published");
     expect(store.tables.allocations.map((a) => a.allocation.pagesPerDay)).toEqual([pagesPerDay]);
     expect(store.tables.books.map((b) => b.payload.workbook.pagesPerDay)).toEqual([pagesPerDay]);
+  });
+
+  it("publishes a book that ends its level on a short last day, and saves it as a whole book of its pages a day", async () => {
+    // 8 pages a day from topic 18: 7 days of 4 sheets and a last day of 2, the last sheet of the level.
+    const { store, files } = memory();
+    const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(18), [4, 4, 4, 4, 4, 4, 4, 2], 8));
+    expect(result.status === "published" ? [] : result).toEqual([]);
+    expect(store.tables.allocations.map((a) => a.allocation.days)).toEqual([[1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8]]);
+    const saved = JSON.parse(new TextDecoder().decode((await files.get(store.tables.allocations[0].inputPath))!)) as { checks: unknown };
+    expect(canonicalJson(saved.checks)).toBe('{"book":"whole","pagesPerDay":8}');
+  });
+
+  it("refuses a short last day before anything is written when the book does not end its level", async () => {
+    const { store, files } = memory();
+    const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(18, 19), [3, 3, 3, 3, 3, 3, 2], 6));
+    expect(result).toEqual({ status: "invalid", problems: [expect.stringMatching(/^day 7 has 2 sheets, and at 6 pages a day this day needs 3/)] });
+    // The publish allocation holds the same rule: the same days are a book only on the last 20 sheets of the level.
+    const source = { workbookId: "book-1", qrTokens: Array.from({ length: 40 }, (_, i) => `token${String(i).padStart(19, "0")}`), allocatedAt: "2026-12-03T00:00:00.000Z", parentId: PARENT };
+    expect(allocationOf(lateRequest(lateStartQueue(18, 19), [3, 3, 3, 3, 3, 3, 2], 6), source)).toEqual({ ok: false, problems: [expect.stringMatching(/^day 7 has 2 sheets/)] });
+    expect(allocationOf(lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6), source)).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6 } } });
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(files.files.size).toBe(0);
   });
 
   it.each([

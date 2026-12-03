@@ -5,7 +5,7 @@ import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
-import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
+import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
 import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -76,12 +76,19 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
     return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])
       ? null : "the days do not match this volume of the schedule";
   }
-  const wrong = wrongDay(lengths, pagesPerDay);
-  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${Math.floor((wrong + 1) * pagesPerDay / 2) - Math.floor(wrong * pagesPerDay / 2)} (the last day may have one more, so that the book has an even number of sheets)`;
+  // A book that ends its level may end on a short last day (assemble/plan-book.ts); the level check holds the built book to it too.
+  const wrong = wrongDay(lengths, pagesPerDay, endsLevelOf(r));
+  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${sheetsOfDay(wrong, pagesPerDay)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }
 
-
+/** Whether a request's last sheet is the last sheet of its snapshot's level: the last sheet of the last topic. */
+function endsLevelOf(r: PublishRequest): boolean {
+  const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
+  const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
+  const last = r.sheets[r.sheets.length - 1]?.sheetId;
+  return typeof last === "string" && ids[ids.length - 1] === last;
+}
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;

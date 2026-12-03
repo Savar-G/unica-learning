@@ -117,19 +117,36 @@ export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEn
 
 /**
  * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: cumulative targets round down to whole sheets, and the last day may have one more only so that the book has an even number of
- * sheets (product spec 7.2). `lengths` are the sheets of each day in order. The level check of each book
- * (checks/level-check.ts) holds a built book to this rule too.
+ * sheets (product spec 7.2). A book that ends its level (`endsSnapshot`) may end on a short last day instead: a child who
+ * starts late in a level has fewer sheets left than a full book. `lengths` are the sheets of each day in order. The level
+ * check of each book (checks/level-check.ts) and the publish input hold a built book to this rule too.
  */
-export function wrongDay(lengths: readonly number[], pagesPerDay: number): number {
+export function wrongDay(lengths: readonly number[], pagesPerDay: number, ends = false): number {
   const count = lengths.reduce((sum, n) => sum + n, 0);
-  return lengths.findIndex((n, d) => !isWholeDay(n, d === lengths.length - 1, count, pagesPerDay, d));
+  return lengths.findIndex((n, d) => !isWholeDay(n, d === lengths.length - 1, count, pagesPerDay, d, ends));
 }
 
-/** Whether one day of a book of `count` sheets has the right number of sheets (`wrongDay`). */
-export const isWholeDay = (sheets: number, isLast: boolean, count: number, pagesPerDay: number, dayIndex: number): boolean => {
-  const expected = Math.floor((dayIndex + 1) * pagesPerDay / 2) - Math.floor(dayIndex * pagesPerDay / 2);
-  return sheets === expected || (isLast && sheets === expected + 1 && count % 2 === 0);
+/** The sheets of day `dayIndex` (from 0) at `pagesPerDay` pages a day: cumulative targets round down to whole sheets. */
+export const sheetsOfDay = (dayIndex: number, pagesPerDay: number): number =>
+  Math.floor((dayIndex + 1) * pagesPerDay / 2) - Math.floor(dayIndex * pagesPerDay / 2);
+
+/**
+ * Whether one day of a book of `count` sheets has the right number of sheets (`wrongDay`). `ends` says that the book ends
+ * its level: then its last day may be short, and the book is still an even number of sheets.
+ */
+export const isWholeDay = (sheets: number, isLast: boolean, count: number, pagesPerDay: number, dayIndex: number, ends = false): boolean => {
+  const expected = sheetsOfDay(dayIndex, pagesPerDay);
+  if (sheets === expected) return true;
+  if (!isLast || count % 2 !== 0) return false;
+  return sheets === expected + 1 || (ends && sheets >= 1 && sheets < expected);
 };
+
+/**
+ * Whether a book whose last sheet is `lastSheetId` ends its level: no sheet of the snapshot comes after it. The place of a
+ * sheet in the snapshot decides it; no level is named.
+ */
+export const endsSnapshot = (lastSheetId: string | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
+  lastSheetId !== undefined && [...snapshot.sheets.keys()].pop() === lastSheetId;
 
 /** The sheets of each day, from the sheets that start one (the first sheet always does). */
 export const dayLengths = (starts: readonly boolean[]): number[] =>
@@ -151,12 +168,13 @@ export function planNextBook(input: NextBookInput): NextBook {
   const sheets = nextBookSheets(input.position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
   const chosen = sheets as QueueEntry[];
-  // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size.
+  // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size, unless it
+  // takes the last sheet of the level, and then its last day may be short.
   const starts = chosen.map((_, i) => startsDay(i, input.pagesPerDay, size.days));
   const lengths = dayLengths(starts);
-  const wrong = wrongDay(lengths, input.pagesPerDay);
+  const wrong = wrongDay(lengths, input.pagesPerDay, endsSnapshot(chosen[chosen.length - 1]?.sheetId, input.snapshot));
   if (wrong >= 0) {
-    const perDay = Math.floor((wrong + 1) * input.pagesPerDay / 2) - Math.floor(wrong * input.pagesPerDay / 2);
+    const perDay = sheetsOfDay(wrong, input.pagesPerDay);
     return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${input.pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${input.position.queue.length} ${input.position.queue.length === 1 ? "sheet" : "sheets"}.`] };
   }
   return physicalRequest(input, chosen, starts);
