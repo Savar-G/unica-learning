@@ -1,6 +1,8 @@
 // The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every item that is not retired
 // must be approved at its current revision; the display codes come from the positions; the ladder has 3 groups and links
-// only down the ladder (ladder.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items, one per item, with its content only (never `basis`).
+// only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
+// (test-topics.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items, one per
+// item, with its content only (never `basis`).
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
@@ -9,6 +11,7 @@ import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
+import { testReport, withTestedFlags, type TopicTest } from "./test-topics";
 import type { BankStore, SnapshotMeta } from "./types";
 
 /** Level names are numbers from 1 to 99 (Savar, 2026-11-24). */
@@ -21,11 +24,18 @@ export interface FreezeLevelOptions {
   frozenBy: string;
   /** Settings of the checks, for tests. A level is always frozen whole: 20 topics of 10 sheets. */
   checks?: Omit<FreezeOptions, "requireFullLevel">;
+  /** Whether topics of other levels are tested, by code, for the builds-on links that point to them (TestOptions). */
+  testedElsewhere?: ReadonlyMap<string, boolean>;
 }
 
 export type FreezeLevelResult =
-  | { ok: true; snapshotId: string; version: number; name: string; hash: string; manifestHash: string; snapshot: Record<string, unknown>; capacity: SheetCapacity[]; warnings: string[] }
-  | { ok: false; problems: string[] };
+  | {
+    ok: true; snapshotId: string; version: number; name: string; hash: string; manifestHash: string; snapshot: Record<string, unknown>; capacity: SheetCapacity[];
+    warnings: string[];
+    /** Each topic's distinct checked test questions and whether it is tested. */
+    test: TopicTest[];
+  }
+  | { ok: false; problems: string[]; test?: TopicTest[] };
 
 /** The name of a version of a level, which is also the id inside its snapshot. */
 export function snapshotName(levelId: string, version: number): string {
@@ -39,7 +49,7 @@ export function snapshotName(levelId: string, version: number): string {
 const nextVersion = (snapshots: readonly SnapshotMeta[]): number => snapshots.reduce((top, s) => Math.max(top, s.version), 0) + 1;
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {} }: FreezeLevelOptions): Promise<FreezeLevelResult> {
+export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
@@ -60,7 +70,9 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const coded = withDisplayCodes({ ...draft, id: name }, levelName);
   const ladder = ladderProblems(coded);
   if (ladder.length > 0) return refuse(ladder);
-  const frozen = await freezeBank(coded, renderer, { ...checks, requireFullLevel: true });
+  const report = testReport(coded, { testedElsewhere });
+  if (report.problems.length > 0) return { ok: false, problems: report.problems, test: report.topics };
+  const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
 
   const items = snapshotItems(frozen.snapshot);
@@ -79,6 +91,6 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   if (!written.ok) return refuse([written.problem]);
   return {
     ok: true, snapshotId: written.snapshotId, version: written.version, name, hash: frozen.hash, manifestHash: manifest, snapshot: frozen.snapshot,
-    capacity: frozen.capacity, warnings: frozen.capacity.flatMap((sheet) => sheet.warnings),
+    capacity: frozen.capacity, warnings: frozen.capacity.flatMap((sheet) => sheet.warnings), test: report.topics,
   };
 }

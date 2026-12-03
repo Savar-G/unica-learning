@@ -11,6 +11,7 @@ import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind"
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
 import { plainCopy } from "./plain";
+import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
 
@@ -18,9 +19,11 @@ export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items:
 export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[] }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
- * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form.
+ * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
+ * holds the rows of the placement test (test-rows.ts), and `tested` whether the freeze found enough checked questions
+ * in them for the test to use the topic (src/lib/workbook-v2-bank/test-topics.ts).
  */
-export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[] }
+export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 /** A group of topics in a row: from the topic after the key topic of the group before, to its own key topic (a number from 1). */
 export interface SnapshotGroup { keyTopic: number }
 export interface SnapshotSheet { id: string; topic: SnapshotTopic; firstPage: number; front: SnapshotSide; back: SnapshotSide }
@@ -150,9 +153,9 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
 
 type ReadTopic = SnapshotTopic & { sheets: string[] };
 
-function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string): ReadTopic | null {
+function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
-  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn"]);
+  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
   const id = r.id(name, fields);
   const title = r.text(name, fields, "title", PRINT_RULES.maxTitleCharacters);
@@ -166,8 +169,11 @@ function readTopic(r: FieldReader, raw: unknown, index: number, levelName: strin
     else r.problem(name, "sheets must hold the ids of sheets");
   }
   const buildsOn = Object.hasOwn(fields, "buildsOn") ? readLinks(r, name, fields) : undefined;
-  if (id === null || title === null || !codeIsGood || buildsOn === null) return null;
-  return { id, code, title, sheets, ...(buildsOn ? { buildsOn } : {}) };
+  const test = Object.hasOwn(fields, "test") ? readTestRows(r, name, fields.test, shapes) : undefined;
+  const tested = fields.tested;
+  if (Object.hasOwn(fields, "tested") && typeof tested !== "boolean") r.problem(name, "tested must be true or false");
+  if (id === null || title === null || !codeIsGood || buildsOn === null || test === null || (tested !== undefined && typeof tested !== "boolean")) return null;
+  return { id, code, title, sheets, ...(buildsOn ? { buildsOn } : {}), ...(test ? { test } : {}), ...(typeof tested === "boolean" ? { tested } : {}) };
 }
 
 function readLinks(r: FieldReader, place: string, fields: Fields): string[] | null {
@@ -235,7 +241,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
   const rawSheets = r.list(place, fields, "sheets");
-  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name)).filter((t) => t !== null) : [];
+  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes)).filter((t) => t !== null) : [];
   const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates, stories })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));

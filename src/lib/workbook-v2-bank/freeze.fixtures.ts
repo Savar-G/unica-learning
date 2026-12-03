@@ -1,6 +1,7 @@
 // Synthetic full levels for the freeze tests: 20 invented topics of 10 invented sheets (200 sheets), built from the
 // invented topic. Every sheet is a column-multiplication sheet with one row a side; one sheet is a sheet of word
-// problems, so that the questions, scenarios and region packs travel through the freeze too. All content is invented.
+// problems, so that the questions, scenarios and region packs travel through the freeze too. Every topic has test rows
+// (TEST_ROWS) with enough distinct checked questions to be tested. All content is invented.
 import { TEMPLATES, type PageTemplate } from "@/lib/workbook-v2/layout/templates";
 import { inventedDraft } from "@/lib/workbook-v2/testing/sample";
 import { FULL_LEVEL } from "@/lib/workbook-v2/build/freeze-bank";
@@ -31,6 +32,20 @@ export const QUICK_FREEZE = { seeds: 1, figureSamples: 0, templates: SMALL_TEMPL
 
 /** The builds-on links of the full level: topic 2 builds on topic 1, topic 8 on topic 7 and on the last topic of Level 2. */
 export const LINKS: Readonly<Record<number, readonly string[]>> = { 2: ["3-1"], 8: ["3-7", "2-20"] };
+
+const fact = (shape: string, tables: number[], second: number, result: number) => ({ shape, limits: { tables, second: { min: 0, max: second }, result: { min: 0, max: result }, order: "mixed" }, form: "number" });
+const add = (table: number) => fact("fact.add", [table], 20 - table, 20);
+const sub = (table: number) => fact("fact.sub", [table], table, 20);
+const mul = (...tables: number[]) => fact("fact.mul", tables, 10, 100);
+/**
+ * The test rows of each topic of the full level (UNI-313): fact rows that no two topics share, each topic with at least 15
+ * distinct checked questions, so every topic is tested whichever topics are key topics. Topic 20 has two rows.
+ */
+export const TEST_ROWS: Readonly<Record<number, readonly Rec[]>> = Object.fromEntries(Array.from({ length: 20 }, (_, i) => {
+  const t = i + 1;
+  const rows = t <= 7 ? [add(t - 1)] : t <= 14 ? [sub(t + 6)] : t <= 19 ? [mul(2 * (t - 15), 2 * (t - 15) + 1)] : [add(7), mul(10)];
+  return [t, rows.map((row, r) => ({ id: `test-${t}-${r + 1}`, ...row }))];
+}));
 
 /** Three groups of 6 to 8 topics in a row for a level of 18 to 24 topics (7, 13 and 20 for 20 topics); none for fewer. */
 export const groupsFor = (topics: number): { keyTopic: number }[] | undefined =>
@@ -68,7 +83,8 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
       sheets.push(sheet);
     }
     draftTopics.push({
-      id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, ...(LINKS[t] ? { buildsOn: [...LINKS[t]] } : {}), sheets: ids, basis: { note: `Invented topic ${t}.` },
+      id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, ...(LINKS[t] ? { buildsOn: [...LINKS[t]] } : {}), ...(TEST_ROWS[t] ? { test: structuredClone(TEST_ROWS[t]) } : {}),
+      sheets: ids, basis: { note: `Invented topic ${t}.` },
     });
   }
   const regionPacks = recs(base.regionPacks).map((pack) => ({

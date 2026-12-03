@@ -151,6 +151,10 @@ function orderProblems(draft: Rec): string[] {
   return same ? [] : ["The draft lists its sheets in another order than its topics do: list them topic by topic, in the order of each topic."];
 }
 
+/** A topic's tested flag comes from the freeze (test-topics.ts), which counts the checked questions of its test rows. */
+const testedFlags = (draft: Rec): string[] =>
+  recs(draft.topics).filter((topic) => Object.hasOwn(topic, "tested")).map((topic) => `Topic "${String(topic.id)}": tested is set by the freeze, so a draft leaves it out.`);
+
 const kindOf = (sheet: Rec): BankSheetKind =>
   SIDES.some((side) => isRec(sheet[side]) && recs(sheet[side].rows).some((row) => row.shape === STORY_SHAPE_ID)) ? "word" : "practice";
 
@@ -225,7 +229,7 @@ export function checkDraft(given: unknown): DraftCheck {
   if (misplaced.length > 0) return { ok: false, problems: misplaced };
   const snapshot = validateSnapshot(content);
   if (!snapshot.ok) return snapshot;
-  const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft)];
+  const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft) };
 }
 
