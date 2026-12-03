@@ -1,3 +1,4 @@
+import { parabolaGrid } from "./parabola-grid";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
@@ -89,4 +90,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineGrid,
   lineSlope,
   lineEquation,
+  parabolaGrid,
 ]);

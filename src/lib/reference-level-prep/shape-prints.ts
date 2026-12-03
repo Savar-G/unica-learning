@@ -42,6 +42,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "complex.product": "multiply a complex number by i",
   "graph.line-slope": "draw a line through two points and find its slope",
   "line.equation": "write the equation through two points",
+  "graph.parabola-grid": "graph a quadratic and write its vertex",
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
