@@ -1,0 +1,217 @@
+/* opus-4 "Side Rail": rail + centre card + tool column. Calculator-order keypad laid out with grid areas. */
+
+.ov4 {
+  display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto 1fr;
+  grid-template-areas: "rail main" "ctx main";
+}
+.ov4::before { content: ""; grid-column: 1; grid-row: 1 / -1; background: var(--soft); border-right: 1px solid var(--line); }
+
+/* rail */
+.ov4-rail { grid-area: rail; display: flex; flex-direction: column; gap: 22px; padding: 28px 24px 8px; min-width: 0; }
+.ov4-rail-head { display: grid; gap: 24px; }
+.ov4-kid { display: flex; align-items: center; gap: 12px; }
+.ov4-kid b { display: block; font: 500 16px/1.2 var(--sans); }
+.ov4-kid small { font: 400 12.5px/1.3 var(--mono); color: var(--ink-2); }
+.ov4-avatar {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--sun); flex: none;
+  font: 500 19px/1 var(--sans); color: var(--ink);
+}
+.ov4-phases { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ov4-phases li {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  font: 400 15px/1 var(--sans); color: var(--ink-3);
+}
+.ov4-phases li i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); flex: none; }
+.ov4-phases li.is-done { color: var(--ink-2); }
+.ov4-phases li.is-done i { background: var(--ink-2); border-color: var(--ink-2); }
+.ov4-phases li.is-now { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+.ov4-phases li.is-now i { border: 0; border-radius: 0; width: 9px; height: 9px; background: var(--accent); }
+
+.ov4-railctx { grid-area: ctx; display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 28px; min-width: 0; }
+.ov4-railfoot { margin-top: auto; }
+.ov4-railctx .ov-later { flex-direction: column; align-items: flex-start; }
+
+/* vertical meter */
+.ov4-meter { display: flex; align-items: stretch; gap: 16px; }
+.ov4-meter-bar {
+  position: relative; width: 12px; height: 168px; border-radius: 999px; background: var(--line-soft); overflow: hidden; flex: none;
+}
+.ov4-meter-bar i { position: absolute; left: 0; bottom: 0; width: 100%; background: var(--accent); border-radius: inherit; transition: height 0.6s var(--ov-ease); }
+.ov4-meter-bar .ov4-meter-h { display: none; }
+.ov4-meter-text { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.ov4-meter-k { font: 400 12px/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+.ov4-meter-text b { font: 400 22px/1.15 var(--sans); letter-spacing: -0.02em; }
+
+/* timer ring */
+.ov4-timer { display: flex; align-items: center; gap: 14px; }
+.ov4-timer svg { transform: rotate(-90deg); flex: none; }
+.ov4-timer circle { fill: none; stroke-width: 6; }
+.ov4-timer-track { stroke: var(--line-soft); }
+.ov4-timer-fill { stroke: var(--sky); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.ov4-timer div { display: grid; gap: 6px; }
+.ov4-timer b { font: 400 28px/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+/* main */
+.ov4-main { grid-area: main; min-width: 0; }
+.ov4-one { display: flex; align-items: center; justify-content: center; padding: 48px; }
+.ov4-three { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.ov4-center { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 40px; min-width: 0; }
+.ov4-top-align { justify-content: flex-start; }
+.ov4-tools {
+  display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 32px 28px;
+  border-left: 1px solid var(--line); background: #ffffff; min-width: 0;
+}
+.ov4-later-phone { display: none; }
+
+.ov4-card { display: grid; gap: 18px; padding: 36px; border: 1px solid var(--line); border-radius: 16px; background: #ffffff; }
+.ov4-narrow { width: min(100%, 560px); }
+.ov4-h1 { font: 300 clamp(32px, 3.2vw, 46px)/1.08 var(--sans); letter-spacing: -0.035em; }
+.ov4-big { font-size: clamp(56px, 6vw, 88px); }
+.ov4-prompt { font-size: 19px; color: var(--ink-2); }
+.ov4-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ov4-row-end { justify-content: flex-end; }
+.ov4-wide { width: 100%; }
+.ov4-stack { display: grid; gap: 16px; }
+.ov4-tools-h { font: 400 20px/1.3 var(--sans); letter-spacing: -0.01em; }
+
+/* grade slider */
+.ov4-slider { display: grid; gap: 6px; }
+.ov4-slider-top { display: flex; align-items: baseline; justify-content: space-between; }
+.ov4-slider output { font: 300 30px/1 var(--sans); letter-spacing: -0.02em; }
+.ov4-slider input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; margin: 0; background: transparent; cursor: pointer; }
+.ov4-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 999px; background: linear-gradient(to right, var(--btn) var(--ov4-fill), var(--line) var(--ov4-fill));
+}
+.ov4-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 36px; height: 36px; margin-top: -14px; border-radius: 50%;
+  background: #ffffff; border: 2px solid var(--btn); box-shadow: 0 2px 8px rgba(12, 12, 14, 0.18);
+}
+.ov4-slider input[type="range"]::-moz-range-track { height: 8px; border-radius: 999px; background: var(--line); }
+.ov4-slider input[type="range"]::-moz-range-progress { height: 8px; border-radius: 999px; background: var(--btn); }
+.ov4-slider input[type="range"]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 50%; background: #ffffff; border: 2px solid var(--btn); }
+.ov4-slider input[type="range"]:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; border-radius: 8px; }
+.ov4-ticks { display: flex; justify-content: space-between; padding: 0 12px; font: 400 12px/1 var(--mono); color: var(--ink-3); }
+.ov4-ticks .is-on { color: var(--ink); font-weight: 500; }
+
+/* rules */
+.ov4-rules { display: grid; gap: 22px; width: min(100%, 820px); }
+.ov4-rule-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
+.ov4-rule { position: relative; display: grid; align-content: start; gap: 14px; padding: 30px 28px; border-radius: 4px; background: var(--card); }
+.ov4-rule::after { content: ""; position: absolute; top: 0; right: 0; width: 20px; height: 20px; background: var(--g1, #ffc93c); }
+.ov4-rule-b::after { background: var(--g3, #8fb4ff); }
+.ov4-rule h2 { font: 500 22px/1.2 var(--sans); letter-spacing: -0.02em; }
+.ov4-rule p { font-size: 18px; line-height: 1.55; }
+
+/* question card */
+.ov4-qcard { padding: 40px; }
+.ov4-expr {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; min-height: 190px;
+  font: 300 64px/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.ov4-expr .ov-frac { font-size: 0.8em; }
+.ov4-op { color: var(--ink-3); }
+.ov4-fact { min-height: 120px; animation: ov-in 0.3s var(--ov-ease) both; }
+.ov4 .ov-ans { min-width: 96px; height: 76px; font-size: 40px; border-radius: 10px; background: var(--soft); }
+.ov4 .ov-ans.is-focus { background: #ffffff; }
+
+/* calculator keypad (7-8-9 on top) */
+.ov4-calc {
+  display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "k7 k8 k9" "k4 k5 k6" "k1 k2 k3" "km k0 kd" "kb kb kb" "sub sub sub";
+}
+.ov4-key { min-height: 58px; border-radius: 10px; border-color: #d4d4d8; box-shadow: 0 2px 0 #d4d4d8; }
+.ov4-key:active { transform: translateY(2px); box-shadow: none; }
+.ov4-key.is-back { background: var(--card); }
+.ov4-sub { grid-area: sub; min-height: 64px; margin-top: 8px; border-radius: 10px; font-size: 18px; }
+.ov4-k0 { grid-area: k0; } .ov4-k1 { grid-area: k1; } .ov4-k2 { grid-area: k2; } .ov4-k3 { grid-area: k3; }
+.ov4-k4 { grid-area: k4; } .ov4-k5 { grid-area: k5; } .ov4-k6 { grid-area: k6; } .ov4-k7 { grid-area: k7; }
+.ov4-k8 { grid-area: k8; } .ov4-k9 { grid-area: k9; } .ov4-km { grid-area: km; } .ov4-kd { grid-area: kd; } .ov4-kb { grid-area: kb; }
+
+/* end */
+.ov4-cheer { justify-items: start; padding: 48px 40px; }
+.ov4-check { position: relative; width: 56px; height: 56px; border-radius: 50%; background: var(--leaf); }
+.ov4-check::after {
+  content: ""; position: absolute; left: 20px; top: 13px; width: 12px; height: 23px;
+  border: solid #ffffff; border-width: 0 4px 4px 0; transform: rotate(45deg);
+}
+.ov4-parent { justify-content: flex-start; padding-top: 48px; }
+
+/* region + goals */
+.ov4-scroll .ov4-center { padding-top: 32px; padding-bottom: 32px; }
+.ov4-form { padding: 26px 28px; gap: 14px; }
+.ov4-region { display: flex; flex-wrap: wrap; gap: 12px; }
+.ov4-grow { flex: 1 1 220px; }
+.ov4-q { font: 500 18px/1.35 var(--sans); }
+.ov4-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ov4-chips button {
+  min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; cursor: pointer;
+  font: 400 15px/1.2 var(--sans); text-align: left;
+}
+.ov4-chips button:hover { border-color: var(--ink-3); }
+.ov4-chips button[aria-checked="true"] { background: var(--btn); border-color: var(--btn); color: #ffffff; }
+.ov4-summary { justify-content: flex-start; padding-top: 32px; position: sticky; top: 0; align-self: start; }
+.ov4-summary dl { margin: 0; display: grid; border-top: 1px solid var(--line); }
+.ov4-summary dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ov4-summary dt { font: 400 12.5px/1.4 var(--mono); color: var(--ink-2); }
+.ov4-summary dd { margin: 0; font: 500 15px/1.4 var(--sans); text-align: right; }
+
+/* ---------- phone: rail folds into a top strip, keypad into a 4x4 grid ---------- */
+.ov4.ov-phone { display: flex; flex-direction: column; }
+@container ov (max-width: 700px) {
+  .ov4-rail { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px 10px; background: var(--soft); }
+  .ov4-rail-head { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; }
+  .ov4-rail-head .ov-mark { font-size: 16px; }
+  .ov4-avatar { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; }
+  .ov4-kid b { font-size: 14px; }
+  .ov4-phases { grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; gap: 4px; }
+  .ov4-phases li { min-height: 0; padding: 0; flex-direction: column; align-items: stretch; gap: 6px; background: none; font-size: 0; }
+  .ov4-phases li i,
+  .ov4-phases li.is-now i { width: 100%; height: 4px; border: 0; border-radius: 999px; background: var(--line); }
+  .ov4-phases li.is-done i { background: var(--ink-2); }
+  .ov4-phases li.is-now i { background: var(--accent); }
+  .ov4-phases li.is-now { background: none; font: 400 11.5px/1 var(--mono); }
+
+  .ov4-railctx { flex-direction: row; align-items: center; justify-content: space-between; padding: 4px 16px 10px; background: var(--soft); border-bottom: 1px solid var(--line); gap: 12px; }
+  .ov4-railctx .ov-later { display: none; }
+  .ov4-railfoot { margin-top: 0; }
+  .ov4-meter { flex-direction: column-reverse; gap: 6px; width: 100%; }
+  .ov4-meter-bar { width: 100%; height: 6px; }
+  .ov4-meter-bar i:first-child { display: none; }
+  .ov4-meter-bar .ov4-meter-h { display: block; height: 100%; transition: width 0.6s var(--ov-ease); }
+  .ov4-meter-text { flex-direction: row; justify-content: space-between; align-items: baseline; }
+  .ov4-meter-text b { font: 400 13px/1 var(--mono); }
+  .ov4-timer svg { width: 40px; height: 40px; }
+  .ov4-timer b { font-size: 20px; }
+
+  .ov4-one { padding: 16px; align-items: flex-start; }
+  .ov4-three { display: flex; flex-direction: column; flex: 1 1 auto; }
+  .ov4-center { padding: 14px 16px 8px; flex: 1 1 auto; }
+  .ov4-tools { border-left: 0; border-top: 1px solid var(--line); padding: 14px 16px 16px; }
+  .ov4-later-phone { display: flex; }
+  .ov4-card { padding: 22px 18px; border-radius: 14px; }
+  .ov4-qcard { padding: 18px; gap: 10px; }
+  .ov4-h1 { font-size: 30px; }
+  .ov4-big { font-size: 52px; }
+  .ov4-prompt { font-size: 16px; }
+  .ov4-expr { font-size: 40px; gap: 10px 12px; min-height: 140px; }
+  .ov4-fact { min-height: 80px; }
+  .ov4 .ov-ans { min-width: 68px; height: 58px; font-size: 30px; }
+  .ov4-rule-grid { grid-template-columns: 1fr; }
+  .ov4-rule { padding: 22px 20px; }
+  .ov4-rule p { font-size: 16px; }
+  .ov4-row .ov-btn { width: 100%; }
+
+  .ov4-calc {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "k7 k8 k9 kb" "k4 k5 k6 km" "k1 k2 k3 kd" "k0 k0 sub sub";
+  }
+  .ov4-key { min-height: 52px; }
+  .ov4-sub { min-height: 52px; margin-top: 0; }
+  .ov4-parent { padding-top: 16px; }
+  .ov4-summary { position: static; }
+}
+@media (max-width: 700px) {
+  .ov4 { display: flex; flex-direction: column; }
+  .ov4::before { display: none; }
+}
+.ov4.ov-phone::before { display: none; }

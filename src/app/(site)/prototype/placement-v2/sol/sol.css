@@ -1,0 +1,309 @@
+/* Shared Warm controls. Every selector stays inside the Sol experiments. */
+.sv-root { --sv-gutter: clamp(24px, 3.2vw, 48px); --sv-title-size: clamp(34px, 3.7vw, 51px); --sv-equation-size: clamp(40px, 4.2vw, 62px); container-type: inline-size; min-height: calc(100dvh - 76px); display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 400 16px/1.45 var(--sans); isolation: isolate; }
+.sv-root *, .sv-root *::before, .sv-root *::after { box-sizing: border-box; }
+.sv-root :is(button, input, select) { font-family: var(--sans); }
+.sv-root :is(button, input, select):focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+.sv-root button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sv-root button:disabled { cursor: default; opacity: .42; }
+.sv-header { min-height: 76px; padding: 18px var(--sv-gutter); display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); flex: none; }
+.sv-wordmark { font: 600 20px/1.1 var(--sans); letter-spacing: -.035em; display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
+.sv-brand-square { width: 9px; height: 9px; flex: none; background: var(--accent); }
+.sv-header-meta { font: 400 12px/1.3 var(--mono); color: var(--ink-2); max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-body { flex: 1; min-width: 0; }
+.sv-eyebrow { display: block; font: 400 11px/1.4 var(--mono); letter-spacing: .045em; text-transform: uppercase; color: var(--ink-2); }
+.sv-muted { color: var(--ink-3); }
+.sv-primary { min-height: 54px; border: 1px solid var(--btn); background: var(--btn); color: var(--bg); border-radius: 8px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 18px; font: 500 16px/1.2 var(--sans); width: 100%; }
+.sv-primary:not(:disabled):hover { background: var(--ink); }
+.sv-primary:not(:disabled):active { transform: translateY(1px); }
+.sv-text-button { min-height: 44px; padding: 10px 0; border: 0; background: transparent; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 5px; font: 400 13px/1.35 var(--sans); }
+.sv-text-button:hover { color: var(--tang-ink); text-decoration-color: var(--accent); }
+.sv-form { width: 100%; max-width: 520px; margin: 0; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.sv-root .sv-title { font: 300 var(--sv-title-size)/1.06 var(--sans); letter-spacing: -.045em; color: var(--ink); margin: 0; }
+.sv-title-mark { background: linear-gradient(transparent 76%, var(--accent-soft) 76%); }
+.sv-lead { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-2); }
+.sv-support { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.sv-label { display: flex; flex-direction: column; gap: 8px; font: 500 14px/1.4 var(--sans); color: var(--ink); min-width: 0; }
+.sv-input { width: 100%; min-width: 0; min-height: 52px; padding: 12px 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 400 16px/1.4 var(--sans); }
+.sv-grade-field, .sv-country-field { padding: 0; margin: 0; border: 0; min-width: 0; }
+.sv-grade-field .sv-label, .sv-country-field .sv-label { margin-bottom: 8px; }
+.sv-grades { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.sv-grade { min-height: 46px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--bg); font-size: 16px; }
+.sv-grade-prefix { display: none; }
+.sv-root .sv-selected { background: var(--accent-soft); border-color: var(--tang-ink); color: var(--tang-ink); box-shadow: inset 0 -2px var(--tang-ink); }
+.sv-device-note { margin: -9px 0 0; color: var(--ink-2); font-size: 12px; text-align: center; }
+.sv-rules { gap: 26px; }
+.sv-rules-greeting { margin: 0; color: var(--ink-2); }
+.sv-rules-main, .sv-rules-paper { display: flex; align-items: flex-start; gap: 16px; border-top: 1px solid var(--line); padding-top: 20px; }
+.sv-rule-number { font: 400 12px/1.6 var(--mono); color: var(--tang-ink); flex: none; }
+.sv-rule-copy { margin: 0; font-size: 17px; line-height: 1.6; }
+.sv-rules-paper .sv-rule-copy { font-size: 15px; color: var(--ink-2); }
+.sv-celebration-mark { font: 400 68px/1 var(--sans); color: var(--tang-ink); width: 92px; height: 92px; display: grid; place-items: center; background: var(--accent-soft); border-radius: 50%; }
+.sv-form-inner { display: flex; flex-direction: column; gap: 22px; }
+.sv-code { font: 400 28px/1.1 var(--mono); letter-spacing: .3em; }
+.sv-email-address { font-weight: 500; overflow-wrap: anywhere; }
+.sv-country-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sv-country { min-height: 48px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 14px; }
+.sv-goals { display: flex; flex-direction: column; gap: 18px; }
+.sv-goals-form { gap: 16px; max-width: 600px; }
+.sv-goals-form .sv-title { font-size: 38px; }
+.sv-goal-title { display: flex; gap: 12px; align-items: baseline; }
+.sv-goal-number { font: 400 11px/1.3 var(--mono); color: var(--tang-ink); }
+.sv-complete { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--leaf); border-radius: 8px; background: var(--soft); }
+.sv-complete-check { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--leaf); color: var(--ink); }
+.sv-question { min-width: 0; }
+.sv-question-meta { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.sv-root .sv-question-heading { font: 300 34px/1.1 var(--sans); letter-spacing: -.035em; margin: 20px 0 12px; }
+.sv-instruction { margin: 0; font-size: 15px; color: var(--ink-2); }
+.sv-equation { display: flex; justify-content: center; align-items: center; gap: .35em; min-height: 120px; margin: 28px 0; font: 400 var(--sv-equation-size)/1.15 var(--sans); letter-spacing: -.04em; white-space: nowrap; }
+.sv-static-fraction { display: inline-flex; flex-direction: column; align-items: stretch; text-align: center; min-width: .85em; font-size: .85em; line-height: 1.18; }
+.sv-fraction-number { padding: 0 .12em; }
+.sv-fraction-number:first-child { border-bottom: 2px solid var(--ink); padding-bottom: 5px; }
+.sv-fraction-number:last-child { padding-top: 5px; }
+.sv-equals { color: var(--ink-3); }
+.sv-timer { font: 400 18px/1.2 var(--mono); background: var(--card); padding: 8px 10px; border-radius: 6px; color: var(--ink-2); }
+.sv-answer { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sv-answer-boxes { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.sv-answer-fraction { flex-direction: column; gap: 8px; position: relative; }
+.sv-answer-fraction::after { content: ""; position: absolute; width: 108px; top: calc(50% - 1px); height: 2px; background: var(--ink); }
+.sv-answer-field { position: relative; display: block; width: 108px; height: 58px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.sv-root .sv-field-active { outline: 3px solid var(--sky); outline-offset: 0; border-color: transparent; }
+.sv-answer-input { width: 100%; height: 100%; background: transparent; border: 0; border-radius: inherit; color: var(--ink); font: 400 27px/1 var(--mono); text-align: center; padding: 5px; min-width: 0; }
+.sv-root .sv-answer-input:focus-visible { outline: none; }
+.sv-answer-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font: 300 24px/1 var(--sans); pointer-events: none; }
+.sv-remainder-r { font: 400 24px/1 var(--mono); color: var(--ink-2); }
+.sv-field-caption { min-height: 18px; color: var(--ink-2); font: 400 11px/1.3 var(--mono); }
+.sv-progress { display: flex; flex-direction: column; gap: 10px; }
+.sv-progress-label { color: var(--ink-2); font: 400 11px/1.4 var(--mono); }
+.sv-progress-track { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.sv-progress-fill { display: block; height: 100%; width: var(--sv-progress); background: var(--accent); }
+.sv-pad { width: 100%; min-width: 0; }
+.sv-pad-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.sv-key { min-width: 0; min-height: 54px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font: 400 24px/1 var(--sans); box-shadow: 0 2px 0 var(--line); }
+.sv-key:hover { background: var(--accent-soft); border-color: var(--accent); }
+.sv-key:active { box-shadow: none; transform: translateY(2px); }
+.sv-key-erase { grid-column: 1 / -1; font-size: 25px; background: var(--soft); }
+.sv-pad-note { font-size: 12px; color: var(--ink-2); text-align: center; max-width: 22ch; }
+.sv-later { text-align: center; min-width: 0; }
+.sv-confirmation { margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+
+/* 1. The Folio: chapter rail / question / answer pad. */
+.sv1-body { display: grid; grid-template-columns: 188px minmax(0, 1fr); }
+.sv1-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 48px; padding: 38px 24px; background: var(--soft); border-right: 1px solid var(--line); }
+.sv1-chapters { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 29px; width: 100%; }
+.sv1-chapter { display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 13px; }
+.sv1-chapter-number { font: 400 11px/1 var(--mono); }
+.sv1-current { color: var(--ink); position: relative; }
+.sv1-current::before { content: ""; position: absolute; left: -24px; top: 0; width: 3px; height: 100%; background: var(--accent); }
+.sv1-rail-name { margin-top: auto; display: flex; flex-direction: column; gap: 7px; font-size: 13px; max-width: 100%; overflow-wrap: anywhere; }
+.sv1-rail-name .sv-muted { font-size: 11px; }
+.sv1-question-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-width: 0; }
+.sv1-page { padding: 34px 42px 24px; display: flex; flex-direction: column; min-width: 0; }
+.sv1-question-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 26px 0; }
+.sv1-page .sv-equation { justify-content: flex-start; margin-bottom: 20px; }
+.sv1-page .sv-answer { align-self: center; }
+.sv1-key-column { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 22px; padding: 28px; background: var(--soft); border-left: 1px solid var(--line); }
+.sv1-key-column > .sv-eyebrow { align-self: flex-start; }
+.sv1-form-layout { padding: 46px clamp(30px, 7vw, 110px); display: flex; align-items: center; }
+.sv1-form-layout .sv-title { max-width: 15ch; }
+
+/* 2. Clear Space: central stage with a shallow, wide dock. */
+.sv2-header { border: 0; }
+.sv2-question-layout { position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(100dvh - 152px); }
+.sv2-progress { align-self: stretch; align-items: center; gap: 16px; }
+.sv2-progress .sv-progress-track { position: absolute; top: -77px; left: 0; right: 0; border-radius: 0; height: 4px; }
+.sv2-progress .sv-progress-fill { background: var(--leaf); }
+.sv2-progress .sv-progress-label { padding-top: 15px; }
+.sv2-stage { flex: 1; width: min(100%, 660px); padding: 20px 32px 16px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.sv2-stage .sv-question-meta { justify-content: center; }
+.sv2-stage .sv-question-heading { font-size: 30px; margin-top: 13px; }
+.sv2-stage .sv-equation { margin: 18px 0; min-height: 108px; }
+.sv2-stage .sv-answer-fraction .sv-answer-field { height: 48px; }
+.sv2-dock { width: min(100% - 48px, 706px); padding: 20px 24px 5px; margin-bottom: 24px; border-radius: 18px; background: var(--card); }
+.sv2-pad { display: grid; grid-template-columns: 1fr 136px; align-items: stretch; gap: 12px; }
+.sv2-pad .sv-pad-keys { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.sv2-pad .sv-key { min-height: 52px; font-size: 21px; border-radius: 6px; box-shadow: none; }
+.sv2-pad .sv-key-erase { grid-column: span 2; }
+.sv2-pad .sv-primary { flex-direction: column; justify-content: center; gap: 12px; }
+.sv2-dock .sv-later { padding-top: 5px; }
+.sv2-form-layout { max-width: 640px; margin: 0 auto; padding: 30px 32px 46px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.sv2-form-layout .sv-form { align-items: stretch; text-align: center; }
+.sv2-form-layout .sv-label { text-align: left; }
+.sv2-form-layout .sv-title { font-size: 48px; }
+.sv2-form-layout .sv-celebration-mark { align-self: center; }
+.sv2-step-dot { width: 12px; height: 12px; background: var(--sun); border-radius: 50%; }
+.sv2-form-layout .sv-grades { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; }
+.sv2-form-layout .sv-rules-main, .sv2-form-layout .sv-rules-paper { text-align: left; }
+.sv2-form-layout .sv-goals-form .sv-title { font-size: 38px; }
+
+/* 3. Side by Side: full-height reading and answering panes. */
+.sv3-question-layout { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: calc(100dvh - 152px); }
+.sv3-reading-pane { display: flex; flex-direction: column; justify-content: space-between; padding: 38px 64px 22px; background: var(--soft); min-width: 0; }
+.sv3-reading-pane .sv-question { margin: auto 0; padding: 28px 0; }
+.sv3-reading-pane .sv-question-heading { font-size: 44px; max-width: 10ch; margin-top: 25px; }
+.sv3-reading-pane .sv-equation { justify-content: flex-start; margin: 36px 0 0; font-size: 64px; }
+.sv3-reading-pane .sv-later { text-align: left; }
+.sv3-answer-pane { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 30px 56px; background: var(--bg); }
+.sv3-answer-pane > .sv-eyebrow { align-self: center; }
+.sv3-answer-pane .sv-pad { max-width: 300px; }
+.sv3-answer-pane .sv-answer { margin-bottom: 5px; }
+.sv3-pad .sv-key { min-height: 52px; background: var(--soft); box-shadow: none; border-radius: 12px; }
+.sv3-pad .sv-key-erase { min-height: 46px; background: var(--bg); }
+.sv3-pad .sv-primary { background: var(--tang-ink); border-color: var(--tang-ink); border-radius: 12px; }
+.sv3-progress { position: absolute; left: calc(50% - 3px); top: 0; bottom: 0; width: 6px; gap: 0; }
+.sv3-progress .sv-progress-track { height: 100%; width: 6px; border-radius: 0; background: var(--line); }
+.sv3-progress .sv-progress-fill { width: 100%; height: var(--sv-progress); background: var(--accent); }
+.sv3-progress .sv-progress-label { position: absolute; left: 22px; top: 15px; white-space: nowrap; font-size: 10px; }
+.sv3-form-layout { display: grid; grid-template-columns: 1fr 1fr; min-height: calc(100dvh - 152px); }
+.sv3-form-layout > .sv-form { margin: auto; padding: 32px 42px; max-width: 610px; }
+.sv3-form-layout .sv-title { font-size: 42px; }
+.sv-companion { padding: 48px 56px; background: var(--soft); position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 24px; }
+.sv-companion-corner { width: 36px; height: 36px; background: var(--sun); position: absolute; right: 0; top: 0; }
+.sv-companion-title { font: 300 46px/1.08 var(--sans); letter-spacing: -.04em; margin: 0; max-width: 12ch; }
+.sv-companion-graphic { display: grid; grid-template-columns: 64px 36px 44px; grid-template-rows: 62px 3px 62px; align-items: center; justify-content: center; column-gap: 18px; margin: 28px 0; transform: rotate(-7deg); font: 300 60px/1 var(--sans); }
+.sv-graphic-tile { width: 64px; height: 62px; display: flex; justify-content: center; align-items: center; background: var(--sun); color: var(--ink); grid-column: 1; }
+.sv-graphic-line { display: block; width: 100%; height: 2px; background: var(--ink); grid-column: 1; }
+.sv-graphic-plus { grid-column: 2; grid-row: 1 / 4; font-size: 36px; }
+.sv-graphic-small { grid-column: 3; grid-row: 1 / 4; width: 44px; height: auto; padding: 8px; font-size: 36px; flex-direction: column; background: var(--accent-soft); }
+
+/* 4. Field Notes: ruled rows, numbered margins, horizontal answer tray. */
+.sv4-root { background: var(--bg); }
+.sv4-header { border: 0; }
+.sv4-question-layout { max-width: 1080px; margin: 0 auto; padding: 30px 42px 18px; }
+.sv4-progress { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 32px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.sv4-progress .sv-progress-track { display: flex; gap: 5px; background: transparent; height: 12px; border-radius: 0; }
+.sv-progress-segment { flex: 1; height: 100%; background: var(--line); border-radius: 1px; }
+.sv-segment-filled { background: var(--leaf); }
+.sv4-question-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); padding: 18px 0 12px; }
+.sv4-margin-number { font: 300 28px/1 var(--mono); color: var(--ink-3); padding-top: 2px; }
+.sv4-question-row .sv-question-heading { margin: 14px 0 10px; font-size: 30px; }
+.sv4-question-row .sv-equation { margin: 18px 0 8px; min-height: 90px; justify-content: flex-start; }
+.sv4-answer-tray { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 38px; padding: 25px 28px; margin-left: 76px; background: var(--soft); border-radius: 12px; border: 1px solid var(--line); }
+.sv4-answer-space { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+.sv4-answer-space .sv-answer-field { width: 94px; height: 50px; }
+.sv4-answer-space .sv-answer-fraction::after { width: 94px; }
+.sv4-pad .sv-pad-keys { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.sv4-pad .sv-key { min-height: 50px; border-radius: 4px; font-size: 22px; box-shadow: none; }
+.sv4-pad .sv-key-erase { grid-column: span 3; min-height: 44px; }
+.sv4-pad .sv-primary { min-height: 48px; }
+.sv4-question-layout > .sv-later { margin-left: 76px; margin-top: 10px; }
+.sv4-form-layout { max-width: 1050px; margin: 0 auto; padding: 44px 42px; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 70px; }
+.sv4-form-margin { display: flex; flex-direction: column; gap: 20px; align-items: flex-start; border-right: 1px solid var(--line); }
+.sv4-section-number { font: 300 72px/1 var(--mono); color: var(--ink-3); }
+.sv4-form-layout .sv-form { max-width: 560px; }
+.sv4-form-layout .sv-grades { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.sv4-form-layout .sv-grade-prefix { display: inline; font-size: 11px; }
+.sv4-form-layout .sv-title-mark { background: linear-gradient(transparent 76%, var(--sun) 76%); }
+
+/* The explicit phone class also works inside the desktop comparison frame. */
+.sv-phone { --sv-gutter: 20px; --sv-title-size: 36px; --sv-equation-size: 42px; min-height: 100%; }
+@media (max-width: 700px) {
+  .sv-root { --sv-gutter: 20px; --sv-title-size: 36px; --sv-equation-size: 42px; min-height: calc(100dvh - 76px); }
+}
+/* Container queries support the 390px preview without changing the browser size. */
+@container (max-width: 700px) {
+  .sv-header { min-height: 66px; padding: 18px 20px; }
+  .sv-wordmark { font-size: 18px; }
+  .sv-header-meta { font-size: 10px; max-width: 13ch; }
+  .sv-form { gap: 20px; }
+  .sv-root .sv-title { font-size: 35px; }
+  .sv-input { min-height: 52px; }
+  .sv-root .sv-question-heading { font-size: 27px; margin: 14px 0 10px; }
+  .sv-instruction { font-size: 14px; line-height: 1.5; }
+  .sv-question-meta .sv-eyebrow { font-size: 10px; }
+  .sv-equation { min-height: 88px; margin: 16px 0; font-size: 42px; }
+  .sv-answer-field { height: 52px; width: 98px; }
+  .sv-answer-fraction::after { width: 98px; }
+  .sv-key { min-height: 50px; }
+  .sv-pad-keys { gap: 7px; }
+  .sv-timer { font-size: 15px; padding: 7px 9px; }
+  .sv1-body { display: flex; flex-direction: column; }
+  .sv1-rail { display: none; }
+  .sv1-question-layout { display: flex; flex-direction: column; }
+  .sv1-page { padding: 18px 24px 0; }
+  .sv1-question-body { padding: 22px 0 12px; gap: 0; }
+  .sv1-question-body .sv-question-heading { display: none; }
+  .sv1-page .sv-equation { justify-content: center; margin: 14px 0; }
+  .sv1-page .sv-answer { align-self: center; }
+  .sv1-page .sv-later { order: 3; margin: 0; }
+  .sv1-key-column { padding: 15px 24px 20px; gap: 10px; border-left: 0; border-top: 1px solid var(--line); }
+  .sv1-key-column > .sv-eyebrow, .sv1-key-column .sv-pad-note { display: none; }
+  .sv1-pad .sv-pad-keys { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sv1-pad .sv-key-erase { grid-column: span 4; min-height: 48px; }
+  .sv1-form-layout { padding: 30px 24px; }
+  .sv2-question-layout { min-height: 0; }
+  .sv2-progress .sv-progress-track { top: -67px; }
+  .sv2-progress .sv-progress-label { padding-top: 12px; }
+  .sv2-stage { padding: 22px 22px 18px; }
+  .sv2-stage .sv-equation { min-height: 90px; margin: 16px 0; }
+  .sv2-stage .sv-answer-fraction .sv-answer-field { height: 48px; }
+  .sv2-dock { width: calc(100% - 32px); padding: 14px 12px 5px; margin-bottom: 16px; border-radius: 14px; }
+  .sv2-pad { display: flex; flex-direction: column; gap: 10px; }
+  .sv2-pad .sv-pad-keys { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sv2-pad .sv-key { min-height: 52px; }
+  .sv2-pad .sv-key-erase { grid-column: span 3; }
+  .sv2-pad .sv-primary { flex-direction: row; justify-content: space-between; min-height: 52px; }
+  .sv2-form-layout { padding: 24px 24px 32px; gap: 20px; }
+  .sv2-form-layout .sv-grades { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sv2-form-layout .sv-title { font-size: 37px; }
+  .sv3-question-layout { display: flex; flex-direction: column; min-height: 0; }
+  .sv3-reading-pane { padding: 24px 24px 13px; }
+  .sv3-reading-pane > .sv-eyebrow { display: none; }
+  .sv3-reading-pane .sv-question { padding: 0; }
+  .sv3-reading-pane .sv-question-heading { display: none; }
+  .sv3-reading-pane .sv-equation { justify-content: center; font-size: 44px; min-height: 92px; margin: 20px 0 6px; }
+  .sv3-reading-pane .sv-later { text-align: center; }
+  .sv3-progress { position: relative; left: auto; top: auto; bottom: auto; width: 100%; padding: 13px 24px 0; gap: 8px; }
+  .sv3-progress .sv-progress-track { width: 100%; height: 4px; order: 1; }
+  .sv3-progress .sv-progress-fill { width: var(--sv-progress); height: 100%; }
+  .sv3-progress .sv-progress-label { position: static; text-align: center; font-size: 10px; }
+  .sv3-answer-pane { padding: 14px 26px 18px; gap: 14px; }
+  .sv3-answer-pane > .sv-eyebrow { display: none; }
+  .sv3-answer-pane .sv-answer { margin: 0; }
+  .sv3-pad .sv-pad-keys { grid-template-columns: repeat(3, minmax(0, 1fr)) 48px; gap: 7px; }
+  .sv3-pad .sv-key:nth-child(1) { grid-area: 1 / 1; }
+  .sv3-pad .sv-key:nth-child(2) { grid-area: 1 / 2; }
+  .sv3-pad .sv-key:nth-child(3) { grid-area: 1 / 3; }
+  .sv3-pad .sv-key:nth-child(4) { grid-area: 2 / 1; }
+  .sv3-pad .sv-key:nth-child(5) { grid-area: 2 / 2; }
+  .sv3-pad .sv-key:nth-child(6) { grid-area: 2 / 3; }
+  .sv3-pad .sv-key:nth-child(7) { grid-area: 3 / 1; }
+  .sv3-pad .sv-key:nth-child(8) { grid-area: 3 / 2; }
+  .sv3-pad .sv-key:nth-child(9) { grid-area: 3 / 3; }
+  .sv3-pad .sv-key:nth-child(10) { grid-area: 1 / 4; }
+  .sv3-pad .sv-key:nth-child(11) { grid-area: 4 / 1 / 5 / 4; }
+  .sv3-pad .sv-key:nth-child(12) { grid-area: 2 / 4; }
+  .sv3-pad .sv-key:nth-child(13) { grid-area: 3 / 4 / 5 / 5; }
+  .sv3-pad .sv-key { min-height: 48px; }
+  .sv3-pad .sv-key-erase { min-height: 44px; }
+  .sv3-form-layout { display: flex; flex-direction: column; min-height: 0; }
+  .sv-companion { padding: 20px 24px; gap: 8px; }
+  .sv-companion-graphic, .sv-companion > .sv-support { display: none; }
+  .sv-companion-title { font-size: 26px; max-width: none; }
+  .sv-companion-corner { width: 20px; height: 20px; }
+  .sv3-form-layout > .sv-form { padding: 28px 24px; }
+  .sv3-form-layout .sv-title { font-size: 33px; }
+  .sv4-question-layout { padding: 22px 20px 18px; }
+  .sv4-progress { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 18px; }
+  .sv4-progress .sv-progress-track { height: 8px; gap: 4px; }
+  .sv4-question-row { grid-template-columns: 30px minmax(0, 1fr); padding: 22px 0 16px; }
+  .sv4-margin-number { font-size: 18px; }
+  .sv4-question-row .sv-equation { min-height: 88px; margin: 20px 0 6px; font-size: 42px; }
+  .sv4-question-row .sv-question-heading { display: none; }
+  .sv4-answer-tray { margin: 0; padding: 18px 12px 12px; display: flex; flex-direction: column; gap: 18px; }
+  .sv4-answer-space { flex-direction: row; justify-content: space-around; gap: 12px; }
+  .sv4-answer-space > .sv-eyebrow { max-width: 9ch; font-size: 10px; }
+  .sv4-answer-space .sv-answer-field { width: 92px; height: 48px; }
+  .sv4-answer-space .sv-answer-fraction::after { width: 92px; }
+  .sv4-answer-space .sv-answer-inline .sv-answer-field { width: 76px; }
+  .sv4-answer-space .sv-answer-inline { gap: 8px; }
+  .sv4-pad .sv-key { min-height: 48px; }
+  .sv4-pad .sv-key-erase { min-height: 48px; }
+  .sv4-pad .sv-primary { min-height: 52px; }
+  .sv4-question-layout > .sv-later { margin: 10px 0 0; }
+  .sv4-form-layout { display: flex; flex-direction: column; padding: 22px 24px 32px; gap: 26px; }
+  .sv4-form-margin { border: 0; border-bottom: 1px solid var(--line); padding-bottom: 14px; flex-direction: row; align-items: center; gap: 12px; }
+  .sv4-form-margin .sv-eyebrow { margin-right: auto; }
+  .sv4-section-number { font-size: 26px; }
+  .sv4-form-margin .sv-support { display: none; }
+  .sv4-form-layout .sv-grade-prefix { display: none; }
+}

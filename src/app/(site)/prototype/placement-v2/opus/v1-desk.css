@@ -1,0 +1,148 @@
+/* opus-1 "Calm Desk": two-pane desk, top progress band, phone-style keypad on the right. */
+
+.ov1 { display: flex; flex-direction: column; }
+
+.ov1-top {
+  display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 32px; flex: none;
+  border-bottom: 1px solid var(--line); background: #ffffff;
+}
+.ov1-step {
+  font: 400 12.5px/1 var(--mono); letter-spacing: 0.02em; color: var(--ink-2);
+  padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px;
+}
+.ov1-who { margin-left: auto; font: 400 13px/1 var(--mono); color: var(--ink-2); }
+
+.ov1-q-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.ov1-split { display: grid; grid-template-columns: 1.08fr 0.92fr; flex: 1 1 auto; min-height: 0; }
+.ov1-left { display: flex; flex-direction: column; justify-content: center; padding: clamp(32px, 4vw, 64px); min-width: 0; }
+.ov1-left-soft { background: var(--soft); }
+.ov1-left-field {
+  margin: 16px 0 16px 16px; border-radius: 16px;
+  background: var(--noise), var(--ov-field), var(--base, #ffd9b8);
+  background-blend-mode: overlay, normal, normal, normal, normal, normal;
+  background-size: 220px, 140% 140%, 140% 140%, 140% 140%, 140% 140%, auto;
+}
+.ov1-right { display: flex; align-items: center; justify-content: center; padding: clamp(28px, 3vw, 48px); min-width: 0; }
+
+/* hero copy */
+.ov1-hero { display: grid; gap: 20px; max-width: 34em; }
+.ov1-hero h1 { font: 300 clamp(38px, 4.2vw, 60px)/1.04 var(--sans); letter-spacing: -0.035em; max-width: 13ch; }
+.ov1-hero p { font-size: 19px; color: var(--ink-2); max-width: 28em; }
+.ov1-h2 { font: 400 26px/1.2 var(--sans); letter-spacing: -0.02em; }
+
+/* forms */
+.ov1-form { display: grid; gap: 22px; width: min(100%, 420px); }
+.ov1-form .ov1-form { width: 100%; }
+.ov1-grades { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ov1-grades legend { padding: 0; margin-bottom: 8px; }
+.ov1-grade-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ov1-grade {
+  min-height: 56px; border: 1px solid #d4d4d8; border-radius: 10px; background: #ffffff; cursor: pointer;
+  font: 500 18px/1 var(--sans); font-variant-numeric: tabular-nums;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s var(--ov-spring);
+}
+.ov1-grade:hover { border-color: var(--ink); }
+.ov1-grade[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: #ffffff; transform: translateY(-1px); }
+.ov1-device { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-2); }
+.ov1-device i { width: 15px; height: 19px; border: 1.5px solid var(--ink-3); border-radius: 3px; flex: none; }
+.ov1-cta { width: 100%; }
+
+/* rules */
+.ov1-rules { display: grid; gap: 24px; width: min(100%, 500px); }
+.ov1-rules-card { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: #ffffff; }
+.ov1-rules-card li { display: grid; grid-template-columns: 40px 1fr; gap: 8px; padding: 24px 26px; }
+.ov1-rules-card li + li { border-top: 1px solid var(--line-soft); }
+.ov1-rules-card span { font: 400 13px/1.9 var(--mono); color: var(--ink-3); }
+.ov1-rules-card p { font-size: 18px; line-height: 1.5; }
+
+/* progress band */
+.ov1-progress { flex: none; padding: 14px 32px 0; }
+.ov1-progress-meta { display: flex; justify-content: space-between; align-items: baseline; font: 400 12.5px/1 var(--mono); color: var(--ink-2); }
+.ov1-progress-meta span:last-child { color: var(--ink); }
+.ov1-track { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--card); overflow: hidden; }
+.ov1-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.6s var(--ov-ease); }
+.ov1-track-time i { background: var(--sky); transition: width 1s linear; }
+.ov1-timer { font: 500 15px/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+/* question */
+.ov1-q { display: flex; flex-direction: column; gap: 18px; }
+.ov1-prompt { font-size: 20px; color: var(--ink-2); }
+.ov1-expr {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 18px; margin: 8px 0;
+  font: 300 64px/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.ov1-expr .ov-frac { font-size: 0.82em; }
+.ov1-op { color: var(--ink-2); }
+.ov1 .ov-ans { min-width: 96px; height: 76px; font-size: 40px; border-radius: 14px; }
+.ov1-dots { display: flex; gap: 8px; align-items: center; }
+.ov1-dots i { width: 10px; height: 10px; border-radius: 999px; background: var(--line); transition: width 0.25s var(--ov-ease); }
+.ov1-dots i.is-done { background: var(--ink-2); }
+.ov1-dots i.is-now { width: 26px; background: var(--accent); }
+.ov1-quiet,
+.ov1-later { align-self: flex-start; margin-top: 4px; }
+
+/* keypad: phone-style 1-2-3 on top */
+.ov1-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(100%, 340px); }
+.ov1-key { min-height: 64px; font-size: 26px; }
+.ov1-submit { grid-column: span 2; min-height: 64px; border-radius: 12px; font-size: 18px; }
+
+/* end */
+.ov1-cheer h1 { font-size: clamp(56px, 6vw, 88px); }
+.ov1-cheer-mark { width: 60px; height: 60px; border-radius: 50%; background: #ffffff; position: relative; box-shadow: 0 10px 24px -14px rgba(12, 12, 14, 0.5); }
+.ov1-cheer-mark::after {
+  content: ""; position: absolute; left: 22px; top: 14px; width: 13px; height: 24px;
+  border: solid var(--leaf); border-width: 0 4px 4px 0; transform: rotate(45deg);
+}
+
+/* region + goals */
+.ov1-region { gap: 24px; width: min(100%, 440px); }
+.ov1-region .ov-toggle { width: 100%; }
+.ov1-goals { display: grid; gap: 26px; width: min(100%, 520px); align-self: flex-start; padding: 8px 0 24px; }
+.ov1-goal { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.ov1-goal legend { display: flex; gap: 12px; padding: 0; margin-bottom: 10px; font: 500 17px/1.35 var(--sans); }
+.ov1-goal legend span { font: 400 12.5px/1.9 var(--mono); color: var(--ink-3); }
+.ov1-opt {
+  display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 16px;
+  transition: background 0.12s, border-color 0.12s;
+}
+.ov1-opt:hover { border-color: var(--ink-3); }
+.ov1-opt:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.ov1-opt input { width: 18px; height: 18px; margin: 0; accent-color: var(--btn); }
+.ov1-goal-cta { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 8px; }
+
+/* ---------- phone ---------- */
+.ov1.ov-phone .ov1-top { height: 52px; padding: 0 16px; }
+@container ov (max-width: 700px) {
+  .ov1-top { height: 52px; padding: 0 16px; gap: 10px; }
+  .ov1-who { display: none; }
+  .ov1-split { display: flex; flex-direction: column; }
+  .ov1-left { padding: 24px 20px; justify-content: flex-start; }
+  .ov1-left-field { margin: 12px 12px 0; border-radius: 14px; padding: 28px 20px; }
+  .ov1-right { padding: 20px 16px 24px; align-items: stretch; }
+  .ov1-hero { gap: 12px; }
+  .ov1-hero h1 { font-size: 34px; }
+  .ov1-hero p { font-size: 16px; }
+  .ov1-cheer h1 { font-size: 52px; }
+  .ov1-cheer-mark { width: 48px; height: 48px; }
+  .ov1-cheer-mark::after { left: 17px; top: 10px; width: 11px; height: 21px; }
+  .ov1-form,
+  .ov1-rules,
+  .ov1-goals,
+  .ov1-region { width: 100%; }
+  .ov1-rules-card li { padding: 18px; grid-template-columns: 30px 1fr; }
+  .ov1-rules-card p { font-size: 16px; }
+
+  .ov1-progress { padding: 10px 16px 0; }
+  .ov1-q-wrap .ov1-left { flex: 1 1 auto; justify-content: center; padding: 16px 20px; }
+  .ov1-q { gap: 10px; }
+  .ov1-prompt { font-size: 16px; }
+  .ov1-expr { font-size: 42px; gap: 12px; margin: 4px 0; }
+  .ov1 .ov-ans { min-width: 70px; height: 58px; font-size: 30px; border-radius: 12px; }
+  .ov1-q-wrap .ov1-right { flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: #ffffff; }
+  .ov1-pad { width: 100%; gap: 8px; }
+  .ov1-key { min-height: 52px; font-size: 24px; }
+  .ov1-submit { min-height: 52px; }
+  .ov1-goal-cta { flex-direction: column; align-items: stretch; }
+  .ov1-goal-cta .ov-btn { width: 100%; }
+}

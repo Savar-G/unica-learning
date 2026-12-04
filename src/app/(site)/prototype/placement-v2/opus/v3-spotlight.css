@@ -1,0 +1,159 @@
+/* opus-3 "Spotlight": giant centred content, ring progress in the header, floating keypad dock. */
+
+.ov3 { display: flex; flex-direction: column; background: var(--bg, #ffffff); }
+.ov3-frame { display: flex; flex-direction: column; flex: 1 1 auto; }
+
+.ov3-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 72px; padding: 0 36px; flex: none; }
+.ov3-top-right { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.ov3-stage {
+  flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; padding: 20px 24px 28px; text-align: center; min-width: 0;
+}
+
+/* start sentence */
+.ov3-sentence { font: 300 clamp(36px, 4.6vw, 64px)/1.35 var(--sans); letter-spacing: -0.03em; max-width: 980px; }
+.ov3-name {
+  font: inherit; letter-spacing: inherit; color: var(--ink); text-align: center; max-width: 100%;
+  min-height: 1.2em; padding: 0 6px; border: 0; border-bottom: 3px solid var(--ink); background: transparent;
+}
+.ov3-name::placeholder { color: var(--ink-3); }
+.ov3-name:focus { outline: none; border-bottom-color: var(--sky); }
+.ov3-stepper {
+  display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; padding: 6px;
+  border-radius: 999px; background: var(--card); font-size: 0.62em; letter-spacing: -0.02em; white-space: nowrap;
+}
+.ov3-stepper span { padding: 0 10px; font-variant-numeric: tabular-nums; }
+.ov3-stepper button {
+  width: 52px; height: 52px; border-radius: 50%; border: 0; background: #ffffff; cursor: pointer;
+  font: 300 28px/1 var(--sans); box-shadow: 0 1px 2px rgba(12, 12, 14, 0.1);
+  transition: transform 0.15s var(--ov-spring);
+}
+.ov3-stepper button:active:not(:disabled) { transform: scale(0.9); }
+.ov3-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+.ov3-ticks { display: flex; gap: 4px; }
+.ov3-ticks button {
+  width: 44px; height: 44px; border-radius: 8px; border: 0; background: transparent; cursor: pointer;
+  font: 400 13px/1 var(--mono); color: var(--ink-3);
+}
+.ov3-ticks button:hover { color: var(--ink); background: var(--soft); }
+.ov3-ticks button.is-on { background: var(--sun); color: var(--ink); }
+.ov3-note { font: 400 13px/1.4 var(--mono); color: var(--ink-2); }
+.ov3-cta { min-width: 240px; }
+
+/* rules */
+.ov3-rules { max-width: 25em; }
+.ov3-rule-main { font: 300 clamp(26px, 2.9vw, 40px)/1.3 var(--sans); letter-spacing: -0.02em; }
+.ov3-rules .ov3-rule-sub { margin-top: 26px; font-size: 21px; color: var(--ink); }
+.ov3-rule-sub mark { color: inherit; background: linear-gradient(transparent 58%, var(--sun) 58% 92%, transparent 92%); padding: 0 3px; }
+
+/* timer drain */
+.ov3-drain { height: 4px; background: var(--card); flex: none; }
+.ov3-drain i { display: block; height: 100%; background: var(--sky); transition: width 1s linear; }
+.ov3-clock { padding: 11px 15px; border: 1px solid var(--line); border-radius: 999px; font: 500 14px/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ring progress */
+.ov3-ring { display: inline-flex; align-items: center; gap: 10px; font: 400 13px/1.2 var(--mono); color: var(--ink); }
+.ov3-ring svg { transform: rotate(-90deg); flex: none; }
+.ov3-ring circle { fill: none; stroke-width: 4; }
+.ov3-ring-track { stroke: var(--card); }
+.ov3-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ov-ease); }
+
+/* expression */
+.ov3-prompt { font-size: 20px; color: var(--ink-2); }
+.ov3-expr {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px 24px;
+  font: 300 clamp(64px, 8vw, 104px)/1 var(--sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+}
+.ov3-expr .ov-frac { font-size: 0.68em; }
+.ov3-op { color: var(--ink-3); }
+.ov3-fact { animation: ov-in 0.3s var(--ov-ease) both; }
+.ov3 .ov-ans { min-width: 112px; height: 92px; font-size: 52px; border-radius: 16px; }
+.ov3 .ov-frac-in .ov-ans { height: 84px; }
+.ov3-dots { display: flex; gap: 8px; }
+.ov3-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background 0.2s; }
+.ov3-dots i.is-on { background: var(--ink); }
+
+/* floating dock: 1-8 on top, then 9 0 . - delete + Submit */
+.ov3-dock {
+  align-self: center; display: grid; grid-template-columns: repeat(8, 60px); gap: 8px; padding: 12px; margin: 0 16px 10px;
+  border: 1px solid var(--line); border-radius: 22px; background: #ffffff;
+  box-shadow: 0 24px 48px -28px rgba(12, 12, 14, 0.4);
+}
+.ov3-key { min-height: 60px; border: 0; border-radius: 14px; background: var(--card); }
+.ov3-key:hover { background: var(--line-soft); }
+.ov3-submit { grid-column: span 3; min-height: 60px; border-radius: 14px; font-size: 17px; }
+.ov3-under { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 20px; padding: 0 24px 16px; min-height: 60px; }
+.ov3-kbd { font: 400 12.5px/1 var(--mono); color: var(--ink-3); }
+
+/* end */
+.ov3-glow {
+  display: grid; justify-items: center; gap: 18px; width: min(100%, 760px); padding: 72px 40px; border-radius: 24px;
+  background: var(--noise), var(--ov-field), var(--base, #ffd9b8);
+  background-blend-mode: overlay, normal, normal, normal, normal, normal;
+  background-size: 220px, 140% 140%, 140% 140%, 140% 140%, 140% 140%, auto;
+  animation: ov3-field 18s ease-in-out infinite alternate;
+}
+.ov3-glow h1 { font: 300 clamp(64px, 8vw, 116px)/1 var(--sans); letter-spacing: -0.04em; }
+.ov3-glow p { font-size: 22px; }
+@keyframes ov3-field {
+  from { background-position: 0 0, 0% 0%, 100% 0%, 50% 100%, 0% 100%, 0 0; }
+  to { background-position: 0 0, 20% 15%, 80% 20%, 40% 80%, 15% 85%, 0 0; }
+}
+.ov3-ask { display: grid; justify-items: center; gap: 18px; width: min(100%, 680px); }
+.ov3-ask-q { font: 300 clamp(30px, 3.4vw, 46px)/1.15 var(--sans); letter-spacing: -0.03em; }
+.ov3-line-input {
+  width: min(100%, 520px); min-height: 68px; padding: 0 4px; border: 0; border-bottom: 2px solid var(--ink); background: transparent;
+  font: 300 32px/1 var(--sans); text-align: center; color: var(--ink);
+}
+.ov3-line-input:focus { outline: none; border-bottom: 3px solid var(--sky); }
+.ov3 .ov-code { width: min(100%, 480px); max-width: none; gap: 10px; }
+.ov3 .ov-code-cell { height: 76px; font-size: 34px; border-radius: 14px; }
+.ov3 .ov-toggle,
+.ov3-select { width: min(100%, 440px); }
+.ov3-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.ov3-cards button {
+  min-height: 76px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: #ffffff; cursor: pointer;
+  font: 400 18px/1.3 var(--sans); text-align: left; transition: border-color 0.12s, background 0.12s, transform 0.15s var(--ov-spring);
+}
+.ov3-cards button:hover { border-color: var(--ink-3); transform: translateY(-1px); }
+.ov3-cards button[aria-checked="true"] { border: 2px solid var(--accent); background: var(--accent-soft); }
+.ov3-steps { display: flex; gap: 2px; }
+.ov3-steps button { position: relative; width: 32px; height: 44px; border: 0; background: transparent; cursor: pointer; }
+.ov3-steps button::after { content: ""; position: absolute; left: 3px; right: 3px; top: 20px; height: 4px; border-radius: 999px; background: var(--line); }
+.ov3-steps button.is-done::after { background: var(--ink-2); }
+.ov3-steps button.is-now::after { background: var(--accent); }
+.ov3-done { width: 100%; text-align: left; }
+
+/* ---------- phone ---------- */
+@container ov (max-width: 700px) {
+  .ov3-top { height: 56px; padding: 0 16px; }
+  .ov3-top .ov-mark { font-size: 16px; }
+  .ov3-ring { gap: 6px; font-size: 11.5px; }
+  .ov3-ring svg { width: 34px; height: 34px; }
+  .ov3-stage { gap: 14px; padding: 12px 16px 16px; }
+  .ov3-sentence { font-size: 30px; }
+  .ov3-stepper button { width: 48px; height: 48px; }
+  .ov3-ticks { display: none; }
+  .ov3-cta { width: 100%; }
+  .ov3-rule-main { font-size: 24px; }
+  .ov3-rule-sub { font-size: 18px; }
+  .ov3-prompt { font-size: 16px; }
+  .ov3-expr { font-size: 46px; gap: 10px 14px; }
+  .ov3 .ov-ans { min-width: 72px; height: 62px; font-size: 34px; border-radius: 12px; }
+  .ov3 .ov-frac-in .ov-ans { height: 58px; }
+  .ov3-dock { align-self: stretch; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0 12px 6px; padding: 10px; gap: 8px; border-radius: 18px; }
+  .ov3-key { min-height: 56px; }
+  .ov3-submit { grid-column: span 2; min-height: 56px; }
+  .ov3-kbd { display: none; }
+  .ov3-under { padding: 0 16px 10px; min-height: 48px; }
+  .ov3-glow { padding: 48px 20px; border-radius: 18px; }
+  .ov3-glow h1 { font-size: 60px; }
+  .ov3-glow p { font-size: 18px; }
+  .ov3-ask-q { font-size: 28px; }
+  .ov3-line-input { font-size: 24px; }
+  .ov3 .ov-code { gap: 6px; }
+  .ov3 .ov-code-cell { height: 60px; font-size: 26px; }
+  .ov3-cards { grid-template-columns: 1fr; }
+  .ov3-cards button { min-height: 60px; font-size: 16px; }
+}
