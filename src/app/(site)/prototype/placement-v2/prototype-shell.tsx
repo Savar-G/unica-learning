@@ -27,7 +27,13 @@ const ROUND1_ALL: readonly VariantDefinition[] = [
   ...SOL_VARIANTS,
 ];
 
-const ROUND1_LIKED_IDS = new Set(["neon-1", "neon-2", "opus-1", "opus-3", "sol-4"]);
+const ROUND1_LIKED_IDS = new Set([
+  "neon-1",
+  "neon-2",
+  "opus-1",
+  "opus-3",
+  "sol-4",
+]);
 
 const ALL_VARIANTS: readonly VariantDefinition[] = [
   ...ROUND4_VARIANTS,
@@ -66,7 +72,10 @@ function ScaledDesktopCard({ children }: { children: React.ReactNode }) {
 
   return (
     <div ref={hostRef} className="proto-card-canvas-desktop">
-      <div className="proto-scale-frame" style={{ transform: `scale(${scale})` }}>
+      <div
+        className="proto-scale-frame"
+        style={{ transform: `scale(${scale})` }}
+      >
         {children}
       </div>
     </div>
@@ -100,7 +109,8 @@ export function PrototypeShell() {
     if (roundView === "r4") return [ROUND4_FINAL];
     if (roundView === "r3") return ROUND3_VARIANTS;
     if (roundView === "r2") return ROUND2_VARIANTS;
-    if (roundView === "r1-liked") return ROUND1_ALL.filter((v) => ROUND1_LIKED_IDS.has(v.id));
+    if (roundView === "r1-liked")
+      return ROUND1_ALL.filter((v) => ROUND1_LIKED_IDS.has(v.id));
     return ROUND1_ALL;
   }, [roundView]);
 
@@ -111,14 +121,18 @@ export function PrototypeShell() {
 
   const activeVariant = ALL_VARIANTS[activeIndex];
   const screen: PrototypeScreen = isScreen(screenParam) ? screenParam : "start";
-  const viewport: PrototypeViewport = viewportParam === "phone" ? "phone" : "desktop";
+  const viewport: PrototypeViewport =
+    viewportParam === "phone" ? "phone" : "desktop";
 
   const [childName, setChildName] = useState("Leah");
   const [grade, setGrade] = useState(5);
   // useSearchParams makes this shell render on the client only, so reading storage here is safe.
   const [picks, setPicks] = useState<Record<string, PickState>>(() => {
     try {
-      const saved = typeof window === "undefined" ? null : window.localStorage.getItem(PICKS_KEY);
+      const saved =
+        typeof window === "undefined"
+          ? null
+          : window.localStorage.getItem(PICKS_KEY);
       return saved ? (JSON.parse(saved) as Record<string, PickState>) : {};
     } catch {
       return {};
@@ -159,17 +173,27 @@ export function PrototypeShell() {
       params.set("viewport", next.viewport ?? viewport);
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
-    [activeVariant.id, pathname, roundView, router, screen, searchParams, viewMode, viewport]
+    [
+      activeVariant.id,
+      pathname,
+      roundView,
+      router,
+      screen,
+      searchParams,
+      viewMode,
+      viewport,
+    ],
   );
 
   const stepVariant = useCallback(
     (delta: number) => {
       const poolIdx = activePool.findIndex((v) => v.id === activeVariant.id);
       const baseIdx = poolIdx >= 0 ? poolIdx : 0;
-      const next = activePool[(baseIdx + delta + activePool.length) % activePool.length];
+      const next =
+        activePool[(baseIdx + delta + activePool.length) % activePool.length];
       updateUrl({ view: "focus", variant: next.id });
     },
-    [activePool, activeVariant.id, updateUrl]
+    [activePool, activeVariant.id, updateUrl],
   );
 
   useEffect(() => {
@@ -196,11 +220,11 @@ export function PrototypeShell() {
 
   const likedList = useMemo(
     () => activePool.filter((v) => picks[v.id] === "like"),
-    [activePool, picks]
+    [activePool, picks],
   );
   const cutList = useMemo(
     () => activePool.filter((v) => picks[v.id] === "cut"),
-    [activePool, picks]
+    [activePool, picks],
   );
 
   const copyPicksSummary = useCallback(() => {
@@ -219,7 +243,8 @@ export function PrototypeShell() {
       return [
         {
           title: "Final design",
-          subtitle: "Start, Rules and End + Email use White Desk. Facts, Questions and Region + Goals use Spotlight. Open Rules to compare 4 rules looks; open a question to compare 4 progress looks.",
+          subtitle:
+            "Start, Rules and End + Email use White Desk. Facts, Questions and Region + Goals use Spotlight. Open Rules to compare 4 rules looks; open a question to compare 4 progress looks.",
           variants: [ROUND4_FINAL],
         },
       ];
@@ -228,7 +253,8 @@ export function PrototypeShell() {
       return [
         {
           title: "Round 3 · Pick the layout",
-          subtitle: "Both have your notes: white question area, the 12-segment progress bar and the r2-3 math type. Only the layout differs.",
+          subtitle:
+            "Both have your notes: white question area, the 12-segment progress bar and the r2-3 math type. Only the layout differs.",
           variants: ROUND3_VARIANTS,
         },
       ];
@@ -242,7 +268,8 @@ export function PrototypeShell() {
         },
         {
           title: "Family B · Open Centered + Horizontal Bottom Dock",
-          subtitle: "Merging neon-2 (Quiet Stage) + opus-3 (Spotlight) + sol-4 (Field Notes)",
+          subtitle:
+            "Merging neon-2 (Quiet Stage) + opus-3 (Spotlight) + sol-4 (Field Notes)",
           variants: ROUND2_CENTERED_VARIANTS,
         },
       ];
@@ -257,9 +284,21 @@ export function PrototypeShell() {
       ];
     }
     return [
-      { title: "Round 1 · Neon High", subtitle: "4 variations", variants: NEON_VARIANTS },
-      { title: "Round 1 · Opus 5.5 High", subtitle: "4 variations", variants: OPUS_VARIANTS },
-      { title: "Round 1 · GPT-6.1 Sol High", subtitle: "4 variations", variants: SOL_VARIANTS },
+      {
+        title: "Round 1 · Neon High",
+        subtitle: "4 variations",
+        variants: NEON_VARIANTS,
+      },
+      {
+        title: "Round 1 · Opus 5.5 High",
+        subtitle: "4 variations",
+        variants: OPUS_VARIANTS,
+      },
+      {
+        title: "Round 1 · GPT-6.1 Sol High",
+        subtitle: "4 variations",
+        variants: SOL_VARIANTS,
+      },
     ];
   }, [activePool, roundView]);
 
@@ -275,36 +314,50 @@ export function PrototypeShell() {
                 {roundView === "r4"
                   ? "UNI-320 · Round 4"
                   : roundView === "r3"
-                  ? "UNI-320 · Round 3 Finalists"
-                  : roundView === "r2"
-                    ? "UNI-320 · Round 2 Focused Hybrids"
-                    : "UNI-320 · Round 1 Archive"}
+                    ? "UNI-320 · Round 3 Finalists"
+                    : roundView === "r2"
+                      ? "UNI-320 · Round 2 Focused Hybrids"
+                      : "UNI-320 · Round 1 Archive"}
               </span>
               <h1 className="proto-board-title">
                 {roundView === "r4"
                   ? "Placement Test v2 - Final Flow"
                   : roundView === "r3"
-                  ? "Placement Test v2 - 2 Finalists"
-                  : roundView === "r2"
-                  ? "Placement Test v2 — 4 Refined Hybrids"
-                  : roundView === "r1-liked"
-                    ? "Round 1 — Your 5 Shortlisted Directions"
-                    : "Round 1 — All 12 Original Variations"}
+                    ? "Placement Test v2 - 2 Finalists"
+                    : roundView === "r2"
+                      ? "Placement Test v2 — 4 Refined Hybrids"
+                      : roundView === "r1-liked"
+                        ? "Round 1 — Your 5 Shortlisted Directions"
+                        : "Round 1 — All 12 Original Variations"}
               </h1>
               <p className="proto-board-sub">
-                Compare both layout families side-by-side across all 7 screens &amp; Phone, click 1:1 Focus to tap-test the answer pads, or leave comments on any element with the Vercel toolbar (Comment).
+                Compare both layout families side-by-side across all 7 screens
+                &amp; Phone, click 1:1 Focus to tap-test the answer pads, or
+                leave comments on any element with the Vercel toolbar (Comment).
               </p>
             </div>
             <div className="proto-board-summary">
-              <span className="proto-stat-pill is-like">Liked: {likedList.length}</span>
-              <span className="proto-stat-pill is-cut">Cut: {cutList.length}</span>
-              <button type="button" className="proto-copy-btn" onClick={copyPicksSummary}>
+              <span className="proto-stat-pill is-like">
+                Liked: {likedList.length}
+              </span>
+              <span className="proto-stat-pill is-cut">
+                Cut: {cutList.length}
+              </span>
+              <button
+                type="button"
+                className="proto-copy-btn"
+                onClick={copyPicksSummary}
+              >
                 {copiedPicks ? "Copied picks!" : "Copy picks summary"}
               </button>
             </div>
           </header>
 
-          <div className="proto-filter-row" role="group" aria-label="Switch design round">
+          <div
+            className="proto-filter-row"
+            role="group"
+            aria-label="Switch design round"
+          >
             <button
               type="button"
               className={`proto-filter-chip ${roundView === "r4" ? "is-active" : ""}`}
@@ -353,17 +406,25 @@ export function PrototypeShell() {
 
               <div
                 className={
-                  viewport === "phone" ? "proto-grid-phone" : "proto-grid-desktop"
+                  viewport === "phone"
+                    ? "proto-grid-phone"
+                    : "proto-grid-desktop"
                 }
               >
                 {group.variants.map((v) => {
                   const Comp = v.Component;
                   const vote = picks[v.id];
                   const rendered = (
-                    <div data-variant={v.id} data-screen={screen} style={{ height: "100%" }}>
+                    <div
+                      data-variant={v.id}
+                      data-screen={screen}
+                      style={{ height: "100%" }}
+                    >
                       <Comp
                         screen={screen}
-                        onNavigate={(nextScreen) => updateUrl({ screen: nextScreen })}
+                        onNavigate={(nextScreen) =>
+                          updateUrl({ screen: nextScreen })
+                        }
                         viewport={viewport}
                         childName={childName}
                         onChildNameChange={setChildName}
@@ -378,7 +439,11 @@ export function PrototypeShell() {
                       key={v.id}
                       data-variant={v.id}
                       className={`proto-card ${
-                        vote === "like" ? "is-liked" : vote === "cut" ? "is-cut" : ""
+                        vote === "like"
+                          ? "is-liked"
+                          : vote === "cut"
+                            ? "is-cut"
+                            : ""
                       }`}
                     >
                       <div className="proto-card-bar">
@@ -388,7 +453,9 @@ export function PrototypeShell() {
                             <span className="proto-card-name">{v.name}</span>
                             <span className="proto-card-id">{v.model}</span>
                           </div>
-                          {v.summary && <span className="proto-card-desc">{v.summary}</span>}
+                          {v.summary && (
+                            <span className="proto-card-desc">{v.summary}</span>
+                          )}
                         </div>
                         <div className="proto-card-actions">
                           <button
@@ -408,7 +475,9 @@ export function PrototypeShell() {
                           <button
                             type="button"
                             className="proto-expand-btn"
-                            onClick={() => updateUrl({ view: "focus", variant: v.id })}
+                            onClick={() =>
+                              updateUrl({ view: "focus", variant: v.id })
+                            }
                           >
                             1:1 Focus →
                           </button>
@@ -418,12 +487,17 @@ export function PrototypeShell() {
                       {viewport === "phone" ? (
                         <div className="proto-card-canvas-phone">
                           <div className="proto-phone-mini">
-                            <div className="proto-phone-notch" aria-hidden="true">
+                            <div
+                              className="proto-phone-notch"
+                              aria-hidden="true"
+                            >
                               <span>9:41</span>
                               <span className="proto-phone-pill" />
                               <span>5G</span>
                             </div>
-                            <div className="proto-phone-viewport">{rendered}</div>
+                            <div className="proto-phone-viewport">
+                              {rendered}
+                            </div>
                           </div>
                         </div>
                       ) : (
@@ -445,7 +519,11 @@ export function PrototypeShell() {
               <span>5G</span>
             </div>
             <div className="proto-phone-viewport">
-              <div data-variant={activeVariant.id} data-screen={screen} style={{ height: "100%" }}>
+              <div
+                data-variant={activeVariant.id}
+                data-screen={screen}
+                style={{ height: "100%" }}
+              >
                 <ActiveComponent
                   screen={screen}
                   onNavigate={(nextScreen) => updateUrl({ screen: nextScreen })}
@@ -461,7 +539,11 @@ export function PrototypeShell() {
         </div>
       ) : (
         <div className="proto-stage-desktop">
-          <div data-variant={activeVariant.id} data-screen={screen} style={{ height: "100%" }}>
+          <div
+            data-variant={activeVariant.id}
+            data-screen={screen}
+            style={{ height: "100%" }}
+          >
             <ActiveComponent
               screen={screen}
               onNavigate={(nextScreen) => updateUrl({ screen: nextScreen })}
@@ -475,90 +557,103 @@ export function PrototypeShell() {
         </div>
       )}
 
-      {process.env.NODE_ENV !== "production" && (
-        <>
-          <nav className="proto-bar" aria-label="Prototype switcher">
-            <div className="proto-bar-group">
-              <button
-                type="button"
-                className={`proto-mode-btn ${viewMode === "board" ? "is-active" : ""}`}
-                onClick={() => updateUrl({ view: "board" })}
-              >
-                Board
-              </button>
-              <button
-                type="button"
-                className={`proto-mode-btn ${viewMode === "focus" ? "is-active" : ""}`}
-                onClick={() => updateUrl({ view: "focus", variant: activePool[0]?.id ?? "r2-1" })}
-              >
-                1:1 Focus
-              </button>
-            </div>
+      <>
+        <nav className="proto-bar" aria-label="Prototype switcher">
+          <div className="proto-bar-group">
+            <button
+              type="button"
+              className={`proto-mode-btn ${viewMode === "board" ? "is-active" : ""}`}
+              onClick={() => updateUrl({ view: "board" })}
+            >
+              Board
+            </button>
+            <button
+              type="button"
+              className={`proto-mode-btn ${viewMode === "focus" ? "is-active" : ""}`}
+              onClick={() =>
+                updateUrl({
+                  view: "focus",
+                  variant: activePool[0]?.id ?? "r2-1",
+                })
+              }
+            >
+              1:1 Focus
+            </button>
+          </div>
 
-            {viewMode === "focus" && (
-              <>
-                <span className="proto-bar-sep" aria-hidden="true" />
-                <div className="proto-bar-group">
-                  <button
-                    type="button"
-                    className="proto-arrow"
-                    onClick={() => stepVariant(-1)}
-                    title="Previous variation (Left arrow)"
-                    aria-label="Previous variation"
-                  >
-                    ←
-                  </button>
-                  <select
-                    className="proto-variant-select"
-                    aria-label="Choose design variation"
-                    value={activeVariant.id}
-                    onChange={(e) => updateUrl({ view: "focus", variant: e.target.value })}
-                  >
-                    {activePool.map((v, i) => (
-                      <option key={v.id} value={v.id}>
-                        {i + 1}/{activePool.length} · {v.shortLabel} — {v.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="proto-arrow"
-                    onClick={() => stepVariant(1)}
-                    title="Next variation (Right arrow)"
-                    aria-label="Next variation"
-                  >
-                    →
-                  </button>
-                  <button
-                    type="button"
-                    className={`proto-vp-btn ${picks[activeVariant.id] === "like" ? "is-active" : ""}`}
-                    onClick={() => togglePick(activeVariant.id, "like")}
-                  >
-                    {picks[activeVariant.id] === "like" ? "Liked ✓" : "Like"}
-                  </button>
-                </div>
-              </>
-            )}
-
-            <span className="proto-bar-sep" aria-hidden="true" />
-
-            <div className="proto-screens" role="tablist" aria-label="Test flow screens">
-              {SCREEN_ORDER.map((s) => (
+          {viewMode === "focus" && (
+            <>
+              <span className="proto-bar-sep" aria-hidden="true" />
+              <div className="proto-bar-group">
                 <button
-                  key={s.id}
                   type="button"
-                  role="tab"
-                  aria-selected={screen === s.id}
-                  className={`proto-tab ${screen === s.id ? "is-active" : ""}`}
-                  onClick={() => updateUrl({ screen: s.id })}
+                  className="proto-arrow"
+                  onClick={() => stepVariant(-1)}
+                  title="Previous variation (Left arrow)"
+                  aria-label="Previous variation"
                 >
-                  {s.label}
+                  ←
                 </button>
-              ))}
-            </div>
+                <select
+                  className="proto-variant-select"
+                  aria-label="Choose design variation"
+                  value={activeVariant.id}
+                  onChange={(e) =>
+                    updateUrl({ view: "focus", variant: e.target.value })
+                  }
+                >
+                  {activePool.map((v, i) => (
+                    <option key={v.id} value={v.id}>
+                      {i + 1}/{activePool.length} · {v.shortLabel} — {v.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="proto-arrow"
+                  onClick={() => stepVariant(1)}
+                  title="Next variation (Right arrow)"
+                  aria-label="Next variation"
+                >
+                  →
+                </button>
+                <button
+                  type="button"
+                  className={`proto-vp-btn ${picks[activeVariant.id] === "like" ? "is-active" : ""}`}
+                  onClick={() => togglePick(activeVariant.id, "like")}
+                >
+                  {picks[activeVariant.id] === "like" ? "Liked ✓" : "Like"}
+                </button>
+              </div>
+            </>
+          )}
 
+          <span className="proto-bar-sep" aria-hidden="true" />
+
+          <div
+            className="proto-screens"
+            role="tablist"
+            aria-label="Test flow screens"
+          >
+            {SCREEN_ORDER.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={screen === s.id}
+                className={`proto-tab ${screen === s.id ? "is-active" : ""}`}
+                onClick={() => updateUrl({ screen: s.id })}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {process.env.NODE_ENV !== "production" && (
             <span className="proto-bar-sep" aria-hidden="true" />
+          )}
 
+          {process.env.NODE_ENV !== "production" && (
             <div className="proto-bar-group">
               <button
                 type="button"
@@ -575,15 +670,17 @@ export function PrototypeShell() {
                 Phone
               </button>
             </div>
-          </nav>
+          )}
+        </nav>
 
+        {process.env.NODE_ENV !== "production" && (
           <Agentation
             endpoint="http://localhost:4747"
             appName="Unica Learning · UNI-320 Placement v2"
             identifyingAttributes={IDENTIFYING_ATTRS}
           />
-        </>
-      )}
+        )}
+      </>
     </div>
   );
 }
