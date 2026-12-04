@@ -3,7 +3,7 @@
 // byte for byte the book of the frozen file. One contract runs on the memory store and on the Supabase store over a fake
 // PostgREST (with its 1,000-row cap). The live tables are probed in a rolled-back transaction (docs/workbook-v2-bank.md).
 import { existsSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBook, PART_OF_BOOK, planBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
@@ -23,10 +23,54 @@ import { fakeBankSupabase, named as renamed, withExtraQuestions } from "./store.
 import { supabaseBankStore } from "./supabase-store";
 import type { BankStore, LevelRows, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
 
+/**
+ * freezeBank gives the same result for the same draft and options (freeze-bank.ts), and its drawings take seconds for a
+ * full level. Each draft is drawn and checked in full the first time; the same draft again (the memory and the Supabase
+ * store run one contract, and tests freeze the same levels) gets a copy of that result. Only the renderers of
+ * quickRenderer share results: a test that reads what a renderer drew makes its own.
+ */
+const { quick } = vi.hoisted(() => ({ quick: new WeakSet<object>() }));
+vi.mock("@/lib/workbook-v2/build/freeze-bank", async (original) => {
+  const real = await original<typeof import("@/lib/workbook-v2/build/freeze-bank")>();
+  const { canonicalJson, sha256 } = await import("@/lib/workbook-v2/hash");
+  /** Whether JSON keeps all of a value: canonical JSON would lose undefined, NaN, -0, a Map or a class. */
+  const isJson = (one: unknown): boolean => typeof one === "string" || typeof one === "boolean" || one === null
+    || (typeof one === "number" && Number.isFinite(one) && !Object.is(one, -0))
+    || (Array.isArray(one) && Object.keys(one).length === one.length && one.every(isJson))
+    || (typeof one === "object" && !Array.isArray(one) && [Object.prototype, null].includes(Object.getPrototypeOf(one)) && Object.values(one as object).every(isJson));
+  const ids = new WeakMap<object, number>();
+  let lastId = 0;
+  const idOf = (one: unknown) => (one !== null && typeof one === "object" ? (ids.get(one) ?? ids.set(one, ++lastId).get(one)) : one);
+  const results = new Map<string, Awaited<ReturnType<typeof real.freezeBank>>>();
+  const freezeBank: typeof real.freezeBank = async (draft, renderer, options = {}) => {
+    const { shapes, templates, ...rest } = options;
+    if (!quick.has(renderer) || !isJson(draft) || !isJson(rest)) return real.freezeBank(draft, renderer, options);
+    // The order of keys differs between the stores and changes nothing; the shapes and templates are known by identity.
+    const key = sha256(canonicalJson({ draft, rest, shapes: idOf(shapes) ?? null, templates: idOf(templates) ?? null }));
+    const known = results.get(key);
+    if (known) return structuredClone(known);
+    const result = await real.freezeBank(draft, renderer, options);
+    results.set(key, structuredClone(result));
+    return result;
+  };
+  return { ...real, freezeBank };
+});
+
+/** A fake renderer whose drawings no test reads, so a freeze with it may reuse the result of the same draft. */
+function quickRenderer(): Renderer {
+  const renderer = fakeRenderer();
+  quick.add(renderer);
+  return renderer;
+}
+
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
+// Each test has stores of its own, so a tag is unique within its test, and a test makes the same drafts every time.
 let tags = 0;
-const freshTag = () => `fz${Date.now().toString(36)}${++tags}`;
+const freshTag = () => `fz${++tags}`;
+beforeEach(() => {
+  tags = 0;
+});
 const levelOf = (draft: Rec) => String((draft.level as Rec).id);
 
 /** The pinned Typst when it is installed (always in the engine CI job), else the fake renderer that draws the model. */
@@ -159,7 +203,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       const review = (kind: "sheet" | "question", key: string) => reviewItem(store, { level_id: levelId, item_kind: kind, item_key: key, revision: 2, reviewer: "Test reviewer", decision: "approved", comment: "Checked again." });
       expect(await review("sheet", String(sheet.id))).toMatchObject({ ok: true });
       expect(await review("question", question)).toMatchObject({ ok: true });
-      const frozen = await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
       expect(frozen).toMatchObject({ version: 1, name: snapshotName(levelId, 1) });
 
@@ -261,7 +305,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       const levelId = levelOf(draft);
       // Topic 9 takes topic 8's row as well: those 15 questions are shared, so topic 8 has none left and is not tested.
       await withTestRows(store, levelId, { 9: [...TEST_ROWS[9], { ...TEST_ROWS[8][0], id: "borrowed" }] });
-      const frozen = await freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
       // fact.add of table k has 21 - k questions, fact.sub of table k has k + 1, fact.mul of one table 11.
       const counts = [21, 20, 19, 18, 17, 16, 15, 0, 16, 17, 18, 19, 20, 21, 22, 22, 22, 22, 22, 25];
@@ -330,7 +374,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       }
       // A link to a topic of a lower level that its frozen snapshot calls untested.
       await withTestRows(store, levelId, {});
-      const elsewhere = await freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-20", false]]) });
+      const elsewhere = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-20", false]]) });
       expect(elsewhere).toMatchObject({ ok: false, problems: ["Topic 3-8 builds on 2-20, which is not tested: a topic builds only on tested topics."] });
       // A write whose flags are not true or false, or that calls a topic tested with no test rows.
       const rows = await store.readLevel(levelId);
@@ -361,7 +405,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         await approveAll(store, levelOf(draft));
         return levelOf(draft);
       };
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
 
       const calc1 = await named("Calc 1", ["12-20"]);
       expect((await store.readLevel(calc1)).level).toMatchObject({ display_name: "Calc 1", position: 13 });
@@ -393,7 +437,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("checks a level against the frozen levels in the store: its links into them, and questions no two levels share", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const level = (name: string, links: Record<number, string[]>, change?: (draft: Rec) => Rec) => namedLevel(store, name, links, change);
       // Level 2 is frozen with topic 2-10 untested: it has no test rows.
       const two = await level("2", {}, untestedTen);
@@ -407,7 +451,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
         "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
       ] });
       // testedElsewhere never speaks for a level that has a frozen snapshot: the snapshot decides.
-      const claimed = await freezeLevel(store, three, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-25", true], ["2-10", true]]) });
+      const claimed = await freezeLevel(store, three, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-25", true], ["2-10", true]]) });
       expect(claimed).toEqual({ ok: false, test: expect.any(Array), problems: [
         "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
         "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
@@ -439,7 +483,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses a write when another level was frozen while the level was checked, and the freeze run again sees that level", async () => {
       const { store } = makeStore();
-      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       // Level 3 builds on 2-10 while Level 2 is not frozen yet; Level 2 is frozen with 2-10 untested between the checks
       // of Level 3 and its write.
       const two = await namedLevel(store, "2", {}, untestedTen);
@@ -463,7 +507,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses a write when another frozen level moved to another place on the ladder while the level was checked", async () => {
       const { store } = makeStore();
-      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
       expect(await freeze(store, two)).toMatchObject({ ok: true });
       const three = await namedLevel(store, "3", {}, (draft) => withOwnPrompts(draft, "L3"));
@@ -484,7 +528,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses to freeze a renamed level again when a frozen level above builds on a topic of its old name", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
       expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
       const three = await namedLevel(store, "3", { 5: ["2-7"] }, (draft) => withOwnPrompts(draft, "L3"));
@@ -502,7 +546,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses to freeze a level again when a frozen level above builds on a topic it would leave untested, and the write refuses it too", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
       expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
       const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
@@ -522,7 +566,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses a link into a frozen level that was moved to this level's place on the ladder or above it", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {}, untestedTen);
       expect(await freeze(two)).toMatchObject({ ok: true });
       await moveLevel(store, two, 40);
@@ -535,7 +579,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses to freeze a level moved above a frozen level that builds on it, even with the linked topic tested, and the write refuses it too", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
       expect(await freeze(two)).toMatchObject({ ok: true, version: 1 });
       const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
@@ -556,7 +600,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
 
     it("refuses at the write a link into a frozen level moved above this level, even to a tested topic, and keeps a link into a frozen level below by place even when its name is higher", async () => {
       const { store } = makeStore();
-      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
       expect(await freeze(two)).toMatchObject({ ok: true });
       await moveLevel(store, two, 40);
@@ -583,7 +627,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       (draft.level as Rec).id = longId;
       expect(await importDraft(draft, store)).toMatchObject({ ok: true });
       await approveAll(store, longId);
-      const result = await freezeLevel(store, longId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const result = await freezeLevel(store, longId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       expect(result).toMatchObject({ ok: true, name: expect.stringMatching(/^[a-z0-9][a-z0-9-]{0,63}$/), snapshot: { level: { id: longId } } });
       if (!result.ok) throw new Error(result.problems.join("\n"));
       expect(recs(result.snapshot.sheets).map((s) => s.id)).toEqual(recs(draft.sheets).map((s) => s.id));
@@ -759,7 +803,7 @@ describe("the checks of a freeze", () => {
       ((content.front as Rec).rows as Rec[])[0].limits = { questions: ["no-such-question"] };
     });
     await approveAll(store, levelOf(draft));
-    const result = await freezeLevel(store, levelOf(draft), { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+    const result = await freezeLevel(store, levelOf(draft), { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
     expect(result.ok ? "" : result.problems.join("\n")).toMatch(/no-such-question/);
   });
 
@@ -775,14 +819,14 @@ describe("the checks of a freeze", () => {
       (content.front as Rec).rows = [{ ...oneCarry, id: "harder", items: 1 }, { ...noCarry, id: "easier", items: 1 }].map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "basis")));
     });
     await approveAll(store, levelOf(draft));
-    const result = await freezeLevel(store, levelOf(draft), { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+    const result = await freezeLevel(store, levelOf(draft), { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
     expect(result.ok ? [] : result.problems).toContain(`Sheet "${id}", front side, row "easier": this row is easier than the row above it.`);
   });
 
   it("refuses a level name that is not a level, a missing level and a freeze with no person", async () => {
     const store = memoryBankStore();
     const draft = await importedLevel(store, freshTag());
-    const options = { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE };
+    const options = { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE };
     expect(await freezeLevel(store, "synth-test-none", options)).toEqual({ ok: false, problems: ['There is no bank level "synth-test-none".'] });
     expect(await freezeLevel(store, levelOf(draft), { ...options, frozenBy: " " })).toMatchObject({ ok: false });
     const level = store.tables.levels.get(levelOf(draft));
@@ -798,7 +842,7 @@ describe("the checks of a freeze", () => {
     recs(draft.topics)[0].title = "basis";
     expect(await importDraft(draft, store)).toMatchObject({ ok: true });
     await approveAll(store, levelOf(draft));
-    const frozen = await freezeLevel(store, levelOf(draft), { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+    const frozen = await freezeLevel(store, levelOf(draft), { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     expect(recs(frozen.snapshot.topics)[0].title).toBe("basis");
     expect(JSON.stringify(frozen.snapshot)).not.toContain(SENTINEL);
