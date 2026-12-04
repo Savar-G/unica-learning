@@ -1,5 +1,5 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
-import { isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
@@ -177,7 +177,8 @@ function checkMarks(page: PageModel, live: Rect, tell: Tell): void {
   for (const [id, mark] of marks) if (corners[id] && !corners[id](mark.rect)) tell(`"${id}" is not in its corner`);
 }
 
-function checkArea(answer: Region, reach: Region, part: AnswerPart, tell: Tell): void {
+/** `open` is a page of the answer-box test whose areas print with no box. */
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell): void {
   const { rect } = answer;
   const needed = Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
   if (rect.w < needed - EPSILON || rect.h < ANSWER.minHeight - EPSILON) tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${ANSWER.minHeight}`);
@@ -189,7 +190,8 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, tell: Tell):
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline;
-  if (!isOutline || more.length > 0) tell(`${regionName(answer)} must have one outline, which is its rectangle`);
+  if (open && answer.ink.length > 0) tell(`${regionName(answer)} is on a page with no answer boxes and must print nothing`);
+  if (!open && (!isOutline || more.length > 0)) tell(`${regionName(answer)} must have one outline, which is its rectangle`);
   for (const [tooSmall, where] of space) if (tooSmall) tell(`${regionName(reach)} does not leave enough space ${where} ${regionName(answer)}`);
 }
 
@@ -253,7 +255,7 @@ function checkParts(page: PageModel, item: BookItem, question: Region | undefine
     if (!answer || !reach) continue;
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    checkArea(answer, reach, part, tell);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell);
     if (question) (item.face.kind === "column" ? checkBelow : checkInLine)(answer, question, tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !near(answer.rect.y, areas[0].rect.y)) tell(`${regionName(answer)} is not in the line of ${regionName(areas[0])}`);
@@ -378,6 +380,23 @@ function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell):
   }
 }
 
+/**
+ * The panel of a worked example: at most one, above every question, with only its border and its label. What it shows is
+ * checked by the example step (UNI-250).
+ */
+function checkExample(page: PageModel, tell: Tell): void {
+  const panels = page.regions.filter((r) => r.role === "example");
+  if (panels.length > 1) tell(`there must be at most one example, not ${panels.length}`);
+  const [panel] = panels;
+  if (!panel) return;
+  const slots = page.regions.filter((r) => r.role === "slot");
+  if (slots.some((s) => s.rect.y < bottom(panel.rect) - EPSILON)) tell(`${regionLocation(panel)} must be above the questions`);
+  const { outline, label } = PRINT_RULES.example;
+  const [border, name, ...more] = panel.ink;
+  const isBorder = border?.kind === "outline" && border.width === outline && near(border.rect.x, panel.rect.x) && near(border.rect.y, panel.rect.y) && near(border.rect.w, panel.rect.w) && near(border.rect.h, panel.rect.h);
+  if (!isBorder || name?.kind !== "text" || name.text !== label.text || more.length > 0) tell(`${regionLocation(panel)} must print its border and the label "${label.text}" only`);
+}
+
 function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   if (page.size.w !== PAPER.w || page.size.h !== PAPER.h) tell(`the paper must be ${PAPER.w} by ${PAPER.h} points`);
   checkEdges(page, live, tell);
@@ -385,6 +404,7 @@ function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   checkFrame(page, tell);
   checkQr(page, live, tell);
   checkMarks(page, live, tell);
+  checkExample(page, tell);
   for (const problem of framePrintProblems(page, live)) tell(problem);
   for (const problem of timeLogProblems(page, live)) tell(problem);
 }

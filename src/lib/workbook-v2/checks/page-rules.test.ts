@@ -665,3 +665,41 @@ describe("the work area of a stack", () => {
     expect(problemsOf(book).join()).toMatch(/"work-1" is [\d.]+ by [\d.]+ points and needs 38 by 140/);
   });
 });
+
+describe("the answer-box test and the worked example", () => {
+  const openPage = (strip: boolean) => {
+    const book = goodBook();
+    const page = { ...book.pages[0], template: `${book.pages[0].template}-open` };
+    if (strip) page.regions = page.regions.map((r) => (r.role === "answer" ? { ...r, ink: [] } : r));
+    return { page, items: book.items };
+  };
+
+  it("a page with no answer boxes prints nothing in its answer areas, and breaks no other rule", () => {
+    const { page, items } = openPage(true);
+    expect(checkPage(page, items)).toEqual([]);
+    expect(checkPage(openPage(false).page, items).join("\n")).toMatch(/"answer-1" is on a page with no answer boxes and must print nothing/);
+  });
+
+  it("a page with answer boxes needs the box of each area", () => {
+    const book = goodBook();
+    const page = { ...book.pages[0], regions: book.pages[0].regions.map((r) => (r.role === "answer" ? { ...r, ink: [] } : r)) };
+    expect(checkPage(page, book.items).join("\n")).toMatch(/"answer-1" must have one outline, which is its rectangle/);
+  });
+
+  const withPanel = (y: number, label = "Solution", count = 1) => {
+    const book = goodBook();
+    const page = book.pages[0];
+    const rect = { x: 91, y, w: 484, h: 20 };
+    const panel = (i: number): Region => ({ id: `${page.id}/example`, role: "example", rect: { ...rect, y: rect.y + i }, item: null, part: null, ink: [
+      { kind: "outline", rect: { ...rect, y: rect.y + i }, color: "black", width: 0.75 },
+      { kind: "text", rect: { x: 97, y: rect.y + i + 1, w: 200, h: 18 }, color: "black", text: label, size: 12, weight: 600, align: "left" },
+    ] });
+    return checkPage({ ...page, regions: [...page.regions, ...Array.from({ length: count }, (_, i) => panel(i))] }, book.items).join("\n");
+  };
+
+  it.each<[string, string, RegExp]>([
+    ["below the first question", withPanel(200), /"example" at \(91, 200, 484 by 20\) must be above the questions/],
+    ["with another label", withPanel(200, "[Sol]"), /must print its border and the label "Solution" only/],
+    ["twice", withPanel(200, "Solution", 2), /there must be at most one example, not 2/],
+  ])("a worked example %s is a problem", (_name, problems, wanted) => expect(problems).toMatch(wanted));
+});

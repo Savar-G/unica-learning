@@ -10,7 +10,7 @@ import { questionRows, regionsByItem } from "../checks/printed-answers";
 import type { Answer, BookItem, Face, Side } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { itemRegions } from "../layout/build-pages";
-import { TEMPLATES, type Needs, type PageTemplate } from "../layout/templates";
+import { LAYOUTS, type Needs, type PageTemplate } from "../layout/templates";
 import { shapeLibrary, type Item, type Shape, type ShapeLibrary } from "../shapes";
 import { questionKey } from "../shapes/shape";
 import { sampleBook, unfilledSides } from "./shape-book";
@@ -122,7 +122,7 @@ class Harness {
     this.watched = Object.assign(Object.create(this.shape) as Shape, { generate: (limits: unknown, seed: string) => this.generate(limits as Limits, seed) });
   }
 
-  get templates(): PageTemplate[] { return [...(this.options.templates ?? TEMPLATES).values()]; }
+  get templates(): PageTemplate[] { return [...(this.options.templates ?? LAYOUTS).values()]; }
 
   /** The first failure of each check is kept. */
   tell(check: Check, detail: string): null {
