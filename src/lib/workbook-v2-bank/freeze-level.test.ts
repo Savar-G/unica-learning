@@ -376,12 +376,18 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       if (!frozen2.ok) throw new Error(frozen2.problems.join("\n"));
       expect(frozen2.snapshot.level).toMatchObject({ name: "Calc 2" });
 
-      const up = 'which comes later in the ladder: a topic builds only on topics before it.';
-      for (const [name, link] of [["12", "Calc 1-1"], ["Calc 1", "Calc 2-1"], ["Calc 1", "13-1"]] as const) {
+      // A link into a frozen level goes by the places on the ladder; a link into a level with no snapshot, by the names.
+      const notBelow = (target: string) => `and the frozen ${target} is not below this level on the ladder: a topic builds only on topics of the levels below.`;
+      const cases = [
+        ["12", "Calc 1-1", `Topic 12-2 builds on Calc 1-1, ${notBelow("Calc 1")}`, "do not point to a tested topic of a frozen level below this level on the ladder"],
+        ["Calc 1", "Calc 2-1", `Topic Calc 1-2 builds on Calc 2-1, ${notBelow("Calc 2")}`, "do not point to a tested topic of a frozen level below this level on the ladder"],
+        ["Calc 1", "13-1", 'Topic Calc 1-2 builds on "13-1", which comes later in the ladder: a topic builds only on topics before it.', "do not point to an earlier topic"],
+      ] as const;
+      for (const [name, link, problem, refusal] of cases) {
         const levelId = await named(name, [link]);
-        expect(await freeze(levelId), `${name} -> ${link}`).toEqual({ ok: false, problems: [`Topic ${name}-2 builds on "${link}", ${up}`] });
+        expect(await freeze(levelId), `${name} -> ${link}`).toEqual({ ok: false, problems: [problem] });
         expect(await store.writeSnapshot(writeOf(await store.readLevel(levelId), 1)), `${name} -> ${link}`)
-          .toMatchObject({ ok: false, problem: expect.stringContaining(`do not point to an earlier topic: ${name}-2 -> ${link}`) });
+          .toMatchObject({ ok: false, problem: expect.stringContaining(`${refusal}: ${name}-2 -> ${link}`) });
       }
     }, 120_000);
 
@@ -527,7 +533,7 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await store.readSnapshots(three)).toEqual([]);
     }, 120_000);
 
-    it("refuses to freeze a level moved above a frozen level that builds on it when a linked topic would be left untested, and the write refuses it too", async () => {
+    it("refuses to freeze a level moved above a frozen level that builds on it, even with the linked topic tested, and the write refuses it too", async () => {
       const { store } = makeStore();
       const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
       const two = await namedLevel(store, "2", {});
@@ -535,17 +541,38 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
       expect(await freeze(three)).toMatchObject({ ok: true });
 
+      // Level 3 at position 3 builds on 2-10, so Level 2 at position 40 would sit above a level that builds on it.
       await moveLevel(store, two, 40);
-      await withTestRows(store, two, { 10: undefined });
       expect(await freeze(two)).toEqual({ ok: false, test: expect.any(Array), problems: [
-        "Topic 3-5 of the frozen Level 3 builds on 2-10, which this level would leave untested: a topic builds only on tested topics.",
+        "Topic 3-5 of the frozen Level 3 builds on 2-10, and the frozen Level 3 is not above this level on the ladder: a topic builds only on topics of the levels below.",
       ] });
       expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(two), 2))).toEqual({ ok: false, problem:
-        `bank level ${two}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: 3-5 -> 2-10` });
+        `bank level ${two}: these builds-on links of other frozen levels come from a level that is not above this level on the ladder: 3-5 -> 2-10` });
       expect((await store.readSnapshots(two)).map((s) => s.version)).toEqual([1]);
-      // With 2-10 tested again, Level 2 freezes again at its new place.
-      await withTestRows(store, two, {});
+      // Back at position 2, below Level 3, with 2-10 tested, Level 2 freezes again.
+      await moveLevel(store, two, 2);
       expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
+    }, 120_000);
+
+    it("refuses at the write a link into a frozen level moved above this level, even to a tested topic, and keeps a link into a frozen level below by place even when its name is higher", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: fakeRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(two)).toMatchObject({ ok: true });
+      await moveLevel(store, two, 40);
+      const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(three), 1))).toEqual({ ok: false, problem:
+        `bank level ${three}: these builds-on links do not point to a tested topic of a frozen level below this level on the ladder: 3-5 -> 2-10` });
+      expect(await store.readSnapshots(three)).toEqual([]);
+
+      // Level 4 at position 50 sits above Level 2 at position 40, so a link of it to 2-10 holds, though 2 < 4 by name too;
+      // and Level 1 frozen at position 60 may build on Level 4 below it, though 4 is a higher name than 1.
+      const four = await namedLevel(store, "4", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L4"));
+      await moveLevel(store, four, 50);
+      expect(await freeze(four)).toMatchObject({ ok: true });
+      const one = await namedLevel(store, "1", { 5: ["4-3"] }, (draft) => withOwnPrompts(draft, "L1"));
+      await moveLevel(store, one, 60);
+      expect(await freeze(one)).toMatchObject({ ok: true });
     }, 120_000);
 
     it("freezes a level with a maximum-length id and keeps the original level and sheet keys", async () => {

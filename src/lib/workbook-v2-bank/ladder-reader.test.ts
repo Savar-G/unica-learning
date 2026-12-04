@@ -13,7 +13,7 @@ import { frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems } from
 import { fakeBankSupabase, named } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
 import { testReport, withTestedFlags } from "./test-topics";
-import type { BankStore } from "./types";
+import type { BankLevelStatus, BankStore } from "./types";
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
@@ -51,12 +51,29 @@ async function moveLevel(store: BankStore, levelId: string, display_name: string
   if (!written.ok) throw new Error(written.problem);
 }
 
+/** Sets the state of a level, as an admin edit of bank_levels would. */
+async function setStatus(store: BankStore, levelId: string, status: BankLevelStatus): Promise<void> {
+  const rows = await store.readLevel(levelId);
+  if (!rows.level) throw new Error(`no level ${levelId}`);
+  const written = await store.writeLevel({ expected: rows.version, level: { ...rows.level, status }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] });
+  if (!written.ok) throw new Error(written.problem);
+}
+
 /**
- * Writes the level's first snapshot with the tested flags its own topics give, and no check against the other levels:
- * a snapshot that a freeze before those checks could have written.
+ * Writes the level's first snapshot with the tested flags its own topics give, and no check against the other levels
+ * (each other level is retired for the write and brought back after it): a snapshot that a freeze before those checks
+ * could have written.
  */
 async function writeUnchecked(store: BankStore, draft: Rec): Promise<void> {
   const levelId = levelOf(draft);
+  const aside = (await store.readLevels()).filter((level) => level.id !== levelId && level.status !== "retired");
+  for (const level of aside) await setStatus(store, level.id, "retired");
+  try { await writeFirstSnapshot(store, levelId); } finally {
+    for (const level of aside) await setStatus(store, level.id, level.status);
+  }
+}
+
+async function writeFirstSnapshot(store: BankStore, levelId: string): Promise<void> {
   const rows = await store.readLevel(levelId);
   const name = `${levelId}-v1`;
   const snapshot = frozenSnapshot(rows, name);

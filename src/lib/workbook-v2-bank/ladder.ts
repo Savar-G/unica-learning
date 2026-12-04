@@ -64,11 +64,15 @@ function keyTopicsOf(level: Rec): number[] | null {
 const groupSizes = (keys: readonly number[]): number[] => keys.map((key, i) => key - (keys[i - 1] ?? 0));
 const goodSize = (size: number): boolean => size >= LADDER_RULES.groupTopics.min && size <= LADDER_RULES.groupTopics.max;
 
-/** Why a builds-on link of topic `number` of level `levelName` does not point to a topic earlier in the ladder, or null. */
-function wrongWay(link: unknown, levelName: string, number: number): string | null {
+/**
+ * Why a builds-on link of topic `number` of level `levelName` does not point to a topic earlier in the ladder, or null. A
+ * link into another frozen level (`frozen`, by name) goes by the places on the ladder instead (links-from-above.ts).
+ */
+function wrongWay(link: unknown, levelName: string, number: number, frozen: ReadonlySet<string>): string | null {
   const on = topicCodeParts(link);
   if (!on) return "which is not a topic code, such as 2-18 or Calc 1-4";
   if (on.levelName === levelName && on.topic === number) return "which is the topic itself";
+  if (on.levelName !== levelName && frozen.has(on.levelName)) return null;
   return comesBefore(on, levelName, number) ? null : "which comes later in the ladder: a topic builds only on topics before it";
 }
 
@@ -80,7 +84,7 @@ const groupCount = (n: number) => (n === 1 ? "1 group" : `${n} groups`);
  * without exactly 3 groups, a group outside 6 to 8 topics or a last group that does not end at the last topic, a topic with
  * more than 2 builds-on links, and a link that points to the topic itself or up the ladder.
  */
-export function ladderProblems(draft: Rec): string[] {
+export function ladderProblems(draft: Rec, frozen: ReadonlySet<string> = new Set()): string[] {
   const level = draft.level as Rec;
   const topics = recs(draft.topics);
   const keys = keyTopicsOf(level);
@@ -100,7 +104,7 @@ export function ladderProblems(draft: Rec): string[] {
     const links = linksOf(topic);
     if (links.length > LADDER_RULES.mostLinks) problems.push(`Topic ${String(topic.code)} has ${links.length} builds-on links, and a topic has at most 2.`);
     for (const link of links) {
-      const why = wrongWay(link, String(level.name), i + 1);
+      const why = wrongWay(link, String(level.name), i + 1, frozen);
       if (why) problems.push(`Topic ${String(topic.code)} builds on ${JSON.stringify(link)}, ${why}.`);
     }
   });
@@ -111,7 +115,7 @@ export function ladderProblems(draft: Rec): string[] {
  * The refusal of a snapshot write whose ladder breaks a rule, in the words of bank_freeze_level, or null. The write checks
  * a level's groups only when it has a list of them: a level without groups is refused by freezeLevel, before any write.
  */
-export function ladderStoreProblem(levelId: string, snapshot: Rec): string | null {
+export function ladderStoreProblem(levelId: string, snapshot: Rec, frozen: ReadonlySet<string> = new Set()): string | null {
   const level = isRec(snapshot.level) ? snapshot.level : {};
   const topics = recs(snapshot.topics);
   const keys = keyTopicsOf(level);
@@ -121,7 +125,7 @@ export function ladderStoreProblem(levelId: string, snapshot: Rec): string | nul
   }
   const crowded = topics.filter((topic) => linksOf(topic).length > LADDER_RULES.mostLinks).map((topic) => String(topic.code));
   if (crowded.length > 0) return `bank level ${levelId}: these topics have more than 2 builds-on links: ${crowded.join(", ")}`;
-  const wrong = topics.flatMap((topic, i) => linksOf(topic).filter((link) => wrongWay(link, String(level.name), i + 1)).map((link) => `${String(topic.code)} -> ${String(link)}`));
+  const wrong = topics.flatMap((topic, i) => linksOf(topic).filter((link) => wrongWay(link, String(level.name), i + 1, frozen)).map((link) => `${String(topic.code)} -> ${String(link)}`));
   if (wrong.length > 0) return `bank level ${levelId}: these builds-on links do not point to an earlier topic: ${wrong.join(", ")}`;
   return null;
 }

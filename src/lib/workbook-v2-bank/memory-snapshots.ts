@@ -9,12 +9,14 @@
 // frozen levels are not the ones the write names, at the places it names (expectedOtherSnapshots), or, with
 // 20261203235000_bank_freeze_hardening_v3, when a builds-on link of any other frozen level (wherever it is on the
 // ladder), into the level's name now or the name of its latest snapshot, would point to a topic that the snapshot leaves
-// untested or does not have (links-from-above.ts). Each write checks and writes with no await
+// untested or does not have (links-from-above.ts), and, with 20261204001500_bank_freeze_hardening_v4, when a builds-on
+// link between this level and another frozen level, either way, does not point down the ladder by position to a tested
+// topic. Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
 // the checks against the other levels.
 import { ladderStoreProblem } from "./ladder";
 import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
-import { frozenHeaderName, linksFromAbove } from "./links-from-above";
+import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
 import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
 import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import { testStoreProblem, withoutTested } from "./test-topics";
@@ -83,8 +85,14 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
+    const levelName = rows.level?.display_name ?? "";
+    const position = rows.level?.position ?? 0;
+    const itemsOf = (snapshotId: string, kind: string) => (tables.snapshotItems.get(snapshotId) ?? []).filter((item) => item.kind === kind).map((item) => item.content as Record<string, unknown>);
+    const frozenOthers: FrozenOther[] = others.flatMap(({ level, latest }) => (latest
+      ? [{ levelName: level.display_name, names: [level.display_name, ...frozenHeaderName(itemsOf(latest.id, "level")[0])], position: level.position, topics: itemsOf(latest.id, "topic") }]
+      : []));
     const working = frozenSnapshot(rows, write.name) ?? {};
-    const ladder = ladderStoreProblem(levelId, working);
+    const ladder = ladderStoreProblem(levelId, working, frozenNames(frozenOthers, levelName));
     if (ladder) return { ok: false, problem: ladder };
     // The working copy's topics, with the tested flags that the write gives them, as bank_freeze_level reads them.
     const flags = new Map(write.items.filter((item) => item.kind === "topic" && Object.hasOwn(item.content, "tested")).map((item) => [item.key, item.content.tested]));
@@ -92,13 +100,18 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     const wordSheets = new Set(rows.sheets.filter((sheet) => sheet.status !== "retired" && sheet.kind === "word").map((sheet) => sheet.sheet_id));
     const test = testStoreProblem(levelId, (working.level as Record<string, unknown> | undefined)?.groups, topics, wordSheets);
     if (test) return { ok: false, problem: test };
-    const frozenOthers = others.flatMap(({ level, latest }) => (latest
-      ? [{ levelName: level.display_name, topics: (tables.snapshotItems.get(latest.id) ?? []).filter((item) => item.kind === "topic").map((item) => item.content as Record<string, unknown>) }]
-      : []));
+    const into = linksIntoFrozen(topics, levelName, position, frozenOthers);
+    if (into.length > 0) {
+      return { ok: false, problem: `bank level ${levelId}: these builds-on links do not point to a tested topic of a frozen level below this level on the ladder: ${into.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
+    }
     const mine = write.items.filter((item) => item.kind === "topic").map((item) => ({ code: String(item.content.code), tested: item.content.tested === true }));
     const previous = latestOf(levelId);
-    const previousName = previous ? frozenHeaderName((tables.snapshotItems.get(previous.id) ?? []).find((item) => item.kind === "level")?.content) : [];
-    const broken = linksFromAbove(frozenOthers, [rows.level?.display_name ?? "", ...previousName], mine);
+    const previousName = previous ? frozenHeaderName(itemsOf(previous.id, "level")[0]) : [];
+    const broken = linksFromAbove(frozenOthers, [levelName, ...previousName], position, mine);
+    const below = broken.filter((b) => b.why === "order");
+    if (below.length > 0) {
+      return { ok: false, problem: `bank level ${levelId}: these builds-on links of other frozen levels come from a level that is not above this level on the ladder: ${below.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
+    }
     if (broken.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: ${broken.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
     }

@@ -4,7 +4,9 @@
 // (test-topics.ts), read against the other frozen levels in the store: a builds-on link into a frozen level must point
 // to a tested topic of a level below on the ladder (by position), and no question may be one another frozen level
 // gives, or crowd out a topic of that level (own-questions.ts); a builds-on link of any other frozen level into this
-// level must still point to a tested topic of it, wherever that level is on the ladder now (links-from-above.ts); freezeBank runs every check of a full level; and the snapshot is written as insert-only items,
+// level must come from a level above it on the ladder (by position) and point to a tested topic of it, and a link into
+// another frozen level goes by the places on the ladder, never the level names (links-from-above.ts); freezeBank runs
+// every check of a full level; and the snapshot is written as insert-only items,
 // one per item, with its content only (never `basis`). The write names the other frozen levels the checks read, so it is
 // refused when another level was frozen in between.
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
@@ -16,7 +18,7 @@ import { ladderProblems } from "./ladder";
 import { shortTopics, snapshotKeys } from "./ladder-level";
 import { frozenLevels, type FrozenLevel } from "./ladder-reader";
 import { isLevelName, LEVEL_NAME_RULE, levelLabel, topicCodeParts } from "./level-names";
-import { frozenHeaderName, linksFromAbove } from "./links-from-above";
+import { frozenHeaderName, frozenNames, linksFromAbove, type FrozenOther } from "./links-from-above";
 import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
@@ -73,7 +75,7 @@ function againstFrozen(levels: readonly FrozenLevel[], position: number, testedE
   const frozenNames = new Set(levels.flatMap((level) => [level.levelName, ...codeLevelNames(level)]));
   const tested = new Map([...testedElsewhere].filter(([code]) => !frozenNames.has(topicCodeParts(code)?.levelName ?? "")));
   for (const topic of below.flatMap(topicsOf)) tested.set(String(topic.code), topic.tested === true);
-  const frozenBelow = new Set(below.flatMap(codeLevelNames));
+  const frozenBelow = new Set(below.flatMap((level) => [level.levelName, ...codeLevelNames(level)]));
   return { testedElsewhere: tested, frozenBelow, taken: new Set(levels.flatMap((level) => [...snapshotKeys(level.snapshot)])) };
 }
 
@@ -102,14 +104,18 @@ function crowdedOut(levels: readonly FrozenLevel[], added: ReadonlySet<string>):
   });
 }
 
+/** The other frozen levels as the direction rule reads them (links-from-above.ts). */
+const asOthers = (levels: readonly FrozenLevel[]): FrozenOther[] =>
+  levels.map((level) => ({ levelName: level.levelName, names: [level.levelName, ...codeLevelNames(level)], position: level.position, topics: topicsOf(level) }));
+
 /**
- * The links of every other frozen level, wherever it is on the ladder, that the tested flags of `topics` would break, in
+ * The links of every other frozen level that this level at `position`, with the tested flags of `topics`, would break, in
  * plain words. Links into the level's new name and into the name of its latest snapshot (a level renamed since) count.
  */
-function brokenFromOthers(levels: readonly FrozenLevel[], levelNames: readonly string[], topics: readonly TopicTest[]): string[] {
-  const others = levels.map((level) => ({ levelName: level.levelName, topics: topicsOf(level) }));
-  return linksFromAbove(others, levelNames, topics).map(({ levelName: name, code, link, missing }) =>
-    `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, which this level ${missing ? "would no longer have" : "would leave untested"}: a topic builds only on tested topics.`);
+function brokenFromOthers(levels: readonly FrozenLevel[], levelNames: readonly string[], position: number, topics: readonly TopicTest[]): string[] {
+  return linksFromAbove(asOthers(levels), levelNames, position, topics).map(({ levelName: name, code, link, why }) => why === "order"
+    ? `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, and the frozen ${levelLabel(name)} is not above this level on the ladder: a topic builds only on topics of the levels below.`
+    : `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, which this level ${why === "missing" ? "would no longer have" : "would leave untested"}: a topic builds only on tested topics.`);
 }
 
 /** The level name in the header of the level's latest snapshot, if it has one. */
@@ -141,10 +147,10 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const draft = draftFromRows(rows);
   if (!draft) return refuse([`There is no bank level "${levelId}".`]);
   const coded = withDisplayCodes({ ...draft, id: name }, levelName);
-  const ladder = ladderProblems(coded);
-  if (ladder.length > 0) return refuse(ladder);
   const others = await frozenLevels(store, levelId);
   if (!others.ok) return refuse(others.problems.map((problem) => `${problem} The freeze checks this level against every frozen level.`));
+  const ladder = ladderProblems(coded, frozenNames(asOthers(others.levels), levelName));
+  if (ladder.length > 0) return refuse(ladder);
   const upward = linksNotBelow(coded, levelName, others.levels, rows.level.position);
   if (upward.length > 0) return refuse(upward);
   const report = testReport(coded, againstFrozen(others.levels, rows.level.position, testedElsewhere));
@@ -152,7 +158,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const crowded = crowdedOut(others.levels, report.keys);
   if (crowded.length > 0) return { ok: false, problems: crowded, test: report.topics };
   const names = [levelName, ...(await frozenNameOf(store, snapshots))];
-  const broken = brokenFromOthers(others.levels, names, report.topics);
+  const broken = brokenFromOthers(others.levels, names, rows.level.position, report.topics);
   if (broken.length > 0) return { ok: false, problems: broken, test: report.topics };
   const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
   if (!frozen.ok) return frozen;
