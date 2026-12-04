@@ -1,7 +1,7 @@
 // Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
 // (plus children, workbooks and child_bank_state for parent starts and claims) with the migration's unique keys (23505,
 // including one open attempt per child), filters, foreign-key cascades, the two unclaimed-cleanup functions (migration
-// 20261204172500) and the four atomic functions (migration 20261204183500), behind a real supabase-js client, plus a
+// 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500), behind a real supabase-js client, plus a
 // client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -69,7 +69,7 @@ export interface FakeAttemptsDb {
 }
 
 const ATTEMPT_DEFAULTS = {
-  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, parent_id: null, child_id: null, claimed_at: null, report_only: false,
+  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
 };
 
 /** Rows matching every `col=eq.value` filter of the query. */
@@ -137,6 +137,20 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       if (!row || row.status !== "in_progress" || !before(row.resume_until, args.p_now)) return false;
       row.status = "expired";
       return true;
+    },
+    assessment_v2_claim_resume_email(args) {
+      const row = attempts.find((a) => a.id === args.p_attempt_id);
+      if (!row) return "not_found";
+      if (row.status === "expired") return "expired";
+      if (row.status !== "in_progress") return "closed";
+      if (before(row.resume_until, args.p_now)) {
+        row.status = "expired";
+        return "expired";
+      }
+      const sent = Number(row.resume_email_count ?? 0);
+      if (sent >= Number(args.p_max_sends ?? 3)) return "rate_limited";
+      row.resume_email_count = sent + 1;
+      return "allowed";
     },
     assessment_v2_insert_answer(args) {
       const row = attempts.find((a) => a.id === args.p_attempt_id);

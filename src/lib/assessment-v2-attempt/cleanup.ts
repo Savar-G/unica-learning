@@ -40,11 +40,12 @@ export async function deleteExpiredUnclaimedV2Attempts(input: {
   let deleted = 0;
   let batches = 0;
   for (;;) {
+    // The deadline is checked before each batch, the first one too, so no batch starts once the time is up.
+    if (now() >= input.deadlineMs) return { ok: true, dry: false, cutoff, deleted, batches, done: false };
     const n = await store.deleteExpiredUnclaimed(cutoff, limit);
     deleted += n;
     batches += 1;
     if (n < limit) return { ok: true, dry: false, cutoff, deleted, batches, done: true };
-    if (now() >= input.deadlineMs) return { ok: true, dry: false, cutoff, deleted, batches, done: false };
   }
 }
 

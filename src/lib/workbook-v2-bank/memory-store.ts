@@ -71,9 +71,10 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
   const frozenLinksProblem = (old: LevelRow, next: LevelRow): string | null => {
     const latest = latestSnapshotOf(tables, old.id);
     if (!latest || (old.position === next.position && old.status === next.status)) return null;
-    const names = [old.display_name, next.display_name, ...frozenHeaderName(snapshotContents(tables, latest.id, "level")[0])];
+    const [selfSnapshotName = null] = frozenHeaderName(snapshotContents(tables, latest.id, "level")[0]);
+    const names = [old.display_name, next.display_name, ...(selfSnapshotName === null ? [] : [selfSnapshotName])];
     const others = frozenOthersOf(tables, [...tables.levels.values()].map((level) => level.row), old.id);
-    const broken = linksBrokenByEdit({ levelName: next.display_name, names, topics: snapshotContents(tables, latest.id, "topic") }, others,
+    const broken = linksBrokenByEdit({ levelName: next.display_name, names, selfSnapshotName, topics: snapshotContents(tables, latest.id, "topic") }, others,
       { position: old.position, retired: old.status === "retired" }, { position: next.position, retired: next.status === "retired" });
     const list = (links: readonly BrokenLink[]) => links.map((one) => `${one.code} -> ${one.link}`).join(", ");
     const id = old.id;

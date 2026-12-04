@@ -6,7 +6,7 @@
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
-import { isAttemptId as isUuid } from "./http";
+import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
 import { verifyAttemptToken } from "./token";
 import { V2_MAX_GRADE, V2_MIN_GRADE } from "./types";
@@ -42,6 +42,7 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
     child = { existingChildId: existingChildId.toLowerCase() };
   } else {
     const name = typeof firstName === "string" ? firstName.trim() : "";
+    if (hasNul(name)) return refuse("bad_request", "The first name has a character we cannot save.");
     if (name.length < 1 || name.length > CLAIM_FIRST_NAME_MAX) return refuse("bad_request", `The first name must be 1 to ${CLAIM_FIRST_NAME_MAX} characters.`);
     child = { firstName: name };
   }

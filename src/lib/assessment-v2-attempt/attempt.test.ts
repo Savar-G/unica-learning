@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 const { assessmentV2Access } = await import("./access-server");
 const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, markedDb, reorderedLastTopic } = await import("./attempt.fixtures");
 const { computeAttemptV2Flags } = await import("./flags");
+const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
@@ -191,6 +192,8 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await answerQ("no-such-question")).toMatchObject({ ok: false, code: "wrong_question", status: 409 });
     expect(await answerQ(q1, { boxes: ["", ""] })).toMatchObject({ ok: false, status: 400 });
     expect(await answerQ(q1, { timeMs: -1 })).toMatchObject({ ok: false, code: "bad_request" });
+    expect(await answerQ(`${q1}\0`)).toMatchObject({ ok: false, code: "bad_request", status: 400 });
+    expect(await answerQ(q1, { boxes: ["1\0"] })).toMatchObject({ ok: false, code: "bad_request", status: 400 });
     const first = await answerQ(q1);
     expect(first.ok).toBe(true);
     expect(await answerQ(q1)).toMatchObject({ ok: false, code: "already_answered", status: 409 });
@@ -264,7 +267,8 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token"]);
     const row = attemptRow(body.attemptId);
-    expect(Object.keys(row).filter((key) => /name|email/i.test(key))).toEqual([]);
+    // A column named for a name or an email may hold only a number (resume_email_count), never text.
+    expect(Object.entries(row).filter(([key, value]) => /name|email/i.test(key) && typeof value !== "number")).toEqual([]);
     expect(JSON.stringify(row)).not.toMatch(/Asha|example\.com/);
   });
 
@@ -292,6 +296,45 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(text).not.toMatch(/flags|"boxes"/);
     if (next.status === "in_progress") expect(JSON.stringify(next)).not.toContain(JSON.stringify(ladder.answers[next.question.question.id].boxes));
     expect((await submitAnswerRoute(post({ questionId, boxes: ["1"], timeMs: 4000 }, { "x-attempt-token": started.token }), id, open, deps)).status).toBe(409);
+  });
+});
+
+describe("request body limit", () => {
+  const streamed = (chunks: Uint8Array[], onPull?: () => void) => new Request("https://unica.test/api/assessment-v2/attempts", {
+    method: "POST",
+    duplex: "half",
+    body: new ReadableStream<Uint8Array>({
+      pull(controller) {
+        onPull?.();
+        const chunk = chunks.shift();
+        if (chunk) controller.enqueue(chunk);
+        else controller.close();
+      },
+    }),
+  } as RequestInit);
+  const bytes = (n: number) => new Uint8Array(n).fill(0x61);
+
+  it("reads a body up to the limit and an empty one", async () => {
+    expect(await readBody(streamed([bytes(V2_BODY_MAX - 1), bytes(1)]))).toBe("a".repeat(V2_BODY_MAX));
+    expect(await readBody(new Request("https://unica.test", { method: "POST" }))).toBe("");
+  });
+
+  it("stops reading a chunked body with no content-length at the first byte past the limit", async () => {
+    let pulls = 0;
+    const chunks = [bytes(V2_BODY_MAX), bytes(1), ...Array.from({ length: 50 }, () => bytes(V2_BODY_MAX))];
+    const request = streamed(chunks, () => { pulls += 1; });
+    expect(request.headers.get("content-length")).toBeNull();
+    expect(await readBody(request)).toBeNull();
+    expect(pulls).toBeLessThan(5);
+  });
+
+  it("counts UTF-8 bytes, not characters", async () => {
+    const text = JSON.stringify({ email: "é".repeat(V2_BODY_MAX / 2) });
+    expect(text.length).toBeLessThan(V2_BODY_MAX + 20);
+    expect(new TextEncoder().encode(text).byteLength).toBeGreaterThan(V2_BODY_MAX);
+    expect(await readBody(new Request("https://unica.test", { method: "POST", body: text, headers: { "content-length": "10" } }))).toBeNull();
+    const fits = "é".repeat(V2_BODY_MAX / 2);
+    expect(await readBody(streamed([new TextEncoder().encode(fits)]))).toBe(fits);
   });
 });
 

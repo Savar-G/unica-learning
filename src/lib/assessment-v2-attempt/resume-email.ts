@@ -5,8 +5,9 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
 import { EMAIL } from "@/lib/signup";
+import { hasNul } from "./http";
 import { authorized, current, isError, refuse } from "./service";
-import { V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Outcome } from "./types";
+import { V2_MAX_RESUME_EMAILS, V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Error, type AttemptV2Outcome, type ResumeEmailClaim } from "./types";
 
 /** The longest address an email column holds anywhere on the site. */
 const EMAIL_MAX = 320;
@@ -39,8 +40,16 @@ export function resumeLinkEmail(url: string): { subject: string; text: string; h
 export function resumeEmailAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim();
-  return email.length <= EMAIL_MAX && EMAIL.test(email) ? email : null;
+  return email.length <= EMAIL_MAX && !hasNul(email) && EMAIL.test(email) ? email : null;
 }
+
+/** The answer to each refusal of the atomic send claim. */
+const CLAIM_REFUSED: Record<Exclude<ResumeEmailClaim, "allowed">, () => AttemptV2Error> = {
+  rate_limited: () => refuse("rate_limited", `This test already sent ${V2_MAX_RESUME_EMAILS} links. Use one of those emails to finish it.`),
+  expired: () => refuse("expired", "This test has expired. Start a new one."),
+  closed: () => refuse("not_in_progress", "This test is finished."),
+  not_found: () => refuse("not_found", "No test was found."),
+};
 
 export interface ResumeLinkInput {
   attemptId: string;
@@ -54,7 +63,10 @@ export interface ResumeLinkInput {
   send?: (message: EmailMessage) => Promise<SendResult>;
 }
 
-/** Sends the resume link of an open attempt once. Never stores the address. */
+/**
+ * Sends the resume link of an open attempt once, at most V2_MAX_RESUME_EMAILS times an attempt: each send is counted by
+ * one atomic claim before it goes, so requests at once cannot pass the limit. Never stores the address.
+ */
 export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<AttemptV2Outcome<{ resumeUntil: string }>> {
   const email = resumeEmailAddress(input.email);
   if (!email) return refuse("bad_request", "Enter an email address.");
@@ -66,6 +78,8 @@ export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<Attem
   const { attempt } = stored;
   if (attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
   if (attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
+  const claim = await input.store.claimResumeEmail(attempt.id, new Date(input.now()).toISOString(), V2_MAX_RESUME_EMAILS);
+  if (claim !== "allowed") return CLAIM_REFUSED[claim]();
   const send = input.send ?? ((message: EmailMessage) => sendEmail(message));
   const result = await send({
     sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...resumeLinkEmail(resumeLinkUrl(input.origin, attempt.id, input.token)),

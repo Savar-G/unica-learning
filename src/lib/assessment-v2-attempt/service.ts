@@ -9,6 +9,7 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt } from "./replay";
+import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
   V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
@@ -23,7 +24,7 @@ const MAX_BOXES = 4;
 const MAX_BOX_CHARS = 64;
 
 const STATUS: Record<AttemptV2ErrorCode, number> = {
-  bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502,
+  bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502, rate_limited: 429,
 };
 
 export const refuse = (code: AttemptV2ErrorCode, message: string): AttemptV2Error => ({ ok: false, code, status: STATUS[code], message });
@@ -147,8 +148,8 @@ const count = (value: unknown, fallback?: number): number | null => {
 /** The answer fields, checked, or why they cannot be stored. */
 function answerFields(input: AnswerInputV2): { questionId: string; boxes: string[]; timeMs: number; awayCount: number; awayMs: number } | AttemptV2Error {
   const { questionId, boxes } = input;
-  if (typeof questionId !== "string" || questionId.length === 0 || questionId.length > 200) return refuse("bad_request", "The question id is missing.");
-  if (!Array.isArray(boxes) || boxes.length === 0 || boxes.length > MAX_BOXES || boxes.some((box) => typeof box !== "string" || box.length > MAX_BOX_CHARS)) {
+  if (typeof questionId !== "string" || questionId.length === 0 || questionId.length > 200 || hasNul(questionId)) return refuse("bad_request", "The question id is missing.");
+  if (!Array.isArray(boxes) || boxes.length === 0 || boxes.length > MAX_BOXES || boxes.some((box) => typeof box !== "string" || box.length > MAX_BOX_CHARS || hasNul(box))) {
     return refuse("bad_request", "The answer boxes must be a short list of text.");
   }
   const timeMs = count(input.timeMs);

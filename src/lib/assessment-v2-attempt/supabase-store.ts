@@ -1,13 +1,14 @@
 // The attempt store in Supabase (migration 20261204171000_assessment_v2_attempts). Pass a client with the secret key:
 // both tables are service-role only. Rows are read as unknown and checked here, so the store needs only the narrow
 // `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
-// the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock.
+// the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
+// and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500).
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementResult, PlacementRules } from "@/lib/assessment-v2";
 import type { Database } from "@/lib/database";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
-import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Row, type AttemptV2Status } from "./types";
+import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type ResumeEmailClaim, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Row, type AttemptV2Status } from "./types";
 
 /** The two methods of a Supabase client the stores use: `from` reads rows as unknown, `rpc` calls the typed SQL functions. */
 export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<Database>, "rpc">;
@@ -67,6 +68,14 @@ function answerInsertOf(value: unknown): AnswerInsert {
   return { ok: false, reason };
 }
 
+const RESUME_EMAIL_CLAIMS = ["allowed", "rate_limited", "expired", "closed", "not_found"] as const;
+/** The answer of assessment_v2_claim_resume_email; anything else is a broken contract and throws. */
+function resumeEmailClaimOf(value: unknown): ResumeEmailClaim {
+  const claim = RESUME_EMAIL_CLAIMS.find((c) => c === value);
+  if (!claim) throw new Error(`assessment v2 claim resume email: unexpected answer ${String(value)}`);
+  return claim;
+}
+
 export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store {
   /** Updates an attempt still in progress; true when a row changed. */
   const updateOpen = async (what: string, id: string, patch: Rec): Promise<boolean> => {
@@ -114,6 +123,11 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       const { data, error } = await db.rpc("assessment_v2_expire_if_due", { p_attempt_id: id, p_now: now });
       if (error) fail("expire attempt", error);
       return data === true;
+    },
+    async claimResumeEmail(id, now, maxSends) {
+      const { data, error } = await db.rpc("assessment_v2_claim_resume_email", { p_attempt_id: id, p_now: now, p_max_sends: maxSends });
+      if (error) fail("claim resume email", error);
+      return resumeEmailClaimOf(data);
     },
   };
 }

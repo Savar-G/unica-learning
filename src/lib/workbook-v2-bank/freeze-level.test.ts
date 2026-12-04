@@ -662,6 +662,22 @@ function runFreezeContract(name: string, makeStore: () => ContractStore) {
       expect(await editLevel(store, four, { status: "retired" })).toMatchObject({ ok: true });
     }, 120_000);
 
+    it("treats a link of a level's snapshot as its own only by the name it was frozen under, even after renames swap the names", async () => {
+      const { store } = makeStore();
+      const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      const two = await namedLevel(store, "2", {});
+      expect(await freeze(two)).toMatchObject({ ok: true });
+      const three = await namedLevel(store, "3", { 5: ["2-7"] }, (draft) => withOwnPrompts(draft, "L3"));
+      expect(await freeze(three)).toMatchObject({ ok: true });
+      // Level 2 is renamed "1" and Level 3 is renamed "2": 2-7 still names Level 2 by the name of its snapshot.
+      expect(await editLevel(store, two, { display_name: "1" })).toMatchObject({ ok: true });
+      expect(await editLevel(store, three, { display_name: "2" })).toMatchObject({ ok: true });
+      const pointsDown = `bank level ${three}: at this place on the ladder, these builds-on links do not point to a tested topic of a frozen level below it: 3-5 -> 2-7`;
+      expect(await editLevel(store, three, { position: 1 })).toEqual({ ok: false, problem: pointsDown });
+      expect((await store.readLevels()).map((level) => [level.display_name, level.position])).toEqual([["1", 2], ["2", 3]]);
+      expect(await editLevel(store, three, { position: 4 })).toMatchObject({ ok: true });
+    }, 120_000);
+
     it("brings a frozen level back from retired only at a place, and with tested topics, that keep every frozen builds-on link", async () => {
       const { store } = makeStore();
       const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });

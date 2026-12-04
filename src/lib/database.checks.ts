@@ -55,6 +55,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"assessment_v2_attempts","name":"assessment_v2_attempts_completed_check","definition":"CHECK (((status <> 'completed'::text) OR ((completed_at IS NOT NULL) AND (result IS NOT NULL))))"},
   {"table":"assessment_v2_attempts","name":"assessment_v2_attempts_grade_check","definition":"CHECK (((grade >= 3) AND (grade <= 12)))"},
   {"table":"assessment_v2_attempts","name":"assessment_v2_attempts_owner_check","definition":"CHECK ((((parent_id IS NULL) AND (child_id IS NULL)) OR ((parent_id IS NOT NULL) AND (child_id IS NOT NULL))))"},
+  {"table":"assessment_v2_attempts","name":"assessment_v2_attempts_resume_email_count_check","definition":"CHECK ((resume_email_count >= 0))"},
   {"table":"assessment_v2_attempts","name":"assessment_v2_attempts_status_check","definition":"CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'expired'::text])))"},
   {"table":"assessments","name":"assessments_break_end_check","definition":"CHECK (((break_ended_at IS NULL) OR (break_started_at IS NOT NULL)))"},
   {"table":"assessments","name":"assessments_break_ms_check","definition":"CHECK ((break_ms >= 0))"},

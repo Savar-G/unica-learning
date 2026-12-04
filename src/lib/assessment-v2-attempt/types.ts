@@ -18,6 +18,8 @@ export const V2_MAX_GRADE = 12;
 export const V2_RESUME_HOURS = 24;
 /** An attempt no parent claimed is deleted this long after it started (D-348; the deletion job is A13). */
 export const V2_UNCLAIMED_RETENTION_DAYS = 7;
+/** An attempt sends at most this many "email me a link to finish later" emails (assessment_v2_claim_resume_email). */
+export const V2_MAX_RESUME_EMAILS = 3;
 /** An answer given faster than this is counted as too fast in the team-only flags. */
 export const TOO_FAST_MS = 3000;
 
@@ -82,6 +84,9 @@ export interface StoredAttemptV2 {
 /** What an answer insert did: stored, or why not (a used position or question, a finished attempt, one past its window, or none). */
 export type AnswerInsert = { ok: true } | { ok: false; reason: "duplicate" | "closed" | "expired" | "not_found" };
 
+/** What a claim of one resume-link send did: allowed (and counted), or why not. */
+export type ResumeEmailClaim = "allowed" | "rate_limited" | "expired" | "closed" | "not_found";
+
 /** Storage of attempts. Every write that changes the status is guarded on `in_progress`. Failures throw. */
 export interface AssessmentV2Store {
   insertAttempt(row: NewAttemptV2): Promise<string>;
@@ -96,6 +101,12 @@ export interface AssessmentV2Store {
   completeAttempt(id: string, done: { completedAt: string; result: PlacementResult; flags: AttemptV2Flags }): Promise<boolean>;
   /** Expires an attempt in progress whose window is still past at `now` (assessment_v2_expire_if_due); true when it did. */
   expireAttempt(id: string, now: string): Promise<boolean>;
+  /**
+   * One atomic step (assessment_v2_claim_resume_email) before each resume-link email: refuses a missing, expired or
+   * finished attempt, expires one whose window passed before `now`, refuses one that already sent `maxSends` emails,
+   * else counts one more send. No address is stored.
+   */
+  claimResumeEmail(id: string, now: string, maxSends: number): Promise<ResumeEmailClaim>;
 }
 
 /** What a child sees of a question: never its answer. */
@@ -123,7 +134,8 @@ export type AttemptV2ErrorCode =
   | "already_answered"
   | "wrong_question"
   | "bank_unavailable"
-  | "email_failed";
+  | "email_failed"
+  | "rate_limited";
 
 export interface AttemptV2Error { ok: false; code: AttemptV2ErrorCode; status: number; message: string }
 export type AttemptV2Outcome<T> = ({ ok: true } & T) | AttemptV2Error;

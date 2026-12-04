@@ -194,6 +194,23 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(family.attemptIds()).toEqual([first.attemptId]);
   });
 
+  it("resumes an open attempt on its pinned snapshots when the live bank cannot be read, while a new start gets bank_unavailable", async () => {
+    const childId = family.addChild(parent, 6);
+    const first = await start(childId);
+    if (!first.ok || first.status !== "in_progress") throw new Error("start failed");
+    let liveReads = 0;
+    const broken = { ...bank, readLevels: async () => { liveReads += 1; throw new Error("the live bank is down"); } };
+    clock += HOUR;
+    const again = await startParentAttemptV2({ parentId: parent, childId, ...deps(), bankStore: broken });
+    expect(again).toEqual({ ...first, resumed: true });
+    expect(liveReads).toBe(0);
+    const empty = { ...bank, readLevels: async () => [] };
+    expect(await startParentAttemptV2({ parentId: parent, childId, ...deps(), bankStore: empty })).toEqual({ ...first, resumed: true });
+    const fresh = family.addChild(parent, 6);
+    expect(await startParentAttemptV2({ parentId: parent, childId: fresh, ...deps(), bankStore: empty })).toMatchObject({ ok: false, code: "bank_unavailable", status: 503 });
+    expect(family.attemptIds()).toEqual([first.attemptId]);
+  });
+
   it("gives two starts at once the same single attempt, one new and one resumed", async () => {
     const childId = family.addChild(parent, 5);
     const [a, b] = await Promise.all([start(childId), start(childId)]);

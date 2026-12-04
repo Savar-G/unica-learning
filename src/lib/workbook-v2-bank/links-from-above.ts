@@ -5,7 +5,8 @@
 // into the level (linksFromAbove: by its name now and the name of its latest snapshot) and for the level's own links into
 // other frozen levels (linksIntoFrozen: by their name now and the name of their latest snapshot). A link into a level with
 // no frozen snapshot keeps the order of level names (ladder.ts). linksBrokenByEdit reads the same rule for a position or
-// status edit of a frozen level (bank_write_level, 20261204170500_bank_write_level_frozen_links_guard).
+// status edit of a frozen level (bank_write_level, 20261204170500_bank_write_level_frozen_links_guard, with the own-link fix
+// of 20261204193500_assessment_v2_resume_limit_and_bank_guard).
 import { topicCodeParts } from "./level-names";
 
 type Rec = Record<string, unknown>;
@@ -53,7 +54,11 @@ export function frozenNames(others: readonly FrozenOther[], levelName: string): 
  * order of `topics`; the link's `levelName` is the frozen level it points to.
  */
 export function linksIntoFrozen(topics: readonly Rec[], levelName: string, position: number, others: readonly FrozenOther[]): BrokenLink[] {
-  const frozen = frozenNames(others, levelName);
+  return linksIntoNamed(topics, position, others, frozenNames(others, levelName));
+}
+
+/** Each link of `topics` (at `position`) into a level of `others` by one of `frozen`, that breaks the rule. */
+function linksIntoNamed(topics: readonly Rec[], position: number, others: readonly FrozenOther[], frozen: ReadonlySet<string>): BrokenLink[] {
   return topics.flatMap((topic) => linksOf(topic).filter((link) => frozen.has(linkLevel(link))).flatMap((link) =>
     others.filter((level) => level.names.includes(linkLevel(link))).flatMap((level) => {
       const broken = why(level.position < position, testedIn(level.topics).get(link));
@@ -73,23 +78,25 @@ export interface LevelPlace { position: number; retired: boolean }
 
 /**
  * The frozen builds-on links that an edit of a frozen level's place or state breaks: `own` links of the level into other
- * frozen levels, and links of `others` into it. `level` holds every name a link may use for it (its name now, the name
- * the edit gives it, the name in its latest snapshot) and the topics of its latest snapshot; `others` are the other frozen
- * levels that are not retired. Retiring the level breaks every link into it. Moving it breaks a link that no longer
+ * frozen levels, and links of `others` into it. `level` holds every name a link of another level may use for it (its
+ * name now, the name the edit gives it, the name in its latest snapshot), the name in its latest snapshot's header
+ * (`selfSnapshotName`) and the topics of that snapshot; `others` are the other frozen levels that are not retired. A link
+ * of the level's own snapshot is a link to itself only when it names `selfSnapshotName`, the name it was frozen under:
+ * every other link is matched against every other frozen level by that level's name now or its latest snapshot's name,
+ * even when a rename since gave this level the same name. Retiring the level breaks every link into it. Moving it breaks a link that no longer
  * points down the ladder, either way. Bringing it back from retired also needs each linked topic to be tested in the
  * latest snapshot of the level it points to.
  */
-export function linksBrokenByEdit(level: { levelName: string; names: readonly string[]; topics: readonly Rec[] }, others: readonly FrozenOther[], from: LevelPlace, to: LevelPlace): { own: BrokenLink[]; others: BrokenLink[] } {
+export function linksBrokenByEdit(level: { levelName: string; names: readonly string[]; selfSnapshotName: string | null; topics: readonly Rec[] }, others: readonly FrozenOther[], from: LevelPlace, to: LevelPlace): { own: BrokenLink[]; others: BrokenLink[] } {
   if (to.retired) {
     return { own: [], others: from.retired ? [] : linksInto(others, level.names).map(({ levelName, code, link }) => ({ levelName, code, link, why: "retired" })) };
   }
   if (!from.retired && from.position === to.position) return { own: [], others: [] };
   const kept = (broken: BrokenLink) => from.retired || broken.why === "order";
-  const own = new Set(level.names);
-  const targets = others.map((other) => ({ ...other, names: other.names.filter((name) => !own.has(name)) }));
+  const outgoing = level.topics.map((topic) => ({ ...topic, buildsOn: linksOf(topic).filter((link) => linkLevel(link) !== level.selfSnapshotName) }));
   const mine = level.topics.map((topic) => ({ code: String(topic.code), tested: topic.tested === true }));
   return {
-    own: linksIntoFrozen(level.topics, level.levelName, to.position, targets).filter(kept),
+    own: linksIntoNamed(outgoing, to.position, others, new Set(others.flatMap((other) => other.names))).filter(kept),
     others: linksFromAbove(others, level.names, to.position, mine).filter(kept),
   };
 }

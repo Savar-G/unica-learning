@@ -16,7 +16,9 @@ it("requires the cron secret before reading or changing a family",async()=>{
 it("retries only durable child requests, deletes unclaimed v2 tests, and reports failures",async()=>{
  expect(await (await authed()).json()).toEqual({ok:true,deleted:1,pending:0,failed:0,unclaimedV2Deleted:4});
 });
-it("keeps the child deletion counts when the unclaimed v2 cleanup fails",async()=>{
+it("keeps the child deletion counts and fails the run (500 for the Sentry check-in) when the unclaimed v2 cleanup fails",async()=>{
  f.unclaimed.mockRejectedValue(new Error("down"));
- expect(await (await authed()).json()).toEqual({ok:true,deleted:1,pending:0,failed:0,unclaimedV2Deleted:null});
+ const response=await authed();
+ expect(response.status).toBe(500);
+ expect(await response.json()).toEqual({ok:false,deleted:1,pending:0,failed:0,unclaimedV2Deleted:null});
 });

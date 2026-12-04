@@ -14,9 +14,11 @@ async function run(request: Request) {
   if (!db) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   try {
     const counts = await retryChildDeletions(db, Date.now() + 40_000);
-    // Unclaimed v2 tests older than 7 days (UNI-318); its own failure never hides the child deletion counts.
+    // Unclaimed v2 tests older than 7 days (UNI-318). Its failure keeps the child deletion counts and answers 500, so the
+    // Sentry check-in records the failed run.
     const unclaimed = await deleteExpiredUnclaimedV2Attempts({ store: supabaseUnclaimedCleanupStore(db), now: Date.now, deadlineMs: Date.now() + 5_000 }).catch(() => null);
-    return Response.json({ ok: counts.failed === 0, ...counts, unclaimedV2Deleted: unclaimed && !unclaimed.dry ? unclaimed.deleted : null });
+    if (!unclaimed || unclaimed.dry) return Response.json({ ok: false, ...counts, unclaimedV2Deleted: null }, { status: 500 });
+    return Response.json({ ok: counts.failed === 0, ...counts, unclaimedV2Deleted: unclaimed.deleted });
   } catch {
     return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   }

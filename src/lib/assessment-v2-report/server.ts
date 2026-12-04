@@ -1,10 +1,12 @@
 // Loads the parent's report of one v2 attempt (UNI-323), with the secret key. Only a completed attempt that this parent
 // claimed for one of their children is shown: any other id (another family's, unclaimed, unfinished) is not_found, the
 // same as an id that does not exist. A read that fails is unavailable, never not_found, so the page never shows a false
-// 404. Topic titles come from the snapshots the attempt pinned, so a later freeze never changes an old report. The
-// team-only flags are never read into the view.
+// 404. Topic titles come from the snapshots the attempt pinned, so a later freeze never changes an old report; only the
+// snapshots of the levels the result names (its start and gap topics) are read, and on Supabase only their topic rows,
+// in one query. The team-only flags are never read into the view.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PlacementResult } from "@/lib/assessment-v2";
 import type { Database } from "@/lib/database";
 import { familyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
@@ -29,9 +31,14 @@ export interface V2ReportChild {
 
 export type V2ChildReader = (parentId: string, childId: string) => Promise<V2ReportChild | null>;
 
+/** Topic code to title from the pinned snapshots `snapshotIds`. A snapshot that cannot be read, or has no topics, throws. */
+export type V2TopicTitleReader = (snapshotIds: readonly string[]) => Promise<Record<string, string>>;
+
 export interface V2ReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
   bankStore: BankStore;
+  /** The title reader; whole snapshots from `bankStore` by default. */
+  readTopicTitles?: V2TopicTitleReader;
   childReader: V2ChildReader;
   parentId: string;
   attemptId: string;
@@ -55,27 +62,65 @@ export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" 
   return province && province !== "other" && Object.hasOwn(CURRICULA, province) ? CURRICULA[province as keyof typeof CURRICULA] : "Canada";
 }
 
+/** The pinned snapshots of the levels the result names a topic of (its start, each gap and what a gap explains). */
+export function titledSnapshotIds(result: PlacementResult, pins: readonly PinnedLevel[]): string[] {
+  const levels = new Set([result.start, ...result.gapTopics.flatMap((gap) => (gap.source === "builds-on" ? [gap, gap.explains] : [gap]))].flatMap((topic) => (topic ? [topic.levelId] : [])));
+  return pins.filter((pin) => levels.has(pin.levelId)).map((pin) => pin.snapshotId);
+}
+
+const addTitle = (titles: Record<string, string>, topic: unknown) => {
+  const [code, title] = isRec(topic) ? [textOf(topic.code), textOf(topic.title)] : [null, null];
+  if (code && title) titles[code] = title;
+};
+
 /**
- * Topic code to title, from each pinned snapshot. A topic with no title is left out (the view names it by its level and
- * number). A pinned snapshot that is missing, damaged or has no topic list throws: the report is then unavailable, never
- * shown with titles quietly missing.
+ * Topic code to title, from whole pinned snapshots. A topic with no title is left out (the view names it by its level
+ * and number). A pinned snapshot that is missing, damaged or has no topic list throws: the report is then unavailable,
+ * never shown with titles quietly missing.
  */
-export async function pinnedTopicTitles(bankStore: BankStore, pins: readonly PinnedLevel[]): Promise<Record<string, string>> {
-  const titles: Record<string, string> = {};
-  const reads = await Promise.all(pins.map((pin) => readSnapshot(bankStore, pin.snapshotId)));
-  for (const [i, read] of reads.entries()) {
-    if (!read.ok) throw new Error(`v2 report: pinned snapshot ${pins[i].snapshotId} could not be read: ${read.problem}`);
-    if (!Array.isArray(read.snapshot.topics)) throw new Error(`v2 report: pinned snapshot ${pins[i].snapshotId} has no topic list`);
-    for (const topic of read.snapshot.topics) {
-      const [code, title] = isRec(topic) ? [textOf(topic.code), textOf(topic.title)] : [null, null];
-      if (code && title) titles[code] = title;
+export function bankTopicTitles(bankStore: BankStore): V2TopicTitleReader {
+  return async (snapshotIds) => {
+    const titles: Record<string, string> = {};
+    const reads = await Promise.all(snapshotIds.map((id) => readSnapshot(bankStore, id)));
+    for (const [i, read] of reads.entries()) {
+      if (!read.ok) throw new Error(`v2 report: pinned snapshot ${snapshotIds[i]} could not be read: ${read.problem}`);
+      if (!Array.isArray(read.snapshot.topics)) throw new Error(`v2 report: pinned snapshot ${snapshotIds[i]} has no topic list`);
+      for (const topic of read.snapshot.topics) addTitle(titles, topic);
     }
-  }
-  return titles;
+    return titles;
+  };
+}
+
+/** A level has at most 20 topics, so the topic rows of the few titled snapshots stay far below PostgREST's 1,000-row cap. */
+const TOPIC_ROWS_MAX = 1000;
+
+/**
+ * Topic code to title from only the topic rows of the pinned snapshots, in one query. A failed query, a page at the row
+ * cap, or a snapshot with no topic rows throws, as bankTopicTitles does.
+ */
+export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTitleReader {
+  return async (snapshotIds) => {
+    if (snapshotIds.length === 0) return {};
+    const { data, error } = await db.from("bank_snapshot_items").select("snapshot_id, code:content->>code, title:content->>title")
+      .in("snapshot_id", [...snapshotIds]).eq("kind", "topic").order("snapshot_id").order("position").range(0, TOPIC_ROWS_MAX - 1);
+    if (error) throw new Error(`v2 report topic titles: ${error.message}`);
+    const rows: unknown[] = Array.isArray(data) ? data : [];
+    if (rows.length >= TOPIC_ROWS_MAX) throw new Error("v2 report topic titles: too many topic rows");
+    const titles: Record<string, string> = {};
+    const seen = new Set<unknown>();
+    for (const row of rows) {
+      if (!isRec(row)) throw new Error("v2 report topic titles: a row is malformed");
+      seen.add(row.snapshot_id);
+      addTitle(titles, row);
+    }
+    const missing = snapshotIds.filter((id) => !seen.has(id));
+    if (missing.length > 0) throw new Error(`v2 report: pinned snapshot ${missing.join(", ")} has no topic list`);
+    return titles;
+  };
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -96,7 +141,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, childRea
     reportOnly: attempt.reportOnly,
     result: attempt.result,
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
-    topicTitles: await pinnedTopicTitles(bankStore, pins),
+    topicTitles: await readTopicTitles(titledSnapshotIds(attempt.result, pins)),
     questionLimit: attempt.rules.safetyNetQuestions,
   });
   return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id } };
@@ -128,6 +173,7 @@ export async function loadV2ReportView(admin: SupabaseClient<Database> | null, p
     return await buildV2ReportFromStore({
       attemptStore: supabaseAssessmentV2Store(admin),
       bankStore: supabaseBankStore(admin),
+      readTopicTitles: supabaseTopicTitles(admin),
       childReader: supabaseV2ChildReader(admin),
       parentId,
       attemptId,

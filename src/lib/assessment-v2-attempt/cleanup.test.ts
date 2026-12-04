@@ -99,8 +99,20 @@ describe.each(CASES)("unclaimed attempt cleanup over $name", ({ make }) => {
     const keep = env.add(8 * DAY, PARENT);
     expect(await run({ batchSize: 3 })).toMatchObject({ deleted: 7, batches: 3, done: true });
     expect(env.has(keep)).toBe(true);
+  });
+
+  it("starts no batch once the deadline has passed, the first one too", async () => {
+    const ids = Array.from({ length: 7 }, (_, i) => env.add(8 * DAY + i * MINUTE));
+    expect(await run({ batchSize: 3, deadlineMs: T0 })).toMatchObject({ deleted: 0, batches: 0, done: false });
+    for (const id of ids) expect(env.has(id)).toBe(true);
+  });
+
+  it("stops before batch 2 when the deadline passes during batch 1", async () => {
     for (let i = 0; i < 7; i++) env.add(8 * DAY + i * MINUTE);
-    expect(await run({ batchSize: 3, deadlineMs: T0 })).toMatchObject({ deleted: 3, batches: 1, done: false });
+    let clock = T0;
+    const store = env.store;
+    env.store = { ...store, deleteExpiredUnclaimed: async (cutoff, limit) => { clock = T0 + 1000; return store.deleteExpiredUnclaimed(cutoff, limit); } };
+    expect(await run({ batchSize: 3, now: () => clock, deadlineMs: T0 + 1000 })).toMatchObject({ deleted: 3, batches: 1, done: false });
   });
 });
 

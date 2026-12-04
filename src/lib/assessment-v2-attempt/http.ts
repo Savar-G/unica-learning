@@ -9,6 +9,9 @@ export const FORBIDDEN_START_KEYS = ["firstName", "first_name", "childName", "ch
 export type Parsed<T> = { ok: true; value: T } | AttemptV2Error;
 const bad = (message: string): AttemptV2Error => ({ ok: false, code: "bad_request", status: 400, message });
 
+/** Postgres text refuses a NUL character, so any text field that holds one is refused as a bad request first. */
+export const hasNul = (value: string): boolean => value.includes("\0");
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isAttemptId = (value: string): boolean => UUID.test(value);
 
@@ -46,9 +49,25 @@ export const v2Error = (error: AttemptV2Error): Response => v2Json({ error: erro
 /** A closed switch looks like no route at all. */
 export const v2Closed = (): Response => v2Json({ error: "not_found" }, 404);
 
-/** The body text, or null past V2_BODY_MAX (stops reading there). */
+/**
+ * The body text, or null past V2_BODY_MAX bytes. It counts the bytes as they stream in and stops reading at the limit,
+ * so a missing or false content-length cannot make the server hold a bigger body.
+ */
 export async function readBody(request: Request): Promise<string | null> {
   if (Number(request.headers.get("content-length") ?? 0) > V2_BODY_MAX) return null;
-  const text = await request.text();
-  return text.length > V2_BODY_MAX ? null : text;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > V2_BODY_MAX) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }

@@ -511,6 +511,7 @@ export type Database = {
           parent_id: string | null
           report_only: boolean
           result: Json | null
+          resume_email_count: number
           resume_until: string
           rules: NonNullable<Json>
           rules_version: string
@@ -532,6 +533,7 @@ export type Database = {
           parent_id?: string | null
           report_only?: boolean
           result?: Json | null
+          resume_email_count?: number
           resume_until: string
           rules: NonNullable<Json>
           rules_version: string
@@ -552,6 +554,7 @@ export type Database = {
           parent_id?: string | null
           report_only?: boolean
           result?: Json | null
+          resume_email_count?: number
           resume_until?: string
           rules?: NonNullable<Json>
           rules_version?: string
@@ -11406,6 +11409,10 @@ export type Database = {
           p_subdivision: string
         }
         Returns: Json
+      }
+      assessment_v2_claim_resume_email: {
+        Args: { p_attempt_id: string; p_max_sends?: number; p_now: string }
+        Returns: string
       }
       assessment_v2_expire_if_due: {
         Args: { p_attempt_id: string; p_now: string }

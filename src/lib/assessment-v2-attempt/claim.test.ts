@@ -251,6 +251,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     { name: "an unknown goal", body: { ...goodBody, goals: { ...GOALS, goal: "keep_up" } }, code: "bad_request", status: 400 },
     { name: "an empty name", body: { ...goodBody, firstName: "   " }, code: "bad_request", status: 400 },
     { name: "a 41-character name", body: { ...goodBody, firstName: "a".repeat(41) }, code: "bad_request", status: 400 },
+    { name: "a short name with a NUL character", body: { ...goodBody, firstName: "Ma\0ya" }, code: "bad_request", status: 400 },
     { name: "a name and a child", body: { ...goodBody, existingChildId: PARENT }, code: "bad_request", status: 400 },
     { name: "neither name nor child", body: { region: BC, goals: GOALS }, code: "bad_request", status: 400 },
     { name: "an email in the body", body: { ...goodBody, email: "x@example.com" }, code: "bad_request", status: 400 },

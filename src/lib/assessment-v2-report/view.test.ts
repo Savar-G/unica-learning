@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf } = await import("./server");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
@@ -381,9 +381,51 @@ describe("buildV2ReportFromStore", () => {
     expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toEqual({ status: "not_found" });
   });
 
+  it("reads titles only from the snapshots of the levels the result names, each once", async () => {
+    const { store, id, childReader, low, high } = await seeded();
+    const asked: string[][] = [];
+    const readTopicTitles = async (ids: readonly string[]) => { asked.push([...ids]); return {}; };
+    await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id });
+    expect(asked.map((ids) => [...ids].sort())).toEqual([[low.snapshotId, high.snapshotId].sort()]);
+    const row = store.attempts.get(id)!;
+    store.attempts.set(id, { ...row, result: { ...row.result!, gapTopics: [] } });
+    await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id });
+    expect(asked[1]).toEqual([high.snapshotId]);
+    store.attempts.set(id, { ...row, result: { ...row.result!, status: "clear", start: null, gapTopics: [] } });
+    await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id });
+    expect(asked[2]).toEqual([]);
+  });
+
   it("fails honestly, never with titles quietly missing, when a pinned snapshot cannot be read", async () => {
     const { store, id, childReader } = await seeded();
     await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
+  });
+});
+
+describe("supabaseTopicTitles", () => {
+  const reader = (reply: (url: URL) => Response, urls: URL[] = []) => supabaseTopicTitles(createClient("https://fixture.invalid", "synthetic-key", {
+    auth: { persistSession: false },
+    global: { fetch: async (input: string | URL | Request) => { const url = new URL(input instanceof Request ? input.url : String(input)); urls.push(url); return reply(url); } },
+  }));
+
+  it("reads only the topic rows of the given snapshots, in one query", async () => {
+    const urls: URL[] = [];
+    const read = reader(() => Response.json([
+      { snapshot_id: "s1", code: "3-8", title: "Area" }, { snapshot_id: "s1", code: "3-9", title: null }, { snapshot_id: "s2", code: "2-7", title: "Arrays" },
+    ]), urls);
+    expect(await read(["s1", "s2"])).toEqual({ "3-8": "Area", "2-7": "Arrays" });
+    expect(urls).toHaveLength(1);
+    expect(urls[0].pathname).toBe("/rest/v1/bank_snapshot_items");
+    expect(urls[0].searchParams.get("kind")).toBe("eq.topic");
+    expect(urls[0].searchParams.get("snapshot_id")).toBe("in.(s1,s2)");
+    expect(urls[0].searchParams.get("select")).not.toMatch(/sheet|content,|\*/);
+    expect(await read([])).toEqual({});
+    expect(urls).toHaveLength(1);
+  });
+
+  it("throws on a database error and on a snapshot with no topic rows, never giving titles quietly missing", async () => {
+    await expect(reader(() => Response.json({ code: "57014", message: "timeout" }, { status: 500 }))(["s1"])).rejects.toThrow(/timeout/);
+    await expect(reader(() => Response.json([{ snapshot_id: "s1", code: "3-8", title: "Area" }]))(["s1", "s2"])).rejects.toThrow(/pinned snapshot s2/);
   });
 });
 

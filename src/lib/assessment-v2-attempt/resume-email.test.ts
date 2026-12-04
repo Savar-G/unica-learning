@@ -176,6 +176,24 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(dump()).not.toMatch(/family\.example|priya/i);
   });
 
+  it("sends at most 3 resume links an attempt: the 4th is refused with 429 and sends nothing", async () => {
+    const { attemptId, token } = await start();
+    const ask = () => sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send });
+    for (let i = 0; i < 3; i++) expect(await ask()).toMatchObject({ ok: true });
+    expect(await ask()).toMatchObject({ ok: false, code: "rate_limited", status: 429 });
+    expect(mail.delivered).toHaveLength(3);
+    expect(dump()).not.toMatch(/family\.example|priya/i);
+  });
+
+  it("sends at most 3 resume links for a burst of 5 requests at once, and refuses the rest with 429", async () => {
+    const { attemptId, token } = await start();
+    const done = await Promise.all(Array.from({ length: 5 }, () => sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send })));
+    expect(done.filter((one) => one.ok)).toHaveLength(3);
+    expect(done.filter((one) => !one.ok)).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({ ok: false, code: "rate_limited", status: 429 })));
+    expect(mail.delivered).toHaveLength(3);
+    expect(dump()).not.toMatch(/family\.example|priya/i);
+  });
+
   it.each(["refused", "unknown"] as const)("keeps the address and the token out of the send log and the server log when a send is %s", async (outcome) => {
     const { attemptId, token } = await start();
     // A transport whose error text echoes the whole message: the address and the link with its token.
@@ -195,7 +213,7 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(await ask({ token: generateAttemptToken() })).toMatchObject({ ok: false, code: "not_found", status: 404 });
     expect(await ask({ token: null })).toMatchObject({ ok: false, code: "not_found", status: 404 });
     expect(await ask({ attemptId: "00000000-0000-4000-8000-000000000000" })).toMatchObject({ ok: false, code: "not_found", status: 404 });
-    for (const email of ["not-an-email", "", "a@b", 42, null, `${"a".repeat(320)}@x.example`]) {
+    for (const email of ["not-an-email", "", "a@b", 42, null, `${"a".repeat(320)}@x.example`, "pri\0ya@family.example"]) {
       expect(await ask({ email })).toMatchObject({ ok: false, code: "bad_request", status: 400 });
     }
     const post = (body: unknown, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
