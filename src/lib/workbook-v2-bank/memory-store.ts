@@ -1,11 +1,13 @@
 // The working copy in memory, with the rules of bank_write_level: a write names the version it read, a sheet id
 // belongs to one level, a revised item never changes without a higher revision (bank_require_new_revision), and a write
-// is whole or nothing. Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
+// is whole or nothing. A position or status edit of a frozen level never breaks a frozen builds-on link
+// (links-from-above.ts, 20261204170500_bank_write_level_frozen_links_guard). Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
 // the rules of bank_freeze_level (memory-snapshots.ts).
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { draftFromRows } from "./draft";
-import { memorySnapshotStore, type MemorySnapshotTables } from "./memory-snapshots";
+import { frozenHeaderName, linksBrokenByEdit, type BrokenLink } from "./links-from-above";
+import { frozenOthersOf, latestSnapshotOf, memorySnapshotStore, snapshotContents, type MemorySnapshotTables } from "./memory-snapshots";
 import type { BankStore, LevelListing, LevelRow, LevelRows, LevelWrite, QuestionRow, RegionPackRow, ReviewKind, ScenarioRow, SheetRow, TopicRow, WriteResult } from "./types";
 
 export interface MemoryBankTables extends MemorySnapshotTables {
@@ -65,6 +67,22 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
       return row.revision <= reviewed ? [`${name} comes back at revision ${row.revision}, which a review already names`] : [];
     });
 
+  /** The refusal of an edit of a frozen level's place or state that breaks a frozen builds-on link, as bank_write_level words it. */
+  const frozenLinksProblem = (old: LevelRow, next: LevelRow): string | null => {
+    const latest = latestSnapshotOf(tables, old.id);
+    if (!latest || (old.position === next.position && old.status === next.status)) return null;
+    const names = [old.display_name, next.display_name, ...frozenHeaderName(snapshotContents(tables, latest.id, "level")[0])];
+    const others = frozenOthersOf(tables, [...tables.levels.values()].map((level) => level.row), old.id);
+    const broken = linksBrokenByEdit({ levelName: next.display_name, names, topics: snapshotContents(tables, latest.id, "topic") }, others,
+      { position: old.position, retired: old.status === "retired" }, { position: next.position, retired: next.status === "retired" });
+    const list = (links: readonly BrokenLink[]) => links.map((one) => `${one.code} -> ${one.link}`).join(", ");
+    const id = old.id;
+    if (next.status === "retired" && broken.others.length > 0) return `bank level ${id}: it cannot be retired while frozen levels build on it: ${list(broken.others)}`;
+    if (broken.own.length > 0) return `bank level ${id}: at this place on the ladder, these builds-on links do not point to a tested topic of a frozen level below it: ${list(broken.own)}`;
+    if (broken.others.length > 0) return `bank level ${id}: at this place on the ladder, these builds-on links of other frozen levels do not come from above it to a tested topic: ${list(broken.others)}`;
+    return null;
+  };
+
   const writeLevel = async (write: LevelWrite): Promise<WriteResult> => {
     const id = write.level.id;
     const current = tables.levels.get(id);
@@ -79,6 +97,8 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
       ...revisionProblems("region_pack", inThis(write.regionPacks), tables.regionPacks, keyOf, (row) => row.id),
     ];
     if (unrevised.length > 0) return { ok: false, problem: `bank level ${id}: an edit needs a new revision: ${unrevised.join("; ")}` };
+    const frozenLinks = current ? frozenLinksProblem(current.row, write.level) : null;
+    if (frozenLinks) return { ok: false, problem: frozenLinks };
     const version = `v${++writes}`;
     tables.levels.set(id, { row: copy(write.level), version });
     for (const row of write.topics) tables.topics.set(keyOf(row), copy({ ...row, level_id: id }));

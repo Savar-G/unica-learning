@@ -8,12 +8,12 @@ import { freezeLevel } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, TEST_ROWS, withOwnPrompts } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { readLadder, readLadderAtVersions, type LadderInput, type LadderRead, type QuestionAnswer } from "./ladder-reader";
-import { memoryBankStore } from "./memory-store";
+import { memoryBankStore, type MemoryBankStore } from "./memory-store";
 import { frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
 import { fakeBankSupabase, named } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
 import { testReport, withTestedFlags } from "./test-topics";
-import type { BankLevelStatus, BankStore } from "./types";
+import type { BankStore } from "./types";
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
@@ -51,25 +51,18 @@ async function moveLevel(store: BankStore, levelId: string, display_name: string
   if (!written.ok) throw new Error(written.problem);
 }
 
-/** Sets the state of a level, as an admin edit of bank_levels would. */
-async function setStatus(store: BankStore, levelId: string, status: BankLevelStatus): Promise<void> {
-  const rows = await store.readLevel(levelId);
-  if (!rows.level) throw new Error(`no level ${levelId}`);
-  const written = await store.writeLevel({ expected: rows.version, level: { ...rows.level, status }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] });
-  if (!written.ok) throw new Error(written.problem);
-}
-
 /**
  * Writes the level's first snapshot with the tested flags its own topics give, and no check against the other levels
- * (each other level is retired for the write and brought back after it): a snapshot that a freeze before those checks
- * could have written.
+ * (each other level is retired in the table for the write and put back after it, as rows written before
+ * 20261204170500_bank_write_level_frozen_links_guard could be): a snapshot that a freeze before those checks could have
+ * written.
  */
-async function writeUnchecked(store: BankStore, draft: Rec): Promise<void> {
+async function writeUnchecked(store: MemoryBankStore, draft: Rec): Promise<void> {
   const levelId = levelOf(draft);
-  const aside = (await store.readLevels()).filter((level) => level.id !== levelId && level.status !== "retired");
-  for (const level of aside) await setStatus(store, level.id, "retired");
+  const aside = [...store.tables.levels.values()].filter(({ row }) => row.id !== levelId && row.status !== "retired").map((level) => [level, level.row.status] as const);
+  for (const [level] of aside) level.row = { ...level.row, status: "retired" };
   try { await writeFirstSnapshot(store, levelId); } finally {
-    for (const level of aside) await setStatus(store, level.id, level.status);
+    for (const [level, status] of aside) level.row = { ...level.row, status };
   }
 }
 
