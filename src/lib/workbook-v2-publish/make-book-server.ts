@@ -13,6 +13,8 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesReque
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { serverDeps } from "./server";
+import type { FamilyCheck } from "./types";
+import type { WorkbookStartStore } from "./workbook-start";
 
 /** The most test families one read takes. More is a fault, never a silent cut. */
 const TEST_FAMILIES_MAX = 200;
@@ -169,6 +171,35 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
         .filter(({ keys }) => !(isOut(keys.requestKey) && (!bookOf.has(keys.secondRequestKey) || isOut(keys.secondRequestKey))))
         .map(({ claim: c }): V2ClaimItem => ({ claimId: c.id, workbookId: c.workbook_id, parentId: c.parent_id, childId: c.child_id, claimedAt: c.claimed_at }))
         .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt));
+    },
+  };
+}
+
+/**
+ * What recordWorkbookStart (UNI-325) reads and its one write. `family` is the publish store's test-family check, so only a
+ * test family is written. The start row is inserted with ON CONFLICT DO NOTHING: a row that is there already stays as it is.
+ */
+export function workbookStartStore(db: SupabaseClient<Database>, family: (childId: string) => Promise<FamilyCheck>): WorkbookStartStore {
+  const source = nextBookSource(db);
+  return {
+    family,
+    async history(childId, parentId) {
+      const [books, levels] = await Promise.all([
+        db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).limit(1000),
+        source.levels(childId, parentId),
+      ]);
+      if (books.error || !books.data) throw new Error("workbook start: workbooks read");
+      const v2Books = books.data.filter((b) => b.generator === "v2").length;
+      return { v1Books: books.data.length - v2Books, v2Books, startLevels: levels.map((level) => level.levelId) };
+    },
+    snapshot: (levelId) => source.snapshot(levelId),
+    async insertStart(parentId, state) {
+      const { data, error } = await db.from("child_bank_state").upsert({
+        child_id: state.childId, parent_id: parentId, level_id: state.levelId, start_sheet_id: state.startSheetId,
+        level_test_state: state.levelTestState, pages_request: state.pagesRequest,
+      }, { onConflict: "child_id,level_id", ignoreDuplicates: true }).select("child_id");
+      if (error || !data) throw new Error("workbook start: start write");
+      return data.length > 0 ? "written" : "exists";
     },
   };
 }

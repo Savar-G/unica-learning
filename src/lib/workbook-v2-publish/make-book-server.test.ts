@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { nextBookKeys } from "./make-book";
-import { fitNotices, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader } from "./make-book-server";
+import { fitNotices, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
 // The Supabase side of the next v2 book (UNI-260): the day-7 claim reader and the team notice, over a small fake of the
 // PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, rpc). Like PostgREST, one answer holds
@@ -16,6 +16,15 @@ function fakeDb(tables: Record<string, Row[]>, o: { capCount?: string; rpc?: (na
     let limit = Infinity;
     const query = {
       select: () => query,
+      // ON CONFLICT DO NOTHING: the answer holds the row only when it was inserted.
+      upsert: (row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
+        const keys = opts.onConflict.split(",");
+        const own = (tables[table] ??= []);
+        const taken = own.some((r) => keys.every((k) => r[k] === row[k]));
+        if (!taken) own.push(row);
+        rows = taken ? [] : [row];
+        return query;
+      },
       eq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] === v); return query; },
       in: (col: string, vs: unknown[]) => { rows = rows.filter((r) => vs.includes(r[col])); return query; },
       gt: (col: string, v: unknown) => { rows = rows.filter((r) => String(r[col]) > String(v)); return query; },
@@ -104,5 +113,26 @@ describe("the team notice", () => {
     await expect(scanCoverageNotices(fakeDb({})).scanCoverage("w", ["n"])).rejects.toThrow("notice write");
     const refused = fakeDb({}, { rpc: () => ({ data: { status: "refused", reason: "not-v2-book" }, error: null }) });
     await expect(scanCoverageNotices(refused).scanCoverage("w", ["n"])).rejects.toThrow("notice refused");
+  });
+});
+
+describe("the workbook start store", () => {
+  const family = async () => ({ status: "test" as const, parentId: "p1" });
+  const state = { childId: "c1", levelId: "level-3", startSheetId: "times-facts-3", levelTestState: "not-due" as const, pagesRequest: "same" as const };
+
+  it("counts the child's v1 and v2 books and names its start levels", async () => {
+    const db = fakeDb({
+      workbooks: [{ child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v2" }, { child_id: "c2", parent_id: "p1", generator: "v2" }],
+      child_bank_state: [{ child_id: "c1", parent_id: "p1", level_id: "level-4", start_sheet_id: null, level_test_state: "not-due", pages_request: "same" }],
+    });
+    expect(await workbookStartStore(db, family).history("c1", "p1")).toEqual({ v1Books: 2, v2Books: 1, startLevels: ["level-4"] });
+  });
+
+  it("inserts a start once and never changes a row that is there", async () => {
+    const tables: Record<string, Row[]> = {};
+    const store = workbookStartStore(fakeDb(tables), family);
+    expect(await store.insertStart("p1", state)).toBe("written");
+    expect(await store.insertStart("p1", { ...state, startSheetId: "times-facts" })).toBe("exists");
+    expect(tables.child_bank_state).toEqual([{ child_id: "c1", parent_id: "p1", level_id: "level-3", start_sheet_id: "times-facts-3", level_test_state: "not-due", pages_request: "same" }]);
   });
 });
