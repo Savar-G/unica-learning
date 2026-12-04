@@ -117,7 +117,8 @@ export type AttemptV2ErrorCode =
   | "not_in_progress"
   | "already_answered"
   | "wrong_question"
-  | "bank_unavailable";
+  | "bank_unavailable"
+  | "email_failed";
 
 export interface AttemptV2Error { ok: false; code: AttemptV2ErrorCode; status: number; message: string }
 export type AttemptV2Outcome<T> = ({ ok: true } & T) | AttemptV2Error;
