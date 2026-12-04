@@ -1,25 +1,25 @@
-// The store behind a signed-in parent's v2 test (UNI-319): the attempt store, plus the child lookup, the family's open
-// v2 attempts for a child, whether the child already has a v2 workbook, and an insert of an attempt the family owns
-// from the start (no claim step). Supabase reads use the secret key, filter by the parent from the verified session,
-// and check rows as unknown, like supabase-store.ts.
+// The store behind a signed-in parent's v2 test (UNI-319): the attempt store, plus the child lookup and the start itself
+// as one atomic step (assessment_v2_start_owned_attempt, migration 20261204183500_assessment_v2_atomic_ops): under the
+// child's row lock it expires the child's open attempts past their window, resumes the open one, or inserts an attempt
+// the family owns from the start (no claim step), report-only when the child has a v2 workbook or bank state. Two starts
+// at once give one attempt. Supabase reads use the secret key, filter by the parent from the verified session, and check
+// rows as unknown, like supabase-store.ts.
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { toJson } from "@/lib/database";
 import { memoryAssessmentV2Store, type MemoryAssessmentV2Store } from "./memory-store";
 import { supabaseAssessmentV2Store, type AssessmentV2Db } from "./supabase-store";
 import type { AssessmentV2Store, NewAttemptV2 } from "./types";
 
 export interface ParentChildV2 { id: string; grade: number }
-/** An open (in progress) attempt of the family for a child, newest first. */
-export interface OpenAttemptV2 { id: string; reportOnly: boolean }
-export interface OwnedAttemptV2 extends NewAttemptV2 { parentId: string; childId: string; claimedAt: string; reportOnly: boolean }
+/** A start of the family's attempt for the child; `startedAt` is the start's clock. */
+export interface OwnedStartV2 extends NewAttemptV2 { parentId: string; childId: string }
+export type OwnedStartResultV2 = { status: "created" | "resumed"; attemptId: string; reportOnly: boolean } | { status: "not_found" };
 
 export interface ParentStartV2Store extends AssessmentV2Store {
   /** The child when it belongs to the parent; null otherwise. */
   child(parentId: string, childId: string): Promise<ParentChildV2 | null>;
-  /** The family's in-progress v2 attempts for the child, newest start first. */
-  openAttempts(parentId: string, childId: string): Promise<OpenAttemptV2[]>;
-  /** True when the child has a v2 workbook (workbooks.generator = 'v2') or any child_bank_state row. */
-  hasV2Book(parentId: string, childId: string): Promise<boolean>;
-  insertOwnedAttempt(row: OwnedAttemptV2): Promise<string>;
+  startOwnedAttempt(start: OwnedStartV2): Promise<OwnedStartResultV2>;
 }
 
 export interface MemoryParentStartV2Store extends ParentStartV2Store, MemoryAssessmentV2Store {
@@ -43,20 +43,22 @@ export function memoryParentStartV2Store(options: { uuid?: () => string } = {}):
       const row = children.find((c) => c.id === childId && c.parentId === parentId);
       return row ? { id: row.id, grade: row.grade } : null;
     },
-    async openAttempts(parentId, childId) {
-      return [...base.attempts.values()].filter(owns(parentId, childId)).filter((a) => a.status === "in_progress")
-        .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map((a) => ({ id: a.id, reportOnly: a.reportOnly }));
-    },
-    async hasV2Book(parentId, childId) {
-      return workbooks.some((w) => owns(parentId, childId)(w) && w.generator === "v2") || bankStates.some(owns(parentId, childId));
-    },
-    async insertOwnedAttempt(row) {
-      const { parentId, childId, claimedAt, reportOnly, ...attempt } = row;
-      const id = await base.insertAttempt(attempt);
-      const stored = base.attempts.get(id);
-      if (!stored) throw new Error(`no attempt ${id}`);
-      base.attempts.set(id, { ...stored, parentId, childId, claimedAt, reportOnly });
-      return id;
+    // Runs to its end without an await, as the SQL function's one transaction.
+    async startOwnedAttempt(start) {
+      const { parentId, childId, ...attempt } = start;
+      if (!children.some((c) => c.id === childId && c.parentId === parentId)) return { status: "not_found" };
+      const mine = () => [...base.attempts.values()].filter(owns(parentId, childId)).filter((a) => a.status === "in_progress");
+      for (const row of mine()) if (Date.parse(row.resumeUntil) < Date.parse(start.startedAt)) base.attempts.set(row.id, { ...row, status: "expired" });
+      const open = mine().sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      if (open) return { status: "resumed", attemptId: open.id, reportOnly: open.reportOnly };
+      const reportOnly = workbooks.some((w) => owns(parentId, childId)(w) && w.generator === "v2") || bankStates.some(owns(parentId, childId));
+      const id = (options.uuid ?? randomUUID)();
+      base.attempts.set(id, {
+        ...structuredClone(attempt), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null,
+        parentId, childId, claimedAt: start.startedAt, reportOnly,
+      });
+      base.answers.set(id, []);
+      return { status: "created", attemptId: id, reportOnly };
     },
   };
 }
@@ -67,15 +69,16 @@ const fail = (what: string, error: { message: string }): never => {
   throw new Error(`assessment v2 ${what}: ${error.message}`);
 };
 
+/** The answer of assessment_v2_start_owned_attempt, checked; anything else is a broken contract and throws. */
+export function ownedStartResultOf(value: unknown): OwnedStartResultV2 {
+  if (isRec(value) && value.status === "not_found") return { status: "not_found" };
+  if (isRec(value) && (value.status === "created" || value.status === "resumed") && typeof value.attemptId === "string" && typeof value.reportOnly === "boolean") {
+    return { status: value.status, attemptId: value.attemptId, reportOnly: value.reportOnly };
+  }
+  throw new Error(`assessment v2 start owned attempt: unexpected answer ${JSON.stringify(value)}`);
+}
+
 export function supabaseParentStartV2Store(db: AssessmentV2Db): ParentStartV2Store {
-  /** True when `table` has a row for the child matching every extra filter. */
-  const anyRow = async (table: string, column: string, parentId: string, childId: string, extra: Record<string, string> = {}): Promise<boolean> => {
-    let query = db.from(table).select(column).eq("parent_id", parentId).eq("child_id", childId);
-    for (const [key, value] of Object.entries(extra)) query = query.eq(key, value);
-    const { data, error } = await query.limit(1);
-    if (error) fail(`read ${table}`, error);
-    return Array.isArray(data) && data.length > 0;
-  };
   return {
     ...supabaseAssessmentV2Store(db),
     async child(parentId, childId) {
@@ -85,32 +88,14 @@ export function supabaseParentStartV2Store(db: AssessmentV2Db): ParentStartV2Sto
       if (typeof data.id !== "string" || typeof data.grade !== "number") throw new Error("assessment v2 child row is malformed");
       return { id: data.id, grade: data.grade };
     },
-    async openAttempts(parentId, childId) {
-      const { data, error } = await db.from("assessment_v2_attempts").select("id, report_only")
-        .eq("parent_id", parentId).eq("child_id", childId).eq("status", "in_progress").order("started_at", { ascending: false });
-      if (error) fail("read open attempts", error);
-      const rows: unknown[] = Array.isArray(data) ? data : [];
-      return rows.map((row) => {
-        if (!isRec(row) || typeof row.id !== "string") throw new Error("assessment v2 open attempt row is malformed");
-        return { id: row.id, reportOnly: row.report_only === true };
+    async startOwnedAttempt(start) {
+      const { data, error } = await db.rpc("assessment_v2_start_owned_attempt", {
+        p_parent_id: start.parentId, p_child_id: start.childId, p_now: start.startedAt, p_access_token_hash: start.accessTokenHash,
+        p_grade: start.grade, p_seed: start.seed, p_rules_version: start.rulesVersion, p_rules: toJson(start.rules),
+        p_ladder_versions: toJson(start.ladderVersions), p_resume_until: start.resumeUntil,
       });
-    },
-    async hasV2Book(parentId, childId) {
-      const [book, bank] = await Promise.all([
-        anyRow("workbooks", "id", parentId, childId, { generator: "v2" }),
-        anyRow("child_bank_state", "child_id", parentId, childId),
-      ]);
-      return book || bank;
-    },
-    async insertOwnedAttempt(row) {
-      const { data, error } = await db.from("assessment_v2_attempts").insert({
-        access_token_hash: row.accessTokenHash, grade: row.grade, seed: row.seed, rules_version: row.rulesVersion, rules: row.rules,
-        ladder_versions: row.ladderVersions, started_at: row.startedAt, resume_until: row.resumeUntil,
-        parent_id: row.parentId, child_id: row.childId, claimed_at: row.claimedAt, report_only: row.reportOnly,
-      }).select("id").single();
-      if (error) fail("insert owned attempt", error);
-      if (!isRec(data) || typeof data.id !== "string") throw new Error("assessment v2 insert owned attempt: no id came back");
-      return data.id;
+      if (error) fail("start owned attempt", error);
+      return ownedStartResultOf(data);
     },
   };
 }

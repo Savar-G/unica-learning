@@ -2,15 +2,18 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GapTopic, LevelEvidenceState, PlacementResult, PlacementStatus } from "@/lib/assessment-v2";
+import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
-import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
+import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
 
 vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, regionLabelOf } = await import("./server");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf } = await import("./server");
+const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
+const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
+const { createClient } = await import("@supabase/supabase-js");
 const { frozenBank } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
 const { memoryAssessmentV2Store } = await import("@/lib/assessment-v2-attempt/memory-store");
 const { readLadder } = await import("@/lib/workbook-v2-bank/ladder-reader");
@@ -100,10 +103,10 @@ describe("v2ReportView", () => {
     expectPlain(textsOf(view));
   });
 
-  it("says a Clear cleared every level, with no start topic and no gaps", () => {
+  it("says a Clear cleared the top of the test, with no start topic and no gaps", () => {
     const view = v2ReportView(input({ grade: 12, result: result("clear", { levelEvidence: evidence({}, "mastered") }) }));
-    expect(view.headline).toBe("Kai cleared every level in this math test.");
-    expect(view.subline).toBe("Kai answered the key topics right at every level up to Calc 2, the highest level this test checks.");
+    expect(view.headline).toBe("Kai cleared the top of this math test.");
+    expect(view.subline).toBe("Kai cleared Calc 2, the highest level this test checks.");
     expect(view.startTopicLabel).toBeNull();
     expect(view.workingLevelLabel).toBeNull();
     expect(view.earlySignNote).toBeNull();
@@ -219,11 +222,84 @@ describe("regionLabelOf", () => {
   it.each([
     [{ province: "BC", country: null, subdivision: null }, "British Columbia"],
     [{ province: "BC", country: "CA", subdivision: "ON" }, "Ontario"],
-    [{ province: "other", country: "US", subdivision: "California" }, "California"],
+    [{ province: "other", country: "US", subdivision: "CA" }, "California"],
+    [{ province: "other", country: "CA", subdivision: "NS" }, "Nova Scotia"],
+    [{ province: "other", country: "US", subdivision: "NS" }, "United States"],
+    [{ province: "BC", country: "CA", subdivision: "TX" }, "British Columbia"],
     [{ province: "other", country: "US", subdivision: null }, "United States"],
     [{ province: "other", country: null, subdivision: null }, "Canada"],
   ])("names %o as %s", (child, label) => {
     expect(regionLabelOf(child)).toBe(label);
+  });
+
+  it.each([
+    ...Object.entries(CA_SUBDIVISIONS).map(([code, name]) => ["CA", code, name]),
+    ...Object.entries(US_SUBDIVISIONS).map(([code, name]) => ["US", code, name]),
+  ])("names %s %s by its full name, %s", (country, code, name) => {
+    for (const province of ["other", "BC", null]) expect(regionLabelOf({ province, country, subdivision: code })).toBe(name);
+    expect(regionLabelOf({ province: "other", country, subdivision: code.toLowerCase() })).toBe(name);
+  });
+});
+
+/** An invented 12-level ladder with the report's level names: six topics a level, key topics 1, 4 and 6. */
+function engineLadder(): Ladder {
+  return LEVELS.map(({ levelId, levelName }) => ({
+    id: levelId,
+    name: levelName,
+    groups: [1, 2].map((g) => ({
+      id: `${levelId}.g${g}`,
+      topics: [1, 2, 3].map((n) => {
+        const topicId = `${levelName}-${(g - 1) * 3 + n}`;
+        return { id: topicId, key: [1, 4, 6].includes((g - 1) * 3 + n), tested: true, buildsOn: [], questions: Array.from({ length: 16 }, (_, q) => ({ id: `${topicId}.q${q}`, prompt: `${topicId} prompt ${q}` })) };
+      }),
+    })),
+  }));
+}
+const rungOf = (levelId: string) => LEVELS.findIndex((l) => l.levelId === levelId);
+
+/** Runs the real engine with a scripted child; the result and every answer. */
+function engineRun(grade: number, child: (question: ServedQuestion, index: number) => boolean) {
+  let state = start({ grade, ladder: engineLadder(), rules: DEFAULT_PLACEMENT_RULES, seed: 7 });
+  const asked: { question: ServedQuestion; right: boolean }[] = [];
+  for (let step = next(state); step !== "finished"; step = next(state)) {
+    if (asked.length > 80) throw new Error("the test never finished");
+    const right = child(step, asked.length);
+    asked.push({ question: step, right });
+    state = answer(state, step, right);
+  }
+  return { outcome: placementResult(state), asked };
+}
+
+describe("the report of a real engine run", () => {
+  it("calls a level mastered after a 4-of-5 check 'passed the checks', never 'all right'", () => {
+    // Knows up to Level 7, but misses the first question of each Level 7 topic: the probe fails, then every key topic
+    // passes its check, one of them 4 of 5.
+    const seen = new Map<string, number>();
+    const { outcome, asked } = engineRun(5, (q) => {
+      const before = seen.get(q.topicId) ?? 0;
+      seen.set(q.topicId, before + 1);
+      return !(q.levelId === "lvl-7" && before === 0) && rungOf(q.levelId) <= rungOf("lvl-7");
+    });
+    expect(outcome.levelEvidence.find((e) => e.levelId === "lvl-7")?.state).toBe("mastered");
+    const sixes = asked.filter((a) => a.question.topicId === "7-6").map((a) => a.right);
+    expect(sixes.filter(Boolean)).toHaveLength(4);
+    expect(sixes.filter((r) => !r)).toHaveLength(1);
+    const view = v2ReportView(input({ result: outcome, answeredCount: asked.length }));
+    expect(view.levelFacts.find((f) => f.label === "Level 7")).toEqual({ label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics." });
+    expect(textsOf(view).join(" ")).not.toMatch(/all key topics right|every key topic right/i);
+    expectPlain(textsOf(view));
+  });
+
+  it("says a Clear reached past the highest level without claiming the skipped lower levels were checked", () => {
+    const { outcome, asked } = engineRun(5, () => true);
+    expect(outcome.status).toBe("clear");
+    expect(outcome.levelEvidence.some((e) => e.state === "not-asked")).toBe(true);
+    const view = v2ReportView(input({ grade: 5, result: outcome, answeredCount: asked.length }));
+    expect(view.headline).toBe("Kai cleared the top of this math test.");
+    expect(view.subline).toBe("Kai cleared Calc 2, the highest level this test checks.");
+    expect(view.levelFacts.some((f) => f.badge === "Skipped")).toBe(true);
+    expect(textsOf(view).join(" ")).not.toMatch(/every level|all levels/i);
+    expectPlain(textsOf(view));
   });
 });
 
@@ -254,7 +330,7 @@ describe("buildV2ReportFromStore", () => {
       levelEvidence: [{ levelId: low.levelId, state: "not-assessed" }, { levelId: high.levelId, state: "not-passed" }], topicStates: [], levels: [], answers: [],
     };
     for (const [position, timeMs] of [[0, 50_000], [1, 70_000]] as const) {
-      await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", lastAnswerAt: "2026-12-04T19:10:00.000Z" });
+      await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
     }
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
     await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags });
@@ -272,11 +348,11 @@ describe("buildV2ReportFromStore", () => {
     const { store, id, childReader, reads } = await seeded();
     const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
     const titleOf = (code: string) => String(([two, three].flatMap((d) => d.topics as Record<string, unknown>[])).find((t) => t.code === code)?.title);
-    expect(loaded).not.toBeNull();
-    expect(loaded!.childId).toBe("child-1");
-    expect(loaded!.attemptId).toBe(id);
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.childId).toBe("child-1");
+    expect(loaded.report.attemptId).toBe(id);
     expect(reads).toEqual([[PARENT, "child-1"]]);
-    const { view } = loaded!;
+    const { view } = loaded.report;
     expect(view.childName).toBe("Leah");
     expect(view.regionLabel).toBe("British Columbia");
     expect([titleOf("3-8"), titleOf("2-7")]).not.toContain("undefined");
@@ -295,13 +371,39 @@ describe("buildV2ReportFromStore", () => {
     ["an expired attempt", { status: "expired" as const }],
   ])("refuses %s", async (_, over) => {
     const { store, id, childReader, reads } = await seeded(over);
-    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toBeNull();
+    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toEqual({ status: "not_found" });
     expect(reads).toEqual([]);
   });
 
   it("refuses an id with no attempt, and a child that is not this parent's", async () => {
     const { store, id, childReader } = await seeded({ childId: "child-2" });
-    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: "missing" })).toBeNull();
-    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toBeNull();
+    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: "missing" })).toEqual({ status: "not_found" });
+    expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toEqual({ status: "not_found" });
+  });
+
+  it("fails honestly, never with titles quietly missing, when a pinned snapshot cannot be read", async () => {
+    const { store, id, childReader } = await seeded();
+    await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
+  });
+});
+
+describe("loadV2ReportView", () => {
+  const ATTEMPT = "33333333-3333-4333-8333-333333333333";
+  /** A secret-key client whose every read gets `reply`. */
+  const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async () => reply() } });
+
+  it.each([
+    ["a database error", () => Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 })],
+    ["a network failure", () => { throw new TypeError("fetch failed"); }],
+  ])("is unavailable, not not_found, on %s", async (_, reply) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await loadV2ReportView(clientAnswering(reply), "parent-1", ATTEMPT)).toEqual({ status: "unavailable" });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it("is unavailable without the secret key, and not_found for an id with no attempt", async () => {
+    expect(await loadV2ReportView(null, "parent-1", ATTEMPT)).toEqual({ status: "unavailable" });
+    expect(await loadV2ReportView(clientAnswering(() => Response.json([])), "parent-1", ATTEMPT)).toEqual({ status: "not_found" });
   });
 });

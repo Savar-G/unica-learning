@@ -36,7 +36,7 @@ vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffe
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
-const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").LoadedV2Report | null>>(async () => null) }));
+const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
@@ -68,7 +68,7 @@ afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
   loadV2.mockReset();
-  loadV2.mockResolvedValue(null);
+  loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
   firstPages.mockReset();
   firstPages.mockResolvedValue(null);
@@ -352,7 +352,7 @@ describe("a v2 attempt id", () => {
       result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
       levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
     });
-    loadV2.mockResolvedValue({ view, childId: CHILD, attemptId: ID });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID } });
     expect(await open()).not.toContain("Kai is ready to start");
     expect(loadV2).not.toHaveBeenCalled();
     state.report = null;
@@ -360,7 +360,16 @@ describe("a v2 attempt id", () => {
     expect(loadV2).toHaveBeenCalledWith(null, "p1", ID);
     expect(out).toContain("Kai is ready to start at Level 4 — Rounding.");
     expect(out).toContain("← Your account");
-    loadV2.mockResolvedValue(null);
+    loadV2.mockResolvedValue({ status: "not_found" });
     await expect(open()).rejects.toThrow("NOT FOUND");
+  });
+
+  it("tells the parent to try again, never a 404, when the v2 report could not be read", async () => {
+    state.report = null;
+    loadV2.mockResolvedValue({ status: "unavailable" });
+    const out = await open();
+    expect(out).toContain("We could not load this report right now. Please try again in a moment.");
+    expect(out).toContain("← Your account");
+    expect(out).not.toContain("Math placement report");
   });
 });

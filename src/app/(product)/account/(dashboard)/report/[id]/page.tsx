@@ -94,14 +94,19 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   );
 }
 
-/** UNI-323: an id that is no v1 report may be a v2 attempt this parent claimed; anything else is not found. */
+/**
+ * UNI-323: an id that is no v1 report may be a v2 attempt this parent claimed; any other id is not found. A read that
+ * failed is not a missing report: the parent sees a calm note to try again, never a 404.
+ */
 async function v2Report(parent: string, id: string) {
   const v2 = await loadV2ReportView(adminClient(), parent, id);
-  if (!v2) notFound();
+  if (v2.status === "not_found") notFound();
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      <V2ReportCard view={v2.view} />
+      {v2.status === "found"
+        ? <V2ReportCard view={v2.report.view} />
+        : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
 }

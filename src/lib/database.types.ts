@@ -11390,6 +11390,60 @@ export type Database = {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
       }
+      assessment_v2_claim_attempt: {
+        Args: {
+          p_attempt_id: string
+          p_country: string
+          p_existing_child_id: string
+          p_feeling: string
+          p_first_name: string
+          p_goal: string
+          p_help: string
+          p_max_children: number
+          p_now: string
+          p_parent_id: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
+      }
+      assessment_v2_expire_if_due: {
+        Args: { p_attempt_id: string; p_now: string }
+        Returns: boolean
+      }
+      assessment_v2_insert_answer: {
+        Args: {
+          p_answered_at: string
+          p_attempt_id: string
+          p_away_count: number
+          p_away_ms: number
+          p_boxes: Json
+          p_level_id: string
+          p_now: string
+          p_position: number
+          p_question_id: string
+          p_resume_until: string
+          p_right: boolean
+          p_time_ms: number
+          p_topic_id: string
+        }
+        Returns: string
+      }
+      assessment_v2_start_owned_attempt: {
+        Args: {
+          p_access_token_hash: string
+          p_child_id: string
+          p_grade: number
+          p_ladder_versions: Json
+          p_now: string
+          p_parent_id: string
+          p_resume_until: string
+          p_rules: Json
+          p_rules_version: string
+          p_seed: number
+        }
+        Returns: Json
+      }
       bank_canonical_json: { Args: { p_value: Json }; Returns: string }
       bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
       bank_json_key_index: { Args: { p_key: string }; Returns: number }

@@ -42,6 +42,12 @@ export function cleanRegion(raw: unknown): Region | null {
   return { country, subdivision };
 }
 
+/** The subdivision's full name ("US" + "CA" is "California", "CA" + "NS" is "Nova Scotia"), or null when the pair is unknown. */
+export function regionSubdivisionLabel(country: unknown, subdivision: unknown): string | null {
+  const region = cleanRegion({ country, subdivision });
+  return region ? REGION_SUBDIVISIONS[region.country][region.subdivision] : null;
+}
+
 /** "British Columbia, Canada". */
 export const regionLabel = (region: Region): string => `${REGION_SUBDIVISIONS[region.country][region.subdivision]}, ${COUNTRY_LABELS[region.country]}`;
 

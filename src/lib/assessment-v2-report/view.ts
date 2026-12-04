@@ -64,7 +64,7 @@ export interface V2ReportView {
 
 /** Each level state in a parent's words. */
 export const LEVEL_STATE_WORDS: Readonly<Record<LevelEvidenceState, { badge: V2Badge; text: string }>> = {
-  mastered: { badge: "Mastered", text: "Answered all key topics right." },
+  mastered: { badge: "Mastered", text: "Passed the checks for this level's key topics." },
   checked: { badge: "Strong", text: "Passed the quick check for this level." },
   "not-passed": { badge: "Needs practice", text: "Some topics in this level need practice." },
   "not-finished": { badge: "Started (early sign)", text: "Reached the question limit before finishing this level." },
@@ -133,10 +133,10 @@ export function v2ReportView(input: V2ReportInput): V2ReportView {
   const limit = input.questionLimit ?? DEFAULT_QUESTION_LIMIT;
   const gaps = start ? result.gapTopics.map((gap) => gapOf(input, gap)) : [];
   const placed = level !== null && topic !== null;
-  const headline = placed ? `${name} is ready to start at ${level} — ${topic}.` : `${name} cleared every level in this math test.`;
+  const headline = placed ? `${name} is ready to start at ${level} — ${topic}.` : `${name} cleared the top of this math test.`;
   const subline = placed
     ? comparison(name, level, input.grade, verdict)
-    : `${name} answered the key topics right at every level${top ? ` up to ${top}, the highest level this test checks` : ""}.`;
+    : `${name} cleared ${top ? `${top}, the highest level this test checks` : "the highest level this test checks"}.`;
   return {
     attemptId: input.attemptId,
     childName: name,

@@ -194,6 +194,16 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(family.attemptIds()).toEqual([first.attemptId]);
   });
 
+  it("gives two starts at once the same single attempt, one new and one resumed", async () => {
+    const childId = family.addChild(parent, 5);
+    const [a, b] = await Promise.all([start(childId), start(childId)]);
+    if (!a.ok || !b.ok) throw new Error("start failed");
+    expect(a.attemptId).toBe(b.attemptId);
+    expect([a.resumed, b.resumed].sort()).toEqual([false, true]);
+    expect(family.attemptIds()).toEqual([a.attemptId]);
+    expect({ ...b, resumed: a.resumed }).toEqual(a);
+  });
+
   it("expires an open attempt past its window and starts a fresh one", async () => {
     const childId = family.addChild(parent, 4);
     const first = await start(childId);

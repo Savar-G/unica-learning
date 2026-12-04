@@ -176,6 +176,19 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(dump()).not.toMatch(/family\.example|priya/i);
   });
 
+  it.each(["refused", "unknown"] as const)("keeps the address and the token out of the send log and the server log when a send is %s", async (outcome) => {
+    const { attemptId, token } = await start();
+    // A transport whose error text echoes the whole message: the address and the link with its token.
+    const echo = { send: async (m: EmailMessage) => ({ status: outcome, error: `Rejected ${m.to}: ${m.text}` }) };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sent = await sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send: (m) => sendEmail(m, { transport: echo }) });
+    expect(sent).toMatchObject({ ok: false, code: "email_failed", status: 502 });
+    expect(rows).toEqual([expect.objectContaining({ kind: "assessment_v2_resume_link", outcome, error: outcome, to_address: null, text_body: null })]);
+    const written = JSON.stringify([rows, logged.mock.calls]);
+    expect(logged).toHaveBeenCalledWith("[assessment-v2] resume link email failed:", outcome);
+    for (const secret of [EMAIL, token, encodeURIComponent(token)]) expect(written).not.toContain(secret);
+  });
+
   it("refuses a wrong token, an unknown attempt, a finished test, a bad address and a closed gate, sending nothing", async () => {
     const { attemptId, token } = await start();
     const ask = (extra: Record<string, unknown>) => sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send, ...extra });

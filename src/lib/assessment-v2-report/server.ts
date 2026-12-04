@@ -1,12 +1,14 @@
 // Loads the parent's report of one v2 attempt (UNI-323), with the secret key. Only a completed attempt that this parent
-// claimed for one of their children is shown: any other id (another family's, unclaimed, unfinished) gives null, the
-// same as an id that does not exist. Topic titles come from the snapshots the attempt pinned, so a later freeze never
-// changes an old report. The team-only flags are never read into the view.
+// claimed for one of their children is shown: any other id (another family's, unclaimed, unfinished) is not_found, the
+// same as an id that does not exist. A read that fails is unavailable, never not_found, so the page never shows a false
+// 404. Topic titles come from the snapshots the attempt pinned, so a later freeze never changes an old report. The
+// team-only flags are never read into the view.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { familyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
+import { regionSubdivisionLabel } from "@/lib/assessment-v2-attempt/regions";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 import type { AssessmentV2Store } from "@/lib/assessment-v2-attempt/types";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
@@ -36,25 +38,34 @@ export interface V2ReportDeps {
 }
 
 export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string }
+/** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
+export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
+const NOT_FOUND = { status: "not_found" } as const;
 
 type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
 
-/** The region a parent recognises: the stored subdivision or province by name, else the country. */
+/** The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the country. */
 export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string {
-  const named = (code: string | null) => (code && code !== "other" && Object.hasOwn(CURRICULA, code) ? CURRICULA[code as keyof typeof CURRICULA] : null);
-  if (child.subdivision) return named(child.subdivision) ?? child.subdivision;
+  const subdivision = regionSubdivisionLabel(child.country, child.subdivision);
+  if (subdivision) return subdivision;
   if (child.country === "US") return "United States";
-  return named(child.province) ?? "Canada";
+  const province = child.province;
+  return province && province !== "other" && Object.hasOwn(CURRICULA, province) ? CURRICULA[province as keyof typeof CURRICULA] : "Canada";
 }
 
-/** Topic code to title, from each pinned snapshot; a snapshot that cannot be read leaves its titles out. */
+/**
+ * Topic code to title, from each pinned snapshot. A topic with no title is left out (the view names it by its level and
+ * number). A pinned snapshot that is missing, damaged or has no topic list throws: the report is then unavailable, never
+ * shown with titles quietly missing.
+ */
 export async function pinnedTopicTitles(bankStore: BankStore, pins: readonly PinnedLevel[]): Promise<Record<string, string>> {
   const titles: Record<string, string> = {};
   const reads = await Promise.all(pins.map((pin) => readSnapshot(bankStore, pin.snapshotId)));
-  for (const read of reads) {
-    if (!read.ok || !Array.isArray(read.snapshot.topics)) continue;
+  for (const [i, read] of reads.entries()) {
+    if (!read.ok) throw new Error(`v2 report: pinned snapshot ${pins[i].snapshotId} could not be read: ${read.problem}`);
+    if (!Array.isArray(read.snapshot.topics)) throw new Error(`v2 report: pinned snapshot ${pins[i].snapshotId} has no topic list`);
     for (const topic of read.snapshot.topics) {
       const [code, title] = isRec(topic) ? [textOf(topic.code), textOf(topic.title)] : [null, null];
       if (code && title) titles[code] = title;
@@ -63,13 +74,14 @@ export async function pinnedTopicTitles(bankStore: BankStore, pins: readonly Pin
   return titles;
 }
 
-export async function buildV2ReportFromStore({ attemptStore, bankStore, childReader, parentId, attemptId }: V2ReportDeps): Promise<LoadedV2Report | null> {
+/** The report, or not_found when this parent may not see one. A failed read throws. */
+export async function buildV2ReportFromStore({ attemptStore, bankStore, childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
-  if (!stored) return null;
+  if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
-  if (attempt.parentId !== parentId || attempt.childId === null || attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return null;
+  if (attempt.parentId !== parentId || attempt.childId === null || attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
   const child = await childReader(parentId, attempt.childId);
-  if (!child) return null;
+  if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
   const view = v2ReportView({
@@ -87,7 +99,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, childRea
     topicTitles: await pinnedTopicTitles(bankStore, pins),
     questionLimit: attempt.rules.safetyNetQuestions,
   });
-  return { view, childId: attempt.childId, attemptId: attempt.id };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id } };
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */
@@ -109,9 +121,9 @@ export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2Child
   };
 }
 
-/** The report of a v2 attempt this parent owns, or null (also when the read fails, so an unknown id stays a 404). */
-export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string): Promise<LoadedV2Report | null> {
-  if (!admin) return null;
+/** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */
+export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string): Promise<V2ReportLoad> {
+  if (!admin) return { status: "unavailable" };
   try {
     return await buildV2ReportFromStore({
       attemptStore: supabaseAssessmentV2Store(admin),
@@ -121,7 +133,7 @@ export async function loadV2ReportView(admin: SupabaseClient<Database> | null, p
       attemptId,
     });
   } catch (error) {
-    console.error("v2 report could not be read", error);
-    return null;
+    console.error("[v2 report] could not be read:", error instanceof Error ? error.message : String(error));
+    return { status: "unavailable" };
   }
 }

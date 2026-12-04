@@ -79,18 +79,23 @@ export interface StoredAttemptV2 {
   answers: AttemptV2AnswerRow[];
 }
 
-export type AnswerInsert = { ok: true } | { ok: false; reason: "duplicate" | "closed" };
+/** What an answer insert did: stored, or why not (a used position or question, a finished attempt, one past its window, or none). */
+export type AnswerInsert = { ok: true } | { ok: false; reason: "duplicate" | "closed" | "expired" | "not_found" };
 
 /** Storage of attempts. Every write that changes the status is guarded on `in_progress`. Failures throw. */
 export interface AssessmentV2Store {
   insertAttempt(row: NewAttemptV2): Promise<string>;
   readAttempt(id: string): Promise<StoredAttemptV2 | null>;
-  /** Adds an answer and moves the resume window; refuses a used position or question, or an attempt not in progress. */
-  insertAnswer(attemptId: string, answer: AttemptV2AnswerRow, times: { resumeUntil: string; lastAnswerAt: string }): Promise<AnswerInsert>;
+  /**
+   * One atomic step (assessment_v2_insert_answer): refuses a missing or finished attempt, expires one whose window passed
+   * before `now`, refuses a used position or question without moving the window, else stores the answer, moves the
+   * window to `resumeUntil` and sets the last answer time to the answer's time.
+   */
+  insertAnswer(attemptId: string, answer: AttemptV2AnswerRow, times: { resumeUntil: string; now: string }): Promise<AnswerInsert>;
   /** Stores the result and flags; false when the attempt was no longer in progress. */
   completeAttempt(id: string, done: { completedAt: string; result: PlacementResult; flags: AttemptV2Flags }): Promise<boolean>;
-  /** Marks an attempt in progress as expired; a no-op for any other status. */
-  expireAttempt(id: string): Promise<void>;
+  /** Expires an attempt in progress whose window is still past at `now` (assessment_v2_expire_if_due); true when it did. */
+  expireAttempt(id: string, now: string): Promise<boolean>;
 }
 
 /** What a child sees of a question: never its answer. */

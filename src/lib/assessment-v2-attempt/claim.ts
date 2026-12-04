@@ -1,11 +1,11 @@
 // Claim of a finished Assessment v2 attempt by a parent with a verified email (UNI-318). Before the claim an attempt
 // holds no name and no email (D-348); the child's first name, region (Canada or the United States, and the province or
-// state) and the three goal answers arrive only here. Every check runs before any write. The link to the parent is
-// guarded on `parent_id is null`: a second parent with the token is refused and learns nothing of the first, and the
-// same parent claiming again gets the same answer. The result never holds the team-only flags.
+// state) and the three goal answers arrive only here. Every check runs before any write, and the write is one atomic
+// claim (assessment_v2_claim_attempt): a second parent with the token is refused and learns nothing of the first, the
+// same parent claiming again gets the same answer, and a losing claim changes no child. The result never holds the flags.
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
-import type { ClaimChildProfile, ClaimV2Store } from "./claim-store";
+import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { isAttemptId as isUuid } from "./http";
 import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
 import { verifyAttemptToken } from "./token";
@@ -65,46 +65,42 @@ export interface ClaimV2Input {
 
 const isError = (value: object): value is ClaimV2Error => (value as { ok?: unknown }).ok === false;
 
+/** The answer to each refusal of the atomic claim. */
+const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"], () => ClaimV2Error> = {
+  parent_not_found: () => refuse("signed_out", "Sign in to save this test."),
+  not_found: () => refuse("not_found", "No test was found."),
+  expired: () => refuse("expired", "This test has expired. Start a new one."),
+  not_completed: () => refuse("not_completed", "Finish the test before you save it."),
+  already_claimed: () => refuse("already_claimed", "This test is already saved to another account."),
+  child_not_found: () => refuse("child_not_found", "No child was found."),
+  too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children.`),
+};
+
 export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | ClaimV2Error> {
   const { attemptId, token, parentId, store } = input;
   if (!parentId) return refuse("signed_out", "Sign in to save this test.");
   if (!input.emailVerified) return refuse("unconfirmed", "Confirm your email first, then save this test.");
-  const attempt = isUuid(attemptId) && token ? await store.readAttempt(attemptId) : null;
-  if (!attempt || !verifyAttemptToken(token ?? "", attempt.accessTokenHash)) return refuse("not_found", "No test was found.");
-  if (attempt.status === "in_progress" && input.now() > Date.parse(attempt.resumeUntil)) {
-    await store.expireAttempt(attempt.id);
-    return refuse("expired", "This test has expired. Start a new one.");
+  let attempt = isUuid(attemptId) && token ? await store.readAttempt(attemptId) : null;
+  if (!attempt || !verifyAttemptToken(token ?? "", attempt.accessTokenHash)) return CLAIM_REFUSED.not_found();
+  const now = new Date(input.now()).toISOString();
+  // Read-only answers first, so a closed test says why whatever the body holds. The expiry is conditional: when an answer
+  // moved the window meanwhile, the row is read again instead.
+  if (attempt.status === "in_progress" && Date.parse(now) > Date.parse(attempt.resumeUntil)) {
+    if (await store.expireAttempt(attempt.id, now)) return CLAIM_REFUSED.expired();
+    attempt = await store.readAttempt(attempt.id);
+    if (!attempt) return CLAIM_REFUSED.not_found();
   }
-  if (attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
-  if (attempt.status !== "completed") return refuse("not_completed", "Finish the test before you save it.");
+  if (attempt.status === "expired") return CLAIM_REFUSED.expired();
+  if (attempt.status !== "completed") return CLAIM_REFUSED.not_completed();
   if (attempt.grade < V2_MIN_GRADE || attempt.grade > V2_MAX_GRADE) return refuse("bad_request", `The test is for grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
   const body = parseClaimBody(input.body);
   if (isError(body)) return body;
 
-  const claimed = (childId: string, alreadyClaimed: boolean, reportOnly: boolean): ClaimedV2 =>
-    ({ ok: true, attemptId: attempt.id, childId, alreadyClaimed, reportOnly, reportPath: reportPathOf(attempt.id) });
-  /** The answer when a parent already holds the attempt: the same answer for its owner, a refusal for anyone else. */
-  const held = (row: { parentId: string | null; childId: string | null; reportOnly: boolean }) =>
-    row.parentId === parentId && row.childId ? claimed(row.childId, true, row.reportOnly) : refuse("already_claimed", "This test is already saved to another account.");
-  if (attempt.parentId !== null) return held(attempt);
-
+  // One atomic step: it checks the attempt again under its lock, so a held attempt changes no child.
   const profile: ClaimChildProfile = { province: legacyProvinceForRegion(body.region), country: body.region.country, subdivision: body.region.subdivision, goals: body.goals };
-  let childId: string;
-  let reportOnly = false;
-  const created = "firstName" in body.child;
-  if ("existingChildId" in body.child) {
-    childId = body.child.existingChildId;
-    if (!await store.ownsChild(parentId, childId)) return refuse("child_not_found", "No child was found.");
-    reportOnly = await store.hasV2Book(parentId, childId);
-    await store.updateChild(parentId, childId, profile);
-  } else {
-    if (await store.countChildren(parentId) >= MAX_CHILDREN) return refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children.`);
-    childId = await store.insertChild(parentId, { firstName: body.child.firstName, grade: attempt.grade, ...profile });
+  const result = await store.claimAttempt({ attemptId: attempt.id, parentId, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
+  if (result.status === "claimed" || result.status === "already_claimed_by_self") {
+    return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
-
-  if (await store.linkAttempt(attempt.id, { parentId, childId, claimedAt: new Date(input.now()).toISOString(), reportOnly })) return claimed(childId, false, reportOnly);
-  // Another claim won the race: remove the child made only for this one, then answer as for a held attempt.
-  if (created) await store.deleteChild(parentId, childId);
-  const again = await store.readAttempt(attempt.id);
-  return again ? held(again) : refuse("not_found", "No test was found.");
+  return CLAIM_REFUSED[result.status]();
 }

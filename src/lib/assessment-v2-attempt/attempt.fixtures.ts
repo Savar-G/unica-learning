@@ -1,7 +1,8 @@
 // Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
-// (plus children, workbooks and child_bank_state for parent starts and claims) with the migration's unique keys (23505),
-// filters, foreign-key cascades and the two unclaimed-cleanup functions (migration 20261204172500), behind a real
-// supabase-js client, plus a client that marks test families.
+// (plus children, workbooks and child_bank_state for parent starts and claims) with the migration's unique keys (23505,
+// including one open attempt per child), filters, foreign-key cascades, the two unclaimed-cleanup functions (migration
+// 20261204172500) and the four atomic functions (migration 20261204183500), behind a real supabase-js client, plus a
+// client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -63,6 +64,8 @@ export interface FakeAttemptsDb {
   workbooks: Rec[];
   /** Family deletion: the foreign keys remove the parent's children, attempts and answers. */
   deleteParent(parentId: string): void;
+  /** Child deletion: the foreign keys remove the child's attempts and answers. */
+  deleteChild(parentId: string, childId: string): void;
 }
 
 const ATTEMPT_DEFAULTS = {
@@ -114,13 +117,96 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     remove(childBankState, (s) => ids.has(s.child_id));
     remove(attempts, (a) => ids.has(a.child_id));
   };
-  const rpc = (fn: string, args: Rec): number => {
-    const due = expiredUnclaimed(attempts, String(args.p_cutoff));
-    if (fn === "count_expired_unclaimed_v2_attempts") return due.length;
-    if (fn !== "delete_expired_unclaimed_v2_attempts") throw new Error(`rpc ${fn} is not modelled`);
-    const ids = new Set(due.slice(0, Math.min(Math.max(Number(args.p_limit ?? 500), 1), 1000)).map((a) => a.id));
-    remove(attempts, (a) => ids.has(a.id));
-    return ids.size;
+  const before = (a: unknown, b: unknown) => Date.parse(String(a)) < Date.parse(String(b));
+  const hasV2Book = (parentId: unknown, childId: unknown) =>
+    workbooks.some((w) => w.parent_id === parentId && w.child_id === childId && w.generator === "v2")
+    || childBankState.some((s) => s.parent_id === parentId && s.child_id === childId);
+  /** assessment_v2_attempts_one_open_per_child: true when the row would be a second open attempt of its child. */
+  const secondOpen = (row: Rec) => row.child_id !== null && row.child_id !== undefined && row.status === "in_progress"
+    && attempts.some((a) => a !== row && a.id !== row.id && a.child_id === row.child_id && a.status === "in_progress");
+  const RPC: Record<string, (args: Rec) => unknown> = {
+    count_expired_unclaimed_v2_attempts: (args) => expiredUnclaimed(attempts, String(args.p_cutoff)).length,
+    delete_expired_unclaimed_v2_attempts(args) {
+      const due = expiredUnclaimed(attempts, String(args.p_cutoff));
+      const ids = new Set(due.slice(0, Math.min(Math.max(Number(args.p_limit ?? 500), 1), 1000)).map((a) => a.id));
+      remove(attempts, (a) => ids.has(a.id));
+      return ids.size;
+    },
+    assessment_v2_expire_if_due(args) {
+      const row = attempts.find((a) => a.id === args.p_attempt_id);
+      if (!row || row.status !== "in_progress" || !before(row.resume_until, args.p_now)) return false;
+      row.status = "expired";
+      return true;
+    },
+    assessment_v2_insert_answer(args) {
+      const row = attempts.find((a) => a.id === args.p_attempt_id);
+      if (!row) return "not_found";
+      if (row.status === "expired") return "expired";
+      if (row.status !== "in_progress") return "closed";
+      if (before(row.resume_until, args.p_now)) {
+        row.status = "expired";
+        return "expired";
+      }
+      if (answers.some((a) => a.attempt_id === row.id && (a.position === args.p_position || a.question_id === args.p_question_id))) return "duplicate";
+      answers.push({
+        id: randomUUID(), attempt_id: row.id, position: args.p_position, level_id: args.p_level_id, topic_id: args.p_topic_id, question_id: args.p_question_id,
+        boxes: args.p_boxes, right: args.p_right, time_ms: args.p_time_ms, away_count: args.p_away_count, away_ms: args.p_away_ms, answered_at: args.p_answered_at,
+      });
+      Object.assign(row, { resume_until: args.p_resume_until, last_answer_at: args.p_answered_at });
+      return "stored";
+    },
+    assessment_v2_claim_attempt(args) {
+      const parentId = args.p_parent_id;
+      const row = attempts.find((a) => a.id === args.p_attempt_id);
+      if (!row) return { status: "not_found" };
+      if (row.status === "in_progress" && before(row.resume_until, args.p_now)) {
+        row.status = "expired";
+        return { status: "expired" };
+      }
+      if (row.status === "expired") return { status: "expired" };
+      if (row.status !== "completed") return { status: "not_completed" };
+      if (row.parent_id !== null) return row.parent_id === parentId ? { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only } : { status: "already_claimed" };
+      const profile = {
+        province: args.p_province, country: args.p_country, subdivision: args.p_subdivision,
+        learning_goal: args.p_goal, math_feeling: args.p_feeling, math_help: args.p_help,
+      };
+      let childId: unknown;
+      let reportOnly = false;
+      if (args.p_existing_child_id !== null) {
+        const child = children.find((c) => c.id === args.p_existing_child_id && c.parent_id === parentId);
+        if (!child) return { status: "child_not_found" };
+        Object.assign(child, profile);
+        childId = child.id;
+        reportOnly = hasV2Book(parentId, childId);
+      } else {
+        if (children.filter((c) => c.parent_id === parentId).length >= Number(args.p_max_children)) return { status: "too_many_children" };
+        childId = randomUUID();
+        children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, ...profile });
+      }
+      Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly });
+      return { status: "claimed", childId, reportOnly };
+    },
+    assessment_v2_start_owned_attempt(args) {
+      const { p_parent_id: parentId, p_child_id: childId } = args;
+      if (!children.some((c) => c.id === childId && c.parent_id === parentId)) return { status: "not_found" };
+      const mine = () => attempts.filter((a) => a.parent_id === parentId && a.child_id === childId && a.status === "in_progress");
+      for (const row of mine()) if (before(row.resume_until, args.p_now)) row.status = "expired";
+      const open = mine().sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
+      if (open) return { status: "resumed", attemptId: open.id, reportOnly: open.report_only };
+      const reportOnly = hasV2Book(parentId, childId);
+      const row: Rec = {
+        id: randomUUID(), ...ATTEMPT_DEFAULTS, parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly,
+        access_token_hash: args.p_access_token_hash, grade: args.p_grade, seed: args.p_seed, rules_version: args.p_rules_version,
+        rules: args.p_rules, ladder_versions: args.p_ladder_versions, started_at: args.p_now, resume_until: args.p_resume_until,
+      };
+      if (secondOpen(row)) throw new Error("assessment_v2_attempts_one_open_per_child");
+      attempts.push(JSON.parse(JSON.stringify(row)));
+      return { status: "created", attemptId: row.id, reportOnly };
+    },
+  };
+  const rpc = (fn: string, args: Rec): unknown => {
+    if (!Object.hasOwn(RPC, fn)) throw new Error(`rpc ${fn} is not modelled`);
+    return RPC[fn](args);
   };
   const json = (status: number, body: unknown) => (body === null ? new Response(null, { status }) : Response.json(body, { status }));
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -146,6 +232,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
         if (!attempts.some((a) => a.id === body.attempt_id)) return json(409, { code: "23503", message: "no attempt" });
       }
       const row = table === "assessment_v2_attempts" ? { id: randomUUID(), ...ATTEMPT_DEFAULTS, ...body } : { id: randomUUID(), ...body };
+      if (table === "assessment_v2_attempts" && secondOpen(row)) return json(409, { code: "23505", message: "duplicate key value violates unique constraint" });
       rows.push(JSON.parse(JSON.stringify(row)));
       return represent ? reply([pick(row, select)]) : json(201, null);
     }
@@ -178,7 +265,8 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     dropChildren((c) => c.parent_id === parentId);
     remove(attempts, (a) => a.parent_id === parentId);
   };
-  return { db, attempts, answers, family, children, workbooks, deleteParent };
+  const deleteChild = (parentId: string, childId: string) => dropChildren((c) => c.id === childId && c.parent_id === parentId);
+  return { db, attempts, answers, family, children, workbooks, deleteParent, deleteChild };
 }
 
 /** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */

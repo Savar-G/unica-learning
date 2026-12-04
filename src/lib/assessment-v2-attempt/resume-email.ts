@@ -5,7 +5,7 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
 import { EMAIL } from "@/lib/signup";
-import { authorized, expiredNow, isError, refuse } from "./service";
+import { authorized, current, isError, refuse } from "./service";
 import { V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Outcome } from "./types";
 
 /** The longest address an email column holds anywhere on the site. */
@@ -59,10 +59,12 @@ export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<Attem
   const email = resumeEmailAddress(input.email);
   if (!email) return refuse("bad_request", "Enter an email address.");
   if (!input.token) return refuse("not_found", "No test was found.");
-  const stored = await authorized(input.store, { attemptId: input.attemptId, token: input.token });
-  if (isError(stored)) return stored;
+  const found = await authorized(input.store, { attemptId: input.attemptId, token: input.token });
+  if (isError(found)) return found;
+  const stored = await current(input.store, found, input.now());
+  if (!stored) return refuse("not_found", "No test was found.");
   const { attempt } = stored;
-  if (await expiredNow(input.store, stored, input.now()) || attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
+  if (attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
   if (attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
   const send = input.send ?? ((message: EmailMessage) => sendEmail(message));
   const result = await send({
@@ -70,7 +72,8 @@ export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<Attem
     log: { kind: "assessment_v2_resume_link", parentId: attempt.parentId ?? null, childId: attempt.childId ?? null },
   });
   if (result.status !== "sent") {
-    console.error("[assessment-v2] resume link email failed", result.status, result.error);
+    // Only the outcome: the transport's error text can echo the address or the link with its token.
+    console.error("[assessment-v2] resume link email failed:", result.status);
     return refuse("email_failed", "The email could not be sent. Try again in a minute.");
   }
   return { ok: true, resumeUntil: attempt.resumeUntil };

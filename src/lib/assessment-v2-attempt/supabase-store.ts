@@ -1,15 +1,16 @@
 // The attempt store in Supabase (migration 20261204171000_assessment_v2_attempts). Pass a client with the secret key:
 // both tables are service-role only. Rows are read as unknown and checked here, so the store needs only the narrow
-// `from` seam below; answers are paged past PostgREST's cap of 1,000 rows. A used position or question is the
-// database's unique violation (23505).
+// `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
+// the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementResult, PlacementRules } from "@/lib/assessment-v2";
+import type { Database } from "@/lib/database";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
-import { ASSESSMENT_V2_STATUSES, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Row, type AttemptV2Status } from "./types";
+import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Row, type AttemptV2Status } from "./types";
 
-/** The one method of a Supabase client the store uses. */
-export type AssessmentV2Db = Pick<SupabaseClient, "from">;
+/** The two methods of a Supabase client the stores use: `from` reads rows as unknown, `rpc` calls the typed SQL functions. */
+export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<Database>, "rpc">;
 
 export const ANSWER_PAGE_ROWS = 1000;
 const ATTEMPTS = "assessment_v2_attempts";
@@ -57,6 +58,15 @@ const fail = (what: string, error: { message: string }): never => {
   throw new Error(`assessment v2 ${what}: ${error.message}`);
 };
 
+const ANSWER_REFUSALS = ["duplicate", "closed", "expired", "not_found"] as const;
+/** The answer of assessment_v2_insert_answer; anything else is a broken contract and throws. */
+function answerInsertOf(value: unknown): AnswerInsert {
+  if (value === "stored") return { ok: true };
+  const reason = ANSWER_REFUSALS.find((r) => r === value);
+  if (!reason) throw new Error(`assessment v2 insert answer: unexpected answer ${String(value)}`);
+  return { ok: false, reason };
+}
+
 export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store {
   /** Updates an attempt still in progress; true when a row changed. */
   const updateOpen = async (what: string, id: string, patch: Rec): Promise<boolean> => {
@@ -89,20 +99,21 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       return { attempt: attemptOf(data), answers };
     },
     async insertAnswer(attemptId, answer, times) {
-      if (!await updateOpen("move resume window", attemptId, { resume_until: times.resumeUntil, last_answer_at: times.lastAnswerAt })) return { ok: false, reason: "closed" };
-      const { error } = await db.from(ANSWERS).insert({
-        attempt_id: attemptId, position: answer.position, level_id: answer.levelId, topic_id: answer.topicId, question_id: answer.questionId,
-        boxes: answer.boxes, right: answer.right, time_ms: answer.timeMs, away_count: answer.awayCount, away_ms: answer.awayMs, answered_at: answer.answeredAt,
+      const { data, error } = await db.rpc("assessment_v2_insert_answer", {
+        p_attempt_id: attemptId, p_position: answer.position, p_level_id: answer.levelId, p_topic_id: answer.topicId, p_question_id: answer.questionId,
+        p_boxes: answer.boxes, p_right: answer.right, p_time_ms: answer.timeMs, p_away_count: answer.awayCount, p_away_ms: answer.awayMs,
+        p_answered_at: answer.answeredAt, p_now: times.now, p_resume_until: times.resumeUntil,
       });
-      if (error?.code === "23505") return { ok: false, reason: "duplicate" };
       if (error) fail("insert answer", error);
-      return { ok: true };
+      return answerInsertOf(data);
     },
     async completeAttempt(id, done) {
       return updateOpen("complete attempt", id, { status: "completed", completed_at: done.completedAt, result: done.result, flags: done.flags });
     },
-    async expireAttempt(id) {
-      await updateOpen("expire attempt", id, { status: "expired" });
+    async expireAttempt(id, now) {
+      const { data, error } = await db.rpc("assessment_v2_expire_if_due", { p_attempt_id: id, p_now: now });
+      if (error) fail("expire attempt", error);
+      return data === true;
     },
   };
 }

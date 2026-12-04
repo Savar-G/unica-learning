@@ -1,7 +1,8 @@
-// Storage of an Assessment v2 claim (UNI-318): the attempt, the parent's children, and whether a child already has a
-// v2 book. The link of an attempt to a parent is guarded on `parent_id is null`, so two parents can never both claim
-// it. The memory store models the database's foreign keys: deleting a child or a parent removes its claimed attempts
-// and their answers (migration 20261204171000_assessment_v2_attempts).
+// Storage of an Assessment v2 claim (UNI-318): the attempt, and the claim itself as one atomic step
+// (assessment_v2_claim_attempt, migration 20261204183500_assessment_v2_atomic_ops): under the parent's and the attempt's
+// row locks it checks the attempt, saves or creates the child, and links the attempt. A claim that loses a race changes
+// no child and creates none. The memory store keeps the same rules (each call runs to its end without an await) and
+// models the database's foreign keys: deleting a child or a parent removes its claimed attempts and their answers.
 import { randomUUID } from "node:crypto";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { CurriculumId } from "@/lib/signup";
@@ -11,19 +12,40 @@ import type { AttemptV2Row, RegionCountry, AssessmentV2Store } from "./types";
 
 /** The region and goal answers a claim saves on the child. */
 export interface ClaimChildProfile { province: CurriculumId; country: RegionCountry; subdivision: string; goals: ChildGoals }
-export interface ClaimLink { parentId: string; childId: string; claimedAt: string; reportOnly: boolean }
+
+/** One claim: who claims, for which child (one of theirs, or a new one by first name), and what it saves on the child. */
+export interface ClaimV2Request {
+  attemptId: string;
+  parentId: string;
+  now: string;
+  maxChildren: number;
+  child: { existingChildId: string } | { firstName: string };
+  profile: ClaimChildProfile;
+}
+
+const CLAIM_REFUSALS = ["parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "child_not_found", "too_many_children"] as const;
+/** What the atomic claim did. Only `claimed` changed anything. */
+export type ClaimV2Result =
+  | { status: "claimed" | "already_claimed_by_self"; childId: string; reportOnly: boolean }
+  | { status: (typeof CLAIM_REFUSALS)[number] };
 
 export interface ClaimV2Store {
   readAttempt(id: string): Promise<AttemptV2Row | null>;
-  expireAttempt(id: string): Promise<void>;
-  ownsChild(parentId: string, childId: string): Promise<boolean>;
-  countChildren(parentId: string): Promise<number>;
-  insertChild(parentId: string, child: { firstName: string; grade: number } & ClaimChildProfile): Promise<string>;
-  updateChild(parentId: string, childId: string, profile: ClaimChildProfile): Promise<void>;
-  hasV2Book(parentId: string, childId: string): Promise<boolean>;
-  deleteChild(parentId: string, childId: string): Promise<void>;
-  /** Links an attempt no parent has claimed; false when a parent already has it. */
-  linkAttempt(attemptId: string, link: ClaimLink): Promise<boolean>;
+  /** Expires an attempt in progress still past its window at `now`; true when it did. */
+  expireAttempt(id: string, now: string): Promise<boolean>;
+  claimAttempt(request: ClaimV2Request): Promise<ClaimV2Result>;
+}
+
+export interface MemoryClaimChild { id: string; parent_id: string; first_name: string; grade: number; province: string; country: string | null; subdivision: string | null; learning_goal: string | null; math_feeling: string | null; math_help: string | null }
+
+export interface MemoryClaimV2Store extends ClaimV2Store {
+  children: Map<string, MemoryClaimChild>;
+  /** Ids of children with a v2 workbook or a child_bank_state row. */
+  v2Books: Set<string>;
+  /** Child deletion: the child, its claimed attempts and their answers go (the foreign keys cascade). */
+  deleteChild(parentId: string, childId: string): void;
+  /** Family deletion: the parent's children, their attempts and answers go. */
+  deleteParent(parentId: string): void;
 }
 
 const profileColumns = (p: ClaimChildProfile) => ({
@@ -31,51 +53,50 @@ const profileColumns = (p: ClaimChildProfile) => ({
   learning_goal: p.goals.goal, math_feeling: p.goals.feeling, math_help: p.goals.help,
 });
 
-export interface MemoryClaimChild { id: string; parent_id: string; first_name: string; grade: number; province: string; country: string | null; subdivision: string | null; learning_goal: string | null; math_feeling: string | null; math_help: string | null }
-
-export interface MemoryClaimV2Store extends ClaimV2Store {
-  children: Map<string, MemoryClaimChild>;
-  /** Ids of children with a v2 workbook. */
-  v2Books: Set<string>;
-  /** Family deletion: the parent's children, their attempts and answers go (the foreign keys cascade). */
-  deleteParent(parentId: string): void;
-}
-
 export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = randomUUID }: { uuid?: () => string } = {}): MemoryClaimV2Store {
   const children = new Map<string, MemoryClaimChild>();
   const v2Books = new Set<string>();
   const dropAttempts = (match: (row: AttemptV2Row) => boolean) => {
     for (const [id, row] of attempts.attempts) if (match(row)) { attempts.attempts.delete(id); attempts.answers.delete(id); }
   };
-  const owned = (parentId: string, childId: string) => children.get(childId)?.parent_id === parentId;
   return {
     children,
     v2Books,
     readAttempt: async (id) => (await attempts.readAttempt(id))?.attempt ?? null,
-    expireAttempt: (id) => attempts.expireAttempt(id),
-    ownsChild: async (parentId, childId) => owned(parentId, childId),
-    countChildren: async (parentId) => [...children.values()].filter((c) => c.parent_id === parentId).length,
-    async insertChild(parentId, child) {
-      const id = uuid();
-      children.set(id, { id, parent_id: parentId, first_name: child.firstName, grade: child.grade, ...profileColumns(child) });
-      return id;
+    expireAttempt: (id, now) => attempts.expireAttempt(id, now),
+    async claimAttempt({ attemptId, parentId, now, maxChildren, child, profile }) {
+      const row = attempts.attempts.get(attemptId);
+      if (!row) return { status: "not_found" };
+      if (row.status === "in_progress" && Date.parse(row.resumeUntil) < Date.parse(now)) {
+        attempts.attempts.set(attemptId, { ...row, status: "expired" });
+        return { status: "expired" };
+      }
+      if (row.status === "expired") return { status: "expired" };
+      if (row.status !== "completed") return { status: "not_completed" };
+      if (row.parentId !== null) {
+        return row.parentId === parentId && row.childId ? { status: "already_claimed_by_self", childId: row.childId, reportOnly: row.reportOnly } : { status: "already_claimed" };
+      }
+      let childId: string;
+      let reportOnly = false;
+      if ("existingChildId" in child) {
+        const existing = children.get(child.existingChildId);
+        if (existing?.parent_id !== parentId) return { status: "child_not_found" };
+        childId = existing.id;
+        children.set(childId, { ...existing, ...profileColumns(profile) });
+        reportOnly = v2Books.has(childId);
+      } else {
+        if ([...children.values()].filter((c) => c.parent_id === parentId).length >= maxChildren) return { status: "too_many_children" };
+        childId = uuid();
+        children.set(childId, { id: childId, parent_id: parentId, first_name: child.firstName, grade: row.grade, ...profileColumns(profile) });
+      }
+      attempts.attempts.set(attemptId, { ...row, parentId, childId, claimedAt: now, reportOnly });
+      return { status: "claimed", childId, reportOnly };
     },
-    async updateChild(parentId, childId, profile) {
-      const child = children.get(childId);
-      if (child?.parent_id === parentId) children.set(childId, { ...child, ...profileColumns(profile) });
-    },
-    hasV2Book: async (parentId, childId) => owned(parentId, childId) && v2Books.has(childId),
-    async deleteChild(parentId, childId) {
-      if (!owned(parentId, childId)) return;
+    deleteChild(parentId, childId) {
+      if (children.get(childId)?.parent_id !== parentId) return;
       children.delete(childId);
       v2Books.delete(childId);
       dropAttempts((row) => row.childId === childId);
-    },
-    async linkAttempt(attemptId, link) {
-      const row = attempts.attempts.get(attemptId);
-      if (!row || row.parentId !== null) return false;
-      attempts.attempts.set(attemptId, { ...row, ...link });
-      return true;
     },
     deleteParent(parentId) {
       for (const child of [...children.values()]) if (child.parent_id === parentId) { children.delete(child.id); v2Books.delete(child.id); }
@@ -84,51 +105,31 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
   };
 }
 
-const fail = (what: string, error: { message: string }): never => {
-  throw new Error(`assessment v2 claim ${what}: ${error.message}`);
-};
+/** The answer of assessment_v2_claim_attempt, checked; anything else is a broken contract and throws. */
+export function claimResultOf(value: unknown): ClaimV2Result {
+  const rec = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const { status, childId, reportOnly } = rec;
+  if ((status === "claimed" || status === "already_claimed_by_self") && typeof childId === "string" && typeof reportOnly === "boolean") return { status, childId, reportOnly };
+  const refusal = CLAIM_REFUSALS.find((s) => s === status);
+  if (refusal) return { status: refusal };
+  throw new Error(`assessment v2 claim: unexpected answer ${JSON.stringify(value)}`);
+}
 
 /** The claim store in Supabase. Pass a client with the secret key; `attempts` reads and expires the attempt. */
 export function supabaseClaimV2Store(db: AssessmentV2Db, attempts: AssessmentV2Store): ClaimV2Store {
   return {
     readAttempt: async (id) => (await attempts.readAttempt(id))?.attempt ?? null,
-    expireAttempt: (id) => attempts.expireAttempt(id),
-    async ownsChild(parentId, childId) {
-      const { data, error } = await db.from("children").select("id").eq("id", childId).eq("parent_id", parentId).maybeSingle();
-      if (error) fail("read child", error);
-      return !!data;
-    },
-    async countChildren(parentId) {
-      const { data, error } = await db.from("children").select("id").eq("parent_id", parentId);
-      if (error) fail("count children", error);
-      return Array.isArray(data) ? data.length : 0;
-    },
-    async insertChild(parentId, child) {
-      const { data, error } = await db.from("children").insert({ parent_id: parentId, first_name: child.firstName, grade: child.grade, ...profileColumns(child) }).select("id").single();
-      if (error) fail("insert child", error);
-      const id: unknown = (data as { id?: unknown } | null)?.id;
-      if (typeof id !== "string") throw new Error("assessment v2 claim insert child: no id came back");
-      return id;
-    },
-    async updateChild(parentId, childId, profile) {
-      const { error } = await db.from("children").update(profileColumns(profile)).eq("id", childId).eq("parent_id", parentId);
-      if (error) fail("update child", error);
-    },
-    async hasV2Book(parentId, childId) {
-      const { data, error } = await db.from("workbooks").select("id").eq("parent_id", parentId).eq("child_id", childId).eq("generator", "v2").limit(1);
-      if (error) fail("read books", error);
-      return Array.isArray(data) && data.length > 0;
-    },
-    async deleteChild(parentId, childId) {
-      const { error } = await db.from("children").delete().eq("id", childId).eq("parent_id", parentId);
-      if (error) fail("delete child", error);
-    },
-    async linkAttempt(attemptId, link) {
-      const { data, error } = await db.from("assessment_v2_attempts")
-        .update({ parent_id: link.parentId, child_id: link.childId, claimed_at: link.claimedAt, report_only: link.reportOnly })
-        .eq("id", attemptId).is("parent_id", null).select("id");
-      if (error) fail("link attempt", error);
-      return Array.isArray(data) && data.length > 0;
+    expireAttempt: (id, now) => attempts.expireAttempt(id, now),
+    async claimAttempt({ attemptId, parentId, now, maxChildren, child, profile }) {
+      const { data, error } = await db.rpc("assessment_v2_claim_attempt", {
+        p_attempt_id: attemptId, p_parent_id: parentId, p_now: now, p_max_children: maxChildren,
+        p_existing_child_id: "existingChildId" in child ? child.existingChildId : null,
+        p_first_name: "firstName" in child ? child.firstName : null,
+        p_province: profile.province, p_country: profile.country, p_subdivision: profile.subdivision,
+        p_goal: profile.goals.goal, p_feeling: profile.goals.feeling, p_help: profile.goals.help,
+      });
+      if (error) throw new Error(`assessment v2 claim: ${error.message}`);
+      return claimResultOf(data);
     },
   };
 }

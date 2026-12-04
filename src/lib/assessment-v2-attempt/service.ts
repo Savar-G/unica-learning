@@ -12,7 +12,7 @@ import { publicQuestion, replayAttempt } from "./replay";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
   V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
-  type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
+  type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
   type AttemptV2View, type NewAttemptV2, type PublicQuestionV2, type StoredAttemptV2,
 } from "./types";
 
@@ -27,6 +27,8 @@ const STATUS: Record<AttemptV2ErrorCode, number> = {
 };
 
 export const refuse = (code: AttemptV2ErrorCode, message: string): AttemptV2Error => ({ ok: false, code, status: STATUS[code], message });
+const NOT_FOUND = () => refuse("not_found", "No test was found.");
+const EXPIRED = () => refuse("expired", "This test has expired. Start a new one.");
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
@@ -72,7 +74,7 @@ export async function authorized(store: AssessmentV2Store, caller: Caller): Prom
   const stored = await store.readAttempt(caller.attemptId);
   const byToken = !!stored && !!caller.token && verifyAttemptToken(caller.token, stored.attempt.accessTokenHash);
   const byOwner = !!stored && !!caller.parentId && stored.attempt.parentId === caller.parentId;
-  return stored && (byToken || byOwner) ? stored : refuse("not_found", "No test was found.");
+  return stored && (byToken || byOwner) ? stored : NOT_FOUND();
 }
 
 export const isError = (value: unknown): value is AttemptV2Error => typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === false;
@@ -101,18 +103,23 @@ async function finish(store: AssessmentV2Store, stored: StoredAttemptV2, state: 
   return view ? { ok: true, view } : refuse("not_in_progress", "This test is no longer open.");
 }
 
-/** Expires an open attempt whose resume window has passed; true when it did. */
-export async function expiredNow(store: AssessmentV2Store, stored: StoredAttemptV2, nowMs: number): Promise<boolean> {
-  if (stored.attempt.status !== "in_progress" || nowMs <= Date.parse(stored.attempt.resumeUntil)) return false;
-  await store.expireAttempt(stored.attempt.id);
-  return true;
+/**
+ * The attempt as it stands at `nowMs`. An open attempt past its window is expired, but only while the database still
+ * sees it past its window (assessment_v2_expire_if_due): when the expiry is refused (an answer moved the window, or the
+ * attempt finished meanwhile) the row is read again, never reported as expired. Null when the row is gone.
+ */
+export async function current(store: AssessmentV2Store, stored: StoredAttemptV2, nowMs: number): Promise<StoredAttemptV2 | null> {
+  if (stored.attempt.status !== "in_progress" || nowMs <= Date.parse(stored.attempt.resumeUntil)) return stored;
+  if (await store.expireAttempt(stored.attempt.id, iso(nowMs))) return { ...stored, attempt: { ...stored.attempt, status: "expired" } };
+  return store.readAttempt(stored.attempt.id);
 }
 
 export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
-  const stored = await authorized(input.store, input);
-  if (isError(stored)) return stored;
+  const found = await authorized(input.store, input);
+  if (isError(found)) return found;
   const nowMs = input.now();
-  if (await expiredNow(input.store, stored, nowMs)) return { ok: true, view: { status: "expired", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length } };
+  const stored = await current(input.store, found, nowMs);
+  if (!stored) return NOT_FOUND();
   const closed = closedView(stored);
   if (closed) return { ok: true, view: closed };
   const read = await pinnedLadder(input.bankStore, stored);
@@ -121,6 +128,14 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   if (step === "finished") return finish(input.store, stored, state, stored.answers, nowMs);
   return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length, resumeUntil: stored.attempt.resumeUntil, question: publicQuestion(step, read) } };
 }
+
+/** The answer to each refusal of the atomic answer insert. */
+const ANSWER_REFUSED: Record<Exclude<AnswerInsert, { ok: true }>["reason"], () => AttemptV2Error> = {
+  duplicate: () => refuse("already_answered", "This question is already answered."),
+  closed: () => refuse("not_in_progress", "This test is no longer open."),
+  expired: EXPIRED,
+  not_found: NOT_FOUND,
+};
 
 export interface AnswerInputV2 { questionId: unknown; boxes: unknown; timeMs: unknown; awayCount?: unknown; awayMs?: unknown }
 
@@ -145,13 +160,15 @@ function answerFields(input: AnswerInputV2): { questionId: string; boxes: string
 
 export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const { store, bankStore } = input;
-  const stored = await authorized(store, input);
-  if (isError(stored)) return stored;
+  const found = await authorized(store, input);
+  if (isError(found)) return found;
   const fields = answerFields(input);
   if (isError(fields)) return fields;
   const nowMs = input.now();
+  const stored = await current(store, found, nowMs);
+  if (!stored) return NOT_FOUND();
   const answeredBefore = stored.answers.some((a) => a.questionId === fields.questionId);
-  if (await expiredNow(store, stored, nowMs) || stored.attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
+  if (stored.attempt.status === "expired") return EXPIRED();
   if (answeredBefore) return refuse("already_answered", "This question is already answered.");
   if (stored.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
   const read = await pinnedLadder(bankStore, stored);
@@ -166,8 +183,8 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
     right: marked.right, timeMs: fields.timeMs, awayCount: fields.awayCount, awayMs: fields.awayMs, answeredAt: iso(nowMs),
   };
   const resumeUntil = resumeUntilFrom(nowMs);
-  const inserted = await store.insertAnswer(stored.attempt.id, row, { resumeUntil, lastAnswerAt: row.answeredAt });
-  if (!inserted.ok) return inserted.reason === "duplicate" ? refuse("already_answered", "This question is already answered.") : refuse("not_in_progress", "This test is no longer open.");
+  const inserted = await store.insertAnswer(stored.attempt.id, row, { resumeUntil, now: row.answeredAt });
+  if (!inserted.ok) return ANSWER_REFUSED[inserted.reason]();
   const answers = [...stored.answers, row];
   const after = answer(state, step, marked.right);
   const following = next(after);

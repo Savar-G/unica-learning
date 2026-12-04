@@ -1,8 +1,9 @@
 // A signed-in parent starts a v2 test for one of their children (UNI-319). The attempt belongs to the family and the
 // child from its first row (claimed at start, no claim step), so the parent reads and answers it through the session
-// alone: no token reaches the browser (a random token's hash still fills the column). An open attempt still inside
-// its 24-hour window is resumed, never duplicated; one past it is expired first. When the child already has a v2
-// workbook or bank state, the test is report-only: it never changes where Workbook 1 starts.
+// alone: no token reaches the browser (a random token's hash still fills the column). The start is one atomic step
+// (startOwnedAttempt): an open attempt still inside its 24-hour window is resumed, never duplicated, even when two starts
+// race; one past it is expired first. When the child already has a v2 workbook or bank state, the test is report-only:
+// it never changes where Workbook 1 starts.
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ParentStartV2Store } from "./parent-start-store";
 import { isV2Grade, prepareAttempt, readAttempt, refuse } from "./service";
@@ -19,21 +20,19 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
   if (!child) return refuse("not_found", "No child was found.");
   if (!isV2Grade(child.grade)) return refuse("bad_request", `This test is for children in Grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
 
-  // Resume the newest open attempt still in its window; reading one past its window expires it.
-  for (const open of await store.openAttempts(parentId, childId)) {
-    const read = await readAttempt({ attemptId: open.id, parentId, store, bankStore, now });
-    if (!read.ok) return read;
-    if (read.view.status === "expired") continue;
-    return { ok: true, ...read.view, resumed: true, childId, reportOnly: open.reportOnly };
-  }
-
-  const reportOnly = await store.hasV2Book(parentId, childId);
   const prepared = await prepareAttempt(child.grade, input);
   if (!prepared.ok) return prepared;
   const { attempt, question } = prepared;
-  const attemptId = await store.insertOwnedAttempt({ ...attempt, parentId, childId, claimedAt: attempt.startedAt, reportOnly });
-  return {
-    ok: true, status: "in_progress", attemptId, grade: child.grade, answeredCount: 0, resumeUntil: attempt.resumeUntil, question,
-    resumed: false, childId, reportOnly,
-  };
+  const started = await store.startOwnedAttempt({ ...attempt, parentId, childId });
+  if (started.status === "not_found") return refuse("not_found", "No child was found.");
+  if (started.status === "created") {
+    return {
+      ok: true, status: "in_progress", attemptId: started.attemptId, grade: child.grade, answeredCount: 0, resumeUntil: attempt.resumeUntil, question,
+      resumed: false, childId, reportOnly: started.reportOnly,
+    };
+  }
+  // The open attempt's view on its own pinned ladder; one whose engine already finished is completed here.
+  const read = await readAttempt({ attemptId: started.attemptId, parentId, store, bankStore, now });
+  if (!read.ok) return read;
+  return { ok: true, ...read.view, resumed: true, childId, reportOnly: started.reportOnly };
 }

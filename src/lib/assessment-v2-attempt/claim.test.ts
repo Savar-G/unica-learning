@@ -32,6 +32,9 @@ interface Env {
   children(): Rec[];
   answerCount(attemptId: string): number;
   deleteParent(parentId: string): void;
+  deleteChild(parentId: string, childId: string): void;
+  /** Moves an open attempt's window, as an answer does. */
+  extendWindow(attemptId: string, resumeUntil: string): void;
 }
 
 const answerRow = (position: number) => ({
@@ -74,6 +77,8 @@ const CASES: { name: string; make(): Env }[] = [
         children: () => [...store.children.values()].map((c) => ({ ...c })),
         answerCount: (id) => attempts.answers.get(id)?.length ?? 0,
         deleteParent: (parentId) => store.deleteParent(parentId),
+        deleteChild: (parentId, childId) => store.deleteChild(parentId, childId),
+        extendWindow: (attemptId, resumeUntil) => void attempts.attempts.set(attemptId, { ...attempts.attempts.get(attemptId)!, resumeUntil }),
       };
     },
   },
@@ -107,6 +112,8 @@ const CASES: { name: string; make(): Env }[] = [
         children: () => fake.children,
         answerCount: (id) => fake.answers.filter((a) => a.attempt_id === id).length,
         deleteParent: (parentId) => fake.deleteParent(parentId),
+        deleteChild: (parentId, childId) => fake.deleteChild(parentId, childId),
+        extendWindow: (attemptId, resumeUntil) => void Object.assign(fake.attempts.find((a) => a.id === attemptId)!, { resume_until: resumeUntil }),
       };
     },
   },
@@ -122,6 +129,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean } = {}) =>
     claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, body, store: env.store, now: () => T0 });
   const attempt = async (id: string) => env.store.readAttempt(id);
+  const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
 
   it.each([
     { region: { country: "ca", subdivision: "bc" }, saved: { country: "CA", subdivision: "BC", province: "BC" } },
@@ -169,22 +177,63 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect((await attempt(id))?.parentId).toBe(PARENT);
   });
 
-  it("removes the child it made when another parent wins the race to link", async () => {
+  it("leaves no child behind for a claim that loses a race to another parent", async () => {
     const { id, token } = env.seed();
-    const racing: ClaimV2Store = {
-      ...env.store,
-      linkAttempt: async (attemptId, link) => {
-        const rival = env.addChild(OTHER, "Rival");
-        await env.store.linkAttempt(attemptId, { ...link, parentId: OTHER, childId: rival });
-        return env.store.linkAttempt(attemptId, link);
-      },
-    };
-    const done = await claimAttemptV2({ attemptId: id, token, parentId: PARENT, emailVerified: true, body: { firstName: "Maya", region: BC, goals: GOALS }, store: racing, now: () => T0 });
-    expect(done).toMatchObject({ ok: false, code: "already_claimed", status: 409 });
-    expect(env.children().map((c) => c.parent_id)).toEqual([OTHER]);
+    const [mine, theirs] = await Promise.all([
+      claim(id, token, { firstName: "Maya", region: BC, goals: GOALS }),
+      claim(id, token, { firstName: "Zed", region: BC, goals: GOALS }, { parentId: OTHER }),
+    ]);
+    const won = [mine, theirs].filter((r) => r.ok);
+    expect(won).toHaveLength(1);
+    expect([mine, theirs].filter((r) => !r.ok)).toEqual([{ ok: false, code: "already_claimed", status: 409, message: expect.any(String) }]);
+    const winner = mine.ok ? PARENT : OTHER;
+    expect(env.children().map((c) => c.parent_id)).toEqual([winner]);
+    expect(await attempt(id)).toMatchObject({ parentId: winner, childId: won[0].ok ? won[0].childId : "?" });
   });
 
-  const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
+  it("changes no existing child for a claim that loses a race, by another parent or by the same parent again", async () => {
+    const ava = env.addChild(PARENT);
+    const leo = env.addChild(OTHER, "Leo");
+    const { id, token } = env.seed();
+    const [first, second, third] = await Promise.all([
+      claim(id, token, { existingChildId: ava, region: { country: "US", subdivision: "WA" }, goals: GOALS }),
+      claim(id, token, { existingChildId: ava, region: { country: "CA", subdivision: "NS" }, goals: { goal: "confident", feeling: "enjoys", help: "school_only" } }),
+      claim(id, token, { existingChildId: leo, region: { country: "US", subdivision: "TX" }, goals: GOALS }, { parentId: OTHER }),
+    ]);
+    expect(first).toMatchObject({ ok: true, childId: ava, alreadyClaimed: false });
+    expect(second).toMatchObject({ ok: true, childId: ava, alreadyClaimed: true });
+    expect(third).toMatchObject({ ok: false, code: "already_claimed" });
+    const byId = new Map(env.children().map((c) => [c.id, c]));
+    expect(byId.get(ava)).toMatchObject({ country: "US", subdivision: "WA", province: "other", learning_goal: "catch_up", math_feeling: "okay", math_help: "parent" });
+    expect(byId.get(leo)).toMatchObject({ country: null, subdivision: null, province: "BC", learning_goal: null, math_feeling: null, math_help: null });
+  });
+
+  it("never lets claims at once go past the family's child limit", async () => {
+    for (let i = 0; i < MAX_CHILDREN - 1; i++) env.addChild(PARENT, `Kid ${i}`);
+    const seeds = [env.seed(), env.seed(), env.seed()];
+    const done = await Promise.all(seeds.map(({ id, token }, i) => claim(id, token, { firstName: `New ${i}`, region: BC, goals: GOALS })));
+    expect(done.filter((r) => r.ok)).toHaveLength(1);
+    expect(done.filter((r) => !r.ok).map((r) => !r.ok && r.code)).toEqual(["too_many_children", "too_many_children"]);
+    expect(env.children().filter((c) => c.parent_id === PARENT)).toHaveLength(MAX_CHILDREN);
+    for (const [i, { id }] of seeds.entries()) expect((await attempt(id))?.parentId).toBe(done[i].ok ? PARENT : null);
+  });
+
+  it("re-reads an open attempt whose window moved instead of expiring it", async () => {
+    const { id, token } = env.seed({ status: "in_progress", resumeUntil: new Date(T0 - 1).toISOString() });
+    const moved: ClaimV2Store = {
+      ...env.store,
+      // An answer lands between the read and the expiry and moves the window forward.
+      expireAttempt: async (attemptId, now) => {
+        const row = await env.store.readAttempt(attemptId);
+        if (row) env.extendWindow(attemptId, new Date(T0 + HOUR).toISOString());
+        return env.store.expireAttempt(attemptId, now);
+      },
+    };
+    const done = await claimAttemptV2({ attemptId: id, token, parentId: PARENT, emailVerified: true, body: goodBody, store: moved, now: () => T0 });
+    expect(done).toMatchObject({ ok: false, code: "not_completed", status: 409 });
+    expect(await attempt(id)).toMatchObject({ status: "in_progress", resumeUntil: new Date(T0 + HOUR).toISOString() });
+  });
+
   it.each([
     { name: "signed out", who: { parentId: null }, code: "signed_out", status: 401 },
     { name: "unconfirmed email", who: { emailVerified: false }, code: "unconfirmed", status: 403 },
@@ -227,7 +276,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const b = await claim(sibling.id, sibling.token, { ...goodBody, firstName: "Leo" });
     await claim(theirs.id, theirs.token, goodBody, { parentId: OTHER });
     if (!a.ok || !b.ok) throw new Error("claim failed");
-    await env.store.deleteChild(PARENT, a.childId);
+    env.deleteChild(PARENT, a.childId);
     expect(await attempt(mine.id)).toBeNull();
     expect(env.answerCount(mine.id)).toBe(0);
     expect(await attempt(sibling.id)).not.toBeNull();

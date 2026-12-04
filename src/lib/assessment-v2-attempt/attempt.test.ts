@@ -99,11 +99,16 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     const ladder = await pinned(h.store, started.attemptId);
     const first = await submitAttemptAnswer({ attemptId: started.attemptId, token: "token-1", questionId: started.question.question.id, boxes: boxesFor(ladder, started.question.question.id, () => true), timeMs: 8000, ...h.deps() });
     if (!first.ok || first.view.status !== "in_progress") throw new Error("expected a next question");
-    return { h, started, before, first };
+    // The same child on the same seed and snapshot, never interrupted: the result the interrupted attempt must reach.
+    const twin = await startAnonymousAttempt({ grade: 4, ...h.deps() });
+    if (!twin.ok) throw new Error(twin.message);
+    const baseline = (await h.finishTest(twin.attemptId, twin.token, () => true)).at(-1)!;
+    if (baseline.status !== "completed") throw new Error("baseline not completed");
+    return { h, started, before, first, baseline: baseline.result };
   }));
   await importAndFreeze(bank, ++refreezes % 2 === 1 ? reorderedLastTopic(drafts.two) : drafts.two);
   const twoId = levelIdOf(drafts.two);
-  for (const { h, started, before, first } of open) {
+  for (const { h, started, before, first, baseline } of open) {
     const after = await readAttempt({ attemptId: started.attemptId, token: "token-1", ...h.deps() });
     expect(after.ok && after.view).toEqual(first.view);
     const stored = await h.store.readAttempt(started.attemptId);
@@ -114,7 +119,8 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     const freshVersions = (await h.store.readAttempt(fresh.attemptId))!.attempt.ladderVersions;
     expect(freshVersions.find((v) => v.levelId === twoId)!.version).toBeGreaterThan(before!.attempt.ladderVersions.find((v) => v.levelId === twoId)!.version);
     const views = await h.finishTest(started.attemptId, "token-1", () => true);
-    expect(views.at(-1)!.status).toBe("completed");
+    const last = views.at(-1)!;
+    expect(last.status === "completed" && last.result).toEqual(baseline);
   }
 }, 120_000);
 
@@ -200,6 +206,49 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(attemptRow(id).status).toBe("expired");
     expect(await readAttempt({ attemptId: id, token: "token-1", ...deps() })).toMatchObject({ ok: true, view: { status: "expired", answeredCount: 1 } });
   }, 60_000);
+
+  it("never expires an attempt whose window an answer moved after it was read", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const id = started.attemptId;
+    const stale = (await store.readAttempt(id))!;
+    const ladder = await pinned(store, id);
+    const q1 = started.question.question.id;
+    state.clock = T0 + 23 * HOUR;
+    const answered = await submitAttemptAnswer({ attemptId: id, token: "token-1", questionId: q1, boxes: ladder.answers[q1].boxes, timeMs: 5000, ...deps() });
+    if (!answered.ok || answered.view.status !== "in_progress") throw new Error("expected a next question");
+    // Past the first window, inside the moved one: the conditional expiry refuses.
+    state.clock = T0 + 25 * HOUR;
+    expect(await store.expireAttempt(id, new Date(state.clock).toISOString())).toBe(false);
+    expect(attemptRow(id).status).toBe("in_progress");
+    // A reader that still holds the row from before the answer reads it again instead of calling it expired.
+    let reads = 0;
+    const lagging: AssessmentV2Store = { ...store, readAttempt: async (attemptId) => (reads++ === 0 ? structuredClone(stale) : store.readAttempt(attemptId)) };
+    const read = await readAttempt({ attemptId: id, token: "token-1", ...deps(), store: lagging });
+    expect(read).toEqual({ ok: true, view: answered.view });
+    expect(attemptRow(id).status).toBe("in_progress");
+  });
+
+  it("stores no answer once the window has passed, and a used position or question never moves the window", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const id = started.attemptId;
+    const at = (ms: number) => new Date(ms).toISOString();
+    const row = (position: number, questionId: string) => ({
+      position, levelId: "2", topicId: "2-1", questionId, boxes: ["1"], right: true, timeMs: 4000, awayCount: 0, awayMs: 0, answeredAt: at(T0 + HOUR),
+    });
+    expect(await store.insertAnswer(id, row(0, "q0"), { resumeUntil: at(T0 + 25 * HOUR), now: at(T0 + HOUR) })).toEqual({ ok: true });
+    for (const clash of [row(0, "q1"), row(1, "q0")]) {
+      expect(await store.insertAnswer(id, clash, { resumeUntil: at(T0 + 40 * HOUR), now: at(T0 + 2 * HOUR) })).toEqual({ ok: false, reason: "duplicate" });
+    }
+    expect((await store.readAttempt(id))!.attempt).toMatchObject({ resumeUntil: at(T0 + 25 * HOUR), lastAnswerAt: at(T0 + HOUR), status: "in_progress" });
+    expect(await store.insertAnswer(id, row(1, "q1"), { resumeUntil: at(T0 + 50 * HOUR), now: at(T0 + 26 * HOUR) })).toEqual({ ok: false, reason: "expired" });
+    expect(await store.insertAnswer(id, row(1, "q1"), { resumeUntil: at(T0 + 50 * HOUR), now: at(T0 + 26 * HOUR) })).toEqual({ ok: false, reason: "expired" });
+    const after = (await store.readAttempt(id))!;
+    expect(after.answers.map((a) => a.questionId)).toEqual(["q0"]);
+    expect(after.attempt).toMatchObject({ status: "expired", resumeUntil: at(T0 + 25 * HOUR) });
+    expect(await store.insertAnswer(crypto.randomUUID(), row(0, "q0"), { resumeUntil: at(T0), now: at(T0) })).toEqual({ ok: false, reason: "not_found" });
+  });
 
   it("refuses a grade outside 3 to 12 and a start body with a name or an email, storing nothing", async () => {
     for (const grade of [2, 13, 4.5, "4", null]) expect(await startAnonymousAttempt({ grade, ...deps() })).toMatchObject({ ok: false, code: "bad_request" });

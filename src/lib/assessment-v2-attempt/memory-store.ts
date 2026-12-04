@@ -1,5 +1,6 @@
 // An in-memory AssessmentV2Store with the database's rules: one answer per position and per question of an attempt,
-// and every status change guarded on `in_progress`.
+// every status change guarded on `in_progress`, and the answer insert and the expiry as the SQL functions of migration
+// 20261204183500_assessment_v2_atomic_ops (each call runs to its end without an await, as one transaction).
 import { randomUUID } from "node:crypto";
 import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./types";
 
@@ -32,11 +33,16 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     async insertAnswer(attemptId, answer, times) {
       const attempt = attempts.get(attemptId);
       const list = answers.get(attemptId);
-      if (!attempt || !list) throw new Error(`no attempt ${attemptId}`);
-      if (list.some((a) => a.position === answer.position || a.questionId === answer.questionId)) return { ok: false, reason: "duplicate" };
+      if (!attempt || !list) return { ok: false, reason: "not_found" };
+      if (attempt.status === "expired") return { ok: false, reason: "expired" };
       if (attempt.status !== "in_progress") return { ok: false, reason: "closed" };
+      if (Date.parse(attempt.resumeUntil) < Date.parse(times.now)) {
+        attempts.set(attemptId, { ...attempt, status: "expired" });
+        return { ok: false, reason: "expired" };
+      }
+      if (list.some((a) => a.position === answer.position || a.questionId === answer.questionId)) return { ok: false, reason: "duplicate" };
       list.push(copy(answer));
-      attempts.set(attemptId, { ...attempt, resumeUntil: times.resumeUntil, lastAnswerAt: times.lastAnswerAt });
+      attempts.set(attemptId, { ...attempt, resumeUntil: times.resumeUntil, lastAnswerAt: answer.answeredAt });
       return { ok: true };
     },
     async completeAttempt(id, done) {
@@ -45,9 +51,11 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: copy(done.result), flags: copy(done.flags) });
       return true;
     },
-    async expireAttempt(id) {
+    async expireAttempt(id, now) {
       const attempt = attempts.get(id);
-      if (attempt?.status === "in_progress") attempts.set(id, { ...attempt, status: "expired" });
+      if (attempt?.status !== "in_progress" || Date.parse(attempt.resumeUntil) >= Date.parse(now)) return false;
+      attempts.set(id, { ...attempt, status: "expired" });
+      return true;
     },
   };
 }
