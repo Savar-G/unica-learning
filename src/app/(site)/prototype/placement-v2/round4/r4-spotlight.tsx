@@ -5,7 +5,7 @@
 // r2-3 "Quiet Spotlight"   = opus-3 Spotlight + neon-2 Quiet Stage: open white canvas, one-row bottom dock.
 // Self-contained (own hooks + .r4o-* CSS). Phone layout = .r4o-phone + @container r4o (max-width: 700px).
 
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import {
   CANADA_PROVINCES,
   GOAL_QUESTIONS,
@@ -89,17 +89,19 @@ function useSlots(keys: readonly string[]) {
 /** Gentle 2-minute warm-up clock, shown from 1:42. A ref callback owns the interval (no effect). */
 function useCountdown(start = 102) {
   const [left, setLeft] = useState(start);
+  const stopped = useRef(false);
   const ref = useCallback((node: HTMLElement | null) => {
     if (!node) return;
-    const id = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    const id = window.setInterval(() => setLeft((s) => (stopped.current ? s : Math.max(0, s - 1))), 1000);
     return () => window.clearInterval(id);
   }, []);
+  const stop = useCallback(() => { stopped.current = true; }, []);
   const clock = { left, fraction: left / 120, label: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` };
-  return [clock, ref] as const;
+  return [clock, ref, stop] as const;
 }
 
 function useFacts() {
-  const [clock, clockRef] = useCountdown();
+  const [clock, clockRef, stopClock] = useCountdown();
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
   const [finished, setFinished] = useState(false);
@@ -107,9 +109,11 @@ function useFacts() {
   const submit = useCallback(() => {
     if (!value.replace("-", "")) return;
     setValue("");
-    if (index + 1 >= SAMPLE_FACTS.length) setFinished(true);
-    else setIndex(index + 1);
-  }, [index, value]);
+    if (index + 1 >= SAMPLE_FACTS.length) {
+      stopClock(); // the warm-up is over: the timer stops where it is
+      setFinished(true);
+    } else setIndex(index + 1);
+  }, [index, value, stopClock]);
   const facts = { clock, fact: SAMPLE_FACTS[index], index, value, press, submit, over: finished || clock.left === 0 };
   return [facts, clockRef] as const;
 }
