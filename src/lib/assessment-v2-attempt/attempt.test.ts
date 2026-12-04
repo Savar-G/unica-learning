@@ -1,13 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/database";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
-const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, reorderedLastTopic } = await import("./attempt.fixtures");
+const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, markedDb, reorderedLastTopic } = await import("./attempt.fixtures");
 const { computeAttemptV2Flags } = await import("./flags");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
@@ -255,18 +253,6 @@ describe("ASSESSMENT_V2_ENABLED", () => {
   ])("%s with marked=%s is open=%s", (value, marked, open) => {
     expect(assessmentV2Open(assessmentV2Mode({ ASSESSMENT_V2_ENABLED: value }), marked)).toBe(open);
   });
-
-  /** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */
-  function markedDb(testParent: string, admin: string) {
-    const fetch = async (input: string | URL | Request) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      const table = url.pathname.replace("/rest/v1/", "");
-      const want = (url.searchParams.get("parent_id") ?? url.searchParams.get("user_id") ?? "").replace("eq.", "");
-      const row = table === "test_accounts" && want === testParent ? [{ parent_id: want }] : table === "admin_users" && want === admin ? [{ user_id: want }] : [];
-      return Response.json(row);
-    };
-    return createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  }
 
   it("opens test-only to signed-in test families and admins, and closes it to everyone else", async () => {
     const db = markedDb("parent-test", "parent-admin");

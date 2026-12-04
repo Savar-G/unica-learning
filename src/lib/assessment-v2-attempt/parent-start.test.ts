@@ -1,0 +1,240 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
+import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+
+vi.mock("server-only", () => ({}));
+
+const { assessmentV2Access } = await import("./access-server");
+const { fakeAttemptsDb, frozenBank, markedDb } = await import("./attempt.fixtures");
+const { computeAttemptV2Flags } = await import("./flags");
+const { startParentAttemptV2 } = await import("./parent-start");
+const { parentStartRoute } = await import("./parent-start-route");
+const { memoryParentStartV2Store, supabaseParentStartV2Store } = await import("./parent-start-store");
+const { readAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { submitAttemptAnswer } = await import("./service");
+type ParentStartV2Store = import("./parent-start-store").ParentStartV2Store;
+type AttemptV2Row = import("./types").AttemptV2Row;
+
+const HOUR = 3_600_000;
+const T0 = Date.parse("2026-12-04T17:00:00.000Z");
+
+/** One store under test, with the family rows it reads and a way to list and reopen its attempts. */
+interface Family {
+  store: ParentStartV2Store;
+  addChild(parentId: string, grade: number): string;
+  addWorkbook(parentId: string, childId: string, generator: string): void;
+  addBankState(parentId: string, childId: string): void;
+  attemptIds(): string[];
+  /** Puts a completed attempt back in progress, as if its finish had never been stored. */
+  reopen(id: string): void;
+}
+
+const CASES: { name: string; make(): Family }[] = [
+  {
+    name: "memoryParentStartV2Store",
+    make() {
+      const store = memoryParentStartV2Store();
+      return {
+        store,
+        addChild(parentId, grade) {
+          const id = randomUUID();
+          store.children.push({ id, parentId, grade });
+          return id;
+        },
+        addWorkbook: (parentId, childId, generator) => void store.workbooks.push({ parentId, childId, generator }),
+        addBankState: (parentId, childId) => void store.bankStates.push({ parentId, childId }),
+        attemptIds: () => [...store.attempts.keys()],
+        reopen(id) {
+          const row = store.attempts.get(id)!;
+          store.attempts.set(id, { ...row, status: "in_progress", completedAt: null, result: null, flags: null });
+        },
+      };
+    },
+  },
+  {
+    name: "supabaseParentStartV2Store (fake PostgREST)",
+    make() {
+      const fake = fakeAttemptsDb();
+      return {
+        store: supabaseParentStartV2Store(fake.db),
+        addChild(parentId, grade) {
+          const id = randomUUID();
+          fake.family.children.push({ id, parent_id: parentId, grade });
+          return id;
+        },
+        addWorkbook: (parentId, childId, generator) => void fake.family.workbooks.push({ id: randomUUID(), parent_id: parentId, child_id: childId, generator }),
+        addBankState: (parentId, childId) => void fake.family.child_bank_state.push({ parent_id: parentId, child_id: childId, level_id: "3" }),
+        attemptIds: () => fake.attempts.map((row) => String(row.id)),
+        reopen(id) {
+          Object.assign(fake.attempts.find((row) => row.id === id)!, { status: "in_progress", completed_at: null, result: null, flags: null });
+        },
+      };
+    },
+  },
+];
+
+let bank: MemoryBankStore;
+
+beforeAll(async () => {
+  bank = (await frozenBank()).bank;
+}, 180_000);
+
+describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
+  let family: Family;
+  let store: ParentStartV2Store;
+  let clock: number;
+  let parent: string;
+  const deps = () => ({ store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${randomUUID()}` });
+  const start = (childId: string, parentId = parent) => startParentAttemptV2({ parentId, childId, ...deps() });
+  const rows = async (): Promise<AttemptV2Row[]> => Promise.all(family.attemptIds().map(async (id) => (await store.readAttempt(id))!.attempt));
+
+  async function pinned(id: string): Promise<LadderInput> {
+    const read = await readLadderAtVersions(bank, (await store.readAttempt(id))!.attempt.ladderVersions);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    return read;
+  }
+
+  beforeEach(() => {
+    family = make();
+    store = family.store;
+    clock = T0;
+    parent = randomUUID();
+  });
+
+  it("starts an attempt owned by the family and child from its first row, for every grade from 3 to 12", async () => {
+    for (let grade = 3; grade <= 12; grade++) {
+      const childId = family.addChild(parent, grade);
+      const started = await start(childId);
+      if (!started.ok) throw new Error(started.message);
+      expect(started).toMatchObject({ resumed: false, childId, grade, status: "in_progress", answeredCount: 0, reportOnly: false, resumeUntil: new Date(T0 + 24 * HOUR).toISOString() });
+      expect(Object.keys(started).sort()).toEqual(["answeredCount", "attemptId", "childId", "grade", "ok", "question", "reportOnly", "resumeUntil", "resumed", "status"]);
+      const row = (await store.readAttempt(started.attemptId))!.attempt;
+      expect(row).toMatchObject({ parentId: parent, childId, claimedAt: row.startedAt, reportOnly: false, status: "in_progress", grade });
+      expect(row.accessTokenHash).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(family.attemptIds()).toHaveLength(10);
+  });
+
+  it("lets the parent finish the test with the session alone, while another parent gets 404", async () => {
+    const childId = family.addChild(parent, 4);
+    const other = randomUUID();
+    const gateFor = (who: string) => async () => ({ open: true, parentId: who });
+    const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
+    const startResponse = await parentStartRoute(post({ childId }), async () => parent, async () => ({ open: true, parentId: parent }), deps);
+    expect(startResponse.status).toBe(201);
+    const started = await startResponse.json();
+    expect(JSON.stringify(started)).not.toMatch(/token/i);
+    const id: string = started.attemptId;
+    const ladder = await pinned(id);
+    const noHeaders = new Request("https://x.invalid/");
+    expect((await readAttemptRoute(noHeaders, id, gateFor(other), deps)).status).toBe(404);
+    const firstId: string = started.question.question.id;
+    const otherAnswer = await submitAnswerRoute(post({ questionId: firstId, boxes: ladder.answers[firstId].boxes, timeMs: 9000 }), id, gateFor(other), deps);
+    expect(otherAnswer.status).toBe(404);
+    expect((await store.readAttempt(id))!.answers).toHaveLength(0);
+
+    const bodies: string[] = [];
+    let view = await (await readAttemptRoute(noHeaders, id, gateFor(parent), deps)).json();
+    for (let n = 0; view.status === "in_progress"; n++) {
+      if (n > 400) throw new Error("the test never finished");
+      const questionId: string = view.question.question.id;
+      clock += 10_000;
+      const response = await submitAnswerRoute(post({ questionId, boxes: ladder.answers[questionId].boxes, timeMs: n % 2 ? 500 : 9000 }), id, gateFor(parent), deps);
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      bodies.push(text);
+      view = JSON.parse(text);
+    }
+    expect(view.status).toBe("completed");
+    const stored = (await store.readAttempt(id))!;
+    expect(stored.attempt).toMatchObject({ status: "completed", result: view.result, parentId: parent, childId });
+    expect(stored.attempt.flags).toEqual(computeAttemptV2Flags(stored.answers));
+    for (const body of bodies) expect(body).not.toMatch(/flags|tooFast|away/i);
+    expect((await readAttemptRoute(noHeaders, id, gateFor(other), deps)).status).toBe(404);
+    expect(await (await readAttemptRoute(noHeaders, id, gateFor(parent), deps)).json()).toEqual(view);
+
+    // An open attempt whose engine already finished is completed by the next start, not replaced.
+    family.reopen(id);
+    const again = await start(childId);
+    expect(again).toMatchObject({ ok: true, resumed: true, attemptId: id, status: "completed", childId, reportOnly: false });
+    expect(JSON.stringify(again)).not.toMatch(/flags/);
+    expect((await store.readAttempt(id))!.attempt.status).toBe("completed");
+    expect(family.attemptIds()).toEqual([id]);
+  }, 60_000);
+
+  it.each([
+    ["a v2 workbook", true, (f: Family, p: string, c: string) => f.addWorkbook(p, c, "v2")],
+    ["a child_bank_state row", true, (f: Family, p: string, c: string) => f.addBankState(p, c)],
+    ["only a v1 workbook", false, (f: Family, p: string, c: string) => f.addWorkbook(p, c, "v1")],
+    ["a v2 workbook for a sibling only", false, (f: Family, p: string) => f.addWorkbook(p, f.addChild(p, 5), "v2")],
+    ["no workbook", false, () => undefined],
+  ])("a child with %s starts a test with reportOnly=%s", async (_label, reportOnly, setup) => {
+    const childId = family.addChild(parent, 6);
+    setup(family, parent, childId);
+    const started = await start(childId);
+    expect(started).toMatchObject({ ok: true, resumed: false, reportOnly });
+    if (!started.ok) throw new Error(started.message);
+    expect((await store.readAttempt(started.attemptId))!.attempt.reportOnly).toBe(reportOnly);
+  });
+
+  it("resumes the open attempt inside its 24-hour window instead of starting another", async () => {
+    const childId = family.addChild(parent, 4);
+    family.addWorkbook(parent, childId, "v2");
+    const first = await start(childId);
+    if (!first.ok || first.status !== "in_progress") throw new Error("start failed");
+    const ladder = await pinned(first.attemptId);
+    const questionId = first.question.question.id;
+    clock += 60_000;
+    const answered = await submitAttemptAnswer({ attemptId: first.attemptId, parentId: parent, questionId, boxes: ladder.answers[questionId].boxes, timeMs: 8000, ...deps() });
+    if (!answered.ok || answered.view.status !== "in_progress") throw new Error("expected a next question");
+    clock += 23 * HOUR;
+    const again = await start(childId);
+    expect(again).toEqual({ ok: true, ...answered.view, resumed: true, childId, reportOnly: true });
+    expect(family.attemptIds()).toEqual([first.attemptId]);
+  });
+
+  it("expires an open attempt past its window and starts a fresh one", async () => {
+    const childId = family.addChild(parent, 4);
+    const first = await start(childId);
+    if (!first.ok) throw new Error(first.message);
+    clock += 25 * HOUR;
+    const fresh = await start(childId);
+    if (!fresh.ok) throw new Error(fresh.message);
+    expect(fresh).toMatchObject({ resumed: false, status: "in_progress", answeredCount: 0, resumeUntil: new Date(clock + 24 * HOUR).toISOString() });
+    expect(fresh.attemptId).not.toBe(first.attemptId);
+    expect((await store.readAttempt(first.attemptId))!.attempt.status).toBe("expired");
+    expect(family.attemptIds()).toHaveLength(2);
+  });
+
+  it("refuses a child in Kindergarten to Grade 2 with 400, and another family's or a missing child with 404, storing nothing", async () => {
+    for (const grade of [0, 1, 2]) {
+      const refused = await start(family.addChild(parent, grade));
+      expect(refused).toMatchObject({ ok: false, code: "bad_request", status: 400 });
+      expect(!refused.ok && refused.message).toMatch(/Grades 3 to 12/);
+    }
+    const otherFamilyChild = family.addChild(randomUUID(), 5);
+    expect(await start(otherFamilyChild)).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    expect(await start(randomUUID())).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers 401 signed out, 404 when the switch is closed to the family, and 201 when it is open", async () => {
+    const testParent = randomUUID();
+    const db = markedDb(testParent, "no-admin");
+    const gate = (env: Record<string, string | undefined>) => (who: string) => assessmentV2Access(env, { signedIn: async () => who, db });
+    const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
+    const realChild = family.addChild(parent, 5);
+    const testChild = family.addChild(testParent, 5);
+    expect((await parentStartRoute(post({ childId: realChild }), async () => null, gate({ ASSESSMENT_V2_ENABLED: "on" }), deps)).status).toBe(401);
+    expect((await parentStartRoute(post({ childId: realChild }), async () => parent, gate({}), deps)).status).toBe(404);
+    expect((await parentStartRoute(post({ childId: testChild }), async () => testParent, gate({ ASSESSMENT_V2_ENABLED: "off" }), deps)).status).toBe(404);
+    expect(await rows()).toEqual([]);
+    expect((await parentStartRoute(post({ childId: "not-a-uuid" }), async () => testParent, gate({}), deps)).status).toBe(400);
+    expect((await parentStartRoute(post({ childId: realChild }), async () => testParent, gate({}), deps)).status).toBe(404);
+    expect((await parentStartRoute(post({ childId: testChild }), async () => testParent, gate({}), deps)).status).toBe(201);
+    expect((await parentStartRoute(post({ childId: testChild }), async () => testParent, gate({}), deps)).status).toBe(200);
+    expect((await parentStartRoute(post({ childId: realChild }), async () => parent, gate({ ASSESSMENT_V2_ENABLED: "on" }), deps)).status).toBe(201);
+    expect((await rows()).map((row) => row.parentId).sort()).toEqual([parent, testParent].sort());
+  });
+});

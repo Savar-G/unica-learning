@@ -1,7 +1,9 @@
 // Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
-// with the migration's unique keys (23505) and filters, behind a real supabase-js client.
+// with the migration's unique keys (23505) and filters, behind a real supabase-js client. It also holds the family tables
+// a signed-in parent's start reads (children, workbooks, child_bank_state), and a client that marks test families.
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { freezeLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
@@ -54,6 +56,8 @@ export interface FakeAttemptsDb {
   db: SupabaseClient;
   attempts: Rec[];
   answers: Rec[];
+  /** Rows the start reads: children { id, parent_id, grade }, workbooks { id, parent_id, child_id, generator }, child_bank_state. */
+  family: { children: Rec[]; workbooks: Rec[]; child_bank_state: Rec[] };
 }
 
 const ATTEMPT_DEFAULTS = {
@@ -78,6 +82,8 @@ function pick(row: Rec, select: string | null): Rec {
 export function fakeAttemptsDb(): FakeAttemptsDb {
   const attempts: Rec[] = [];
   const answers: Rec[] = [];
+  const family: FakeAttemptsDb["family"] = { children: [], workbooks: [], child_bank_state: [] };
+  const tables: Record<string, Rec[]> = { assessment_v2_attempts: attempts, assessment_v2_answers: answers, ...family };
   const json = (status: number, body: unknown) => (body === null ? new Response(null, { status }) : Response.json(body, { status }));
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -86,7 +92,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     const headers = new Headers(init?.headers);
     const single = headers.get("accept") === "application/vnd.pgrst.object+json";
     const represent = (headers.get("prefer") ?? "").includes("return=representation");
-    const rows = table === "assessment_v2_attempts" ? attempts : table === "assessment_v2_answers" ? answers : null;
+    const rows = Object.hasOwn(tables, table) ? tables[table] : null;
     if (!rows) throw new Error(`${method} ${table} is not modelled`);
     const select = url.searchParams.get("select");
     const reply = (out: Rec[]) => {
@@ -115,12 +121,25 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     const order = url.searchParams.get("order");
     if (order) {
       const [col, dir] = order.split(".");
-      out = [...out].sort((a, b) => (Number(a[col]) - Number(b[col])) * (dir === "desc" ? -1 : 1));
+      const cmp = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
+      out = [...out].sort((a, b) => cmp(a[col], b[col]) * (dir === "desc" ? -1 : 1));
     }
     const offset = Number(url.searchParams.get("offset") ?? 0);
     out = out.slice(offset, offset + Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000));
     return reply(out.map((row) => JSON.parse(JSON.stringify(pick(row, select)))));
   };
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  return { db, attempts, answers };
+  return { db, attempts, answers, family };
+}
+
+/** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */
+export function markedDb(testParent: string, admin: string): SupabaseClient<Database> {
+  const fetch = async (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const table = url.pathname.replace("/rest/v1/", "");
+    const want = (url.searchParams.get("parent_id") ?? url.searchParams.get("user_id") ?? "").replace("eq.", "");
+    const row = table === "test_accounts" && want === testParent ? [{ parent_id: want }] : table === "admin_users" && want === admin ? [{ user_id: want }] : [];
+    return Response.json(row);
+  };
+  return createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
 }

@@ -13,7 +13,7 @@ import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
   V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
   type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
-  type AttemptV2View, type PublicQuestionV2, type StoredAttemptV2,
+  type AttemptV2View, type NewAttemptV2, type PublicQuestionV2, type StoredAttemptV2,
 } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -38,24 +38,31 @@ export interface Caller { attemptId: string; token?: string | null; parentId?: s
 
 export interface StartedV2 { attemptId: string; token: string; grade: number; status: "in_progress"; resumeUntil: string; answeredCount: 0; question: PublicQuestionV2 }
 
-export async function startAnonymousAttempt(input: { grade: unknown } & StartDeps): Promise<AttemptV2Outcome<StartedV2>> {
-  const { grade, store, bankStore, now, newSeed, newToken } = input;
-  if (typeof grade !== "number" || !Number.isInteger(grade) || grade < V2_MIN_GRADE || grade > V2_MAX_GRADE) {
-    return refuse("bad_request", `The grade must be a whole number from ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
-  }
-  const read = await readLadder(bankStore);
+export const isV2Grade = (grade: unknown): grade is number => typeof grade === "number" && Number.isInteger(grade) && grade >= V2_MIN_GRADE && grade <= V2_MAX_GRADE;
+
+/** A new attempt on the live frozen ladder, pinned, with its first question and its token (only the hash is stored). */
+export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store">): Promise<AttemptV2Outcome<{ attempt: NewAttemptV2; token: string; question: PublicQuestionV2 }>> {
+  const read = await readLadder(deps.bankStore);
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
   const rules = DEFAULT_PLACEMENT_RULES;
-  const seed = newSeed();
-  const token = newToken();
-  const startedMs = now();
-  const attempt = {
+  const seed = deps.newSeed();
+  const token = deps.newToken();
+  const startedMs = deps.now();
+  const attempt: NewAttemptV2 = {
     accessTokenHash: hashAttemptToken(token), grade, seed, rulesVersion: rules.version, rules, ladderVersions: read.versions,
     startedAt: iso(startedMs), resumeUntil: resumeUntilFrom(startedMs),
   };
   const step = next(start({ grade, ladder: read.ladder, rules, seed }));
   if (step === "finished") return refuse("bank_unavailable", "The ladder has no question to ask.");
-  const question = publicQuestion(step, read);
+  return { ok: true, attempt, token, question: publicQuestion(step, read) };
+}
+
+export async function startAnonymousAttempt(input: { grade: unknown } & StartDeps): Promise<AttemptV2Outcome<StartedV2>> {
+  const { grade, store } = input;
+  if (!isV2Grade(grade)) return refuse("bad_request", `The grade must be a whole number from ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
+  const prepared = await prepareAttempt(grade, input);
+  if (!prepared.ok) return prepared;
+  const { attempt, token, question } = prepared;
   const attemptId = await store.insertAttempt(attempt);
   return { ok: true, attemptId, token, grade, status: "in_progress", resumeUntil: attempt.resumeUntil, answeredCount: 0, question };
 }
