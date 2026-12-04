@@ -1,0 +1,123 @@
+// Types of the Assessment v2 attempt tracer (UNI-316). An attempt pins the placement rules and the ladder versions it
+// started on, stores each answer in order, and keeps team-only flags beside the result. Before a parent claims it, an
+// attempt holds no name and no email (D-348): only the grade, the answers with their timing, and a random id.
+import type { PlacementResult, PlacementRules, TestQuestion } from "@/lib/assessment-v2";
+import type { PinnedLevel, QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
+
+/** assessment_v2_attempts.status (migration 20261204171000_assessment_v2_attempts). */
+export const ASSESSMENT_V2_STATUSES = ["in_progress", "completed", "expired"] as const;
+export type AttemptV2Status = (typeof ASSESSMENT_V2_STATUSES)[number];
+
+/** children.country (same migration). */
+export const REGION_COUNTRIES = ["CA", "US"] as const;
+export type RegionCountry = (typeof REGION_COUNTRIES)[number];
+
+export const V2_MIN_GRADE = 3;
+export const V2_MAX_GRADE = 12;
+/** An unfinished attempt can be resumed this long after it started or after its last answer. */
+export const V2_RESUME_HOURS = 24;
+/** An attempt no parent claimed is deleted this long after it started (D-348; the deletion job is A13). */
+export const V2_UNCLAIMED_RETENTION_DAYS = 7;
+/** An answer given faster than this is counted as too fast in the team-only flags. */
+export const TOO_FAST_MS = 3000;
+
+/** One stored answer, in the order it was given. */
+export interface AttemptV2AnswerRow {
+  position: number;
+  levelId: string;
+  topicId: string;
+  questionId: string;
+  boxes: string[];
+  right: boolean;
+  timeMs: number;
+  awayCount: number;
+  awayMs: number;
+  answeredAt: string;
+}
+
+/** Team-only speed and tab-away facts. They never change the result and never reach a parent, child or visitor. */
+export interface AttemptV2Flags {
+  answerCount: number;
+  totalTimeMs: number;
+  tooFastCount: number;
+  tooFastRightCount: number;
+  tooFastShare: number;
+  tooFastQuestionIds: string[];
+  totalAwayCount: number;
+  totalAwayMs: number;
+  awayQuestionIds: string[];
+}
+
+/** A new attempt, before the store gives it an id. Times are ISO strings. */
+export interface NewAttemptV2 {
+  accessTokenHash: string;
+  grade: number;
+  seed: number;
+  rulesVersion: string;
+  rules: PlacementRules;
+  ladderVersions: PinnedLevel[];
+  startedAt: string;
+  resumeUntil: string;
+}
+
+export interface AttemptV2Row extends NewAttemptV2 {
+  id: string;
+  status: AttemptV2Status;
+  lastAnswerAt: string | null;
+  completedAt: string | null;
+  result: PlacementResult | null;
+  flags: AttemptV2Flags | null;
+  parentId: string | null;
+  childId: string | null;
+  claimedAt: string | null;
+  reportOnly: boolean;
+}
+
+export interface StoredAttemptV2 {
+  attempt: AttemptV2Row;
+  /** In position order. */
+  answers: AttemptV2AnswerRow[];
+}
+
+export type AnswerInsert = { ok: true } | { ok: false; reason: "duplicate" | "closed" };
+
+/** Storage of attempts. Every write that changes the status is guarded on `in_progress`. Failures throw. */
+export interface AssessmentV2Store {
+  insertAttempt(row: NewAttemptV2): Promise<string>;
+  readAttempt(id: string): Promise<StoredAttemptV2 | null>;
+  /** Adds an answer and moves the resume window; refuses a used position or question, or an attempt not in progress. */
+  insertAnswer(attemptId: string, answer: AttemptV2AnswerRow, times: { resumeUntil: string; lastAnswerAt: string }): Promise<AnswerInsert>;
+  /** Stores the result and flags; false when the attempt was no longer in progress. */
+  completeAttempt(id: string, done: { completedAt: string; result: PlacementResult; flags: AttemptV2Flags }): Promise<boolean>;
+  /** Marks an attempt in progress as expired; a no-op for any other status. */
+  expireAttempt(id: string): Promise<void>;
+}
+
+/** What a child sees of a question: never its answer. */
+export interface PublicQuestionV2 {
+  levelId: string;
+  topicId: string;
+  question: TestQuestion;
+  form: QuestionAnswer["form"];
+  boxesCount: number;
+  lowestTerms: boolean;
+}
+
+/** What a caller learns of an attempt. Never the expected answers, never the flags. */
+export type AttemptV2View =
+  | { status: "in_progress"; attemptId: string; grade: number; answeredCount: number; resumeUntil: string; question: PublicQuestionV2 }
+  | { status: "completed"; attemptId: string; grade: number; answeredCount: number; completedAt: string; result: PlacementResult }
+  | { status: "expired"; attemptId: string; grade: number; answeredCount: number };
+
+export type AttemptV2ErrorCode =
+  | "bad_request"
+  | "not_found"
+  | "forbidden"
+  | "expired"
+  | "not_in_progress"
+  | "already_answered"
+  | "wrong_question"
+  | "bank_unavailable";
+
+export interface AttemptV2Error { ok: false; code: AttemptV2ErrorCode; status: number; message: string }
+export type AttemptV2Outcome<T> = ({ ok: true } & T) | AttemptV2Error;

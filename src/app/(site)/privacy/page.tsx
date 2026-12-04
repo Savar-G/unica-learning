@@ -17,12 +17,13 @@ const VOICE_COMPANY = "Cartesia";
 export const metadata = pageMetadata(PAGE);
 
 export default function Privacy() {
-  return <SupportPage label="Updated 13 November 2026" title="Privacy policy">
+  return <SupportPage label="Updated 4 December 2026" title="Privacy policy">
     <JsonLd data={pageJsonLd(PAGE)} />
     <p className="lead">{BUSINESS_NAME} is responsible for the information you share through this website. This policy explains what we collect, why we use it, and the choices you have.</p>
     <h2>What you share with us</h2>
     <p>Before the online assessment, families booked through a reservation form. For those bookings, we keep the name, email address, Canadian postal code, chosen plan and subject, the child&apos;s grade, and their school curriculum.</p>
     <p>For an online assessment account, we ask for your name, email address, phone number, and each child&apos;s first name, grade, and province. Accounts made before November 2026 also gave a postal code; we keep it with the account. We use your phone number to contact you about your child&apos;s results and account. We remove it when we delete your family account. To confirm your email address, we email you a one-time code. We keep the child&apos;s test answers, answer times, typed working, drawings and the pen strokes that made them, results, work reviews, and reports. We also keep account sign-in records, card setup or waitlist records, and records of assessment emails and unsubscribe requests. We do not ask for a child&apos;s date of birth.</p>
+    <p>When a child starts our placement test before a parent creates an account, we store only their grade, their test answers, how long each answer took, and a random test number. Their first name stays on their device until a parent creates or signs in to an account. If a parent asks us to email a link to finish the test later, we send that one email and do not save the email address.</p>
     <p>When you send us a message through our contact form, we get your name, email address and message by email. We use them only to reply to you, and we do not add them to your account or to any list.</p>
     <p>For your workbook program, we keep welcome and delivery email records, the delivery method, and any carrier and tracking details. We use these to tell you what happens next and help you track your workbook. We keep a copy of each email and its send status. These records are removed with your family account.</p>
     {interestPickerOpen() && <p>When you add a child, you can choose up to 3 interests, such as animals or space. This is optional. We use them only to choose the themes of word problems in your child&apos;s books. You can change or clear them from your account.</p>}
@@ -87,6 +88,7 @@ export default function Privacy() {
     </details>
     <p>Some of these companies may handle information outside Canada. Information handled there may be subject to the laws of those countries.</p>
     <h2>How long we keep information</h2>
+    <p>We automatically delete an unfinished or unclaimed placement test that is not linked to an account 7 days after it starts.</p>
     <p>We keep one normalized page photo and its answer crops for up to 90 days from upload. You can delete them sooner. We remove rejected or abandoned uploads within 24 hours. We do not keep the original camera file after we make the normalized photo.</p>
     <p>When marking is enabled, we keep each mark, its tested skill and step, the AI&apos;s reading of the written answer, parent changes, second tries and the profile built from them until family deletion. Photo expiry does not delete that history. Family deletion removes all scan photos, crops and records. Scanning does not change the family deletion deadlines below.</p>
     <p>We keep Maya&apos;s chats, notes, learning records and notice agreements with your family account, and we delete them with it, under the deadlines below.</p>
