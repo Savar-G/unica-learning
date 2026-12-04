@@ -2,8 +2,11 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { adminClient } from "@/lib/supabase-admin";
+import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import type { ClaimDeps, ClaimSession } from "./claim-route";
+import { supabaseClaimV2Store } from "./claim-store";
 import type { ParentStartV2Deps } from "./parent-start";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import { supabaseAssessmentV2Store } from "./supabase-store";
@@ -30,4 +33,22 @@ export function parentStartServerDeps(): ParentStartV2Deps | null {
   const db = adminClient();
   const deps = assessmentV2ServerDeps();
   return db && deps ? { ...deps, store: supabaseParentStartV2Store(db) } : null;
+}
+
+/** The claim deps, or null when the secret key is not set. */
+export function claimV2ServerDeps(): ClaimDeps | null {
+  const db = adminClient();
+  return db ? { store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)), now: Date.now } : null;
+}
+
+/** The signed-in parent from the verified session (getUser, not the cookie claims), with a parent row, and their email state. */
+export async function claimV2Session(): Promise<ClaimSession> {
+  const { data: { user } } = await (await sessionClient()).auth.getUser();
+  if (!user?.email) return { parentId: null, emailVerified: false };
+  const emailVerified = !!user.email_confirmed_at;
+  const db = adminClient();
+  if (!db) throw new Error("assessment v2 claim: the secret key is not set");
+  const { data, error } = await db.from("parents").select("id").eq("id", user.id).maybeSingle();
+  if (error) throw new Error(`assessment v2 claim read parent: ${error.message}`);
+  return { parentId: data ? user.id.toLowerCase() : null, emailVerified };
 }
