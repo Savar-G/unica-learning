@@ -23,7 +23,7 @@ const MAX_BOXES = 4;
 const MAX_BOX_CHARS = 64;
 
 const STATUS: Record<AttemptV2ErrorCode, number> = {
-  bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503,
+  bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502,
 };
 
 export const refuse = (code: AttemptV2ErrorCode, message: string): AttemptV2Error => ({ ok: false, code, status: STATUS[code], message });
@@ -61,14 +61,14 @@ export async function startAnonymousAttempt(input: { grade: unknown } & StartDep
 }
 
 /** The stored attempt when the caller may see it: the right token, or the owning parent. */
-async function authorized(store: AssessmentV2Store, caller: Caller): Promise<StoredAttemptV2 | AttemptV2Error> {
+export async function authorized(store: AssessmentV2Store, caller: Caller): Promise<StoredAttemptV2 | AttemptV2Error> {
   const stored = await store.readAttempt(caller.attemptId);
   const byToken = !!stored && !!caller.token && verifyAttemptToken(caller.token, stored.attempt.accessTokenHash);
   const byOwner = !!stored && !!caller.parentId && stored.attempt.parentId === caller.parentId;
   return stored && (byToken || byOwner) ? stored : refuse("not_found", "No test was found.");
 }
 
-const isError = (value: unknown): value is AttemptV2Error => typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === false;
+export const isError = (value: unknown): value is AttemptV2Error => typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === false;
 
 function closedView({ attempt, answers }: StoredAttemptV2): AttemptV2View | null {
   const base = { attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length };
@@ -95,7 +95,7 @@ async function finish(store: AssessmentV2Store, stored: StoredAttemptV2, state: 
 }
 
 /** Expires an open attempt whose resume window has passed; true when it did. */
-async function expiredNow(store: AssessmentV2Store, stored: StoredAttemptV2, nowMs: number): Promise<boolean> {
+export async function expiredNow(store: AssessmentV2Store, stored: StoredAttemptV2, nowMs: number): Promise<boolean> {
   if (stored.attempt.status !== "in_progress" || nowMs <= Date.parse(stored.attempt.resumeUntil)) return false;
   await store.expireAttempt(stored.attempt.id);
   return true;

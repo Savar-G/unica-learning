@@ -1,0 +1,264 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TablesInsert } from "@/lib/database";
+import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
+import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+
+vi.mock("server-only", () => ({}));
+
+const { assessmentV2Access } = await import("./access-server");
+const { fakeAttemptsDb, frozenBank, levelIdOf } = await import("./attempt.fixtures");
+const { recordSendsWith, sendEmail } = await import("@/lib/email-delivery");
+const { memoryTransport } = await import("@/lib/email-delivery-memory");
+const { SECRET_SEND_KINDS } = await import("@/lib/email-send-kinds");
+const { memoryAssessmentV2Store } = await import("./memory-store");
+const { clearLocalChildName, localChildNameKey, parseResumeParams, resolveResumeState, saveLocalChildName } = await import("./resume-client");
+const { resumeLinkUrl, sendResumeLinkEmail } = await import("./resume-email");
+const { resumeLinkRoute } = await import("./resume-route");
+const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
+const { supabaseAssessmentV2Store } = await import("./supabase-store");
+const { generateAttemptToken } = await import("./token");
+type AssessmentV2Store = import("./types").AssessmentV2Store;
+type EmailMessage = import("@/lib/email-delivery").EmailMessage;
+
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const T0 = Date.parse("2026-12-04T17:00:00.000Z");
+const ORIGIN = "https://unicalearning.test";
+const EMAIL = "priya.parent@family.example";
+
+/** One store under test, and every row it holds as text, to search for an address. */
+interface StoreCase { name: string; make(): { store: AssessmentV2Store; dump(): string; status(id: string): unknown } }
+
+const CASES: StoreCase[] = [
+  {
+    name: "memoryAssessmentV2Store",
+    make() {
+      const store = memoryAssessmentV2Store();
+      return { store, dump: () => JSON.stringify([[...store.attempts.values()], [...store.answers.values()]]), status: (id) => store.attempts.get(id)?.status };
+    },
+  },
+  {
+    name: "supabaseAssessmentV2Store (fake PostgREST)",
+    make() {
+      const fake = fakeAttemptsDb();
+      return { store: supabaseAssessmentV2Store(fake.db), dump: () => JSON.stringify([fake.attempts, fake.answers]), status: (id) => fake.attempts.find((row) => row.id === id)?.status };
+    },
+  },
+];
+
+let bank: MemoryBankStore;
+let twoId: string;
+
+beforeAll(async () => {
+  const built = await frozenBank();
+  bank = built.bank;
+  twoId = levelIdOf(built.two);
+}, 180_000);
+
+let rows: TablesInsert<"email_sends">[];
+let restoreRecorder: () => void;
+beforeEach(() => {
+  rows = [];
+  restoreRecorder = recordSendsWith(async (row) => { rows.push(row); });
+  vi.stubEnv("EMAIL_FROM", "Unica Learning <contact@unicalearning.com>");
+});
+afterEach(() => {
+  restoreRecorder();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe.each(CASES)("resume and the finish-later email over $name", ({ make }) => {
+  let store: AssessmentV2Store;
+  let dump: () => string;
+  let status: (id: string) => unknown;
+  let clock: number;
+  let mail: ReturnType<typeof memoryTransport>;
+  const deps = (token: string) => ({ store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => token });
+  const send = (message: EmailMessage) => sendEmail(message, { transport: mail.transport });
+
+  beforeEach(() => {
+    ({ store, dump, status } = make());
+    clock = T0;
+    mail = memoryTransport();
+  });
+
+  async function pinned(id: string): Promise<LadderInput> {
+    const read = await readLadderAtVersions(bank, (await store.readAttempt(id))!.attempt.ladderVersions);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    return read;
+  }
+
+  /** The key's boxes for level two, a wrong number for every other level. */
+  const boxesFor = (ladder: LadderInput, questionId: string) => {
+    const key = ladder.answers[questionId];
+    return key.levelId === twoId ? [...key.boxes] : key.boxes.map((box, i) => (i === 0 ? `${Number(box) + 1}` : box));
+  };
+
+  async function start(token = generateAttemptToken()) {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps(token) });
+    if (!started.ok) throw new Error(started.message);
+    return started;
+  }
+
+  /** Runs one test to the end with the same scripted child; after `pauseAfter` answers the clock jumps `pauseMs`. */
+  async function run(pauseAfter: number, pauseMs: number) {
+    const { attemptId, token } = await start("same-token");
+    const ladder = await pinned(attemptId);
+    const asked: string[] = [];
+    let view = await readAttempt({ attemptId, token, ...deps(token) });
+    while (view.ok && view.view.status === "in_progress") {
+      if (asked.length === pauseAfter) {
+        clock += pauseMs;
+        // Resuming reads the attempt again: the same next question, nothing asked twice.
+        const resumed = await readAttempt({ attemptId, token, ...deps(token) });
+        expect(resumed).toEqual(view);
+      }
+      const questionId = view.view.question.question.id;
+      asked.push(questionId);
+      clock += 10_000;
+      view = await submitAttemptAnswer({ attemptId, token, questionId, boxes: boxesFor(ladder, questionId), timeMs: 9000, ...deps(token) });
+    }
+    if (!view.ok || view.view.status !== "completed") throw new Error("the test did not finish");
+    return { asked, result: view.view.result };
+  }
+
+  it("resumes within 24 hours with the same questions, none twice, and the identical result", async () => {
+    const straight = await run(-1, 0);
+    expect(straight.asked.length).toBeGreaterThan(3);
+    clock = T0;
+    const half = Math.floor(straight.asked.length / 2);
+    const paused = await run(half, 24 * HOUR - MINUTE);
+    expect(new Set(paused.asked).size).toBe(paused.asked.length);
+    expect(paused.asked).toEqual(straight.asked);
+    expect(JSON.stringify(paused.result)).toBe(JSON.stringify(straight.result));
+  }, 120_000);
+
+  it("expires 24 hours and 1 ms after the last answer, refuses answers and sends no email", async () => {
+    const { attemptId, token, question } = await start();
+    const ladder = await pinned(attemptId);
+    clock += 10_000;
+    const first = await submitAttemptAnswer({ attemptId, token, questionId: question.question.id, boxes: boxesFor(ladder, question.question.id), timeMs: 9000, ...deps(token) });
+    if (!first.ok || first.view.status !== "in_progress") throw new Error("expected a next question");
+    const nextId = first.view.question.question.id;
+    clock += 24 * HOUR + 1;
+    expect(await sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send })).toMatchObject({ ok: false, code: "expired", status: 410 });
+    expect(status(attemptId)).toBe("expired");
+    expect(await readAttempt({ attemptId, token, ...deps(token) })).toMatchObject({ ok: true, view: { status: "expired", answeredCount: 1 } });
+    expect(await submitAttemptAnswer({ attemptId, token, questionId: nextId, boxes: boxesFor(ladder, nextId), timeMs: 9000, ...deps(token) })).toMatchObject({ ok: false, code: "expired", status: 410 });
+    expect(await sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send })).toMatchObject({ ok: false, code: "expired", status: 410 });
+    expect(mail.delivered).toEqual([]);
+    expect(rows).toEqual([]);
+  });
+
+  it("emails the resume link once and stores the address nowhere", async () => {
+    const { attemptId, token, resumeUntil } = await start();
+    const sent = await sendResumeLinkEmail({ attemptId, token, email: `  ${EMAIL} `, origin: ORIGIN, store, now: () => clock, send });
+    expect(sent).toEqual({ ok: true, resumeUntil });
+    expect(mail.delivered).toHaveLength(1);
+    const [message] = mail.delivered;
+    expect(message.to).toBe(EMAIL);
+    expect(message.log).toBeUndefined();
+    const url = resumeLinkUrl(ORIGIN, attemptId, token);
+    expect(message.text).toContain(url);
+    expect(message.html).toContain(url.replace("&", "&amp;"));
+    expect(message.text).toMatch(/24 hours after the last answer/);
+    expect(message.text).toMatch(/first name again/);
+    expect(`${message.subject}${message.text.replace(url, "")}`).not.toMatch(/pagewise|attempt|token/i);
+    expect(parseResumeParams(new URL(url).searchParams)).toEqual({ attemptId, token });
+    // The send log row of a secret kind: kind, outcome and Resend's id only.
+    expect(SECRET_SEND_KINDS).toContain("assessment_v2_resume_link");
+    expect(rows).toEqual([{
+      kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: "Unica Learning <contact@unicalearning.com>",
+      to_address: null, reply_to: null, subject: null, text_body: null, html_body: null,
+    }]);
+    expect(JSON.stringify(rows)).not.toContain("family.example");
+    expect(dump()).not.toMatch(/family\.example|priya/i);
+  });
+
+  it("refuses a wrong token, an unknown attempt, a finished test, a bad address and a closed gate, sending nothing", async () => {
+    const { attemptId, token } = await start();
+    const ask = (extra: Record<string, unknown>) => sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send, ...extra });
+    expect(await ask({ token: generateAttemptToken() })).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    expect(await ask({ token: null })).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    expect(await ask({ attemptId: "00000000-0000-4000-8000-000000000000" })).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    for (const email of ["not-an-email", "", "a@b", 42, null, `${"a".repeat(320)}@x.example`]) {
+      expect(await ask({ email })).toMatchObject({ ok: false, code: "bad_request", status: 400 });
+    }
+    const post = (body: unknown, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
+      new Request(`${ORIGIN}/api/assessment-v2/attempts/${attemptId}/resume-link`, { method: "POST", body: JSON.stringify(body), headers });
+    const routeDeps = () => deps(token);
+    const closed = () => assessmentV2Access({ ASSESSMENT_V2_ENABLED: "off" }, { signedIn: async () => null, db: null });
+    const visitor = () => assessmentV2Access({}, { signedIn: async () => null, db: null });
+    const open = async () => ({ open: true, parentId: null });
+    const options = { origin: () => ORIGIN, send };
+    expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, closed, routeDeps, options)).status).toBe(404);
+    expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, visitor, routeDeps, options)).status).toBe(404);
+    expect((await resumeLinkRoute(post({ email: EMAIL }, {}), attemptId, open, routeDeps, options)).status).toBe(404);
+    expect((await resumeLinkRoute(post({ email: EMAIL, firstName: "Asha" }), attemptId, open, routeDeps, options)).status).toBe(400);
+    expect((await resumeLinkRoute(post({ email: "nope" }), attemptId, open, routeDeps, options)).status).toBe(400);
+    expect((await resumeLinkRoute(post({ email: EMAIL }), "not-a-uuid", open, routeDeps, options)).status).toBe(404);
+    expect(mail.delivered).toEqual([]);
+    const ok = await resumeLinkRoute(post({ email: EMAIL }, { "x-attempt-token": token }), attemptId, open, routeDeps, options);
+    expect(ok.status).toBe(200);
+    const text = await ok.text();
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["ok", "resumeUntil"]);
+    expect(text).not.toContain(token);
+    expect(text).not.toContain("family.example");
+    mail.delivered.length = 0;
+    rows.length = 0;
+    // A refused send is a 502; a finished test is a 409.
+    mail.answerNext("refuse");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await ask({})).toMatchObject({ ok: false, code: "email_failed", status: 502 });
+    const ladder = await pinned(attemptId);
+    let view = await readAttempt({ attemptId, token, ...deps(token) });
+    while (view.ok && view.view.status === "in_progress") {
+      const questionId = view.view.question.question.id;
+      clock += 10_000;
+      view = await submitAttemptAnswer({ attemptId, token, questionId, boxes: boxesFor(ladder, questionId), timeMs: 9000, ...deps(token) });
+    }
+    expect(view.ok && view.view.status).toBe("completed");
+    expect(await ask({})).toMatchObject({ ok: false, code: "not_in_progress", status: 409 });
+    expect(mail.delivered).toEqual([]);
+    expect(dump()).not.toMatch(/family\.example/);
+  }, 60_000);
+});
+
+describe("cross-device resume (resume-client)", () => {
+  const ID = "3f2b8c1e-5d4a-4b6f-9e2d-1a7c0b9e8f61";
+  const TOKEN = "A".repeat(43);
+  const memoryStorage = () => {
+    const map = new Map<string, string>();
+    return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+  };
+
+  it("reads the attempt and token of a resume link and refuses malformed ones", () => {
+    expect(parseResumeParams(new URLSearchParams({ attempt: ID, token: TOKEN }))).toEqual({ attemptId: ID, token: TOKEN });
+    for (const params of [{ attempt: "nope", token: TOKEN }, { attempt: ID, token: "short" }, { attempt: ID, token: `${TOKEN}!` }, { attempt: ID }, { token: TOKEN }] as Record<string, string>[]) {
+      expect(parseResumeParams(new URLSearchParams(params))).toBeNull();
+    }
+  });
+
+  it("gives the saved first name on the same device and asks again on another", () => {
+    const same = memoryStorage();
+    expect(saveLocalChildName(ID, "  Asha  ", same)).toBe(true);
+    expect(same.map.get(localChildNameKey(ID))).toBe("Asha");
+    expect(localChildNameKey(ID)).toBe(`unica_v2_child_name:${ID}`);
+    expect(resolveResumeState(ID, same)).toEqual({ childFirstName: "Asha", needsFirstName: false });
+    const other = memoryStorage();
+    expect(resolveResumeState(ID, other)).toEqual({ childFirstName: null, needsFirstName: true });
+    saveLocalChildName(ID, "Asha", other);
+    expect(resolveResumeState(ID, other)).toEqual({ childFirstName: "Asha", needsFirstName: false });
+    expect([...other.map.keys()]).toEqual([localChildNameKey(ID)]);
+    expect(clearLocalChildName(ID, other)).toBe(true);
+    expect(resolveResumeState(ID, other).needsFirstName).toBe(true);
+  });
+
+  it("asks for the name when storage is missing or throws", () => {
+    const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+    expect(resolveResumeState(ID, broken)).toEqual({ childFirstName: null, needsFirstName: true });
+    expect(saveLocalChildName(ID, "Asha", broken)).toBe(false);
+    expect(resolveResumeState(ID, null)).toEqual({ childFirstName: null, needsFirstName: true });
+  });
+});
