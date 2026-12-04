@@ -94,7 +94,7 @@ export function PrototypeShell() {
           : roundParam === "r3"
             ? "r3"
             : "r4";
-  const viewMode: ViewMode = viewParam === "focus" ? "focus" : "board";
+  const viewMode: ViewMode = viewParam === "board" ? "board" : "focus";
 
   const activePool = useMemo(() => {
     if (roundView === "r4") return [ROUND4_FINAL];
@@ -110,7 +110,7 @@ export function PrototypeShell() {
   }, [variantParam]);
 
   const activeVariant = ALL_VARIANTS[activeIndex];
-  const screen: PrototypeScreen = isScreen(screenParam) ? screenParam : "question-fraction";
+  const screen: PrototypeScreen = isScreen(screenParam) ? screenParam : "start";
   const viewport: PrototypeViewport = viewportParam === "phone" ? "phone" : "desktop";
 
   const [childName, setChildName] = useState("Leah");
