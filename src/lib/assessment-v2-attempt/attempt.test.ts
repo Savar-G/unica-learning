@@ -64,19 +64,11 @@ const boxesFor = (ladder: LadderInput, questionId: string, knows: (levelId: stri
   return knows(key.levelId) ? [...key.boxes] : key.boxes.map((box, i) => (i === 0 ? `${Number(box) + 1}` : box));
 };
 
-describe.each(CASES)("attempt tracer over $name", ({ make }) => {
-  let store: AssessmentV2Store;
-  let attemptRow: (id: string) => Record<string, unknown>;
-  let attemptCount: () => number;
-  let clock: number;
-  let tokens: number;
-  const deps = () => ({ store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${++tokens}` });
-
-  beforeEach(() => {
-    ({ store, attemptRow, attemptCount } = make());
-    clock = T0;
-    tokens = 0;
-  });
+/** A fresh store of one case, its clock and token counter, and a scripted child who answers to the end. */
+function harness({ make }: StoreCase) {
+  const { store, attemptRow, attemptCount } = make();
+  const state = { clock: T0, tokens: 0 };
+  const deps = () => ({ store, bankStore: bank, now: () => state.clock, newSeed: () => 7, newToken: () => `token-${++state.tokens}` });
 
   /** Answers every question until the end; `time` gives each answer's time and away facts. */
   async function finishTest(attemptId: string, token: string, knows: (levelId: string) => boolean, time: (n: number) => { timeMs: number; awayCount?: number; awayMs?: number } = () => ({ timeMs: 9000 })) {
@@ -87,13 +79,56 @@ describe.each(CASES)("attempt tracer over $name", ({ make }) => {
     for (let n = 0; view.ok && view.view.status === "in_progress"; n++) {
       if (n > 400) throw new Error("the test never finished");
       const questionId = view.view.question.question.id;
-      clock += 10_000;
+      state.clock += 10_000;
       view = await submitAttemptAnswer({ attemptId, token, questionId, boxes: boxesFor(ladder, questionId, knows), ...time(n), ...deps() });
       if (!view.ok) throw new Error(view.message);
       views.push(view.view);
     }
     return views;
   }
+  return { store, attemptRow, attemptCount, state, deps, finishTest };
+}
+
+// A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
+it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store", async () => {
+  const open = await Promise.all(CASES.map(async (storeCase) => {
+    const h = harness(storeCase);
+    const started = await startAnonymousAttempt({ grade: 4, ...h.deps() });
+    if (!started.ok) throw new Error(started.message);
+    const before = await h.store.readAttempt(started.attemptId);
+    const ladder = await pinned(h.store, started.attemptId);
+    const first = await submitAttemptAnswer({ attemptId: started.attemptId, token: "token-1", questionId: started.question.question.id, boxes: boxesFor(ladder, started.question.question.id, () => true), timeMs: 8000, ...h.deps() });
+    if (!first.ok || first.view.status !== "in_progress") throw new Error("expected a next question");
+    return { h, started, before, first };
+  }));
+  await importAndFreeze(bank, ++refreezes % 2 === 1 ? reorderedLastTopic(drafts.two) : drafts.two);
+  const twoId = levelIdOf(drafts.two);
+  for (const { h, started, before, first } of open) {
+    const after = await readAttempt({ attemptId: started.attemptId, token: "token-1", ...h.deps() });
+    expect(after.ok && after.view).toEqual(first.view);
+    const stored = await h.store.readAttempt(started.attemptId);
+    expect(stored!.attempt.ladderVersions).toEqual(before!.attempt.ladderVersions);
+    expect(stored!.attempt.rules).toEqual(before!.attempt.rules);
+    const fresh = await startAnonymousAttempt({ grade: 4, ...h.deps() });
+    if (!fresh.ok) throw new Error(fresh.message);
+    const freshVersions = (await h.store.readAttempt(fresh.attemptId))!.attempt.ladderVersions;
+    expect(freshVersions.find((v) => v.levelId === twoId)!.version).toBeGreaterThan(before!.attempt.ladderVersions.find((v) => v.levelId === twoId)!.version);
+    const views = await h.finishTest(started.attemptId, "token-1", () => true);
+    expect(views.at(-1)!.status).toBe("completed");
+  }
+}, 120_000);
+
+describe.each(CASES)("attempt tracer over $name", (storeCase) => {
+  let store: AssessmentV2Store;
+  let attemptRow: (id: string) => Record<string, unknown>;
+  let attemptCount: () => number;
+  let state: { clock: number; tokens: number };
+  let deps: ReturnType<typeof harness>["deps"];
+  let finishTest: ReturnType<typeof harness>["finishTest"];
+
+  beforeEach(() => {
+    ({ store, attemptRow, attemptCount, state, deps, finishTest } = harness(storeCase));
+  });
 
   it("starts with the grade only, runs to the end, and stores the placement result", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -114,28 +149,6 @@ describe.each(CASES)("attempt tracer over $name", ({ make }) => {
     expect(last.result.answers).toHaveLength(views.length);
     expect(attemptRow(started.attemptId)).toMatchObject({ status: "completed", result: last.result });
   }, 60_000);
-
-  it("keeps the pinned ladder and rules when a level is frozen again mid-attempt", async () => {
-    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
-    if (!started.ok) throw new Error(started.message);
-    const before = await store.readAttempt(started.attemptId);
-    const ladder = await pinned(store, started.attemptId);
-    const first = await submitAttemptAnswer({ attemptId: started.attemptId, token: "token-1", questionId: started.question.question.id, boxes: boxesFor(ladder, started.question.question.id, () => true), timeMs: 8000, ...deps() });
-    if (!first.ok || first.view.status !== "in_progress") throw new Error("expected a next question");
-    await importAndFreeze(bank, ++refreezes % 2 === 1 ? reorderedLastTopic(drafts.two) : drafts.two);
-    const after = await readAttempt({ attemptId: started.attemptId, token: "token-1", ...deps() });
-    expect(after.ok && after.view).toEqual(first.view);
-    const stored = await store.readAttempt(started.attemptId);
-    expect(stored!.attempt.ladderVersions).toEqual(before!.attempt.ladderVersions);
-    expect(stored!.attempt.rules).toEqual(before!.attempt.rules);
-    const fresh = await startAnonymousAttempt({ grade: 4, ...deps() });
-    if (!fresh.ok) throw new Error(fresh.message);
-    const freshVersions = (await store.readAttempt(fresh.attemptId))!.attempt.ladderVersions;
-    const twoId = levelIdOf(drafts.two);
-    expect(freshVersions.find((v) => v.levelId === twoId)!.version).toBeGreaterThan(before!.attempt.ladderVersions.find((v) => v.levelId === twoId)!.version);
-    const views = await finishTest(started.attemptId, "token-1", () => true);
-    expect(views.at(-1)!.status).toBe("completed");
-  }, 120_000);
 
   it("stores team-only flags that never change the result and never appear in a response", async () => {
     const fast = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -177,12 +190,12 @@ describe.each(CASES)("attempt tracer over $name", ({ make }) => {
     expect(await answerQ(q1)).toMatchObject({ ok: false, code: "already_answered", status: 409 });
     expect((await store.readAttempt(id))!.answers).toHaveLength(1);
     // The window moves with each answer: 23 hours after it the test is still open, 25 hours after it is not.
-    const answeredAt = clock;
-    clock = answeredAt + 23 * HOUR;
+    const answeredAt = state.clock;
+    state.clock = answeredAt + 23 * HOUR;
     const open = await readAttempt({ attemptId: id, token: "token-1", ...deps() });
     expect(open.ok && open.view.status).toBe("in_progress");
     if (!open.ok || open.view.status !== "in_progress") throw new Error("expected open");
-    clock = answeredAt + 25 * HOUR;
+    state.clock = answeredAt + 25 * HOUR;
     expect(await answerQ(open.view.question.question.id)).toMatchObject({ ok: false, code: "expired", status: 410 });
     expect(attemptRow(id).status).toBe("expired");
     expect(await readAttempt({ attemptId: id, token: "token-1", ...deps() })).toMatchObject({ ok: true, view: { status: "expired", answeredCount: 1 } });

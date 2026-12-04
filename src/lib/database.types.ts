@@ -443,6 +443,139 @@ export type Database = {
           },
         ]
       }
+      assessment_v2_answers: {
+        Row: {
+          answered_at: string
+          attempt_id: string
+          away_count: number
+          away_ms: number
+          boxes: NonNullable<Json>
+          id: string
+          level_id: string
+          position: number
+          question_id: string
+          right: boolean
+          time_ms: number
+          topic_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string
+          attempt_id: string
+          away_count?: number
+          away_ms?: number
+          boxes: NonNullable<Json>
+          id?: string
+          level_id: string
+          position: number
+          question_id: string
+          right: boolean
+          time_ms: number
+          topic_id: string
+        }
+        Update: {
+          answered_at?: string
+          attempt_id?: string
+          away_count?: number
+          away_ms?: number
+          boxes?: NonNullable<Json>
+          id?: string
+          level_id?: string
+          position?: number
+          question_id?: string
+          right?: boolean
+          time_ms?: number
+          topic_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_v2_answers_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessment_v2_attempts: {
+        Row: {
+          access_token_hash: string
+          child_id: string | null
+          claimed_at: string | null
+          completed_at: string | null
+          flags: Json | null
+          grade: number
+          id: string
+          ladder_versions: NonNullable<Json>
+          last_answer_at: string | null
+          parent_id: string | null
+          report_only: boolean
+          result: Json | null
+          resume_until: string
+          rules: NonNullable<Json>
+          rules_version: string
+          seed: number
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token_hash: string
+          child_id?: string | null
+          claimed_at?: string | null
+          completed_at?: string | null
+          flags?: Json | null
+          grade: number
+          id?: string
+          ladder_versions: NonNullable<Json>
+          last_answer_at?: string | null
+          parent_id?: string | null
+          report_only?: boolean
+          result?: Json | null
+          resume_until: string
+          rules: NonNullable<Json>
+          rules_version: string
+          seed: number
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          access_token_hash?: string
+          child_id?: string | null
+          claimed_at?: string | null
+          completed_at?: string | null
+          flags?: Json | null
+          grade?: number
+          id?: string
+          ladder_versions?: NonNullable<Json>
+          last_answer_at?: string | null
+          parent_id?: string | null
+          report_only?: boolean
+          result?: Json | null
+          resume_until?: string
+          rules?: NonNullable<Json>
+          rules_version?: string
+          seed?: number
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_v2_attempts_child_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "assessment_v2_attempts_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
@@ -1863,6 +1996,7 @@ export type Database = {
       }
       children: {
         Row: {
+          country: string | null
           created_at: string
           first_name: string
           former_names: string[]
@@ -1879,10 +2013,12 @@ export type Database = {
           next_pace_choice: string | null
           parent_id: string
           province: string
+          subdivision: string | null
           weekly_time: string | null
         }
         ComputedFields: never
         Insert: {
+          country?: string | null
           created_at?: string
           first_name: string
           former_names?: string[]
@@ -1899,9 +2035,11 @@ export type Database = {
           next_pace_choice?: string | null
           parent_id: string
           province: string
+          subdivision?: string | null
           weekly_time?: string | null
         }
         Update: {
+          country?: string | null
           created_at?: string
           first_name?: string
           former_names?: string[]
@@ -1918,6 +2056,7 @@ export type Database = {
           next_pace_choice?: string | null
           parent_id?: string
           province?: string
+          subdivision?: string | null
           weekly_time?: string | null
         }
         Relationships: [
@@ -10656,6 +10795,7 @@ export type Database = {
       admin_children: {
         Args: Record<PropertyKey, never>
         Returns: {
+          country: string | null
           created_at: string
           first_name: string
           former_names: string[]
@@ -10672,6 +10812,7 @@ export type Database = {
           next_pace_choice: string | null
           parent_id: string
           province: string
+          subdivision: string | null
           weekly_time: string | null
         }[]
         SetofOptions: {
@@ -11794,6 +11935,10 @@ export type Database = {
         }
         Returns: Json
       }
+      count_expired_unclaimed_v2_attempts: {
+        Args: { p_cutoff: string }
+        Returns: number
+      }
       count_workbook_first_pages_attempts: {
         Args: {
           p_id: string
@@ -11882,6 +12027,10 @@ export type Database = {
       }
       defer_scan_sends: {
         Args: { p_ids: string[]; p_parent: string; p_seconds: number }
+        Returns: number
+      }
+      delete_expired_unclaimed_v2_attempts: {
+        Args: { p_cutoff: string; p_limit?: number }
         Returns: number
       }
       discard_scan_manual_review: {
