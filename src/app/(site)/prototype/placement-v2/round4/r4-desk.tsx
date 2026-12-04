@@ -315,6 +315,7 @@ function RulesBody({ look, onStart }: { look: RulesLook; onStart: () => void }) 
       <ol className="r4d-rules-list">
         <li className="r4d-rules-row"><span className="r4d-rules-num">01</span><p className="r4d-rules-text">{REQUIRED_COPY.rulesMain}</p></li>
         <li className="r4d-rules-row"><span className="r4d-rules-num">02</span><p className="r4d-rules-text">{REQUIRED_COPY.rulesScrapPaper}</p></li>
+        <li className="r4d-rules-row r4d-rules-kbd"><span className="r4d-rules-num">03</span><p className="r4d-rules-text">You can also type your answers on a keyboard.</p></li>
       </ol>
       <button type="button" className="r4d-btn r4d-btn-full" onClick={onStart}>I understand. Start the warm-up →</button>
     </section>
@@ -333,7 +334,7 @@ export function RulesScreen({ childName, grade, onNavigate, look }: PrototypePro
         <div className="r4d-rules-intro">
           <RulesEyebrow look={look} />
           <h1 className="r4d-h1">Your own work, at your own pace.</h1>
-          <p className="r4d-lead">Ready, {displayName}? Read these two quick notes before the warm-up begins.</p>
+          <p className="r4d-lead">Ready, {displayName}? Read these quick notes before the warm-up begins.</p>
         </div>
         <RulesBody key={look} look={look} onStart={() => onNavigate("facts")} />
       </main>

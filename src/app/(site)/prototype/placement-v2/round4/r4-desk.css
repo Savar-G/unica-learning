@@ -2149,3 +2149,6 @@
 @media (prefers-reduced-motion: reduce) {
   .r4d-root .r4d-btn:active { transform: none; }
 }
+
+/* Keyboard rule: desktop only (moved here from every question, Cedric 2026-12-04). */
+.r4d-phone .r4d-rules-kbd { display: none; }

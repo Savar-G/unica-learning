@@ -223,8 +223,13 @@ const FactSlot = ({ value }: { value: string }) => (
   </span>
 );
 
-const SlotHint = ({ hint }: { hint: string }) => (
-  <p className="r4o-hint" aria-live="polite">
+// The box hint shows on the first few two-box questions only, so later screens stay clean (Cedric, 2026-12-04).
+// In the prototype the fraction sample stands for the first two-box question and the remainder sample for a later one.
+// Screen readers still hear it on every question.
+const BOX_HINT_ON: Readonly<Record<Kind, boolean>> = { fraction: true, remainder: false };
+
+const SlotHint = ({ hint, visible = true }: { hint: string; visible?: boolean }) => (
+  <p className={visible ? "r4o-hint" : "r4o-sr"} aria-live="polite">
     <i aria-hidden="true" />
     <span>
       Now typing the <b>{hint}</b>
@@ -544,7 +549,6 @@ function S3Under({ children }: { children?: ReactNode }) {
   return (
     <div className="r4o3-under">
       {children}
-      <span className="r4o-kbd r4o-desk-only">You can type on a keyboard too.</span>
     </div>
   );
 }
@@ -598,7 +602,7 @@ export function S3Question({ kind, onNavigate, look = "a" }: PrototypeProps & { 
         <Eyebrow>{q.meta.eyebrow}</Eyebrow>
         <p className="r4o-prompt">{q.meta.prompt}</p>
         <div className="r4o-expr r4o3-expr">{q.expr}</div>
-        <SlotHint hint={q.hint} />
+        <SlotHint hint={q.hint} visible={BOX_HINT_ON[kind]} />
       </main>
       <Pad look="dock" press={q.press} submit={q.submit} canSubmit={q.canSubmit} />
       <S3Under>
