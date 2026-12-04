@@ -17,6 +17,7 @@ const { resumeLinkRoute } = await import("./resume-route");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { generateAttemptToken } = await import("./token");
+const { V2_GLOBAL_RESUME_WINDOW_MINUTES } = await import("./types");
 type AssessmentV2Store = import("./types").AssessmentV2Store;
 type EmailMessage = import("@/lib/email-delivery").EmailMessage;
 
@@ -27,21 +28,27 @@ const ORIGIN = "https://unicalearning.test";
 const EMAIL = "priya.parent@family.example";
 
 /** One store under test, and every row it holds as text, to search for an address. */
-interface StoreCase { name: string; make(): { store: AssessmentV2Store; dump(): string; status(id: string): unknown } }
+interface StoreCase { name: string; make(): { store: AssessmentV2Store; dump(): string; status(id: string): unknown; sends(): unknown[] } }
 
 const CASES: StoreCase[] = [
   {
     name: "memoryAssessmentV2Store",
     make() {
       const store = memoryAssessmentV2Store();
-      return { store, dump: () => JSON.stringify([[...store.attempts.values()], [...store.answers.values()]]), status: (id) => store.attempts.get(id)?.status };
+      return {
+        store, dump: () => JSON.stringify([[...store.attempts.values()], [...store.answers.values()], store.resumeSends]),
+        status: (id) => store.attempts.get(id)?.status, sends: () => store.resumeSends,
+      };
     },
   },
   {
     name: "supabaseAssessmentV2Store (fake PostgREST)",
     make() {
       const fake = fakeAttemptsDb();
-      return { store: supabaseAssessmentV2Store(fake.db), dump: () => JSON.stringify([fake.attempts, fake.answers]), status: (id) => fake.attempts.find((row) => row.id === id)?.status };
+      return {
+        store: supabaseAssessmentV2Store(fake.db), dump: () => JSON.stringify([fake.attempts, fake.answers, fake.resumeSends]),
+        status: (id) => fake.attempts.find((row) => row.id === id)?.status, sends: () => fake.resumeSends,
+      };
     },
   },
 ];
@@ -72,13 +79,14 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
   let store: AssessmentV2Store;
   let dump: () => string;
   let status: (id: string) => unknown;
+  let sends: () => unknown[];
   let clock: number;
   let mail: ReturnType<typeof memoryTransport>;
   const deps = (token: string) => ({ store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => token });
   const send = (message: EmailMessage) => sendEmail(message, { transport: mail.transport });
 
   beforeEach(() => {
-    ({ store, dump, status } = make());
+    ({ store, dump, status, sends } = make());
     clock = T0;
     mail = memoryTransport();
   });
@@ -191,6 +199,30 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(done.filter((one) => one.ok)).toHaveLength(3);
     expect(done.filter((one) => !one.ok)).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({ ok: false, code: "rate_limited", status: 429 })));
     expect(mail.delivered).toHaveLength(3);
+    expect(dump()).not.toMatch(/family\.example|priya/i);
+  });
+
+  it("caps resume links across new attempts in a sliding window, keeping only send times, and sends again after it", async () => {
+    const limits = { maxSends: 3, globalMax: 4, windowMinutes: V2_GLOBAL_RESUME_WINDOW_MINUTES };
+    const ask = (attempt: { attemptId: string; token: string }) =>
+      sendResumeLinkEmail({ ...attempt, email: EMAIL, origin: ORIGIN, store, now: () => clock, send, limits });
+    // Fresh anonymous attempts, one after another: 2 + 2 sends reach the cap of 4 though no attempt reached its own 3.
+    for (let i = 0; i < 2; i++) {
+      const attempt = await start();
+      clock += MINUTE;
+      expect(await ask(attempt)).toMatchObject({ ok: true });
+      expect(await ask(attempt)).toMatchObject({ ok: true });
+    }
+    const fresh = await start();
+    expect(await ask(fresh)).toMatchObject({ ok: false, code: "rate_limited", status: 429 });
+    expect(mail.delivered).toHaveLength(4);
+    expect(sends()).toHaveLength(4);
+    expect(JSON.stringify(sends())).not.toMatch(/@|family|priya/i);
+    // The window counts from the first send (T0 + 1 min): 10 minutes and 1 ms later that send has left it.
+    clock = T0 + MINUTE + V2_GLOBAL_RESUME_WINDOW_MINUTES * MINUTE + 1;
+    expect(await ask(fresh)).toMatchObject({ ok: true });
+    expect(mail.delivered).toHaveLength(5);
+    expect(sends()).toHaveLength(3);
     expect(dump()).not.toMatch(/family\.example|priya/i);
   });
 

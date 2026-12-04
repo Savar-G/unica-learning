@@ -1,7 +1,7 @@
 // Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
 // (plus children, workbooks and child_bank_state for parent starts and claims) with the migration's unique keys (23505,
 // including one open attempt per child), filters, foreign-key cascades, the two unclaimed-cleanup functions (migration
-// 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500), behind a real supabase-js client, plus a
+// 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500, global window 20261204201200), behind a real supabase-js client, plus a
 // client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -58,6 +58,8 @@ export interface FakeAttemptsDb {
   db: SupabaseClient;
   attempts: Rec[];
   answers: Rec[];
+  /** assessment_v2_resume_sends: one row per resume-link send in the global window (id and claimed_at only). */
+  resumeSends: Rec[];
   /** Rows the parent start reads: children, workbooks, child_bank_state (shares children/workbooks with top-level fields). */
   family: { children: Rec[]; workbooks: Rec[]; child_bank_state: Rec[] };
   children: Rec[];
@@ -99,6 +101,8 @@ const expiredUnclaimed = (attempts: Rec[], cutoff: string) =>
 export function fakeAttemptsDb(): FakeAttemptsDb {
   const attempts: Rec[] = [];
   const answers: Rec[] = [];
+  const resumeSends: Rec[] = [];
+  let resumeSendId = 0;
   const children: Rec[] = [];
   const workbooks: Rec[] = [];
   const childBankState: Rec[] = [];
@@ -149,6 +153,10 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       }
       const sent = Number(row.resume_email_count ?? 0);
       if (sent >= Number(args.p_max_sends ?? 3)) return "rate_limited";
+      const since = Date.parse(String(args.p_now)) - Math.max(Number(args.p_window_minutes ?? 10), 1) * 60_000;
+      remove(resumeSends, (send) => Date.parse(String(send.claimed_at)) < since);
+      if (resumeSends.length >= Number(args.p_global_max ?? 20)) return "rate_limited";
+      resumeSends.push({ id: ++resumeSendId, claimed_at: args.p_now });
       row.resume_email_count = sent + 1;
       return "allowed";
     },
@@ -280,7 +288,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     remove(attempts, (a) => a.parent_id === parentId);
   };
   const deleteChild = (parentId: string, childId: string) => dropChildren((c) => c.id === childId && c.parent_id === parentId);
-  return { db, attempts, answers, family, children, workbooks, deleteParent, deleteChild };
+  return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild };
 }
 
 /** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */

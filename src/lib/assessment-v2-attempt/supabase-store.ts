@@ -2,7 +2,7 @@
 // both tables are service-role only. Rows are read as unknown and checked here, so the store needs only the narrow
 // `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
 // the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
-// and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500).
+// and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500, global window 20261204201200).
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementResult, PlacementRules } from "@/lib/assessment-v2";
@@ -124,8 +124,10 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       if (error) fail("expire attempt", error);
       return data === true;
     },
-    async claimResumeEmail(id, now, maxSends) {
-      const { data, error } = await db.rpc("assessment_v2_claim_resume_email", { p_attempt_id: id, p_now: now, p_max_sends: maxSends });
+    async claimResumeEmail(id, now, limits) {
+      const { data, error } = await db.rpc("assessment_v2_claim_resume_email", {
+        p_attempt_id: id, p_now: now, p_max_sends: limits.maxSends, p_global_max: limits.globalMax, p_window_minutes: limits.windowMinutes,
+      });
       if (error) fail("claim resume email", error);
       return resumeEmailClaimOf(data);
     },

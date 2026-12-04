@@ -20,6 +20,9 @@ export const V2_RESUME_HOURS = 24;
 export const V2_UNCLAIMED_RETENTION_DAYS = 7;
 /** An attempt sends at most this many "email me a link to finish later" emails (assessment_v2_claim_resume_email). */
 export const V2_MAX_RESUME_EMAILS = 3;
+/** All attempts together send at most this many resume-link emails in any V2_GLOBAL_RESUME_WINDOW_MINUTES (D-348: only send times are kept). */
+export const V2_GLOBAL_RESUME_EMAIL_MAX = 20;
+export const V2_GLOBAL_RESUME_WINDOW_MINUTES = 10;
 /** An answer given faster than this is counted as too fast in the team-only flags. */
 export const TOO_FAST_MS = 3000;
 
@@ -87,6 +90,13 @@ export type AnswerInsert = { ok: true } | { ok: false; reason: "duplicate" | "cl
 /** What a claim of one resume-link send did: allowed (and counted), or why not. */
 export type ResumeEmailClaim = "allowed" | "rate_limited" | "expired" | "closed" | "not_found";
 
+/** The send limits of assessment_v2_claim_resume_email: per attempt, and across all attempts in a sliding window. */
+export interface ResumeEmailLimits {
+  maxSends: number;
+  globalMax: number;
+  windowMinutes: number;
+}
+
 /** Storage of attempts. Every write that changes the status is guarded on `in_progress`. Failures throw. */
 export interface AssessmentV2Store {
   insertAttempt(row: NewAttemptV2): Promise<string>;
@@ -103,10 +113,11 @@ export interface AssessmentV2Store {
   expireAttempt(id: string, now: string): Promise<boolean>;
   /**
    * One atomic step (assessment_v2_claim_resume_email) before each resume-link email: refuses a missing, expired or
-   * finished attempt, expires one whose window passed before `now`, refuses one that already sent `maxSends` emails,
-   * else counts one more send. No address is stored.
+   * finished attempt, expires one whose window passed before `now`, refuses one that already sent `maxSends` emails or
+   * when all attempts sent `globalMax` in the last `windowMinutes`, else counts one more send. Only the send time is
+   * stored, never an address.
    */
-  claimResumeEmail(id: string, now: string, maxSends: number): Promise<ResumeEmailClaim>;
+  claimResumeEmail(id: string, now: string, limits: ResumeEmailLimits): Promise<ResumeEmailClaim>;
 }
 
 /** What a child sees of a question: never its answer. */

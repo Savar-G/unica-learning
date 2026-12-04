@@ -1,6 +1,6 @@
 // An in-memory AssessmentV2Store with the database's rules: one answer per position and per question of an attempt,
 // every status change guarded on `in_progress`, and the answer insert and the expiry as the SQL functions of migration
-// 20261204183500_assessment_v2_atomic_ops and the resume-email claim of 20261204193500 (each call runs to its end without an await, as one transaction).
+// 20261204183500_assessment_v2_atomic_ops and the resume-email claim of 20261204193500 and 20261204201200 (each call runs to its end without an await, as one transaction).
 import { randomUUID } from "node:crypto";
 import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./types";
 
@@ -9,17 +9,21 @@ export interface MemoryAssessmentV2Store extends AssessmentV2Store {
   answers: Map<string, AttemptV2AnswerRow[]>;
   /** resume_email_count of each attempt (0 when absent). */
   resumeEmails: Map<string, number>;
+  /** assessment_v2_resume_sends: the time of each send in the global window, and nothing else. */
+  resumeSends: string[];
 }
 
 export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => string } = {}): MemoryAssessmentV2Store {
   const attempts = new Map<string, AttemptV2Row>();
   const answers = new Map<string, AttemptV2AnswerRow[]>();
   const resumeEmails = new Map<string, number>();
+  const resumeSends: string[] = [];
   const copy = <T>(value: T): T => structuredClone(value);
   return {
     attempts,
     answers,
     resumeEmails,
+    resumeSends,
     async insertAttempt(row) {
       const id = uuid();
       attempts.set(id, {
@@ -61,7 +65,7 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       attempts.set(id, { ...attempt, status: "expired" });
       return true;
     },
-    async claimResumeEmail(id, now, maxSends) {
+    async claimResumeEmail(id, now, { maxSends, globalMax, windowMinutes }) {
       const attempt = attempts.get(id);
       if (!attempt) return "not_found";
       if (attempt.status === "expired") return "expired";
@@ -72,6 +76,11 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       }
       const sent = resumeEmails.get(id) ?? 0;
       if (sent >= maxSends) return "rate_limited";
+      const since = Date.parse(now) - Math.max(windowMinutes, 1) * 60_000;
+      const kept = resumeSends.filter((at) => Date.parse(at) >= since);
+      resumeSends.splice(0, resumeSends.length, ...kept);
+      if (kept.length >= globalMax) return "rate_limited";
+      resumeSends.push(now);
       resumeEmails.set(id, sent + 1);
       return "allowed";
     },

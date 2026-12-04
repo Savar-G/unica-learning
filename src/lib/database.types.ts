@@ -579,6 +579,22 @@ export type Database = {
           },
         ]
       }
+      assessment_v2_resume_sends: {
+        Row: {
+          claimed_at: string
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          id?: number
+        }
+        Update: {
+          claimed_at?: string
+          id?: number
+        }
+        Relationships: []
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
@@ -11411,7 +11427,13 @@ export type Database = {
         Returns: Json
       }
       assessment_v2_claim_resume_email: {
-        Args: { p_attempt_id: string; p_max_sends?: number; p_now: string }
+        Args: {
+          p_attempt_id: string
+          p_global_max?: number
+          p_max_sends?: number
+          p_now: string
+          p_window_minutes?: number
+        }
         Returns: string
       }
       assessment_v2_expire_if_due: {
