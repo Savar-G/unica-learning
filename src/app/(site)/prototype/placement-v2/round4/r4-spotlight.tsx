@@ -42,7 +42,7 @@ function applyKey(value: string, key: PadKey, max = 4): string {
   return value.replace(/[-.]/g, "").length >= max ? value : value + key;
 }
 
-/** Physical keyboard (← → stay with the prototype shell). Acts when focus is inside this screen, or on the page body when only one r4o pad is mounted. */
+/** Physical keyboard. Any arrow key switches boxes on a two-box question (the shell skips arrows then). Acts when focus is inside this screen, or on the page body when only one r4o pad is mounted. */
 function useKeys(press: (k: PadKey) => void, submit: () => void, move?: (dir: 1 | -1) => void) {
   return useCallback(
     (node: HTMLElement | null) => {
@@ -57,8 +57,8 @@ function useKeys(press: (k: PadKey) => void, submit: () => void, move?: (dir: 1 
         else if (e.key === "." || e.key === ",") press(".");
         else if (e.key === "-") press("-");
         else if (e.key === "Backspace") press("del");
-        else if (move && (e.key === "ArrowDown" || e.key === "/")) move(1);
-        else if (move && e.key === "ArrowUp") move(-1);
+        else if (move && (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "/")) move(1);
+        else if (move && (e.key === "ArrowUp" || e.key === "ArrowLeft")) move(-1);
         else if (e.key === "Enter" && (idle || t === node || "r4oSlot" in t.dataset)) submit();
         else return;
         e.preventDefault();
@@ -233,7 +233,7 @@ const SlotHint = ({ hint, visible = true }: { hint: string; visible?: boolean })
     <i aria-hidden="true" />
     <span>
       Now typing the <b>{hint}</b>
-      <span className="r4o-desk-only">. Press ↑ or ↓ to switch boxes.</span>
+      <span className="r4o-desk-only">. Press any arrow key to switch boxes.</span>
     </span>
   </p>
 );
@@ -383,7 +383,7 @@ function WarmupDone({ onNavigate, cls }: { onNavigate: Nav; cls: string }) {
     <div className={cls} role="status">
       <CheckDisc />
       <p className="r4o-ask">Warm-up done.</p>
-      <p className="r4o-note">Next come the placement questions. Take your time with each one.</p>
+      <p className="r4o-prompt">Next come the placement questions. Take your time with each one.</p>
       <button type="button" className="r4o-btn r4o-cta" onClick={() => onNavigate("question-fraction")}>
         Continue <span aria-hidden="true">→</span>
       </button>
@@ -596,7 +596,7 @@ export function S3Question({ kind, onNavigate, look = "a" }: PrototypeProps & { 
   const q = useQuestion(kind, onNavigate);
   const keysRef = useKeys(q.press, q.submit, q.move);
   return (
-    <div className="r4o-keys r4o3-frame" ref={keysRef} data-r4o-keys="" tabIndex={-1}>
+    <div className="r4o-keys r4o3-frame" ref={keysRef} data-r4o-keys="" data-r4o-boxes="" tabIndex={-1}>
       <S3Top center={<SegmentedProgress percent={q.meta.progressPercent} label={q.meta.progressLabel} look={look} />} />
       <main className="r4o3-stage r4o-q-in">
         <Eyebrow>{q.meta.eyebrow}</Eyebrow>

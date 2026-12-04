@@ -206,6 +206,8 @@ export function PrototypeShell() {
         tag === "SELECT" ||
         (e.target as HTMLElement | null)?.isContentEditable;
       if (isEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      // A two-box question owns every arrow key (it switches boxes).
+      if (document.querySelector("[data-r4o-boxes]")) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         stepVariant(-1);
