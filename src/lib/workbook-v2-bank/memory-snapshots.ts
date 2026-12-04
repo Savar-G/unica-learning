@@ -51,12 +51,29 @@ export interface WorkingCopyReads {
   liveRevision: (levelId: string, kind: ReviewKind, key: string) => number | null;
 }
 
+/** The latest snapshot of a level, if it has one. */
+export const latestSnapshotOf = (tables: MemorySnapshotTables, levelId: string): SnapshotMeta | undefined =>
+  [...tables.snapshots.values()].filter((s) => s.level_id === levelId).reduce<SnapshotMeta | undefined>((top, s) => (!top || s.version > top.version ? s : top), undefined);
+
+/** The content of each item of one kind in a snapshot. */
+export const snapshotContents = (tables: MemorySnapshotTables, snapshotId: string, kind: string): Record<string, unknown>[] =>
+  (tables.snapshotItems.get(snapshotId) ?? []).filter((item) => item.kind === kind).map((item) => item.content as Record<string, unknown>);
+
+/** Every level other than `levelId` that is not retired and has a snapshot, as the direction rule reads it (links-from-above.ts). */
+export function frozenOthersOf(tables: MemorySnapshotTables, levels: readonly LevelRow[], levelId: string): FrozenOther[] {
+  return levels.filter((level) => level.id !== levelId && level.status !== "retired").flatMap((level) => {
+    const latest = latestSnapshotOf(tables, level.id);
+    return latest
+      ? [{ levelName: level.display_name, names: [level.display_name, ...frozenHeaderName(snapshotContents(tables, latest.id, "level")[0])], position: level.position, topics: snapshotContents(tables, latest.id, "topic") }]
+      : [];
+  }).sort((a, b) => a.position - b.position);
+}
+
 export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, levelRows, versionOf, liveRevision }: WorkingCopyReads, uuid: () => string): SnapshotMethods {
   let reviews = 0;
   let frozenAt = 0;
 
-  const latestOf = (levelId: string): SnapshotMeta | undefined =>
-    [...tables.snapshots.values()].filter((s) => s.level_id === levelId).reduce<SnapshotMeta | undefined>((top, s) => (!top || s.version > top.version ? s : top), undefined);
+  const latestOf = (levelId: string) => latestSnapshotOf(tables, levelId);
   /** The other levels that are not retired, each with its latest snapshot when it has one. */
   const otherLevels = (levelId: string) => levelRows().filter((level) => level.id !== levelId && level.status !== "retired").map((level) => ({ level, latest: latestOf(level.id) }));
 
@@ -87,10 +104,8 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     }
     const levelName = rows.level?.display_name ?? "";
     const position = rows.level?.position ?? 0;
-    const itemsOf = (snapshotId: string, kind: string) => (tables.snapshotItems.get(snapshotId) ?? []).filter((item) => item.kind === kind).map((item) => item.content as Record<string, unknown>);
-    const frozenOthers: FrozenOther[] = others.flatMap(({ level, latest }) => (latest
-      ? [{ levelName: level.display_name, names: [level.display_name, ...frozenHeaderName(itemsOf(latest.id, "level")[0])], position: level.position, topics: itemsOf(latest.id, "topic") }]
-      : []));
+    const itemsOf = (snapshotId: string, kind: string) => snapshotContents(tables, snapshotId, kind);
+    const frozenOthers = frozenOthersOf(tables, levelRows(), levelId);
     const working = frozenSnapshot(rows, write.name) ?? {};
     const ladder = ladderStoreProblem(levelId, working, frozenNames(frozenOthers, levelName));
     if (ladder) return { ok: false, problem: ladder };
