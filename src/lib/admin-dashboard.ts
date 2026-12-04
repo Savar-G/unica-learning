@@ -144,10 +144,7 @@ export function monthlyAmount(s: RawSubscription): number {
 
 /** The workbook emails' kinds in the admin's lists. A plan start row of public.workbook_emails is the kind "plan_start". */
 export type WorkbookListKind = "workbook_welcome" | "workbook_ready" | "workbook_dispatch";
-/**
- * Every email kind the admin shows: each kind of email log row, the two emails kept on the report row, each kind of the
- * send log (src/lib/email-send-kinds.ts) and the workbook emails.
- */
+/** Every email kind the admin shows: email log kinds, the two report-row emails, send log kinds and workbook emails. */
 export type EmailKind = LogKind | "report" | "alert" | SendKind | WorkbookListKind;
 export interface EmailKindInfo { kind: EmailKind; label: string; subject: string; to: string; trigger: string }
 /**
@@ -179,6 +176,7 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   scan_link: { label: "Scan pages link", subject: "Take pictures of {child}'s workbook pages", to: "Parent", trigger: "Parent pressed \"Email me the link\" on Scan pages" },
   plan_start: { label: "Plan start email", subject: "Welcome to Unica Learning: how {child}'s free month works", to: "Parent", trigger: "You started the plan after the first workbook arrived" },
   referral_reward: { label: "Referral reward email", subject: "You earned a referral reward", to: "Parent", trigger: "A family the parent referred paid its first month" },
+  assessment_v2_resume_link: { label: "Finish-later test link", subject: "Finish the math test later", to: "Parent", trigger: "A visitor pressed \"Email me a link to finish later\" in the new test (no copy or address kept)" },
   workbook_welcome: { label: "Workbook welcome", subject: "Your first workbook with Unica Learning", to: "Parent", trigger: "Card saved: the first workbook is being made" },
   workbook_ready: { label: "Workbook ready", subject: "{child}'s workbook is ready", to: "Parent", trigger: "A workbook is ready to go out" },
   workbook_dispatch: { label: "Workbook on its way", subject: "{child}'s workbook is on its way", to: "Parent", trigger: "You marked a workbook as sent" },

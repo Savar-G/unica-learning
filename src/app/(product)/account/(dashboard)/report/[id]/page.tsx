@@ -15,6 +15,8 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
+import { V2ReportCard } from "@/components/report-v2";
+import { loadV2ReportView } from "@/lib/assessment-v2-report/server";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
@@ -48,7 +50,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
   const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  if (!report) notFound();
+  if (!report) return v2Report(parent, id);
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
@@ -88,6 +90,23 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
       {!cancelled && <TrackOnce event="report_open" props={{ src }} />}
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       <ReportCard view={view} next={next} newTest={newTest} firstPages={firstPages} progress={progressPreview(view)} />
+    </SupportPage>
+  );
+}
+
+/**
+ * UNI-323: an id that is no v1 report may be a v2 attempt this parent claimed; any other id is not found. A read that
+ * failed is not a missing report: the parent sees a calm note to try again, never a 404.
+ */
+async function v2Report(parent: string, id: string) {
+  const v2 = await loadV2ReportView(adminClient(), parent, id);
+  if (v2.status === "not_found") notFound();
+  return (
+    <SupportPage label="" title="" wide>
+      <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+      {v2.status === "found"
+        ? <V2ReportCard view={v2.report.view} />
+        : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
 }

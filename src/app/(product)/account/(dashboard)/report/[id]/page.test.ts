@@ -36,6 +36,8 @@ vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffe
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
+const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
+vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
@@ -65,6 +67,8 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
+  loadV2.mockReset();
+  loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
   firstPages.mockReset();
   firstPages.mockResolvedValue(null);
@@ -338,4 +342,34 @@ it.each([false, true])("renders current late sibling terms with saved card=%s", 
   expect(out).toContain("A child who starts after that window is charged when their plan starts.");
   expect(out).not.toContain("79.99");
   expect(out).not.toContain("Your first month is free");
+});
+
+describe("a v2 attempt id", () => {
+  it("shows the v2 report only when no v1 report has the id, for this parent", async () => {
+    const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
+    const view = v2ReportView({
+      attemptId: ID, childName: "Kai", grade: 4, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
+      levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
+    });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID } });
+    expect(await open()).not.toContain("Kai is ready to start");
+    expect(loadV2).not.toHaveBeenCalled();
+    state.report = null;
+    const out = await open();
+    expect(loadV2).toHaveBeenCalledWith(null, "p1", ID);
+    expect(out).toContain("Kai is ready to start at Level 4 — Rounding.");
+    expect(out).toContain("← Your account");
+    loadV2.mockResolvedValue({ status: "not_found" });
+    await expect(open()).rejects.toThrow("NOT FOUND");
+  });
+
+  it("tells the parent to try again, never a 404, when the v2 report could not be read", async () => {
+    state.report = null;
+    loadV2.mockResolvedValue({ status: "unavailable" });
+    const out = await open();
+    expect(out).toContain("We could not load this report right now. Please try again in a moment.");
+    expect(out).toContain("← Your account");
+    expect(out).not.toContain("Math placement report");
+  });
 });
