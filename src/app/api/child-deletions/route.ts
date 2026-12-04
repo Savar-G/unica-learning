@@ -1,5 +1,6 @@
 import { monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
+import { deleteExpiredUnclaimedV2Attempts, supabaseUnclaimedCleanupStore } from "@/lib/assessment-v2-attempt/cleanup";
 import { retryChildDeletions } from "@/lib/child-delete-server";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -13,7 +14,9 @@ async function run(request: Request) {
   if (!db) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   try {
     const counts = await retryChildDeletions(db, Date.now() + 40_000);
-    return Response.json({ ok: counts.failed === 0, ...counts });
+    // Unclaimed v2 tests older than 7 days (UNI-318); its own failure never hides the child deletion counts.
+    const unclaimed = await deleteExpiredUnclaimedV2Attempts({ store: supabaseUnclaimedCleanupStore(db), now: Date.now, deadlineMs: Date.now() + 5_000 }).catch(() => null);
+    return Response.json({ ok: counts.failed === 0, ...counts, unclaimedV2Deleted: unclaimed && !unclaimed.dry ? unclaimed.deleted : null });
   } catch {
     return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   }

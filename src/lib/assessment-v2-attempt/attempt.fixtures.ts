@@ -1,5 +1,6 @@
 // Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
-// with the migration's unique keys (23505) and filters, behind a real supabase-js client.
+// (plus children and workbooks for the claim) with the migration's unique keys (23505), filters, foreign-key cascades
+// and the two unclaimed-cleanup functions (migration 20261204172500), behind a real supabase-js client.
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -54,6 +55,10 @@ export interface FakeAttemptsDb {
   db: SupabaseClient;
   attempts: Rec[];
   answers: Rec[];
+  children: Rec[];
+  workbooks: Rec[];
+  /** Family deletion: the foreign keys remove the parent's children, attempts and answers. */
+  deleteParent(parentId: string): void;
 }
 
 const ATTEMPT_DEFAULTS = {
@@ -64,6 +69,10 @@ const ATTEMPT_DEFAULTS = {
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
+    if (filter === "is.null") {
+      if (row[col] !== null && row[col] !== undefined) return false;
+      continue;
+    }
     if (!filter.startsWith("eq.")) throw new Error(`filter ${col}=${filter} is not modelled`);
     if (String(row[col]) !== filter.slice(3)) return false;
   }
@@ -75,9 +84,37 @@ function pick(row: Rec, select: string | null): Rec {
   return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => [c, row[c]]));
 }
 
+/** Unclaimed attempts started at or before the cutoff, oldest first (the cleanup functions' rows). */
+const expiredUnclaimed = (attempts: Rec[], cutoff: string) =>
+  attempts.filter((a) => a.parent_id === null && Date.parse(String(a.started_at)) <= Date.parse(cutoff))
+    .sort((a, b) => Date.parse(String(a.started_at)) - Date.parse(String(b.started_at)));
+
 export function fakeAttemptsDb(): FakeAttemptsDb {
   const attempts: Rec[] = [];
   const answers: Rec[] = [];
+  const children: Rec[] = [];
+  const workbooks: Rec[] = [];
+  const tables: Record<string, Rec[]> = { assessment_v2_attempts: attempts, assessment_v2_answers: answers, children, workbooks };
+  /** Removes rows in place, then the answers whose attempt went (on delete cascade). */
+  const remove = (rows: Rec[], gone: (row: Rec) => boolean) => {
+    for (let i = rows.length - 1; i >= 0; i--) if (gone(rows[i])) rows.splice(i, 1);
+    const ids = new Set(attempts.map((a) => a.id));
+    for (let i = answers.length - 1; i >= 0; i--) if (!ids.has(answers[i].attempt_id)) answers.splice(i, 1);
+  };
+  const dropChildren = (gone: (child: Rec) => boolean) => {
+    const ids = new Set(children.filter(gone).map((c) => c.id));
+    remove(children, (c) => ids.has(c.id));
+    remove(workbooks, (w) => ids.has(w.child_id));
+    remove(attempts, (a) => ids.has(a.child_id));
+  };
+  const rpc = (fn: string, args: Rec): number => {
+    const due = expiredUnclaimed(attempts, String(args.p_cutoff));
+    if (fn === "count_expired_unclaimed_v2_attempts") return due.length;
+    if (fn !== "delete_expired_unclaimed_v2_attempts") throw new Error(`rpc ${fn} is not modelled`);
+    const ids = new Set(due.slice(0, Math.min(Math.max(Number(args.p_limit ?? 500), 1), 1000)).map((a) => a.id));
+    remove(attempts, (a) => ids.has(a.id));
+    return ids.size;
+  };
   const json = (status: number, body: unknown) => (body === null ? new Response(null, { status }) : Response.json(body, { status }));
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -86,7 +123,8 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     const headers = new Headers(init?.headers);
     const single = headers.get("accept") === "application/vnd.pgrst.object+json";
     const represent = (headers.get("prefer") ?? "").includes("return=representation");
-    const rows = table === "assessment_v2_attempts" ? attempts : table === "assessment_v2_answers" ? answers : null;
+    if (method === "POST" && table.startsWith("rpc/")) return json(200, rpc(table.slice(4), JSON.parse(String(init?.body)) as Rec));
+    const rows = tables[table];
     if (!rows) throw new Error(`${method} ${table} is not modelled`);
     const select = url.searchParams.get("select");
     const reply = (out: Rec[]) => {
@@ -110,6 +148,12 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       for (const row of hit) Object.assign(row, JSON.parse(JSON.stringify(patch)));
       return represent ? reply(hit.map((row) => pick(row, select))) : json(204, null);
     }
+    if (method === "DELETE") {
+      const hit = rows.filter((row) => matches(row, url.searchParams));
+      if (table === "children") dropChildren((c) => hit.includes(c));
+      else remove(rows, (row) => hit.includes(row));
+      return represent ? reply(hit.map((row) => pick(row, select))) : json(204, null);
+    }
     if (method !== "GET") throw new Error(`${method} is not modelled`);
     let out = rows.filter((row) => matches(row, url.searchParams));
     const order = url.searchParams.get("order");
@@ -122,5 +166,9 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     return reply(out.map((row) => JSON.parse(JSON.stringify(pick(row, select)))));
   };
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  return { db, attempts, answers };
+  const deleteParent = (parentId: string) => {
+    dropChildren((c) => c.parent_id === parentId);
+    remove(attempts, (a) => a.parent_id === parentId);
+  };
+  return { db, attempts, answers, children, workbooks, deleteParent };
 }
