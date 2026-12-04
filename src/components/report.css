@@ -376,3 +376,11 @@
 .pd-shell .rpt :is(.rpt-def b, .rpt-fp-pages figcaption b) {
   font-weight: var(--parent-item-weight);
 }
+
+/* The v2 report (report-v2.tsx): a quiet chip for levels the test did not need, and the level-by-level list. */
+.rpt-chip.is-quiet { background: var(--soft); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+.support-page .rpt-v2-levels { list-style: none; margin: 0; padding: 0; }
+.rpt-v2-levels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.support-page .rpt-v2-levels li + li { margin-top: 0; }
+.rpt-v2-levels .rpt-v2-why { grid-column: 1 / -1; }
+.support-page .rpt .rpt-v2-why { margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
