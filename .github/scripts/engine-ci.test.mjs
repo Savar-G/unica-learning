@@ -158,7 +158,7 @@ test("the required test job shell fails when engine is required and does not suc
   assert.ok(testJob, "test job must exist");
   assert.match(testJob, /needs: \[[^\]]*\bengine\b[^\]]*\]/, "test job must depend on engine");
   assert.match(testJob, /RUN_ENGINE:\s*\$\{\{\s*needs\.scope\.outputs\.run_engine\s*\}\}/);
-  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"]]) {
+  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
     assert.equal(testJob.split(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`).length, 2, `${name}_RESULT is the result of ${job}`);
   }
 
@@ -174,6 +174,7 @@ test("the required test job shell fails when engine is required and does not suc
     RUN_MAYA: "false",
     RUN_ZONES: "false",
     RUN_VOICE: "false",
+    RUN_BARS: "false",
     UNIT_RESULT: "skipped",
     SCAN_BINDING_RESULT: "skipped",
     PR_UNIT_RESULT: "success",
@@ -182,6 +183,7 @@ test("the required test job shell fails when engine is required and does not suc
     ZONES_RESULT: "skipped",
     LINT_RESULT: "success",
     VOICE_RESULT: "skipped",
+    BARS_RESULT: "skipped",
   };
 
   const runGate = (overrides) => spawnSync("bash", ["-e", "-c", script], {
@@ -211,6 +213,7 @@ test("the required test job shell fails when engine is required and does not suc
     RUN_MAYA: "true",
     RUN_ZONES: "true",
     RUN_VOICE: "true",
+    RUN_BARS: "true",
     UNIT_RESULT: "success",
     SCAN_BINDING_RESULT: "success",
     PR_UNIT_RESULT: "skipped",
@@ -219,6 +222,7 @@ test("the required test job shell fails when engine is required and does not suc
     ZONES_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
+    BARS_RESULT: "success",
   }).status, 0);
   assert.notEqual(runGate({
     MODE: "full",
@@ -227,6 +231,7 @@ test("the required test job shell fails when engine is required and does not suc
     RUN_MAYA: "true",
     RUN_ZONES: "true",
     RUN_VOICE: "true",
+    RUN_BARS: "true",
     UNIT_RESULT: "success",
     SCAN_BINDING_RESULT: "success",
     PR_UNIT_RESULT: "skipped",
@@ -235,10 +240,11 @@ test("the required test job shell fails when engine is required and does not suc
     ZONES_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
+    BARS_RESULT: "success",
   }).status, 0);
 
   // The flags cannot turn a full run off or a skip run on.
-  const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE"];
+  const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
   const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
   const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true") };
   const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false") };
@@ -395,4 +401,20 @@ test("docs describe the engine CI job", () => {
   const ciDoc = readFileSync(path.join(ROOT, "docs/ci/README.md"), "utf8");
   assert.match(ciDoc, /`engine`/);
   assert.match(ciDoc, /15 s/);
+});
+
+test("the assessment launch bars run as their own job, on one machine with every core, with no weaker settings", () => {
+  const job = getJobBlock(readWorkflow(), "assessment-bars");
+  assert.ok(job, "assessment-bars job must exist");
+  assert.match(job, /if: needs\.scope\.outputs\.run_assessment_bars == 'true'/);
+  assert.match(job, /timeout-minutes: 8\n/);
+  assert.deepEqual(
+    job.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
+    ["run: npm ci --no-audit --no-fund", "run: npm run assessment:bars"],
+  );
+  for (const weaker of ["continue-on-error", "--children", "--seeds", "--fuzz", "|| true", "matrix:"]) {
+    assert.equal(job.includes(weaker), false, `assessment-bars must not use ${weaker}`);
+  }
+  const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
 });

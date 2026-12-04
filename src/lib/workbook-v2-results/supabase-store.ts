@@ -80,7 +80,7 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
 
 export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }): BookStore {
   const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
-    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
+    const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, level_name, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
     if (shipped) q.eq("parent_id", shipped.parentId).eq("status", "shipped").lte("number", shipped.throughBook);
     return after === null ? q : q.gt("number", after);
@@ -88,6 +88,8 @@ export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { pare
     const { bank_snapshot_id: snapshotId, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath } = b;
     return {
       workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels,
+      // A book with no level number (Calc 1, Calc 2) is named by workbooks.level_name, which the database requires then.
+      ...(b.levels.length === 0 && b.level_name ? { levelName: b.level_name } : {}),
       ...(snapshotId && snapshotHash ? { publication: { snapshotId, snapshotHash, inputHash, inputPath } } : {}),
     };
   });

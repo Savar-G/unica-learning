@@ -7,7 +7,7 @@ import { bookSteps } from "@/lib/admin-family-page";
 import { STAGE_TEXT, shortWhen, type Book } from "@/lib/admin-production";
 import { adminWorkbookPath, when } from "@/lib/admin-view";
 import { LEARNING_STYLES, type BookMix } from "@/lib/learning-style";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import { workbookLevelsText, type WorkbookSummary } from "@/lib/workbook-content";
 import { Chip } from "@/components/admin";
 import { StepTrack } from "@/components/admin-family-page";
 import { BookAction } from "@/components/admin-production";
@@ -89,7 +89,7 @@ function WorkbookRow({ w, scan }: { w: WorkbookSummary; scan: ReactNode }) {
     <div className="rec-book-top">
       <b><Link href={adminWorkbookPath(w.id)}>Workbook {w.number}</Link></b>
       <WorkbookStatusChip status={w.status} />
-      <span className="rec-quiet">Levels {w.levels.map((l) => `U${l}`).join(", ") || "-"} · made {when(w.createdAt)}</span>
+      <span className="rec-quiet">Levels {workbookLevelsText(w) || "-"} · made {when(w.createdAt)}</span>
     </div>
     {scan}
   </li>;

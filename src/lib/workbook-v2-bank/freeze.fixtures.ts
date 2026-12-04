@@ -1,7 +1,11 @@
 // Synthetic full levels for the freeze tests: 20 invented topics of 10 invented sheets (200 sheets), built from the
 // invented topic. Every sheet is a column-multiplication sheet with one row a side; one sheet is a sheet of word
-// problems, so that the questions, scenarios and region packs travel through the freeze too. All content is invented.
+// problems, so that the questions, scenarios and region packs travel through the freeze too. Every topic has test rows
+// (TEST_ROWS) with enough distinct checked questions to be tested. All content is invented.
+import { FieldReader } from "@/lib/workbook-v2/bank/fields";
+import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
 import { TEMPLATES, type PageTemplate } from "@/lib/workbook-v2/layout/templates";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { inventedDraft } from "@/lib/workbook-v2/testing/sample";
 import { FULL_LEVEL } from "@/lib/workbook-v2/build/freeze-bank";
 import { liveItems } from "./reviews";
@@ -29,9 +33,52 @@ export const SMALL_TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map([...TE
 /** The quickest freeze that still runs every check of a level once. */
 export const QUICK_FREEZE = { seeds: 1, figureSamples: 0, templates: SMALL_TEMPLATES };
 
+/** The builds-on links of the full level: topic 2 builds on topic 1, topic 8 on topic 7 and on the last topic of Level 2. */
+export const LINKS: Readonly<Record<number, readonly string[]>> = { 2: ["3-1"], 8: ["3-7", "2-20"] };
+
+const fact = (shape: string, tables: number[], second: number, result: number) => ({ shape, limits: { tables, second: { min: 0, max: second }, result: { min: 0, max: result }, order: "mixed" }, form: "number" });
+const add = (table: number) => fact("fact.add", [table], 20 - table, 20);
+const sub = (table: number) => fact("fact.sub", [table], table, 20);
+const mul = (...tables: number[]) => fact("fact.mul", tables, 10, 100);
+/**
+ * The test rows of each topic of the full level (UNI-313): fact rows that no two topics share, each topic with at least 15
+ * distinct checked questions, so every topic is tested whichever topics are key topics. Topic 20 has two rows.
+ */
+export const TEST_ROWS: Readonly<Record<number, readonly Rec[]>> = Object.fromEntries(Array.from({ length: 20 }, (_, i) => {
+  const t = i + 1;
+  const rows = t <= 7 ? [add(t - 1)] : t <= 14 ? [sub(t + 6)] : t <= 19 ? [mul(2 * (t - 15), 2 * (t - 15) + 1)] : [add(7), mul(10)];
+  return [t, rows.map((row, r) => ({ id: `test-${t}-${r + 1}`, ...row }))];
+}));
+
+/**
+ * The draft with test questions of its own: each shape test row becomes one entered row per question it gives, its
+ * prompt on one line, marked with `mark` and with "?" for the box (the fonts print no box), so two levels made from the
+ * full level share no test question (no two levels of a ladder may). Questions two topics of the draft share stay shared.
+ */
+export function withOwnPrompts(draft: Rec, mark: string): Rec {
+  const copy = structuredClone(draft);
+  for (const topic of recs(copy.topics).filter((one) => Array.isArray(one.test))) {
+    const rows = readTestRows(new FieldReader(), "fixture", topic.test, SHAPES) ?? [];
+    topic.test = rows.flatMap((row) => {
+      const checked = checkedRow(row, SHAPES);
+      if (!checked.ok) throw new Error(checked.problem);
+      return checked.questions.map((q, k) => ({
+        id: `${row.id}-${k + 1}`, prompt: `${mark}: ${q.prompt.replace(/□/g, "?").replace(/\s+/g, " ")}`, form: q.form, ...(q.lowestTerms ? { lowestTerms: true } : {}),
+        entries: [{ by: "Test admin A", answer: q.boxes }, { by: "Test admin B", answer: q.boxes }],
+      }));
+    });
+  }
+  return copy;
+}
+
+/** Three groups of 6 to 8 topics in a row for a level of 18 to 24 topics (7, 13 and 20 for 20 topics); none for fewer. */
+export const groupsFor = (topics: number): { keyTopic: number }[] | undefined =>
+  (topics < 18 ? undefined : [Math.round(topics / 3), Math.round((2 * topics) / 3), topics].map((keyTopic) => ({ keyTopic })));
+
 /**
  * A full level `synth-test-<tag>`: 20 topics of 10 sheets, with notes (basis) on the level, every topic and sheet, and
- * the rows, questions, scenarios and region packs of the invented draft. `topics` makes a level with fewer topics.
+ * the rows, questions, scenarios and region packs of the invented draft, its 3 groups and the builds-on links of LINKS.
+ * `topics` makes a level with fewer topics.
  */
 export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { topics?: number } = {}): Rec {
   const base = inventedDraft();
@@ -59,7 +106,10 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
       }
       sheets.push(sheet);
     }
-    draftTopics.push({ id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, sheets: ids, basis: { note: `Invented topic ${t}.` } });
+    draftTopics.push({
+      id: `topic-${t}`, code: `3-${t}`, title: `Invented topic ${t}`, ...(LINKS[t] ? { buildsOn: [...LINKS[t]] } : {}), ...(TEST_ROWS[t] ? { test: structuredClone(TEST_ROWS[t]) } : {}),
+      sheets: ids, basis: { note: `Invented topic ${t}.` },
+    });
   }
   const regionPacks = recs(base.regionPacks).map((pack) => ({
     ...pack,
@@ -68,7 +118,8 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
     dateFormat: "Test date",
     gradeNames: Object.fromEntries(["K", ...Array.from({ length: 12 }, (_, i) => String(i + 1))].map((grade) => [grade, `Test grade ${grade}`])),
   }));
-  return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3" }, topics: draftTopics, sheets };
+  const groups = groupsFor(topics);
+  return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3", ...(groups ? { groups } : {}) }, topics: draftTopics, sheets };
 }
 
 /** A made-up source, put in every place a draft may hold a note, so a test can look for it in the snapshot. */

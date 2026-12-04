@@ -421,12 +421,14 @@ describe("the Supabase reader of the Overview (#560)", () => {
   });
   it("reads each workbook's own generator and levels with the parent's session", async () => {
     const legacy = SHIPPED_BOOK;
-    const r = overviewReader({ workbooks: [legacy, { ...legacy, id: "v2-book", number: 2, generator: "v2" }] });
+    const r = overviewReader({ workbooks: [legacy, { ...legacy, id: "v2-book", number: 2, generator: "v2" }, { ...legacy, id: "calc-book", number: 3, generator: "v2", levels: [], level_name: "Calc 1" }] });
     expect(await r.reader.shippedWorkbooks()).toMatchObject([
       { id: WORKBOOK, levelData: { generator: "v1", levels: [5] } },
       { id: "v2-book", levelData: { generator: "v2", levels: [5] } },
+      { id: "calc-book", levelData: { generator: "v2", levels: [], levelName: "Calc 1" } },
     ]);
     expect(select(r.session, "workbooks").get("status")).toBe("eq.shipped");
+    expect(select(r.session, "workbooks").get("select")).toContain("level_name");
   });
 
   it("reads a shipped workbook's question standards with the parent's session (#1003)", async () => {

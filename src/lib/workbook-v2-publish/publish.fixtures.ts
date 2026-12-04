@@ -7,6 +7,7 @@ import type { Database } from "@/lib/database";
 import type { PageModel } from "@/lib/workbook-v2/contract";
 import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
 import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
@@ -37,6 +38,12 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
+
+/** A request of the late-start level (workbook-v2/testing/late-start.ts): the first sheets of `queue`, in days of `lengths` sheets. */
+export function lateRequest(queue: readonly { sheetId: string }[], lengths: readonly number[], pagesPerDay: number): PublishRequest {
+  const days = lengths.flatMap((n, d) => Array.from({ length: n }, (_, i) => ({ day: d + 1, startsDay: i === 0 })));
+  return request({ requestKey: "test-late-start-0001", snapshot: lateStartSnapshot(), pagesPerDay, region: undefined, sheets: days.map((d, i) => ({ sheetId: queue[i].sheetId, attempt: 1, ...d })) });
+}
 
 /** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
 export function scanConformanceRequest(): PublishRequest {
@@ -91,7 +98,7 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   const pageId = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
   return {
     workbooks: [{
-      id: w.id, created_at: "2026-11-27T02:35:00+00:00", parent_id: parentId, child_id: w.childId, number: w.number, levels: w.levels, status: "draft", pdf_path: w.pdfPath,
+      id: w.id, created_at: "2026-11-27T02:35:00+00:00", parent_id: parentId, child_id: w.childId, number: w.number, levels: w.levels, level_name: w.levelName, status: "draft", pdf_path: w.pdfPath,
       profile_build: null, approved_at: null, printed_at: null, shipped_at: null, pdf_sha256: w.pdfSha256, print_manifest: w.printManifest, printed_revision: w.printedRevision,
       generator: "v2", input_hash: w.inputHash, input_path: w.inputPath, engine_version: w.engineVersion, renderer_version: w.rendererVersion, font_hashes: w.fontHashes,
     }],

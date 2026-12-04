@@ -11,15 +11,24 @@ import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind"
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
 import { plainCopy } from "./plain";
+import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
 
 export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
 export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[] }
-export interface SnapshotTopic { id: string; code: string; title: string }
+/**
+ * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
+ * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
+ * holds the rows of the placement test (test-rows.ts), and `tested` whether the freeze found enough checked questions
+ * in them for the test to use the topic (src/lib/workbook-v2-bank/test-topics.ts).
+ */
+export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
+/** A group of topics in a row: from the topic after the key topic of the group before, to its own key topic (a number from 1). */
+export interface SnapshotGroup { keyTopic: number }
 export interface SnapshotSheet { id: string; topic: SnapshotTopic; firstPage: number; front: SnapshotSide; back: SnapshotSide }
 /** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
-export interface Snapshot { id: string; level: { id: string; name: string }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 /** What the rows and the sides of a snapshot name. `stories` is undefined when the word problems have a problem of their own. */
@@ -27,7 +36,15 @@ interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories:
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-const LEVEL_LABEL = /^[1-9]\d?$/;
+/**
+ * The form of a level name: a number from 1 to 99, or a word and a digit, such as "Calc 1". The bank freeze says which
+ * names are levels and where each stands in the ladder (src/lib/workbook-v2-bank/level-names.ts); this file reads the form.
+ */
+const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
+/** The code of a topic anywhere in the ladder: a level name, a dash and the place of the topic, such as 2-18 or Calc 1-20. */
+const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
+/** The longest topic code: a level name of 8 characters, a dash and a two-digit place. */
+export const TOPIC_CODE_LENGTH = 12;
 const SIDES: readonly Side[] = ["front", "back"];
 const sheetPlace = (id: string) => `Sheet "${id}"`;
 
@@ -146,13 +163,13 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
 
 type ReadTopic = SnapshotTopic & { sheets: string[] };
 
-function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string): ReadTopic | null {
+function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
-  const fields = r.object(name, raw, ["id", "code", "title", "sheets"]);
+  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
   const id = r.id(name, fields);
   const title = r.text(name, fields, "title", PRINT_RULES.maxTitleCharacters);
-  const code = r.text(name, fields, "code", 8);
+  const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
   const [label, number, ...more] = (code ?? "").split("-");
   const codeIsGood = code !== null && label === levelName && /^[1-9]\d?$/.test(number ?? "") && more.length === 0;
   if (code !== null && !codeIsGood) r.problem(name, `the code "${code}" must be the level name, a dash and a number, such as ${levelName}-1`);
@@ -161,16 +178,39 @@ function readTopic(r: FieldReader, raw: unknown, index: number, levelName: strin
     if (typeof sheet === "string") sheets.push(sheet);
     else r.problem(name, "sheets must hold the ids of sheets");
   }
-  return id !== null && title !== null && codeIsGood ? { id, code, title, sheets } : null;
+  const buildsOn = Object.hasOwn(fields, "buildsOn") ? readLinks(r, name, fields) : undefined;
+  const test = Object.hasOwn(fields, "test") ? readTestRows(r, name, fields.test, shapes) : undefined;
+  const tested = fields.tested;
+  if (Object.hasOwn(fields, "tested") && typeof tested !== "boolean") r.problem(name, "tested must be true or false");
+  if (id === null || title === null || !codeIsGood || buildsOn === null || test === null || (tested !== undefined && typeof tested !== "boolean")) return null;
+  return { id, code, title, sheets, ...(buildsOn ? { buildsOn } : {}), ...(test ? { test } : {}), ...(typeof tested === "boolean" ? { tested } : {}) };
+}
+
+function readLinks(r: FieldReader, place: string, fields: Fields): string[] | null {
+  const links = r.list(place, fields, "buildsOn");
+  const bad = links.filter((link) => typeof link !== "string" || !TOPIC_CODE.test(link));
+  for (const link of bad) r.problem(place, `buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18 or Calc 1-4, and it holds ${JSON.stringify(link)}`);
+  return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
+}
+
+function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
+  const groups = r.list("The level", fields, "groups").map((raw, i) => {
+    const place = `The level, group ${i + 1}`;
+    const group = r.object(place, raw, ["keyTopic"]);
+    const keyTopic = group ? r.count(place, group, "keyTopic") : null;
+    return keyTopic === null ? null : { keyTopic };
+  });
+  return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
 }
 
 function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"]);
+  const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
-  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, and it is "${name}"`);
-  return id !== null && name !== null ? { id, name } : null;
+  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
+  const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
+  return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
 }
 
 /** Joins each sheet to its topic, in the order of the topics and of each topic's sheets. Every sheet is in exactly one. */
@@ -211,7 +251,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
   const rawSheets = r.list(place, fields, "sheets");
-  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name)).filter((t) => t !== null) : [];
+  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes)).filter((t) => t !== null) : [];
   const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates, stories })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
