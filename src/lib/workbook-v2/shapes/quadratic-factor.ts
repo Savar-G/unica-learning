@@ -152,8 +152,12 @@ export const quadraticFactor: Shape<Limits, Question> = {
     const a = Number(one.top + minus.top) / 2 - c;
     const twiceRoots = Array.from({ length: 2 * limit + 1 }, (_, i) => i - limit)
       .filter((x) => a * x * x + 2 * b * x + 4 * c === 0);
-    return twiceRoots.length === 2 || (twiceRoots.length === 1 && a * twiceRoots[0] + b === 0)
-      ? { question, answer: key(twiceRoots) }
-      : null;
+    const repeatedRoot = twiceRoots.length === 1 && a * twiceRoots[0] + b === 0;
+    if (twiceRoots.length !== 2 && !repeatedRoot) return null;
+    const value = twiceRoots.map((twiceRoot) => {
+      const root = twiceRoot / 2;
+      return Number.isInteger(root) ? String(root) : `${twiceRoot}/2`;
+    }).join(", ");
+    return { question, answer: { parts: [{ name: "answer", kind: "quadratic-solutions", value }] } };
   },
 };
