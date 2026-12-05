@@ -12,7 +12,7 @@ import { sheetItems } from "../build/items";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import factsRequest from "../fixtures/book-facts.json";
 import { buildPages } from "./build-pages";
-import { fitProblem, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
+import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
 
 const pages = () => goodPages();
 const regions = (page: PageModel, role: RegionRole) => page.regions.filter((r) => r.role === role);
@@ -135,7 +135,7 @@ describe("a sheet of 4 digits by 1 digit", () => {
   });
 
   it("uses the only template that 5 digit places fit", () => {
-    expect([...TEMPLATES.values()].filter((t) => t.faces.includes("column")).map((t) => [t.id, t.holds])).toEqual([["columns-2x4", { "digit places": 3 }], ["columns-2x4-wide", { "digit places": 5 }]]);
+    expect([...LAYOUTS.values()].filter((t) => t.faces.includes("column")).map((t) => [t.id, t.holds])).toEqual([["columns-2x4", { "digit places": 3 }], ["columns-2x4-wide", { "digit places": 5 }]]);
   });
 });
 
@@ -155,7 +155,7 @@ describe("the templates of tokens", () => {
   const columnsOf = (page: PageModel) => [...new Set(regions(page, "answer").map(({ rect }) => rect.x))];
 
   it("have as many places as the print rules allow", () => {
-    expect([...TEMPLATES.values()].map((t) => [t.id, t.sides.front.places.length, t.sides.back.places.length])).toEqual([
+    expect([...LAYOUTS.values()].map((t) => [t.id, t.sides.front.places.length, t.sides.back.places.length])).toEqual([
       ["columns-2x4", 8, 8], ["columns-2x4-wide", 8, 8], ["facts-2x10", 20, 20], ["sums-1x10", 10, 10], ["blanks-1x10", 10, 10], ["sequences-2x2", 4, 4], ["sequences-2x1", 2, 2],
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10], ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3],
       ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3],
@@ -279,7 +279,7 @@ describe("the templates of tokens", () => {
     ["no area", { ...bracket("2", "998", 6), above: [] }, { parts: [] }, []],
     ["a text in the place of the area", { ...bracket("2", "998", 6), above: [{ text: "R" }] }, wholeNumber(9), []],
   ])("of divisions take only their own form: %s", (_name, face, answer, wanted) => {
-    expect([...TEMPLATES.values()].filter((t) => fitProblem(t, face, answer) === null).map((t) => t.id)).toEqual(wanted);
+    expect([...LAYOUTS.values()].filter((t) => fitProblem(t, face, answer) === null).map((t) => t.id)).toEqual(wanted);
   });
 
   it("say what is wrong with a division that does not fit, and show it with its answer", () => {
@@ -379,7 +379,7 @@ describe("the templates of fields", () => {
   });
 
   it("take fields in no other template, and show a question of fields with its answer", () => {
-    expect([...TEMPLATES.values()].filter((t) => t.faces.includes("fields")).map((t) => [t.id, t.faces])).toEqual([["places-2x2", ["fields"]], ["places-2x3", ["fields"]]]);
+    expect([...LAYOUTS.values()].filter((t) => t.faces.includes("fields")).map((t) => [t.id, t.faces])).toEqual([["places-2x2", ["fields"]], ["places-2x3", ["fields"]]]);
     expect(questionText(fields(2, "40"), { parts: [{ name: "blank-1", kind: "digit", value: "4" }, { name: "blank-2", kind: "digit", value: "0" }] })).toBe("40 tens [4] row 1 [0]");
   });
 });
@@ -447,7 +447,7 @@ describe("the template of bar models", () => {
   });
 
   it("takes figures in no other template, and shows a figure with its answer", () => {
-    expect([...TEMPLATES.values()].filter((t) => t.faces.includes("figure")).map((t) => [t.id, t.faces])).toEqual([["figures-1x4", ["figure"]]]);
+    expect([...LAYOUTS.values()].filter((t) => t.faces.includes("figure")).map((t) => [t.id, t.faces])).toEqual([["figures-1x4", ["figure"]]]);
     expect(questionText(bar(3), wholeNumber(45))).toBe("15 15 15 ? Total = [45]");
     expect(needsOf(bar(4, "99"), wholeNumber(396))).toEqual({ bars: 4 });
   });
@@ -498,7 +498,7 @@ describe("the template of word problems", () => {
     const stories = TEMPLATES.get("stories-1x3")!;
     expect(fitProblem(stories, story.face, story.answer)).toBeNull();
     expect(fitProblem(stories, stack.face, stack.answer)).toBe('is a column question and the template "stories-1x3" has no place for one');
-    for (const template of TEMPLATES.values()) if (template.id !== "stories-1x3") expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
+    for (const template of LAYOUTS.values()) if (template.id !== "stories-1x3") expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
     expect(fitProblem(stories, story.face, { parts: [{ ...story.answer.parts[0], value: "12345" }] })).toBe('needs 5 characters in an answer and the template "stories-1x3" has 4');
   });
 });
@@ -511,10 +511,11 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, in the band between the questions and the footer, apart from every other rectangle", () => {
-    expect(TEMPLATES.size).toBe(20);
+    // 20 layouts, 10 example sheets, and a variant with no boxes of each of the 25 Level 3 ones.
+    expect(TEMPLATES.size).toBe(55);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
-      const { frame, places } = template.sides.front;
+      const { frame, places, example } = template.sides.front;
       const log = frame.timeLog;
       if (!log) throw new Error(`${template.id} has no time log`);
       const own = [log.rect, ...log.fields.flatMap((f) => [f.labelRect, f.box, f.reach])];
@@ -523,7 +524,7 @@ describe("the place of the time log", () => {
         expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(738);
         expect(rect.x, template.id).toBeGreaterThanOrEqual(90);
       }
-      const others = [frame.heading, frame.instruction, frame.footer, frame.qr, ...Object.values(frame.marks), ...places.flatMap(rectsOf)];
+      const others = [frame.heading, frame.instruction, frame.footer, frame.qr, ...Object.values(frame.marks), ...places.flatMap(rectsOf), ...(example ? [example] : [])];
       expect(others.length, template.id).toBeGreaterThan(10);
       for (const other of others) expect(overlap(log.rect, other), `${template.id} ${JSON.stringify(other)}`).toBe(false);
     }
