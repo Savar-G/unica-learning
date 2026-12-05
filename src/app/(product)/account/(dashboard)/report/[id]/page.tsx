@@ -17,6 +17,7 @@ import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
+import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import type { ReportSrc } from "@/lib/next-step";
@@ -130,7 +131,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
-    return <ChildRegionForm childId={report.childId} region={null} hint={`Choose where ${name} lives. We match the test to what ${name} learns at school.`} />;
+    return <ChildRegionForm childId={report.childId} region={null} hint={regionHint(name)} />;
   }
   if (!opensCardPage(report.purchase)) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);

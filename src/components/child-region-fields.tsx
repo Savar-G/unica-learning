@@ -10,6 +10,12 @@ export interface RegionChoice { country: RegionCountry | ""; subdivision: string
 
 export const regionChoice = (region: Region | null): RegionChoice => region ?? { country: "", subdivision: "" };
 
+/**
+ * The region's hint on Add child and on a v2 report. It claims nothing about what the region does: today it decides the
+ * v2 purchase step (CAD in Canada, none in the US) and the v1 province, not the v2 test, which starts at the grade.
+ */
+export const regionHint = (name: string) => `Choose where ${name} lives.`;
+
 /** The id of the first select the parent still has to choose, or null when the region is complete. */
 export const regionFieldToFix = (prefix: string, value: RegionChoice): string | null =>
   !value.country ? `${prefix}-country` : cleanRegion(value) ? null : `${prefix}-subdivision`;

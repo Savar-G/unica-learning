@@ -52,7 +52,12 @@ export type AccountError =
   /** The family is being deleted (#78), so the same sign-in cannot make it again. */
   | "unavailable"
   /** A password sign-in alone cannot make a family: the email must be proved first (email code, emailed link or Google, #82). */
-  | "unproved";
+  | "unproved"
+  /**
+   * Add child from a page opened before UNI-346: its creation id already made a child with other fields. That page shows
+   * its default error text for a code it does not know, and keeps the form open.
+   */
+  | "already_added";
 
 /**
  * What /api/account/* answers. `linkSent`: finishing on a phone emailed the sign-in link (#63). `existing`: the parent

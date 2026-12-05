@@ -45,9 +45,9 @@ const answer = async (res: Response) => ({ status: res.status, ...(await res.jso
 
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
   expect(await answer(await create(["games", "fashion"]))).toEqual({ status: 200, ok: true });
-  expect(await answer(await create(["dance"]))).toEqual({ status: 200, ok: true, existing: true });
+  expect(await answer(await create(["games", "fashion"]))).toEqual({ status: 200, ok: true, existing: true });
   count = MAX_CHILDREN;
-  expect(await answer(await create([]))).toEqual({ status: 200, ok: true, existing: true });
+  expect(await answer(await create(["games", "fashion"]))).toEqual({ status: 200, ok: true, existing: true });
   expect(rows.size).toBe(1);
   expect([...rows.values()][0].interests).toEqual(["games", "fashion"]);
   // A new creation id at the family limit is a new child, and the limit refuses it.
@@ -72,6 +72,30 @@ it.each([
   }
   expect(rows.size).toBe(1);
   expect(stored()).toEqual(before);
+});
+
+// A page opened before UNI-346 sends no region and reads only `ok`: a retry with other fields than the stored child must
+// not answer done, or that page closes as if the changes were saved. The same body answers done.
+describe("a retry from a page opened before the region", () => {
+  const first = { province: "BC", interests: ["games", "fashion"] };
+  it.each([
+    ["the same body", first, { status: 200, ok: true, existing: true }],
+    ["the same body with its interests in another order", { province: "BC", interests: ["fashion", "games"] }, { status: 200, ok: true, existing: true }],
+    ["another name", { ...first, firstName: "Renamed" }, { status: 409, ok: false, error: "already_added" }],
+    ["another grade", { ...first, grade: 5 }, { status: 409, ok: false, error: "already_added" }],
+    ["another province", { ...first, province: "ON" }, { status: 409, ok: false, error: "already_added" }],
+    ["other interests", { ...first, interests: ["space"] }, { status: 409, ok: false, error: "already_added" }],
+    ["no interests", { province: "BC" }, { status: 409, ok: false, error: "already_added" }],
+  ])("answers %s", async (_name, retry, expected) => {
+    expect((await add(first)).status).toBe(200);
+    const before = { ...stored() };
+    for (const siblings of [0, MAX_CHILDREN]) {
+      count = siblings;
+      expect(await answer(await add(retry))).toEqual(expected);
+    }
+    expect(rows.size).toBe(1);
+    expect(stored()).toEqual(before);
+  });
 });
 
 it("rejects four choices before creating a child", async () => {

@@ -418,7 +418,7 @@ describe("a v2 attempt id", () => {
   it("asks where a legacy 'other' child lives, and names no region until the parent says", async () => {
     // regionLabelOf names no region for this child (view.test.ts); the loader is mocked here.
     const out = await v2Report("placed", { country: null, province: "other" }, null);
-    expect(out).toContain("Choose where Kai lives. We match the test to what Kai learns at school.");
+    expect(out).toContain("Choose where Kai lives.");
     expect(out).toContain('id="child-region-' + CHILD + '-country"');
     expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
     expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
@@ -436,9 +436,10 @@ describe("a v2 attempt id", () => {
     const out = await v2Report(status, region, region.country ? "Somewhere" : null, "Kai", reportOnly);
     const unknown = region.country === null;
     expect(out.includes('id="child-region-' + CHILD + '-country"')).toBe(unknown);
-    expect(out.includes("Choose where Kai lives. We match the test to what Kai learns at school.")).toBe(unknown);
-    // The hint promises no next step: a US child, a Clear child and a check-in get none.
-    expect(out).not.toContain("to see the next step");
+    expect(out.includes("Choose where Kai lives.")).toBe(unknown);
+    // The hint claims nothing the region does not do: no next step (a US child, a Clear child and a check-in get none),
+    // and no test matched to school (the v2 test starts at the grade; the workbooks follow BC, docs/facts.md).
+    expect(out).not.toMatch(/to see the next step|learns at school|match the test/);
     // The purchase step is as before: the card only for a start topic in Canada, never with the region form.
     expect(out.includes("Start Kai&#x27;s plan")).toBe(g === "CA" && r === "gaps");
   });

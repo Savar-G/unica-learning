@@ -12,10 +12,10 @@
 // say the changes were saved: it closes, shows the new child, and tells the parent how to check the details. `accountTab`:
 // the Account tab is open to this family, so the note links to it; otherwise the note gives the support email.
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ChildFields, Submit, errorText, post } from "@/components/account";
-import { RegionFields, regionChoice, regionFieldToFix, type RegionChoice } from "@/components/child-region-fields";
+import { RegionFields, regionChoice, regionFieldToFix, regionHint, type RegionChoice } from "@/components/child-region-fields";
 import { FormLock, useFormSave } from "@/components/form-save";
 import type { AccountError, ChildInput } from "@/lib/account";
 import { cleanRegion, regionColumns, type Region } from "@/lib/assessment-v2-attempt/regions";
@@ -43,7 +43,9 @@ function KeptNote({ accountTab }: { accountTab: boolean }) {
 export function AddChild({ region: familyRegion, accountTab }: { region: Region | null; accountTab: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const form = useFormSave<NewChild>({ child: EMPTY, region: regionChoice(familyRegion) });
+  // One object per page load: a refresh is new page data even when it brings the same region.
+  const stored = useMemo<NewChild>(() => ({ child: EMPTY, region: regionChoice(familyRegion) }), [familyRegion]);
+  const form = useFormSave<NewChild>(stored);
   const { child, region } = form.value;
   const [bad, setBad] = useState(false);
   const [badRegion, setBadRegion] = useState(false);
@@ -98,7 +100,7 @@ export function AddChild({ region: familyRegion, accountTab }: { region: Region 
       {failure && <p role="alert" className="acct-alert">{errorText(failure)}</p>}
       <FormLock busy={form.busy}>
         <ChildFields prefix="k" value={child} onChange={(next) => form.edit({ child: next, region })} bad={bad}
-          region={<RegionFields prefix="k" value={region} onChange={(next) => form.edit({ child, region: next })} bad={badRegion} hint="We match the test to what your child learns at school." />} />
+          region={<RegionFields prefix="k" value={region} onChange={(next) => form.edit({ child, region: next })} bad={badRegion} hint={regionHint("your child")} />} />
         <div className="row2">
           <button className="btn ghost" type="button" onClick={() => { if (form.busy) return; form.reset(); setOpen(false); }}>Cancel</button>
           <Submit busy={form.busy}>Add child</Submit>

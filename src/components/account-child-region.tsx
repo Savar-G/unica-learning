@@ -3,11 +3,11 @@
 // Where one child lives (UNI-346): the country and the province, territory or state, saved by
 // /api/account/children/<id>/region. On the Account tab for each child, and on a v2 report whose child's region is not
 // known (a child added before Add child asked for it), where a saved region reloads the report.
-// Form state follows useFormSave (form-save.tsx): the stored region shows until the parent edits it; the whole form is
-// locked while a save is on its way; after a save the form shows the region the route answers it saved; Save always
-// sends; "Saved." shows only while the shown region is the saved one.
+// Form state follows useFormSave (form-save.tsx): the newest stored region shows until the parent edits it; the whole
+// form is locked while a save is on its way; after a save the form shows the region the route answers it saved; Save
+// always sends; "Saved." shows from a successful save until the next edit, Save or page data that differs.
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { RegionFields, regionChoice, regionFieldToFix, type RegionChoice } from "@/components/child-region-fields";
 import { FormLock, useFormSave } from "@/components/form-save";
 import { cleanRegion, type Region } from "@/lib/assessment-v2-attempt/regions";
@@ -27,7 +27,9 @@ const sameRegion = (a: RegionChoice, b: RegionChoice) => a.country === b.country
 
 export function ChildRegionForm({ childId, region, hint }: { childId: string; region: Region | null; hint?: ReactNode }) {
   const router = useRouter();
-  const form = useFormSave<RegionChoice>(regionChoice(region), sameRegion);
+  // One object per page load: a refresh is new page data even when it brings the same region.
+  const stored = useMemo(() => regionChoice(region), [region]);
+  const form = useFormSave<RegionChoice>(stored, sameRegion);
   const { value } = form;
   const [bad, setBad] = useState(false);
   const [error, setError] = useState<ChildRegionError | null>(null);
@@ -64,7 +66,7 @@ export function ChildRegionForm({ childId, region, hint }: { childId: string; re
         <button className="btn ghost" type="submit" aria-busy={form.busy}>{form.busy ? <span className="spin" aria-label="Saving" /> : "Save"}</button>
       </FormLock>
       {error && <p role="alert" className="acct-alert">{failure(error)}</p>}
-      <p className="small acd-saved" role="status">{form.showsSaved ? "Saved." : ""}</p>
+      <p className="small acd-saved" role="status">{form.saved ? "Saved." : ""}</p>
     </form>
   );
 }

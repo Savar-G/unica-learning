@@ -6,8 +6,9 @@ import type { Region } from "@/lib/assessment-v2-attempt/regions";
 import { ChildRegionForm } from "./account-child-region";
 
 // Where one child lives (UNI-346), on the Account tab and the v2 report. Form state follows useFormSave (form-save.tsx):
-// the stored region shows until the parent edits it; the whole form is locked while a save is on its way; after a save
-// the form shows the region the route answers it saved; Save always sends; "Saved." only next to the saved region.
+// the newest stored region shows until the parent edits it; the whole form is locked while a save is on its way; after a
+// save the form shows the region the route answers it saved; Save always sends; "Saved." from a successful save until
+// the next edit, Save or page data that differs. Each render here is a page load: a new region object is new page data.
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: () => undefined }) }));
 
@@ -87,14 +88,54 @@ describe("the region form", () => {
     expect(fetched).toHaveBeenCalledOnce();
     expect(sent(0)).toEqual(ON);
     expect(shown()).toEqual(ON);
-    // A refresh during the save does not move the form either.
+    // A refresh during the save does not move the form either: it is held until the answer.
     await rerender(form(WA));
     expect(shown()).toEqual(ON);
     await answer(ON);
     expect(locked()).toBe(false);
+    expect(refresh).toHaveBeenCalledOnce();
+    // The held refresh is the newest stored region the page knows, and it differs from the saved one.
+    expect(shown()).toEqual(WA);
+    expect(status()).toBe("");
+  });
+
+  it("says Saved. after a save until the refresh that brings the saved region, and keeps it then", async () => {
+    await show(form(BC));
+    await choose("subdivision", "ON");
+    await submit();
+    await answer(ON);
     expect(shown()).toEqual(ON);
     expect(status()).toBe("Saved.");
-    expect(refresh).toHaveBeenCalledOnce();
+    await rerender(form({ ...ON }));
+    expect(shown()).toEqual(ON);
+    expect(status()).toBe("Saved.");
+  });
+
+  it("does not say Saved. after another tab's region and the parent picking the saved region again, and Save sends", async () => {
+    await show(form(BC));
+    await choose("subdivision", "ON");
+    await submit();
+    await answer(ON);
+    // Another tab stored Quebec, and the page shows it.
+    await rerender(form({ country: "CA", subdivision: "QC" }));
+    expect(shown()).toEqual({ country: "CA", subdivision: "QC" });
+    expect(status()).toBe("");
+    await choose("subdivision", "ON");
+    expect(status()).toBe("");
+    await submit();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(sent(1)).toEqual(ON);
+  });
+
+  it("shows the original region when the refresh after a save brings it back (another tab wrote after us)", async () => {
+    await show(form(BC));
+    await choose("subdivision", "ON");
+    await submit();
+    await answer(ON);
+    expect(status()).toBe("Saved.");
+    await rerender(form({ ...BC }));
+    expect(shown()).toEqual(BC);
+    expect(status()).toBe("");
   });
 
   it("saves the old region again when the parent goes back to it before the refresh returns", async () => {
@@ -109,14 +150,15 @@ describe("the region form", () => {
     await submit();
     expect(fetched).toHaveBeenCalledTimes(2);
     expect(sent(1)).toEqual(BC);
-    // The first save's refresh comes back while the second is on its way: the second answer wins.
+    // The first save's refresh comes back while the second is on its way: it is held, and after the answer it is the
+    // newest stored region the page knows, so the form shows it with no "Saved.". The second save's refresh brings BC.
     await rerender(form(ON));
     await answer(BC);
-    expect(shown()).toEqual(BC);
-    expect(status()).toBe("Saved.");
+    expect(shown()).toEqual(ON);
+    expect(status()).toBe("");
     await rerender(form(BC));
     expect(shown()).toEqual(BC);
-    expect(status()).toBe("Saved.");
+    expect(status()).toBe("");
   });
 
   it("sends Save even when the region equals the page's data", async () => {

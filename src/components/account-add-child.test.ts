@@ -61,6 +61,8 @@ describe("Add child's region", () => {
     await render({ country: "CA", subdivision: "BC" });
     await click("Add another child");
     expect(shown()).toEqual({ country: "CA", subdivision: "BC" });
+    // The hint claims nothing the region does not do (the v2 test starts at the grade; the workbooks follow BC).
+    expect(host.querySelector("#h-k-country")?.textContent).toBe("Choose where your child lives.");
     // A sibling moved to the United States, and the page refreshed: the start moves with it.
     await render({ country: "US", subdivision: "WA" });
     expect(shown()).toEqual({ country: "US", subdivision: "WA" });

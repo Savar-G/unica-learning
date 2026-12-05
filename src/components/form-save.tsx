@@ -1,81 +1,79 @@
 "use client";
 
-// One pattern for a form that saves a value (UNI-346): Add child and the region form use it, so form state cannot go
-// wrong during or after a save in one of them only.
-// - The form shows the page's value (`stored`, from the server) until the parent edits it. A change of the page's value
-//   (a refresh, another tab) replaces it while the parent has no unsaved edit.
-// - While a save is on its way, the form is locked: FormLock disables every field and button, `edit`, `reset` and `run`
-//   do nothing, and the form shows the value being sent.
-// - After a save, the form shows the value the server says it saved, not the page's value from before the save (also
-//   one that came while the save was on its way). The page's next change replaces it: the refresh after the save brings
-//   the server's value, or a newer one from another tab.
-// - `run` always sends: it never skips a save by comparing the value with the page's data.
-// - `saved` is the server's saved value; the form says "Saved." only while the value it shows equals it (`showsSaved`).
+// One pattern for a form that saves a value (UNI-346), used by Add child and the region form. The form shows the
+// parent's edit, else its base: the newest page data or save reply. While a save is out the form is locked, shows what
+// it sent, and holds page data until the reply. "Saved." is an event flag: a successful reply sets it; an edit, Cancel,
+// Save, or page data that differs from the base clears it. Page data is each new `stored` object (callers useMemo it from
+// the server's props), so a refresh that brings back the region from before the save still counts.
 import { useRef, useState, type ReactNode } from "react";
 import "./form-save.css";
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export interface FormSave<T> {
-  /** What the form shows: the value being sent, else the parent's edit, else the base (the page's or the saved value). */
+  /** What the form shows: the value being sent, else the parent's edit, else the base. */
   value: T;
   busy: boolean;
-  /** The value the last save stored, or null. */
-  saved: T | null;
-  showsSaved: boolean;
+  /** Show "Saved.": a save succeeded and nothing has happened since. */
+  saved: boolean;
   edit: (value: T) => void;
-  /** Drops the parent's edit and shows the page's value. */
+  /** Cancel: drops the parent's edit and shows the page's value. */
   reset: () => void;
-  /** Sends `value`. `send` answers the value the server saved, or null when the save failed. Null while a save is on its way. */
+  /** Sends `value`. `send` answers the value the server saved, or null when the save failed. Null while a save is out. */
   run: (value: T, send: () => Promise<T | null>) => Promise<T | null>;
 }
 
 export function useFormSave<T>(stored: T, same: (a: T, b: T) => boolean = sameJson): FormSave<T> {
-  const [base, setBase] = useState(stored);
-  // The page's value the form last took in; a different one is a change of the page's value. Null: take in the page's
-  // value at the next render (after a reset or a failed save).
-  const [seen, setSeen] = useState<{ value: T } | null>({ value: stored });
-  const [draft, setDraft] = useState<T | null>(null);
-  const [sending, setSending] = useState<T | null>(null);
-  const [saved, setSaved] = useState<T | null>(null);
+  // The page data the form last took in, by identity: a new `stored` is new page data.
+  const [seen, setSeen] = useState(() => stored);
+  const [base, setBase] = useState(() => stored);
+  const [draft, setDraft] = useState<{ value: T } | null>(null);
+  const [sending, setSending] = useState<{ value: T } | null>(null);
+  const [saved, setSaved] = useState(false);
   const inFlight = useRef(false);
 
-  if (!seen || !same(stored, seen.value)) {
-    setSeen({ value: stored });
-    // A page's value that comes while a save is on its way was read before the save's answer: the answer wins.
-    if (sending === null) setBase(stored);
+  // Page data that arrives while a save is out is held: this runs again after the reply.
+  if (stored !== seen && !sending) {
+    setSeen(() => stored);
+    if (!same(stored, base)) {
+      setBase(() => stored);
+      setSaved(false);
+    }
   }
-  const value = sending ?? draft ?? base;
 
   return {
-    value,
-    busy: sending !== null,
+    value: sending ? sending.value : draft ? draft.value : base,
+    busy: !!sending,
     saved,
-    showsSaved: sending === null && saved !== null && same(value, saved),
-    edit: (next) => { if (!inFlight.current) setDraft(next); },
+    edit: (next) => {
+      if (inFlight.current) return;
+      setDraft({ value: next });
+      setSaved(false);
+    },
     reset: () => {
       if (inFlight.current) return;
       setDraft(null);
-      setSeen(null);
+      setSaved(false);
+      setSeen(() => stored);
+      setBase(() => stored);
     },
     run: async (next, send) => {
       if (inFlight.current) return null;
       inFlight.current = true;
-      setSaved(null);
-      setSending(next);
+      setSaved(false);
+      setSending({ value: next });
       let result: T | null = null;
       try {
         result = await send();
       } finally {
         inFlight.current = false;
         setSending(null);
-        // A failed save leaves the parent's edit as it was (no edit could change it meanwhile), and takes in the page's
-        // value, which may have changed while the save was on its way.
-        if (result === null) setSeen(null);
-        else {
+        // A failed reply keeps the parent's edit; held page data becomes the base at the next render either way.
+        if (result !== null) {
+          const reply = result;
           setDraft(null);
-          setBase(result);
-          setSaved(result);
+          setBase(() => reply);
+          setSaved(true);
         }
       }
       return result;

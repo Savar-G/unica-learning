@@ -16,6 +16,8 @@ const store = vi.hoisted(() => ({
   noKey: false,
   failed: false,
   fenced: new Set<string>(),
+  // What the database writes over the update before the row comes back (a trigger, or another write that won), or null.
+  rewrite: null as Record<string, unknown> | null,
   children: [] as Record<string, unknown>[],
 }));
 
@@ -28,7 +30,7 @@ function admin() {
         if (store.failed) return { data: null, error: { code: "08006", message: "connection failed" } };
         const found = store.children.filter((row) => filters.every(([k, v]) => row[k] === v));
         if (found.some((row) => store.fenced.has(row.parent_id as string))) return { data: null, error: { code: "55000", message: "family_unavailable" } };
-        for (const row of found) Object.assign(row, change);
+        for (const row of found) Object.assign(row, change, store.rewrite);
         return { data: found.map((r) => ({ ...r })), error: null };
       };
       const query = {
@@ -64,6 +66,7 @@ beforeEach(() => {
   store.noKey = false;
   store.failed = false;
   store.fenced = new Set();
+  store.rewrite = null;
   // A legacy child: added before Add child asked for the country, so it has none and province "other".
   store.children = [
     { id: MINE, parent_id: "parent-1", province: "other", country: null, subdivision: null },
@@ -118,6 +121,15 @@ describe("setting a child's region", () => {
       // The v1 report's next step (reportModel, src/lib/assessment/report.ts) is the card only where statusFor says so.
       expect(statusFor(province)).toBe(card);
     }
+  });
+
+  it("answers the region the row holds, not the region the request sent", async () => {
+    store.rewrite = { country: "US", subdivision: "WA" };
+    const res = await send(MINE, { country: "CA", subdivision: "ON" });
+    expect(await res.json()).toEqual({ ok: true, region: { country: "US", subdivision: "WA" } });
+    // A row that holds no region from the list is not a saved region.
+    store.rewrite = { country: null, subdivision: null };
+    expect(await (await send(MINE, { country: "CA", subdivision: "ON" })).json()).toEqual({ ok: false, error: "store_failed" });
   });
 
   it("stores a US state; a US child still has no purchase step", async () => {
