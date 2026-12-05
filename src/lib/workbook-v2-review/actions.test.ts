@@ -116,6 +116,24 @@ describe("applyReviewAction", () => {
     expect(await applyReviewAction(unsigned, SYNTH_SHEETS.columns, parsed.action, "Savar")).toEqual({ status: "refused", problem: NOT_ALL_PAGES });
     expect(await world.bank.readReviews(SYNTH_LEVEL)).toEqual([]);
   });
+
+  it("checks the pages on the same read of the level that the approval is saved with, so a later read cannot skip the check", async () => {
+    // The level is named "98" on the first read and "99" on every later read; the approval is for the pages of "99".
+    let reads = 0;
+    const named = (rows: Awaited<ReturnType<BankStore["readLevel"]>>, name: string) => ({ ...rows, level: rows.level && { ...rows.level, display_name: name } });
+    const shifting: BankStore = { ...world.bank, readLevel: async (id) => named(await world.bank.readLevel(id), ++reads === 1 ? "98" : "99") };
+    const inputs = sheetInputsOf(named(await world.bank.readLevel(SYNTH_LEVEL), "99"))(SYNTH_SHEETS.columns)!;
+    expect(inputs).not.toBe(sheetInputsOf(named(await world.bank.readLevel(SYNTH_LEVEL), "98"))(SYNTH_SHEETS.columns));
+    let cacheCalls = 0;
+    const counted = { ...world.cache, list: async (key: string) => { cacheCalls++; return world.cache.list(key); } };
+    const parsed = parseReviewAction(decide({ revision: 1, inputs, decision: "approved" }));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(await applyReviewAction({ ...world, bank: shifting, cache: counted }, SYNTH_SHEETS.columns, parsed.action, "Savar"))
+      .toMatchObject({ status: "refused", problem: expect.stringContaining("have changed since they were shown") });
+    expect(reads).toBe(1);
+    expect(cacheCalls).toBe(0);
+    expect(await world.bank.readReviews(SYNTH_LEVEL)).toEqual([]);
+  });
 });
 
 // The page keeps the request key of a decision until it is saved, also across a reload (sessionStorage).

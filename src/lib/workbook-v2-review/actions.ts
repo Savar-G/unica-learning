@@ -7,9 +7,9 @@
 // also needs every page of the sheet stored and signed (approvePagesProblem): the page offers Approve only when it showed
 // all of them, and the server checks the same rule (allPagesShown) and does not trust the form. A decision names the key
 // of its request, so a retry stores one, and a key used for another decision is refused.
-import { REQUEST_KEY, reviewItem } from "@/lib/workbook-v2-bank/reviews";
-import { INPUTS_HASH, sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
-import { REVIEW_DECISIONS, type BankStore, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
+import { REQUEST_KEY, reviewItem, rowsProblem } from "@/lib/workbook-v2-bank/reviews";
+import { INPUTS_HASH } from "@/lib/workbook-v2-bank/sheet-inputs";
+import { REVIEW_DECISIONS, type BankStore, type LevelRows, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
 import { COMMENT_MOST_CHARS, COMMENT_SIDES, commentProblem, type CommentSide, type SheetCommentStore } from "./comments";
 import { allPagesShown, drawReview, type RenderCache } from "./render-cache";
 import { planReview, REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
@@ -70,12 +70,13 @@ const noDrawing = async (): Promise<never> => { throw new Error("an approval doe
 /**
  * Why an approval of these pages is refused, or null. It is the rule of the form (allPagesShown): every seed plans, and
  * each of the six pages of the inputs shown is stored in the render cache and gets a signed link. A storage error in any
- * step (list or sign) refuses it too.
+ * step (list or sign) refuses it too. `rows` is the one read of the level that the decision is also checked and written
+ * against (reviewItem), so the pages checked are the pages of the level version the store verifies. Rows of another
+ * revision or other inputs refuse the approval: the check is never skipped.
  */
-export async function approvePagesProblem(deps: ReviewActionDeps, levelId: string, sheetId: string, revision: number, inputs: string): Promise<string | null> {
-  const rows = await deps.bank.readLevel(levelId);
-  // Another revision, or pages of other inputs than those shown: reviewItem refuses the decision with its own reason.
-  if (rows.sheets.find((s) => s.sheet_id === sheetId)?.revision !== revision || sheetInputsOf(rows)(sheetId) !== inputs) return null;
+export async function approvePagesProblem(deps: ReviewActionDeps, levelId: string, rows: LevelRows, sheetId: string, revision: number, inputs: string): Promise<string | null> {
+  const stale = rowsProblem(rows, { level_id: levelId, item_kind: "sheet", item_key: sheetId, revision, inputs_hash: inputs });
+  if (stale) return stale;
   const plan = planReview(rows, sheetId);
   if (!plan) return NOT_ALL_PAGES;
   return allPagesShown(await drawReview(plan, deps.cache, noDrawing, () => 0)) ? null : NOT_ALL_PAGES;
@@ -99,13 +100,16 @@ export async function applyReviewAction(deps: ReviewActionDeps, sheetId: string,
     const resolved = await deps.comments.resolveComment(sheetId, action.commentId, actor);
     return resolved.ok ? { status: "done", detail: { commentId: action.commentId } } : { status: "refused", problem: resolved.problem };
   }
+  // An approval reads the level once: its pages are checked, and the decision is checked and written, on those rows.
+  let rows: LevelRows | undefined;
   if (action.decision === "approved") {
-    const problem = await approvePagesProblem(deps, levelId, sheetId, action.revision, action.inputs);
+    rows = await deps.bank.readLevel(levelId);
+    const problem = await approvePagesProblem(deps, levelId, rows, sheetId, action.revision, action.inputs);
     if (problem) return { status: "refused", problem };
   }
   const review = await reviewItem(deps.bank, {
     level_id: levelId, item_kind: "sheet", item_key: sheetId, revision: action.revision, reviewer: actor, decision: action.decision, comment: action.note,
     inputs_hash: action.inputs, request_key: action.request,
-  });
+  }, rows);
   return review.ok ? { status: "done", detail: { reviewId: review.review.id, decision: review.review.decision } } : { status: "refused", problem: review.problem };
 }
