@@ -4,7 +4,8 @@
 // one transaction. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
-import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotWriteResult } from "./types";
+import { isSameDecision, REQUEST_USED } from "./reviews";
+import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotWriteResult } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "./types";
 
 type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
@@ -82,6 +83,17 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
       // decision itself, so nothing is read after it.
       if (inputs_hash != null) {
         if (!level_version || !request_key) return { ok: false, problem: "A page decision names the level version it was checked against and the key of its request." };
+        // A request key that is stored already (a retry after a lost answer) answers the stored decision only when the
+        // request is that decision in full; otherwise it is refused.
+        const storedAnswer = async (): Promise<ReviewResult | null> => {
+          const { data: stored, error: readError } = await db.from("bank_sheet_decisions").select(DECISION_COLUMNS).eq("request_key", request_key).maybeSingle();
+          if (readError) throw new Error(`bank sheet decision request: ${readError.message}`);
+          if (!stored) return null;
+          const row = decisionReview(stored);
+          return isSameDecision(row, { ...review, inputs_hash }) ? { ok: true, review: row } : { ok: false, problem: REQUEST_USED };
+        };
+        const before = await storedAnswer();
+        if (before) return before;
         const { data, error } = await db.from("bank_sheet_decisions").insert({
           level_id: review.level_id, sheet_id: review.item_key, revision: review.revision, reviewer: review.reviewer, decision: review.decision, comment: review.comment,
           inputs_hash, level_version, request_key,
@@ -89,14 +101,10 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
         if (!error) return { ok: true, review: decisionReview(data) };
         if (error.code === REFUSED) return { ok: false, problem: error.message };
         if (error.code !== UNIQUE) throw new Error(`bank sheet decision: ${error.message}`);
-        // A retry of a request whose decision is stored already (its answer was lost): answer the stored decision.
-        const { data: stored, error: readError } = await db.from("bank_sheet_decisions").select(DECISION_COLUMNS).eq("request_key", request_key).maybeSingle();
-        if (readError) throw new Error(`bank sheet decision retry: ${readError.message}`);
-        if (!stored) throw new Error(`bank sheet decision: ${error.message}`);
-        if (stored.sheet_id !== review.item_key || stored.revision !== review.revision || stored.decision !== review.decision) {
-          return { ok: false, problem: `bank level ${review.level_id}: the request key of this decision was used for another decision` };
-        }
-        return { ok: true, review: decisionReview(stored) };
+        // Another request with the same key was stored between the read and the insert.
+        const after = await storedAnswer();
+        if (!after) throw new Error(`bank sheet decision: ${error.message}`);
+        return after;
       }
       const { data, error } = await db.from("bank_reviews").insert(review).select(REVIEW_COLUMNS).single();
       if (error) {

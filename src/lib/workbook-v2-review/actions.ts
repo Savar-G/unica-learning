@@ -4,14 +4,15 @@
 // trigger of bank_sheet_comments). A decision also names the inputs hash of the pages shown (sheet-inputs.ts):
 // reviewItem refuses it when a word problem or another input changed since, and the freeze refuses an approval whose
 // hash is no longer the current one, so nothing is ever recorded for content the reviewer did not see. An approval
-// also needs every page of the sheet drawn and stored (approvePagesProblem): the page offers Approve only when it showed
-// all of them, and the server does not trust the form. A decision names the key of its request, so a retry stores one.
+// also needs every page of the sheet stored and signed (approvePagesProblem): the page offers Approve only when it showed
+// all of them, and the server checks the same rule (allPagesShown) and does not trust the form. A decision names the key
+// of its request, so a retry stores one, and a key used for another decision is refused.
 import { REQUEST_KEY, reviewItem } from "@/lib/workbook-v2-bank/reviews";
 import { INPUTS_HASH, sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { REVIEW_DECISIONS, type BankStore, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
 import { COMMENT_MOST_CHARS, COMMENT_SIDES, commentProblem, type CommentSide, type SheetCommentStore } from "./comments";
-import type { RenderCache } from "./render-cache";
-import { planFiles, planReview, REVIEW_SEEDS, REVIEW_SIDES, type ReviewSeed } from "./render-plan";
+import { allPagesShown, drawReview, type RenderCache } from "./render-cache";
+import { planReview, REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
 
 export type ReviewAction =
   | { action: "comment"; revision: number; body: string; seed: ReviewSeed | null; side: CommentSide | null }
@@ -61,28 +62,23 @@ export function parseReviewAction(body: unknown): Parsed {
 
 export interface ReviewActionDeps { bank: BankStore; comments: SheetCommentStore; cache: RenderCache }
 
-/** Every page of a review: both sides of each seed. Approve needs all of them. */
-export const REVIEW_PAGE_COUNT = REVIEW_SEEDS.length * REVIEW_SIDES.length;
-
 const NOT_ALL_PAGES = "Not every page of this sheet was drawn and shown, so it cannot be approved. Reload the sheet, or ask for changes or reject it.";
 
+/** The server never draws for an approval: a page that is not in the cache is a page that was not shown. */
+const noDrawing = async (): Promise<never> => { throw new Error("an approval does not draw pages"); };
+
 /**
- * Why an approval of these pages is refused, or null: every seed must plan and every page of the inputs shown must be
- * stored in the render cache (the page stores each image before it shows it). A storage error refuses too.
+ * Why an approval of these pages is refused, or null. It is the rule of the form (allPagesShown): every seed plans, and
+ * each of the six pages of the inputs shown is stored in the render cache and gets a signed link. A storage error in any
+ * step (list or sign) refuses it too.
  */
 export async function approvePagesProblem(deps: ReviewActionDeps, levelId: string, sheetId: string, revision: number, inputs: string): Promise<string | null> {
   const rows = await deps.bank.readLevel(levelId);
   // Another revision, or pages of other inputs than those shown: reviewItem refuses the decision with its own reason.
   if (rows.sheets.find((s) => s.sheet_id === sheetId)?.revision !== revision || sheetInputsOf(rows)(sheetId) !== inputs) return null;
   const plan = planReview(rows, sheetId);
-  const files = plan ? planFiles(plan) : [];
-  if (!plan?.renderKey || files.length !== REVIEW_PAGE_COUNT) return NOT_ALL_PAGES;
-  try {
-    const stored = new Set((await deps.cache.list(plan.renderKey)).map((f) => f.name));
-    return files.every((f) => stored.has(f.name)) ? null : NOT_ALL_PAGES;
-  } catch {
-    return NOT_ALL_PAGES;
-  }
+  if (!plan) return NOT_ALL_PAGES;
+  return allPagesShown(await drawReview(plan, deps.cache, noDrawing, () => 0)) ? null : NOT_ALL_PAGES;
 }
 
 /** What a write answers: done, a refusal to show the reviewer (409), or a sheet that no level has (404). */

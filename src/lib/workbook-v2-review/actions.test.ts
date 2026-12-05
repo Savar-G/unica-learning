@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
-import { approvalProblems, reviewItem } from "@/lib/workbook-v2-bank/reviews";
+import { approvalProblems, REQUEST_USED, reviewItem } from "@/lib/workbook-v2-bank/reviews";
 import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { fakeBankSupabase } from "@/lib/workbook-v2-bank/store.fixtures";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { applyReviewAction, parseReviewAction } from "./actions";
+import { memoryKeyStore, requestKeyFor } from "./decision-text";
 import { loadSheetReview } from "./load";
+import { allPagesShown } from "./render-cache";
 import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, syntheticTopic, type ReviewWorld } from "./review.fixtures";
 
 // The writes of the review page: the body is checked first, then every write names the revision the page showed.
@@ -102,6 +104,44 @@ describe("applyReviewAction", () => {
     expect(await apply(decide({ revision: 1, inputs, decision: "approved" }))).toMatchObject({ status: "done", detail: { decision: "approved" } });
     expect((await world.bank.readReviews(SYNTH_LEVEL)).map((r) => r.decision)).toEqual(["rejected", "approved"]);
   });
+
+  it("refuses an approval when all six pages are stored but cannot be signed, as the page offers no Approve then", async () => {
+    const inputs = await shown();
+    await draw();
+    const unsigned = { ...world, cache: { ...world.cache, links: async () => { throw new Error("render cache links: storage is down"); } } };
+    const loaded = await loadSheetReview(unsigned, SYNTH_SHEETS.columns);
+    expect(loaded.status === "ok" && allPagesShown(loaded.drawn)).toBe(false);
+    const parsed = parseReviewAction(decide({ revision: 1, inputs, decision: "approved" }));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(await applyReviewAction(unsigned, SYNTH_SHEETS.columns, parsed.action, "Savar")).toEqual({ status: "refused", problem: NOT_ALL_PAGES });
+    expect(await world.bank.readReviews(SYNTH_LEVEL)).toEqual([]);
+  });
+});
+
+// The page keeps the request key of a decision until it is saved, also across a reload (sessionStorage).
+describe("requestKeyFor", () => {
+  const ask = { revision: 1, inputs: HASH, decision: "approved" as const, note: null };
+  let made = 0;
+  const newKey = () => `key-${++made}`;
+
+  it("gives the same key to the same decision until it is forgotten, and a new key to another decision", () => {
+    const store = memoryKeyStore();
+    const first = requestKeyFor(store, SYNTH_SHEETS.columns, ask, newKey);
+    expect(requestKeyFor(memoryKeyStore(store), SYNTH_SHEETS.columns, ask, newKey)).toBe(first);
+    expect(requestKeyFor(store, SYNTH_SHEETS.columns, { ...ask, note: "Seen." }, newKey)).not.toBe(first);
+    expect(requestKeyFor(store, SYNTH_SHEETS.bars, ask, newKey)).not.toBe(first);
+    const again = requestKeyFor(store, SYNTH_SHEETS.columns, ask, newKey);
+    store.removeItem(`sheet-review-request:${SYNTH_SHEETS.columns}`);
+    expect(requestKeyFor(store, SYNTH_SHEETS.columns, ask, newKey)).not.toBe(again);
+  });
+
+  it("still gives a key when the storage throws or holds no JSON", () => {
+    const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => undefined };
+    expect(requestKeyFor(broken, SYNTH_SHEETS.columns, ask, () => KEY)).toBe(KEY);
+    const store = memoryKeyStore();
+    store.setItem(`sheet-review-request:${SYNTH_SHEETS.columns}`, "{");
+    expect(requestKeyFor(store, SYNTH_SHEETS.columns, ask, () => KEY)).toBe(KEY);
+  });
 });
 
 // A sheet of word problems draws the level's questions, which have revisions of their own: an edit of a question keeps
@@ -165,7 +205,13 @@ describe.each([
     const first = await reviewItem(bank, review);
     expect(first).toMatchObject({ ok: true, review: { decision: "approved", inputs_hash: review.inputs_hash } });
     expect(await reviewItem(bank, review)).toEqual(first);
-    expect(await reviewItem(bank, { ...review, decision: "rejected" })).toEqual({ ok: false, problem: `bank level ${SYNTH_LEVEL}: the request key of this decision was used for another decision` });
+    const refused = { ok: false, problem: REQUEST_USED };
+    expect(await reviewItem(bank, { ...review, comment: "Another note." })).toEqual(refused);
+    expect(await reviewItem(bank, { ...review, reviewer: "Cedric" })).toEqual(refused);
+    expect(await reviewItem(bank, { ...review, decision: "rejected" })).toEqual(refused);
+    // The pages change, and the same key comes with the hash of the new pages: it is not the stored decision.
+    await editQuestions(bank, addToday);
+    expect(await reviewItem(bank, { ...review, inputs_hash: await shown(stories, bank) })).toEqual(refused);
     expect(await bank.readReviews(SYNTH_LEVEL)).toHaveLength(1);
   });
 });

@@ -4,7 +4,7 @@
 // the page reads again, so a comment or decision shows in the list and the history at once.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { DECISION_TEXT } from "@/lib/workbook-v2-review/decision-text";
+import { DECISION_TEXT, memoryKeyStore, requestKeyFor, requestKeyName, type KeyStore } from "@/lib/workbook-v2-review/decision-text";
 import type { ReviewDecision } from "@/lib/workbook-v2-bank/types";
 
 export const reviewApi = (sheetId: string): string => `/api/admin/bank/sheets/${encodeURIComponent(sheetId)}/review`;
@@ -84,15 +84,27 @@ export function ResolveButton({ sheetId, commentId }: { sheetId: string; comment
 
 const DECISIONS: readonly ReviewDecision[] = ["approved", "changes_requested", "rejected"];
 
+/** sessionStorage when the browser allows it, else a store in memory that lives as long as the form. */
+function sessionKeys(fallback: KeyStore): KeyStore {
+  try {
+    window.sessionStorage.setItem("sheet-review-probe", "1");
+    window.sessionStorage.removeItem("sheet-review-probe");
+    return window.sessionStorage;
+  } catch {
+    return fallback;
+  }
+}
+
 /**
  * `inputs` is the hash of the pages shown: the server refuses the decision when the pages have changed since. Approve
- * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The request key stays
- * the same until a decision is saved, so a retry after a lost answer stores one decision.
+ * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The same decision
+ * sent again before it is saved keeps its request key, also after a reload (requestKeyFor), so a retry after a lost
+ * answer stores one decision.
  */
 export function DecisionForm({ sheetId, revision, inputs, canApprove }: { sheetId: string; revision: number; inputs: string; canApprove: boolean }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [note, setNote] = useState("");
-  const [request, setRequest] = useState(() => crypto.randomUUID());
+  const [memory] = useState(() => memoryKeyStore());
   return (
     <div className="sr-form">
       <label className="sr-label" htmlFor="sr-note">Note with the decision (optional)</label>
@@ -101,9 +113,11 @@ export function DecisionForm({ sheetId, revision, inputs, canApprove }: { sheetI
         {DECISIONS.map((decision) => (
           <button key={decision} type="button" className={`adm-btn${decision === "approved" ? "" : " is-quiet"}`} disabled={waiting || (decision === "approved" && !canApprove)}
             onClick={async () => {
-              if (!(await post({ action: "decide", revision, inputs, decision, note: note.trim() === "" ? null : note, request }))) return;
+              const ask = { revision, inputs, decision, note: note.trim() === "" ? null : note.trim() };
+              const keys = sessionKeys(memory);
+              if (!(await post({ action: "decide", ...ask, request: requestKeyFor(keys, sheetId, ask, () => crypto.randomUUID()) }))) return;
+              try { keys.removeItem(requestKeyName(sheetId)); } catch { /* nothing kept */ }
               setNote("");
-              setRequest(crypto.randomUUID());
             }}>
             {DECISION_TEXT[decision].button} revision {revision}
           </button>

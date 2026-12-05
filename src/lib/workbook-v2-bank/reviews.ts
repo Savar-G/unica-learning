@@ -17,6 +17,16 @@ const LABELS: Record<ReviewKind, string> = { sheet: "Sheet", question: "Question
 const ITEM_KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 /** The key of one decision request, made by the page (crypto.randomUUID). */
 export const REQUEST_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The refusal of a request key that a stored decision has, when the request is not that decision. */
+export const REQUEST_USED = "This request key was used for another decision, note or set of pages. Reload the sheet to see what was saved, then decide again.";
+
+/**
+ * True when a stored page decision is the decision of this request in full: level, sheet, revision, reviewer, decision,
+ * note and inputs hash. Only then does a retry with the same request key answer the stored decision.
+ */
+export const isSameDecision = (stored: ReviewRow, review: Omit<NewReview, "level_version" | "request_key">): boolean =>
+  stored.level_id === review.level_id && stored.item_kind === review.item_kind && stored.item_key === review.item_key && stored.revision === review.revision
+  && stored.reviewer === review.reviewer && stored.decision === review.decision && stored.comment === review.comment && stored.inputs_hash === review.inputs_hash;
 const notRetired = <T extends { status: string }>(rows: readonly T[]): T[] => rows.filter((row) => row.status !== "retired");
 
 /** Every item of the level that is not retired, with its current revision. */

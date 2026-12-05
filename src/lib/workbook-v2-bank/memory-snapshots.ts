@@ -14,12 +14,12 @@
 // topic. Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
 // the checks against the other levels. A page decision (20261205200000_bank_sheet_review) is refused when the level has
-// another version than the one its hash was checked against, and a second decision with the same request key answers
-// the stored one and stores nothing.
+// another version than the one its hash was checked against, and a second decision with the same request key stores
+// nothing: it answers the stored decision when it is that decision in full, and is refused when it is not.
 import { ladderStoreProblem } from "./ladder";
 import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
-import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
+import { isSameDecision, latestReviewOf, liveItems, REQUEST_USED, storyRegionProblem } from "./reviews";
 import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import { testStoreProblem, withoutTested } from "./test-topics";
 import type { BankStore, LevelRow, LevelRows, NewReview, OtherSnapshot, ReviewKind, ReviewResult, ReviewRow, SnapshotItemRow, SnapshotMeta, SnapshotWrite, SnapshotWriteResult } from "./types";
@@ -173,13 +173,10 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     return { ok: true, review: copy(row) };
   };
 
-  /** The stored decision of a request key, when the retry asks for the same decision. */
+  /** The stored decision of a request key, only when the retry is that decision in full. */
   const sameDecision = (id: number, review: Omit<NewReview, "level_version" | "request_key">): ReviewResult => {
     const row = tables.reviews.find((r) => r.id === id);
-    if (!row || row.item_key !== review.item_key || row.revision !== review.revision || row.decision !== review.decision) {
-      return { ok: false, problem: `bank level ${review.level_id}: the request key of this decision was used for another decision` };
-    }
-    return { ok: true, review: copy(row) };
+    return row && isSameDecision(row, review) ? { ok: true, review: copy(row) } : { ok: false, problem: REQUEST_USED };
   };
 
   return {

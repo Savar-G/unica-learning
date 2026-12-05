@@ -4,8 +4,8 @@
 --     bank_freeze_level), so a request for changes holds a sheet back as a rejection does, and no freeze function changes.
 --   * bank_sheet_comments: one comment on one revision of a sheet, and on one seed and side when the reviewer picks
 --     them (both or neither). Insert only. A comment is written on the current revision (a trigger checks it under a
---     share lock of the level row, then of the sheet row) and stays on the sheet for every later revision: the page
---     shows the revision it was written on.
+--     share lock of the level row and a key share lock of the sheet row) and stays on the sheet for every later
+--     revision: the page shows the revision it was written on.
 --   * bank_sheet_comment_resolutions: at most one per comment (its primary key). Insert only. A comment with a row here
 --     is resolved.
 --   * bank_sheet_decisions: a decision made on the review page, with the hash of the page inputs that the reviewer saw
@@ -17,6 +17,10 @@
 --     decision (PT409) when the level has another version under the share lock of the level row, so a decision checked
 --     against an old level state is never written, also when an edit and a freeze run between the check and the insert.
 --     request_key is unique: a retry of the same decision (its answer was lost) cannot store a second decision.
+--   * bank_levels: a direct update that changes the row but does not move updated_at forward now moves it forward
+--     (bank_level_version_forward), as a direct edit of a child row already does (bank_touch_level_version). So a
+--     direct edit of the level row (its name, place, config, region) also gives a new level version, and a page
+--     decision checked against the old version is refused.
 --   * Storage bucket bank-sheet-renders: the cached page images of the review, by input hash. Private, PNG only.
 --   * Service-role only, like every bank table: RLS on, no policy, no grant to anon or authenticated, and only select and
 --     insert for service_role (also where the default privileges of the schema grant more).
@@ -63,17 +67,23 @@ create table public.bank_sheet_decisions (
 );
 create index bank_sheet_decisions_level_idx on public.bank_sheet_decisions (level_id, review_id);
 
--- A comment names the sheet's level and its current revision, and never a retired sheet. The level is locked first, in
--- the order of bank_write_level (level row, then sheet rows), so a comment and an import never wait on each other in
--- a cycle. The share lock of the sheet waits for an edit in flight, so a comment is never written on a revision that has
--- just been replaced.
+-- A comment names the sheet's level and its current revision, and never a retired sheet. The level row is locked for
+-- share first, in the order of bank_write_level (level row, then sheet rows). That lock is what orders a comment with
+-- every edit of the sheet, because every edit also writes the level row: bank_write_level locks it for update first,
+-- and a direct edit of a sheet moves the level version (bank_touch_level_version, in the same statement). So an edit in
+-- flight either holds the level row (the comment waits, then reads the revision it wrote) or has not written it yet
+-- (it waits for the comment, which commits on the revision that is current until then). The sheet row is read under
+-- a key share lock: the lock that the foreign key check of the comment takes anyway. It keeps the row from going away
+-- and does not wait for an update that keeps the key (every edit keeps the key and level: bank_require_new_revision).
+-- So a direct sheet edit, which holds its sheet row and then waits for the level row, never waits on a comment that
+-- waits on it.
 create function public.bank_sheet_comment_current_revision()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare
   v_sheet record;
 begin
   perform 1 from public.bank_levels where id = new.level_id for share;
-  select s.level_id, s.revision, s.status into v_sheet from public.bank_sheets s where s.sheet_id = new.sheet_id for share;
+  select s.level_id, s.revision, s.status into v_sheet from public.bank_sheets s where s.sheet_id = new.sheet_id for key share;
   if not found or v_sheet.level_id is distinct from new.level_id then
     raise exception 'bank sheet "%" is not a sheet of level %, so the comment is refused', new.sheet_id, new.level_id using errcode = 'PT409';
   end if;
@@ -117,6 +127,23 @@ end $$;
 create trigger bank_sheet_decisions_review before insert on public.bank_sheet_decisions
   for each row execute function public.bank_sheet_decision_review();
 
+-- A direct update of a level row that changes it moves updated_at forward when the writer did not: the version of the
+-- optimistic checks (bank_write_level and bank_freeze_level compare it with the version read) and of a page decision
+-- (bank_sheet_decision_review). bank_write_level and bank_touch_level_version always set a later updated_at, so they
+-- are not changed; an update that changes nothing keeps its version. Only a later time counts as forward, so a direct
+-- edit cannot set the version back to one that an old decision was checked against.
+create function public.bank_level_version_forward()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if new.updated_at <= old.updated_at and to_jsonb(new) is distinct from to_jsonb(old) then
+    new.updated_at := greatest(clock_timestamp(), old.updated_at + interval '1 microsecond');
+  end if;
+  return new;
+end $$;
+
+create trigger bank_levels_version_forward before update on public.bank_levels
+  for each row execute function public.bank_level_version_forward();
+
 -- Insert only, for every role: an update or delete (also one that matches no row) and a truncate are refused (55000).
 create trigger bank_sheet_comments_refuse_statement before update or delete on public.bank_sheet_comments
   for each statement execute function public.bank_refuse_change();
@@ -143,6 +170,8 @@ revoke all on function public.bank_sheet_comment_current_revision() from public,
 grant execute on function public.bank_sheet_comment_current_revision() to service_role;
 revoke all on function public.bank_sheet_decision_review() from public, anon, authenticated;
 grant execute on function public.bank_sheet_decision_review() to service_role;
+revoke all on function public.bank_level_version_forward() from public, anon, authenticated;
+grant execute on function public.bank_level_version_forward() to service_role;
 
 -- No policy on storage.objects for bank-sheet-renders: only service_role reads or writes its objects. The page shows
 -- them through short signed links made after the admin check.

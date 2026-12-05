@@ -16,6 +16,9 @@ declare
   c2 bigint;
   d1 bigint;
   v_level timestamptz;
+  v_after timestamptz;
+  v_row jsonb;
+  v_answer jsonb;
   key1 constant uuid := 'a8f0c3c2-6d4e-4b4f-9a51-2f1e0c9b7d01';
   refused boolean;
   code text;
@@ -105,6 +108,33 @@ begin
   end if;
   checks := array_append(checks, 'page decision with its review and hash, on the level version checked, once per request key'::text);
 
+  -- A direct edit of the level row (here its name, a page input) moves the level version forward, so a decision checked
+  -- before it is refused. An update that changes nothing keeps the version; a direct edit cannot set it back; and
+  -- bank_write_level still answers the version it wrote.
+  execute 'reset role';
+  update public.bank_levels set display_name = '97' where id = lvl;
+  select updated_at into v_after from public.bank_levels where id = lvl;
+  if v_after <= v_level then raise exception 'level_edit_kept_version'; end if;
+  execute 'set local role service_role';
+  begin
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash, level_version, request_key)
+      values (lvl, sheet, 1, 'Probe', 'approved', hash, v_level, gen_random_uuid());
+    raise exception 'decision_before_level_edit_written';
+  exception when sqlstate 'PT409' then null;
+  end;
+  execute 'reset role';
+  update public.bank_levels set display_name = display_name where id = lvl;
+  if (select updated_at from public.bank_levels where id = lvl) <> v_after then raise exception 'no_change_moved_version'; end if;
+  update public.bank_levels set updated_at = v_level where id = lvl;
+  if (select updated_at from public.bank_levels where id = lvl) <= v_after then raise exception 'version_set_back'; end if;
+  select to_jsonb(l) into v_row from public.bank_levels l where id = lvl;
+  v_answer := public.bank_write_level(jsonb_build_object('level', v_row || '{"display_name": "96"}', 'expected', v_row->>'updated_at'));
+  if (v_answer->>'version')::timestamptz is distinct from (select updated_at from public.bank_levels where id = lvl and display_name = '96') then
+    raise exception 'write_level_version_changed';
+  end if;
+  execute 'set local role service_role';
+  checks := array_append(checks, 'a direct level edit gives a new level version, and bank_write_level keeps its own'::text);
+
   -- Resolve once; a second resolve is 23505.
   insert into public.bank_sheet_comment_resolutions (comment_id, resolved_by) values (c1, 'Probe');
   begin
@@ -131,6 +161,11 @@ begin
   end loop;
   checks := array_append(checks, 'resolve once, insert only'::text);
 
+  -- The comment trigger reads the sheet row under a key share lock (not a share lock), so it never waits for a direct
+  -- sheet edit that holds the sheet row and waits for the level row.
+  if pg_get_functiondef('public.bank_sheet_comment_current_revision()'::regprocedure) not like '%where s.sheet_id = new.sheet_id for key share;%' then
+    raise exception 'comment_sheet_lock_not_key_share';
+  end if;
   -- After an edit (revision 2), the old comment stays and a new one is taken on revision 2 only.
   update public.bank_sheets set revision = 2, content = '{"front": {"instruction": "x"}, "back": {}}' where sheet_id = sheet;
   execute 'set local role service_role';
