@@ -14,6 +14,7 @@ import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { lineSlope, lineEquation } from "./line-through-points";
+import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
@@ -104,6 +105,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineGrid,
   lineSlope,
   lineEquation,
+  lineModel,
+  verticalLine,
   parabolaGrid,
   parabolaVertex,
   parabolaFeature,
