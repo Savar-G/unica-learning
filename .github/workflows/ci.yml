@@ -218,7 +218,7 @@ jobs:
       - name: Workbook scan conformance
         env:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
-        run: npx vitest run src/lib/workbook-v2-publish/contract-writer.test.ts --sequence.shuffle
+        run: npx vitest run src/lib/workbook-v2-publish/{contract-writer,equation-notation}.test.ts --sequence.shuffle
         timeout-minutes: 3
 
   maya-behaviour:
