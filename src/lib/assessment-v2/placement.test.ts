@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PLACEMENT_RULES,
   answer,
+  levelAnswerCounts,
   next,
   result,
   start,
@@ -1215,6 +1216,37 @@ describe("result record", () => {
     expect(outcome.answers).toHaveLength(asked.length);
     expect(outcome.answers[0]).toEqual({ levelId: "lv5", topicId: asked[0].topicId, questionId: asked[0].question.id, right: true });
     expect(outcome).toMatchObject({ rulesVersion: DEFAULT_PLACEMENT_RULES.version, status: "placed", cutStep: null, rootCauseStatus: "not-needed" });
+  });
+
+  it("counts each level's right and asked answers from the answers it stored, with no count where nothing was asked", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 9 }), fc.integer(), fc.array(fc.boolean(), { minLength: 1, maxLength: 60 }), (grade, seed, script) => {
+        const given: { levelId: string; right: boolean }[] = [];
+        const child: Child = (question, asked) => {
+          const right = script[asked.length % script.length];
+          given.push({ levelId: question.levelId, right });
+          return right;
+        };
+        const { outcome } = takeTest(begin(grade, seed), child);
+        const counts = levelAnswerCounts(JSON.parse(JSON.stringify(outcome)) as typeof outcome);
+        expect(counts).not.toBeNull();
+        for (const { levelId, state } of outcome.levelEvidence) {
+          const mine = given.filter((g) => g.levelId === levelId);
+          expect(counts!.get(levelId)).toEqual(mine.length > 0 ? { correct: mine.filter((g) => g.right).length, asked: mine.length } : undefined);
+          if (state === "not-asked" || state === "not-reached") expect(counts!.has(levelId)).toBe(false);
+        }
+        expect([...counts!.values()].reduce((sum, c) => sum + c.asked, 0)).toBe(given.length);
+      }),
+      { seed: 343, numRuns: 150 },
+    );
+  });
+
+  it("gives no counts for an older or damaged record, never made-up numbers", () => {
+    type Stored = Parameters<typeof levelAnswerCounts>[0];
+    for (const answers of [undefined, null, "lv1", [{ levelId: "lv1" }], [{ levelId: 4, right: true }], [null]]) {
+      expect(levelAnswerCounts({ answers } as unknown as Stored)).toBeNull();
+    }
+    expect(levelAnswerCounts({ answers: [] })).toEqual(new Map());
   });
 
   it("says when step 4 is turned off", () => {

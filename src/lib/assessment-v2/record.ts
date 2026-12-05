@@ -98,3 +98,28 @@ function topicStates(
   }
   return out;
 }
+
+/** The answers the test asked in one level, and how many of them were right. */
+export interface LevelAnswerCount {
+  correct: number;
+  asked: number;
+}
+
+/**
+ * Level id to its correct and asked counts, from the answers the result stored. A level with no answer has no entry.
+ * Null when the result has no usable answer list (an older or damaged record), so a caller never shows made-up numbers.
+ */
+export function levelAnswerCounts(result: Pick<PlacementResult, "answers">): ReadonlyMap<string, LevelAnswerCount> | null {
+  const stored: unknown = result.answers;
+  if (!Array.isArray(stored)) return null;
+  const answers: readonly unknown[] = stored;
+  const counts = new Map<string, LevelAnswerCount>();
+  for (const answer of answers) {
+    if (typeof answer !== "object" || answer === null) return null;
+    const { levelId, right } = answer as Record<string, unknown>;
+    if (typeof levelId !== "string" || typeof right !== "boolean") return null;
+    const count = counts.get(levelId) ?? { correct: 0, asked: 0 };
+    counts.set(levelId, { correct: count.correct + (right ? 1 : 0), asked: count.asked + 1 });
+  }
+  return counts;
+}

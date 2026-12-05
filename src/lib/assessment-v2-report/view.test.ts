@@ -2,14 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, ServedQuestion } from "@/lib/assessment-v2";
+import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
 
 vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
-const { LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
+const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
 const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
@@ -38,6 +38,13 @@ function result(status: PlacementStatus, over: Partial<PlacementResult> = {}): P
   };
 }
 
+/** Stored answers: for each level name, `correct` right answers then wrong ones up to `asked`. */
+function answersIn(levels: Record<string, readonly [correct: number, asked: number]>): RecordedAnswer[] {
+  return Object.entries(levels).flatMap(([name, [correct, asked]]) =>
+    Array.from({ length: asked }, (_, i) => ({ levelId: `lvl-${name}`, topicId: `${name}-1`, questionId: `${name}-q${i}`, right: i < correct })),
+  );
+}
+
 function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
   return {
     attemptId: "attempt-1", childName: "Kai", grade: 5, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z",
@@ -52,7 +59,7 @@ const textsOf = (view: V2ReportView): string[] => [
   view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel,
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
-  ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text]),
+  ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
 ];
 const visibleText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
@@ -78,7 +85,7 @@ describe("v2ReportView", () => {
     const view = v2ReportView(input({ grade, result: result("placed", { start }) }));
     const topic = TITLES[start.topicId];
     const level = start.levelId === "lvl-Calc 1" ? "Calc 1" : "Level 4";
-    expect(view.headline).toBe(`Kai is ready to start at ${level} — ${topic}.`);
+    expect(view.headline).toBe(`${level} looks like the right place for Kai to start.`);
     expect(view.subline).toContain(line);
     expect(view.verdict).toBe(verdict);
     expect(view.workingLevelLabel).toBe(level);
@@ -97,7 +104,7 @@ describe("v2ReportView", () => {
   it("gives an early sign a safe start and says why it will refine, with the test's own question limit", () => {
     const view = v2ReportView(input({ result: result("early-sign"), questionLimit: 40 }));
     expect(view.status).toBe("early-sign");
-    expect(view.headline).toBe("Kai is ready to start at Level 4 — Adding fractions.");
+    expect(view.headline).toBe("Level 4 looks like the right place for Kai to start.");
     expect(view.earlySignNote).toBe("The test reached its 40-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
     expect(v2ReportView(input({ result: result("early-sign"), questionLimit: 30 })).earlySignNote).toContain("30-question limit");
     expectPlain(textsOf(view));
@@ -140,7 +147,7 @@ describe("v2ReportView", () => {
 
   it("falls back to a plain topic name when a snapshot gave no title", () => {
     const view = v2ReportView(input({ topicTitles: {}, result: result("placed", { gapTopics: [{ ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] }) }));
-    expect(view.headline).toBe("Kai is ready to start at Level 4 — Level 4, topic 7.");
+    expect(view.startTopicLabel).toBe("Level 4, topic 7");
     expect(view.gaps[0]).toEqual({ title: "Level 3, topic 12", levelLabel: "Level 3", reason: "An earlier skill that helps with Level 4, topic 7." });
   });
 
@@ -154,13 +161,13 @@ describe("v2ReportView", () => {
     expect(view.levelFacts.map(({ label, badge }) => [label, badge])).toEqual([
       ["Level 3 to Level 4", "Skipped"],
       ["Level 5", "Spot-checked"],
-      ["Level 6", "Needs practice"],
-      ["Level 7", "Strong"],
+      ["Level 6", "Not passed"],
+      ["Level 7", "Checked"],
       ["Level 8", "Mastered"],
       ["Level 9", "Started (early sign)"],
       ["Level 10 to Calc 2", "Not tested"],
     ]);
-    expect(Object.values(LEVEL_STATE_WORDS).map((w) => w.badge)).toEqual(["Mastered", "Strong", "Needs practice", "Started (early sign)", "Skipped", "Spot-checked", "Not tested"]);
+    expect(Object.values(LEVEL_STATE_WORDS).map((w) => w.badge)).toEqual(["Mastered", "Checked", "Not passed", "Started (early sign)", "Skipped", "Spot-checked", "Not tested"]);
     expectPlain(textsOf(view));
     expectPlain(Object.values(LEVEL_STATE_WORDS).flatMap((w) => [w.badge, w.text]));
   });
@@ -185,6 +192,127 @@ describe("v2ReportView", () => {
       expect(facts).toHaveLength(runs);
       expectPlain(facts.flatMap((f) => [f.label, f.badge, f.text]));
     }));
+  });
+});
+
+describe("the overall sentence (P7)", () => {
+  it.each([
+    { childName: "Kai", start: ref("4", 7), headline: "Level 4 looks like the right place for Kai to start." },
+    { childName: "", start: ref("4", 7), headline: "Level 4 looks like the right place for your child to start." },
+    { childName: "  ", start: ref("Calc 1", 2), headline: "Calc 1 looks like the right place for your child to start." },
+  ])("says '$headline'", ({ childName, start, headline }) => {
+    for (const status of ["placed", "early-sign"] as const) {
+      const view = v2ReportView(input({ childName, result: result(status, { start }) }));
+      expect(view.headline).toBe(headline);
+      expect(textsOf(view).join(" ")).not.toMatch(/Start at Level|ready to start at/);
+      expectPlain(textsOf(view));
+    }
+  });
+
+  it("names 'your child' in every line when there is no first name", () => {
+    const view = v2ReportView(input({ childName: "", reportOnly: true, result: result("early-sign") }));
+    expect(view.subline).toBe("Level 4 is below your child's school grade (Grade 5). Starting here lets your child build up earlier skills first.");
+    expect(view.whereText).toMatch(/^Your child starts at Level 4 with Adding fractions\./);
+    expect(view.earlySignNote).toContain("as your child works through the first pages");
+    expect(view.reportOnlyNote).toContain("your child's current workbook plan");
+    expect(v2ReportView(input({ childName: "", result: result("clear") })).headline).toBe("Your child cleared the top of this math test.");
+  });
+
+  it("keeps a Clear's own outcome text, with no start level", () => {
+    const view = v2ReportView(input({ grade: 12, result: result("clear", { levelEvidence: evidence({}, "mastered") }) }));
+    expect(view.headline).toBe("Kai cleared the top of this math test.");
+    expect(view.headline).not.toMatch(/looks like the right place|Level \d/);
+  });
+
+  it("shows the sentence as the heading, before the comparison and the detail rows", () => {
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view: v2ReportView(input()) }));
+    const heading = '<h2 id="rpt-level">Level 4 looks like the right place for Kai to start.</h2>';
+    expect(html).toContain(heading);
+    const at = html.indexOf(heading);
+    for (const later of ["rpt-verdict", "Where to start", "Level 4: Adding fractions", "What the test checked"]) expect(html.indexOf(later)).toBeGreaterThan(at);
+    expect(visibleText(html)).not.toMatch(/Start at Level|ready to start at/);
+  });
+});
+
+describe("the level bars (P8, P9)", () => {
+  const evidenceOf = { "3": "mastered", "4": "checked", "5": "checked", "6": "not-passed", "7": "not-passed", "8": "not-assessed", "9": "not-finished" } as const;
+
+  it("gives each checked level, in level order, its tag, a bar of N of M and its colour, and no bar where nothing was asked", () => {
+    const view = v2ReportView(input({
+      result: result("placed", {
+        start: ref("6", 1),
+        levelEvidence: evidence(evidenceOf),
+        // Level 5 was passed by a jump: no answers, so no bar.
+        answers: answersIn({ "3": [5, 5], "4": [4, 5], "6": [2, 5], "7": [0, 3], "8": [1, 1], "9": [1, 2] }),
+      }),
+    }));
+    expect(view.levelFacts.map(({ label, badge, bar }) => [label, badge, bar && bar.caption, bar && bar.percent, bar && bar.tone])).toEqual([
+      ["Level 3", "Mastered", "5 of 5 correct", 100, "passed"],
+      ["Level 4", "Checked", "4 of 5 correct", 80, "passed"],
+      ["Level 5", "Checked", null, null, null],
+      ["Level 6", "Not passed", "2 of 5 correct", 40, "not-passed"],
+      ["Level 7", "Not passed", "0 of 3 correct", 0, "not-passed"],
+      ["Level 8", "Spot-checked", "1 of 1 correct", 100, "neutral"],
+      ["Level 9", "Started (early sign)", "1 of 2 correct", 50, "neutral"],
+      ["Level 10 to Calc 2", "Not tested", null, null, null],
+    ]);
+    expectPlain(textsOf(view));
+  });
+
+  it("renders a full-width decorative bar with its words beside it, and none for a level with no questions", () => {
+    const view = v2ReportView(input({ result: result("placed", { levelEvidence: evidence(evidenceOf), answers: answersIn({ "3": [5, 5], "6": [2, 5] }) }) }));
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+    expect(html).toContain('<span class="rpt-v2-bar is-passed" aria-hidden="true"><i style="width:100%"></i></span><p class="rpt-v2-count">5 of 5 correct</p>');
+    expect(html).toContain('<span class="rpt-v2-bar is-not-passed" aria-hidden="true"><i style="width:40%"></i></span><p class="rpt-v2-count">2 of 5 correct</p>');
+    expect(html.match(/rpt-v2-bar/g)).toHaveLength(2);
+    expect(html).toContain('<span class="rpt-chip is-secure">Checked</span>');
+  });
+
+  it("fills a bar by N of M, never past M, and never for M = 0", () => {
+    fc.assert(fc.property(fc.integer({ min: -5, max: 60 }), fc.integer({ min: -5, max: 60 }), (correct, asked) => {
+      const percent = barPercent({ correct, asked });
+      if (asked <= 0) {
+        expect(percent).toBeNull();
+        return;
+      }
+      expect(percent).toBeGreaterThanOrEqual(0);
+      expect(percent).toBeLessThanOrEqual(100);
+      if (correct >= 0 && correct <= asked) expect(percent).toBeCloseTo((correct / asked) * 100, 10);
+    }));
+    expect(barPercent({ correct: 0, asked: 4 })).toBe(0);
+    expect(barPercent({ correct: 4, asked: 4 })).toBe(100);
+    expect(barPercent({ correct: 0, asked: 0 })).toBeNull();
+  });
+
+  it("shows every bar of any stored answers within 0 to 100% and true to its counts", () => {
+    const state = fc.constantFrom<LevelEvidenceState>("not-asked", "not-assessed", "checked", "mastered", "not-passed", "not-finished", "not-reached");
+    const answer = fc.record({ level: fc.integer({ min: 0, max: LEVELS.length - 1 }), right: fc.boolean() });
+    fc.assert(fc.property(fc.array(state, { minLength: LEVELS.length, maxLength: LEVELS.length }), fc.array(answer, { maxLength: 60 }), (states, given) => {
+      const levelEvidence = LEVELS.map(({ levelId }, i) => ({ levelId, state: states[i] }));
+      const answers = given.map(({ level, right }, i) => ({ levelId: LEVELS[level].levelId, topicId: "x", questionId: `q${i}`, right }));
+      for (const fact of v2ReportView(input({ result: result("placed", { levelEvidence, answers }) })).levelFacts) {
+        if (!fact.bar) continue;
+        const mine = given.filter(({ level }) => LEVELS[level].levelId === `lvl-${fact.label.replace(/^Level /, "")}`);
+        expect(fact.bar.percent).toBeGreaterThanOrEqual(0);
+        expect(fact.bar.percent).toBeLessThanOrEqual(100);
+        expect(fact.bar.asked).toBe(mine.length);
+        expect(fact.bar.correct).toBe(mine.filter((a) => a.right).length);
+        expect(fact.bar.caption).toBe(`${fact.bar.correct} of ${fact.bar.asked} correct`);
+      }
+    }));
+  });
+
+  it.each([
+    ["no answer list", undefined],
+    ["a damaged answer list", [{ levelId: "lvl-3" }]],
+  ])("shows an old result with %s by its tags only, without bars or a crash", (_, answers) => {
+    const old = { ...result("placed", { levelEvidence: evidence(evidenceOf) }), answers } as unknown as PlacementResult;
+    const view = v2ReportView(input({ result: old }));
+    expect(view.levelFacts.map((f) => f.badge)).toEqual(["Mastered", "Checked", "Checked", "Not passed", "Not passed", "Spot-checked", "Started (early sign)", "Not tested"]);
+    expect(view.levelFacts.every((f) => f.bar === null)).toBe(true);
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+    expect(html).not.toMatch(/rpt-v2-bar|correct/);
+    expect(html).toContain("Not passed");
   });
 });
 
@@ -256,6 +384,10 @@ function engineLadder(): Ladder {
   }));
 }
 const rungOf = (levelId: string) => LEVELS.findIndex((l) => l.levelId === levelId);
+const levelLabelOf = (levelId: string) => {
+  const name = LEVELS[rungOf(levelId)].levelName;
+  return name.startsWith("Calc") ? name : `Level ${name}`;
+};
 
 /** Runs the real engine with a scripted child; the result and every answer. */
 function engineRun(grade: number, child: (question: ServedQuestion, index: number) => boolean) {
@@ -285,7 +417,16 @@ describe("the report of a real engine run", () => {
     expect(sixes.filter(Boolean)).toHaveLength(4);
     expect(sixes.filter((r) => !r)).toHaveLength(1);
     const view = v2ReportView(input({ result: outcome, answeredCount: asked.length }));
-    expect(view.levelFacts.find((f) => f.label === "Level 7")).toEqual({ label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics." });
+    const sevens = asked.filter((a) => a.question.levelId === "lvl-7");
+    expect(view.levelFacts.find((f) => f.label === "Level 7")).toEqual({
+      label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics.",
+      bar: { correct: sevens.filter((a) => a.right).length, asked: sevens.length, percent: (sevens.filter((a) => a.right).length / sevens.length) * 100, tone: "passed", caption: `${sevens.filter((a) => a.right).length} of ${sevens.length} correct` },
+    });
+    // Every bar matches the answers the run gave in its level.
+    for (const fact of view.levelFacts.filter((f) => f.bar)) {
+      const mine = asked.filter((a) => levelLabelOf(a.question.levelId) === fact.label);
+      expect([fact.bar!.correct, fact.bar!.asked]).toEqual([mine.filter((a) => a.right).length, mine.length]);
+    }
     expect(textsOf(view).join(" ")).not.toMatch(/all key topics right|every key topic right/i);
     expectPlain(textsOf(view));
   });
@@ -356,7 +497,8 @@ describe("buildV2ReportFromStore", () => {
     expect(view.childName).toBe("Leah");
     expect(view.regionLabel).toBe("British Columbia");
     expect([titleOf("3-8"), titleOf("2-7")]).not.toContain("undefined");
-    expect(view.headline).toBe(`Leah is ready to start at Level 3 — ${titleOf("3-8")}.`);
+    expect(view.headline).toBe("Level 3 looks like the right place for Leah to start.");
+    expect(view.startTopicLabel).toBe(titleOf("3-8"));
     expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: `An earlier skill that helps with ${titleOf("3-8")}.` }]);
     expect(view.levelFacts.map((f) => f.label)).toEqual(["Level 2", "Level 3"]);
     expect(view.factsLine).toBe("2 questions answered · about 2 min");

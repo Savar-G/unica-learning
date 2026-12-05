@@ -353,12 +353,13 @@ describe("a v2 attempt id", () => {
       levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
     });
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID } });
-    expect(await open()).not.toContain("Kai is ready to start");
+    expect(await open()).not.toContain("looks like the right place for Kai to start");
     expect(loadV2).not.toHaveBeenCalled();
     state.report = null;
     const out = await open();
     expect(loadV2).toHaveBeenCalledWith(null, "p1", ID);
-    expect(out).toContain("Kai is ready to start at Level 4 — Rounding.");
+    expect(out).toContain("Level 4 looks like the right place for Kai to start.");
+    expect(out).toContain("Level 4: Rounding");
     expect(out).toContain("← Your account");
     loadV2.mockResolvedValue({ status: "not_found" });
     await expect(open()).rejects.toThrow("NOT FOUND");

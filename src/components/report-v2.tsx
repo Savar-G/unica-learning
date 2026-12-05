@@ -44,7 +44,7 @@ export function V2ReportCard({ view }: { view: V2ReportView }) {
           <div><dt>Region</dt><dd>{view.regionLabel}</dd></div>
         </dl>
       </header>
-      <section className={`rpt-overall is-${view.verdict}`} aria-labelledby="rpt-level">
+      <section className={`rpt-overall rpt-v2-overall is-${view.verdict}`} aria-labelledby="rpt-level">
         <p className="eyebrow">Overall</p>
         <h2 id="rpt-level">{view.headline}</h2>
         <p className="rpt-verdict">{view.subline}</p>
@@ -74,8 +74,16 @@ export function V2ReportCard({ view }: { view: V2ReportView }) {
         <ul className="rpt-v2-levels">
           {view.levelFacts.map((fact) => (
             <li key={fact.label}>
-              <p className="rpt-topic-t">{fact.label}</p>
-              <span className={`rpt-chip ${CHIP[fact.state]}`}>{fact.badge}</span>
+              <div className="rpt-v2-level-top">
+                <p className="rpt-topic-t">{fact.label}</p>
+                <span className={`rpt-chip ${CHIP[fact.state]}`}>{fact.badge}</span>
+              </div>
+              {fact.bar && (
+                <>
+                  <span className={`rpt-v2-bar is-${fact.bar.tone}`} aria-hidden="true"><i style={{ width: `${fact.bar.percent}%` }} /></span>
+                  <p className="rpt-v2-count">{fact.bar.caption}</p>
+                </>
+              )}
               <p className="rpt-v2-why">{fact.text}</p>
             </li>
           ))}
