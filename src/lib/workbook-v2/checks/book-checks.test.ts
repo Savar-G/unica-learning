@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { bookCheckInput, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
+import { exampleInk } from "../layout/build-pages";
 import { TEMPLATES } from "../layout/templates";
 import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
@@ -20,6 +21,7 @@ import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
 import { pagesPerDayOf } from "./book-input";
+import { placeProblems } from "./level-check";
 import { attemptOf, NONE } from "./findings";
 import { rowMembership } from "./membership";
 import { repeatFindings } from "./repeat-rule";
@@ -581,6 +583,41 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const builtIn = plannedOf(input);
       const findings = await checked(supplied, builtIn.pages);
       expect(places(findings)).toEqual(builtIn.pages.flatMap((p) => Array.from({ length: 10 }, (_, i) => ["level", "page-template", p.page, `slot-${i + 11}`])));
+    });
+
+    it("stops the worked example of the front of example-facts-2x7-open printed 60 points low while the back keeps its place", async () => {
+      const planned = plannedOf(shortFactsInput("example-facts-2x7-open"));
+      const [front, back] = planned.pages;
+      const panelOf = (page: PageModel) => page.regions.find((r) => r.role === "example")!;
+      expect([panelOf(front).rect.y, panelOf(back).rect.y]).toEqual([82, 82]);
+      const low = { ...front, regions: front.regions.map((r) => (r.role === "example" ? moveRegion(r, 0, 60) : r)) };
+      const findings = await checked(planned, [low, back]);
+      expect(places(findings)).toEqual([["level", "page-template", front.page, "example"]]);
+      expect(findings[0].message).toMatch(/^the example panel is at \([\d.]+, 142, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 82, [\d.]+ by [\d.]+\)$/);
+    });
+
+    it("finds the worked example of each side of every example template only in its planned place", () => {
+      const [page] = plannedOf(shortFactsInput("facts-2x10")).pages;
+      const examples = [...TEMPLATES.values()].filter((t) => t.sides.front.example);
+      expect(examples).toHaveLength(20);
+      for (const template of examples) {
+        for (const side of ["front", "back"] as const) {
+          const rect = template.sides[side].example!;
+          const panel: Region = { id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect) };
+          const problems = (regions: Region[]) => placeProblems({ ...page, side, template: template.id, regions }, template, []).map((p) => p.slot);
+          const label = `${template.id} ${side}`;
+          expect(problems([panel]), label).toEqual([]);
+          expect(problems([moveRegion(panel, 0, 60)]), label).toEqual(["example"]);
+          expect(problems([{ ...panel, ink: panel.ink.map((ink, i) => (i === 1 ? { ...ink, rect: { ...ink.rect, y: ink.rect.y + 1 } } : ink)) }]), label).toEqual(["example"]);
+          expect(problems([]), label).toEqual(["example"]);
+          expect(problems([panel, panel]), label).toEqual(["example"]);
+        }
+      }
+      // A template with no worked example has no panel.
+      const plain = TEMPLATES.get("facts-2x10")!;
+      const rect = TEMPLATES.get("example-facts-2x7")!.sides.front.example!;
+      expect(placeProblems(page, plain, []).length).toBe(0);
+      expect(placeProblems({ ...page, regions: [{ id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect) }] }, plain, []).map((p) => p.slot)).toEqual(["example"]);
     });
   });
 

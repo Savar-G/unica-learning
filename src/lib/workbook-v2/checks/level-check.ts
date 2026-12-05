@@ -5,8 +5,8 @@
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
-import type { BookItem, PageModel, RegionRole, Side } from "../contract";
-import { itemRegions } from "../layout/build-pages";
+import type { BookItem, PageModel, Rect, RegionRole, Side } from "../contract";
+import { exampleInk, itemRegions } from "../layout/build-pages";
 import { placeProblem, placesForPage, type PageTemplate } from "../layout/templates";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
 import { tailOf } from "./blank";
@@ -94,17 +94,33 @@ export function checkLevel(input: LevelInput): BookFinding[] {
 
 /** The rectangles of a question that its place decides: where it stands, and where each answer is written. */
 const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "answer", "reach"]);
-const show = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }) => `(${x}, ${y}, ${w} by ${h})`;
+const show = ({ x, y, w, h }: Rect) => `(${x}, ${y}, ${w} by ${h})`;
+const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+
+/** The panel of a worked example is where the planned side puts it: its rectangle, its border and its label, or no panel. */
+function panelProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
+  const example = template.sides[page.side].example;
+  const panels = page.regions.filter((r) => r.role === "example");
+  const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
+  if (panels.length !== (example ? 1 : 0)) return problem(`prints ${panels.length} times, and the ${page.side} of the template "${template.id}" has ${example ? 1 : 0}`);
+  const [panel] = panels;
+  if (!panel || !example) return [];
+  if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
+  const wanted = exampleInk(example);
+  const inPlace = panel.ink.length === wanted.length && panel.ink.every((ink, i) => ink.kind === wanted[i].kind && sameRect(ink.rect, wanted[i].rect));
+  return inPlace ? [] : problem(`does not print its border and its label where the template "${template.id}" puts them`);
+}
 
 /**
  * Where the questions of a page are not: the planner gives the questions of a side, in order, the places of its template
  * for that count (`placesForPage`), and each question's slot, answer areas and reaches must be those rectangles. The
+ * example panel must be the side's `example` rectangle, with its border and label, and a side with none has no panel. The
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[]): { slot: string; message: string }[] {
   const places = placesForPage(template, page.side, onPage.length);
   const at = (name: string) => `${page.id}/${name}`;
-  return onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -122,10 +138,10 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
       const name = tailOf(want.id);
       if (!got) return problem(`has no ${want.role} "${name}", and its place on the template "${template.id}" has one`);
       const { rect: a } = got, { rect: b } = want;
-      if (!(near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h))) return problem(`has "${name}" at ${show(a)}, and its place on the template "${template.id}" puts it at ${show(b)}`);
+      if (!sameRect(a, b)) return problem(`has "${name}" at ${show(a)}, and its place on the template "${template.id}" puts it at ${show(b)}`);
     }
     return printed.length === wanted.length ? [] : problem(`has ${printed.length} slots, answer areas and reaches, and its place on the template "${template.id}" has ${wanted.length}`);
-  });
+  })];
 }
 
 /**
