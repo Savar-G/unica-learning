@@ -6,6 +6,7 @@ import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-prin
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
+import { notationText } from "../notation";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -19,7 +20,14 @@ const ONE_LINE_HEIGHT = 24;
 
 /** The last part of the id of a region, as problems show it. */
 export const regionName = (region: Region) => `"${region.id.slice(region.id.lastIndexOf("/") + 1)}"`;
-const textOf = (ink: Ink): string | null => (ink.kind === "text" ? ink.text : ink.kind === "flow" ? ink.tokens.map(tokenText).join(" ") : null);
+const textOf = (ink: Ink): string | null => {
+  switch (ink.kind) {
+    case "text": return ink.text;
+    case "math": return notationText(ink.notation);
+    case "flow": return ink.tokens.map(tokenText).join(" ");
+    default: return null;
+  }
+};
 // Notation is drawn by the math font from checked nodes, so only the plain text around it must be printable by Geist.
 const geistText = (ink: Ink, printed: string): string => (ink.kind === "flow" ? ink.tokens.filter((t) => !t.notation).map(tokenText).join(" ") : printed);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
@@ -72,7 +80,7 @@ function checkInk(page: PageModel, tell: Tell): void {
     region.ink.forEach((ink, i) => {
       const printed = textOf(ink);
       if (printed === null) return;
-      if (!isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
+      if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
       // An outline inks only its border, so a text may stand inside it, as the part of a bar does.
       const isOver = (other: Ink) => (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
       if (region.ink.some((other, j) => j !== i && isOver(other))) tell(`the text "${printed}" of ${regionName(region)} is over other ink`);
