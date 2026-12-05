@@ -1,5 +1,6 @@
 // Assessment v2 placement engine (UNI-305). Import it only through `@/lib/assessment-v2`.
 export { answer, next, result, start } from "./engine";
+export { levelAnswerCounts, type LevelAnswerCount } from "./record";
 export { DEFAULT_PLACEMENT_RULES } from "./rules";
 export {
   DEFAULT_FACTS_RULES, FACT_OPERATIONS, drawFacts, endFacts, factAnswers, factOperations, factsClock, factsResult, factsResultView, factsRulesProblem,
