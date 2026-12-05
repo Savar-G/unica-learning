@@ -42,6 +42,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "complex.product": "multiply a complex number by i",
   "graph.line-slope": "draw a line through two points and find its slope",
   "line.equation": "write the equation through two points",
+  "line.model": "write a line from fractional slope or parallelism",
+  "line.vertical": "find the constant abscissa of a vertical line",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
   "graph.vertex-form": "read the vertex of a scaled and translated parabola",
   "line.point-slope": "write a line from its slope and one point",
