@@ -1,0 +1,112 @@
+// The drawn pages of a review, cached by render key (render-plan.ts). On a hit nothing is drawn. On a miss the pages of
+// every seed that planned go to the renderer in one call (one Typst run for all six pages), and each image is stored
+// under `<render key>/<file>`. The same key always names the same bytes, so a second writer of a key changes nothing.
+// The page shows each image through a short signed link; the bucket is private (migration 20261205200000).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
+import type { Side } from "@/lib/workbook-v2/contract";
+import { RenderError, type Renderer } from "@/lib/workbook-v2/renderer";
+import { planFiles, type ReviewPlan, type ReviewSeed } from "./render-plan";
+
+export const RENDER_BUCKET = "bank-sheet-renders";
+/** How long a signed link of a page image works: long enough to read a sheet, short enough not to leak. */
+export const IMAGE_URL_SECONDS = 600;
+
+export interface CachedFile { name: string; bytes: number }
+
+export interface RenderCache {
+  /** The files stored under a key, with their sizes. */
+  list(key: string): Promise<CachedFile[]>;
+  /** Stores one file; a file already there is kept (the same key holds the same bytes). */
+  put(key: string, name: string, png: Uint8Array): Promise<void>;
+  /** A link to each file, in the order of `names`. */
+  links(key: string, names: readonly string[]): Promise<string[]>;
+}
+
+/** A cache in memory, for tests and for a server with no storage. Links are data addresses. */
+export function memoryRenderCache(): RenderCache & { files: Map<string, Uint8Array> } {
+  const files = new Map<string, Uint8Array>();
+  return {
+    files,
+    async list(key) { return [...files].filter(([path]) => path.startsWith(`${key}/`)).map(([path, png]) => ({ name: path.slice(key.length + 1), bytes: png.length })); },
+    async put(key, name, png) { if (!files.has(`${key}/${name}`)) files.set(`${key}/${name}`, Uint8Array.from(png)); },
+    async links(key, names) {
+      return names.map((name) => {
+        const png = files.get(`${key}/${name}`);
+        if (!png) throw new Error(`render cache: ${key}/${name} is not stored`);
+        return `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+      });
+    },
+  };
+}
+
+/** The cache in the private Supabase bucket, read and written with the secret key after the admin check. */
+export function supabaseRenderCache(db: SupabaseClient<Database>): RenderCache {
+  const bucket = () => db.storage.from(RENDER_BUCKET);
+  return {
+    async list(key) {
+      const { data, error } = await bucket().list(key, { limit: 100 });
+      if (error) throw new Error(`render cache list: ${error.message}`);
+      return data.filter((f) => f.id !== null).map((f) => ({ name: f.name, bytes: Number((f.metadata as { size?: unknown } | null)?.size ?? 0) }));
+    },
+    async put(key, name, png) {
+      const { error } = await bucket().upload(`${key}/${name}`, png, { contentType: "image/png", upsert: false, cacheControl: "31536000" });
+      // Another request stored the same bytes first.
+      if (error && !/exists|duplicate/i.test(error.message)) throw new Error(`render cache put: ${error.message}`);
+    },
+    async links(key, names) {
+      const { data, error } = await bucket().createSignedUrls(names.map((name) => `${key}/${name}`), IMAGE_URL_SECONDS);
+      if (error) throw new Error(`render cache links: ${error.message}`);
+      return names.map((name, i) => {
+        const link = data[i]?.signedUrl;
+        if (!link) throw new Error(`render cache links: no link for ${name}`);
+        return link;
+      });
+    },
+  };
+}
+
+export interface DrawnPage { seed: ReviewSeed; side: Side; url: string; bytes: number }
+
+/** What the review shows of the pages, and how long each step took (in whole milliseconds). */
+export interface DrawnReview {
+  cache: "hit" | "miss" | "none";
+  pages: DrawnPage[];
+  /** Why the pages could not be drawn, in plain words; the seeds that did not plan say so in the plan. */
+  problem: string | null;
+  ms: { cache: number; render: number; store: number; sign: number };
+}
+
+/**
+ * The pages of a plan, from the cache or drawn now. `renderer` is opened only on a miss. A renderer that cannot draw
+ * gives a problem and no pages; the comments and decisions of the page still work.
+ */
+export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer: () => Promise<Renderer>, now: () => number): Promise<DrawnReview> {
+  const ms = { cache: 0, render: 0, store: 0, sign: 0 };
+  const key = plan.renderKey;
+  if (!key) return { cache: "none", pages: [], problem: null, ms };
+  const files = planFiles(plan);
+  const step = async <T>(part: keyof typeof ms, work: () => Promise<T>): Promise<T> => {
+    const start = now();
+    try { return await work(); } finally { ms[part] += now() - start; }
+  };
+  const stored = new Map((await step("cache", () => cache.list(key))).map((f) => [f.name, f.bytes]));
+  let state: DrawnReview["cache"] = "hit";
+  if (files.some((f) => !stored.has(f.name))) {
+    state = "miss";
+    const pages = plan.seeds.flatMap((s) => (s.ok ? s.pages : []));
+    let images: Uint8Array[];
+    try {
+      images = await step("render", async () => (await renderer()).images(pages));
+    } catch (error) {
+      // A renderer that cannot open (no Typst on this computer) or draw: the page says so and keeps working.
+      const why = error instanceof RenderError || error instanceof Error ? error.message : String(error);
+      return { cache: "miss", pages: [], problem: `The pages could not be drawn here: ${why}`, ms };
+    }
+    if (images.length !== files.length) return { cache: "miss", pages: [], problem: `The renderer drew ${images.length} pages for ${files.length}.`, ms };
+    await step("store", () => Promise.all(files.map((f, i) => cache.put(key, f.name, images[i]))));
+    files.forEach((f, i) => stored.set(f.name, images[i].length));
+  }
+  const links = await step("sign", () => cache.links(key, files.map((f) => f.name)));
+  return { cache: state, pages: files.map((f, i) => ({ seed: f.seed, side: f.side, url: links[i], bytes: stored.get(f.name) ?? 0 })), problem: null, ms };
+}

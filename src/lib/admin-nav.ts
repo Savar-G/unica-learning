@@ -82,6 +82,7 @@ const SEGMENT: Record<string, AdminNavKey> = {
   feedback: "feedback",
   workbooks: "production",
   curriculum: "curriculum",
+  bank: "curriculum",
   "next-steps": "delivery",
   scans: "marking",
   maya: "calls",

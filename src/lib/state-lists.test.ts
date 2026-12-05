@@ -25,6 +25,7 @@ import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
 import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
+import { COMMENT_SIDES } from "@/lib/workbook-v2-review/comments";
 import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
 import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
@@ -99,6 +100,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-316: the v2 placement test attempt and the child's region (migration 20261204171000_assessment_v2_attempts).
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
+  // UNI-268: the side a sheet review comment names (migration 20261205200000_bank_sheet_review).
+  { name: "COMMENT_SIDES", list: COMMENT_SIDES, table: "bank_sheet_comments", column: "side" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

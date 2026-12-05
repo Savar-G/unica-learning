@@ -117,6 +117,31 @@ type DbTables = {
   [N in keyof Tbls]: N extends keyof ColumnTypes
     ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
     : Tbls[N];
+} & { [N in Exclude<keyof PendingTables, keyof Tbls>]: PendingTables[N] };
+
+// 3. Tables of a migration that is in the repository but not yet in the generated types. An entry counts only while
+// the generated types lack its table: once npm run db:types adds the table, the generated one is used and the entry
+// should be deleted. UNI-268: migration 20261205200000_bank_sheet_review (sheet review comments).
+type PendingTables = {
+  bank_sheet_comments: {
+    Row: { id: number; level_id: string; sheet_id: string; revision: number; seed: 1 | 2 | 3 | null; side: "front" | "back" | null; author: string; body: string; created_at: string };
+    ComputedFields: never;
+    Insert: { id?: never; level_id: string; sheet_id: string; revision: number; seed?: 1 | 2 | 3 | null; side?: "front" | "back" | null; author: string; body: string; created_at?: string };
+    Update: { id?: never; level_id?: string; sheet_id?: string; revision?: number; seed?: 1 | 2 | 3 | null; side?: "front" | "back" | null; author?: string; body?: string; created_at?: string };
+    Relationships: [
+      { foreignKeyName: "bank_sheet_comments_level_id_fkey"; columns: ["level_id"]; isOneToOne: false; referencedRelation: "bank_levels"; referencedColumns: ["id"] },
+      { foreignKeyName: "bank_sheet_comments_sheet_id_fkey"; columns: ["sheet_id"]; isOneToOne: false; referencedRelation: "bank_sheets"; referencedColumns: ["sheet_id"] },
+    ];
+  };
+  bank_sheet_comment_resolutions: {
+    Row: { comment_id: number; resolved_by: string; resolved_at: string };
+    ComputedFields: never;
+    Insert: { comment_id: number; resolved_by: string; resolved_at?: string };
+    Update: { comment_id?: number; resolved_by?: string; resolved_at?: string };
+    Relationships: [
+      { foreignKeyName: "bank_sheet_comment_resolutions_comment_id_fkey"; columns: ["comment_id"]; isOneToOne: true; referencedRelation: "bank_sheet_comments"; referencedColumns: ["id"] },
+    ];
+  };
 };
 
 // 2. The generator types every function argument as not null, because Postgres cannot mark one NOT NULL. NullArgs

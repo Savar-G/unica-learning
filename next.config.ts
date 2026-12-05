@@ -21,6 +21,8 @@ const CHROMIUM_FILES = [
 // and the day-7 cron. No other route gets Typst. A route in both lists gets both sets of files.
 const WORKBOOK_V2_ROUTES = [
   "/api/workbook-v2-publish", "/api/workbook-v2-book-checks", "/api/admin/children/[id]/workbook-runs", "/api/next-book-prepare",
+  // UNI-268: the sheet review draws the pages of a sheet that the render cache does not have yet.
+  "/admin/bank/sheets/[sheetId]", "/api/admin/bank/sheets/[sheetId]/review",
 ];
 
 const nextConfig: NextConfig = {
