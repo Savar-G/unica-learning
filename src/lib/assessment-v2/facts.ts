@@ -150,8 +150,6 @@ export type PublicFactsResultV2 = Pick<FactsResultV2, "seconds" | "elapsedMs" | 
 const isWhole = (n: unknown, least: number, most = Number.MAX_SAFE_INTEGER): n is number => typeof n === "number" && Number.isInteger(n) && n >= least && n <= most;
 const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isTime = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
-/** A stored time: whole milliseconds from 0 to `most` (every time the writer stores is one). */
-const isMs = (n: unknown, most: number): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= most;
 
 /** The largest answer a child can type: three digits. */
 const MAX_TYPED = 999;
@@ -245,7 +243,7 @@ const idOf = (n: number, f: Fact) => `f${n}-${f.a}${OP_LETTER[f.op]}${f.b}`;
  * facts, and a longer draw starts with a shorter one, so the step can draw as far as any child gets.
  */
 export function drawFacts(grade: number, seed: number, count: number, rules: FactsRules = DEFAULT_FACTS_RULES): FactV2[] {
-  if (!Number.isInteger(seed)) throw new Error("The seed must be a whole number.");
+  if (!Number.isSafeInteger(grade) || !Number.isSafeInteger(seed)) throw new Error("The grade and the seed must be safe whole numbers.");
   if (!isWhole(count, 0)) throw new Error("The count must be a whole number of 0 or more.");
   validateFactsRules(rules);
   const ops = factOperations(grade, rules);
@@ -267,6 +265,7 @@ export function drawFacts(grade: number, seed: number, count: number, rules: Fac
   return facts;
 }
 
+/** A new step. It refuses what a stored step may not hold (drawFacts' checks), so a decoder that replays it refuses the same. */
 export function startFacts(input: { grade: number; seed: number; rules?: FactsRules }): FactsSession {
   const rules = input.rules ?? DEFAULT_FACTS_RULES;
   drawFacts(input.grade, input.seed, 0, rules);
@@ -309,7 +308,14 @@ function browserTime(ms: number | null | undefined, atMs: number): number | null
  * refused; one inside the late margin counts and stores the stop. A time before the last answer counts as the last
  * answer's time, so the answers stay in order. The answer that fills the step ends it.
  */
-export function submitFact(session: FactsSession, submission: FactSubmissionV2): { ok: true; session: FactsSession } | { ok: false; reason: FactRefusal } {
+export function submitFact(session: FactsSession, submission: FactSubmissionV2): FactSubmitted {
+  return submitOn(session, submission, () => drawFacts(session.grade, session.seed, session.answers.length + 1, session.rules));
+}
+
+type FactSubmitted = { ok: true; session: FactsSession } | { ok: false; reason: FactRefusal };
+
+/** submitFact on the step's facts drawn so far (`drawn` gives at least one more than the stored answers): one writer, drawn once by a replay. */
+function submitOn(session: FactsSession, submission: FactSubmissionV2, drawn: () => FactV2[]): FactSubmitted {
   if (!Number.isSafeInteger(submission.atMs)) return { ok: false, reason: "bad-time" };
   if (!parseFactResponse(submission.response)) return { ok: false, reason: "bad-answer" };
   const { rules } = session;
@@ -319,7 +325,7 @@ export function submitFact(session: FactsSession, submission: FactSubmissionV2):
   const endedEarly = session.endedMs !== null && session.endedMs < limit;
   if (endedEarly || atMs > limit + rules.lateMs) return { ok: false, reason: "ended" };
   const at = session.answers.length;
-  const facts = drawFacts(session.grade, session.seed, at + 1, rules);
+  const facts = drawn();
   if (facts.slice(0, at).some((f) => f.id === submission.factId)) return { ok: false, reason: "answered" };
   if (submission.factId !== facts[at].id) return { ok: false, reason: "wrong-fact" };
   const answers = [...session.answers, { response: submission.response, atMs, browserMs: browserTime(submission.browserMs, atMs) }];
@@ -423,30 +429,71 @@ function rulesOf(value: unknown): FactsRules | null {
   return factsRulesProblem(rules) === null ? rules : null;
 }
 
-/**
- * A stored session, checked in full by the writer's rules (startFacts, submitFact, endFacts); null for any session the
- * writer cannot make. Every time is whole milliseconds. Each answer: the grammar of parseFactResponse, a time from 0
- * that never goes back and stays inside the late margin, and a browser time that is null or from 0 to the answer's
- * time. The stop is from 0 to the time limit. A step with no stop holds fewer than maxAnswers answers, all before the
- * limit (the answer that fills the step, or that comes at or after the limit, stores the stop). A stop is never before
- * the last answer or the time limit, whichever is first: a late answer inside the margin comes after a stop at the limit.
- */
-export function parseFactsSession(value: unknown): FactsSession | null {
-  if (!isRec(value) || !Number.isSafeInteger(value.grade) || !Number.isSafeInteger(value.seed) || !Array.isArray(value.answers)) return null;
-  const rules = rulesOf(value.rules);
-  const { endedMs } = value;
-  if (!rules || value.answers.length > rules.maxAnswers) return null;
-  const limit = limitMs(rules);
-  if (!(endedMs === null || isMs(endedMs, limit))) return null;
-  const answers: FactEntryV2[] = [];
-  for (const entry of value.answers as unknown[]) {
-    if (!isRec(entry) || !parseFactResponse(entry.response) || !isMs(entry.atMs, limit + rules.lateMs) || entry.atMs < lastAtMsOf(answers)) return null;
-    if (!(entry.browserMs === null || isMs(entry.browserMs, entry.atMs))) return null;
-    answers.push({ response: entry.response as string, atMs: entry.atMs, browserMs: entry.browserMs });
+/** The attempt a facts step belongs to: its facts come from this grade and seed, never from the stored step. */
+export interface FactsOwner { grade: number; seed: number }
+
+/** Two plain JSON values are the same: the same keys, the same items in order, the same numbers, text and literals. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameJson(item, b[i]));
+  if (isRec(a) || isRec(b)) {
+    if (!isRec(a) || !isRec(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && sameJson(a[k], b[k]));
   }
-  const last = lastAtMsOf(answers);
-  if (endedMs === null ? answers.length >= rules.maxAnswers || last >= limit : endedMs < Math.min(last, limit)) return null;
-  return { grade: value.grade as number, seed: value.seed as number, rules, answers, endedMs };
+  return a === b;
 }
 
-const lastAtMsOf = (answers: FactEntryV2[]) => answers.at(-1)?.atMs ?? 0;
+/** What a replay gives: the session rebuilt by the writer, and how many writes made it after the start. */
+export interface FactsReplay { session: FactsSession; writes: number }
+
+/**
+ * A stored session decoded by replay: the one rule for every stored step is that the writer (startFacts, submitFact,
+ * endFacts) makes it again. The replay starts a step from the owner's grade and seed (never the stored ones) on the
+ * stored rules, gives it each stored answer, in order, as the answer to the fact it is on, and, when `endWrite` says one
+ * of the step's writes was an end, gives it the stored stop through endFacts: first when the stop is the time limit (an
+ * end once the time is up comes before any late answer and stores the same step wherever it came), last otherwise (no
+ * answer is taken after an early end). The stored session is valid only if the rebuilt one is the same JSON, key for key;
+ * a refusal, a throw or any difference is null. So the decoder takes exactly what the writer makes, and a check added to
+ * the writer is a check on what is read.
+ */
+export function replayFactsSession(stored: unknown, owner: FactsOwner, endWrite: boolean): FactsReplay | null {
+  try {
+    return replay(stored, owner, endWrite);
+  } catch {
+    return null;
+  }
+}
+
+function replay(stored: unknown, owner: FactsOwner, endWrite: boolean): FactsReplay | null {
+  if (!isRec(stored) || !Array.isArray(stored.answers)) return null;
+  const rules = rulesOf(stored.rules);
+  const stop = stored.endedMs;
+  if (!rules || stored.answers.length > rules.maxAnswers || (endWrite && typeof stop !== "number")) return null;
+  let session = startFacts({ grade: owner.grade, seed: owner.seed, rules });
+  let writes = 0;
+  /** The end write: refused (false) when the step's stop is already stored, as the writer then stores nothing. */
+  const end = () => {
+    const ended = endFacts(session, stop as number);
+    if (ended === session) return false;
+    session = ended;
+    writes += 1;
+    return true;
+  };
+  const endFirst = endWrite && stop === limitMs(rules);
+  if (endFirst && !end()) return null;
+  const facts = drawFacts(owner.grade, owner.seed, stored.answers.length, rules);
+  for (const [i, entry] of (stored.answers as unknown[]).entries()) {
+    if (!isRec(entry)) return null;
+    const done = submitOn(session, { factId: facts[i].id, response: entry.response as string, atMs: entry.atMs as number, browserMs: entry.browserMs as number | null }, () => facts);
+    if (!done.ok) return null;
+    session = done.session;
+    writes += 1;
+  }
+  if (endWrite && !endFirst && !end()) return null;
+  return sameJson(session, stored) ? { session, writes } : null;
+}
+
+/** A stored session the writer can make for this owner, with or without an end write (replayFactsSession); null otherwise. */
+export function parseFactsSession(value: unknown, owner: FactsOwner): FactsSession | null {
+  return (replayFactsSession(value, owner, false) ?? replayFactsSession(value, owner, true))?.session ?? null;
+}

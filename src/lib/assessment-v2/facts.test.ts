@@ -400,8 +400,9 @@ describe("F11: a step stores at most maxAnswers answers", () => {
   });
 });
 
-describe("F9: a stored session is checked in full", () => {
-  const session = answerAt(startFacts({ grade: 4, seed: 6 }), SECOND);
+describe("F9: a stored session is decoded by replay through the writer", () => {
+  const OWNER = { grade: 4, seed: 6 };
+  const session = answerAt(startFacts(OWNER), SECOND);
   it.each([
     ["a valid session", session, true],
     ["a copy through JSON", JSON.parse(JSON.stringify(session)), true],
@@ -421,8 +422,14 @@ describe("F9: a stored session is checked in full", () => {
     ["a stop at 0 after an answer", { ...session, endedMs: 0 }, false],
     ["an answer at 120100 ms with no stop (the writer stores the stop with it)", { ...session, answers: [{ response: "", atMs: LIMIT + 100, browserMs: null }], endedMs: null }, false],
     ["a browser time of 100.5 ms on an answer received at 100 ms", { ...session, answers: [{ response: "", atMs: 100, browserMs: 100.5 }] }, false],
+    ["another seed than the attempt's (its answers would be marked on other facts)", { ...session, seed: 7 }, false],
+    ["another grade than the attempt's (a Grade 3 step loses the x and / facts)", { ...session, grade: 3 }, false],
+    ["an extra key on the session", { ...session, note: 1 }, false],
+    ["an extra key on an answer", { ...session, answers: [{ ...session.answers[0], factId: "f0" }] }, false],
+    ["an extra key on the rules", { ...session, rules: { ...session.rules, extra: 1 } }, false],
+    ["an answer with no browser time key", { ...session, answers: [{ response: session.answers[0].response, atMs: SECOND }] }, false],
   ])("%s", (_, value, valid) => {
-    const parsed = parseFactsSession(value);
+    const parsed = parseFactsSession(value, OWNER);
     expect(parsed !== null).toBe(valid);
     if (valid) expect(parsed).toEqual(session);
   });
@@ -436,7 +443,7 @@ describe("F9: a stored session is checked in full", () => {
     const late = lateDone.session;
     expect(late.answers.at(-1)!.atMs).toBe(LIMIT + 2 * SECOND);
     expect([full.endedMs, early.endedMs, late.endedMs]).toEqual([SECOND, SECOND, LIMIT]);
-    for (const stored of [full, early, late]) expect(parseFactsSession(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+    for (const stored of [full, early, late]) expect(parseFactsSession(JSON.parse(JSON.stringify(stored)), OWNER)).toEqual(stored);
   });
 
   // The class: the decoder takes exactly the sessions the writer (startFacts, submitFact, endFacts) can make.
@@ -466,8 +473,30 @@ describe("F9: a stored session is checked in full", () => {
 
   it("takes every session the writer makes, as it was stored", () => {
     fc.assert(fc.property(writtenSession, (written) => {
-      expect(parseFactsSession(throughJson(written))).toEqual(written);
+      expect(parseFactsSession(throughJson(written), written)).toEqual(written);
     }), { numRuns: 300 });
+  });
+
+  it("starts a step only on a grade and seed the decoder takes: one rule, in startFacts", () => {
+    for (const bad of [2 ** 53, -(2 ** 53), 1.5, NaN]) {
+      expect(() => startFacts({ grade: 4, seed: bad }), String(bad)).toThrow(/safe whole/);
+      expect(() => startFacts({ grade: bad, seed: 6 }), String(bad)).toThrow(/safe whole/);
+    }
+    const big = startFacts({ grade: 4, seed: Number.MAX_SAFE_INTEGER });
+    expect(parseFactsSession(JSON.parse(JSON.stringify(big)), big)).toEqual(big);
+  });
+
+  it("replays a full step of maxAnswers answers quickly enough to decode on every read", () => {
+    const facts = drawFacts(12, 4, 600);
+    let full = startFacts({ grade: 12, seed: 4 });
+    for (const [i, fact] of facts.entries()) {
+      const done = submitFact(full, { factId: fact.id, response: String(fact.answer), atMs: (i + 1) * 199, browserMs: 150 });
+      if (!done.ok) throw new Error(done.reason);
+      full = done.session;
+    }
+    const startedAt = performance.now();
+    expect(parseFactsSession(JSON.parse(JSON.stringify(full)), full)).toEqual(full);
+    expect(performance.now() - startedAt).toBeLessThan(250);
   });
 
   it("takes only whole server times: a fractional time is refused by the writer, never stored", () => {
@@ -495,12 +524,17 @@ describe("F9: a stored session is checked in full", () => {
     ["a stop is never past the limit", () => true, (s) => ({ ...s, endedMs: LIMIT + 1 })],
     ["a step holds at most maxAnswers answers", () => true, (s) => ({ ...s, answers: Array.from({ length: s.rules.maxAnswers + 1 }, () => ({ response: "", atMs: 0, browserMs: null })) })],
     ["the seed is a safe whole number", () => true, (s) => ({ ...s, seed: 2 ** 53 })],
+    ["the seed is the attempt's", () => true, (s) => ({ ...s, seed: s.seed + 1 })],
+    ["the grade is the attempt's", () => true, (s) => ({ ...s, grade: s.grade === 3 ? 4 : 3 })],
+    ["an answer is 1 to 3 digits or empty", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { response: "1234" })],
+    ["an answer is text", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { response: 7 })],
+    ["the session holds only the writer's keys", () => true, (s) => ({ ...s, extra: null })],
   ];
 
   it.each(BROKEN)("refuses a session that breaks the rule: %s", (_, canBreak, broken) => {
     fc.assert(fc.property(writtenSession, (written) => {
       fc.pre(canBreak(written));
-      expect(parseFactsSession(throughJson(broken(written)))).toBeNull();
+      expect(parseFactsSession(throughJson(broken(written)), written)).toBeNull();
     }), { numRuns: 150 });
   });
 });

@@ -40,7 +40,7 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       const attempt = attempts.get(id);
       if (!attempt) return null;
       const read = copy(attempt);
-      return { attempt: { ...read, facts: decodeFactsColumn(read.facts) }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
+      return { attempt: { ...read, facts: decodeFactsColumn(read.facts, read) }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
     },
     async insertAnswer(attemptId, answer, times) {
       const attempt = attempts.get(attemptId);
@@ -59,13 +59,13 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     },
     async completeAttempt(id, done, facts) {
       const attempt = attempts.get(id);
-      if (!attempt || attempt.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts), facts)) return false;
+      if (!attempt || attempt.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts, attempt), facts)) return false;
       attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: copy(done.result), flags: copy(done.flags) });
       return true;
     },
     async saveFacts(id, facts, expectedRevision) {
       const attempt = attempts.get(id);
-      if (attempt?.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts), expectedRevision)) return false;
+      if (attempt?.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts, attempt), expectedRevision)) return false;
       attempts.set(id, { ...attempt, facts: copy(facts) });
       return true;
     },

@@ -4,8 +4,8 @@
 // the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
 // and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500, global window 20261204201200).
 // The facts step is the facts column (20261205020002_assessment_v2_facts.sql), read as text so a JSON null stays apart
-// from SQL null, decoded in full (decodeFactsText) and written only over the revision it was read at; the completion is
-// guarded on the same revision.
+// from SQL null, decoded by replay from the row's grade and seed (decodeFactsText), and written only over the revision
+// it was read at (compared as a jsonb number); the completion is guarded on the same revision.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementRules } from "@/lib/assessment-v2";
@@ -40,13 +40,14 @@ const isStatus = (value: unknown): value is AttemptV2Status => ASSESSMENT_V2_STA
 
 function attemptOf(row: unknown): AttemptV2Row {
   if (!isRec(row) || !isStatus(row.status) || !isRec(row.rules) || !Array.isArray(row.ladder_versions)) throw new Error("assessment v2 attempt row is malformed");
+  const owner = { grade: int(row, "grade"), seed: int(row, "seed"), resumeUntil: text(row, "resume_until") };
   return {
-    id: text(row, "id"), accessTokenHash: text(row, "access_token_hash"), status: row.status, grade: int(row, "grade"), seed: int(row, "seed"),
+    id: text(row, "id"), accessTokenHash: text(row, "access_token_hash"), status: row.status, ...owner,
     rulesVersion: text(row, "rules_version"), rules: row.rules as unknown as PlacementRules, ladderVersions: row.ladder_versions as PinnedLevel[],
-    startedAt: text(row, "started_at"), lastAnswerAt: textOrNull(row, "last_answer_at"), resumeUntil: text(row, "resume_until"),
+    startedAt: text(row, "started_at"), lastAnswerAt: textOrNull(row, "last_answer_at"),
     completedAt: textOrNull(row, "completed_at"), result: isRec(row.result) ? (row.result as unknown as AttemptV2Result) : null,
     flags: isRec(row.flags) ? (row.flags as unknown as AttemptV2Flags) : null, parentId: textOrNull(row, "parent_id"), childId: textOrNull(row, "child_id"),
-    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: decodeFactsText(row.facts_text),
+    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: decodeFactsText(row.facts_text, owner),
   };
 }
 
@@ -84,7 +85,9 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
   /** Updates an attempt still in progress whose facts column matches `facts`; true when a row changed. */
   const updateOpen = async (what: string, id: string, patch: Rec, facts: FactsGuard): Promise<boolean> => {
     const update = db.from(ATTEMPTS).update(patch).eq("id", id).eq("status", "in_progress");
-    const guarded = facts === "any" ? update : facts === null ? update.is("facts", null) : update.eq("facts->>revision", String(facts));
+    // `facts->revision` is jsonb, so PostgREST compares it with the jsonb number sent (`eq.1`): numerically, as the
+    // decoder reads it (a stored 1.0 is 1). The text form (`->>`) would compare "1.0" with "1" and refuse every write.
+    const guarded = facts === "any" ? update : facts === null ? update.is("facts", null) : update.eq("facts->revision", facts);
     const { data, error } = await guarded.select("id");
     if (error) fail(what, error);
     return Array.isArray(data) && data.length > 0;

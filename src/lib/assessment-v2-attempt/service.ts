@@ -119,17 +119,25 @@ function reportSafely(report: ReportDamagedFacts | undefined, attemptId: string)
   }
 }
 
+/** The largest time a Date holds (8.64e15 ms either side of 1970). */
+const DATE_LIMIT_MS = 8.64e15;
+const isDateMs = (ms: number) => Number.isFinite(ms) && Math.abs(ms) <= DATE_LIMIT_MS;
+
 /**
  * The earliest time a completion may carry: never before the attempt started, its last placement answer, or the latest
  * time its facts step stored (the last fact answer, or the stop, whichever is later; a late answer comes after a stop at
- * the limit). Another server's clock may be behind the one that stored them.
+ * the limit). Another server's clock may be behind the one that stored them. It never throws: a time that is not one a
+ * Date holds is left out (the decoder already reads a facts step with such a time as damaged), so the completion then
+ * takes the server's time; with no time left, the floor is -Infinity.
  */
 function completionFloorMs(attempt: AttemptV2Row, answers: AttemptV2AnswerRow[]): number {
-  const placed = Math.max(Date.parse(attempt.startedAt), ...answers.map((a) => Date.parse(a.answeredAt)));
+  const times = [Date.parse(attempt.startedAt), ...answers.map((a) => Date.parse(a.answeredAt))];
   const { facts } = attempt;
-  if (facts === null || isFactsDamaged(facts)) return placed;
-  const { answers: factAnswers, endedMs } = facts.session;
-  return Math.max(placed, Date.parse(facts.startedAt) + Math.max(factAnswers.at(-1)?.atMs ?? 0, endedMs ?? 0));
+  if (facts !== null && !isFactsDamaged(facts)) {
+    const { answers: factAnswers, endedMs } = facts.session;
+    times.push(Date.parse(facts.startedAt) + Math.max(factAnswers.at(-1)?.atMs ?? 0, endedMs ?? 0));
+  }
+  return times.filter(isDateMs).reduce((latest, ms) => Math.max(latest, ms), -Infinity);
 }
 
 /** The facts result of a finishing attempt from the facts column it read: none for no step or a damaged one. */

@@ -4,6 +4,7 @@
 // 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500, global window 20261204201200), behind a real supabase-js client, plus a
 // client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -68,6 +69,8 @@ export interface FakeAttemptsDb {
   deleteParent(parentId: string): void;
   /** Child deletion: the foreign keys remove the child's attempts and answers. */
   deleteChild(parentId: string, childId: string): void;
+  /** The query of every PATCH sent, in order (filters as PostgREST receives them). */
+  patches: { table: string; params: URLSearchParams }[];
 }
 
 const ATTEMPT_DEFAULTS = {
@@ -77,20 +80,42 @@ const ATTEMPT_DEFAULTS = {
 /** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
 export const JSONB_NULL: Rec = Object.freeze({ jsonbNull: true });
 
-/** A column, or a `column->>key` text field of a JSON column (null when the column or the key is missing). */
+/** A jsonb value stored as this exact text, as Postgres keeps it (a number written `1.0` stays `1.0` in `::text`). */
+export class JsonbText {
+  constructor(readonly text: string) {}
+}
+
+/** A stored jsonb column as JSON. */
+const jsonOf = (value: unknown): unknown => (value === JSONB_NULL ? null : value instanceof JsonbText ? JSON.parse(value.text) : value);
+const isJsonPath = (col: string) => col.includes("->") && !col.includes("->>");
+
+/**
+ * A column, a `column->>key` text field of a JSON column (null when the column or the key is missing), or a
+ * `column->key` jsonb field (undefined when missing).
+ */
 function valueAt(row: Rec, col: string): unknown {
+  if (isJsonPath(col)) {
+    const [column, field] = col.split("->");
+    const json = jsonOf(row[column]);
+    return typeof json === "object" && json !== null && !Array.isArray(json) && field in json ? (json as Rec)[field] : undefined;
+  }
   const [column, field] = col.split("->>");
   if (field === undefined) return row[column];
+  if (row[column] instanceof JsonbText) throw new Error(`${col} on a jsonb text value is not modelled`);
   if (row[column] === JSONB_NULL) return null;
   const json = row[column];
   return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
 }
 
-/** Rows matching every `col=eq.value` filter of the query. */
+/** Rows matching every `col=eq.value` filter of the query; a `column->key` filter compares jsonb values (1.0 = 1). */
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
     const value = valueAt(row, col);
+    if (isJsonPath(col)) {
+      if (!filter.startsWith("eq.") || value === undefined || !isDeepStrictEqual(value, JSON.parse(filter.slice(3)))) return false;
+      continue;
+    }
     if (filter === "is.null") {
       if (value !== null && value !== undefined) return false;
       continue;
@@ -107,8 +132,8 @@ function selected(row: Rec, item: string): [string, unknown] {
   if (!found || (found[3] !== undefined && found[3] !== "text")) throw new Error(`select ${item} is not modelled`);
   const [, alias, column, cast] = found;
   const value = row[column];
-  if (cast === undefined) return [alias ?? column, value === JSONB_NULL ? null : value];
-  const asText = value === JSONB_NULL ? "null" : value === null || value === undefined ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (cast === undefined) return [alias ?? column, jsonOf(value)];
+  const asText = value === JSONB_NULL ? "null" : value instanceof JsonbText ? value.text : value === null || value === undefined ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
   return [alias ?? column, asText];
 }
 
@@ -126,6 +151,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
   const attempts: Rec[] = [];
   const answers: Rec[] = [];
   const resumeSends: Rec[] = [];
+  const patches: FakeAttemptsDb["patches"] = [];
   let resumeSendId = 0;
   const children: Rec[] = [];
   const workbooks: Rec[] = [];
@@ -283,6 +309,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       return represent ? reply([pick(row, select)]) : json(201, null);
     }
     if (method === "PATCH") {
+      patches.push({ table, params: new URLSearchParams(url.searchParams) });
       const patch = JSON.parse(String(init?.body)) as Rec;
       const hit = rows.filter((row) => matches(row, url.searchParams));
       for (const row of hit) Object.assign(row, JSON.parse(JSON.stringify(patch)));
@@ -312,7 +339,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     remove(attempts, (a) => a.parent_id === parentId);
   };
   const deleteChild = (parentId: string, childId: string) => dropChildren((c) => c.id === childId && c.parent_id === parentId);
-  return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild };
+  return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild, patches };
 }
 
 /** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */
