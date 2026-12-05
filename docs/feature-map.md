@@ -46,8 +46,8 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | --- | --- | --- |
 | Assessment Start Screen | `/account/start/[child]` | `src/lib/assessment/attempt.ts` (`AS2`) |
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
-| Child Placement Test v2 | `/start/test`, `/start/resume` | Start, Rules, one question per screen with the answer pad, End (UNI-321); `src/components/placement-v2.tsx`, `src/lib/assessment-v2-attempt/test-screen.ts`; `/start/resume` opens a resume link (token moved from the address into the tab's sessionStorage), a reload, or a signed-in parent's own attempt; `/start/*` sends no referrer; `ASSESSMENT_V2_ENABLED` (not found unless open) |
-| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`) |
+| Child Placement Test v2 | `/start/test`, `/start/resume` | Start, Rules, one question per screen with the answer pad, End (UNI-321); after End the parent card (email), region and 3 goal questions, then one claim and the report (UNI-345, `src/components/placement-v2-parent.tsx`; a signed-in parent's own attempt gets only a report link); `src/components/placement-v2.tsx`, `src/lib/assessment-v2-attempt/test-screen.ts`; `/start/resume` opens a resume link (token moved from the address into the tab's sessionStorage), a reload, or a signed-in parent's own attempt; `/start/*` sends no referrer; `ASSESSMENT_V2_ENABLED` (not found unless open) |
+| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`); `?ready=1` adds the "Placement report ready" banner after the test (UNI-345) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 

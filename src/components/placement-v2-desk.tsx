@@ -58,7 +58,7 @@ export function Wordmark() {
   );
 }
 
-function DeskTop({ meta, right }: { meta?: string; right?: ReactNode }) {
+export function DeskTop({ meta, right }: { meta?: string; right?: ReactNode }) {
   return (
     <header className="pv2-top">
       <span className="pv2-top-left">
@@ -70,7 +70,7 @@ function DeskTop({ meta, right }: { meta?: string; right?: ReactNode }) {
   );
 }
 
-const Eyebrow = ({ children }: { children: ReactNode }) => <span className="pv2-eyebrow">{children}</span>;
+export const Eyebrow = ({ children }: { children: ReactNode }) => <span className="pv2-eyebrow">{children}</span>;
 
 function DeviceNote() {
   return (
@@ -186,7 +186,7 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
   );
 }
 
-/** End: a celebration only (D9). The parent's card below it comes with UNI-343, through `children`. */
+/** End: a celebration only (D9). The parent's card below it comes through `children` (placement-v2-parent.tsx, UNI-345). */
 export function EndScreen({ name, children }: { name: string | null; children?: ReactNode }) {
   return (
     <>

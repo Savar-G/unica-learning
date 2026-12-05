@@ -15,7 +15,7 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
-import { V2ReportCard } from "@/components/report-v2";
+import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import type { ReportSrc } from "@/lib/next-step";
@@ -54,7 +54,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
   const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled" });
+  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1" });
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
@@ -104,13 +104,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
+ * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report.
  */
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean }) {
   const v2 = await loadV2ReportView(adminClient(), parent, id);
   if (v2.status === "not_found") notFound();
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+      {v2.status === "found" && ctx.ready && <V2ReportReady childName={v2.report.view.childName} />}
       {v2.status === "found"
         ? <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

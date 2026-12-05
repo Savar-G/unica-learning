@@ -13,8 +13,9 @@ import {
   attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
-import { EndScreen, NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
+import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
+import { ParentFinish } from "@/components/placement-v2-parent";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
 
 export const SAVE_FAILED = "Something went wrong, and your answer is not saved yet. Press Submit to try again.";
@@ -24,7 +25,8 @@ export const TAB_NOT_KEPT = `This browser cannot keep the test open after a relo
 
 /**
  * Where the test is. The timed facts step (UNI-322) goes between "rules" and the first "question": `begin` is the seam.
- * The parent's card after "end" comes with UNI-343. "opening": the attempt is read with the token this tab keeps.
+ * After "end" the parent finishes on the same device (placement-v2-parent.tsx, UNI-345). "opening": the attempt is read
+ * with the token this tab keeps.
  */
 type Stage =
   | { name: "start" }
@@ -78,7 +80,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const opening = props.mode === "resume" ? props.opening : null;
   const [attempt, setAttempt] = useState<AttemptRef | null>(() => {
     if (opening?.kind === "test") return { attemptId: opening.attemptId, token: opening.token };
-    if (opening?.kind === "end") return { attemptId: opening.attemptId, token: null };
+    if (opening?.kind === "end") return { attemptId: opening.attemptId, token: opening.token };
     return null;
   });
   const [stage, setStage] = useState<Stage>(() => (opening ? firstStage(opening) : { name: "start" }));
@@ -119,7 +121,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const onFrame = (node: HTMLDivElement | null) => {
     if (!node || !opening || arrived.current) return;
     arrived.current = true;
-    if (opening.kind === "test" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
+    if (opening.kind !== "tab" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
   };
@@ -190,7 +192,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <EndScreen name={name ?? null} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} />;
     const questionId = stage.view.question.question.id;
     return (
       <QuestionScreen

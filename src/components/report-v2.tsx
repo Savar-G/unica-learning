@@ -96,3 +96,22 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
     </article>
   );
 }
+
+/**
+ * UNI-345: the banner over the report when the parent's last step after the test opens it. A server component, outside
+ * the report card, so the report itself is unchanged.
+ */
+export function V2ReportReady({ childName }: { childName: string | null }) {
+  return (
+    <div className="rpt-ready" role="status" data-part="report-ready">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="11" fill="currentColor" />
+        <path d="M7 12.5L10.5 16L17 9" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <p>
+        <strong>Placement report ready</strong>
+        <span>{childName ? `${childName}'s` : "Your child's"} report is below.</span>
+      </p>
+    </div>
+  );
+}

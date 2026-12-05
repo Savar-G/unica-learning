@@ -8,6 +8,7 @@ import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
+import { reportPathOf } from "./test-client";
 import { verifyAttemptToken } from "./token";
 import { V2_MAX_GRADE, V2_MIN_GRADE } from "./types";
 
@@ -22,7 +23,6 @@ export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: numbe
 export interface ClaimedV2 { ok: true; attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
 const refuse = (code: ClaimV2ErrorCode, message: string): ClaimV2Error => ({ ok: false, code, status: STATUS[code], message });
-export const reportPathOf = (attemptId: string) => `/account/report/${attemptId}`;
 
 /** Who the child is: one of the parent's children, or a new child by first name. */
 export type ClaimChild = { existingChildId: string } | { firstName: string };

@@ -6,8 +6,10 @@ import { markAnswerV2 } from "./marking";
 import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, boxHintVisible, doneDots, emptyBoxes,
-  endHeading, isTwoBox, moveFocus, pressBox, progressLabel, serverBoxes, type AnswerForm, type Boxes, type PadKey,
+  EMAIL_MAX, PARENT_QUESTION_COUNT, emailAddress, endHeading, goalQuestionText, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
+  type AnswerForm, type Boxes, type PadKey,
 } from "./test-screen";
+import { GOAL_QUESTIONS } from "@/lib/child-goals";
 
 const FORMS: readonly AnswerForm[] = ["number", "fraction", "quotient_remainder"];
 const KEYS: Record<AnswerForm, QuestionAnswer> = {
@@ -148,5 +150,41 @@ describe("what the question screen says", () => {
   it("names the child at the end when it can (D9)", () => {
     expect(endHeading("Asha")).toBe("Great job, Asha. You did it!");
     expect(endHeading(null)).toBe("Great job. You did it!");
+  });
+});
+
+describe("the parent's steps after the test (UNI-345)", () => {
+  // P5: the region is question 1, so every goal question's count includes it.
+  it.each([
+    [1, "the region", "For parents · Question 1 of 4"],
+    [2, "the main goal", "For parents · Question 2 of 4"],
+    [3, "the feeling about math", "For parents · Question 3 of 4"],
+    [4, "the math help now", "For parents · Question 4 of 4"],
+  ])("numbers step %i (%s) out of every parent question", (n, _step, eyebrow) => {
+    expect(parentEyebrow(n)).toBe(eyebrow);
+  });
+
+  it("counts the region step and one step per goal question", () => {
+    expect(PARENT_QUESTION_COUNT).toBe(1 + GOAL_QUESTIONS.length);
+    expect(PARENT_QUESTION_COUNT).toBe(4);
+  });
+
+  it.each([
+    ["parent@example.com", "parent@example.com"],
+    ["  parent@example.com ", "parent@example.com"],
+    ["parent@example", null],
+    ["pa rent@example.com", null],
+    ["parent@exa\0mple.com", null],
+    [`${"a".repeat(EMAIL_MAX)}@example.com`, null],
+    ["", null],
+    [42, null],
+  ])("reads %j as the address %j", (value, address) => {
+    expect(emailAddress(value)).toBe(address);
+  });
+
+  it("puts the child's first name in a goal question, or \"your child\" when this device has none", () => {
+    expect(goalQuestionText(GOAL_QUESTIONS[0].question, "Asha")).toBe("What is your main goal for Asha in math?");
+    expect(goalQuestionText(GOAL_QUESTIONS[1].question, " ")).toBe("How does your child feel about math right now?");
+    expect(goalQuestionText(GOAL_QUESTIONS[2].question, null)).toBe("What math help does your child get now, other than school?");
   });
 });

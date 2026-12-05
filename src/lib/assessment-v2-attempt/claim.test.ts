@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHILDREN } from "@/lib/account";
+import { MATH_FEELINGS, MATH_HELPS, SIGNUP_GOALS } from "@/lib/learning-style";
 
 vi.mock("server-only", () => ({}));
 
 const { fakeAttemptsDb } = await import("./attempt.fixtures");
-const { claimAttemptV2 } = await import("./claim");
+const { CLAIM_FIRST_NAME_MAX, claimAttemptV2, parseClaimBody } = await import("./claim");
+const { REGION_SUBDIVISIONS } = await import("./regions");
+const { claimBodyOf } = await import("./test-client");
 const { claimAttemptRoute } = await import("./claim-route");
 const { memoryClaimV2Store, supabaseClaimV2Store } = await import("./claim-store");
 const { memoryAssessmentV2Store } = await import("./memory-store");
@@ -308,6 +312,35 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
+  });
+
+  // UNI-345: the parent's screens after the test send one claim; the route saves exactly what they collected.
+  it("saves the parent screens' claim body through the route: a new child with the name, region and goals", async () => {
+    const { id, token } = env.seed({ grade: 6 });
+    const body = claimBodyOf({ firstName: " Kai ", region: { country: "US", subdivision: "WA" }, goals: { goal: "next_grade", feeling: "enjoys", help: "app" } });
+    const res = await claimAttemptRoute(
+      new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }),
+      id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: PARENT, emailVerified: true }), () => ({ store: env.store, now: () => T0 }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ attemptId: id, alreadyClaimed: false, reportPath: `/account/report/${id}` });
+    expect(env.children()).toEqual([expect.objectContaining({
+      parent_id: PARENT, first_name: "Kai", grade: 6, country: "US", subdivision: "WA", province: "other", learning_goal: "next_grade", math_feeling: "enjoys", math_help: "app",
+    })]);
+  });
+});
+
+describe("the parent screens' claim body (UNI-345)", () => {
+  const regions = Object.entries(REGION_SUBDIVISIONS).flatMap(([country, subs]) => Object.keys(subs).map((subdivision) => ({ country, subdivision })));
+  const ids = (list: readonly { id: string }[]) => fc.constantFrom(...list.map((o) => o.id));
+  const name = fc.string({ minLength: 1, maxLength: CLAIM_FIRST_NAME_MAX }).filter((n) => n.trim().length > 0 && !n.includes("\0"));
+
+  it("is accepted for every region, every answer and any first name, and carries no email or existing child", () => {
+    fc.assert(fc.property(fc.constantFrom(...regions), ids(SIGNUP_GOALS), ids(MATH_FEELINGS), ids(MATH_HELPS), name, (region, goal, feeling, help, firstName) => {
+      const body = claimBodyOf({ firstName: ` ${firstName} `, region: region as never, goals: { goal, feeling, help } as never });
+      expect(Object.keys(body).sort()).toEqual(["firstName", "goals", "region"]);
+      expect(parseClaimBody(body)).toEqual({ child: { firstName: firstName.trim() }, region, goals: { goal, feeling, help } });
+    }));
   });
 });
 

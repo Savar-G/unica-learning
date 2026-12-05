@@ -1,6 +1,9 @@
-// The browser side of the v2 attempt routes (UNI-321): start, read, answer and "email me a link to finish later". Every
-// request has a time limit and none is ever sent again by itself: a failure goes back to the screen, and only the
-// child's next press tries again. No server imports: safe for the browser and for tests.
+// The browser side of the v2 attempt routes (UNI-321): start, read, answer, "email me a link to finish later" and the
+// parent's claim after the test (UNI-345). Every request has a time limit and none is ever sent again by itself: a
+// failure goes back to the screen, and only the next press tries again. No server imports: safe for the browser and tests.
+import type { ChildGoals } from "@/lib/child-goals";
+import type { ClaimV2ErrorCode } from "./claim";
+import type { Region } from "./regions";
 import type { AttemptV2ErrorCode, AttemptV2View } from "./types";
 
 /** The longest the screen waits for one request, so a server that hangs never holds Submit with no way forward. */
@@ -10,7 +13,9 @@ export const REQUEST_LIMIT_MS = 45_000;
 export interface AttemptRef { attemptId: string; token: string | null }
 
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
-export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: AttemptV2ErrorCode | "network" | "store_failed"; message: string | null };
+export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null };
+/** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), or "network". */
+export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed";
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
@@ -24,7 +29,7 @@ export type StartReply = InProgressView & { token: string };
  */
 export type ResumeOpening =
   | { kind: "test"; attemptId: string; token: string | null; view: InProgressView }
-  | { kind: "end"; attemptId: string }
+  | { kind: "end"; attemptId: string; token: string | null }
   | { kind: "tab"; attemptId: string };
 
 async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null }): Promise<V2Reply<T>> {
@@ -40,7 +45,7 @@ async function request<T>(url: string, init: { method: "GET" | "POST"; body?: un
     return {
       ok: false,
       status: res.status,
-      error: typeof error.error === "string" ? (error.error as AttemptV2ErrorCode) : "store_failed",
+      error: typeof error.error === "string" ? (error.error as V2ReplyError) : "store_failed",
       message: typeof error.message === "string" ? error.message : null,
     };
   } catch {
@@ -62,6 +67,22 @@ export interface AnswerBody { questionId: string; boxes: string[]; timeMs: numbe
 export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token });
 
 export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
+
+/** The parent's report of a claimed attempt (UNI-323). */
+export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
+/** The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). */
+export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
+
+/** What the parent gives after the test (UNI-345): a first name for a new child, the region and the three goal answers. */
+export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals }
+export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
+
+/** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
+export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
+
+/** Saves a finished attempt to the signed-in parent (UNI-318), by its token: one request, never sent again by itself. */
+export const claimAttempt = (ref: AttemptRef, fields: ClaimFields) =>
+  request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, { method: "POST", body: claimBodyOf(fields), token: ref.token });
 
 /** The emailed resume link's page and query (resumeLinkUrl): the token rides in the link, and the page takes it out of the address. */
 export const resumeLinkPath = (ref: { attemptId: string; token: string }): string =>

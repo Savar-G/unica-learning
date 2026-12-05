@@ -91,6 +91,7 @@ export async function resumePageState(params: { get(key: string): string | null 
     throw new Error(`assessment v2 resume: ${read.code}`);
   }
   if (read.view.status === "expired") return { kind: "expired" };
-  if (read.view.status === "completed") return { kind: "end", attemptId };
+  // The End screen keeps the address's token: the parent's claim after the test needs it (UNI-345). The owner's is null.
+  if (read.view.status === "completed") return { kind: "end", attemptId, token };
   return { kind: "test", attemptId, token, view: read.view };
 }

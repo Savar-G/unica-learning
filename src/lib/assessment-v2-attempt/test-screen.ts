@@ -1,5 +1,9 @@
 // The child's v2 test screens (UNI-321), the parts with no React: the answer pad and its boxes, the arrow keys that switch
-// boxes, when the box hint shows, the progress row and the end line. No server imports: safe for the browser and tests.
+// boxes, when the box hint shows, the progress row and the end line; then the parent's steps after the test (UNI-345).
+// No server imports: safe for the browser and tests.
+import { GOAL_QUESTIONS } from "@/lib/child-goals";
+import { EMAIL } from "@/lib/signup";
+import { hasNul } from "./http";
 import { boxesProblem } from "./marking";
 import type { PublicQuestionV2 } from "./types";
 
@@ -99,3 +103,22 @@ export const doneDots = (answered: number): number => Math.min(PROGRESS_DOTS - 1
 
 /** The end screen's heading (D9). */
 export const endHeading = (name: string | null): string => (name ? `Great job, ${name}. You did it!` : "Great job. You did it!");
+
+/** The parent's questions after the End screen (UNI-345): the region first, then each goal question, one per screen. */
+export const PARENT_QUESTION_COUNT = 1 + GOAL_QUESTIONS.length;
+
+/** The eyebrow of parent question `n` (1 is the region): every count includes the region step (P5). */
+export const parentEyebrow = (n: number): string => `For parents · Question ${n} of ${PARENT_QUESTION_COUNT}`;
+
+/** The longest address an email column holds anywhere on the site. */
+export const EMAIL_MAX = 320;
+
+/** The address, trimmed, or null when it cannot be an email address. */
+export function emailAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim();
+  return email.length <= EMAIL_MAX && !hasNul(email) && EMAIL.test(email) ? email : null;
+}
+
+/** A goal question with the child's first name in it, or "your child" when this device has none. */
+export const goalQuestionText = (question: string, name: string | null): string => question.replace("{name}", name?.trim() || "your child");
