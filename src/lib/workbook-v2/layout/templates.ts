@@ -2,9 +2,11 @@
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
-import type { Item, Shape } from "../shapes/shape";
 import { deepFrozen } from "./copies";
+import { needsOf, type Needs } from "./template-needs";
 import { openVariant, withExample } from "./variants";
+
+export { needsOf, type Needs } from "./template-needs";
 
 export interface PageFrame {
   heading: Rect;
@@ -67,9 +69,6 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
-
-/** How large a question is, in each way that a template cares about. */
-export type Needs = Readonly<Record<string, number>>;
 
 /** One side of a template. `example` is the panel of a worked example above the questions, on a template that has one. */
 export interface TemplateSide<P extends ItemPlace = ItemPlace> { frame: PageFrame; places: P[]; example?: Rect }
@@ -517,44 +516,6 @@ export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) 
  */
 export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
-const answerSize = (parts: Answer["parts"]): number => parts.reduce((most, part) => Math.max(most, part.value.length), 0);
-
-/** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
-export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
-  const answer = answerSize(parts);
-  if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
-  if (face.kind === "bracket") return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": answer, "lines of work": face.workLines };
-  // A figure asks only for its bars, so that the question with the most bars is the largest one: each bar holds any number
-  // that a shape prints there, and the bank check measures each one. The page rules check the width of the answer area.
-  if (face.kind === "figure") return { bars: face.figure.parts.length };
-  // The flow text and the unit are measured by the typesetter (checks/fit.ts) and by the bank check, word by word.
-  if (face.kind === "story") return { "characters in an answer": answer };
-  if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
-  // Older token layouts share a character limit between their numbers and blanks.
-  const separateAnswer = face.kind === "equation" && holds?.["characters in an answer"] !== undefined;
-  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), separateAnswer ? 0 : answer);
-  if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
-  const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
-  // A row of place names needs room for every place it can ask for in that row.
-  const withPlaceName = parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
-  return separateAnswer ? { ...withPlaceName, "characters in an answer": answer } : withPlaceName;
-}
-
-/** For a listed equation row the prompt and answer may reach their limits on different questions. */
-export function oversizedEquationAnswer(template: PageTemplate, shape: Shape, limits: unknown): Item<unknown> | null {
-  const capacity = template.holds["characters in an answer"];
-  if (capacity === undefined || !template.faces.includes("equation")) return null;
-  let widest: Item<unknown> | null = null;
-  let width = capacity;
-  for (const question of shape.list?.(limits) ?? []) {
-    const answer = shape.answer(question);
-    const size = answerSize(answer.parts);
-    if (size <= width) continue;
-    width = size;
-    widest = { question, answer };
-  }
-  return widest;
-}
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
 export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {

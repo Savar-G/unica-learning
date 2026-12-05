@@ -1,6 +1,7 @@
 // The fit checks of the harness: the form of each question, and the templates that hold it. They use the function of the bank.
 import type { Answer, Face } from "../contract";
-import { fitProblem, needsOf, oversizedEquationAnswer, supportsGraphTemplate, tokensOf, type Needs, type PageTemplate } from "../layout/templates";
+import { needsOf, oversizedEquationAnswer, type Needs } from "../layout/template-needs";
+import { fitProblem, supportsGraphTemplate, tokensOf, type PageTemplate } from "../layout/templates";
 import type { Shape } from "../shapes";
 import { formsOf } from "../shapes/shape";
 import type { Limits, Rows } from "./shape-registration";

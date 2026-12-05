@@ -3,7 +3,8 @@
 import { PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
-import { fitProblem, oversizedEquationAnswer, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { oversizedEquationAnswer } from "../layout/template-needs";
+import { fitProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits } from "../shapes/story";
