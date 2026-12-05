@@ -1,10 +1,12 @@
-// The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
+// The layout rules of a page. They read the page model and the items, so a wrong template fails. Only the fact width reads
+// the columns of the page's template, and the level check proves that the page prints the template of its plan.
 import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
+import { TEMPLATES } from "../layout/templates";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -370,18 +372,46 @@ function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell):
   tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
 }
 
+/** The columns of a side of a template, from the slots of its places: the left and the right edge of each one. */
+function columnsOf(template: string, side: PageModel["side"]): { x: number; right: number }[] | null {
+  const places = TEMPLATES.get(template)?.sides[side].places;
+  if (!places) return null;
+  const columns: { x: number; right: number }[] = [];
+  for (const { slot } of places) {
+    const column = columns.find((c) => near(c.x, slot.x));
+    if (column) column.right = Math.max(column.right, right(slot));
+    else columns.push({ x: slot.x, right: right(slot) });
+  }
+  return columns;
+}
+
 /**
- * Short facts with at least two questions can reach both outer quarters of the printable width. This holds for every
- * template of the fact grid: with or without answer boxes, and on an example sheet. A question uses what it prints and
- * its answer areas, which print nothing on a page with no answer boxes.
+ * Short facts with at least two questions can reach both outer quarters of the printable width, and they use two columns
+ * of the template: the label and the answer areas of each fact stand in one column, and each column has a fact. This holds
+ * for every template of the fact grid: with or without answer boxes, and on an example sheet. A question uses what it
+ * prints and its answer areas, which print nothing on a page with no answer boxes.
  */
-function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell): void {
-  if (templateFamily(page.template) !== "facts" || count < 2) return;
+function checkFactWidth(page: PageModel, live: Rect, onPage: readonly BookItem[], tell: Tell): void {
+  if (templateFamily(page.template) !== "facts" || onPage.length < 2) return;
   const used = page.regions.filter((r) => r.item !== null).flatMap((r) => [...r.ink.map((ink) => ink.rect), ...(r.role === "answer" ? [r.rect] : [])]);
   const quarter = live.w / 4;
   if (!used.some((r) => r.x < live.x + quarter) || !used.some((r) => right(r) > right(live) - quarter)) {
     tell("the facts leave a large unused side margin");
   }
+  const columns = columnsOf(page.template, page.side);
+  if (!columns) {
+    tell(`the template "${page.template}" is not a template of the bank`);
+    return;
+  }
+  const filled = new Set<number>();
+  for (const item of onPage) {
+    const own = page.regions.filter((r) => r.item === item.id && (r.role === "label" || r.role === "answer"));
+    const at = own.length === 0 ? -1 : columns.findIndex((c) => own.every(({ rect }) => rect.x >= c.x - EPSILON && right(rect) <= c.right + EPSILON));
+    if (at < 0) tell(`question ${item.number} does not have its label and its answer areas in one column of the template "${page.template}"`);
+    else filled.add(at);
+  }
+  const wanted = Math.min(columns.length, 2);
+  if (filled.size < wanted) tell(`the facts use ${filled.size} of the columns of the template "${page.template}", and ${onPage.length} facts must use ${wanted}`);
 }
 
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
@@ -458,7 +488,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[]): string[]
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   checkColumns(page, onPage, tell);
-  checkFactWidth(page, live, onPage.length, tell);
+  checkFactWidth(page, live, onPage, tell);
   checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");

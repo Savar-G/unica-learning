@@ -1,7 +1,8 @@
 // Check 3 of each book, the level (architecture 11.3): every sheet belongs to the child's level (its snapshot); the pages
-// print the planned sheets in their order, front then back, and only the first page of a day has a time log; in a whole
-// planned book the sheets are in the order of the snapshot with repeats first, and each day has the pages a day set for
-// this book (product spec 7.2). The order is the place of a sheet in the snapshot: no level is named or compared.
+// print the planned sheets in their order, front then back, each side in its planned template, and only the first page
+// of a day has a time log; in a whole planned book the sheets are in the order of the snapshot with repeats first, and
+// each day has the pages a day set for this book (product spec 7.2). The order is the place of a sheet in the snapshot:
+// no level is named or compared.
 import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, isWholeDay } from "../assemble/plan-book";
 import type { PageModel, Side } from "../contract";
@@ -88,8 +89,9 @@ export function checkLevel(input: LevelInput): BookFinding[] {
 }
 
 /**
- * The pages print the planned sheets in their order, the front then the back of each, and only the front of a sheet that
- * starts a day has a time log. The days and the order of the plan are only true of the book when its pages follow them.
+ * The pages print the planned sheets in their order, the front then the back of each, each side in the template of the
+ * plan, and only the front of a sheet that starts a day has a time log. The days and the order of the plan are only true
+ * of the book when its pages follow them.
  */
 function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[], tell: ReturnType<typeof finder>): void {
   const wanted = sheets.flatMap((one) => SIDES.map((side) => ({ ...one, side })));
@@ -101,6 +103,9 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
       tell("page-order", pagePlace(page), `page ${i + 1} of the book prints the ${page.side} of attempt ${page.attempt} of "${page.sheetId}", and the plan has the ${plan.side} of attempt ${plan.attempt} of "${plan.sheet.id}" there`);
       return;
     }
+    // Each page prints the template that the plan gives its side, so the page rules judge it by the template of the plan.
+    const planned = plan.sheet[plan.side].template.id;
+    if (page.template !== planned) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${planned}" for the ${plan.side} of "${plan.sheet.id}"`);
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;
     if (starts && !log) tell("day-start", pagePlace(page), "the first page of a day has no time log");

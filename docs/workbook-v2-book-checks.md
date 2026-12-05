@@ -44,6 +44,7 @@ Layout check, sheet "times-facts", page 121, slot "answer-3": the image has ink 
 | Layout | `page-count` | A whole book whose pages and 4 cover pages are not a multiple of 4, or more than 120 (`MAX_TOTAL_PAGES`) |
 | Level | `in-level` | A sheet, page or question of a sheet that is not in the snapshot of the child's level |
 | Level | `page-order` | Pages that do not print the planned sheets in their order, front then back (every book) |
+| Level | `page-template` | A page whose template id is not the template that the plan gives its side, for every template (every book) |
 | Level | `day-start` | A first page of a day with no time log, or another page with one, read in the order of the pages (every book; `planBook` checks it before drawing too) |
 | Level | `repeats-first`, `order` | In a whole book: a repeat after a new sheet, or repeats or new sheets out of snapshot order |
 | Level | `pages-a-day` | In a whole book: a day whose sheet count differs from the [rounded schedule for that physical book](workbook-v2-assembler.md#book-size), or a first sheet that does not start a day. `planNextBook` refuses a book that breaks this rule (`wrongDay` in `assemble/plan-book.ts`), for example a short queue that leaves 2 sheets at 6 pages a day |

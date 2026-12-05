@@ -13,6 +13,7 @@ import type { BookHistory } from "../build/book-history";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
+import { shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
@@ -468,6 +469,24 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     const pages = [...rest.slice(0, 2), front, back, ...rest.slice(2)];
     const finding = named(checkLevel({ ...weak, pages }), "level", "page-order", { page: pages[0].page, sheet: pages[0].sheetId, slot: "page" });
     expect(finding.message).toMatch(/^page 1 of the book prints the front of attempt \d+ of ".+", and the plan has the front of attempt 2 of ".+" there$/);
+  });
+
+  it("stops a page that prints another template than the plan of its side, though the page breaks no page rule", async () => {
+    const planOf = (template: string) => {
+      const plan = planBook(shortFactsInput(template));
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return plan;
+    };
+    // The plan has the open example sheet; the pages print the boxed fact grid, with no worked example and two answer boxes.
+    const planned = planOf("example-facts-2x7-open");
+    const emitted = planOf("facts-2x10");
+    expect(checkBook(bookCheckInput(planned, await fakeRenderer().render(planned.pages), PART_OF_BOOK))).toEqual([]);
+    const swapped = { ...bookCheckInput(emitted, await fakeRenderer().render(emitted.pages), PART_OF_BOOK), ...planned.source };
+    const findings = checkBook(swapped);
+    expect(findings.map((f) => [f.check, f.rule, f.page])).toEqual(emitted.pages.map((p) => ["level", "page-template", p.page]));
+    const [front] = emitted.pages;
+    const finding = named(findings, "level", "page-template", { sheet: front.sheetId, page: front.page, slot: "page" });
+    expect(finding.message).toBe(`page 1 of the book prints the template "facts-2x10", and the plan has the template "example-facts-2x7-open" for the front of "${front.sheetId}"`);
   });
 
   it("stops a first page of a day with no time log", () => {
