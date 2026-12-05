@@ -14,6 +14,8 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { parabolaVertexFacts } from "./registrations/parabola-vertex";
+import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
 import { lineGridRegistration } from "./registrations/graph-line-grid";
@@ -108,6 +110,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineSlopeRegistration,
   lineEquationRegistration,
   parabolaGridRegistration,
+  parabolaVertexFacts,
+  parabolaFeatureFacts,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,

@@ -12,6 +12,7 @@ import { lineIntersections } from "./line-intersections";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
+import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
@@ -104,6 +105,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineSlope,
   lineEquation,
   parabolaGrid,
+  parabolaVertex,
+  parabolaFeature,
   vertexForm,
   pointSlope,
   lineIntercept,
