@@ -74,7 +74,7 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
     {result && <section aria-label="Check result">
       {result.stopped && <p role="alert" className="adm-note">The check stopped: {result.stopped}</p>}
       {result.problems.length === 0
-        ? !result.stopped && <p role="status">No problems. {result.drawn} {result.drawn === 1 ? "sheet was" : "sheets were"} drawn with every seed.</p>
+        ? !result.stopped && <p role="status">No problems. {result.drawn} {result.drawn === 1 ? "sheet was" : "sheets were"} planned with every seed, and sample questions were drawn.</p>
         : <><p role="status"><b>{result.problems.length} {result.problems.length === 1 ? "problem" : "problems"}</b> to fix before the level can freeze:</p>
           <ul>{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
       <CapacityTable capacity={result.capacity} />

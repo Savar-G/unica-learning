@@ -49,10 +49,10 @@ describe("the page's choices", () => {
     expect(parseBankQuery(params, [level("lv-3"), level("lv-4")])).toMatchObject({ levelId: null, unknownLevel: true });
   });
 
-  it("compares the two versions asked for, older first, or the latest two when none is asked for", () => {
+  it("compares the two versions asked for in the direction asked for, or the latest two when none is asked for", () => {
     const all = [meta(1), meta(2), meta(3)];
     expect(comparePair(all, 3, 1)).toMatchObject({ problem: null, from: 3, to: 1 });
-    expect(comparePair(all, 3, 1).pair?.map((s) => s.version)).toEqual([1, 3]);
+    expect(comparePair(all, 3, 1).pair?.map((s) => s.version)).toEqual([3, 1]);
     expect(comparePair(all, null, null)).toMatchObject({ problem: null, from: 2, to: 3 });
     expect(comparePair(all, null, null).pair?.map((s) => s.version)).toEqual([2, 3]);
     expect(comparePair([meta(1)], null, null)).toEqual({ pair: null, problem: null, from: null, to: null });

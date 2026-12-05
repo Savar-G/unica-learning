@@ -85,8 +85,8 @@ export function parseBankQuery(params: Record<string, string | string[] | undefi
 }
 
 /**
- * The two versions to compare. Only with neither asked for, the latest and the one before. With two asked for, those
- * two, the older first, when both are version numbers, frozen and different; else a problem in plain words and no pair,
+ * The two versions to compare, in the direction asked for. Only with neither asked for, the one before the latest and
+ * then the latest. With two asked for, those two, from `from` to `to`, when both are version numbers, frozen and different; else a problem in plain words and no pair,
  * never another pair. `from` and `to` are the versions the form keeps selected.
  */
 export interface ComparePick { pair: [SnapshotMeta, SnapshotMeta] | null; problem: string | null; from: number | null; to: number | null }
@@ -105,10 +105,10 @@ export function comparePair(snapshots: readonly SnapshotMeta[], fromPick: Versio
   const b = snapshots.find((s) => s.version === to);
   if (!a || !b) return refuse(`Version ${a ? to : from} of this level is not frozen. Pick two frozen versions.`);
   if (a.version === b.version) return refuse(`Version ${from} is picked twice. Pick two different versions to compare.`);
-  return { pair: a.version < b.version ? [a, b] : [b, a], problem: null, from, to };
+  return { pair: [a, b], problem: null, from, to };
 }
 
-/** Two frozen versions, the older first, and each item whose hash differs. */
+/** Two frozen versions, in the direction picked, and each item whose hash differs from `from` to `to`. */
 export interface CompareView { from: SnapshotMeta; to: SnapshotMeta; changes: ChangedItem[] }
 
 export const KIND_TEXT: Readonly<Record<SnapshotItemKind, string>> = {

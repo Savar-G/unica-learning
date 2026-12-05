@@ -36,6 +36,21 @@ describe("AdminBankCheck", () => {
     }
   });
 
+  it("says what a clean check did: every seed planned the sheets, and sample questions were drawn", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ ok: true, problems: [], capacity: [], drawnSheets: 1 }))));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-a", choices: [SHEET] })));
+      await act(async () => host.querySelector("button")!.click());
+      expect(host.querySelector('[aria-label="Check result"] [role="status"]')?.textContent).toBe("No problems. 1 sheet was planned with every seed, and sample questions were drawn.");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
   it("falls back to the whole level when a refresh removes the picked sheet, and the button still runs the check", async () => {
     const host = document.createElement("div");
     document.body.append(host);
