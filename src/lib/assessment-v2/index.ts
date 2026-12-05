@@ -2,4 +2,9 @@
 export { answer, next, result, start } from "./engine";
 export { levelAnswerCounts, type LevelAnswerCount } from "./record";
 export { DEFAULT_PLACEMENT_RULES } from "./rules";
+export {
+  DEFAULT_FACTS_RULES, FACT_OPERATIONS, drawFacts, endFacts, factAnswers, factOperations, factsClock, factsResult, factsResultView, factsRulesProblem,
+  factsView, parseFactResponse, parseFactsSession, publicFactsResult, scoreFacts, startFacts, submitFact, validateFactsRules,
+} from "./facts";
+export type * from "./facts";
 export type * from "./types";
