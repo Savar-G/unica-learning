@@ -490,10 +490,7 @@ class Harness {
     // A test of the harness itself uses few seeds, and then its book holds only the largest spaces.
     const used = this.wantedSeeds < SEEDS ? largest.slice(0, 2 * Math.max(1, Math.ceil(this.wantedSeeds / 16))) : largest;
     // The templates of some limits are found one time, for the book and for the check that it fills them.
-    const fitting = new Map(largest.map((space) => {
-      const forms = [...this.fit.forms(space).values()];
-      return [space, this.templates.filter((t) => forms.every((one) => this.fit.fits(t, one)))] as const;
-    }));
+    const fitting = new Map(largest.map((space) => [space, this.templates.filter((t) => this.fit.fitsRow(t, space))] as const));
     const withTemplates = (space: Space) => ({ limits: space.limits, count: space.count, fitting: fitting.get(space) ?? [] });
     const { input, limitsOf } = sampleBook(this.shape.id, used.map(withTemplates), this.wantedSeeds);
     const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates);

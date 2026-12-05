@@ -3,6 +3,7 @@
 import { PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
@@ -129,7 +130,8 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     }
     const forms = ofShape(at, () => (row.shape.id === STORY_SHAPE_ID && stories ? storyForms((row.limits as StoryLimits).ids, stories) : formsOf(row.shape, row.limits)));
     if (forms.length === 0) r.problem(at, "the shape gives no form of its questions, so their size is not known");
-    for (const { question, answer } of forms) {
+    const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
+    for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));
       const problem = fitProblem(template, face, answer);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);

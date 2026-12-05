@@ -286,6 +286,17 @@ describe("the questions of a side fit its template", () => {
     const result = validateSnapshot(copy(), shapeLibrary([wide]));
     expect(result).toMatchObject({ ok: false, problems: expect.arrayContaining([`${ROW}: the widest question, 617 × 2 = 1234, needs 4 digit places and the template "columns-2x4" has 3.`]) });
   });
+
+  it("checks answer width on a shorter prompt in a listed row", () => {
+    const snapshot = copy();
+    put(front(snapshot), "template", "fractions-1x4");
+    put(front(snapshot), "rows", [{ id: "convert", shape: "decimal.to-fraction", items: 1, limits: { expressions: ["0.125 + 999", "302.009"] } }]);
+    const result = validateSnapshot(snapshot);
+    expect(result).toMatchObject({
+      ok: false,
+      problems: expect.arrayContaining([expect.stringContaining("302 9/1000], needs 10 characters in an answer")]),
+    });
+  });
 });
 
 describe("the word problems of a snapshot", () => {

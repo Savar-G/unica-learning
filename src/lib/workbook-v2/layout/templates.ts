@@ -3,7 +3,10 @@
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
+import { needsOf, type Needs } from "./template-needs";
 import { openVariant, withExample } from "./variants";
+
+export { needsOf, type Needs } from "./template-needs";
 
 export interface PageFrame {
   heading: Rect;
@@ -29,7 +32,7 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 }
 
 /** A place for one token: what can stand there is not null. */
-export interface TokenCell { text: Rect | null; area: AnswerArea | null }
+export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "right" }
 
 /**
  * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
@@ -66,9 +69,6 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
-
-/** How large a question is, in each way that a template cares about. */
-export type Needs = Readonly<Record<string, number>>;
 
 /** One side of a template. `example` is the panel of a worked example above the questions, on a template that has one. */
 export interface TemplateSide<P extends ItemPlace = ItemPlace> { frame: PageFrame; places: P[]; example?: Rect }
@@ -302,21 +302,27 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
 const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
-function expressions(id: string, answerCharacters = EXPRESSION.characters): PageTemplate<TokenPlace> {
+function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows, align?: TokenCell["align"]): PageTemplate<TokenPlace> {
   const { answer, reach } = PRINT_RULES;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
   const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const pitch = LINE.pitch * LINE.rows / rows;
   const place = (s: Side, i: number): TokenPlace => {
-    const [x, y] = [liveLeft(s), rowTop(i)];
-    const [left, textTop] = [x + LABEL, y + (LINE.pitch - TEXT_HEIGHT) / 2];
+    const [x, y] = [liveLeft(s), LINE.top + i * pitch];
+    const [left, textTop] = [x + LABEL, y + (pitch - TEXT_HEIGHT) / 2];
     const form: TokenCell[] = [
-      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null },
+      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
       { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (LINE.pitch - AREA.h) / 2, areaWidth, AREA.h)) },
+      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (pitch - AREA.h) / 2, areaWidth, AREA.h)) },
     ];
-    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+    return { slot: rect(x, y, LIVE, pitch), label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
   };
-  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(LINE.rows, place) };
+  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters }, sides: bothSides(rows, place) };
+}
+
+/** A single column for fractions and mixed numbers. Each density fills the same printable band. */
+function fractionResponses(rows: number): PageTemplate<TokenPlace> {
+  return expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows, "right");
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {
@@ -461,6 +467,7 @@ const BASE: readonly PageTemplate[] = [
   twoBlanks("remainders-1x10"),
   expressions("expressions-1x10"),
   expressions("expressions-wide-1x10", "thousandths".length),
+  fractionResponses(4), fractionResponses(6), fractionResponses(8),
   graphTemplate(),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
@@ -510,24 +517,6 @@ export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) 
 export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
 
-/** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
-export function needsOf(face: Face, { parts }: Answer): Needs {
-  const answer = parts.reduce((most, p) => Math.max(most, p.value.length), 0);
-  if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
-  if (face.kind === "bracket") return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": answer, "lines of work": face.workLines };
-  // A figure asks only for its bars, so that the question with the most bars is the largest one: each bar holds any number
-  // that a shape prints there, and the bank check measures each one. The page rules check the width of the answer area.
-  if (face.kind === "figure") return { bars: face.figure.parts.length };
-  // The flow text and the unit are measured by the typesetter (checks/fit.ts) and by the bank check, word by word.
-  if (face.kind === "story") return { "characters in an answer": answer };
-  if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
-  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), answer);
-  if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
-  const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
-  // A row of place names needs room for every place it can ask for in that row.
-  return parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
-}
-
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
 export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
   for (const form of forms) {
@@ -575,7 +564,7 @@ function needsProblem(template: PageTemplate, needs: Needs): string | null {
 /** Why a question does not fit one place of a template, or null. */
 export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer));
+  const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
