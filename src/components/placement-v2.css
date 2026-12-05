@@ -376,3 +376,7 @@
   .pv2-submit { font-size: 17px; }
   .pv2-under { min-height: 48px; padding: 0 16px 8px; }
 }
+
+/* UNI-345: the account's address on the parent card, and the report shown in place under the banner. */
+.pv2-account-note { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.pv2-report-main { display: block; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }

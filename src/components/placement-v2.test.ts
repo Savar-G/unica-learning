@@ -36,8 +36,16 @@ let calls: Call[];
 let answers: ((call: Call) => Promise<Response> | Response)[];
 let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
 let forms: Form[];
-/** The server's next answers to a claim, in order; with none left, the claim is saved. */
+/** The server's next answers to a report send, in order; with none left, the report is recorded and emailed. */
 let claims: ((call: Call) => Promise<Response> | Response)[];
+
+/** The report the token view answers (a minimal view: the report card draws it without levels or gaps). */
+const REPORT_VIEW = {
+  attemptId: ID, childName: "Asha", grade: 5, dateLabel: "December 4, 2026", regionLabel: "British Columbia", status: "placed", verdict: "on",
+  headline: "Level 5 looks like the right place for Asha to start.", subline: "Level 5 matches Asha's school grade (Grade 5).",
+  workingLevelLabel: "Level 5", startTopicLabel: "Fractions", earlySignNote: null, whereText: "Asha starts at Level 5 with Fractions.",
+  gaps: [], gapsNote: "No earlier gaps stood out below this starting point.", levelFacts: [], factsLine: "20 questions answered · about 9 min", reportOnlyNote: null,
+};
 
 /** Question n of a test whose question forms are `forms`. */
 const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n - 1).filter(isTwoBox).length);
@@ -58,10 +66,11 @@ function server() {
       return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
-    if (url.endsWith("/claim")) {
+    if (url.endsWith("/report") && call.method === "GET") return json({ status: "found", view: REPORT_VIEW });
+    if (url.endsWith("/report")) {
       const next = claims.shift();
       if (next) return next(call);
-      return json({ attemptId: ID, childId: "c1", alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${ID}` });
+      return json({ path: "link", attemptId: ID, email: "sent" });
     }
     const read = reads.shift();
     return typeof read === "function" ? read(call) : json(read);
@@ -629,7 +638,8 @@ describe("the parent after the test (UNI-345)", () => {
   const sendButton = () => button("Send the report →");
   const eyebrow = () => host.querySelector(".pv2-eyebrow")?.textContent;
   const heading = () => host.querySelector(".pv2-ask-h")?.textContent;
-  const claimCalls = () => calls.filter((c) => c.url.endsWith("/claim"));
+  const claimCalls = () => calls.filter((c) => c.url.endsWith("/report") && c.method === "POST");
+  const banner = () => host.querySelector('[data-part="report-ready"]')?.textContent ?? null;
   const select = () => host.querySelector<HTMLSelectElement>("select")!;
   const choose = (value: string) => act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select(), value);
@@ -718,17 +728,58 @@ describe("the parent after the test (UNI-345)", () => {
     expect(seen.map(([, , cards]) => cards)).toEqual(GOAL_QUESTIONS.map((q) => q.options.map((o) => o.label)));
   });
 
-  it("claims the test once with the name, region and answers after the last goal, then opens the report (P2, P6)", async () => {
+  it("sends the report once with the email, name, region and answers after the last goal, then shows it here under the banner (P2, P6, RC-21)", async () => {
     await finishTest();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
     await toGoals();
     expect(claimCalls()).toHaveLength(0);
     await answerGoals("Catch up to grade level", "Finds it hard", "A tutor or learning centre");
     expect(claimCalls()).toEqual([expect.objectContaining({
-      url: `/api/assessment-v2/attempts/${ID}/claim`, method: "POST", auth: `Bearer ${TOKEN}`,
-      body: { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "tutor" } },
+      url: `/api/assessment-v2/attempts/${ID}/report`, method: "POST", auth: `Bearer ${TOKEN}`,
+      body: { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "tutor" }, email: "parent@example.com" },
     })]);
-    expect(nav.push.mock.calls).toEqual([[`/account/report/${ID}?ready=1`]]);
+    // The report is read by the token in the header, never in the address.
+    expect(calls.filter((c) => c.method === "GET" && c.url.endsWith("/report"))).toEqual([expect.objectContaining({ url: `/api/assessment-v2/attempts/${ID}/report`, auth: `Bearer ${TOKEN}` })]);
+    expect(banner()).toBe("Placement report readyAsha's report is below. A copy is in your inbox too.");
+    expect(host.querySelector("#rpt-level")?.textContent).toBe(REPORT_VIEW.headline);
+    expect(window.location.search).not.toContain(TOKEN);
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it.each(["failed", "rate_limited"])("RC-21: says the email could not go when the send answered %s, never that a copy is in the inbox", async (email) => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ path: "link", attemptId: ID, email }));
+    await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+    expect(banner()).toBe("Placement report readyAsha's report is below. We could not send the email right now.");
+    expect(banner()).not.toContain("inbox");
+  });
+
+  it("RC-19: a signed-in parent sees the account's address read-only, sends no email field, and opens the account report", async () => {
+    for (const [email, path] of [["sent", `/account/report/${ID}?ready=1&sent=1`], ["failed", `/account/report/${ID}?ready=1`]] as const) {
+      nav.push.mockReset();
+      calls.length = 0;
+      await render({ mode: "new", phone: false, accountEmail: "owner@family.ca" });
+      await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
+      await click("5");
+      await click(/^Continue/);
+      await click(/I understand/);
+      answers.push(() => json(finished));
+      await press("5");
+      await act(async () => submit().click());
+      expect(emailInput().readOnly).toBe(true);
+      expect(emailInput().value).toBe("owner@family.ca");
+      expect(sendButton().disabled).toBe(false);
+      await click("Send the report →");
+      await choose("BC");
+      await click("Next →");
+      claims.push(() => json({ path: "account", attemptId: ID, reportPath: `/account/report/${ID}`, email }));
+      await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+      expect(claimCalls().map((c) => c.body)).toEqual([{ firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" } }]);
+      expect(nav.push.mock.calls).toEqual([[path]]);
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
   });
 
   it("goes back a step without losing an answer", async () => {
@@ -742,7 +793,7 @@ describe("the parent after the test (UNI-345)", () => {
     expect(select().value).toBe("BC");
   });
 
-  it("shows the server's refusal, sends nothing more by itself, and claims again only on the press", async () => {
+  it("shows the server's refusal, sends nothing more by itself, and sends again only on the press", async () => {
     await finishTest();
     await toGoals();
     claims.push(() => json({ error: "signed_out", message: "Sign in to save this test." }, 401), () => Promise.reject(new TypeError("offline")));
@@ -756,7 +807,7 @@ describe("the parent after the test (UNI-345)", () => {
     expect(alertShown()).toBe(CLAIM_FAILED);
     await click("Try again →");
     expect(claimCalls()).toHaveLength(3);
-    expect(nav.push.mock.calls).toEqual([[`/account/report/${ID}?ready=1`]]);
+    expect(banner()).toContain("Placement report ready");
   });
 
   it("asks the child's first name on the card when this device has none, and claims with it", async () => {

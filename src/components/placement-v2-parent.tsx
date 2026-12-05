@@ -1,22 +1,27 @@
 "use client";
 
 // The parent's part of the v2 test (UNI-345, design UNI-320 "r4-final"). After the child's End screen, the parent
-// finishes on the same device: a card under the celebration asks where to send the report (one email field, no code),
-// then the region and the three goal questions come one per screen, and one claim saves the test to the signed-in parent
-// (UNI-318). The report page then opens under the "Placement report ready" banner. A signed-in parent's own attempt
-// (D11) already belongs to the child, so it gets no card and no claim, only the way to its report. The claim has a time
-// limit and is never sent again by itself: a failure waits for the parent's next press.
+// finishes on the same device: a card under the celebration asks where to send the report (one email field, no code; a
+// signed-in parent with a confirmed email sees the account's address instead), then the region and the three goal
+// questions come one per screen, and one request sends the report (docs/assessment-v2-claim.md). A signed-in parent's
+// test is saved at once and the account's report page opens under the "Placement report ready" banner; anyone else sees
+// the report here, under the same banner, read by the attempt token, and saves it from the emailed link. A signed-in
+// parent's own attempt (D11) already belongs to the child, so it gets no card, only the way to its report. Every request
+// has a time limit and is never sent again by itself: a failure waits for the parent's next press.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
-import { claimAttempt, reportPathOf, reportReadyPath, type AttemptRef } from "@/lib/assessment-v2-attempt/test-client";
+import { readTokenReport, reportPathOf, reportReadyPath, sendReport, type AttemptRef, type ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
+import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { emailAddress, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
+import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
-export const CLAIM_FAILED = "Something went wrong, and the report is not saved yet. Press the button to try again.";
+export const CLAIM_FAILED = "Something went wrong, and the report is not sent yet. Press the button to try again.";
+export const REPORT_READ_FAILED = "The report is sent, but it did not open here. Press the button to try again.";
 const FIRST_NAME_MAX = 40;
 
 type Draft = { [K in GoalKey]: ChildGoals[K] | null };
@@ -33,7 +38,7 @@ const possessive = (name: string) => `${name}'s`;
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
  * so the card waits for it). Steps: 0 is the email card, 1 the region, then each goal question.
  */
-export function ParentFinish({ attempt, name }: { attempt: AttemptRef | null; name: string | null | undefined }) {
+export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: AttemptRef | null; name: string | null | undefined; accountEmail?: string | null }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
@@ -44,6 +49,8 @@ export function ParentFinish({ attempt, name }: { attempt: AttemptRef | null; na
   const [goals, setGoals] = useState<Draft>(NO_GOALS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** After the link path's send: the email's outcome, and the report once the token view read it. */
+  const [sent, setSent] = useState<{ email: ReportEmailState; view: V2ReportView | null } | null>(null);
 
   const kept = name?.trim() || null;
   const childName = kept ?? typedName.trim();
@@ -51,19 +58,51 @@ export function ParentFinish({ attempt, name }: { attempt: AttemptRef | null; na
   if (!attempt.token) return <EndScreen name={kept}><OwnerCard attemptId={attempt.attemptId} name={kept} /></EndScreen>;
   const token = attempt.token;
 
-  /** The one claim: the first name, the region and the answers. Only a press sends it again. */
+  /** The token view of the report, read once per press. */
+  const show = async (email: ReportEmailState) => {
+    const read = await readTokenReport({ attemptId: attempt.attemptId, token });
+    setSaving(false);
+    if (read.ok && read.body.status === "found") return setSent({ email, view: read.body.view });
+    setSent({ email, view: null });
+    const saved = read.ok && read.body.status === "saved" ? read.body.message : null;
+    setError(saved ?? (read.ok ? null : read.message) ?? REPORT_READ_FAILED);
+  };
+
+  /** The one send: the first name, the region and the answers, and the typed email unless the account's takes it. */
   const save = async (all: ChildGoals) => {
     if (saving) return;
     setSaving(true);
     setError(null);
-    const claimed = await claimAttempt({ attemptId: attempt.attemptId, token }, { firstName: childName, region: { country, subdivision }, goals: all });
-    if (claimed.ok) return router.push(reportReadyPath(attempt.attemptId));
+    const done = await sendReport({ attemptId: attempt.attemptId, token }, { firstName: childName, region: { country, subdivision }, goals: all }, accountEmail ? null : email);
+    if (done.ok && done.body.path === "account") return router.push(reportReadyPath(attempt.attemptId, done.body.email === "sent"));
+    if (done.ok) return show(done.body.email);
     setSaving(false);
-    setError(claimed.message ?? CLAIM_FAILED);
+    setError(done.message ?? CLAIM_FAILED);
   };
 
+  if (sent) {
+    return (
+      <>
+        <DeskTop />
+        <main className="pv2-desk-main pv2-report-main">
+          {sent.view ? (
+            <>
+              <V2ReportReady childName={sent.view.childName} inbox={sent.email} />
+              <V2ReportCard view={sent.view} />
+            </>
+          ) : (
+            <div className="pv2-ask">
+              {error && <p className="pv2-error" role="alert">{error}</p>}
+              <button type="button" className="pv2-btn" disabled={saving} onClick={() => { setSaving(true); setError(null); void show(sent.email); }}>Show the report →</button>
+            </div>
+          )}
+        </main>
+      </>
+    );
+  }
+
   if (step === 0) {
-    const ready = emailAddress(email) !== null && childName.length > 0;
+    const ready = (accountEmail !== null || emailAddress(email) !== null) && childName.length > 0;
     return (
       <EndScreen name={kept}>
         <section className="pv2-parent-card" data-part="parent-email">
@@ -78,7 +117,10 @@ export function ParentFinish({ attempt, name }: { attempt: AttemptRef | null; na
             )}
             <div className="pv2-field">
               <label className="pv2-label" htmlFor={`${id}-email`}>Parent email</label>
-              <input id={`${id}-email`} className="pv2-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="parent@example.com" autoComplete="email" />
+              {accountEmail !== null
+                ? <input id={`${id}-email`} className="pv2-input" type="email" value={accountEmail} readOnly aria-describedby={`${id}-account`} />
+                : <input id={`${id}-email`} className="pv2-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="parent@example.com" autoComplete="email" />}
+              {accountEmail !== null && <p id={`${id}-account`} className="pv2-account-note">We send it to your account&apos;s email.</p>}
             </div>
             <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Send the report →</button>
           </form>

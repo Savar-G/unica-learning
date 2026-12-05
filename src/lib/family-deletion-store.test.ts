@@ -132,6 +132,9 @@ describe("the copy without names before a deletion", () => {
             expect(args.prefixes).toEqual([`${parent}/book/page-1.png`]);
             workbookRemoved = true;
             return json([{ name: `${parent}/book/page-1.png` }]);
+          // UNI-345: the open pending report claims of the family's email go before Auth.
+          case "GET /rest/v1/parents": return json([{ email: "Family@Example.ca" }]);
+          case "assessment_v2_drop_pending_claims_for_email": expect(args).toEqual({ p_email: "Family@Example.ca" }); return json(1);
           case `DELETE /auth/v1/admin/users/${parent}`: return json({});
           case "complete_family_deletion": return json(true);
           case "release_family_deletion": return json(null);
@@ -153,6 +156,9 @@ describe("the copy without names before a deletion", () => {
     // #299: the family's workbook files go too, before Auth.
     expect(first("DELETE /storage/v1/object/workbook-pages")).toBeGreaterThan(first("list/workbook-pages"));
     expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("DELETE /storage/v1/object/workbook-pages"));
+    // RC-15: the family's open pending report claims are dropped by its email after Storage and before Auth.
+    expect(first("assessment_v2_drop_pending_claims_for_email")).toBeGreaterThan(first("DELETE /storage/v1/object/workbook-pages"));
+    expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("assessment_v2_drop_pending_claims_for_email"));
     // The copy holds no id of the family or of the test.
     expect(JSON.stringify(f.saved)).not.toContain(parent);
     expect(JSON.stringify(f.saved)).not.toContain(test.id);

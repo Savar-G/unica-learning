@@ -1,7 +1,8 @@
 // The browser side of the v2 attempt routes (UNI-321): start, read, answer, "email me a link to finish later" and the
-// parent's claim after the test (UNI-345). Every request has a time limit and none is ever sent again by itself: a
+// parent's report after the test and its token view (UNI-345). Every request has a time limit and none is ever sent again by itself: a
 // failure goes back to the screen, and only the next press tries again. No server imports: safe for the browser and tests.
 import type { ChildGoals } from "@/lib/child-goals";
+import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
 import type { Region } from "./regions";
 import type { AttemptV2ErrorCode, AttemptV2View } from "./types";
@@ -70,8 +71,11 @@ export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: 
 
 /** The parent's report of a claimed attempt (UNI-323). */
 export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
-/** The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). */
-export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
+/**
+ * The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). `sent`:
+ * the report email went, so the banner says a copy is in the inbox.
+ */
+export const reportReadyPath = (attemptId: string, sent = false): string => `${reportPathOf(attemptId)}?ready=1${sent ? "&sent=1" : ""}`;
 
 /** What the parent gives after the test (UNI-345): a first name for a new child, the region and the three goal answers. */
 export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals }
@@ -80,9 +84,26 @@ export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed
 /** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
-/** Saves a finished attempt to the signed-in parent (UNI-318), by its token: one request, never sent again by itself. */
-export const claimAttempt = (ref: AttemptRef, fields: ClaimFields) =>
-  request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, { method: "POST", body: claimBodyOf(fields), token: ref.token });
+/** What the banner says about the report email (report-send.ts): sent, could not go, held back by the limits, or none. */
+export type ReportEmailState = "sent" | "failed" | "rate_limited" | "none";
+export type SendReportReply =
+  | { path: "account"; attemptId: string; reportPath: string; email: ReportEmailState }
+  | { path: "link"; attemptId: string; email: ReportEmailState };
+
+/**
+ * The report body: the claim fields, and the typed email unless the signed-in parent's account address takes it (null).
+ * The server chooses the path by the session, never by this body.
+ */
+export const reportBodyOf = (fields: ClaimFields, email: string | null) => (email === null ? claimBodyOf(fields) : { ...claimBodyOf(fields), email: email.trim() });
+
+/** Sends the report after the test (UNI-345): one request, never sent again by itself. */
+export const sendReport = (ref: AttemptRef, fields: ClaimFields, email: string | null) =>
+  request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, email), token: ref.token });
+
+export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved"; message: string };
+
+/** The report before any account, by the attempt token in the header (never in the address). */
+export const readTokenReport = (ref: AttemptRef) => request<TokenReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "GET", token: ref.token });
 
 /** The emailed resume link's page and query (resumeLinkUrl): the token rides in the link, and the page takes it out of the address. */
 export const resumeLinkPath = (ref: { attemptId: string; token: string }): string =>

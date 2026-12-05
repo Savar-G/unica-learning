@@ -10,7 +10,8 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
+const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
+const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
@@ -689,6 +690,43 @@ describe("buildV2ReportFromStore", () => {
   it("fails honestly, never with titles quietly missing, when a pinned snapshot cannot be read", async () => {
     const { store, id, childReader } = await seeded();
     await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
+  });
+
+  describe("RC-18: the token view before any account (buildV2TokenReport)", () => {
+    const PENDING = { email: "priya@family.ca", firstName: " Maya ", province: "other", country: "US", subdivision: "WA", linkExpiresAt: "2026-12-11T19:00:00.000Z" };
+    async function unclaimed(over: Parameters<typeof seeded>[0] = {}) {
+      const seed = await seeded({ parentId: null, childId: null, reportOnly: false, ...over });
+      const token = generateAttemptToken();
+      seed.store.attempts.set(seed.id, { ...seed.store.attempts.get(seed.id)!, accessTokenHash: hashAttemptToken(token) });
+      const reads: string[] = [];
+      const pendingReader = async (attemptId: string) => { reads.push(attemptId); return { attemptId, ...PENDING }; };
+      return { ...seed, token, pendingReader, reads };
+    }
+
+    it("shows the report of a completed, unclaimed test with an open row, with the child's facts from that row and no flags", async () => {
+      const { store, id, token, pendingReader, reads } = await unclaimed();
+      const loaded = await buildV2TokenReport({ attemptStore: store, bankStore: bank, pendingReader, attemptId: id, token });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      expect(reads).toEqual([id]);
+      expect(loaded.view).toMatchObject({ attemptId: id, childName: "Maya", regionLabel: "Washington", reportOnlyNote: null });
+      expect(JSON.stringify(loaded.view)).not.toMatch(/tooFast|awayCount|totalAwayMs|flags/);
+      expect(JSON.stringify(loaded.view)).not.toContain("priya@family.ca");
+    });
+
+    it("answers saved once an account holds the test, and not_found for a wrong token, an unfinished test or no open row", async () => {
+      const base = await unclaimed();
+      const load = (over: Partial<Parameters<typeof buildV2TokenReport>[0]> = {}) =>
+        buildV2TokenReport({ attemptStore: base.store, bankStore: bank, pendingReader: base.pendingReader, attemptId: base.id, token: base.token, ...over });
+      expect(await load({ token: generateAttemptToken() })).toEqual({ status: "not_found" });
+      expect(await load({ token: null })).toEqual({ status: "not_found" });
+      expect(await load({ pendingReader: async () => null })).toEqual({ status: "not_found" });
+      const row = base.store.attempts.get(base.id)!;
+      base.store.attempts.set(base.id, { ...row, status: "in_progress" });
+      expect(await load()).toEqual({ status: "not_found" });
+      base.store.attempts.set(base.id, { ...row, parentId: PARENT, childId: "child-1" });
+      expect(await load()).toEqual({ status: "saved" });
+      expect(base.reads).toEqual([]);
+    });
   });
 });
 

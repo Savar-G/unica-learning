@@ -40,7 +40,8 @@ type Stage =
 /** An answer sent for a question, kept until the server has it: a retry sends the same boxes and the first-submit time (S1). */
 interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
-export type PlacementTestProps = { phone: boolean } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
+/** `accountEmail`: a signed-in parent's confirmed address, where the report goes (UNI-345); null or absent asks for one. */
+export type PlacementTestProps = { phone: boolean; accountEmail?: string | null } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
   try {
@@ -192,7 +193,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} accountEmail={props.accountEmail ?? null} />;
     const questionId = stage.view.question.question.id;
     return (
       <QuestionScreen

@@ -17,6 +17,8 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { supabaseReportClaimStore, type OpenPendingClaim } from "@/lib/assessment-v2-attempt/report-claim-store";
+import { verifyAttemptToken } from "@/lib/assessment-v2-attempt/token";
 import { attemptPurchase, type V2Purchase } from "./purchase";
 import { childNameOf, v2ReportView, type V2ReportView } from "./view";
 
@@ -122,33 +124,87 @@ export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTi
   };
 }
 
-/** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
-  const stored = await attemptStore.readAttempt(attemptId);
-  if (!stored) return NOT_FOUND;
-  const { attempt, answers } = stored;
-  if (attempt.parentId !== parentId || attempt.childId === null || attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
-  const child = await childReader(parentId, attempt.childId);
-  if (!child) return NOT_FOUND;
+type StoredAttempt = NonNullable<Awaited<ReturnType<AssessmentV2Store["readAttempt"]>>>;
+
+/** The view of a completed attempt with its result, for one child's facts. */
+async function viewOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: V2ReportChild, readTopicTitles: V2TopicTitleReader, reportOnly: boolean): Promise<V2ReportView> {
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  const view = v2ReportView({
+  return v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
     grade: attempt.grade,
     regionLabel: regionLabelOf(child),
-    completedAt: attempt.completedAt,
+    completedAt,
     timeZone: familyZone({ timeZone: child.timeZone, postal: child.postal, province: child.province }),
     answeredCount: answers.length,
     minutes: Math.max(1, Math.round(totalTimeMs / 60_000)),
-    reportOnly: attempt.reportOnly,
-    result: attempt.result,
+    reportOnly,
+    result,
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
-    topicTitles: await readTopicTitles(titledSnapshotIds(attempt.result, pins)),
+    topicTitles: await readTopicTitles(titledSnapshotIds(result, pins)),
     questionLimit: attempt.rules.safetyNetQuestions,
   });
+}
+
+/** The report, or not_found when this parent may not see one. A failed read throws. */
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+  const stored = await attemptStore.readAttempt(attemptId);
+  if (!stored) return NOT_FOUND;
+  const { attempt } = stored;
+  if (attempt.parentId !== parentId || attempt.childId === null || attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
+  const child = await childReader(parentId, attempt.childId);
+  if (!child) return NOT_FOUND;
+  const view = await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, attempt.reportOnly);
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province } };
+}
+
+/**
+ * UNI-345: the report before any account, for the holder of the attempt token. Only a completed, unclaimed attempt with
+ * an open pending claim is shown, with the child's facts from that row (no postal code, no time zone: the date reads in
+ * Pacific time). A claimed attempt answers `saved` (the screen then says to sign in). A wrong token, an unfinished test or
+ * no open row is not_found. The view never holds the flags.
+ */
+export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" } | { status: "not_found" } | { status: "unavailable" };
+
+export interface V2TokenReportDeps {
+  attemptStore: Pick<AssessmentV2Store, "readAttempt">;
+  bankStore: BankStore;
+  readTopicTitles?: V2TopicTitleReader;
+  pendingReader: (attemptId: string) => Promise<OpenPendingClaim | null>;
+  attemptId: string;
+  token: string | null;
+}
+
+export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), pendingReader, attemptId, token }: V2TokenReportDeps): Promise<Exclude<V2TokenReportLoad, { status: "unavailable" }>> {
+  const stored = token ? await attemptStore.readAttempt(attemptId) : null;
+  if (!stored || !verifyAttemptToken(token ?? "", stored.attempt.accessTokenHash)) return NOT_FOUND;
+  const { attempt } = stored;
+  if (attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
+  if (attempt.parentId !== null) return { status: "saved" };
+  const pending = await pendingReader(attempt.id);
+  if (!pending) return NOT_FOUND;
+  const child: V2ReportChild = { firstName: childNameOf(pending.firstName), province: pending.province, country: pending.country, subdivision: pending.subdivision, postal: null, timeZone: null };
+  return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, false) };
+}
+
+/** The token view with Supabase; unavailable when the secret key is missing or a read fails. */
+export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null): Promise<V2TokenReportLoad> {
+  if (!admin) return { status: "unavailable" };
+  try {
+    return await buildV2TokenReport({
+      attemptStore: supabaseAssessmentV2Store(admin),
+      bankStore: supabaseBankStore(admin),
+      readTopicTitles: supabaseTopicTitles(admin),
+      pendingReader: (id) => supabaseReportClaimStore(admin).openClaim(id),
+      attemptId,
+      token,
+    });
+  } catch (error) {
+    console.error("[v2 report] token view could not be read:", error instanceof Error ? error.message : String(error));
+    return { status: "unavailable" };
+  }
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */

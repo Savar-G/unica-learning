@@ -54,7 +54,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
   const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1" });
+  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1", sent: query.sent === "1" });
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
@@ -104,15 +104,16 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
- * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report.
+ * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report;
+ * `sent` (?sent=1) when the report email went, so the banner says a copy is in the inbox.
  */
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean; sent: boolean }) {
   const v2 = await loadV2ReportView(adminClient(), parent, id);
   if (v2.status === "not_found") notFound();
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {v2.status === "found" && ctx.ready && <V2ReportReady childName={v2.report.view.childName} />}
+      {v2.status === "found" && ctx.ready && <V2ReportReady childName={v2.report.view.childName} inbox={ctx.sent ? "sent" : null} />}
       {v2.status === "found"
         ? <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

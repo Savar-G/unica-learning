@@ -1,0 +1,304 @@
+import { createHash } from "node:crypto";
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { V2ReportView } from "@/lib/assessment-v2-report/view";
+import type { EmailMessage, SendResult } from "@/lib/email-delivery";
+import { BC, DAY, GOALS, HOUR, T0, reportClaimEnv } from "./report-claim.fixtures";
+import { newClaimLinkToken, reportEmail, reportLinkExpiresAt, reportSummary, V2_GLOBAL_REPORT_EMAIL_MAX, V2_MAX_REPORT_EMAILS } from "./report-email";
+import { readTokenReportRoute, sendReportRoute } from "./report-route";
+import { pendingEmailOf, sendAttemptReport, type ReportSendDeps, type ReportSession } from "./report-send";
+import { hashAttemptToken } from "./token";
+
+const ORIGIN = "https://unicalearning.com";
+const EMAIL = "Priya@Family.ca";
+const SIGNED_OUT: ReportSession = { parentId: null, emailVerified: false, email: null };
+const BODY = { email: EMAIL, firstName: " Asha ", region: BC, goals: GOALS };
+
+const VIEW = {
+  attemptId: "a", childName: "Asha", grade: 4, dateLabel: "December 5, 2026", regionLabel: "British Columbia", status: "placed", verdict: "on",
+  headline: "Level 4 looks like the right place for Asha to start.", subline: "Level 4 matches Asha's school grade (Grade 4).",
+  workingLevelLabel: "Level 4", startTopicLabel: "Fractions of a set", earlySignNote: null, whereText: "", gaps: [], gapsNote: "", levelFacts: [], factsLine: "", reportOnlyNote: null,
+} as V2ReportView;
+
+let env: ReturnType<typeof reportClaimEnv>;
+let sent: EmailMessage[];
+let outcome: SendResult;
+let links: number;
+
+function deps(over: Partial<ReportSendDeps> = {}): ReportSendDeps {
+  return {
+    claimStore: env.reports.claimStore,
+    reportStore: env.reports,
+    tokenView: async () => VIEW,
+    accountView: async () => VIEW,
+    now: () => env.clock.now,
+    newLinkToken: () => {
+      links += 1;
+      const token = `link-${links}`.padEnd(43, "x");
+      return { token, hash: createHash("sha256").update(token).digest("hex") };
+    },
+    send: async (message) => { sent.push(message); return outcome; },
+    ...over,
+  };
+}
+const send = (attempt: { id: string; token: string | null }, session = SIGNED_OUT, body: Record<string, unknown> = BODY, over: Partial<ReportSendDeps> = {}) =>
+  sendAttemptReport({ attemptId: attempt.id, token: attempt.token, session, body, origin: ORIGIN, ...deps(over) });
+
+beforeEach(() => {
+  env = reportClaimEnv();
+  sent = [];
+  links = 0;
+  outcome = { status: "sent", emailId: "email-1" };
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("the report email of a signed-out parent", () => {
+  it("records the pending claim with the email in lower case, then sends the report with a one-time save link (RC-2, RC-24)", async () => {
+    const attempt = env.seed();
+    expect(await send(attempt)).toEqual({ ok: true, path: "link", attemptId: attempt.id, email: "sent" });
+    expect(await env.reports.openClaim(attempt.id)).toMatchObject({ email: "priya@family.ca", firstName: "Asha", province: "BC", country: "CA", subdivision: "BC" });
+    expect(sent).toHaveLength(1);
+    const [message] = sent;
+    expect(message.to).toBe("priya@family.ca");
+    expect(message.log).toEqual({ kind: "assessment_v2_report", parentId: null, childId: null });
+    expect(message.text).toContain(`${ORIGIN}/start/save?t=${"link-1".padEnd(43, "x")}`);
+    // The claim link is never the attempt token, and the database keeps only its hash.
+    expect(`${message.text}${message.html}`).not.toContain(attempt.token);
+    const row = env.reports.pending.get(attempt.id)!;
+    expect(row.linkTokenHash).not.toBe(hashAttemptToken(attempt.token));
+    expect(row.linkTokenHash).toBe(createHash("sha256").update("link-1".padEnd(43, "x")).digest("hex"));
+  });
+
+  it("RC-24: a new claim link token is 32 random bytes, its hash is SHA-256, and it is never the attempt token", () => {
+    const attempt = env.seed();
+    const tokens = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      const { token, hash } = newClaimLinkToken();
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(hash).toBe(createHash("sha256").update(token).digest("hex"));
+      expect(token).not.toBe(attempt.token);
+      tokens.add(token);
+    }
+    expect(tokens.size).toBe(50);
+  });
+
+  it.each([
+    ["a wrong token", (a: { id: string; token: string }) => ({ id: a.id, token: "x".repeat(43) }), {}, 404],
+    ["no token", (a: { id: string; token: string }) => ({ id: a.id, token: null }), {}, 404],
+    ["a missing attempt", () => ({ id: crypto.randomUUID(), token: "x".repeat(43) }), {}, 404],
+    ["a test in progress", (a: { id: string; token: string }) => a, { status: "in_progress" as const }, 409],
+    ["an expired test", (a: { id: string; token: string }) => a, { status: "expired" as const }, 410],
+    ["a claimed test", (a: { id: string; token: string }) => a, { parentId: crypto.randomUUID(), childId: crypto.randomUUID() }, 409],
+  ])("RC-3: records nothing and sends nothing for %s", async (_label, ref, seed, status) => {
+    const attempt = env.seed(seed);
+    expect(await send(ref(attempt))).toMatchObject({ ok: false, status });
+    expect(env.reports.pending.size).toBe(0);
+    expect(env.reports.sends).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses a body with another field, a bad email or no first name, and records nothing", async () => {
+    const attempt = env.seed();
+    for (const body of [{ ...BODY, existingChildId: crypto.randomUUID() }, { ...BODY, email: "parent@" }, { ...BODY, email: `${"a".repeat(196)}@x.ca` }, { ...BODY, firstName: "  " }]) {
+      expect(await send(attempt, SIGNED_OUT, body)).toMatchObject({ ok: false, code: "bad_request" });
+    }
+    expect(env.reports.pending.size).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  it("RC-4, RC-6: a new send replaces the link, so only the newest emailed link finds its row", async () => {
+    const attempt = env.seed();
+    await send(attempt);
+    await send(attempt, SIGNED_OUT, { ...BODY, email: "fixed@family.ca" });
+    const hash = (n: number) => createHash("sha256").update(`link-${n}`.padEnd(43, "x")).digest("hex");
+    expect(await env.reports.linkByHash(hash(1))).toBeNull();
+    expect(await env.reports.linkByHash(hash(2))).toMatchObject({ attemptId: attempt.id, open: { email: "fixed@family.ca" } });
+  });
+
+  it("RC-5: sends at most 3 emails an attempt; a refused send writes and sends nothing and the report still shows", async () => {
+    const attempt = env.seed();
+    for (let i = 1; i <= V2_MAX_REPORT_EMAILS; i++) expect(await send(attempt)).toMatchObject({ ok: true, email: "sent" });
+    const before = structuredClone(env.reports.pending.get(attempt.id));
+    expect(await send(attempt)).toEqual({ ok: true, path: "link", attemptId: attempt.id, email: "rate_limited" });
+    expect(env.reports.pending.get(attempt.id)).toEqual(before);
+    expect(sent).toHaveLength(V2_MAX_REPORT_EMAILS);
+  });
+
+  it("RC-5: sends at most 20 emails across attempts in 10 minutes; a first send refused by the window writes nothing", async () => {
+    for (let i = 0; i < V2_GLOBAL_REPORT_EMAIL_MAX; i++) expect(await send(env.seed())).toMatchObject({ ok: true, email: "sent" });
+    const late = env.seed();
+    expect(await send(late)).toMatchObject({ ok: false, code: "rate_limited", status: 429 });
+    expect(await env.reports.openClaim(late.id)).toBeNull();
+    expect(sent).toHaveLength(V2_GLOBAL_REPORT_EMAIL_MAX);
+    env.clock.now += 11 * 60_000;
+    expect(await send(late)).toMatchObject({ ok: true, email: "sent" });
+  });
+
+  it("RC-5: whatever the order of sends over attempts, no attempt sends more than 3 and no 10 minutes more than 20", async () => {
+    await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.nat(4), fc.nat(90_000)), { maxLength: 45 }), async (steps) => {
+      env = reportClaimEnv();
+      sent = [];
+      const attempts = Array.from({ length: 5 }, () => env.seed({ startedAt: new Date(T0).toISOString() }));
+      const at: number[] = [];
+      const per = new Map<string, number>();
+      for (const [which, wait] of steps) {
+        env.clock.now += wait;
+        const before = sent.length;
+        await send(attempts[which]);
+        if (sent.length > before) { at.push(env.clock.now); per.set(attempts[which].id, (per.get(attempts[which].id) ?? 0) + 1); }
+      }
+      expect(Math.max(0, ...per.values())).toBeLessThanOrEqual(V2_MAX_REPORT_EMAILS);
+      for (const t of at) expect(at.filter((u) => u > t - 10 * 60_000 && u <= t).length).toBeLessThanOrEqual(V2_GLOBAL_REPORT_EMAIL_MAX);
+    }), { numRuns: 40 });
+  });
+
+  it("RC-7: the link lives until min(now + 7 days, start + 7 days), never past the unsaved test's deletion", () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 14 * DAY }), (sinceStart) => {
+      const startedAt = new Date(T0).toISOString();
+      const now = T0 + sinceStart;
+      const expires = Date.parse(reportLinkExpiresAt(now, startedAt));
+      expect(expires).toBeLessThanOrEqual(T0 + 7 * DAY);
+      expect(expires).toBeLessThanOrEqual(now + 7 * DAY);
+      expect([T0 + 7 * DAY, now + 7 * DAY]).toContain(expires);
+    }));
+  });
+
+  it("RC-7: a test past keeping cannot record a claim", async () => {
+    const attempt = env.seed({ startedAt: new Date(T0 - 8 * DAY).toISOString() });
+    expect(await send(attempt)).toMatchObject({ ok: false, code: "expired" });
+    expect(sent).toEqual([]);
+  });
+
+  it("RC-22: a failed send logs only its outcome, never the address, the link or a token", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    outcome = { status: "refused", error: `Invalid to: priya@family.ca for ${ORIGIN}/start/save?t=${"link-1".padEnd(43, "x")}` };
+    const attempt = env.seed();
+    expect(await send(attempt)).toMatchObject({ ok: true, email: "failed" });
+    expect(errors).toHaveBeenCalledWith("[assessment-v2] report email failed:", "refused");
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/priya|family\.ca|link-1|start\/save/);
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(attempt.token);
+  });
+});
+
+describe("the report email of a signed-in parent", () => {
+  it("RC-19: claims at once and sends one email to the account's address with a plain report link, and none on a retry", async () => {
+    const parentId = env.addParent("owner@family.ca");
+    const session = { parentId, emailVerified: true, email: "owner@family.ca" };
+    const attempt = env.seed();
+    const done = await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS, email: "typed@other.ca" });
+    expect(done).toEqual({ ok: true, path: "account", attemptId: attempt.id, reportPath: `/account/report/${attempt.id}`, email: "sent" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("owner@family.ca");
+    expect(sent[0].text).toContain(`${ORIGIN}/account/report/${attempt.id}`);
+    expect(sent[0].text).not.toMatch(/start\/save|t=/);
+    expect(sent[0].log).toMatchObject({ kind: "assessment_v2_report", parentId });
+    expect(env.reports.pending.size).toBe(0);
+    expect(await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS })).toMatchObject({ ok: true, path: "account", email: "none" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("RC-20: a signed-in parent with an unconfirmed email takes the link path to the typed address", async () => {
+    const parentId = env.addParent("owner@family.ca");
+    const attempt = env.seed();
+    expect(await send(attempt, { parentId, emailVerified: false, email: "owner@family.ca" })).toMatchObject({ ok: true, path: "link" });
+    expect(env.attempts.attempts.get(attempt.id)!.parentId).toBeNull();
+    expect(sent.map((m) => m.to)).toEqual(["priya@family.ca"]);
+  });
+
+  it("RC-13: a signed-in claim closes the attempt's open pending row and erases its personal columns", async () => {
+    const attempt = env.seed();
+    await send(attempt);
+    const parentId = env.addParent("owner@family.ca");
+    await send(attempt, { parentId, emailVerified: true, email: "owner@family.ca" });
+    const row = env.reports.pending.get(attempt.id)!;
+    expect(row.closedAt).not.toBeNull();
+    expect(row.profile).toBeNull();
+    expect(await env.reports.openClaim(attempt.id)).toBeNull();
+  });
+});
+
+describe("the email copy", () => {
+  it("holds a short summary with the child's first name and one link; the link email says how long the link works", () => {
+    const link = reportEmail({ view: VIEW, childName: null, url: `${ORIGIN}/start/save?t=abc`, kind: "link" });
+    expect(link.subject).toBe("Asha's math placement report");
+    expect(reportSummary(VIEW)).toEqual([VIEW.headline, VIEW.subline, "Where to start: Level 4, Fractions of a set."]);
+    for (const line of reportSummary(VIEW)) expect(link.text).toContain(line);
+    expect(link.text).toContain("Save the report to your account");
+    expect(link.text).toContain("The link works once. It stops working 7 days after the test started");
+    const account = reportEmail({ view: VIEW, childName: null, url: `${ORIGIN}/account/report/a`, kind: "account" });
+    expect(account.text).toContain("Open the report");
+    expect(account.text).not.toContain("Save the report");
+  });
+
+  it("names the child from the screen when the report could not be read for the email", () => {
+    const email = reportEmail({ view: null, childName: "Kai", url: `${ORIGIN}/start/save?t=abc`, kind: "link" });
+    expect(email.subject).toBe("Kai's math placement report");
+    expect(email.text).toContain(`${ORIGIN}/start/save?t=abc`);
+  });
+
+  it("keeps an address only as the column allows: trimmed, lower case, at most 200 characters", () => {
+    fc.assert(fc.property(fc.emailAddress(), (raw) => {
+      const kept = pendingEmailOf(`  ${raw} `);
+      if (kept !== null) {
+        expect(kept).toBe(kept.toLowerCase());
+        expect(kept.length).toBeLessThanOrEqual(200);
+        expect(kept).toMatch(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+      }
+    }));
+    expect(pendingEmailOf(" Priya@Family.CA ")).toBe("priya@family.ca");
+  });
+});
+
+describe("the report routes", () => {
+  const open = async () => ({ open: true, parentId: null });
+  const closed = async () => ({ open: false, parentId: null });
+  const post = (id: string, token: string | null, body: unknown = BODY) =>
+    new Request(`${ORIGIN}/api/assessment-v2/attempts/${id}/report`, { method: "POST", body: JSON.stringify(body), headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+  it("is not found while the switch is closed, and sends nothing", async () => {
+    const attempt = env.seed();
+    expect((await sendReportRoute(post(attempt.id, attempt.token), attempt.id, closed, async () => SIGNED_OUT, () => deps(), () => ORIGIN)).status).toBe(404);
+    expect((await readTokenReportRoute(post(attempt.id, attempt.token), attempt.id, closed, async () => ({ status: "found", view: VIEW }))).status).toBe(404);
+    expect(sent).toEqual([]);
+  });
+
+  it("answers the path and the email state, never the token, the link or the address", async () => {
+    const attempt = env.seed();
+    const res = await sendReportRoute(post(attempt.id, attempt.token), attempt.id, open, async () => SIGNED_OUT, () => deps(), () => ORIGIN);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ path: "link", attemptId: attempt.id, email: "sent" });
+    expect(text).not.toMatch(new RegExp(`${attempt.token}|link-1|priya`, "i"));
+  });
+
+  it("RC-18: the token view reads the token from the header only, and answers found, saved or not found", async () => {
+    const attempt = env.seed();
+    const seen: (string | null)[] = [];
+    const load = async (_id: string, token: string | null) => {
+      seen.push(token);
+      return token === attempt.token ? { status: "found" as const, view: VIEW } : { status: "not_found" as const };
+    };
+    const get = (headers: Record<string, string>, query = "") => new Request(`${ORIGIN}/api/assessment-v2/attempts/${attempt.id}/report${query}`, { headers });
+    const found = await readTokenReportRoute(get({ authorization: `Bearer ${attempt.token}` }), attempt.id, open, load);
+    expect(await found.json()).toEqual({ status: "found", view: VIEW });
+    expect((await readTokenReportRoute(get({}, `?token=${attempt.token}`), attempt.id, open, load)).status).toBe(404);
+    expect(seen).toEqual([attempt.token, null]);
+    const saved = await readTokenReportRoute(get({ authorization: `Bearer ${attempt.token}` }), attempt.id, open, async () => ({ status: "saved" }));
+    expect(await saved.json()).toEqual({ status: "saved", message: "This report is saved to an account. Sign in to see it." });
+    expect((await readTokenReportRoute(get({}), attempt.id, open, async () => ({ status: "unavailable" }))).status).toBe(503);
+  });
+
+  it("answers 503 without the secret key, before reading the attempt", async () => {
+    const attempt = env.seed();
+    expect((await sendReportRoute(post(attempt.id, attempt.token), attempt.id, open, async () => SIGNED_OUT, () => null, () => ORIGIN)).status).toBe(503);
+    expect(env.reports.pending.size).toBe(0);
+  });
+});
+
+it("the global window drops sends older than 10 minutes, keeping only their times", async () => {
+  const attempt = env.seed();
+  await send(attempt);
+  env.clock.now += HOUR;
+  await send(env.seed());
+  expect(env.reports.sends).toEqual([new Date(env.clock.now).toISOString()]);
+});

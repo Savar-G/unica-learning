@@ -1,9 +1,11 @@
 # Assessment v2: report email and email-link claim (UNI-345)
 
-Status: phase 1 (design and migration) on branch `site/uni-345-parent-screens`. The migration
+Status: phase 2 (app code) on branch `site/uni-345-parent-screens`. The migration
 `supabase/migrations/20261205204308_assessment_v2_report_claim.sql` is applied in Production (2026-12-05, hosted probe
-`PROBE_OK`). No app code uses it yet; phase 2 builds the code listed at the end. Privacy decision: D-349 (approved by
-Savar 2026-12-05), which changes D-348 for this case.
+`PROBE_OK`). Phase 2 built the report email, the send route, the token report view, `/start/save` and its button, and the
+family-deletion drop (code map below). The Supabase Auth calls of the button are not yet checked on the hosted project
+(see the end). Privacy decision: D-349 (approved by Savar 2026-12-05), which changes D-348 for this case; `/privacy`
+discloses it.
 
 Savar's decisions (2026-12-05): a new account made by the link asks only for the parent's first name (no phone); a known
 account with exactly one child of the typed first name reuses that child, otherwise a new child is added; the link works
@@ -47,7 +49,7 @@ time (like `assessment_v2_resume_sends`).
   be saved and one button, as `/sign-in/link` does, so a mail scanner cannot use the link. The button posts to
   `/api/assessment-v2/claim-link/use` with the same-origin check of the sign-in link route.
 
-The button's steps (phase 2):
+The button's steps (built; see "Phase 2 code"):
 
 1. Hash the token and read the row. Not open, past its time, or unknown: back to the page, which says why.
 2. Find the Auth user of the row's email, or create it with the email confirmed. If it existed with no parent row (a
@@ -76,13 +78,13 @@ one email after a `claimed` answer only (a retried claim answers `already_claime
 |---|---|
 | The unclaimed attempt reaches 7 days (`delete_expired_unclaimed_v2_attempts`) | the attempt, its answers and its pending row (cascade) |
 | The attempt is claimed (any path) | the pending row's personal columns, in the claim's transaction |
-| Family deletion | the family's attempts as before; phase 2 also calls `assessment_v2_drop_pending_claims_for_email(<parent email>)` for open rows with the family's email |
+| Family deletion | the family's attempts as before; it also calls `assessment_v2_drop_pending_claims_for_email(<parent email>)` for open rows with the family's email |
 | Child deletion | the child's attempts and their closed pending rows (cascade) |
 
 ## The report before any account
 
 The attempt token (in the tab's storage, never in the address) lets its holder see the report while the attempt is
-completed, unclaimed and has an open pending row. Phase 2 adds `GET /api/assessment-v2/attempts/[id]/report` (token in
+completed, unclaimed and has an open pending row. Phase 2 added `GET /api/assessment-v2/attempts/[id]/report` (token in
 the header, like the other attempt routes) and a loader that takes the child facts from the pending row (first name,
 region) instead of `children`. The screen renders `V2ReportCard` under the banner, without a navigation. Once the
 attempt is claimed, the token view answers "This report is saved to an account. Sign in to see it." The view never
@@ -91,7 +93,7 @@ holds the flags.
 ## Send log
 
 Kind `assessment_v2_report` is in both `email_sends` checks and is a secret kind (the signed-out email holds the claim
-link): the row keeps only the kind, the time, the family (signed-in path), the outcome and Resend's id. Phase 2 adds it
+link): the row keeps only the kind, the time, the family (signed-in path), the outcome and Resend's id. Phase 2 added it
 to `PARENT_SEND_KINDS` and `SECRET_SEND_KINDS` in `src/lib/email-send-kinds.ts`. Logs print only the outcome, never the
 address or the link.
 
@@ -103,28 +105,28 @@ Source `orchestrator` marks a choice of this design that Savar has not confirmed
 |---|---|---|---|---|---|
 | RC-1 | New tables and functions are service-role only; functions are security definer with `search_path = ''` | AGENTS.md, brief | service role runs them | anon or authenticated reads or runs them | probe RC-1 |
 | RC-2 | An open row holds the email (lower case), first name, region and goals; a closed row holds none of them | Savar 2026-12-05; D-349 | open row with all answers | closed row with any personal column; mixed-case email | probe RC-2 |
-| RC-3 | A pending claim is recorded only for a completed, unclaimed attempt whose token the caller holds | brief; UNI-318 | completed, unclaimed, right token | in progress, expired, claimed, missing, wrong token | probe RC-3; phase 2 route test (token) |
+| RC-3 | A pending claim is recorded only for a completed, unclaimed attempt whose token the caller holds | brief; UNI-318 | completed, unclaimed, right token | in progress, expired, claimed, missing, wrong token | probe RC-3; `report-send.test.ts` (RC-3) |
 | RC-4 | A new send replaces the link token | orchestrator | newest link | an older link of the same attempt | probe RC-4, RC-6 |
-| RC-5 | 3 sends an attempt, 20 in 10 minutes globally; a refused send writes and sends nothing | brief ("like the resume email") | sends 1 to 3 under the window | 4th send; a full window | probe RC-5; phase 2 unit test (no send after refusal) |
+| RC-5 | 3 sends an attempt, 20 in 10 minutes globally; a refused send writes and sends nothing | brief ("like the resume email") | sends 1 to 3 under the window | 4th send; a full window | probe RC-5; `report-send.test.ts` (RC-5, with `fast-check`) |
 | RC-6 | A replaced link answers `unknown` | orchestrator | - | claim with the old token | probe RC-6 |
-| RC-7 | The link works until `min(now + 7 days, started_at + 7 days)` and never outlives the attempt | orchestrator | before the time | after the time; after the cleanup | probe RC-7, RC-15 |
-| RC-8 | The link claims only to the Auth account of the row's email, never to the device's session | Savar 2026-12-05 | the row's email (any case) | another email | probe RC-8; phase 2 route test |
-| RC-9 | New email: new account, parent row, child from the saved answers. Known email: that account; the chosen child or a new one | Savar 2026-12-05; child choice orchestrator (Q3) | both | - | probe RC-9 |
-| RC-10 | A new account needs the parent's name (2 to 120) | `parents.name` check; Q1 | name given | no name (answers `name_required`, writes nothing) | probe RC-10 |
+| RC-7 | The link works until `min(now + 7 days, started_at + 7 days)` and never outlives the attempt | orchestrator | before the time | after the time; after the cleanup | probe RC-7, RC-15; `report-send.test.ts` (RC-7, `fast-check`) |
+| RC-8 | The link claims only to the Auth account of the row's email, never to the device's session | Savar 2026-12-05 | the row's email (any case) | another email | probe RC-8; `claim-link.test.ts` (RC-8) |
+| RC-9 | New email: new account, parent row, child from the saved answers. Known email: that account; the chosen child or a new one | Savar 2026-12-05; child choice orchestrator (Q3) | both | - | probe RC-9; `claim-link.test.ts` (RC-9, decision 3, `fast-check` for the name match) |
+| RC-10 | A new account needs the parent's name (2 to 120) | `parents.name` check; Q1 | name given | no name (answers `name_required`, writes nothing) | probe RC-10; `claim-link.test.ts` (RC-10: no Auth user before the name) |
 | RC-11 | A new family through a link passes `create_family`'s lock, deletion fence and cap | #82, D-093 | under the cap | cap reached (`busy`); family being deleted (`unavailable`) | probe RC-11 |
-| RC-12 | A refused click leaves no parent row, no child, and the link open | orchestrator | - | half family after a refusal | probe RC-12 |
-| RC-13 | Any claim (link or signed-in) closes the pending row in the same transaction | D-349 | closed after claim | open row on a claimed attempt | probe RC-13 |
-| RC-14 | A used link signs no one in and changes nothing; the page offers "Open the report" to the signed-in owner, else "Sign in" | #63 pattern; orchestrator | - | a second sign-in from one link | probe RC-14; phase 2 page test |
-| RC-15 | Pending rows go with the attempt, and family deletion drops open rows with its email | D-348, D-349 | - | a row after the attempt or the family is gone | probe RC-15; phase 2 deletion test |
+| RC-12 | A refused click leaves no parent row, no child, and the link open | orchestrator | - | half family after a refusal | probe RC-12; `claim-link.test.ts` (RC-12) |
+| RC-13 | Any claim (link or signed-in) closes the pending row in the same transaction | D-349 | closed after claim | open row on a claimed attempt | probe RC-13; `report-send.test.ts`, `claim-link.test.ts` (memory store) |
+| RC-14 | A used link signs no one in and changes nothing; the page offers "Open the report" to the signed-in owner, else "Sign in" | #63 pattern; orchestrator | - | a second sign-in from one link | probe RC-14; `claim-link.test.ts` (RC-14) |
+| RC-15 | Pending rows go with the attempt, and family deletion drops open rows with its email | D-348, D-349 | - | a row after the attempt or the family is gone | probe RC-15; `deletion.test.ts` (RC-15) |
 | RC-16 | `assessment_v2_report` send rows keep no address, subject, copy or child | D-348 send-log rule; brief | kind, time, outcome, Resend id | any copy column | probe RC-16; `email-sends.test.ts` |
-| RC-17 | Opening the link page changes nothing; only the same-origin button post claims | #63 | button post | a GET that claims; a cross-origin post | phase 2 route and page tests |
-| RC-18 | The token holder sees the report while completed, unclaimed, with an open row; after a claim, a sign-in notice | Savar 2026-12-05; after-claim orchestrator | before claim | after claim; wrong token; flags in the view | phase 2 loader test |
-| RC-19 | A signed-in parent with a confirmed email claims at once and gets the report email at the account email, no link | Savar 2026-12-05; address choice orchestrator (Q4) | one email after `claimed` | an email on `already_claimed_by_self`; a claim link | phase 2 route test |
-| RC-20 | A signed-in parent with an unconfirmed email takes the link path | orchestrator | link to the typed email | an at-once claim | phase 2 route test |
-| RC-21 | "A copy is in your inbox too." shows only after the send answered `sent` | Savar 2026-12-05 | sent | refused, unknown, rate limited | phase 2 screen test |
-| RC-22 | Logs hold only the outcome, never the address, the link or a token | resume-email rule (UNI-317) | - | address or token in a log line | phase 2 unit test |
-| RC-23 | A half-signup Auth user gets a password nobody knows before the family is made; one finish at a time | finish route rules 2 and 4 | - | a stranger's earlier password on the new family | phase 2 route test; hosted check |
-| RC-24 | The claim link token is never the attempt token | orchestrator | - | the attempt token in an email link | phase 2 unit test |
+| RC-17 | Opening the link page changes nothing; only the same-origin button post claims | #63 | button post | a GET that claims; a cross-origin post | `claim-link.test.ts` (RC-17) |
+| RC-18 | The token holder sees the report while completed, unclaimed, with an open row; after a claim, a sign-in notice | Savar 2026-12-05; after-claim orchestrator | before claim | after claim; wrong token; flags in the view | `view.test.ts` (RC-18), `report-send.test.ts` (route) |
+| RC-19 | A signed-in parent with a confirmed email claims at once and gets the report email at the account email, no link | Savar 2026-12-05; address choice orchestrator (Q4) | one email after `claimed` | an email on `already_claimed_by_self`; a claim link | `report-send.test.ts`, `placement-v2.test.ts` (RC-19) |
+| RC-20 | A signed-in parent with an unconfirmed email takes the link path | orchestrator | link to the typed email | an at-once claim | `report-send.test.ts` (RC-20) |
+| RC-21 | "A copy is in your inbox too." shows only after the send answered `sent` | Savar 2026-12-05 | sent | refused, unknown, rate limited | `placement-v2.test.ts` (RC-21) |
+| RC-22 | Logs hold only the outcome, never the address, the link or a token | resume-email rule (UNI-317) | - | address or token in a log line | `report-send.test.ts`, `claim-link.test.ts` (RC-22) |
+| RC-23 | A half-signup Auth user gets a password nobody knows before the family is made; one finish at a time | finish route rules 2 and 4 | - | a stranger's earlier password on the new family | `claim-link.test.ts` (RC-23); hosted check open |
+| RC-24 | The claim link token is never the attempt token | orchestrator | - | the attempt token in an email link | `report-send.test.ts` (RC-24) |
 
 ## State grid
 
@@ -147,20 +149,37 @@ its post.
 | attempt deleted (7 days) or row dropped by family deletion | - | sent earlier | "This link does not work" | `unknown` | not found | not found |
 | attempt in progress or expired | test or expired notice | none | - | - | not found | not found |
 
-## Phase 2 build (after the Mac applies the migration)
+## Phase 2 code
 
-1. `npm run db:types` and `npm run db:checks`; add `assessment_v2_report` to `PARENT_SEND_KINDS` and `SECRET_SEND_KINDS`.
-2. A report email module (copy, report summary, the link or the account link), sent with `log: { kind: "assessment_v2_report" }`.
-3. A pending-claim store (memory and Supabase) over `assessment_v2_record_report_claim` and `assessment_v2_claim_by_link`.
-4. `POST /api/assessment-v2/attempts/[id]/report` (token header; body: email, firstName, region, goals): the signed-in
-   claim plus email, or record plus email. `ParentFinish` calls it instead of the claim route and shows the report in place.
-5. `GET /api/assessment-v2/attempts/[id]/report` and the token loader (child facts from the pending row).
-6. `/start/save` page and `/api/assessment-v2/claim-link/use` (steps above), with the Auth calls verified on the hosted project.
-7. Family deletion calls `assessment_v2_drop_pending_claims_for_email`.
-8. `/privacy` (D-349 text) and its `src/app/sitemap.ts` date (D-319); `docs/feature-map.md` rows.
-9. Run `supabase/tests/assessment_v2_report_claim_hosted.sql` on the hosted project after the migration (expects `PROBE_OK`).
+| Part | Code |
+|---|---|
+| Report email copy, link token and life | `src/lib/assessment-v2-attempt/report-email.ts` |
+| Send (both paths, limits, send only after `recorded` or `claimed`) | `src/lib/assessment-v2-attempt/report-send.ts` |
+| Pending-claim store (memory and Supabase) | `src/lib/assessment-v2-attempt/report-claim-store.ts` |
+| `POST` and `GET /api/assessment-v2/attempts/[id]/report` | `src/lib/assessment-v2-attempt/report-route.ts` |
+| Token report view (child facts from the pending row) | `buildV2TokenReport` in `src/lib/assessment-v2-report/server.ts` |
+| `/start/save` and `POST /api/assessment-v2/claim-link/use` | `src/lib/assessment-v2-attempt/claim-link.ts`, Auth seam `claim-link-server.ts` |
+| Screens (account address read-only, report in place under the banner) | `src/components/placement-v2-parent.tsx`, `V2ReportReady` in `src/components/report-v2.tsx` |
+| Family deletion drop | `dropPendingClaims` in `src/lib/assessment/deletion.ts` and `src/lib/family-deletion-store.ts` |
 
-## Open questions (Savar)
+The button's order: the link is checked first (unknown, used, expired), then a new email without the parent's name
+answers `name_required`, all before any Auth user exists. A known email (a parent row) uses that account and reuses its
+one child whose first name matches (trimmed, any case); zero or two matches add a child. A new email gets
+`auth.admin.createUser({ email, email_confirm: true })` (no password). When Auth answers that the email exists with no
+parent row (a half signup), the user is found with `auth.admin.generateLink({ type: "magiclink" })`, and under
+`claim_family_finish` gets a password nobody knows and the email confirmed (`auth.admin.updateUserById`), which ends its
+sessions. Then `assessment_v2_claim_by_link`, the finish claim's release, and the session: `signOut({ scope: "local" })`
+when another account is signed in here, then `generateLink` magic link and `verifyOtp`, as `/api/account/sign-in-link/use`.
+
+What a refusal leaves: nothing in the database (the RPC's subtransaction). An Auth user made by this click stays when the
+RPC then refuses (`busy` at the family cap, or a race): a confirmed Auth user with no password and no family. The email
+signup leaves the same after `create_family` answers `busy` (its Auth user is confirmed by the code). A later click reuses
+it as a half signup.
+
+Still open: run the button once on a preview with `ASSESSMENT_V2_ENABLED=on` against the hosted project (new email,
+known email, half signup), since the Auth calls above are not verified there.
+
+## Questions Savar answered (2026-12-05, all as recommended)
 
 - **Q1** A new account needs a parent name (`parents.name` is required). Recommended: the link page asks "Your first
   name" for a new email only. The SQL answers `name_required` without it.
@@ -171,7 +190,7 @@ its post.
 - **Q5** Link life until the test is deleted (7 days from the start, recommended) or 24 hours like the sign-in link?
 - **Q6** The email holds the report summary with the child's first name (recommended), or only the link?
 
-Unverified: the Supabase Auth calls of the button (create a confirmed user, `generateLink` for an existing user, the
-session start) are planned from `/api/account/sign-in-link/use` and must be checked on the hosted project in phase 2.
-The migration and the probe passed on a local PGlite copy of the involved tables (stubbed fences), not on the hosted
-project.
+Unverified: the Supabase Auth calls of the button (`createUser` with a confirmed email, its `email_exists` answer,
+`generateLink` to find a half signup's user, `updateUserById`, and the session start) are built from
+`/api/account/sign-in-link/use` and the finish route and are tested only with an in-memory Auth fake. The migration's
+probe passed on the hosted project.

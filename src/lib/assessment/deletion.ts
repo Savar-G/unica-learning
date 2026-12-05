@@ -35,6 +35,11 @@ export interface FamilyDeletionStore extends FamilyCopyStore {
   listImages(prefix: string, offset: number, limit: number, bucket: FamilyBucket): Promise<ImageEntry[]>;
   removeImages(paths: string[], bucket: FamilyBucket): Promise<void>;
   renew(): Promise<void>;
+  /**
+   * UNI-345, D-349: deletes the open pending report claims (assessment_v2_pending_claims) that hold the family's email, so
+   * no emailed save link of this address outlives the family. Idempotent; a family with no address left drops none.
+   */
+  dropPendingClaims(): Promise<number>;
   removeAuth(): Promise<void>;
   complete(): Promise<void>;
 }
@@ -80,6 +85,8 @@ export async function deleteFamily(store: FamilyDeletionStore, parentId: string)
   let images = 0;
   for (const bucket of FAMILY_BUCKETS) images += await removeDeletionImages(store, parentId, bucket);
   await store.renew();
+  // Before Auth goes: the family's address is read from its parent row or Auth user, both gone after.
+  await store.dropPendingClaims();
   await store.removeAuth();
   await store.complete();
   return { images, copies };

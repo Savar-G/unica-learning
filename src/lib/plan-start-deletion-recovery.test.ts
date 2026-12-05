@@ -52,6 +52,8 @@ function world({ made = false, phase = "checking", cancelFails = false, readFail
         case "decide_family_deletion": case "renew_family_deletion": case "confirm_family_copies": case "complete_family_deletion": return Response.json(true);
         case "family_copy_sources": return Response.json([]);
         case "release_family_deletion": return Response.json(null);
+        case "GET /rest/v1/parents": return Response.json([{ email: "family@example.ca" }]);
+        case "assessment_v2_drop_pending_claims_for_email": return Response.json(0);
         case `DELETE /auth/v1/admin/users/${PARENT}`: return Response.json({});
         default:
           if (name.startsWith("POST /storage/v1/object/list/")) return Response.json([]);

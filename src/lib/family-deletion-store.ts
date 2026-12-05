@@ -273,6 +273,18 @@ function deletionStore(db: SupabaseClient<Database>, parent: string, token: stri
       const { error } = await db.storage.from(bucket).remove(paths);
       if (error) throw new Error("Storage removal failed");
     },
+    async dropPendingClaims() {
+      timeRemaining(deadline, execution);
+      const { data: row, error } = await db.from("parents").select("email").eq("id", parent).maybeSingle();
+      if (error) throw new Error("Parent email unreadable");
+      let email = row?.email ?? null;
+      if (!email) {
+        const { data, error: authError } = await db.auth.admin.getUserById(parent);
+        if (authError && authError.code !== "user_not_found") throw new Error("Auth email unreadable");
+        email = data?.user?.email ?? null;
+      }
+      return email ? rpc(db, "assessment_v2_drop_pending_claims_for_email", { p_email: email }) : 0;
+    },
     async removeAuth() {
       timeRemaining(deadline, execution);
       await preserveReferralBeforeDeletion(db, parent, execution?.payments ?? stripeWithin(AbortSignal.timeout(Math.max(1, deadline - Date.now()))));
