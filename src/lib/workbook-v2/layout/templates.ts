@@ -3,6 +3,7 @@
 import { answerLine, BRACKET_SIGN, faceTokenText, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
+import { fractionSlots } from "./fraction-places";
 import { needsOf, type Needs } from "./template-needs";
 import { openVariant, withExample } from "./variants";
 
@@ -86,6 +87,8 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   open?: true;
   /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
   endBlankLayout?: EndBlankLayout;
+  /** Partial fraction sides keep both columns spread over the available rows. */
+  fractionLayout?: true;
 }
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -224,6 +227,9 @@ function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: num
 
 export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
+  if (template.fractionLayout && count > 0 && count < places.length) {
+    return fractionPlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
+  }
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
   // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
@@ -302,27 +308,40 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
 const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
-function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows, align?: TokenCell["align"]): PageTemplate<TokenPlace> {
+function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
   const { answer, reach } = PRINT_RULES;
+  const { x, y, w, h } = slot;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
-  const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
-  const pitch = LINE.pitch * LINE.rows / rows;
-  const place = (s: Side, i: number): TokenPlace => {
-    const [x, y] = [liveLeft(s), LINE.top + i * pitch];
-    const [left, textTop] = [x + LABEL, y + (pitch - TEXT_HEIGHT) / 2];
-    const form: TokenCell[] = [
-      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
-      { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (pitch - AREA.h) / 2, areaWidth, AREA.h)) },
-    ];
-    return { slot: rect(x, y, LIVE, pitch), label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
-  };
-  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters }, sides: bothSides(rows, place) };
+  const textWidth = w - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const [left, textTop] = [x + LABEL, y + (h - TEXT_HEIGHT) / 2];
+  const form: TokenCell[] = [
+    { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
+    { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
+    { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
+  ];
+  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
 }
 
-/** A single column for fractions and mixed numbers. Each density fills the same printable band. */
+function expressionHolds(answerCharacters: number, promptCharacters = EXPRESSION.line): Needs {
+  return { "places in its line": 3, "characters in a number": promptCharacters, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
+}
+
+function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows): PageTemplate<TokenPlace> {
+  const pitch = LINE.pitch * LINE.rows / rows;
+  return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
+}
+
+const FRACTION_PROMPT_CHARACTERS = 16;
+
+function fractionPlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
+  return fractionSlots(rect(liveLeft(side), top, LIVE, bottom - top), count)
+    .map(slot => expressionPlace(slot, EXPRESSION.characters, "right"));
+}
+
+/** Use the existing template IDs so saved draft rows pick up the updated geometry. */
 function fractionResponses(rows: number): PageTemplate<TokenPlace> {
-  return expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows, "right");
+  const side = (s: Side) => ({ frame: frame(s), places: fractionPlaces(s, rows) });
+  return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters, FRACTION_PROMPT_CHARACTERS), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {

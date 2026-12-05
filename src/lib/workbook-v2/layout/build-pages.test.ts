@@ -551,14 +551,17 @@ describe("fraction responses", () => {
     const equation = (text: string): Face => ({ kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] });
     const answer = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
     const capacity = id === "expressions-wide-1x10" ? 11 : 9;
-    const expression = equation("(2/3 + 1/2) × (1/4 + 1/6)");
-    expect(fitProblem(template, expression, answer("35/72"))).toBeNull();
+    const expression = equation("1/2 + 1/3");
+    expect(fitProblem(template, expression, answer("5/6"))).toBeNull();
     expect(fitProblem(template, expression, answer("1".repeat(capacity)))).toBeNull();
     expect(fitProblem(template, expression, answer("1".repeat(capacity + 1)))).toContain(`needs ${capacity + 1} characters in an answer`);
     expect(fitProblem(template, equation("7/5"), answer("1".repeat(21)))).toContain("needs 21 characters in an answer");
     expect(fitProblem(template, equation("1".repeat(41)), answer("1"))).toContain("needs 41 characters in a number");
+    const longPrompt = fitProblem(template, equation("(2/3 + 1/2) × (1/4 + 1/6)"), answer("1/2"));
+    if (id.startsWith("fractions-")) expect(longPrompt).toContain("has 16");
+    else expect(longPrompt).toBeNull();
     const placeName: Answer = { parts: [{ name: "answer", kind: "place-name", value: "thousandths" }] };
-    const placeProblem = fitProblem(template, equation("Place of last digit in 1.125"), placeName);
+    const placeProblem = fitProblem(template, equation("Place of 1"), placeName);
     expect(placeProblem).toBe(capacity === 11 ? null : `needs 11 characters in a place name and the template "${id}" has 9`);
   });
 
@@ -598,12 +601,14 @@ describe("fraction responses", () => {
       const last = slots[items - 1].rect;
       expect(last.y + last.h).toBeCloseTo(698);
       expect(answers(page)).toHaveLength(items);
-      expect(new Set(answers(page).map(({ x }) => x)).size).toBe(1);
+      expect(new Set(answers(page).map(({ x }) => x)).size).toBe(2);
       expect(answers(page).every(({ w }) => w === 144)).toBe(true);
       for (const { ink } of regions(page, "question")) {
         expect(ink[0]).toMatchObject({ kind: "text", align: "right" });
         expect(ink[1]).toMatchObject({ kind: "text", text: "=" });
+        expect(ink[0].rect.x + ink[0].rect.w).toBeCloseTo(ink[1].rect.x);
       }
+      expect(checkPage(page, plan.items, true)).toEqual([]);
     }
   });
 });
