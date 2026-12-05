@@ -2,6 +2,7 @@
 // other module can trust its ids, references, limits and item counts.
 import { PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
+import { deepFrozen, ownCopy } from "../layout/copies";
 import { fitProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
@@ -31,6 +32,12 @@ export interface SnapshotSheet { id: string; topic: SnapshotTopic; firstPage: nu
 export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
+/**
+ * The library that a snapshot is read with. A supplied one is copied and the copy frozen, so that the plan and the checks
+ * that judge its pages read the same templates, and a later change by the caller changes neither; the built-in one is frozen.
+ */
+const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
+  templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
 /** What the rows and the sides of a snapshot name. `stories` is undefined when the word problems have a problem of their own. */
 interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined }
 
@@ -243,6 +250,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const place = "The snapshot";
   const plain = plainCopy(place, given);
   if (!plain.ok) return plain;
+  const library = frozenLibrary(templates);
   const r = new FieldReader();
   const fields = r.object(place, plain.value, ["format", "id", "level", "topics", "sheets"], STORY_FIELDS);
   if (!fields) return { ok: false, problems: r.problems };
@@ -252,7 +260,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const level = readLevel(r, fields);
   const rawSheets = r.list(place, fields, "sheets");
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes)).filter((t) => t !== null) : [];
-  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates, stories })).filter((s) => s !== null);
+  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
   r.unique("sheet id", sheets.map((s) => s.id));

@@ -1,6 +1,7 @@
 // Puts the content of a sheet into the rectangles of its templates. It decides no position of its own.
 import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { lineGraphOf } from "../line-graph";
@@ -47,10 +48,11 @@ const digitsInk = (cells: readonly Rect[], digits: string): Ink[] =>
 /** The parts of a question that decide its rectangles. */
 export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer"> & Partial<Pick<BookItem, "shape" | "question">>;
 
-type MakeRegion = (role: RegionRole, rect: Rect, ink?: Ink[], part?: string | null) => Region;
+/** `boxed` is false on a template whose answer areas print with no box (`open`). */
+type MakeRegion = ((role: RegionRole, rect: Rect, ink?: Ink[], part?: string | null) => Region) & { boxed?: boolean };
 
 const areaRegions = (make: MakeRegion, { answer, reach }: AnswerArea, part: string): Region[] => [
-  make("answer", answer, [{ kind: "outline", rect: answer, color: BLACK, width: PRINT_RULES.answer.outline }], part),
+  make("answer", answer, make.boxed === false ? [] : [{ kind: "outline", rect: answer, color: BLACK, width: PRINT_RULES.answer.outline }], part),
   make("reach", reach, [], part),
 ];
 
@@ -173,9 +175,9 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
 }
 
 /** The rectangles of one question that fits its place (`placeProblem`). */
-export function itemRegions(place: ItemPlace, item: LaidOut, at: (name: string) => string): Region[] {
+export function itemRegions(place: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
   const { number } = item;
-  const make: MakeRegion = (role, rect, ink = [], part = null) => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink });
+  const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
@@ -198,9 +200,20 @@ function timeLogOf(frame: PageFrame, id: string): { region: Region; capture: Cap
   };
 }
 
+const EXAMPLE = PRINT_RULES.example;
+
+/** The panel of a worked example: its border and its label. The working that it shows is drawn by the example step (UNI-250). */
+export function exampleInk(rect: Rect): Ink[] {
+  const { inset, label } = EXAMPLE;
+  return [
+    outline(rect, EXAMPLE.outline),
+    text({ x: rect.x + inset, y: rect.y + inset, w: rect.w - 2 * inset, h: label.h }, label.text, label.size, label.weight, "left"),
+  ];
+}
+
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction } = sheet[side];
-  const { frame, places: fullPlaces } = template.sides[side];
+  const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
   const at = (name: string) => `${id}/${name}`;
@@ -219,21 +232,24 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const timeLog = startsDay && side === "front" ? timeLogOf(frame, at("time-log")) : null;
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { heading, footer, marks } = frame;
-  return {
+  // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
+  // change to the template that the checks judge it by.
+  return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
     regions: [
       ...(["tl", "tr", "br", "bl"] as const).map((corner) => region(`mark-${corner}`, "scan-mark", marks[corner], markInk(marks[corner], corner))),
       region("heading", "heading", heading, [text(heading, `${sheet.topic.code} · ${sheet.topic.title}`, HEADING.size, HEADING.weight, "left")]),
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, INSTRUCTION.size, INSTRUCTION.weight, "left")]),
-      ...onSide.flatMap((item, i) => itemRegions(places[i], item, at)),
+      ...(example ? [region("example", "example", example, exampleInk(example))] : []),
+      ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
       region("footer", "footer", footer, [text(footer, `Level ${levelName} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`, FOOTER.size, FOOTER.weight, side === "front" ? "left" : "right")]),
       region("qr", "qr", frame.qr, squares),
       ...(timeLog ? [timeLog.region] : []),
     ],
     captures: timeLog ? [timeLog.capture] : [],
-  };
+  });
 }
 
 export function buildPages(sheets: readonly PlannedSheet[]): PagesResult {
