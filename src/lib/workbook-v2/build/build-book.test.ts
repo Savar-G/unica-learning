@@ -184,7 +184,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s15", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s16", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -1393,6 +1393,21 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(Buffer.compare(again.pdf, one.pdf)).toBe(0);
     expect(again.pages.map((p, i) => Buffer.compare(p.image, one.pages[i].image))).toEqual(Array(8).fill(0));
     expect(again.record).toEqual(one.record);
+  });
+
+  it("builds a story whose number is typed notation, and the layout check compares the filled number", async () => {
+    const renderer = await openRenderer(testAssets());
+    const snapshot = structuredClone(inventedSnapshotFixture);
+    const muffins = snapshot.questions.find((q) => q.id === "muffin-boxes");
+    for (const phrasing of muffins?.phrasings ?? []) {
+      (phrasing.tokens as unknown[]).splice(phrasing.tokens.findIndex((t) => t.word === "[groups]"), 1, { math: { kind: "num", text: "[groups]" } });
+    }
+    const book = { ...structuredClone(inventedBookFixture), sheets: [structuredClone(inventedBookFixture.sheets[2])] };
+    const story = await built({ snapshot, book } as unknown as Input, renderer);
+    const item = story.items.find((i) => (i.question as StoryQuestion).question === "muffin-boxes");
+    if (item?.face.kind !== "story") throw new Error("no muffin story");
+    const [{ value: groups }] = (item.question as StoryQuestion).slots;
+    expect(item.face.tokens.filter((t) => t.notation)).toEqual([{ kind: "math", pieces: [String(groups)], notation: { kind: "num", text: String(groups) } }]);
   });
 
   it("the same input gives the same bytes, and another child's book has other bytes", async () => {

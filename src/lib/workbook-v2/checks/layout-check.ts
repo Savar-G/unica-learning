@@ -6,7 +6,7 @@ import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
 import { tailOf } from "./blank";
 import { finder, placeNamer, withoutPage, BOOK_PLACE, NONE, pagePlace, type BookFinding } from "./findings";
-import { flowProblems, textProblem } from "./fit";
+import { flowProblems, mathProblem, textProblem } from "./fit";
 import { pageImageProblems } from "./images";
 import { checkPage, regionName } from "./page-rules";
 import { checkPdf } from "./pdf";
@@ -60,9 +60,13 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);
   }
   for (const flow of placed.flows) for (const problem of flowProblems(flow)) tell("fit", pagePlace(flow.page, tailOf(flow.region.id)), problem);
+  for (const one of placed.maths) {
+    const problem = mathProblem(one);
+    if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);
+  }
   for (const page of pages) {
     for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
-    const own = { texts: placed.texts.filter((t) => t.page === page), flows: [], problems: [] };
+    const own = { texts: placed.texts.filter((t) => t.page === page), flows: [], maths: [], problems: [] };
     for (const problem of checkPlaces([page], items, own)) {
       const number = /^Page \d+: question (\d+) /.exec(problem)?.[1];
       tell("fit", number ? named(`"slot-${number}"`, page) : pagePlace(page), withoutPage(problem));

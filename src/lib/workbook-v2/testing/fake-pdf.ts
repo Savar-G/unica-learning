@@ -4,7 +4,8 @@ import { deflateSync } from "node:zlib";
 import type { Ink, PageModel, Rect } from "../contract";
 import { BAR, linesOf } from "./fake-typesetter";
 
-const FONTS: readonly { weight: number; name: string }[] = [{ weight: 400, name: "Geist-Regular" }, { weight: 600, name: "Geist-SemiBold" }];
+/** The text fonts by weight, and the math font, which no text of the model asks for by its weight. */
+const FONTS: readonly { weight: number; name: string }[] = [{ weight: 400, name: "Geist-Regular" }, { weight: 600, name: "Geist-SemiBold" }, { weight: Number.NaN, name: "STIXTwoMath-Regular" }];
 /** A font for the texts of one length and size, whose letters are so wide that each text is as wide as its bar. */
 const fontName = (weight: number, length: number, size: number): string => `f${FONTS.findIndex((f) => f.weight === weight)}x${length}x${size}`;
 const FONT_NAME = /\/(f(\d)x(\d+)x([\d.]+)) /g;
@@ -12,6 +13,10 @@ const FONT_NAME = /\/(f(\d)x(\d+)x([\d.]+)) /g;
 const hex = (code: number) => code.toString(16).padStart(4, "0");
 const box = ({ w, h }: Rect) => `0 0 m ${w} 0 l ${w} ${h} l 0 ${h} l\nh`;
 const at = (x: number, y: number) => `q 1 0 0 -1 ${x} ${y} cm`;
+
+/** One character of notation in the math font, starting at (x, y) on its line, as wide as a bar. */
+export const mathGlyphOf = (character: string, x: number, y: number, size: number, height: number): string =>
+  `${at(x, height - y)}/c0 cs 0 scn\nBT 0 Tr/f2x1x${size} ${size} Tf 1 0 0 -1 0 0 Tm[<${hex(character.charCodeAt(0))}>]TJ\nET\nQ`;
 
 export const fillOf = (rect: Rect, height: number, grey = 0): string => `/Artifact<</Type/Layout>>BDC\n${at(rect.x, height - rect.y)}/c0 cs ${grey} scn ${box(rect)}\nf\nQ\nEMC`;
 
@@ -31,6 +36,11 @@ export const pdfPageOf = (page: PageModel): FakePage =>
   ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
 
 const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n5 beginbfchar\n${["2013", "2018", "2019", "201c", "201d"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
+/**
+ * The math font also names the root sign, the minus sign, and a small digit 2 below the line and a wide one, which are not
+ * the digit 2.
+ */
+const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
 
 export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "", packed = false, widthError = 0 } = {}): Uint8Array {
   const stream = (body: string, filter = "") => `<</Length ${body.length}${filter}>>\nstream\n${body}\nendstream`;
@@ -45,7 +55,7 @@ export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "",
     stream("").replace("<<", `<</N ${colours}`),
     ...[...fonts.values()].flatMap(({ base, width }, i) => [
       `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
-      stream(CMAP),
+      stream(base === FONTS[2].name ? MATH_CMAP : CMAP),
     ]),
     ...pages.flatMap(({ w, h, commands, more = "" }, i) => [`<</Type/Page/Resources 3 0 R/MediaBox[0 0 ${w} ${h}]/Parent 2 0 R/Contents ${first + 2 * i + 1} 0 R${more}>>`, drawing(commands.join("\n"))]),
   ];

@@ -69,7 +69,9 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `9b733ea0cbcf50ca9895a0d229bc49472aebcd2b`.
+Engine `2.0.0-s16` draws typed math notation (fractions, powers, roots and the rest) in STIX Two Math and reads it back from the PDF as one group. Replay a book of an older engine with the last commit of `main` that has that engine: the parent of the commit that brings the next engine to `main`, which takes each pull request as one commit. New shapes come to `main` with no new engine, so an earlier commit with the same engine can refuse the replay: `f822cb41` has engine `2.0.0-s15` and no `geometry.right-triangle`. For `2.0.0-s15`, use the parent of the commit that `git log --first-parent origin/main -S'"2.0.0-s16"' --format=%H -- src/lib/workbook-v2/contract.ts` names, after this engine is on `main`.
+
+Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `b1152839b20e6626aafc3c1466feeeddf61120ea`.
 
 Engine `2.0.0-s14` prints word-problem units beneath the answer box. Replay `2.0.0-s13` with commit `1ceaf7b3ed7e2e5cdcbf11f06922ef348a874cbe`. For `2.0.0-s12`, use commit `ed42c34c14ded6a623d4c3ffdef28479130612af` with its pinned Typst and fonts.
 

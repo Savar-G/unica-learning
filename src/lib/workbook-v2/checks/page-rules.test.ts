@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mathToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
+import { mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
 import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
 
@@ -243,6 +243,12 @@ describe("flow text on a page", () => {
   ])("%s is a problem", (_name, tokens, problem) => expect(problemsWith(tokens)).toMatch(problem));
 
   it("over other ink is a problem", () => expect(problemsWith([wordToken("Mia")], true)).toMatch(/the text "Mia" of "question-1" is over other ink/));
+
+  it("compares notation with the text of the question, and wants only the words round it in the text fonts", () => {
+    const told = problemsWith([wordToken("Mia"), notationToken({ kind: "frac", form: "stacked", num: { kind: "num", text: "1" }, den: { kind: "num", text: "2" } })]);
+    expect(told).toMatch(/question 1 prints "Mia 1⁄2" and must print/);
+    expect(told).not.toMatch(/cannot print/);
+  });
 });
 
 describe("a question in a bracket", () => {

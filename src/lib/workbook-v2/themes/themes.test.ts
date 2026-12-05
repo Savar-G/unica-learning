@@ -2,6 +2,7 @@ import { interestForBook, themedScenarios } from "./catalogue";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { tokenText, type FlowToken } from "../contract";
+import { notationText, type Notation } from "../notation";
 import { choosePhrasing, fill } from "./fill";
 import { readExpr, solve, type Expr } from "./solver";
 import type { DefinedQuestion, RegionPack, Scenario } from "./types";
@@ -123,6 +124,14 @@ describe("the filler of a question", () => {
     expect(named.ok && textOf(named.tokens)).toBe("An honest maker cuts 45 centimetres and 12 centimetres.");
     const wrong = fill(phrase("A [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
     expect(wrong.ok || wrong.problem).toMatch(/"A" comes before "honest maker", which takes "an"/);
+  });
+
+  it("fills the numbers of typed notation and keeps it one token of notation", () => {
+    const notation: Notation = { kind: "frac", form: "stacked", num: { kind: "num", text: "[cut]" }, den: { kind: "num", text: "[length]" } };
+    const question = { ...QUESTION, phrasings: [{ id: "a", tokens: [toToken({ word: "Cut" }), { kind: "math" as const, text: notationText(notation), notation }] }, QUESTION.phrasings[1]] };
+    const filled = fill(question, { length: 45, cut: 12 }, SCENARIO, CA, 0);
+    const wanted: Notation = { kind: "frac", form: "stacked", num: { kind: "num", text: "12" }, den: { kind: "num", text: "45" } };
+    expect(filled.ok && filled.tokens).toEqual([{ kind: "word", pieces: ["Cut"] }, { kind: "math", pieces: ["12⁄45"], notation: wanted }]);
   });
 
   it("splits a word only after its hyphens", () => {
