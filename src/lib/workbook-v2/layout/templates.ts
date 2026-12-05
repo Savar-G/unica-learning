@@ -303,17 +303,16 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
 const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
-function expressions(id: string, answerCharacters = EXPRESSION.characters, fractionRows?: number): PageTemplate<TokenPlace> {
+function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows, align?: TokenCell["align"]): PageTemplate<TokenPlace> {
   const { answer, reach } = PRINT_RULES;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
   const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
-  const rows = fractionRows ?? LINE.rows;
   const pitch = LINE.pitch * LINE.rows / rows;
   const place = (s: Side, i: number): TokenPlace => {
     const [x, y] = [liveLeft(s), LINE.top + i * pitch];
     const [left, textTop] = [x + LABEL, y + (pitch - TEXT_HEIGHT) / 2];
     const form: TokenCell[] = [
-      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align: fractionRows === undefined ? undefined : "right" },
+      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
       { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
       { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (pitch - AREA.h) / 2, areaWidth, AREA.h)) },
     ];
@@ -324,7 +323,7 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters, fract
 
 /** A single column for fractions and mixed numbers. Each density fills the same printable band. */
 function fractionResponses(rows: number): PageTemplate<TokenPlace> {
-  return expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows);
+  return expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows, "right");
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {
