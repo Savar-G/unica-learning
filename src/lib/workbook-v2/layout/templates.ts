@@ -33,7 +33,7 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 }
 
 /** A place for one token: what can stand there is not null. */
-export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "right" }
+export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 /**
  * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
@@ -41,7 +41,14 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * that all answer areas are in one column.
  * A `rule` is a line above a question that stands below another one.
  */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null }
+export interface TokenPlace extends PlaceFrame {
+  forms: TokenCell[][];
+  from: "first" | "last";
+  textSize: number;
+  rule: Rect | null;
+  /** A full-width place on the same row for a long fraction prompt. */
+  longPrompt?: TokenPlace;
+}
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -322,8 +329,8 @@ function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell
   return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
 }
 
-function expressionHolds(answerCharacters: number, promptCharacters = EXPRESSION.line): Needs {
-  return { "places in its line": 3, "characters in a number": promptCharacters, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
+function expressionHolds(answerCharacters: number): Needs {
+  return { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
 }
 
 function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows): PageTemplate<TokenPlace> {
@@ -334,14 +341,26 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters, rows 
 const FRACTION_PROMPT_CHARACTERS = 16;
 
 function fractionPlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
-  return fractionSlots(rect(liveLeft(side), top, LIVE, bottom - top), count)
-    .map(slot => expressionPlace(slot, EXPRESSION.characters, "right"));
+  const left = liveLeft(side);
+  return fractionSlots(rect(left, top, LIVE, bottom - top), count).map(slot => ({
+    ...expressionPlace(slot, EXPRESSION.characters, "right"),
+    longPrompt: expressionPlace({ ...slot, x: left, w: LIVE }, EXPRESSION.characters, "left"),
+  }));
+}
+
+/** The staggered slots have a row each, so a long prompt can use the full row. */
+export function placeForFace(place: ItemPlace, face: Face): ItemPlace {
+  if ("forms" in place && place.longPrompt && face.kind === "equation" &&
+    face.tokens.some(token => "text" in token && token.text.length > FRACTION_PROMPT_CHARACTERS)) {
+    return place.longPrompt;
+  }
+  return place;
 }
 
 /** Use the existing template IDs so saved draft rows pick up the updated geometry. */
 function fractionResponses(rows: number): PageTemplate<TokenPlace> {
   const side = (s: Side) => ({ frame: frame(s), places: fractionPlaces(s, rows) });
-  return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters, FRACTION_PROMPT_CHARACTERS), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
+  return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {

@@ -31,6 +31,6 @@ const snapshot = ((): unknown => {
 const renderer = await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch));
 const started = performance.now();
 const { problems, coverageFindings, checked } = await checkBank(snapshot, renderer, { requireFullPage });
-if (problems.length > 0) throw new Error([...problems, `${problems.length} ${problems.length === 1 ? "problem" : "problems"}.`].join("\n"));
 if (coverageFindings.length > 0) console.warn(["Model-based page coverage findings", ...coverageFindings].join("\n"));
+if (problems.length > 0) throw new Error([...problems, `${problems.length} ${problems.length === 1 ? "problem" : "problems"}.`].join("\n"));
 console.log(`No problem in ${checked.sheets} sheets and ${checked.rows} rows: ${checked.seeds} seeds, ${checked.questions} questions, ${checked.texts} texts, ${checked.pages} full pages and ${checked.alone} questions drawn alone, in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
