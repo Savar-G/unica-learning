@@ -1,7 +1,7 @@
 // Types of the Assessment v2 attempt tracer (UNI-316). An attempt pins the placement rules and the ladder versions it
 // started on, stores each answer in order, and keeps team-only flags beside the result. Before a parent claims it, an
 // attempt holds no name and no email (D-348): only the grade, the answers with their timing, and a random id.
-import type { PlacementResult, PlacementRules, TestQuestion } from "@/lib/assessment-v2";
+import type { FactsResultV2, FactsSession, PlacementResult, PlacementRules, TestQuestion } from "@/lib/assessment-v2";
 import type { PinnedLevel, QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
 
 /** assessment_v2_attempts.status (migration 20261204171000_assessment_v2_attempts). */
@@ -65,13 +65,30 @@ export interface NewAttemptV2 {
   resumeUntil: string;
 }
 
+/**
+ * The facts step of an attempt (UNI-322), in assessment_v2_attempts.facts (migration 20261204230000). `revision` counts
+ * the writes, so a write made from an older read is refused instead of dropping an answer.
+ */
+export interface FactsStepRecord {
+  startedAt: string;
+  revision: number;
+  session: FactsSession;
+}
+
+/**
+ * The result record of a finished attempt: the placement, and the facts result beside it (null when the facts step never
+ * started; absent on attempts finished before the facts step). The placement never reads the facts.
+ */
+export type AttemptV2Result = PlacementResult & { facts?: FactsResultV2 | null };
+
 export interface AttemptV2Row extends NewAttemptV2 {
   id: string;
   status: AttemptV2Status;
   lastAnswerAt: string | null;
   completedAt: string | null;
-  result: PlacementResult | null;
+  result: AttemptV2Result | null;
   flags: AttemptV2Flags | null;
+  facts: FactsStepRecord | null;
   parentId: string | null;
   childId: string | null;
   claimedAt: string | null;
@@ -108,7 +125,12 @@ export interface AssessmentV2Store {
    */
   insertAnswer(attemptId: string, answer: AttemptV2AnswerRow, times: { resumeUntil: string; now: string }): Promise<AnswerInsert>;
   /** Stores the result and flags; false when the attempt was no longer in progress. */
-  completeAttempt(id: string, done: { completedAt: string; result: PlacementResult; flags: AttemptV2Flags }): Promise<boolean>;
+  completeAttempt(id: string, done: { completedAt: string; result: AttemptV2Result; flags: AttemptV2Flags }): Promise<boolean>;
+  /**
+   * Stores the facts step of an attempt in progress when its stored revision is `expectedRevision` (null: no facts step
+   * stored yet); false otherwise.
+   */
+  saveFacts(id: string, facts: FactsStepRecord, expectedRevision: number | null): Promise<boolean>;
   /** Expires an attempt in progress whose window is still past at `now` (assessment_v2_expire_if_due); true when it did. */
   expireAttempt(id: string, now: string): Promise<boolean>;
   /**
@@ -133,7 +155,7 @@ export interface PublicQuestionV2 {
 /** What a caller learns of an attempt. Never the expected answers, never the flags. */
 export type AttemptV2View =
   | { status: "in_progress"; attemptId: string; grade: number; answeredCount: number; resumeUntil: string; question: PublicQuestionV2 }
-  | { status: "completed"; attemptId: string; grade: number; answeredCount: number; completedAt: string; result: PlacementResult }
+  | { status: "completed"; attemptId: string; grade: number; answeredCount: number; completedAt: string; result: AttemptV2Result }
   | { status: "expired"; attemptId: string; grade: number; answeredCount: number };
 
 export type AttemptV2ErrorCode =

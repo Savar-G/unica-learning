@@ -3,7 +3,7 @@
 // and the ladder versions it started on and replays its stored answers on them, so a level frozen again mid-attempt
 // changes nothing. Responses never hold an expected answer or the team-only flags. Before a parent claims an attempt
 // it holds no name and no email (D-348).
-import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type PlacementState } from "@/lib/assessment-v2";
+import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, result, start, type PlacementState } from "@/lib/assessment-v2";
 import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { computeAttemptV2Flags } from "./flags";
@@ -14,7 +14,7 @@ import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
   V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
   type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
-  type AttemptV2View, type NewAttemptV2, type PublicQuestionV2, type StoredAttemptV2,
+  type AttemptV2Result, type AttemptV2View, type FactsStepRecord, type NewAttemptV2, type PublicQuestionV2, type StoredAttemptV2,
 } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -31,7 +31,7 @@ export const refuse = (code: AttemptV2ErrorCode, message: string): AttemptV2Erro
 const NOT_FOUND = () => refuse("not_found", "No test was found.");
 const EXPIRED = () => refuse("expired", "This test has expired. Start a new one.");
 
-const iso = (ms: number) => new Date(ms).toISOString();
+export const iso = (ms: number) => new Date(ms).toISOString();
 const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
 interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number }
@@ -92,12 +92,19 @@ async function pinnedLadder(bankStore: BankStore, stored: StoredAttemptV2): Prom
   return read.ok ? read : refuse("bank_unavailable", read.problems.join(" "));
 }
 
-/** Stores the result and the team-only flags of a finished attempt, and gives its view (never the flags). */
+/** The facts step's time: milliseconds since it started. */
+export const factsAtMs = (facts: FactsStepRecord, nowMs: number) => nowMs - Date.parse(facts.startedAt);
+
+/**
+ * Stores the result and the team-only flags of a finished attempt, and gives its view (never the flags). The facts
+ * result goes beside the placement, which never reads it: the facts step never moves the level or adds a gap topic.
+ */
 async function finish(store: AssessmentV2Store, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
-  const placement = result(state);
+  const { facts } = stored.attempt;
+  const record: AttemptV2Result = { ...result(state), facts: facts ? factsResult(facts.session, factsAtMs(facts, nowMs)) : null };
   const completedAt = iso(nowMs);
-  if (await store.completeAttempt(stored.attempt.id, { completedAt, result: placement, flags: computeAttemptV2Flags(answers) })) {
-    return { ok: true, view: { status: "completed", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, completedAt, result: placement } };
+  if (await store.completeAttempt(stored.attempt.id, { completedAt, result: record, flags: computeAttemptV2Flags(answers) })) {
+    return { ok: true, view: { status: "completed", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, completedAt, result: record } };
   }
   const again = await store.readAttempt(stored.attempt.id);
   const view = again && closedView(again);

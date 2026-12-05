@@ -71,19 +71,28 @@ export interface FakeAttemptsDb {
 }
 
 const ATTEMPT_DEFAULTS = {
-  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
+  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
 };
+
+/** A column, or a `column->>key` text field of a JSON column (null when the column or the key is missing). */
+function valueAt(row: Rec, col: string): unknown {
+  const [column, field] = col.split("->>");
+  if (field === undefined) return row[column];
+  const json = row[column];
+  return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
+}
 
 /** Rows matching every `col=eq.value` filter of the query. */
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
+    const value = valueAt(row, col);
     if (filter === "is.null") {
-      if (row[col] !== null && row[col] !== undefined) return false;
+      if (value !== null && value !== undefined) return false;
       continue;
     }
     if (!filter.startsWith("eq.")) throw new Error(`filter ${col}=${filter} is not modelled`);
-    if (String(row[col]) !== filter.slice(3)) return false;
+    if (String(value) !== filter.slice(3)) return false;
   }
   return true;
 }

@@ -27,7 +27,7 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     async insertAttempt(row) {
       const id = uuid();
       attempts.set(id, {
-        ...copy(row), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null,
+        ...copy(row), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null, facts: null,
         parentId: null, childId: null, claimedAt: null, reportOnly: false,
       });
       answers.set(id, []);
@@ -57,6 +57,12 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       const attempt = attempts.get(id);
       if (!attempt || attempt.status !== "in_progress") return false;
       attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: copy(done.result), flags: copy(done.flags) });
+      return true;
+    },
+    async saveFacts(id, facts, expectedRevision) {
+      const attempt = attempts.get(id);
+      if (attempt?.status !== "in_progress" || (attempt.facts?.revision ?? null) !== expectedRevision) return false;
+      attempts.set(id, { ...attempt, facts: copy(facts) });
       return true;
     },
     async expireAttempt(id, now) {

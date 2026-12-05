@@ -11,13 +11,21 @@ const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
+const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer } = await import("./facts-step");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { assessmentV2Mode, assessmentV2Open } = await import("./switch");
 const { generateAttemptToken, hashAttemptToken, verifyAttemptToken } = await import("./token");
 type AssessmentV2Store = import("./types").AssessmentV2Store;
 type AttemptV2View = import("./types").AttemptV2View;
+type AttemptV2Result = import("./types").AttemptV2Result;
+type PublicFactV2 = import("@/lib/assessment-v2").PublicFactV2;
 
 const HOUR = 3_600_000;
+const FACTS_MS = 120_000;
+/** The answer to a fact as the screen shows it (the screen never gets the answer). */
+const solve = ({ a, op, b }: PublicFactV2) => (op === "+" ? a + b : op === "-" ? a - b : op === "×" ? a * b : a / b);
+/** The placement part of a result record: everything but the facts. */
+const placementOf = (result: AttemptV2Result) => Object.fromEntries(Object.entries(result).filter(([key]) => key !== "facts"));
 const T0 = Date.parse("2026-12-04T17:00:00.000Z");
 
 /** One store under test, and its rows as the database would hold them (snake_case keys for Supabase). */
@@ -270,6 +278,103 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     // A column named for a name or an email may hold only a number (resume_email_count), never text.
     expect(Object.entries(row).filter(([key, value]) => /name|email/i.test(key) && typeof value !== "number")).toEqual([]);
     expect(JSON.stringify(row)).not.toMatch(/Asha|example\.com/);
+  });
+
+  /** Starts the facts step, then answers `n` facts one second apart (right or "999"), each with a browser time of 1 s. */
+  async function answerFacts(attemptId: string, token: string, n: number, right: boolean) {
+    const started = await startFactsStep({ attemptId, token, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    for (let i = 0; i < n; i++) {
+      state.clock += 1000;
+      const read = await readFactsStep({ attemptId, token, ...deps() });
+      if (!read.ok || read.facts.status !== "running") throw new Error("the facts step is not running");
+      const fact = read.facts.facts[0];
+      const done = await submitFactAnswer({ attemptId, token, factId: fact.id, response: right ? String(solve(fact)) : "999", browserMs: 1000, ...deps() });
+      if (!done.ok) throw new Error(done.message);
+    }
+  }
+
+  it("R7: stores the facts result with the result record, and the facts never move the start or add a gap topic", async () => {
+    const knows = (level: string) => level === levelIdOf(drafts.two);
+    const results: AttemptV2Result[] = [];
+    for (const facts of ["secure", "gaps", "none"] as const) {
+      const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+      if (!started.ok) throw new Error(started.message);
+      if (facts !== "none") await answerFacts(started.attemptId, started.token, 24, facts === "secure");
+      const last = (await finishTest(started.attemptId, started.token, knows)).at(-1)!;
+      if (last.status !== "completed") throw new Error("not completed");
+      const read = await readAttempt({ attemptId: started.attemptId, token: started.token, ...deps() });
+      expect(read.ok && read.view).toEqual(last);
+      expect((await store.readAttempt(started.attemptId))!.attempt.result).toEqual(last.result);
+      results.push(last.result);
+    }
+    const [secure, gaps, none] = results;
+    expect(secure.facts).toMatchObject({ seconds: 120, elapsedMs: FACTS_MS, endedBy: "time" });
+    expect(secure.facts!.answers).toHaveLength(24);
+    expect(secure.facts!.operations.map((r) => [r.op, r.line, r.answered])).toEqual([["+", "secure", 6], ["-", "secure", 6], ["×", "secure", 6], ["÷", "secure", 6]]);
+    expect(gaps.facts!.operations.map((r) => r.line)).toEqual(["gaps", "gaps", "gaps", "gaps"]);
+    expect(gaps.facts!.operations[2].tablesMissed!.length).toBeGreaterThan(0);
+    expect(none.facts).toBeNull();
+    expect(placementOf(secure)).toEqual(placementOf(none));
+    expect(placementOf(gaps)).toEqual(placementOf(none));
+  }, 120_000);
+
+  it("R1 and R8: the facts step runs 2 minutes on the server's clock, and its clock stops where the step ended", async () => {
+    const timed = await startAnonymousAttempt({ grade: 3, ...deps() });
+    const early = await startAnonymousAttempt({ grade: 12, ...deps() });
+    if (!timed.ok || !early.ok) throw new Error("start failed");
+    const caller = (started: typeof timed) => ({ attemptId: started.attemptId, token: started.token, ...deps() });
+    expect(await readFactsStep(caller(timed))).toEqual({ ok: true, facts: { status: "not_started", seconds: 120 } });
+    expect(await submitFactAnswer({ ...caller(timed), factId: "f0", response: "1" })).toMatchObject({ ok: false, code: "bad_request" });
+    expect(await endFactsStep(caller(timed))).toMatchObject({ ok: false, code: "bad_request" });
+    const startedAt = state.clock;
+    expect(await startFactsStep(caller(timed))).toMatchObject({ ok: true, facts: { status: "running", seconds: 120, elapsedMs: 0, remainingMs: FACTS_MS } });
+    expect(await startFactsStep(caller(early))).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 0 } });
+    state.clock = startedAt + 60_000;
+    // Starting again gives the step as it stands: the clock does not start over.
+    expect(await startFactsStep(caller(timed))).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 60_000, remainingMs: 60_000 } });
+    state.clock = startedAt + 47_000;
+    const ended = await endFactsStep(caller(early));
+    expect(ended).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 47_000, answered: 0, endedBy: "early" } });
+    state.clock = startedAt + 52_000;
+    expect(await readFactsStep(caller(early))).toEqual(ended);
+    expect(await submitFactAnswer({ ...caller(early), factId: "f0", response: "1" })).toMatchObject({ ok: false, code: "not_in_progress", status: 409 });
+    state.clock = startedAt + FACTS_MS;
+    const timedOut = await readFactsStep(caller(timed));
+    expect(timedOut).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } });
+    state.clock = startedAt + FACTS_MS + 5000;
+    expect(await readFactsStep(caller(timed))).toEqual(timedOut);
+    expect(await endFactsStep(caller(timed))).toEqual(timedOut);
+    expect(await submitFactAnswer({ ...caller(timed), factId: "f0", response: "1" })).toMatchObject({ ok: false, code: "not_in_progress" });
+  });
+
+  it("refuses a bad fact answer, a wrong token, and a write over a newer facts step", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+    expect(await startFactsStep({ ...caller, token: "wrong" })).toMatchObject({ ok: false, code: "not_found", status: 404 });
+    await startFactsStep(caller);
+    for (const bad of [{ factId: "", response: "1" }, { factId: "f0", response: "1234" }, { factId: "f0", response: "x" }, { factId: "f0", response: "1", browserMs: -1 }, { factId: "f0\0", response: "1" }]) {
+      expect(await submitFactAnswer({ ...caller, ...bad })).toMatchObject({ ok: false, code: "bad_request" });
+    }
+    expect(await submitFactAnswer({ ...caller, factId: "f3", response: "1" })).toMatchObject({ ok: false, code: "wrong_question" });
+    state.clock += 1000;
+    const first = await submitFactAnswer({ ...caller, factId: "f0", response: "", browserMs: 900 });
+    expect(first).toMatchObject({ ok: true, facts: { status: "running", answered: 0 } });
+    expect(await submitFactAnswer({ ...caller, factId: "f0", response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
+    const stored = (await store.readAttempt(started.attemptId))!.attempt.facts!;
+    expect(stored).toMatchObject({ revision: 1, startedAt: new Date(T0).toISOString() });
+    expect(stored.session.answers).toMatchObject([{ factId: "f0", response: "", correct: false, atMs: 1000, browserMs: 900 }]);
+    // A write made from an older read never replaces the newer step.
+    expect(await store.saveFacts(started.attemptId, { ...stored, revision: 1 }, 0)).toBe(false);
+    expect(await store.saveFacts(started.attemptId, { ...stored, revision: 0 }, null)).toBe(false);
+    expect((await store.readAttempt(started.attemptId))!.attempt.facts).toEqual(stored);
+    const lagging: AssessmentV2Store = { ...store, readAttempt: async (id) => {
+      const read = await store.readAttempt(id);
+      return read && { ...read, attempt: { ...read.attempt, facts: { ...stored, revision: 0, session: { ...stored.session, answers: [] } } } };
+    } };
+    expect(await submitFactAnswer({ ...caller, store: lagging, factId: "f0", response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
+    expect((await store.readAttempt(started.attemptId))!.attempt.facts).toEqual(stored);
   });
 
   it("serves the routes only through the gate, by token, never with answers or flags", async () => {
