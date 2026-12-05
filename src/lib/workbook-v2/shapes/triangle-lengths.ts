@@ -183,7 +183,7 @@ const triangleDistanceForms = {
   },
 } satisfies Record<string, Form>;
 
-function triangleShape(id: string, forms: Readonly<Record<string, Form>>): Shape<Limits, Question> {
+function triangleShape(id: string, version: number, forms: Readonly<Record<string, Form>>): Shape<Limits, Question> {
   const modes = Object.keys(forms);
   const lengthOf = (q: Question) => forms[q.mode].make(q.scale);
   const answer = (q: Question) => answerOf(lengthOf(q).value);
@@ -193,7 +193,7 @@ function triangleShape(id: string, forms: Readonly<Record<string, Form>>): Shape
     );
   return {
     id,
-    version: 1,
+    version,
     answerKind: "simplest-radical",
     readLimits: (raw) =>
       readLimitsThat<Limits>(readLimitFields(raw, { scale: scales }, { mode: [...modes, "any"] }), (l) => list(l).length),
@@ -227,5 +227,5 @@ function triangleShape(id: string, forms: Readonly<Record<string, Form>>): Shape
   };
 }
 
-export const rightTriangle = triangleShape("geometry.right-triangle", rightTriangleForms);
-export const triangleDistance = triangleShape("geometry.triangle-distance", triangleDistanceForms);
+export const rightTriangle = triangleShape("geometry.right-triangle", 1, rightTriangleForms);
+export const triangleDistance = triangleShape("geometry.triangle-distance", 2, triangleDistanceForms);
