@@ -1,6 +1,7 @@
 // The printer gets the PDF, and the page images come from another run of the typesetter. So the PDF is read back too: each
 // page must draw the inks of the model, at their places and in their order, and nothing else.
-import type { DrawnText, Ink, PageModel, Rect } from "../contract";
+import type { DrawnText, Ink, Notation, PageModel, Rect } from "../contract";
+import { drawnMarks, notationMarks, showMarks } from "./notation-marks";
 import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
 import { EPSILON, near } from "./rects";
 import { INK_GREYS } from "../line-graph";
@@ -22,7 +23,7 @@ const at = ({ x, y, w, h }: Rect) => `at (${show(x)}, ${show(y)}, ${show(w)} by 
 const same = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /** What a page must draw: the shapes of the model, and the texts where the typesetter reports them. */
-type Wanted = { kind: "fill"; rect: Rect; grey: number } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText } | { kind: "math"; drawn: DrawnText };
+type Wanted = { kind: "fill"; rect: Rect; grey: number } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText } | { kind: "math"; drawn: DrawnText; notation: Notation };
 type Shown = { kind: "fill"; rect: Rect } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; x: number; y: number; text: string; size: number; weight: number };
 
 const shownText = ({ start, text, size, weight }: DrawnText): Shown => ({ kind: "text", x: start.x, y: start.y, text, size, weight });
@@ -83,6 +84,9 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
       const first = i;
       for (; i < inks.length && inMath(inks[i], box); i++) if (Math.abs(inks[i].grey) > 1e-6) return `the PDF draws the notation "${model.drawn.text}" in the grey ${inks[i].grey}, which the model does not use`;
       if (i === first) return `the PDF draws ${inkName(inks[i])} and the model has the notation "${model.drawn.text}" ${at(box)}`;
+      // And they are the characters and strokes of its nodes, in the order that Typst draws them.
+      const [drawn, asked] = [drawnMarks(inks.slice(first, i)), notationMarks(model.notation)];
+      if (drawn.join("\n") !== asked.join("\n")) return `the PDF draws the notation "${model.drawn.text}" as ${showMarks(drawn)} and it must draw ${showMarks(asked)}`;
       continue;
     }
     const ink = inks[i++];
@@ -103,14 +107,18 @@ function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedT
   for (const { ink, drawn: one } of texts) reported.set(ink, [one]);
   for (const { ink, pieces } of flows) reported.set(ink, pieces.map((p) => p.drawn));
   for (const { ink, drawn: one } of maths) reported.set(ink, [one]);
-  const wanted = (one: DrawnText): Wanted => (one.notation ? { kind: "math", drawn: one } : { kind: "text", drawn: one });
+  const wanted = (one: DrawnText): Wanted => (one.notation ? { kind: "math", drawn: one, notation: one.notation } : { kind: "text", drawn: one });
   return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : (reported.get(ink) ?? []).map(wanted))));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */
 export function checkPdf(pages: readonly PageModel[], placed: PlacedTexts, pdf: Uint8Array): string[] {
   const read = readPdf(pdf);
-  if (typeof read === "string") return [`The PDF ${read}.`];
+  return typeof read === "string" ? [`The PDF ${read}.`] : checkPdfPages(pages, placed, read);
+}
+
+/** The same for the pages as the reader gives them, so that a test can change what a page draws. */
+export function checkPdfPages(pages: readonly PageModel[], placed: PlacedTexts, read: readonly PdfPage[]): string[] {
   if (read.length !== pages.length) return [`The PDF has ${read.length} pages and the book has ${pages.length}.`];
   const wanted = wantedInk(pages, placed);
   return pages.flatMap((page, i) => {

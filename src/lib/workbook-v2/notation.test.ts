@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkFit } from "./checks/fit";
 import { checkImages, checkItemImage } from "./checks/images";
-import { checkPdf } from "./checks/pdf";
+import { BAR, drawnMarks, notationMarks } from "./checks/notation-marks";
+import { checkPdf, checkPdfPages } from "./checks/pdf";
+import { readPdf, type PdfInk } from "./checks/pdf-file";
 import { placeTexts } from "./checks/texts";
 import { notationToken, wordToken, type PageModel, type Region } from "./contract";
-import { fillNotation, NOTATION_LIMITS, notationText, readNotation, SIGNS, type Notation } from "./notation";
+import { fillNotation, NAMED_FUNCTIONS, NOTATION_LIMITS, notationText, readNotation, SIGNS, type Notation } from "./notation";
 import type { Renderer } from "./renderer";
 import { EVERY_NOTATION, framePage, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
 import { quickRenderer, skipTypstTests } from "./testing/typst";
@@ -160,6 +162,44 @@ describe("notation as data", () => {
   });
 });
 
+/** The italic form that the math font draws for a letter, as the real PDF names it. */
+const italic = (c: string): string => {
+  const at = (first: number, from: string) => String.fromCodePoint(first + c.charCodeAt(0) - from.charCodeAt(0));
+  if (c === "h") return "ℎ";
+  if (/[a-z]/.test(c)) return at(0x1d44e, "a");
+  if (/[A-Z]/.test(c)) return at(0x1d434, "A");
+  return { α: "𝛼", β: "𝛽", θ: "𝜃", π: "𝜋" }[c] ?? c;
+};
+
+describe("the marks of notation that the PDF check compares", () => {
+  /** A group of the PDF that draws these marks: characters in texts of one or more, each text at a place of its own. */
+  const drawing = (marks: readonly string[], joins: readonly boolean[]): PdfInk[] => {
+    const inks: PdfInk[] = [];
+    marks.forEach((m, i) => {
+      const last = inks[inks.length - 1];
+      if (m === BAR) inks.push({ kind: "line", from: { x: 10 * i, y: 5 }, to: { x: 10 * i + 8, y: 5 }, grey: 0, width: 1 });
+      else if (last?.kind === "text" && joins[i % joins.length]) last.text += italic(m);
+      else inks.push({ kind: "text", x: 10 * i, y: 0, w: 8, glyphs: 1, text: italic(m), size: 12, font: "STIXTwoMath-Regular", grey: 0 });
+    });
+    return inks;
+  };
+
+  it("reads back the marks of any notation from a drawing of them, also with italic letters and texts of many letters", () => {
+    fc.assert(fc.property(anyNotation, fc.array(fc.boolean(), { minLength: 1 }), (notation, joins) => {
+      const marks = notationMarks(notation);
+      expect(drawnMarks(drawing(marks, joins))).toEqual(marks);
+    }));
+  });
+
+  it("reads other marks when any one ink of the drawing is left out", () => {
+    fc.assert(fc.property(anyNotation, fc.nat(), (notation, n) => {
+      const marks = notationMarks(notation);
+      const inks = drawing(marks, [false]);
+      expect(drawnMarks(inks.filter((_, i) => i !== n % inks.length))).not.toEqual(marks);
+    }));
+  });
+});
+
 /** The sheet with one slot changed, and what layer 1 says of it. */
 async function fitOf(renderer: Renderer, page: PageModel): Promise<string[]> {
   const drawn = await renderer.report([page]);
@@ -188,6 +228,63 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(checkFit(placed)).toEqual([]);
     expect(checkImages([page], one.images)).toEqual([]);
     expect(checkPdf([page], placed, one.pdf)).toEqual([]);
+  });
+
+  /** One notation of each node and sign that the sheet does not hold, and combinations of them, each on a page of its own. */
+  const more = (): Record<string, Notation> => {
+    const v = (name: string) => ({ kind: "var", name }) as const;
+    const s = (sign: (typeof SIGNS)[number]): Notation => ({ kind: "sign", sign });
+    const row = (...items: Notation[]): Notation => ({ kind: "row", items });
+    const tall = stacked(stacked(num("1"), num("2")), num("3"));
+    return {
+      "every sign": row(...SIGNS.flatMap((sign, i) => [num(String(i % 10)), s(sign)]), num("9")),
+      "every letter and a decimal": row(...["a", "h", "z", "A", "Z", "α", "β", "θ", "π"].map(v), num("12.05")),
+      "every named function": row(...NAMED_FUNCTIONS.map((name): Notation => ({ kind: "apply", name, args: [v("x")] })), { kind: "apply", name: "g", args: [num("2"), v("y"), stacked(num("1"), num("2"))] }),
+      "a tall group and a tall absolute value": row({ kind: "group", body: tall }, s("+"), { kind: "abs", body: tall }),
+      "a group to a fraction": { kind: "power", base: { kind: "group", body: row(num("2"), s("+"), x) }, exponent: stacked(num("1"), num("2")) },
+      "fractions on the line of groups": { kind: "frac", form: "inline", num: { kind: "group", body: row(num("1"), s("+"), x) }, den: { kind: "group", body: { kind: "frac", form: "inline", num: num("2"), den: num("3") } } },
+      "a root of a root": { kind: "root", radicand: row({ kind: "root", radicand: num("2"), index: null }, s("+"), num("1")), index: num("3") },
+      "an integral with tall bounds": { kind: "integral", lower: { kind: "power", base: x, exponent: num("2") }, upper: stacked(num("1"), num("2")), body: stacked(num("1"), x), variable: x },
+      "a limit of a tall group": { kind: "limit", variable: v("n"), to: num("100"), body: { kind: "group", body: stacked(row(num("1"), s("+"), v("n")), v("n")) } },
+    };
+  };
+  const pagesOf = (notations: readonly Notation[]): PageModel[] => {
+    const frame = framePage();
+    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n)] }));
+  };
+
+  it("draws every sign, letter and function, tall brackets and nested nodes with the characters of their nodes in the PDF", async () => {
+    const pages = pagesOf(Object.values(more()));
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    expect(placed.problems).toEqual([]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([]);
+  });
+
+  it("refuses a PDF whose notation misses a number, a digit or a root sign, or draws another digit", async () => {
+    const pages = pagesOf([EVERY_NOTATION["stacked fraction"], EVERY_NOTATION["square root"]]);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect(checkPdfPages(pages, placed, read)).toEqual([]);
+    /** The problems when the inks of the math font on one page are changed: each gets its count among them. */
+    const changed = (page: number, change: (ink: PdfInk & { kind: "text" }, i: number) => PdfInk | null) => {
+      let i = 0;
+      const ink = read[page].ink.flatMap((one) => {
+        if (one.kind !== "text" || !one.font.startsWith("STIXTwoMath")) return [one];
+        const next = change(one, i++);
+        return next ? [next] : [];
+      });
+      return checkPdfPages([pages[page]], placed, [{ ...read[page], ink }]);
+    };
+    const stackedFraction = /^Page 381: the PDF draws the notation "3⁄4 \+ 5⁄8 =" as /;
+    // 3⁄4 + 5⁄8 = draws 3, 4, its bar, +, 5, 8, its bar and =.
+    expect(changed(0, (ink, i) => (i < 2 ? null : ink))).toEqual([expect.stringMatching(new RegExp(`${stackedFraction.source}a bar, "\\+", "5", "8", a bar and "=" and it must draw "3", "4", a bar, "\\+"`))]);
+    expect(changed(0, (ink, i) => (i === 1 ? { ...ink, text: "5" } : ink))).toEqual([expect.stringMatching(new RegExp(`${stackedFraction.source}"3", "5", a bar`))]);
+    // √(144) + √(9⁄16) draws √, its bar, 1, 4, 4, +, √, its bar, 9, 1, 6 and the bar of the fraction.
+    expect(changed(1, (ink, i) => (i === 1 ? null : ink))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the notation "√\(144\) \+ √\(9⁄16\)" as "√", a bar, "4", "4", "\+"/)]);
+    expect(changed(1, (ink) => (ink.text === "√" ? null : ink))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the notation "√\(144\) \+ √\(9⁄16\)" as a bar, "1", "4", "4", "\+", a bar, "9"/)]);
   });
 
   it("draws each notation alone with no ink outside its slot (layer 2)", async () => {
