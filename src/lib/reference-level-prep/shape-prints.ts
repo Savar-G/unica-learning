@@ -43,6 +43,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "graph.line-slope": "draw a line through two points and find its slope",
   "line.equation": "write the equation through two points",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
+  "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
+  "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
   "graph.vertex-form": "read the vertex of a scaled and translated parabola",
   "line.point-slope": "write a line from its slope and one point",
   "line.intercept": "find the intercept from a slope and a point",
