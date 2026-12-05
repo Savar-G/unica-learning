@@ -44,7 +44,7 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
           {view.childName && <div><dt>Child</dt><dd>{view.childName}</dd></div>}
           <div><dt>School grade</dt><dd>{view.grade}</dd></div>
           <div><dt>Date</dt><dd>{view.dateLabel}</dd></div>
-          <div><dt>Region</dt><dd>{view.regionLabel}</dd></div>
+          {view.regionLabel && <div><dt>Region</dt><dd>{view.regionLabel}</dd></div>}
         </dl>
       </header>
       <section className={`rpt-overall rpt-v2-overall is-${view.verdict}`} aria-labelledby="rpt-level">

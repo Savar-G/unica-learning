@@ -376,7 +376,7 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string, childName: string | null = "Kai") {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string | null, childName: string | null = "Kai") {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
@@ -411,6 +411,18 @@ describe("a v2 attempt id", () => {
     expect(out).not.toContain("rpt-first-pages");
     expect(planOffer).toHaveBeenCalledWith("p1", CHILD);
     expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  // UNI-346: a child with no country (Add child before it asked) has no region; the report names none and asks for it.
+  it("asks where a legacy 'other' child lives, and names no region until the parent says", async () => {
+    // regionLabelOf names no region for this child (view.test.ts); the loader is mocked here.
+    const out = await v2Report("placed", { country: null, province: "other" }, null);
+    expect(out).toContain("Choose where Kai lives to see the next step.");
+    expect(out).toContain('id="child-region-' + CHILD + '-country"');
+    expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
+    expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
+    const named = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(named).toContain("<dt>Region</dt><dd>British Columbia</dd>");
   });
 
   it("shows a saved card on a v2 report, never a second card step", async () => {

@@ -57,7 +57,7 @@ function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
 const JARGON = /not-assessed|not-asked|not-reached|not-finished|not-passed|passed-test-questions|builds-on|cutStep|rootCause|\bhole\b|lvl-|v2-test|Pagewise|undefined|null|NaN/;
 /** Every string a parent can read in the view. */
 const textsOf = (view: V2ReportView): string[] => [
-  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel,
+  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel ?? "",
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
   ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
@@ -390,7 +390,11 @@ describe("regionLabelOf", () => {
     [{ province: "other", country: "US", subdivision: "NS" }, "United States"],
     [{ province: "BC", country: "CA", subdivision: "TX" }, "British Columbia"],
     [{ province: "other", country: "US", subdivision: null }, "United States"],
-    [{ province: "other", country: null, subdivision: null }, "Canada"],
+    [{ province: "other", country: "CA", subdivision: null }, "Canada"],
+    // No country and no named province: the country is not known, so no region is named (the report asks for it).
+    [{ province: "other", country: null, subdivision: null }, null],
+    [{ province: null, country: null, subdivision: null }, null],
+    [{ province: "other", country: null, subdivision: "BC" }, null],
   ])("names %o as %s", (child, label) => {
     expect(regionLabelOf(child)).toBe(label);
   });

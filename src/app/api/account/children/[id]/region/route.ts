@@ -1,5 +1,5 @@
 import { isUuid } from "@/lib/assessment-store";
-import { cleanRegion } from "@/lib/assessment-v2-attempt/regions";
+import { cleanRegion, regionColumns } from "@/lib/assessment-v2-attempt/regions";
 import type { ChildRegionError, ChildRegionResult } from "@/lib/child-region";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
@@ -12,9 +12,12 @@ const fail = (error: ChildRegionError, status: number) => reply(status, { ok: fa
 // A parent sets where one child lives (UNI-346): the country and the province, territory or state, from the regions list
 // (src/lib/assessment-v2-attempt/regions.ts). A child added before Add child asked for it has no country, so its v2
 // report has no purchase step until this is set. JSON and the site's origin only; the desk lock (423) is in src/proxy.ts.
-// The parent comes from the session; the body gives only the region. The server's key writes children.country and
-// children.subdivision, filtered on this parent, so another family's child is not found. children.province keeps its v1
-// value: v1 reports and workbooks read it. The family write fence on public.children refuses a family being deleted.
+// The parent comes from the session; the body gives only the region. The server's key writes children.country,
+// children.subdivision and children.province from that one region (regionColumns, as Add child and the v2 claim do), so
+// the v1 province that v1 tests, reports and workbooks read follows the correction: a BC child moved to Ontario is ON, to
+// Quebec or a US state "other". It writes filtered on this parent, so another family's child is not found. The family
+// write fence on public.children refuses a family being deleted in the race (409); a family already queued for deletion
+// gets 410 from src/proxy.ts before this runs.
 export async function POST(request: Request, { params }: RouteContext<"/api/account/children/[id]/region">) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return fail("forbidden", 403);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);
@@ -36,7 +39,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
 
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
-  const { data, error } = await admin.from("children").update({ country: region.country, subdivision: region.subdivision })
+  const { data, error } = await admin.from("children").update(regionColumns(region))
     .eq("id", id.toLowerCase()).eq("parent_id", parent).select("id");
   if (error) {
     if (error.code === "55000") return fail("unavailable", 409);

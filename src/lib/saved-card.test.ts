@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCard, chooseCardPlan, findSavedCard, recordSavedCard, type CardEvidence } from "@/lib/saved-card";
+import { checkCard, chooseCardPlan, findSavedCard, recordSavedCard, type CardEvidence, type CardOffer } from "@/lib/saved-card";
 import { memorySavedCards, type MemoryCardRow } from "@/lib/saved-card-memory";
 
 // The saved-card module (#66) through its public interface, over the in-memory store and provider. Stripe is the
@@ -135,6 +135,45 @@ describe("recording a confirmed card", () => {
     expect(answers).toEqual([{ state: "saved", plan: "one" }, { state: "saved", plan: "one" }]);
     expect(cards.calls.find).toBe(2);
     expect(cards.calls.keepPlan).toBe(1);
+  });
+});
+
+// UNI-346: the report's purchase decision is asked again before any record. Every recording path goes through
+// recordSavedCard (the thank-you page, the report's check, a plan click's check, the welcome sweep), so one table covers them.
+describe("a confirmed card whose report no longer offers the plan", () => {
+  const withOffer = (answer: CardOffer | Error) => {
+    const cards = memorySavedCards({ rows: [row()], saved: [card()] });
+    const asked: CardEvidence[] = [];
+    const seam = { ...cards, offer: async (evidence: CardEvidence) => { asked.push(evidence); if (answer instanceof Error) throw answer; return answer; } };
+    return { cards, seam, asked };
+  };
+
+  it.each([
+    ["offered", { state: "saved", plan: "one" }, { state: "saved", plan: "one" }, true],
+    ["not_offered", { state: "not_offered" }, { state: "unknown" }, false],
+    ["unknown", { state: "unknown" }, { state: "unknown" }, false],
+    [new Error("report read failed"), { state: "unknown" }, { state: "unknown" }, false],
+  ] as const)("offer %s: the record answers %o, the report's check %o", async (answer, recorded, checked, saves) => {
+    const a = withOffer(answer);
+    expect(await recordSavedCard(card(), a.seam)).toEqual(recorded);
+    expect(a.asked).toEqual([card()]);
+    expect(a.cards.rows[0].card_saved_at).toBe(saves ? SAVED_AT : null);
+    expect(a.cards.calls.keepPlan).toBe(saves ? 1 : 0);
+    const b = withOffer(answer);
+    expect(await checkCard(KEY, b.seam)).toEqual(checked);
+    expect(b.cards.rows[0].card_saved_at).toBe(saves ? SAVED_AT : null);
+    // A plan click on that report opens no second payment page and leaves the row as it was.
+    const c = withOffer(answer);
+    const click = await chooseCardPlan(KEY, CHOICE, c.seam);
+    expect(click).toEqual(saves ? { state: "saved", plan: "one" } : { state: "unknown" });
+    expect(c.cards.calls.choose).toBe(0);
+  });
+
+  it("does not ask again for a row already saved: the report shows the stored card", async () => {
+    const a = withOffer("not_offered");
+    a.cards.rows[0].card_saved_at = SAVED_AT;
+    expect(await checkCard(KEY, a.seam)).toEqual({ state: "saved", plan: "one" });
+    expect(a.asked).toEqual([]);
   });
 });
 

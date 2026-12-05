@@ -42,13 +42,33 @@ beforeEach(() => { rows.clear(); count = 0; parent = creationId; });
 
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
   expect((await create(["games", "fashion"])).status).toBe(200);
-  expect((await create(["dance"])).status).toBe(409);
-  expect((await create(["fashion", "games"])).status).toBe(200);
+  expect((await create(["dance"])).status).toBe(200);
   count = MAX_CHILDREN;
-  expect((await create([])).status).toBe(409);
-  expect((await create(["games", "fashion"])).status).toBe(200);
+  expect((await create([])).status).toBe(200);
   expect(rows.size).toBe(1);
   expect([...rows.values()][0].interests).toEqual(["games", "fashion"]);
+  // A new creation id at the family limit is a new child, and the limit refuses it.
+  expect((await add({ creationId: "00000000-0000-4000-8000-000000000999", province: "BC" })).status).toBe(409);
+  expect(rows.size).toBe(1);
+});
+
+// The create succeeded once its creation id is a child of this parent; a retry answers done, whatever the parent changed
+// on that child since (a region, a name, interests), and changes nothing.
+it.each([
+  ["region", { country: "CA", subdivision: "ON", province: "ON" }],
+  ["name", { first_name: "Renamed" }],
+  ["interests", { interests: ["space"] }],
+])("answers a retry as done after the parent changed the child's %s", async (_field, edit) => {
+  const first = { province: "BC", region: { country: "CA", subdivision: "BC" }, interests: ["games"] };
+  expect((await add(first)).status).toBe(200);
+  Object.assign(stored(), edit);
+  const before = { ...stored() };
+  for (const siblings of [0, MAX_CHILDREN]) {
+    count = siblings;
+    expect((await add(first)).status).toBe(200);
+  }
+  expect(rows.size).toBe(1);
+  expect(stored()).toEqual(before);
 });
 
 it("rejects four choices before creating a child", async () => {
@@ -86,11 +106,10 @@ describe("the child's region", () => {
     expect(rows.size).toBe(0);
   });
 
-  it("answers a retry with the same region as done, and one with another region as a conflict", async () => {
+  it("answers a retry of the same form as done, and keeps the first send's region", async () => {
     expect((await add({ region: { country: "US", subdivision: "WA" } })).status).toBe(200);
     expect((await add({ region: { country: "US", subdivision: "WA" } })).status).toBe(200);
-    expect((await add({ region: { country: "US", subdivision: "OR" } })).status).toBe(409);
     expect(rows.size).toBe(1);
-    expect(stored()).toMatchObject({ country: "US", subdivision: "WA" });
+    expect(stored()).toMatchObject({ country: "US", subdivision: "WA", province: "other" });
   });
 });

@@ -2,6 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { cardOffer } from "@/lib/card-offer-server";
 import { REPORT_PLANS } from "@/lib/report-view";
 import type { CardEvidence, CardProvider, CardStore, SavedCards } from "@/lib/saved-card";
 import { keepSavedPlan } from "@/lib/stripe";
@@ -123,5 +124,5 @@ export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
   };
 }
 
-/** The module's seams on the live site. */
-export const savedCards = (db: SupabaseClient<Database>, client: Stripe | null): SavedCards => ({ store: supabaseCardStore(db), provider: stripeCardProvider(client) });
+/** The module's seams on the live site; each record asks the report's purchase decision again first (UNI-346). */
+export const savedCards = (db: SupabaseClient<Database>, client: Stripe | null): SavedCards => ({ store: supabaseCardStore(db), provider: stripeCardProvider(client), offer: cardOffer(db) });

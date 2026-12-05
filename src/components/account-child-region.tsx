@@ -3,9 +3,11 @@
 // Where one child lives (UNI-346): the country and the province, territory or state, saved by
 // /api/account/children/<id>/region. On the Account tab for each child, and on a v2 report whose child has no region yet
 // (a child added before Add child asked for it), where a saved region reloads the report with its next step.
+// The selects show the stored region until the parent edits them, so a refresh that brings a newer region shows it. While
+// a save is on its way they are locked, and "Saved." shows only for the region the page now shows.
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RegionFields, regionChoice, regionFieldToFix } from "@/components/child-region-fields";
+import { RegionFields, regionChoice, regionFieldToFix, type RegionChoice } from "@/components/child-region-fields";
 import { cleanRegion, type Region } from "@/lib/assessment-v2-attempt/regions";
 import type { ChildRegionError, ChildRegionResult } from "@/lib/child-region";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
@@ -21,18 +23,22 @@ function failure(error: ChildRegionError): ReactNode {
 
 export function ChildRegionForm({ childId, region, hint }: { childId: string; region: Region | null; hint?: ReactNode }) {
   const router = useRouter();
-  const [value, setValue] = useState(() => regionChoice(region));
+  // The parent's edit, or null: the stored region then shows, the current one after each refresh.
+  const [draft, setDraft] = useState<RegionChoice | null>(null);
+  const value = draft ?? regionChoice(region);
   const [bad, setBad] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ChildRegionError | null>(null);
-  const [saved, setSaved] = useState(false);
+  // The region the last save stored, or null.
+  const [saved, setSaved] = useState<Region | null>(null);
+  const showsSaved = saved !== null && saved.country === value.country && saved.subdivision === value.subdivision;
   const sending = useRef(false);
   const prefix = `child-region-${childId}`;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (sending.current) return;
-    setSaved(false);
+    setSaved(null);
     const chosen = cleanRegion(value);
     setBad(!chosen);
     setError(null);
@@ -53,16 +59,16 @@ export function ChildRegionForm({ childId, region, hint }: { childId: string; re
     if (status === 423) return window.location.replace(DESK_HOME);
     if (status === 401) return router.push(`/sign-in?next=${encodeURIComponent(window.location.pathname)}`);
     if (!result?.ok) return setError(result?.error ?? "store_failed");
-    setSaved(true);
+    setSaved(chosen);
     router.refresh();
   };
 
   return (
     <form className="acd-region" onSubmit={(e) => void submit(e)} noValidate>
-      <RegionFields prefix={prefix} value={value} onChange={(next) => { setValue(next); setSaved(false); }} bad={bad} hint={hint} />
+      <RegionFields prefix={prefix} value={value} onChange={setDraft} bad={bad} hint={hint} disabled={busy} />
       <button className="btn ghost" type="submit" disabled={busy} aria-busy={busy}>{busy ? <span className="spin" aria-label="Saving" /> : "Save"}</button>
       {error && <p role="alert" className="acct-alert">{failure(error)}</p>}
-      <p className="small acd-saved" role="status">{saved ? "Saved." : ""}</p>
+      <p className="small acd-saved" role="status">{showsSaved ? "Saved." : ""}</p>
     </form>
   );
 }

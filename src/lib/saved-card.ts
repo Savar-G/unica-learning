@@ -31,6 +31,15 @@ export interface CardEvidence {
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
 export type CardCheck = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
 
+/**
+ * A card Stripe confirmed, as the site recorded it: a CardCheck, or `not_offered` when the report it was saved from no
+ * longer offers the plan (UNI-346: the child moved to a region without the card step while Stripe's page was open).
+ */
+export type RecordedCard = CardCheck | { state: "not_offered" };
+
+/** Whether the report a card was saved from still offers the plan, by the same purchase decision the report uses. */
+export type CardOffer = "offered" | "not_offered" | "unknown";
+
 /** A plan click: a saved card, an unknown answer, a write that failed, or the unsaved row with this choice on it. */
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
 
@@ -79,6 +88,12 @@ export interface CardProvider {
 export interface SavedCards {
   store: CardStore;
   provider: CardProvider;
+  /**
+   * Asked before a confirmed card is recorded, on every path that records one (the thank-you page, the report's check,
+   * the welcome sweep): the report's purchase decision again, as it is now. A card already recorded stays offered: its
+   * decision was taken when it was recorded. Left out (tests of other rules), every card is offered.
+   */
+  offer?: (evidence: CardEvidence) => Promise<CardOffer>;
 }
 
 /** What Stripe says about a row. Read only (the admin dashboard): nothing is written. */
@@ -106,14 +121,23 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
   if (!row) return { state: "absent" };
   if (row.card_saved_at) return { state: "saved", plan: row.plan };
   const answer = await findSavedCard(row, cards.provider);
-  return answer.state === "saved" ? recordSavedCard(answer.evidence, cards) : answer;
+  if (answer.state !== "saved") return answer;
+  const recorded = await recordSavedCard(answer.evidence, cards);
+  // A card for a plan the report no longer offers is not this child's saved card, and no second page may open for it.
+  return recorded.state === "not_offered" ? { state: "unknown" } : recorded;
 }
 
 /**
  * Stripe confirmed a card: the thank-you page, or a check that found it. The first record wins, and only that one
  * moves the customer's plan in Stripe. A record that cannot be written or read back is unknown.
  */
-export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<CardCheck> {
+export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard> {
+  // UNI-346: the purchase decision was made when Stripe's page opened; ask it again before anything starts a plan. The
+  // saved mark queues the welcome email and lets the team start the plan, so a card the report no longer offers is not
+  // recorded, and Stripe's customer keeps its plan as it was.
+  const offer = cards.offer ? await cards.offer(evidence).catch((): CardOffer => "unknown") : "offered";
+  if (offer === "not_offered") return { state: "not_offered" };
+  if (offer === "unknown") return { state: "unknown" };
   let result: Awaited<ReturnType<CardStore["record"]>>;
   try {
     result = await cards.store.record(evidence);

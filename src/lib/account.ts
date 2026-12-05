@@ -2,7 +2,7 @@
 import { parseInterests, type Interest } from "@/lib/learning-style";
 import { PUBLIC_GRADES } from "@/lib/assessment/grades";
 import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
-import { cleanRegion, legacyProvinceForRegion, type Region } from "@/lib/assessment-v2-attempt/regions";
+import { cleanRegion, regionColumns, type Region } from "@/lib/assessment-v2-attempt/regions";
 
 export const PASSWORD_MIN = 8;
 /** Stops a script from adding children without end. No family needs more. */
@@ -99,7 +99,7 @@ export type AddedChild = ChildInput & { region: Region | null };
 
 /**
  * Add child's body, or null. A body with `region` (country and subdivision from the regions list) gets the v1 province
- * of that region (legacyProvinceForRegion), whatever `province` it sends; a region that is not on the list is invalid. A
+ * of that region (regionColumns), whatever `province` it sends; a region that is not on the list is invalid. A
  * body with no region (a page opened before UNI-346) keeps its v1 province and stores no country.
  */
 export function cleanAddedChild(raw: unknown): AddedChild | null {
@@ -109,7 +109,7 @@ export function cleanAddedChild(raw: unknown): AddedChild | null {
     return child && { ...child, region: null };
   }
   const region = cleanRegion(body.region);
-  const child = region && cleanChild({ ...body, province: legacyProvinceForRegion(region) });
+  const child = region && cleanChild({ ...body, province: regionColumns(region).province });
   return child && { ...child, region };
 }
 

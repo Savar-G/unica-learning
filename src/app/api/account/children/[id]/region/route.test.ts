@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Grade } from "@/lib/assessment";
+import { CA_SUBDIVISIONS, LEGACY_PROVINCES, US_SUBDIVISIONS, type Region } from "@/lib/assessment-v2-attempt/regions";
 import { v2Purchase } from "@/lib/assessment-v2-report/purchase";
+import { statusFor, type CurriculumId } from "@/lib/signup";
+import { startTest } from "@/lib/test-attempt";
+import { memoryAttemptStore } from "@/lib/test-attempt-memory";
 
 // A parent sets where one child lives (UNI-346). The fake secret-key client keeps the rows as the database does: the
 // update is filtered on the child and the parent, and the family write fence refuses a family being deleted.
@@ -73,10 +78,42 @@ describe("setting a child's region", () => {
     const res = await send(MINE, { country: "ca", subdivision: "nl" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    // Only the region changes: province keeps its v1 value.
+    // Newfoundland has no v1 curriculum, so the v1 province stays "other".
     expect(child(MINE)).toMatchObject({ province: "other", country: "CA", subdivision: "NL" });
     const after = v2Purchase({ status: "placed", reportOnly: false, country: child(MINE).country as string, province: "other" });
     expect(after).toMatchObject({ kind: "purchase", currency: "CAD" });
+  });
+
+  // The v1 province follows every region change (regionColumns): the five named provinces keep their code, every other
+  // Canadian region and every US state is "other". Every old province, every region.
+  const regions: Region[] = [
+    ...Object.keys(CA_SUBDIVISIONS).map((subdivision) => ({ country: "CA" as const, subdivision })),
+    ...Object.keys(US_SUBDIVISIONS).map((subdivision) => ({ country: "US" as const, subdivision })),
+  ];
+  const expectedProvince = (region: Region): CurriculumId =>
+    region.country === "CA" ? LEGACY_PROVINCES.find((p) => p === region.subdivision) ?? "other" : "other";
+  it.each(["BC", "AB", "SK", "MB", "ON", "other"])("writes the v1 province of the new region over the old province %s", async (old) => {
+    for (const region of regions) {
+      Object.assign(child(MINE), { province: old, country: "CA", subdivision: old === "other" ? "QC" : old });
+      expect((await send(MINE, region)).status).toBe(200);
+      expect(child(MINE)).toEqual({ id: MINE, parent_id: "parent-1", ...region, province: expectedProvince(region) });
+    }
+  });
+
+  it("starts the next v1 test and builds its v1 report on the corrected province", async () => {
+    Object.assign(child(MINE), { province: "BC", country: "CA", subdivision: "BC" });
+    // A BC child corrected to Ontario, Quebec or Washington: no v1 card step any more, only the waitlist; back to BC, the card.
+    for (const [region, card] of [[{ country: "CA", subdivision: "ON" }, "waitlist"], [{ country: "CA", subdivision: "QC" }, "waitlist"], [{ country: "US", subdivision: "WA" }, "waitlist"], [{ country: "CA", subdivision: "BC" }, "reserved"]] as const) {
+      expect((await send(MINE, region)).status).toBe(200);
+      const province = child(MINE).province as CurriculumId;
+      // The v1 test start reads children.province (attemptStore.child): the new test is built for the corrected province.
+      const { store } = memoryAttemptStore({ children: [{ id: MINE, parentId: "parent-1", grade: 4 as Grade, province }] });
+      const started = await startTest(store, "parent-1", MINE, Date.UTC(2026, 11, 5), { restart: false, newSeed: () => 7 });
+      if (!started.ok) throw new Error("the test did not start");
+      expect((await store.load("parent-1", started.id))?.test.profile.province).toBe(region.subdivision === "QC" || region.country === "US" ? "other" : region.subdivision);
+      // The v1 report's next step (reportModel, src/lib/assessment/report.ts) is the card only where statusFor says so.
+      expect(statusFor(province)).toBe(card);
+    }
   });
 
   it("stores a US state; a US child still has no purchase step", async () => {
@@ -113,6 +150,8 @@ describe("setting a child's region", () => {
     expect(child(MINE)).toMatchObject({ country: null, subdivision: null });
   });
 
+  // A family already queued for deletion never reaches this route: src/proxy.ts answers 410 family_deleted
+  // (src/proxy-family-delete.test.ts). The 409 here is the race: a deletion queued between the proxy's read and the write.
   it("answers unavailable for a family being deleted, and a failed write as store_failed", async () => {
     store.fenced.add("parent-1");
     expect(await (await send(MINE, { country: "CA", subdivision: "BC" })).json()).toEqual({ ok: false, error: "unavailable" });

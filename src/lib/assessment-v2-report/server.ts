@@ -56,13 +56,18 @@ type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
 
-/** The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the country. */
-export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string {
+/**
+ * The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the
+ * country. Null when the country is not known (no country and province "other", from Add child before UNI-346): the
+ * report then names no region, as its next step asks where the child lives (the purchase step's rule, R6).
+ */
+export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string | null {
   const subdivision = regionSubdivisionLabel(child.country, child.subdivision);
   if (subdivision) return subdivision;
   if (child.country === "US") return "United States";
   const province = child.province;
-  return province && province !== "other" && Object.hasOwn(CURRICULA, province) ? CURRICULA[province as keyof typeof CURRICULA] : "Canada";
+  if (province && province !== "other" && Object.hasOwn(CURRICULA, province)) return CURRICULA[province as keyof typeof CURRICULA];
+  return child.country === "CA" ? "Canada" : null;
 }
 
 /** The pinned snapshots of the levels the result names a topic of (its start, each gap and what a gap explains). */
