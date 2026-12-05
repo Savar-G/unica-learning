@@ -9,6 +9,11 @@
 // submitFact and endFacts) makes it again, field for field, from the attempt's own grade and seed (from the attempt
 // row, never from the record), on rules inside the writer's bounds (factsRulesProblem: at most 600 answers, so a replay
 // is bounded), with the revision counted as the writer counts it. No check here is case by case.
+//
+// Known limits (Savar, 2026-12-05): a value edited outside the app is bounded only where that is cheap, and the rest is
+// not supported, because it needs a stored value the service never writes. So an edited `result.facts` may report
+// `answered` counts above what the step can hold (factsResultOf checks each line's own bounds, not the lines against
+// the step), and an oversized edited facts value is scanned and parsed before it is refused.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { factsResultOf, replayFactsSession } from "@/lib/assessment-v2";
 import type { AttemptV2Result, FactsColumn, FactsDamaged, FactsGuard, FactsStepRecord } from "./types";

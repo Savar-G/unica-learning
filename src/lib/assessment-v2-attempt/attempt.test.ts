@@ -604,6 +604,34 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     }
   }, 60_000);
 
+  it("R4-2: a POST for the last question is a retry only with the same boxes as normalised and stored; another answer is already_answered and the stored one stays", async () => {
+    for (const phase of ["busy", "completed"] as const) {
+      const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+      if (!started.ok) throw new Error(started.message);
+      const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+      const racing: AssessmentV2Store = { ...store, completeAttempt: async () => false };
+      const placed = await placeToEnd(started.attemptId, started.token, phase === "busy" ? racing : store);
+      expect(placed, phase).toMatchObject(phase === "busy" ? { ok: false, code: "busy" } : { ok: true, view: { status: "completed" } });
+      const saved = (await store.readAttempt(started.attemptId))!;
+      const last = saved.answers.at(-1)!;
+      const key = (await pinned(store, started.attemptId)).answers[last.questionId].boxes;
+      const post = (boxes: string[]) => submitAttemptAnswer({ ...caller, questionId: last.questionId, boxes, timeMs: 5000 });
+      // Another value (the reviewer's ["999999999"] for a one-box question), and boxes the marking cannot read.
+      for (const boxes of [key.map((box, i) => (i === 0 ? (box === "999999999" ? "1" : "999999999") : box)), key.map(() => "x")]) {
+        expect(await post(boxes), `${phase} ${boxes}`).toMatchObject({ ok: false, code: "already_answered", status: 409 });
+        const after = (await store.readAttempt(started.attemptId))!;
+        expect(after.answers, phase).toEqual(saved.answers);
+        expect(after.attempt.status, phase).toBe(saved.attempt.status);
+        expect(after.attempt.result, phase).toEqual(saved.attempt.result);
+      }
+      // The same boxes, as sent or with spaces the marking trims: the retry finishes the test or gives it as it stands.
+      for (const boxes of [[...key], key.map((box) => ` ${box} `)]) {
+        expect(await post(boxes), `${phase} ${boxes}`).toMatchObject({ ok: true, view: { status: "completed", answeredCount: saved.answers.length } });
+        expect((await store.readAttempt(started.attemptId))!.answers, phase).toEqual(saved.answers);
+      }
+    }
+  }, 60_000);
+
   it("F1: a completion that adopts a facts step stored meanwhile takes the server's time again, never before that step's start", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
     if (!started.ok) throw new Error(started.message);
@@ -761,6 +789,55 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(first).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 2, endedBy: "early" } });
     expect(await readFactsStep(at(attempt, 60_000))).toEqual(first);
   });
+
+  it("R4-1: a call that sees the time up stores the stop at the limit, so a lower server time never runs the step or gives a token; the late margin still takes an answer", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const LATE = DEFAULT_FACTS_RULES.lateMs;
+    const timedOut = { ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } };
+    type Who = { attemptId: string; token: string };
+    // The first call that sees the time up: [name, call, its outcome, whether an answer inside the margin can still come].
+    const rows: [string, (who: Who, token: string) => Promise<unknown>, object, boolean][] = [
+      ["a read 100 ms past the limit", (who) => readFactsStep(at(who, FACTS_MS + 100)), timedOut, true],
+      ["a start 100 ms past the limit", (who) => startFactsStep(at(who, FACTS_MS + 100)), timedOut, true],
+      ["an answer with a wrong token inside the margin", (who) => submitFactAnswer({ ...at(who, FACTS_MS + 100), factId: f0.id, response: "1", answerToken: "wrong" }), { ok: false, code: "not_current_fact" }, true],
+      ["an answer past the margin", (who, token) => submitFactAnswer({ ...at(who, FACTS_MS + LATE + 1), factId: f0.id, response: "1", answerToken: token }), { ok: false, code: "step_ended" }, false],
+    ];
+    for (const [name, first, outcome, marginOpen] of rows) {
+      const who = await bare();
+      const started = await startFactsStep(at(who, 0));
+      if (!started.ok || started.facts.status !== "running") throw new Error("not running");
+      const { answerToken } = started.facts;
+      expect(await first(who, answerToken), name).toMatchObject(outcome);
+      expect((await factsOf(who.attemptId))!, name).toMatchObject({ revision: 1, session: { answers: [], endedMs: FACTS_MS } });
+      // The reviewer's case: a read on a server whose clock is behind, 50 ms before the limit.
+      const behind = await readFactsStep(at(who, FACTS_MS - 50));
+      expect(behind, name).toEqual(timedOut);
+      expect(JSON.stringify(behind), name).not.toContain("answerToken");
+      if (!marginOpen) continue;
+      // The answer that arrived inside the margin with the token from before the time out is still stored, after the stop.
+      expect(await submitFactAnswer({ ...at(who, FACTS_MS + 300), factId: f0.id, response: String(f0.answer), answerToken }), name)
+        .toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, answered: 1, endedBy: "time" } });
+      expect((await factsOf(who.attemptId))!, name).toMatchObject({ revision: 2, session: { answers: [{ atMs: FACTS_MS + 300 }], endedMs: FACTS_MS } });
+      expect(await readFactsStep(at(who, FACTS_MS - 50)), name).toMatchObject({ ok: true, facts: { status: "ended", answered: 1, endedBy: "time" } });
+    }
+    // An answer inside the margin as the first call stores the stop with it, in one write.
+    const late = await bare();
+    const started = await startFactsStep(at(late, 0));
+    if (!started.ok || started.facts.status !== "running") throw new Error("not running");
+    expect(await submitFactAnswer({ ...at(late, FACTS_MS + 100), factId: f0.id, response: String(f0.answer), answerToken: started.facts.answerToken })).toMatchObject({ ok: true, facts: { status: "ended", answered: 1 } });
+    expect((await factsOf(late.attemptId))!).toMatchObject({ revision: 1, session: { endedMs: FACTS_MS } });
+    expect(await readFactsStep(at(late, FACTS_MS - 50))).toMatchObject({ ok: true, facts: { status: "ended", endedBy: "time" } });
+    // A completion on a server whose clock is behind keeps the time out a read reported (it was early before the stop was stored).
+    const placed = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!placed.ok) throw new Error(placed.message);
+    const caller = { attemptId: placed.attemptId, token: placed.token, store };
+    const stepStart = state.clock;
+    await startFactsStep({ ...caller, now: () => stepStart });
+    expect(await readFactsStep({ ...caller, now: () => stepStart + FACTS_MS + 100 })).toEqual(timedOut);
+    expect(await placeToEnd(placed.attemptId, placed.token, store)).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(state.clock).toBeLessThan(stepStart + FACTS_MS);
+    expect((await store.readAttempt(placed.attemptId))!.attempt.result!.facts).toMatchObject({ elapsedMs: FACTS_MS, endedBy: "time" });
+  }, 60_000);
 
   it("F5: refuses another attempt's fact id at the same position for all 4 operations", async () => {
     const theirs = drawFacts(4, 7, 4);

@@ -240,17 +240,23 @@ function answerFields(input: AnswerInputV2): { questionId: string; boxes: string
 
 /**
  * An answer to a question already answered: already_answered, unless it repeats the saved last answer that ended the
- * test. A finish refused as busy after that answer was saved is then made again (or the finished test is given as it
- * stands), and no answer is stored again.
+ * test: the same question and the same boxes, normalised as the stored ones were (markAnswerV2 on the pinned key). A
+ * finish refused as busy after that answer was saved is then made again (or the finished test is given as it stands),
+ * and no answer is stored again. Another answer to that question is already_answered, and the stored one stays.
  */
-async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, questionId: string, nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { questionId: string; boxes: string[] }, nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const alreadyAnswered = () => refuse("already_answered", "This question is already answered.");
-  if (stored.answers.at(-1)?.questionId !== questionId) return alreadyAnswered();
+  const last = stored.answers.at(-1);
+  if (last?.questionId !== fields.questionId) return alreadyAnswered();
+  if (stored.attempt.status !== "in_progress" && stored.attempt.status !== "completed") return alreadyAnswered();
+  const read = await pinnedLadder(input.bankStore, stored);
+  if (isError(read)) return read;
+  const key = read.answers[fields.questionId];
+  const marked = key ? markAnswerV2(fields.boxes, key) : null;
+  if (!marked?.ok || marked.normalized.length !== last.boxes.length || marked.normalized.some((box, i) => box !== last.boxes[i])) return alreadyAnswered();
   const closed = closedView(stored);
   if (closed) return { ok: true, view: closed };
   if (stored.attempt.status !== "in_progress") return alreadyAnswered();
-  const read = await pinnedLadder(input.bankStore, stored);
-  if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
   return step === "finished" ? finish(input, stored, state, stored.answers, nowMs) : alreadyAnswered();
 }
@@ -266,7 +272,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   if (!stored) return NOT_FOUND();
   const answeredBefore = stored.answers.some((a) => a.questionId === fields.questionId);
   if (stored.attempt.status === "expired") return EXPIRED();
-  if (answeredBefore) return repeatedAnswer(input, stored, fields.questionId, nowMs);
+  if (answeredBefore) return repeatedAnswer(input, stored, fields, nowMs);
   if (stored.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
   const read = await pinnedLadder(bankStore, stored);
   if (isError(read)) return read;

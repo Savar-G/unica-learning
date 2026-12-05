@@ -18,12 +18,17 @@
 // `facts`), but it sends that answer only after the reply that saved the one before. A token from before a time out
 // still works for an answer inside the late margin.
 //
+// A time out never reopens (rule F4): every call that sees the time up with no stop stored stores the stop at the time
+// limit (timeUpStop), alone or with its own write, before it answers. So a step once reported ended stays ended on a
+// server whose clock is behind. A stop at the limit still takes an answer inside the late margin (submitFact), so an
+// answer that arrived inside the margin with its token is kept.
+//
 // Refusals: step_ended (after an early end, or past the late margin of a time out), not_current_fact (not the fact the
 // step is on), already_answered (this fact already has its answer), step_full (the step holds maxAnswers),
 // attempt_finished, attempt_expired, facts_damaged (the stored step cannot be read), bad_answer (not 1 to 3 digits or ""),
 // bad_request (a missing fact id or answer token). A wrong answer token is not_current_fact.
 import {
-  DEFAULT_FACTS_RULES, endFacts, factsResult, factsResultView, factsView, parseFactResponse, startFacts, submitFact,
+  DEFAULT_FACTS_RULES, endFacts, factsClock, factsResult, factsResultView, factsView, parseFactResponse, startFacts, submitFact,
   type FactRefusal, type FactsEndedView, type FactsSession, type FactsStepView,
 } from "@/lib/assessment-v2";
 import { isFactTime } from "@/lib/facts-api";
@@ -72,12 +77,23 @@ function viewOf(facts: FactsStepRecord, attemptId: string, nowMs: number): Facts
 /** The step frozen where the attempt closed (`closedMs`), or where its stop was stored. */
 const frozenAt = (facts: FactsStepRecord, closedMs: number): FactsEndedView => factsResultView(factsResult(facts.session, factsAtMs(facts, closedMs)));
 
+/**
+ * The step stopped at its time limit when its time is up at `nowMs` and no stop is stored, or null. The caller stores it,
+ * so the ended view it gives never runs again on a lower server time.
+ */
+function timeUpStop(facts: FactsStepRecord, nowMs: number): FactsSession | null {
+  const atMs = factsAtMs(facts, nowMs);
+  return facts.session.endedMs === null && !factsClock(facts.session, atMs).running ? endFacts(facts.session, atMs) : null;
+}
+
 /** A planned write: the step to store, or the answer to give without a write. */
 type Plan = { save: FactsSession } | { reply: FactsStepOutcome };
 
 /**
  * Makes a facts write from the attempt as it stands, and stores it over the revision it read. When another write came
- * first, the attempt is read again and the plan made again on it.
+ * first, the attempt is read again and the plan made again on it. A step whose time is up with no stop stored is planned
+ * on with its stop at the limit (timeUpStop), and that stop is stored even when the plan writes nothing, before the
+ * plan's reply is given.
  */
 async function write(store: AssessmentV2Store, found: StoredAttemptV2, nowMs: number, plan: (facts: FactsStepRecord | null, attempt: AttemptV2Row) => Plan): Promise<FactsStepOutcome> {
   let stored = found;
@@ -89,12 +105,14 @@ async function write(store: AssessmentV2Store, found: StoredAttemptV2, nowMs: nu
     if (attempt.status !== "in_progress") return refuse("attempt_finished", "This test is finished.");
     if (isFactsDamaged(attempt.facts)) return DAMAGED();
     const before = attempt.facts;
-    const planned = plan(before, attempt);
-    if ("reply" in planned) return planned.reply;
+    const stop = before && timeUpStop(before, nowMs);
+    const planned = plan(stop ? { ...before, session: stop } : before, attempt);
+    const save = "save" in planned ? planned.save : stop;
+    if (!save) return (planned as { reply: FactsStepOutcome }).reply;
     const record: FactsStepRecord = {
-      startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session: planned.save, answerKey: before?.answerKey ?? newAnswerKey(),
+      startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session: save, answerKey: before?.answerKey ?? newAnswerKey(),
     };
-    if (await store.saveFacts(attempt.id, record, before?.revision ?? null)) return ok(viewOf(record, attempt.id, nowMs));
+    if (await store.saveFacts(attempt.id, record, before?.revision ?? null)) return "reply" in planned ? planned.reply : ok(viewOf(record, attempt.id, nowMs));
     const again = await store.readAttempt(attempt.id);
     if (!again) return NOT_FOUND();
     stored = again;
@@ -116,7 +134,8 @@ export async function startFactsStep(input: Caller & FactsDeps): Promise<FactsSt
  * contradicts the next call (a closed attempt refuses every facts write): a finished attempt gives the frozen view of
  * its result, an expired one the step stopped where its stop was stored or where the attempt timed out, and either
  * gives NO_STEP_VIEW when it has no readable step. Neither ever runs. Only an open attempt reads as not started or
- * damaged.
+ * damaged. An open step whose time is up with no stop stored stores its stop at the limit first (timeUpStop), so this
+ * ended view never runs again; a test that closed meanwhile is read again and given frozen.
  */
 export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsStepOutcome> {
   const nowMs = input.now();
@@ -135,7 +154,10 @@ export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsSte
   }
   if (facts === null) return ok(NOT_STARTED_VIEW);
   if (isFactsDamaged(facts)) return DAMAGED();
-  return ok(viewOf(facts, attempt.id, nowMs));
+  if (!timeUpStop(facts, nowMs)) return ok(viewOf(facts, attempt.id, nowMs));
+  const stopped = await write(input.store, stored, nowMs, (step, open) => ({ reply: step ? ok(viewOf(step, open.id, nowMs)) : ok(NOT_STARTED_VIEW) }));
+  // A closed test never reopens, so the read again gives its frozen view.
+  return !stopped.ok && (stopped.code === "attempt_finished" || stopped.code === "attempt_expired") ? readFactsStep(input) : stopped;
 }
 
 export interface FactAnswerInputV2 { factId: unknown; response: unknown; browserMs?: unknown; answerToken: unknown }
