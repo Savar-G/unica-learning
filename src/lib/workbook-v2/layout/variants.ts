@@ -25,7 +25,8 @@ export function withExample<P extends ItemPlace>(base: PageTemplate<P>, id: stri
     const parted = kept.map((p) => (("forms" in p || "fields" in p) && p.rule && !kept.some((o) => o !== p && near(o.slot.x, p.slot.x) && o.slot.y < p.slot.y) ? { ...p, rule: null } : p));
     return { frame, places: parted, example };
   };
-  return { id, faces: base.faces, holds: base.holds, sides: { front: side("front"), back: side("back") } };
+  // Everything else comes from the template, so that a short side lays out its questions as the template does.
+  return { ...base, id, sides: { front: side("front"), back: side("back") } };
 }
 
 /** The variant of a template whose answer areas print with no box, for the answer-box test. */

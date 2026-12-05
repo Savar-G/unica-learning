@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
-import { factsBook, goodPages, inventedBook, placesBook } from "../testing/sample";
+import { checkPage } from "../checks/page-rules";
+import { factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
@@ -203,6 +204,25 @@ describe("the templates of tokens", () => {
         expect(column.every(({ rect }, i) => i === 0 || rect.y > column[i - 1].rect.y)).toBe(true);
         if (column.length > 1) expect(column[column.length - 1].rect.y - column[0].rect.y).toBeGreaterThan(300);
       }
+    }
+  });
+
+  const factGrids = [...TEMPLATES.keys()].filter((id) => templateFamily(id) === "facts");
+  it("know each fact grid by its family: with and without answer boxes, and as an example sheet", () => {
+    expect(factGrids).toEqual(["facts-2x10", "example-facts-2x7", "facts-2x10-open", "example-facts-2x7-open"]);
+  });
+
+  it.each(factGrids.flatMap((template) => [[template, 2], [template, 13]] as const))("put the facts of a short side of %s (%i facts) in both columns, below any worked example", (template, count) => {
+    const shortBook = shortFactsBook(template, count);
+    expect(shortBook.pages.map((page) => page.template)).toEqual([template, template]);
+    for (const page of shortBook.pages) {
+      expect(columnsOf(page)).toHaveLength(2);
+      const labels = regions(page, "label");
+      expect(labels).toHaveLength(count);
+      expect(labels[Math.ceil(count / 2)].rect.x - labels[0].rect.x).toBe(246);
+      const [example] = regions(page, "example");
+      if (example) expect(regions(page, "slot").every(({ rect }) => rect.y >= example.rect.y + example.rect.h)).toBe(true);
+      expect(checkPage(page, shortBook.items)).toEqual([]);
     }
   });
 

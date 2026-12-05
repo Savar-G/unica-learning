@@ -40,6 +40,18 @@ function plannedBook(input: BuildInput): GoodBook {
 
 /** The example book of facts, equations with a blank inside and sequences. */
 export const factsBook = (): GoodBook => plannedBook({ snapshot: factsSnapshot, book: factsRequest });
+/** The first sheet of the example book of facts with `count` mixed facts on each side, in `template`: a short page. */
+export function shortFactsBook(template: string, count = 2): GoodBook {
+  const snapshot = structuredClone(factsSnapshot);
+  const [sheet] = snapshot.sheets;
+  for (const side of [sheet.front, sheet.back]) {
+    side.template = template;
+    side.rows.shift();
+    side.rows.length = 1;
+    side.rows[0].items = count;
+  }
+  return plannedBook({ snapshot, book: { ...factsRequest, sheets: [factsRequest.sheets[0]] } });
+}
 /** The example book of divisions, in lines and in brackets. */
 export const divisionBook = (): GoodBook => plannedBook({ snapshot: divisionSnapshot, book: divisionRequest });
 /** The example book of place value, with both templates of fields. */

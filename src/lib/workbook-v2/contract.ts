@@ -333,6 +333,14 @@ export const isOpenTemplate = (id: string): boolean => id.endsWith(OPEN_TEMPLATE
 /** A template with the panel of a worked example starts with this, so that the page rules know it from the page model alone. */
 export const EXAMPLE_TEMPLATE_PREFIX = "example-";
 export const isExampleTemplate = (id: string): boolean => id.startsWith(EXAMPLE_TEMPLATE_PREFIX);
+/**
+ * The way of laying out questions that a template belongs to: its id with no example prefix, no open suffix and no grid
+ * size. So "facts-2x10", "facts-2x10-open", "example-facts-2x7" and "example-facts-2x7-open" are all "facts".
+ */
+export function templateFamily(id: string): string {
+  const boxed = isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id;
+  return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+/, "");
+}
 
 export const V2_SCAN_LAYOUT_VERSION = 2;
 export const SCAN_QR_QUIET_MODULES = 4;

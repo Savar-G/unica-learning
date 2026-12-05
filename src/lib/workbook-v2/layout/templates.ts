@@ -225,17 +225,20 @@ export function placesForPage(template: PageTemplate, side: Side, count: number)
   const { places } = template.sides[side];
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
-  // A reader finishes the left column before starting the right, as on a full facts page.
+  // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
+  // rows of the side: all of them, or on an example sheet the rows below the worked example.
   const leftCount = Math.ceil(count / layout.columns);
   const left = liveLeft(side);
+  const top = Math.min(...places.map((p) => p.slot.y));
+  const sideRows = places.length / layout.columns;
   return Array.from({ length: count }, (_, index) => {
     const onRight = index >= leftCount;
     const rows = onRight ? count - leftCount : leftCount;
-    const pitch = LINE.pitch * LINE.rows / rows;
+    const pitch = LINE.pitch * sideRows / rows;
     const row = onRight ? index - leftCount : index;
     const x = count === 1 ? left + (LIVE - layout.width) / 2 : left + (onRight ? TWO.pitch : 0);
     // Center the question crop in its row without enlarging the scan region.
-    return endBlankPlace(layout, x, LINE.top + row * pitch + (pitch - LINE.pitch) / 2);
+    return endBlankPlace(layout, x, top + row * pitch + (pitch - LINE.pitch) / 2);
   });
 }
 

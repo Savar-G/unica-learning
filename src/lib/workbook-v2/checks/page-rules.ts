@@ -1,5 +1,5 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
-import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
@@ -370,12 +370,16 @@ function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell):
   tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
 }
 
-/** Short facts with at least two questions can reach both outer quarters of the printable width. */
+/**
+ * Short facts with at least two questions can reach both outer quarters of the printable width. This holds for every
+ * template of the fact grid: with or without answer boxes, and on an example sheet. A question uses what it prints and
+ * its answer areas, which print nothing on a page with no answer boxes.
+ */
 function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell): void {
-  if (page.template !== "facts-2x10" || count < 2) return;
-  const printed = page.regions.filter((r) => r.item !== null).flatMap((r) => r.ink.map((ink) => ink.rect));
+  if (templateFamily(page.template) !== "facts" || count < 2) return;
+  const used = page.regions.filter((r) => r.item !== null).flatMap((r) => [...r.ink.map((ink) => ink.rect), ...(r.role === "answer" ? [r.rect] : [])]);
   const quarter = live.w / 4;
-  if (!printed.some((r) => r.x < live.x + quarter) || !printed.some((r) => right(r) > right(live) - quarter)) {
+  if (!used.some((r) => r.x < live.x + quarter) || !used.some((r) => right(r) > right(live) - quarter)) {
     tell("the facts leave a large unused side margin");
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mathToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
-import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, type GoodBook } from "../testing/sample";
+import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
 
 const find = (page: PageModel, role: RegionRole, index = 0): Region => {
@@ -30,6 +30,16 @@ it("rejects a facts page that leaves the other half unused", () => {
   expect(checkPage(page, items.filter((item) => firstColumn.has(item.id)))).toEqual([
     `Page ${page.page}: the facts leave a large unused side margin.`,
   ]);
+});
+
+it.each(["facts-2x10", "facts-2x10-open", "example-facts-2x7", "example-facts-2x7-open"])("rejects a page of %s with its two facts in one column", (template) => {
+  const { pages: [page], items } = shortFactsBook(template);
+  expect(checkPage(page, items)).toEqual([]);
+  // The second fact goes from the top of the right column to the row below the first one.
+  const [first, second] = page.regions.filter((r) => r.role === "slot");
+  const [dx, dy] = [first.rect.x - second.rect.x, first.rect.y + first.rect.h - second.rect.y];
+  for (const region of page.regions.filter((r) => r.item === second.item)) move(region, dx, dy);
+  expect(checkPage(page, items)).toEqual([`Page ${page.page}: the facts leave a large unused side margin.`]);
 });
 
 describe("a page that breaks a rule", () => {
