@@ -4,11 +4,12 @@
 // input: position() still computes the queue from the start sheet and the marks, and nothing else is stored (ADR 0007).
 //
 // The attempt that finished first writes it, and records whether it did in the same transaction
-// (assessment_v2_commit_start, migration 20261205230338_workbook_start_once): under the attempt's row lock, then the
-// per-child lock (the child's row), it applies startRule, and to write it takes the bank lock of bank_freeze_level and
-// checks that the sheet came from the level's newest live snapshot. A partial unique index keeps one open start row per
-// child, so the first write wins and a later test never moves the start. A retry after a lost response reads the
-// attempt's decision and never decides again. A freeze that would drop an open start sheet is refused.
+// (assessment_v2_commit_start, migration 20261205230338_workbook_start_once): under the family write lock, then the
+// attempt's row lock, then the per-child lock (the child's row), the order the claim takes them, it applies startRule,
+// and to write it takes the bank lock of bank_freeze_level last and checks that the sheet came from the level's newest
+// live snapshot. A partial unique index keeps one open start row per child, so the first write wins and a later test
+// never moves the start. A retry after a lost response reads the attempt's decision and never decides again. A freeze
+// that would drop an open start sheet (one its current snapshot holds) is refused.
 import type { PlacementResult, TopicRef } from "@/lib/assessment-v2";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";

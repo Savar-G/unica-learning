@@ -8,7 +8,7 @@ import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
-import { settleAttemptStart, type AttemptStartDeps } from "./start";
+import { settleClaimedStart, type AttemptStartDeps } from "./start";
 import { verifyAttemptToken } from "./token";
 import { V2_MAX_GRADE, V2_MIN_GRADE, type AssessmentV2Store } from "./types";
 
@@ -107,7 +107,8 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   const result = await store.claimAttempt({ attemptId: attempt.id, parentId, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
     // A claim again (a retry) reads the decision the first claim made.
-    if (input.start) await settleAttemptStart(input.start, await input.start.attempts.readAttempt(attempt.id));
+    const { start } = input;
+    if (start) await settleClaimedStart(start, () => start.attempts.readAttempt(attempt.id));
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
   return CLAIM_REFUSED[result.status]();

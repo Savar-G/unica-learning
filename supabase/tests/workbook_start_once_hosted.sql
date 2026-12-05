@@ -1,22 +1,26 @@
 -- Hosted assertions for UNI-364 (migration 20261205230338_workbook_start_once). Every synthetic family, child, attempt,
 -- level and snapshot rolls back. Run it through the Management API query endpoint after the migration; it answers one row
 -- of named checks or an error. One session cannot run two calls at the same moment, so the probe checks the rules the
--- locks make atomic: the commit holds the bank lock to the end of its transaction, every later call sees the first row,
--- the one-open-start index refuses a second open row, and a freeze that drops an open start sheet is refused.
+-- locks make atomic: the commit holds the bank lock to the end of its transaction, every later call sees the first row, the one-open-start index refuses a second open row, a freeze that
+-- drops an open start sheet is refused, and a legacy start whose sheet is already absent blocks no freeze. The lock
+-- order itself (no deadlock with a claim retry, no freeze delayed by a waiting start) needs two sessions and committed
+-- rows, which a rolled-back probe cannot have: node supabase/tests/workbook_start_once_locks.cjs checks it on a local
+-- cluster with the production functions.
 begin;
 set local statement_timeout = '15s';
 do $$
 declare
   p uuid := gen_random_uuid(); p_out uuid := gen_random_uuid();
-  c uuid := gen_random_uuid(); c_v1 uuid := gen_random_uuid(); c_card uuid := gen_random_uuid(); c_clear uuid := gen_random_uuid(); c_out uuid := gen_random_uuid();
+  c uuid := gen_random_uuid(); c_v1 uuid := gen_random_uuid(); c_card uuid := gen_random_uuid(); c_clear uuid := gen_random_uuid(); c_out uuid := gen_random_uuid(); c_legacy uuid := gen_random_uuid();
   w_v1 uuid := gen_random_uuid();
   lvl text := 'probe-start-' || substr(md5(random()::text), 1, 8);
   h1 text := repeat('1', 64); h2 text := repeat('2', 64);
-  s1 uuid; s2 uuid;
+  s1 uuid; s2 uuid; s3 uuid;
   a1 uuid; a2 uuid; a_clear uuid; a_v1 uuid; a_card uuid; a_out uuid; a_open uuid;
   placed jsonb; topic jsonb;
   fn constant text := 'public.assessment_v2_commit_start(uuid,text,text)';
   old_fn constant text := 'public.record_workbook_start(uuid,uuid,text,text,text,text)';
+  trigger_fn constant text := 'public.bank_snapshot_keeps_open_starts()';
   k bigint; r jsonb; role_name text; v_state text; checks text[] := '{}';
 begin
   -- Grants: only the service role calls the commit; nobody calls the old writer any more.
@@ -27,6 +31,11 @@ begin
   if not has_function_privilege('service_role', fn, 'EXECUTE') then raise exception 'service_grant_missing'; end if;
   if not (select prosecdef from pg_proc where oid = fn::regprocedure) then raise exception 'not_security_definer'; end if;
   if has_function_privilege('service_role', old_fn, 'EXECUTE') then raise exception 'old_writer_still_granted'; end if;
+  -- The freeze guard is a trigger function: no browser role and not PUBLIC may call it.
+  foreach role_name in array array['anon', 'authenticated'] loop
+    if has_function_privilege(role_name, trigger_fn, 'EXECUTE') then raise exception 'trigger_browser_grant %', role_name; end if;
+  end loop;
+  if has_function_privilege('public', trigger_fn, 'EXECUTE') then raise exception 'trigger_public_grant'; end if;
   checks := array_append(checks, 'grants'::text);
 
   -- A live probe level with one snapshot: topic P-7 holds ps-7a then ps-7b.
@@ -44,7 +53,8 @@ begin
   insert into public.parents(id, name, email) values (p, 'Start probe', p || '@example.invalid'), (p_out, 'Start probe out', p_out || '@example.invalid');
   insert into public.test_accounts(parent_id, marked_by) values (p, p);
   insert into public.children(id, parent_id, first_name, grade, province) values
-    (c, p, 'Probe', 4, 'BC'), (c_v1, p, 'Older', 4, 'BC'), (c_card, p, 'Card', 4, 'BC'), (c_clear, p, 'Clear', 4, 'BC'), (c_out, p_out, 'Out', 4, 'BC');
+    (c, p, 'Probe', 4, 'BC'), (c_v1, p, 'Older', 4, 'BC'), (c_card, p, 'Card', 4, 'BC'), (c_clear, p, 'Clear', 4, 'BC'), (c_out, p_out, 'Out', 4, 'BC'),
+    (c_legacy, p, 'Legacy', 4, 'BC');
   insert into public.workbooks(id, parent_id, child_id, number, levels, printed_revision) values (w_v1, p, c_v1, 1, '{4}', repeat('a', 28));
   insert into public.card_setups(parent_id, child_id, plan, price, workbook_welcome_enabled, card_saved_at) values (p, c_card, 'one', 79.99, false, now());
 
@@ -137,8 +147,14 @@ begin
   values (lvl, 2, lvl || '-v2', h2, h2, 'probe', 3, 'Probe') returning id into s2;
   insert into public.bank_snapshot_items (snapshot_id, kind, key, position, content, hash) values
     (s2, 'topic', 'probe-topic-7', 0, topic, h2), (s2, 'sheet', 'ps-7a', 0, '{"id":"ps-7a"}', h2), (s2, 'sheet', 'ps-7b', 1, '{"id":"ps-7b"}', h2);
+  -- A legacy open start whose sheet the current snapshot already lacks blocks no freeze: a freeze that drops nothing passes.
+  insert into public.child_bank_state (child_id, parent_id, level_id, start_sheet_id) values (c_legacy, p, lvl, 'ps-gone');
+  insert into public.bank_snapshots (level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by)
+  values (lvl, 3, lvl || '-v3', h1, h1, 'probe', 3, 'Probe') returning id into s3;
+  insert into public.bank_snapshot_items (snapshot_id, kind, key, position, content, hash) values
+    (s3, 'topic', 'probe-topic-7', 0, jsonb_set(topic, '{title}', '"Probe renamed"'), h1), (s3, 'sheet', 'ps-7a', 0, '{"id":"ps-7a"}', h1), (s3, 'sheet', 'ps-7b', 1, '{"id":"ps-7b"}', h1);
   perform set_config('unica.in_bank_freeze_level', '', true);
-  checks := array_append(checks, 'freeze keeps open start sheets'::text);
+  checks := array_append(checks, 'freeze keeps open start sheets, legacy start blocks nothing'::text);
 
   perform set_config('probe.checks', array_to_string(checks, ', '), true);
 end $$;

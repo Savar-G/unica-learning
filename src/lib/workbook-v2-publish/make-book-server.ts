@@ -193,9 +193,9 @@ function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | 
 
 /**
  * What recordWorkbookStart (UNI-325, UNI-364) reads and its one write. The write is assessment_v2_commit_start (migration
- * 20261205230338_workbook_start_once): under the attempt's and the child's row locks it applies the start rule, takes the
- * bank lock to check the sheet against the live snapshot, inserts the row and records the attempt's decision, in one
- * transaction.
+ * 20261205230338_workbook_start_once): under the family write lock, then the attempt's and the child's row locks, it
+ * applies the start rule, takes the bank lock last to check the sheet against the live snapshot, inserts the row and
+ * records the attempt's decision, in one transaction.
  */
 export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {

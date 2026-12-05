@@ -23,8 +23,8 @@ export const notRushed = (): boolean => false;
 export async function settleAttemptStart(start: AttemptStartDeps | undefined, stored: StoredAttemptV2 | null): Promise<RecordStartResult | { status: "rushed" } | null> {
   const attempt = stored?.attempt;
   if (!start || !stored || !attempt || attempt.status !== "completed" || !attempt.childId || !attempt.result) return null;
-  if ((start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
   try {
+    if ((start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
     const done = await recordWorkbookStart(start.store, { id: attempt.id, result: attempt.result });
     if (done.status === "refused") monitorProduct("workbook.v2_start_failed", { step: "snapshot" });
     return done;
@@ -32,4 +32,19 @@ export async function settleAttemptStart(start: AttemptStartDeps | undefined, st
     monitorProduct("workbook.v2_start_failed", { step: "start" });
     return null;
   }
+}
+
+/**
+ * A claim's start: the attempt is read again inside the same best-effort boundary, so a claim that committed is always
+ * answered as claimed. A failed read is reported (step `read`) and the next read of the test tries again.
+ */
+export async function settleClaimedStart(start: AttemptStartDeps, read: () => Promise<StoredAttemptV2 | null>): Promise<RecordStartResult | { status: "rushed" } | null> {
+  let stored: StoredAttemptV2 | null;
+  try {
+    stored = await read();
+  } catch {
+    monitorProduct("workbook.v2_start_failed", { step: "read" });
+    return null;
+  }
+  return settleAttemptStart(start, stored);
 }

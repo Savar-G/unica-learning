@@ -139,6 +139,23 @@ describe("a finished test that is claimed", () => {
     expect(db.rows).toEqual([]);
   });
 
+  it("answers a committed claim as claimed when the read after it fails, and reports the step only", async () => {
+    const attempt = seed(PLACED);
+    const store = memoryClaimV2Store(attempts);
+    const failingRead = { readAttempt: async () => { throw new Error("the database is unavailable"); } };
+    const claimed = await claimAttemptV2({
+      attemptId: attempt.id, token: attempt.token, parentId: PARENT, emailVerified: true, body: CLAIM_BODY, store, now: () => T0,
+      start: { store: startStore(), attempts: failingRead },
+    });
+    expect(claimed).toMatchObject({ ok: true, alreadyClaimed: false });
+    expect(attempts.attempts.get(attempt.id)?.parentId).toBe(PARENT);
+    expect(events).toEqual(["workbook.v2_start_failed read"]);
+    expect(commits).toBe(0);
+    // The next read of the claimed test decides it.
+    await read(attempt.id, { parentId: PARENT });
+    expect(await db.decision(attempt.id)).toEqual({ committed: true, outcome: "written" });
+  });
+
   it("decides nothing for a rushed test (UNI-372 writes its start on a finished retake or an accepted checkout)", async () => {
     const attempt = seed(PLACED);
     expect(await claim(attempt, PARENT, { store: startStore(), isRushed: () => true })).toMatchObject({ ok: true });
