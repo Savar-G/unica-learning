@@ -1,5 +1,6 @@
 // Workbooks > Bank check (UNI-270): the frozen versions of a level, and what changed between two of them. A plain GET
-// form picks the versions; the page reads both manifests and compareSnapshots lists each item whose hash differs.
+// form picks the versions; the page reads both manifests and compareSnapshots lists each item whose hash differs. A pick
+// that cannot compare (one version twice, say) shows why and keeps the versions selected.
 import { CHANGE_TEXT, KIND_TEXT, type CompareView } from "@/lib/admin-bank-check";
 import { when } from "@/lib/admin-view";
 import { SNAPSHOT_ITEM_KINDS, type SnapshotMeta } from "@/lib/workbook-v2-bank/types";
@@ -23,7 +24,9 @@ function Changes({ view }: { view: CompareView }) {
   </>;
 }
 
-export function AdminBankSnapshots({ levelId, snapshots, compare }: { levelId: string; snapshots: readonly SnapshotMeta[]; compare: CompareView | null }) {
+interface Picked { from: number | null; to: number | null; problem: string | null }
+
+export function AdminBankSnapshots({ levelId, snapshots, compare, picked }: { levelId: string; snapshots: readonly SnapshotMeta[]; compare: CompareView | null; picked: Picked }) {
   if (snapshots.length === 0) return <p className="adm-empty">No version of this level is frozen yet.</p>;
   const newest = [...snapshots].sort((a, b) => b.version - a.version);
   return <>
@@ -34,10 +37,11 @@ export function AdminBankSnapshots({ levelId, snapshots, compare }: { levelId: s
     {snapshots.length < 2 ? <p className="adm-empty">Compare needs two frozen versions.</p> : <>
       <form className="adm-filters" method="get" aria-label="Compare two versions">
         <input type="hidden" name="level" value={levelId} />
-        <label>From<select name="from" defaultValue={compare?.from.version}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
-        <label>To<select name="to" defaultValue={compare?.to.version}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
+        <label>From<select name="from" defaultValue={picked.from ?? undefined}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
+        <label>To<select name="to" defaultValue={picked.to ?? undefined}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
         <button type="submit" className="btn ghost adm-btn">Compare</button>
       </form>
+      {picked.problem && <p role="alert" className="adm-note">{picked.problem}</p>}
       {compare && <Changes view={compare} />}
     </>}
   </>;

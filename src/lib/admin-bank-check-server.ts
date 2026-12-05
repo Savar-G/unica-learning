@@ -17,7 +17,11 @@ export interface BankCheckView {
   choices: CheckChoice[];
   snapshots: SnapshotMeta[];
   compare: CompareView | null;
+  /** The versions the compare form keeps selected, and why no compare shows. */
+  picked: { from: number | null; to: number | null; problem: string | null };
   nextVersion: number;
+  /** The version of the working copy that the choices come from; every step of a check names it. */
+  copyVersion: string | null;
 }
 
 /** The view of the level the address picks, from any bank store. */
@@ -29,7 +33,7 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
   const [rows, reviews, snapshots] = await Promise.all([store.readLevel(level.id), store.readReviews(level.id), store.readSnapshots(level.id)]);
   const draft = levelDraft(rows);
   const topics = draft ? topicsOf(draft) : [];
-  const pair = comparePair(snapshots, query.from, query.to);
+  const { pair, ...picked } = comparePair(snapshots, query.from, query.to);
   const manifests = pair ? await Promise.all(pair.map((s) => store.readSnapshotManifest(s.id))) : null;
   return {
     level: { id: level.id, name: levelLabel(level.display_name) },
@@ -39,7 +43,9 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
     choices: draft ? checkChoices(topics, levelSteps(draft)) : [],
     snapshots,
     compare: pair && manifests ? { from: pair[0], to: pair[1], changes: compareSnapshots(manifests[0], manifests[1]) } : null,
+    picked,
     nextVersion: snapshots.reduce((top, s) => Math.max(top, s.version), 0) + 1,
+    copyVersion: rows.version,
   };
 }
 

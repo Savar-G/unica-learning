@@ -15,15 +15,18 @@ const meta = (version: number): SnapshotMeta => ({
 
 describe("parseBankAction", () => {
   it("reads a level step, a run of sheets and a freeze", () => {
-    expect(parseBankAction({ action: "check", levelId: "lv-3", sheets: null })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", sheets: null } });
-    expect(parseBankAction({ action: "check", levelId: "lv-3", sheets: ["s-1", "s-2"] })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", sheets: ["s-1", "s-2"] } });
-    expect(parseBankAction({ action: "freeze", levelId: "lv-3" })).toEqual({ ok: true, action: { action: "freeze", levelId: "lv-3" } });
+    expect(parseBankAction({ action: "check", levelId: "lv-3", copyVersion: "v1", sheets: null })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: null } });
+    expect(parseBankAction({ action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["s-1", "s-2"] })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["s-1", "s-2"] } });
+    expect(parseBankAction({ action: "freeze", levelId: "lv-3", version: 2 })).toEqual({ ok: true, action: { action: "freeze", levelId: "lv-3", version: 2 } });
   });
 
   it.each([
-    null, "x", {}, { action: "check", levelId: "lv 3", sheets: null }, { action: "check", levelId: "lv-3" }, { action: "check", levelId: "lv-3", sheets: [] },
-    { action: "check", levelId: "lv-3", sheets: ["a", "a"] }, { action: "check", levelId: "lv-3", sheets: Array.from({ length: 11 }, (_, i) => `s${i}`) },
-    { action: "check", levelId: "lv-3", sheets: [1] }, { action: "freeze", levelId: "lv-3", extra: 1 }, { action: "delete", levelId: "lv-3" },
+    null, "x", {}, { action: "check", levelId: "lv 3", copyVersion: "v1", sheets: null }, { action: "check", levelId: "lv-3", copyVersion: "v1" }, { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: [] },
+    { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["a", "a"] }, { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: Array.from({ length: 11 }, (_, i) => `s${i}`) },
+    { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: [1] }, { action: "check", levelId: "lv-3", sheets: null }, { action: "check", levelId: "lv-3", copyVersion: "", sheets: null },
+    { action: "check", levelId: "lv-3", copyVersion: 1, sheets: null }, { action: "freeze", levelId: "lv-3" }, { action: "freeze", levelId: "lv-3", version: 0 },
+    { action: "freeze", levelId: "lv-3", version: 1.5 }, { action: "freeze", levelId: "lv-3", version: "1" }, { action: "freeze", levelId: "lv-3", version: 1, extra: 1 },
+    { action: "delete", levelId: "lv-3", version: 1 },
   ])("refuses %j", (body) => {
     expect(parseBankAction(body).ok).toBe(false);
   });
@@ -37,12 +40,20 @@ describe("the page's choices", () => {
     expect(parseBankQuery({ level: "nope" }, [])).toEqual({ levelId: null, from: null, to: null });
   });
 
-  it("compares the two versions asked for, older first, or else the latest two", () => {
+  it("compares the two versions asked for, older first, or the latest two when none is asked for", () => {
     const all = [meta(1), meta(2), meta(3)];
-    expect(comparePair(all, 3, 1)?.map((s) => s.version)).toEqual([1, 3]);
-    expect(comparePair(all, null, null)?.map((s) => s.version)).toEqual([2, 3]);
-    expect(comparePair(all, 2, 2)?.map((s) => s.version)).toEqual([2, 3]);
-    expect(comparePair([meta(1)], 1, 1)).toBeNull();
+    expect(comparePair(all, 3, 1)).toMatchObject({ problem: null, from: 3, to: 1 });
+    expect(comparePair(all, 3, 1).pair?.map((s) => s.version)).toEqual([1, 3]);
+    expect(comparePair(all, null, null)).toMatchObject({ problem: null, from: 2, to: 3 });
+    expect(comparePair(all, null, null).pair?.map((s) => s.version)).toEqual([2, 3]);
+    expect(comparePair([meta(1)], null, null)).toEqual({ pair: null, problem: null, from: null, to: null });
+  });
+
+  it("never compares another pair than the one asked for: it says why and keeps the versions selected", () => {
+    const all = [meta(1), meta(2), meta(3)];
+    expect(comparePair(all, 1, 1)).toEqual({ pair: null, problem: "Version 1 is picked twice. Pick two different versions to compare.", from: 1, to: 1 });
+    expect(comparePair(all, 1, 7)).toEqual({ pair: null, problem: "Version 7 of this level is not frozen. Pick two frozen versions.", from: 1, to: 7 });
+    expect(comparePair(all, 2, null)).toEqual({ pair: null, problem: "Pick two versions to compare.", from: 2, to: null });
   });
 
   it("offers the whole level, each topic and each sheet", () => {
@@ -54,6 +65,12 @@ describe("the page's choices", () => {
       { value: "sheet:a1", label: "Sheet a1 (topic 3-1)", steps: [{ kind: "sheets", topic: "a", sheets: ["a1"] }] },
       { value: "sheet:a2", label: "Sheet a2 (topic 3-1)", steps: [{ kind: "sheets", topic: "a", sheets: ["a2"] }] },
     ]);
+  });
+
+  it("names the problem of a topic with no sheet when that topic is checked alone", () => {
+    const empty = { id: "e", code: "3-2", title: "Empty", sheets: [] };
+    const [, topic] = checkChoices([empty], [{ kind: "level" }]);
+    expect(topic).toEqual({ value: "topic:e", label: "Topic 3-2: Empty", steps: [], problems: ['Topic "e" has no sheet, and a topic needs at least 1 sheet.'] });
   });
 });
 
@@ -72,7 +89,7 @@ describe("bankCheckView", () => {
     if (!imported.ok) throw new Error(imported.problems.join("\n"));
     const before = await bankCheckView(store, {});
     if (before === "empty") throw new Error("empty");
-    expect(before).toMatchObject({ level: { id: imported.levelId, name: "Level 3" }, topics: 1, snapshots: [], compare: null, nextVersion: 1 });
+    expect(before).toMatchObject({ level: { id: imported.levelId, name: "Level 3" }, topics: 1, snapshots: [], compare: null, nextVersion: 1, copyVersion: (await store.readLevel(imported.levelId)).version });
     expect(before.ready.ready).toBe(false);
     expect(before.choices.map((c) => c.value)).toEqual(["level", "topic:topic-20", ...before.choices.slice(2).map((c) => c.value)]);
     await approveAll(store, imported.levelId);

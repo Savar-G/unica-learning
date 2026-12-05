@@ -24,7 +24,7 @@ export default async function BankCheckPage({ searchParams }: PageProps<"/admin/
     lead="Check a level of the question bank before it freezes, freeze it, and compare two frozen versions.">{body}</AdminFrame>;
   if (view === "unavailable") return frame(<p className="adm-empty" role="status">The bank could not be loaded right now. Reload the page in a minute.</p>);
   if (view === "empty") return frame(<p className="adm-empty">The bank has no level yet.</p>);
-  const { level, levels, ready, topics, choices, snapshots, compare, nextVersion } = view;
+  const { level, levels, ready, topics, choices, snapshots, compare, picked, nextVersion, copyVersion } = view;
   return frame(<>
     <form className="adm-filters" method="get" aria-label="Pick a level">
       <label>Level<select name="level" defaultValue={level.id}>{levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
@@ -40,11 +40,11 @@ export default async function BankCheckPage({ searchParams }: PageProps<"/admin/
     </section>
     <section className="rec-sec" aria-labelledby="bc-check">
       <SectionHead id="bc-check" title="Check" hint={`${topics} topics, ${choices.filter((c) => c.value.startsWith("sheet:")).length} sheets. The whole level runs one step for the level, then one for each topic.`} />
-      {choices.length > 0 ? <AdminBankCheck levelId={level.id} choices={choices} /> : <p className="adm-empty">This level has nothing to check.</p>}
+      {choices.length > 0 && copyVersion !== null ? <AdminBankCheck levelId={level.id} copyVersion={copyVersion} choices={choices} /> : <p className="adm-empty">This level has nothing to check.</p>}
     </section>
     <section className="rec-sec" aria-labelledby="bc-versions">
       <SectionHead id="bc-versions" title="Frozen versions" count={snapshots.length} />
-      <AdminBankSnapshots levelId={level.id} snapshots={snapshots} compare={compare} />
+      <AdminBankSnapshots levelId={level.id} snapshots={snapshots} compare={compare} picked={picked} />
     </section>
   </>);
 }

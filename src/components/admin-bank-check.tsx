@@ -1,7 +1,8 @@
 "use client";
 
 // Workbooks > Bank check (UNI-270): runs the bank check on the whole level, a topic or a sheet, one request for each step
-// (the level step, then each topic), and lists every problem in plain words with the capacity of each sheet.
+// (the level step, then each topic), and lists every problem in plain words with the capacity of each sheet. Every step
+// names the version of the working copy that the page read; when the level changes between steps, the check stops.
 import { useState } from "react";
 import type { CheckChoice } from "@/lib/admin-bank-check";
 import type { SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
@@ -27,7 +28,7 @@ export function CapacityTable({ capacity }: { capacity: readonly SheetCapacity[]
   </>;
 }
 
-export function AdminBankCheck({ levelId, choices }: { levelId: string; choices: CheckChoice[] }) {
+export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: string; copyVersion: string; choices: CheckChoice[] }) {
   const [value, setValue] = useState(choices[0]?.value ?? "");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -37,13 +38,13 @@ export function AdminBankCheck({ levelId, choices }: { levelId: string; choices:
     if (!choice) return;
     setBusy(true);
     setResult(null);
-    const problems = new Set<string>();
+    const problems = new Set<string>(choice.problems);
     const capacity = new Map<string, SheetCapacity>();
     let [drawn, stopped] = [0, null as string | null];
     for (const [i, step] of choice.steps.entries()) {
       setProgress(`Step ${i + 1} of ${choice.steps.length}: ${step.kind === "level" ? "the whole level, without drawing" : `${step.sheets.length} ${step.sheets.length === 1 ? "sheet" : "sheets"}, drawn`}.`);
       try {
-        const res = await fetch("/api/admin/bank-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check", levelId, sheets: step.kind === "level" ? null : step.sheets }) });
+        const res = await fetch("/api/admin/bank-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check", levelId, copyVersion, sheets: step.kind === "level" ? null : step.sheets }) });
         const answer = await res.json().catch(() => null) as StepAnswer | null;
         if (!res.ok || !answer?.ok) { stopped = answer?.error ?? `Step ${i + 1} did not work (${res.status}).`; break; }
         for (const p of answer.problems ?? []) problems.add(p);

@@ -38,6 +38,11 @@ export interface FreezeLevelOptions {
    * to them (TestOptions). The frozen levels below in the store always say it for their own topics.
    */
   testedElsewhere?: ReadonlyMap<string, boolean>;
+  /**
+   * The version that the caller showed as the next one. The freeze refuses when the next version is another one, so a
+   * retry after a lost answer cannot save a second version. The command line leaves it out.
+   */
+  expectedVersion?: number;
 }
 
 export type FreezeLevelResult =
@@ -127,12 +132,17 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
 }
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere }: FreezeLevelOptions): Promise<FreezeLevelResult> {
+export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
   const rows = await store.readLevel(levelId);
   if (!rows.level || rows.version === null) return refuse([`There is no bank level "${levelId}".`]);
+  const snapshots = await store.readSnapshots(levelId);
+  const version = nextVersion(snapshots);
+  if (expectedVersion !== undefined && version !== expectedVersion) {
+    return refuse([`The next version of this level is ${version}, not version ${expectedVersion}: ${version > expectedVersion ? `version ${expectedVersion} is frozen already` : "the versions changed"}. Reload the page before you freeze again.`]);
+  }
   const levelName = rows.level.display_name;
   if (!isLevelName(levelName)) return refuse([`Level "${levelId}" is named "${levelName}", and a level name must be ${LEVEL_NAME_RULE}.`]);
   const regionProblem = storyRegionProblem(rows);
@@ -140,8 +150,6 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const unapproved = approvalProblems(rows, await store.readReviews(levelId));
   if (unapproved.length > 0) return refuse(unapproved);
 
-  const snapshots = await store.readSnapshots(levelId);
-  const version = nextVersion(snapshots);
   const name = snapshotName(levelId, version);
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
   const draft = draftFromRows(rows);

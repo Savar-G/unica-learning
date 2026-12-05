@@ -5,8 +5,18 @@ import { MOST_SHEETS_A_STEP, topicSteps, type CheckStep, type CheckTopic } from 
 import type { ChangedItem, ItemChange } from "@/lib/workbook-v2-bank/snapshot-compare";
 import type { LevelListing, SnapshotItemKind, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 
-/** A body of POST /api/admin/bank-check: a check step (`sheets` null is the level step) or a freeze. */
-export type BankAction = { action: "check"; levelId: string; sheets: string[] | null } | { action: "freeze"; levelId: string };
+/**
+ * A body of POST /api/admin/bank-check: a check step (`sheets` null is the level step) of the working copy at `copyVersion`
+ * (the version the page read, so every step of one check reads the same rows), or a freeze that saves `version`, the
+ * next version that the page showed (so a retry cannot save a second version).
+ */
+export type BankAction =
+  | { action: "check"; levelId: string; copyVersion: string; sheets: string[] | null }
+  | { action: "freeze"; levelId: string; version: number };
+
+/** The highest version number that a freeze takes. */
+export const MOST_VERSION = 999_999;
+const MOST_COPY_VERSION_CHARS = 200;
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -14,24 +24,34 @@ const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
 
 export function parseBankAction(body: unknown): { ok: true; action: BankAction } | { ok: false; error: string } {
   if (!isRec(body) || !isId(body.levelId)) return { ok: false, error: "Name a level." };
-  if (body.action === "freeze" && Object.keys(body).length === 2) return { ok: true, action: { action: "freeze", levelId: body.levelId } };
-  if (body.action !== "check" || Object.keys(body).length !== 3 || !Object.hasOwn(body, "sheets")) return { ok: false, error: "Ask for a check or a freeze." };
-  if (body.sheets === null) return { ok: true, action: { action: "check", levelId: body.levelId, sheets: null } };
+  const keys = Object.keys(body).length;
+  if (body.action === "freeze" && keys === 3) {
+    const v = body.version;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > MOST_VERSION) return { ok: false, error: "Name the version that the freeze saves." };
+    return { ok: true, action: { action: "freeze", levelId: body.levelId, version: v } };
+  }
+  if (body.action !== "check" || keys !== 4 || !Object.hasOwn(body, "sheets")) return { ok: false, error: "Ask for a check or a freeze." };
+  const copyVersion = body.copyVersion;
+  if (typeof copyVersion !== "string" || copyVersion.length === 0 || copyVersion.length > MOST_COPY_VERSION_CHARS) return { ok: false, error: "Name the version of the level that the page read." };
+  if (body.sheets === null) return { ok: true, action: { action: "check", levelId: body.levelId, copyVersion, sheets: null } };
   const sheets = body.sheets;
   if (!Array.isArray(sheets) || sheets.length === 0 || sheets.length > MOST_SHEETS_A_STEP || !sheets.every(isId) || new Set(sheets).size !== sheets.length) {
     return { ok: false, error: `A check step takes 1 to ${MOST_SHEETS_A_STEP} different sheets.` };
   }
-  return { ok: true, action: { action: "check", levelId: body.levelId, sheets: [...sheets] } };
+  return { ok: true, action: { action: "check", levelId: body.levelId, copyVersion, sheets: [...sheets] } };
 }
 
-/** One choice of what to check, with the steps it runs, one request each. */
-export interface CheckChoice { value: string; label: string; steps: CheckStep[] }
+/** One choice of what to check, with the steps it runs, one request each, and the problems known before any step. */
+export interface CheckChoice { value: string; label: string; steps: CheckStep[]; problems?: string[] }
+
+/** The problem of a topic with no sheet, which has no step to run. */
+export const emptyTopicProblem = (t: CheckTopic): string => `Topic "${t.id}" has no sheet, and a topic needs at least 1 sheet.`;
 
 /** The whole level, each topic, and each sheet, in order. */
 export function checkChoices(topics: readonly CheckTopic[], wholeLevel: readonly CheckStep[]): CheckChoice[] {
   return [
     { value: "level", label: "The whole level", steps: [...wholeLevel] },
-    ...topics.map((t) => ({ value: `topic:${t.id}`, label: `Topic ${t.code}: ${t.title}`, steps: topicSteps(t) })),
+    ...topics.map((t): CheckChoice => ({ value: `topic:${t.id}`, label: `Topic ${t.code}: ${t.title}`, steps: topicSteps(t), ...(t.sheets.length === 0 ? { problems: [emptyTopicProblem(t)] } : {}) })),
     ...topics.flatMap((t) => t.sheets.map((id) => ({ value: `sheet:${id}`, label: `Sheet ${id} (topic ${t.code})`, steps: [{ kind: "sheets" as const, topic: t.id, sheets: [id] }] }))),
   ];
 }
@@ -48,13 +68,26 @@ export function parseBankQuery(params: Record<string, string | string[] | undefi
   return { levelId: level?.id ?? null, from: version(one(params.from)), to: version(one(params.to)) };
 }
 
-/** The two versions to compare: the ones asked for when both are frozen and differ, else the latest and the one before. */
-export function comparePair(snapshots: readonly SnapshotMeta[], from: number | null, to: number | null): [SnapshotMeta, SnapshotMeta] | null {
-  const of = (v: number | null) => snapshots.find((s) => s.version === v);
-  const [a, b] = [of(from), of(to)];
-  if (a && b && a.version !== b.version) return a.version < b.version ? [a, b] : [b, a];
-  const sorted = [...snapshots].sort((x, y) => x.version - y.version);
-  return sorted.length >= 2 ? [sorted[sorted.length - 2], sorted[sorted.length - 1]] : null;
+/**
+ * The two versions to compare. With none asked for, the latest and the one before. With two asked for, those two, the
+ * older first, when both are frozen and differ; else a problem in plain words and no pair. `from` and `to` are the
+ * versions the form keeps selected.
+ */
+export interface ComparePick { pair: [SnapshotMeta, SnapshotMeta] | null; problem: string | null; from: number | null; to: number | null }
+
+export function comparePair(snapshots: readonly SnapshotMeta[], from: number | null, to: number | null): ComparePick {
+  if (from === null && to === null) {
+    const sorted = [...snapshots].sort((x, y) => x.version - y.version);
+    const pair: [SnapshotMeta, SnapshotMeta] | null = sorted.length >= 2 ? [sorted[sorted.length - 2], sorted[sorted.length - 1]] : null;
+    return { pair, problem: null, from: pair?.[0].version ?? null, to: pair?.[1].version ?? null };
+  }
+  const refuse = (problem: string): ComparePick => ({ pair: null, problem, from, to });
+  if (from === null || to === null) return refuse("Pick two versions to compare.");
+  const a = snapshots.find((s) => s.version === from);
+  const b = snapshots.find((s) => s.version === to);
+  if (!a || !b) return refuse(`Version ${a ? to : from} of this level is not frozen. Pick two frozen versions.`);
+  if (a.version === b.version) return refuse(`Version ${from} is picked twice. Pick two different versions to compare.`);
+  return { pair: a.version < b.version ? [a, b] : [b, a], problem: null, from, to };
 }
 
 /** Two frozen versions, the older first, and each item whose hash differs. */
