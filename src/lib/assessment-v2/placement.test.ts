@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PLACEMENT_RULES,
   answer,
+  levelAnswerCounts,
   next,
   result,
   start,
@@ -1215,6 +1216,95 @@ describe("result record", () => {
     expect(outcome.answers).toHaveLength(asked.length);
     expect(outcome.answers[0]).toEqual({ levelId: "lv5", topicId: asked[0].topicId, questionId: asked[0].question.id, right: true });
     expect(outcome).toMatchObject({ rulesVersion: DEFAULT_PLACEMENT_RULES.version, status: "placed", cutStep: null, rootCauseStatus: "not-needed" });
+  });
+
+  it("counts each level's right and asked answers from the answers it stored, with no count where nothing was asked", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 9 }), fc.integer(), fc.array(fc.boolean(), { minLength: 1, maxLength: 60 }), (grade, seed, script) => {
+        const given: { levelId: string; right: boolean }[] = [];
+        const child: Child = (question, asked) => {
+          const right = script[asked.length % script.length];
+          given.push({ levelId: question.levelId, right });
+          return right;
+        };
+        const { outcome } = takeTest(begin(grade, seed), child);
+        const counts = levelAnswerCounts(JSON.parse(JSON.stringify(outcome)) as typeof outcome);
+        expect(counts).not.toBeNull();
+        for (const { levelId, state } of outcome.levelEvidence) {
+          const mine = given.filter((g) => g.levelId === levelId);
+          expect(counts!.get(levelId)).toEqual(mine.length > 0 ? { correct: mine.filter((g) => g.right).length, asked: mine.length } : undefined);
+          if (state === "not-asked" || state === "not-reached") expect(counts!.has(levelId)).toBe(false);
+        }
+        expect([...counts!.values()].reduce((sum, c) => sum + c.asked, 0)).toBe(given.length);
+      }),
+      { seed: 343, numRuns: 150 },
+    );
+  });
+
+  describe("counts from a damaged record (P9b)", () => {
+    type Stored = Parameters<typeof levelAnswerCounts>[0];
+    const levelEvidence = [{ levelId: "lv1", state: "checked" }, { levelId: "lv2", state: "not-passed" }] as const;
+    const VALID = { questionId: "q-ok", topicId: "lv1.a1", levelId: "lv1", right: true };
+    const counts = (answers: unknown) => levelAnswerCounts({ answers, levelEvidence } as unknown as Stored);
+    const without = (a: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== key));
+
+    it("counts a valid list, and gives an empty map for no answers", () => {
+      expect(counts([VALID, { ...VALID, questionId: "q-2", levelId: "lv2", right: false }])).toEqual(new Map([["lv1", { correct: 1, asked: 1 }], ["lv2", { correct: 0, asked: 1 }]]));
+      expect(counts([])).toEqual(new Map());
+    });
+
+    it.each([
+      ["no answer list", undefined],
+      ["an answer list that is not a list", "lv1"],
+      ["an entry that is not an object", [VALID, null]],
+      ["an entry that is a list", [VALID, ["lv1", true]]],
+      ["an entry missing both ids", [VALID, { levelId: "lv1", right: true }]],
+      ["a missing question id", [VALID, { topicId: "lv1.a1", levelId: "lv1", right: true }]],
+      ["an empty question id", [VALID, { ...VALID, questionId: "" }]],
+      ["a question id that is not text", [VALID, { ...VALID, questionId: 7 }]],
+      ["a missing topic id", [VALID, { questionId: "q-2", levelId: "lv1", right: true }]],
+      ["an empty topic id", [VALID, { ...VALID, questionId: "q-2", topicId: "" }]],
+      ["a missing level", [VALID, { questionId: "q-2", topicId: "lv1.a1", right: true }]],
+      ["a level that is not text", [VALID, { ...VALID, questionId: "q-2", levelId: 4 }]],
+      ["an unknown level", [VALID, { ...VALID, questionId: "q-2", levelId: "wrong" }]],
+      ["a right/wrong that is not true or false", [VALID, { ...VALID, questionId: "q-2", right: "yes" }]],
+      ["a missing right/wrong", [VALID, { questionId: "q-2", topicId: "lv1.a1", levelId: "lv1" }]],
+      ["a repeated question id", [VALID, VALID]],
+      ["a repeated question id on another level", [VALID, { ...VALID, levelId: "lv2", right: false }]],
+    ])("gives no counts for any level with %s beside a valid entry", (_, answers) => {
+      expect(counts(answers)).toBeNull();
+    });
+
+    it("gives no counts when the result has no level list to check levels against", () => {
+      expect(levelAnswerCounts({ answers: [VALID], levelEvidence: undefined } as unknown as Stored)).toBeNull();
+    });
+
+    it("gives no counts for any valid list with one damaged entry anywhere in it", () => {
+      const valid = fc.uniqueArray(
+        fc.record({ questionId: fc.string({ minLength: 1 }), topicId: fc.string({ minLength: 1 }), levelId: fc.constantFrom("lv1", "lv2"), right: fc.boolean() }),
+        { selector: (a) => a.questionId, maxLength: 20 },
+      );
+      const damage = fc.constantFrom<(a: Record<string, unknown>) => unknown>(
+        () => null,
+        () => 3,
+        (a) => without(a, "questionId"),
+        (a) => without(a, "topicId"),
+        (a) => without(a, "levelId"),
+        (a) => without(a, "right"),
+        (a) => ({ ...a, questionId: "" }),
+        (a) => ({ ...a, topicId: "" }),
+        (a) => ({ ...a, levelId: "wrong" }),
+        (a) => ({ ...a, right: 1 }),
+      );
+      fc.assert(fc.property(valid, fc.nat(), damage, fc.boolean(), (list, at, harm, repeat) => {
+        expect(counts(list)).not.toBeNull();
+        const i = list.length === 0 ? 0 : at % list.length;
+        const broken: unknown[] = [...list];
+        if (repeat && list.length > 0) broken.splice(at % (list.length + 1), 0, { ...list[i] });
+        else broken.splice(i, list.length === 0 ? 0 : 1, harm(list[i] ?? VALID));
+        expect(counts(broken)).toBeNull();
+      }));
+    });
   });
 
   it("says when step 4 is turned off", () => {

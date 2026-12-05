@@ -17,11 +17,12 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { v2ReportView, type V2ReportView } from "./view";
+import { childNameOf, v2ReportView, type V2ReportView } from "./view";
 
 /** The child and family facts the report needs, read for this parent only. */
 export interface V2ReportChild {
-  firstName: string;
+  /** Trimmed; null when the stored name is missing or blank (the report still loads and says "your child"). */
+  firstName: string | null;
   province: string | null;
   country: string | null;
   subdivision: string | null;
@@ -158,9 +159,9 @@ export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2Child
     if (parent.error) throw new Error(`v2 report parent: ${parent.error.message}`);
     const row: unknown = child.data;
     const family: unknown = parent.data;
-    if (!isRec(row) || !textOf(row.first_name)) return null;
+    if (!isRec(row)) return null;
     return {
-      firstName: String(row.first_name), province: textOf(row.province), country: textOf(row.country), subdivision: textOf(row.subdivision),
+      firstName: childNameOf(row.first_name), province: textOf(row.province), country: textOf(row.country), subdivision: textOf(row.subdivision),
       postal: isRec(family) ? textOf(family.postal) : null, timeZone: isRec(family) ? textOf(family.time_zone) : null,
     };
   };
