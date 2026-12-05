@@ -12,7 +12,20 @@ export interface AttemptRef { attemptId: string; token: string | null }
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
 export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: AttemptV2ErrorCode | "network" | "store_failed"; message: string | null };
 
-export type StartReply = Extract<AttemptV2View, { status: "in_progress" }> & { token: string };
+/** An attempt that is open, as its question screen shows it. */
+export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
+
+export type StartReply = InProgressView & { token: string };
+
+/**
+ * How /start/resume opens the test in the browser (resumePageState): the attempt read on the server ("test", with the
+ * address's token or none for the signed-in owner), its End screen, or "tab": no token in the address, so the browser
+ * reads the attempt with the token this tab keeps. Never a notice: those render on the server with no attempt field.
+ */
+export type ResumeOpening =
+  | { kind: "test"; attemptId: string; token: string | null; view: InProgressView }
+  | { kind: "end"; attemptId: string }
+  | { kind: "tab"; attemptId: string };
 
 async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null }): Promise<V2Reply<T>> {
   const limit = new AbortController();
@@ -50,6 +63,12 @@ export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<Attem
 
 export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
 
-/** The page a resume link opens (the same as resumeLinkUrl, on this site): a reload of the test opens it too. */
-export const resumePath = (ref: { attemptId: string; token: string }): string =>
+/** The emailed resume link's page and query (resumeLinkUrl): the token rides in the link, and the page takes it out of the address. */
+export const resumeLinkPath = (ref: { attemptId: string; token: string }): string =>
   `/start/resume?attempt=${encodeURIComponent(ref.attemptId)}&token=${encodeURIComponent(ref.token)}`;
+
+/**
+ * The address the test shows while it runs, so a reload opens it again: the attempt only, never its token (S2). The token
+ * stays in this tab (saveTabToken), and a signed-in owner needs none.
+ */
+export const attemptPath = (attemptId: string): string => `/start/resume?attempt=${encodeURIComponent(attemptId)}`;

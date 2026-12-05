@@ -2,9 +2,9 @@
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
 import { attemptTokenOf, isAttemptId, parseJsonBody, parseStartBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
-import { parseResumeParams } from "./resume-client";
+import { readResumeAddress } from "./resume-client";
 import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
-import type { AttemptV2View } from "./types";
+import type { ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
 export type V2Deps = () => StartDeps | null;
@@ -28,8 +28,8 @@ export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2
   if (!d) return unavailable();
   const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });
   if (!started.ok) return v2Error(started);
-  const { attemptId, token, grade, status, resumeUntil, answeredCount, questionsLeft, question } = started;
-  return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, questionsLeft, question }, 201);
+  const { attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question } = started;
+  return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question }, 201);
 }
 
 export async function readAttemptRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
@@ -55,19 +55,34 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   return done.ok ? v2Json(done.view) : v2Error(done);
 }
 
-/** What /start/resume shows: the attempt of a resume link (or of a reload of the test), or "missing" when it opens none. */
-export type ResumePage = { kind: "missing" } | { kind: "test"; attemptId: string; token: string; view: AttemptV2View };
+/**
+ * What /start/resume shows (D11, S3). A notice ("missing", "expired") carries no attempt field. "tab": the address has an
+ * attempt but no token and no owner session, so the browser opens it with the token this tab keeps (S2), or shows the
+ * missing-link notice when the tab keeps none.
+ */
+export type ResumePage = { kind: "missing" } | { kind: "expired" } | ResumeOpening;
 
-/** The resume page's attempt, read on the server by the link's token; null when the gate is closed (the page is not found). */
+/**
+ * The resume page's attempt, read on the server; null when the gate is closed (the page is not found). A token in the
+ * address must match, also for a signed-in owner (S3). With no token, only the signed-in owner opens it here (a parent's
+ * own attempt has no token in the browser, D11).
+ */
 export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
   const access = await gate();
   if (!access.open) return null;
-  const link = parseResumeParams(params);
-  if (!link) return { kind: "missing" };
+  const address = readResumeAddress(params);
+  if (address.kind === "bad") return { kind: "missing" };
+  const { attemptId } = address;
+  if (address.kind === "attempt" && !access.parentId) return { kind: "tab", attemptId };
   const d = deps();
   if (!d) throw new Error("assessment v2 resume: the secret key is not set");
-  const read = await readAttempt({ ...link, parentId: access.parentId, ...d });
-  if (read.ok) return { kind: "test", ...link, view: read.view };
-  if (read.code === "not_found") return { kind: "missing" };
-  throw new Error(`assessment v2 resume: ${read.code}`);
+  const token = address.kind === "link" ? address.token : null;
+  const read = await readAttempt({ attemptId, token, parentId: token ? null : access.parentId, ...d });
+  if (!read.ok) {
+    if (read.code === "not_found") return token ? { kind: "missing" } : { kind: "tab", attemptId };
+    throw new Error(`assessment v2 resume: ${read.code}`);
+  }
+  if (read.view.status === "expired") return { kind: "expired" };
+  if (read.view.status === "completed") return { kind: "end", attemptId };
+  return { kind: "test", attemptId, token, view: read.view };
 }

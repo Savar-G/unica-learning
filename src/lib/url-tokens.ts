@@ -11,6 +11,13 @@ export function scanRoute(value: string): boolean { return /\/(?:account\/+scan|
 export function adminRoute(value: string): boolean { return /\/(?:api\/+)?admin(?=\/|[?#\s"']|$)/i.test(decodedRoute(value)); }
 const QR_PAGE = /^(\/+tutor\/p\/)[^/]+/i;
 
+/**
+ * The pages a child uses, where Session Replay and the ad tags never run: the start screen the parent hands over
+ * (/account/start/<child>), the test (/account/test/<child>), the scan pages, the desk with its QR pages (/tutor, #301),
+ * and the v2 placement test (/start/test, /start/resume, UNI-321). Matches a decoded path.
+ */
+export const CHILD_PAGES = /^\/+(?:account\/+(?:start|test|scan)|tutor|start\/+(?:test|resume))(?:\/|$)/i;
+
 /** `path` with a QR token replaced by "token"; any other path unchanged. Reads a percent-encoded path too. */
 export function redactPathTokens(path: string): string {
   const decoded = decodedRoute(path);
@@ -19,13 +26,28 @@ export function redactPathTokens(path: string): string {
   return QR_PAGE.test(decoded) ? decoded.replace(QR_PAGE, "$1token") : path;
 }
 
-/** A full address with any QR token in its path replaced by "token" (review R349-4); a bare path works too. */
+/**
+ * Query keys whose value is a credential: a test's resume token (`/start/resume?token=`, UNI-321) and the sign-in link
+ * and unsubscribe token (`?t=`). Their value never leaves the site.
+ */
+export const CREDENTIAL_QUERY_KEYS: readonly string[] = ["token", "t"];
+export const REDACTED = "redacted";
+
+/**
+ * A full address with any QR token in its path replaced by "token" (review R349-4) and the value of a credential query key
+ * replaced by "redacted"; a bare path works too.
+ */
 export function redactUrlTokens(url: string): string {
   try {
     const parsed = new URL(url);
     if (scanRoute(url) || adminRoute(url)) return parsed.origin + redactPathTokens(decodedRoute(url).replace(parsed.origin, ""));
     let changed = false;
     if (parsed.searchParams.has("referral")) { parsed.searchParams.delete("referral"); changed = true; }
+    for (const key of [...new Set(parsed.searchParams.keys())]) {
+      if (!CREDENTIAL_QUERY_KEYS.includes(key.toLowerCase()) || parsed.searchParams.getAll(key).every((v) => v === REDACTED)) continue;
+      parsed.searchParams.set(key, REDACTED);
+      changed = true;
+    }
     const path = redactPathTokens(parsed.pathname);
     if (path !== parsed.pathname) { parsed.pathname = path; changed = true; }
     // A query value can hold a QR page too, for example the sign-in page's `next=/tutor/p/<token>` (review R349-4).
@@ -35,7 +57,9 @@ export function redactUrlTokens(url: string): string {
     }
     return changed ? parsed.toString() : url;
   } catch {
-    return redactPathTokens(url);
+    // A bare path: one whose query holds a credential key loses its whole query.
+    const credential = new RegExp(`[?&](?:${CREDENTIAL_QUERY_KEYS.join("|")})=`, "i").test(url);
+    return redactPathTokens(credential ? url.replace(/[?#].*$/, "") : url);
   }
 }
 

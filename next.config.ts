@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { referrerHeaders } from "./src/lib/referrer-policy";
 import { workbookV2TraceFiles } from "./src/lib/workbook-v2/render/vercel";
 
 const POSTHOG = process.env.NEXT_PUBLIC_POSTHOG_INGEST ?? "https://us.i.posthog.com";
@@ -56,12 +57,11 @@ const nextConfig: NextConfig = {
     route.replace(/[[\]]/g, "\\$&"),
     [...(CHROMIUM_ROUTES.includes(route) ? CHROMIUM_FILES : []), ...(WORKBOOK_V2_ROUTES.includes(route) ? workbookV2TraceFiles() : [])],
   ])),
-  // Pages whose address can hold an id or a token (a Stripe session, a report id, a sign-in or unsubscribe token) send
-  // only the origin as the referrer, so the next page, and any tag on it, never sees the full address (D-126).
+  // Pages whose address can hold an id or a token (a Stripe session, a report id, a sign-in, unsubscribe or test resume
+  // token) send only the origin, or no referrer, so the next page, and any tag on it, never sees the full address (D-126).
   async headers() {
-    const originOnly = [{ key: "Referrer-Policy", value: "strict-origin" }];
     return [
-      ...["/thank-you", "/account/:path*", "/auth/:path*", "/sign-in/:path*", "/unsubscribe"].map((source) => ({ source, headers: originOnly })),
+      ...referrerHeaders(),
       { source: "/video/getting-started-2233b9cf6247.mp4", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }, { key: "X-Robots-Tag", value: "noindex" }] },
     ];
   },

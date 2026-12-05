@@ -11,9 +11,44 @@ export interface ResumeParams { attemptId: string; token: string }
 
 /** The attempt and token of a resume link, or null when either is missing or malformed. */
 export function parseResumeParams(params: { get(key: string): string | null }): ResumeParams | null {
+  const read = readResumeAddress(params);
+  return read.kind === "link" ? { attemptId: read.attemptId, token: read.token } : null;
+}
+
+/**
+ * What the /start/resume address holds: an attempt with a well-formed token, an attempt with no token at all (a reload,
+ * or a signed-in parent's own attempt), or nothing that can open a test (no attempt, or a token that is supplied but malformed).
+ */
+export type ResumeAddress = { kind: "link"; attemptId: string; token: string } | { kind: "attempt"; attemptId: string } | { kind: "bad" };
+
+export function readResumeAddress(params: { get(key: string): string | null }): ResumeAddress {
   const attemptId = params.get("attempt")?.trim() ?? "";
-  const token = params.get("token")?.trim() ?? "";
-  return isAttemptId(attemptId) && TOKEN.test(token) ? { attemptId: attemptId.toLowerCase(), token } : null;
+  const token = params.get("token");
+  if (!isAttemptId(attemptId)) return { kind: "bad" };
+  if (token === null) return { kind: "attempt", attemptId: attemptId.toLowerCase() };
+  return TOKEN.test(token.trim()) ? { kind: "link", attemptId: attemptId.toLowerCase(), token: token.trim() } : { kind: "bad" };
+}
+
+export const tabTokenKey = (attemptId: string): string => `unica_v2_attempt_token:${attemptId}`;
+
+/** Keeps the attempt token in this tab only (sessionStorage), so it can leave the address bar (S2). False when the storage refused. */
+export function saveTabToken(attemptId: string, token: string, storage: NameStorage | null): boolean {
+  try {
+    storage?.setItem(tabTokenKey(attemptId), token);
+    return !!storage;
+  } catch {
+    return false;
+  }
+}
+
+/** The token this tab keeps for the attempt, or null when there is none (another tab, a closed tab, a refused storage). */
+export function readTabToken(attemptId: string, storage: NameStorage | null): string | null {
+  try {
+    const token = storage?.getItem(tabTokenKey(attemptId)) ?? null;
+    return token && TOKEN.test(token) ? token : null;
+  } catch {
+    return null;
+  }
 }
 
 export type NameStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

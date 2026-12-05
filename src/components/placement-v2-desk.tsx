@@ -3,9 +3,12 @@
 // The White Desk screens of the v2 test (UNI-321, design UNI-320 "r4-final"): Start, Rules and End on a white page with
 // the content in the middle. No pills in the top bars (D2). The question screens are in placement-v2-question.tsx.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { V2_MAX_GRADE, V2_MIN_GRADE } from "@/lib/assessment-v2-attempt/types";
 import { endHeading } from "@/lib/assessment-v2-attempt/test-screen";
+
+/** Focus moves to a screen's main text when it shows, so a keyboard or screen reader user lands on it (D12). */
+export const focusOnShow = (node: HTMLElement | null) => node?.focus({ preventScroll: true });
 import "@/components/placement-v2.css";
 
 const GRADES = Array.from({ length: V2_MAX_GRADE - V2_MIN_GRADE + 1 }, (_, i) => V2_MIN_GRADE + i);
@@ -19,9 +22,9 @@ export const RULES = [
 export const KEYBOARD_RULE = "You can also type your answers on a keyboard.";
 
 /** The page around every screen of the v2 test: the warm look, white. */
-export function PlacementFrame({ children }: { children: ReactNode }) {
+export function PlacementFrame({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return (
-    <div className="look-root pv2-root" data-look="warm">
+    <div className="look-root pv2-root" data-look="warm" ref={ref}>
       {children}
     </div>
   );
@@ -179,7 +182,7 @@ export function EndScreen({ name, children }: { name: string | null; children?: 
               <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </span>
-          <h1 className="pv2-end-title">{endHeading(name)}</h1>
+          <h1 className="pv2-end-title" tabIndex={-1} ref={focusOnShow}>{endHeading(name)}</h1>
           <p className="pv2-end-copy">Hand the screen back to your parent now.</p>
         </section>
         {children}
@@ -194,13 +197,28 @@ const NOTICES = {
 } as const;
 
 /** A test that cannot go on: past its 24 hours, or a link that opens no test. */
+/** The test could not be opened (the request failed): one button tries again, nothing is retried by itself. */
+export function OpenFailedScreen({ message, busy, onRetry }: { message: string; busy: boolean; onRetry: () => void }) {
+  return (
+    <>
+      <DeskTop />
+      <main className="pv2-desk-main pv2-solo pv2-enter">
+        <div className="pv2-start-form">
+          <p className="pv2-lead" role="alert">{message}</p>
+          <button type="button" className="pv2-btn" disabled={busy} onClick={onRetry}>Try again →</button>
+        </div>
+      </main>
+    </>
+  );
+}
+
 export function NoticeScreen({ kind }: { kind: keyof typeof NOTICES }) {
   return (
     <>
       <DeskTop />
       <main className="pv2-desk-main pv2-solo pv2-enter">
         <div className="pv2-start-form" role="status">
-          <h1 className="pv2-h1">{NOTICES[kind].title}</h1>
+          <h1 className="pv2-h1" tabIndex={-1} ref={focusOnShow}>{NOTICES[kind].title}</h1>
           <p className="pv2-lead">{NOTICES[kind].text}</p>
           <Link className="pv2-btn" href="/start/test">Start a new test →</Link>
         </div>

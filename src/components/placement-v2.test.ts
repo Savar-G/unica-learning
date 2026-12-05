@@ -2,31 +2,38 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { localChildNameKey } from "@/lib/assessment-v2-attempt/resume-client";
+import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resume-client";
+import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
+import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
-import { PlacementTestV2, SAVE_FAILED, type PlacementTestProps } from "@/components/placement-v2";
+import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, type PlacementTestProps } from "@/components/placement-v2";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const TOKEN = "t".repeat(43);
 type Form = PublicQuestionV2["form"];
+type InProgress = Extract<AttemptV2View, { status: "in_progress" }>;
 
 const question = (n: number, form: Form = "number"): PublicQuestionV2 => ({
   levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form, boxesCount: form === "number" ? 1 : 2, lowestTerms: false,
 });
-const asking = (n: number, form: Form = "number", left = 18): AttemptV2View => ({
-  status: "in_progress", attemptId: ID, grade: 5, answeredCount: n - 1, questionsLeft: left, resumeUntil: "2026-12-05T17:00:00.000Z", question: question(n, form),
+/** Question n; the two-box count is the server's, from the forms of the questions before it. */
+const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgress => ({
+  status: "in_progress", attemptId: ID, grade: 5, answeredCount: n - 1, twoBoxAnswered, resumeUntil: "2026-12-05T17:00:00.000Z", question: question(n, form),
 });
 const finished = { status: "completed", attemptId: ID, grade: 5, answeredCount: 20, completedAt: "2026-12-04T18:00:00.000Z", result: {} } as unknown as AttemptV2View;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 interface Call { url: string; method: string; body: unknown; auth: string | null; signal?: AbortSignal | null }
 let calls: Call[];
-/** The server's next answers to an answer, in order; with none left, the next question of the same form. */
+/** The server's next answers to an answer, in order; with none left, the next question of `forms`. */
 let answers: ((call: Call) => Promise<Response> | Response)[];
-let reads: AttemptV2View[];
+let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
 let forms: Form[];
+
+/** Question n of a test whose question forms are `forms`. */
+const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n - 1).filter(isTwoBox).length);
 
 function server() {
   calls = [];
@@ -36,17 +43,20 @@ function server() {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     const call: Call = { url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : null, auth: (init.headers as Record<string, string>)?.Authorization ?? null, signal: init.signal };
     calls.push(call);
-    if (url === "/api/assessment-v2/attempts") return json({ ...asking(1, forms[0]), token: TOKEN }, 201);
+    if (url === "/api/assessment-v2/attempts") return json({ ...nth(1), token: TOKEN }, 201);
     if (url.endsWith("/answers")) {
       const next = answers.shift();
       if (next) return next(call);
-      const n = calls.filter((c) => c.url.endsWith("/answers")).length + 1;
-      return json(asking(n, forms[n - 1] ?? "number", 18 - n + 1));
+      return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
-    return json(reads.shift());
+    const read = reads.shift();
+    return typeof read === "function" ? read(call) : json(read);
   }));
 }
+
+/** A request that never answers until its time limit aborts it. */
+const hang = (call: Call) => new Promise<Response>((_, reject) => call.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
 
 let root: Root;
 let host: HTMLElement;
@@ -72,6 +82,9 @@ const keydown = async (key: string, target: HTMLElement = document.body) => {
 };
 const submit = () => button(/Submit/);
 const prompt = () => host.querySelector(".pv2-question")?.textContent;
+const boxValues = () => [...host.querySelectorAll(".pv2-box")].map((b) => b.textContent);
+const answerCalls = () => calls.filter((c) => c.url.endsWith("/answers"));
+const resume = (opening: ResumeOpening, phone = false) => render({ mode: "resume", phone, opening });
 const activeBox = () => host.querySelector(".pv2-box.is-on")?.getAttribute("aria-label");
 const alertShown = () => host.querySelector('[role="alert"]')?.textContent ?? null;
 
@@ -85,8 +98,9 @@ async function startTest({ phone = false, name = "Asha" } = {}) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   localStorage.clear();
+  sessionStorage.clear();
   server();
   host = document.createElement("div");
   document.body.append(host);
@@ -99,6 +113,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
@@ -133,12 +148,14 @@ describe("Start and Rules", () => {
     expect(button(/I understand/).textContent).toBe("I understand. Start the warm-up →");
   });
 
-  it("starts the attempt with the grade only, keeps the name on this device, and opens the first question", async () => {
+  it("starts the attempt with the grade only, keeps the name on this device and the token in this tab, never in the address (S2)", async () => {
     await startTest();
     const start = calls.find((c) => c.url === "/api/assessment-v2/attempts")!;
     expect(start.body).toEqual({ grade: 5 });
     expect(localStorage.getItem(localChildNameKey(ID))).toBe("Asha");
-    expect(window.location.pathname + window.location.search).toBe(`/start/resume?attempt=${ID}&token=${TOKEN}`);
+    expect(sessionStorage.getItem(tabTokenKey(ID))).toBe(TOKEN);
+    expect(window.location.pathname + window.location.search).toBe(`/start/resume?attempt=${ID}`);
+    expect(window.location.href).not.toContain(TOKEN);
     expect(prompt()).toBe("Question 1");
   });
 });
@@ -163,6 +180,46 @@ describe("a question", () => {
     expect(calls.at(-1)!.auth).toBe(`Bearer ${TOKEN}`);
   });
 
+  // D13: each box takes only what its form can mark, from the pad and from the keyboard alike.
+  it.each<[Form, string[], string[], boolean]>([
+    ["number", ["."], ["."], false],
+    ["number", ["-", "."], ["−."], false],
+    ["number", ["1", "."], ["1."], true],
+    ["number", ["1", "-", "2"], ["12"], true],
+    ["fraction", ["1", ".", "2", "ArrowDown", "3"], ["12", "3"], true],
+    ["fraction", ["3", "ArrowDown", "0"], ["3", "0"], false],
+    ["fraction", ["3", "ArrowDown", "-", "4"], ["3", "−4"], true],
+    ["quotient_remainder", ["7", "ArrowRight", "-", "1"], ["7", "1"], true],
+    ["quotient_remainder", ["7", "ArrowRight", "."], ["7", ""], false],
+  ])("on a %s question the keyboard keys %j show %j, Submit on: %s", async (form, typed, shown, ready) => {
+    forms = [form];
+    await startTest();
+    for (const key of typed) await keydown(key);
+    expect(boxValues()).toEqual(shown);
+    expect(submit().disabled).toBe(!ready);
+  });
+
+  it("turns off the decimal point in whole-number boxes and the minus in the remainder (D13)", async () => {
+    forms = ["quotient_remainder"];
+    await startTest();
+    expect([button("Decimal point").disabled, button("Minus sign").disabled]).toEqual([true, false]);
+    await keydown("ArrowRight");
+    expect([button("Decimal point").disabled, button("Minus sign").disabled]).toEqual([true, true]);
+    await press("Minus sign", "Decimal point", "4");
+    expect(boxValues()).toEqual(["", "4"]);
+  });
+
+  it("says why a bottom number of 0 cannot be submitted", async () => {
+    forms = ["fraction"];
+    await startTest();
+    await press("3");
+    await keydown("ArrowDown");
+    await press("0");
+    expect(submit().disabled).toBe(true);
+    expect(text()).toContain("The bottom number cannot be 0.");
+    expect(answerCalls()).toHaveLength(0);
+  });
+
   it.each([
     ["ArrowDown", "bottom number"],
     ["ArrowRight", "bottom number"],
@@ -181,37 +238,76 @@ describe("a question", () => {
     expect(activeBox()).toBe("top number: 7");
   });
 
+  it.each(["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "5", "Backspace"])("leaves %s to the email box while it has focus (D6)", async (key) => {
+    forms = ["fraction"];
+    await startTest();
+    await click("Email me a link to finish later");
+    const email = host.querySelector<HTMLInputElement>('input[type="email"]')!;
+    expect(document.activeElement).toBe(email);
+    expect((await keydown(key, email)).defaultPrevented).toBe(false);
+    expect(activeBox()).toBe("top number, empty");
+  });
+
   it("leaves the arrow keys alone on a one-box question", async () => {
     await startTest();
     expect((await keydown("ArrowDown")).defaultPrevented).toBe(false);
   });
 
-  it.each([
-    [0, true],
-    [1, true],
-    [3, false],
-    [4, false],
-  ])("after %i two-box questions shows the box hint: %s, and always keeps it for screen readers (D7)", async (before, visible) => {
-    forms = [...Array(before).fill("quotient_remainder"), "fraction"];
+  it("moves focus to the next question after a keyboard Submit, and to the End heading at the end (D12)", async () => {
     await startTest();
-    for (let n = 1; n <= before; n++) {
-      await press("1");
-      await keydown("ArrowRight");
-      await press("2");
-      await act(async () => submit().click());
-    }
-    expect(prompt()).toBe(`Question ${before + 1}`);
+    expect(document.activeElement).toBe(host.querySelector(".pv2-question"));
+    await keydown("4");
+    await keydown("Enter");
+    expect(prompt()).toBe("Question 2");
+    expect(document.activeElement).toBe(host.querySelector(".pv2-question"));
+    expect(document.activeElement?.getAttribute("aria-describedby")).toBe(host.querySelector(".pv2-count")?.id);
+    expect(host.querySelector(".pv2-count")?.getAttribute("aria-live")).toBe("polite");
+    answers.push(() => json(finished));
+    await keydown("5");
+    await keydown("Enter");
+    expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
+  });
+
+  // D7: the limit is per attempt. The server counts the two-box questions answered, so a resume keeps it.
+  it.each([
+    [2, true],
+    [3, true],
+    [4, false],
+    [5, false],
+  ])("resumed at the attempt's two-box question number %i shows the box hint: %s, and always keeps it for screen readers (D7)", async (ordinal, visible) => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(2 * ordinal, "fraction", ordinal - 1) });
     const hint = host.querySelector('[data-part="box-hint"]')!;
     expect(hint.getAttribute("aria-live")).toBe("polite");
     expect(hint.className).toBe(visible ? "pv2-hint" : "pv2-sr");
     expect(hint.textContent).toBe("Now typing the top number. Press any arrow key to switch boxes.");
   });
 
-  it("says how many questions are left with 12 dots, and nothing about a keyboard, a pill or a review (D2, D4, D8)", async () => {
+  it("keeps counting two-box questions across one-box questions in a test (D7)", async () => {
+    forms = ["fraction", "number", "quotient_remainder", "number", "number", "fraction", "number", "fraction"];
     await startTest();
-    expect(host.querySelector(".pv2-left")?.textContent).toBe("18 questions left");
+    const seen: boolean[] = [];
+    for (let n = 1; n <= forms.length; n++) {
+      const hint = host.querySelector('[data-part="box-hint"]');
+      if (hint) seen.push(hint.className === "pv2-hint");
+      await keydown("1");
+      if (isTwoBox(forms[n - 1])) {
+        await keydown("ArrowRight");
+        await keydown("2");
+      }
+      await act(async () => submit().click());
+    }
+    expect(seen).toEqual([true, true, true, false]);
+  });
+
+  it("shows 12 dots and the question number, never how many are left or a keyboard, pill or review (D2, D4, D8)", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(12) });
+    expect(host.querySelector(".pv2-count")?.textContent).toBe("Question 12");
     expect(host.querySelectorAll(".pv2-dots i")).toHaveLength(12);
-    expect(text()).not.toMatch(/keyboard|about \d+/i);
+    expect(host.querySelectorAll(".pv2-dots i.is-done")).toHaveLength(11);
+    expect(host.querySelector(".pv2-dots")?.getAttribute("aria-hidden")).toBe("true");
+    expect(text()).not.toMatch(/\bleft\b|keyboard|about \d+/i);
     expect(host.querySelector('[class*="pill"], canvas, audio')).toBeNull();
     expect(buttons().map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim()).filter((l) => !/^\d$|^answer/.test(l ?? ""))).toEqual(["Decimal point", "Minus sign", "Delete", "Submit →", "Email me a link to finish later"]);
   });
@@ -223,58 +319,112 @@ describe("a question", () => {
   });
 });
 
-describe("saving an answer", () => {
-  it("gives up on a save that hangs after the time limit, and only the child's next press tries again", async () => {
+describe("saving an answer (S1)", () => {
+  /** Edits from the pad and the keyboard while the answer is fixed: none of them may change the boxes. */
+  async function tryEdits() {
+    await press("7", "Delete", "Delete", "1");
+    await keydown("8");
+    await keydown("Backspace");
+    await keydown("2");
+  }
+
+  it("fixes the answer and its time while a save hangs, gives up at the time limit, settles with one read, and retries the same", async () => {
     await startTest();
-    answers.push((call) => new Promise<Response>((_, reject) => call.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))), () => json(asking(2)));
+    answers.push(hang, () => json(nth(2)));
+    reads.push(nth(1));
     await press("9");
+    await act(async () => vi.advanceTimersByTime(3_000));
     await act(async () => submit().click());
+    const first = answerCalls()[0].body as { boxes: string[]; timeMs: number };
+    expect(first).toMatchObject({ boxes: ["9"], timeMs: 3_000 });
     expect(submit().disabled).toBe(true);
+    await tryEdits();
+    expect(boxValues()).toEqual(["9"]);
     await act(async () => vi.advanceTimersByTime(44_000));
     expect(alertShown()).toBeNull();
     await act(async () => vi.advanceTimersByTime(1_000));
     expect(alertShown()).toBe(SAVE_FAILED);
+    expect(calls.map((c) => `${c.method} ${c.url.replace(/.*attempts/, "")}`)).toEqual(["POST ", `POST /${ID}/answers`, `GET /${ID}`]);
     expect(submit().disabled).toBe(false);
+    await tryEdits();
+    expect(boxValues()).toEqual(["9"]);
     const sent = calls.length;
     await act(async () => vi.advanceTimersByTime(120_000));
     expect(calls).toHaveLength(sent);
-    expect(host.querySelector(".pv2-box")?.textContent).toBe("9");
     await act(async () => submit().click());
+    expect(answerCalls()[1].body).toEqual(first);
     expect(prompt()).toBe("Question 2");
     expect(alertShown()).toBeNull();
   });
 
-  it("keeps the answer after a failed save and sends nothing by itself", async () => {
+  it("keeps the same answer through a failed save, reading once to see it was not stored", async () => {
     await startTest();
     answers.push(() => json({ error: "store_failed", message: "The test cannot be saved right now." }, 503));
+    reads.push(nth(1));
     await press("4", "2");
     await act(async () => submit().click());
     expect(alertShown()).toBe(SAVE_FAILED);
     expect(prompt()).toBe("Question 1");
-    expect(host.querySelector(".pv2-box")?.textContent).toBe("42");
+    await tryEdits();
+    expect(boxValues()).toEqual(["42"]);
     await act(async () => vi.advanceTimersByTime(120_000));
-    expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(1);
+    expect(answerCalls()).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
   });
 
-  it("shows the server's sentence for an answer it cannot mark", async () => {
-    forms = ["fraction"];
+  it("ignores edits while a save that succeeds is pending, and stores the answer as first submitted", async () => {
     await startTest();
-    answers.push(() => json({ error: "bad_request", message: "The bottom number cannot be 0." }, 400));
-    await press("3");
-    await keydown("ArrowDown");
-    await press("0");
+    let release!: () => void;
+    answers.push(() => new Promise<Response>((resolve) => { release = () => resolve(json(nth(2))); }));
+    await press("6");
     await act(async () => submit().click());
-    expect(alertShown()).toBe("The bottom number cannot be 0.");
+    await tryEdits();
+    expect(boxValues()).toEqual(["6"]);
+    await act(async () => release());
+    expect(answerCalls().map((c) => (c.body as { boxes: string[] }).boxes)).toEqual([["6"]]);
+    expect(prompt()).toBe("Question 2");
+    expect(boxValues()).toEqual([""]);
   });
 
-  it("reads the attempt once when the answer was already stored, and carries on from there", async () => {
+  it.each([
+    ["already_answered", 409],
+    ["wrong_question", 409],
+    ["not_in_progress", 409],
+    ["network", 0],
+  ])("settles a %s reply with one read and carries on from there", async (error, status) => {
     await startTest();
-    answers.push(() => json({ error: "already_answered", message: "This question is already answered." }, 409));
-    reads.push(asking(2));
+    answers.push(() => (status === 0 ? Promise.reject(new TypeError("offline")) : json({ error, message: "x" }, status)));
+    reads.push(nth(2));
     await press("5");
     await act(async () => submit().click());
     expect(calls.map((c) => c.method).slice(-2)).toEqual(["POST", "GET"]);
     expect(prompt()).toBe("Question 2");
+    expect(alertShown()).toBeNull();
+  });
+
+  it("shows the End screen when another tab's final answer won (not_in_progress, then one read)", async () => {
+    await startTest();
+    answers.push(() => json({ error: "not_in_progress", message: "This test is no longer open." }, 409));
+    reads.push(finished);
+    await press("5");
+    await act(async () => submit().click());
+    expect(answerCalls()).toHaveLength(1);
+    expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job, Asha. You did it!");
+  });
+
+  it("shows the server's sentence for an answer it cannot mark, and lets the child change it from what was sent", async () => {
+    await startTest();
+    let refuse!: () => void;
+    answers.push(() => new Promise<Response>((resolve) => { refuse = () => resolve(json({ error: "bad_request", message: "Write a number." }, 400)); }));
+    await press("3");
+    await act(async () => submit().click());
+    await tryEdits();
+    await act(async () => refuse());
+    expect(alertShown()).toBe("Write a number.");
+    expect(boxValues()).toEqual(["3"]);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(0);
+    await press("4");
+    expect(boxValues()).toEqual(["34"]);
   });
 
   it("shows the expired notice when the 24 hours have passed", async () => {
@@ -283,6 +433,7 @@ describe("saving an answer", () => {
     await press("5");
     await act(async () => submit().click());
     expect(text()).toContain("This test has expired.");
+    expect(document.activeElement?.textContent).toBe("This test has expired.");
   });
 });
 
@@ -299,7 +450,7 @@ describe("the end", () => {
   });
 
   it("celebrates without a name when this device has none", async () => {
-    await render({ mode: "resume", phone: false, attemptId: ID, token: TOKEN, initial: finished });
+    await resume({ kind: "end", attemptId: ID });
     expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job. You did it!");
   });
 });
@@ -307,17 +458,76 @@ describe("the end", () => {
 describe("resuming", () => {
   it("goes straight to the next question when this device keeps the name", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
-    await render({ mode: "resume", phone: false, attemptId: ID, token: TOKEN, initial: asking(6) });
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(6) });
     expect(prompt()).toBe("Question 6");
   });
 
   it("asks the first name again on another device, keeps it there, then shows the question", async () => {
-    await render({ mode: "resume", phone: false, attemptId: ID, token: TOKEN, initial: asking(6) });
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(6) });
     expect(prompt()).toBeUndefined();
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Kai");
     await click("Continue for Kai →");
     expect(localStorage.getItem(localChildNameKey(ID))).toBe("Kai");
     expect(prompt()).toBe("Question 6");
+  });
+
+  // S2: the emailed link carries the token; the page moves it into this tab and out of the address on arrival.
+  it("takes the token out of a resume link's address and keeps it in this tab, and a reload opens the attempt with it", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(3) });
+    expect(window.location.pathname + window.location.search).toBe(`/start/resume?attempt=${ID}`);
+    expect(sessionStorage.getItem(tabTokenKey(ID))).toBe(TOKEN);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    reads.push(asking(3));
+    await resume({ kind: "tab", attemptId: ID });
+    expect(calls).toEqual([expect.objectContaining({ url: `/api/assessment-v2/attempts/${ID}`, method: "GET", auth: `Bearer ${TOKEN}` })]);
+    expect(prompt()).toBe("Question 3");
+  });
+
+  it("shows the missing-link notice for an address with no token when this tab keeps none, asking nothing", async () => {
+    await resume({ kind: "tab", attemptId: ID });
+    expect(text()).toContain("This link does not open a test.");
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    [{ error: "expired", message: "x" }, 410, "This test has expired."],
+    [{ error: "not_found", message: "x" }, 404, "This link does not open a test."],
+  ])("shows a notice when this tab's token reads %j", async (body, status, notice) => {
+    sessionStorage.setItem(tabTokenKey(ID), TOKEN);
+    reads.push(() => json(body, status));
+    await resume({ kind: "tab", attemptId: ID });
+    expect(text()).toContain(notice);
+  });
+
+  it("offers one more try when the read fails, and reads again only on the press", async () => {
+    sessionStorage.setItem(tabTokenKey(ID), TOKEN);
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    reads.push(() => Promise.reject(new TypeError("offline")), asking(4));
+    await resume({ kind: "tab", attemptId: ID });
+    expect(alertShown()).toBe(OPEN_FAILED);
+    await act(async () => vi.advanceTimersByTime(120_000));
+    expect(calls).toHaveLength(1);
+    await click(/Try again/);
+    expect(calls).toHaveLength(2);
+    expect(prompt()).toBe("Question 4");
+  });
+
+  // D11: a parent-started attempt has no token in the browser; the signed-in owner's session opens and answers it.
+  it("answers a signed-in parent's own attempt with no token, and offers no emailed link", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    window.history.replaceState(null, "", `/start/resume?attempt=${ID}`);
+    await resume({ kind: "test", attemptId: ID, token: null, view: asking(1) });
+    expect(prompt()).toBe("Question 1");
+    expect(text()).not.toContain("Email me a link to finish later");
+    await press("5");
+    await act(async () => submit().click());
+    expect(answerCalls()[0]).toMatchObject({ url: `/api/assessment-v2/attempts/${ID}/answers`, auth: null });
+    expect(prompt()).toBe("Question 2");
+    expect(sessionStorage.length).toBe(0);
+    expect(window.location.search).toBe(`?attempt=${ID}`);
   });
 });
 

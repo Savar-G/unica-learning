@@ -1,5 +1,6 @@
 // The child's v2 test screens (UNI-321), the parts with no React: the answer pad and its boxes, the arrow keys that switch
-// boxes, when the box hint shows, the progress label and the end line. No server imports: safe for the browser and tests.
+// boxes, when the box hint shows, the progress row and the end line. No server imports: safe for the browser and tests.
+import { boxesProblem } from "./marking";
 import type { PublicQuestionV2 } from "./types";
 
 export type AnswerForm = PublicQuestionV2["form"];
@@ -18,50 +19,83 @@ export const BOX_NAMES: Readonly<Record<AnswerForm, readonly string[]>> = {
 /** The most digits one box takes. */
 export const MAX_BOX_DIGITS = 9;
 
-/** A box after one pad key: digits up to MAX_BOX_DIGITS, one decimal point ("0." when it comes first), and a minus that toggles. */
-export function applyPadKey(value: string, key: PadKey): string {
+/** What one box can hold: a decimal point, a leading minus. */
+export interface BoxRule { decimal: boolean; minus: boolean }
+
+/**
+ * Each box takes only what the marking of its form accepts (D13, src/lib/assessment-v2-attempt/marking.ts): only the
+ * one-box number has a decimal point, and the remainder has no minus. The marking accepts a negative bottom number (it
+ * marks 3/−4, and lowest terms need a positive one), so the bottom box keeps its minus.
+ */
+export const BOX_RULES: Readonly<Record<AnswerForm, readonly BoxRule[]>> = {
+  number: [{ decimal: true, minus: true }],
+  fraction: [{ decimal: false, minus: true }, { decimal: false, minus: true }],
+  quotient_remainder: [{ decimal: false, minus: true }, { decimal: false, minus: false }],
+};
+
+/** Whether a pad key does anything in a box with this rule: the decimal point and minus are off where the form has none. */
+export const keyAllowed = (key: PadKey, rule: BoxRule): boolean => (key === "." ? rule.decimal : key === "-" ? rule.minus : true);
+
+/**
+ * A box after one key. Only what the child typed is kept: no "0" is ever added before a decimal point. Digits stop at
+ * MAX_BOX_DIGITS, the decimal point comes once, and minus toggles the leading sign only before the first digit (a minus
+ * typed after a digit, as in "1-2", is ignored). A key the box's rule does not allow changes nothing.
+ */
+export function applyPadKey(value: string, key: PadKey, rule: BoxRule = BOX_RULES.number[0]): string {
   if (key === "del") return value.slice(0, -1);
-  if (key === "-") return value.startsWith("-") ? value.slice(1) : `-${value}`;
-  if (key === ".") return value.includes(".") ? value : `${value === "" || value === "-" ? `${value}0` : value}.`;
+  if (!keyAllowed(key, rule)) return value;
+  if (key === "-") {
+    if (/\d/.test(value)) return value;
+    return value.startsWith("-") ? value.slice(1) : `-${value}`;
+  }
+  if (key === ".") return value.includes(".") ? value : `${value}.`;
   return value.replace(/\D/g, "").length >= MAX_BOX_DIGITS ? value : value + key;
 }
 
-/** A box has a value once it holds a digit: a lone minus or decimal point is still empty. */
-export const boxFilled = (value: string): boolean => /\d/.test(value);
+/** The boxes of the question on screen, its answer form, and the box that takes the next key. */
+export interface Boxes { form: AnswerForm; focus: number; values: string[] }
 
-/** The boxes of the question on screen and the one that takes the next key. */
-export interface Boxes { focus: number; values: string[] }
-
-export const emptyBoxes = (form: AnswerForm): Boxes => ({ focus: 0, values: BOX_NAMES[form].map(() => "") });
-export const pressBox = (boxes: Boxes, key: PadKey): Boxes => ({ ...boxes, values: boxes.values.map((v, i) => (i === boxes.focus ? applyPadKey(v, key) : v)) });
+export const emptyBoxes = (form: AnswerForm): Boxes => ({ form, focus: 0, values: BOX_NAMES[form].map(() => "") });
+/** The rule of the box that takes the next key. */
+export const focusRule = (boxes: Boxes): BoxRule => BOX_RULES[boxes.form][boxes.focus] ?? BOX_RULES.number[0];
+export const pressBox = (boxes: Boxes, key: PadKey): Boxes => ({
+  ...boxes,
+  values: boxes.values.map((v, i) => (i === boxes.focus ? applyPadKey(v, key, BOX_RULES[boxes.form][i] ?? BOX_RULES.number[0]) : v)),
+});
 /** The next (1) or previous (-1) box, wrapping round. */
 export const moveFocus = (boxes: Boxes, step: 1 | -1): Boxes => ({ ...boxes, focus: (boxes.focus + step + boxes.values.length) % boxes.values.length });
 export const focusBox = (boxes: Boxes, focus: number): Boxes => (boxes.focus === focus ? boxes : { ...boxes, focus });
-/** Submit is allowed only when every box has a value. */
-export const allFilled = (boxes: Boxes): boolean => boxes.values.every(boxFilled);
 
 /** The boxes as the server marks them: a trailing decimal point ("3.") is dropped. */
 export const serverBoxes = (values: readonly string[]): string[] => values.map((v) => v.replace(/\.$/, ""));
 
-/** On a two-box question every arrow key switches boxes: down or right to the next, up or left to the previous (D6). */
+/** Submit is allowed only when the marking of the form accepts the boxes: a lone ".", "-" or "-." never counts (D5, D13). */
+export const answerReady = (boxes: Boxes): boolean => boxesProblem(boxes.form, serverBoxes(boxes.values)) === null;
+
+/** Why Submit stays off although every box holds a digit (a bottom number of 0), in the marking's own words; else null. */
+export const answerProblem = (boxes: Boxes): string | null => (boxes.values.every((v) => /\d/.test(v)) ? boxesProblem(boxes.form, serverBoxes(boxes.values)) : null);
+
+/** On a two-box question every arrow key switches boxes, except while focus is in a text field: down or right to the next, up or left to the previous (D6). */
 export const ARROW_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 export const isTwoBox = (form: AnswerForm): boolean => BOX_NAMES[form].length === 2;
 
 /** The box hint shows on this many two-box questions of a test; screen readers hear it on every one (D7). */
 export const BOX_HINT_QUESTIONS = 3;
-/** Whether the box hint is visible, given how many two-box questions this test showed before this one. */
+/** Whether the box hint is visible, given how many two-box questions the attempt has answered (the server's count, so a reload keeps it). */
 export const boxHintVisible = (twoBoxBefore: number): boolean => twoBoxBefore < BOX_HINT_QUESTIONS;
 
 /** The progress row has this many dots (D8). */
 export const PROGRESS_DOTS = 12;
-/** D8 dropped "about" from the label; the founders may bring it back, so the word lives only here. */
-export const PROGRESS_SAYS_ABOUT = false;
 
-export const questionsLeftLabel = (left: number): string => `${PROGRESS_SAYS_ABOUT ? "about " : ""}${left} question${left === 1 ? "" : "s"} left`;
+/** The progress words: the number of the question on screen (D8). The test has no fixed length, so nothing says how many are left. */
+export const progressLabel = (answered: number): string => `Question ${answered + 1}`;
 
-/** How many of the dots are done after `answered` questions with about `left` to go. */
-export const doneDots = (answered: number, left: number): number => Math.min(PROGRESS_DOTS, Math.round((answered / Math.max(1, answered + left)) * PROGRESS_DOTS));
+/**
+ * Filled dots: one per answered question, up to one short of the row, so the row never looks finished before the End
+ * screen. The next dot marks the question on screen.
+ */
+export const doneDots = (answered: number): number => Math.min(PROGRESS_DOTS - 1, Math.max(0, Math.floor(answered)));
 
 /** The end screen's heading (D9). */
 export const endHeading = (name: string | null): string => (name ? `Great job, ${name}. You did it!` : "Great job. You did it!");

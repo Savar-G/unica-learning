@@ -15,6 +15,17 @@ describe("QR token redaction", () => {
     expect(redactUrlTokens("https://unicalearning.com/sign-in?next=%2Ftutor%2Fp%2Fabc123SECRET")).not.toContain("abc123SECRET");
     expect(redactUrlTokens("https://unicalearning.com/sign-in?next=/tutor/p/abc123SECRET")).toContain("next=%2Ftutor%2Fp%2Ftoken");
   });
+  // A test's resume link holds its token in the query (UNI-321 S2); a sign-in link and an unsubscribe link hold theirs in `t`.
+  it.each([
+    ["https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", "https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=redacted"],
+    ["https://unicalearning.com/start/resume?TOKEN=SECRET&token=SECRET2", "https://unicalearning.com/start/resume?TOKEN=redacted&token=redacted"],
+    ["https://unicalearning.com/sign-in/link?t=SECRET", "https://unicalearning.com/sign-in/link?t=redacted"],
+    ["https://unicalearning.com/unsubscribe?t=SECRET#x", "https://unicalearning.com/unsubscribe?t=redacted#x"],
+    ["/start/resume?attempt=a&token=SECRET", "/start/resume"],
+  ])("replaces a credential query value in %s", (url, clean) => {
+    expect(redactUrlTokens(url)).toBe(clean);
+    expect(redactUrlTokens(url)).not.toContain("SECRET");
+  });
   it("leaves other addresses unchanged", () => {
     expect(redactUrlTokens("https://unicalearning.com/account")).toBe("https://unicalearning.com/account");
     expect(redactPathTokens("/tutor")).toBe("/tutor");
@@ -31,6 +42,11 @@ describe("QR token redaction", () => {
     expect(view("https://unicalearning.com/sign-in?next=/tutor/p/abc123SECRET")).toBeNull();
     expect(view("https://unicalearning.com/sign-in?next=%2Ftutor%2Fp%2Fabc123SECRET")).toBeNull();
     expect(view("https://unicalearning.com/sign-in?next=%252Ftutor%252Fp%252Fabc123SECRET")).toBeNull();
+  });
+  it("sends a test page view without its resume token", () => {
+    const url = "https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde";
+    expect(view(url)?.url).toBe("https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=redacted");
+    expect(view("https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555")?.url).toBe("https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555");
   });
   it("keeps other page views as they are", () => {
     expect(view("https://unicalearning.com/account")?.url).toBe("https://unicalearning.com/account");

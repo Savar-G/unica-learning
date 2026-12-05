@@ -132,7 +132,7 @@ export interface PublicQuestionV2 {
 
 /** What a caller learns of an attempt. Never the expected answers, never the flags. */
 export type AttemptV2View =
-  | { status: "in_progress"; attemptId: string; grade: number; answeredCount: number; questionsLeft: number; resumeUntil: string; question: PublicQuestionV2 }
+  | { status: "in_progress"; attemptId: string; grade: number; answeredCount: number; twoBoxAnswered: number; resumeUntil: string; question: PublicQuestionV2 }
   | { status: "completed"; attemptId: string; grade: number; answeredCount: number; completedAt: string; result: PlacementResult }
   | { status: "expired"; attemptId: string; grade: number; answeredCount: number };
 

@@ -2,41 +2,96 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
 import { markAnswerV2 } from "./marking";
+import { twoBoxAnsweredOf } from "./replay";
 import {
-  ARROW_STEP, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, allFilled, applyPadKey, boxHintVisible, doneDots, emptyBoxes, endHeading, moveFocus, pressBox,
-  questionsLeftLabel, serverBoxes, type PadKey,
+  ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, boxHintVisible, doneDots, emptyBoxes,
+  endHeading, isTwoBox, moveFocus, pressBox, progressLabel, serverBoxes, type AnswerForm, type Boxes, type PadKey,
 } from "./test-screen";
 
-const NUMBER_KEY: QuestionAnswer = { levelId: "l", topicId: "3-1", form: "number", boxes: ["1"], lowestTerms: false };
-const keys = fc.array(fc.constantFrom<PadKey>(...PAD_KEYS), { maxLength: 40 });
-const typed = (presses: readonly PadKey[]) => presses.reduce(applyPadKey, "");
+const FORMS: readonly AnswerForm[] = ["number", "fraction", "quotient_remainder"];
+const KEYS: Record<AnswerForm, QuestionAnswer> = {
+  number: { levelId: "l", topicId: "3-1", form: "number", boxes: ["1"], lowestTerms: false },
+  fraction: { levelId: "l", topicId: "3-1", form: "fraction", boxes: ["1", "2"], lowestTerms: false },
+  quotient_remainder: { levelId: "l", topicId: "3-1", form: "quotient_remainder", boxes: ["3", "1"], lowestTerms: false },
+};
 
-describe("the answer pad", () => {
-  it("only ever makes a box the server reads as a number once it has a digit", () => {
-    fc.assert(fc.property(keys, (presses) => {
-      const value = typed(presses);
-      expect(value).toMatch(/^-?\d*\.?\d*$/);
-      expect(value.replace(/\D/g, "").length).toBeLessThanOrEqual(MAX_BOX_DIGITS);
-      const [box] = serverBoxes([value]);
-      if (/\d/.test(value)) expect(markAnswerV2([box], NUMBER_KEY)).toMatchObject({ ok: true });
+/** The boxes after typing each box's keys in turn, moving to the next box between them, as the pad and keyboard do. */
+function typeBoxes(form: AnswerForm, perBox: readonly (readonly PadKey[])[]): Boxes {
+  let boxes = emptyBoxes(form);
+  perBox.forEach((keys, i) => {
+    if (i > 0) boxes = moveFocus(boxes, 1);
+    for (const key of keys) boxes = pressBox(boxes, key);
+  });
+  return boxes;
+}
+const keys = (text: string): PadKey[] => [...text].map((c) => c as PadKey);
+
+describe("the answer pad (D13)", () => {
+  // Keystrokes -> what the box shows -> whether Submit is on -> what the marking stores. The reviewer's rows are ".", "-.",
+  // "1.2" in an integer box and the keyboard's infix "1-2".
+  it.each<[AnswerForm, string[], string[], boolean, string[] | null]>([
+    ["number", [""], [""], false, null],
+    ["number", ["."], ["."], false, null],
+    ["number", ["-"], ["-"], false, null],
+    ["number", ["-."], ["-."], false, null],
+    ["number", ["1."], ["1."], true, ["1"]],
+    ["number", ["1.2"], ["1.2"], true, ["1.2"]],
+    ["number", [".5"], [".5"], true, ["0.5"]],
+    ["number", ["-.5"], ["-.5"], true, ["-0.5"]],
+    ["number", ["1.2.3"], ["1.23"], true, ["1.23"]],
+    ["number", ["007"], ["007"], true, ["7"]],
+    ["number", ["-0"], ["-0"], true, ["0"]],
+    ["number", ["1-2"], ["12"], true, ["12"]],
+    ["number", ["--5"], ["5"], true, ["5"]],
+    ["number", ["-5-"], ["-5"], true, ["-5"]],
+    ["fraction", ["3", ""], ["3", ""], false, null],
+    ["fraction", [".", "4"], ["", "4"], false, null],
+    ["fraction", ["1.2", "3"], ["12", "3"], true, ["12", "3"]],
+    ["fraction", ["-0", "5"], ["-0", "5"], true, ["0", "5"]],
+    ["fraction", ["03", "04"], ["03", "04"], true, ["3", "4"]],
+    ["fraction", ["3", "0"], ["3", "0"], false, null],
+    ["fraction", ["3", "-4"], ["3", "-4"], true, ["3", "-4"]],
+    ["fraction", ["-", "-"], ["-", "-"], false, null],
+    ["quotient_remainder", ["-3", "1"], ["-3", "1"], true, ["-3", "1"]],
+    ["quotient_remainder", ["7", "-1"], ["7", "1"], true, ["7", "1"]],
+    ["quotient_remainder", ["7", "-"], ["7", ""], false, null],
+    ["quotient_remainder", ["1.", "2."], ["1", "2"], true, ["1", "2"]],
+    ["quotient_remainder", ["7", ""], ["7", ""], false, null],
+  ])("%s %j shows %j, Submit %s, stores %j", (form, typed, shown, ready, stored) => {
+    const boxes = typeBoxes(form, typed.map(keys));
+    expect(boxes.values).toEqual(shown);
+    expect(answerReady(boxes)).toBe(ready);
+    const marked = markAnswerV2(serverBoxes(boxes.values), KEYS[form]);
+    expect(marked.ok ? marked.normalized : null).toEqual(stored);
+  });
+
+  it("says why a bottom number of 0 cannot be submitted, in the marking's words", () => {
+    expect(answerProblem(typeBoxes("fraction", [["3"], ["0"]]))).toBe("The bottom number cannot be 0.");
+    expect(answerProblem(typeBoxes("fraction", [["3"], []]))).toBeNull();
+    expect(answerProblem(typeBoxes("fraction", [["3"], ["4"]]))).toBeNull();
+  });
+
+  it("lets Submit on exactly when the marking accepts the boxes, keeps only typed characters, and never adds a digit", () => {
+    const presses = fc.array(fc.constantFrom<PadKey>(...PAD_KEYS), { maxLength: 14 });
+    fc.assert(fc.property(fc.constantFrom(...FORMS), fc.tuple(presses, presses), (form, perBox) => {
+      const typed = perBox.slice(0, BOX_NAMES[form].length);
+      const boxes = typeBoxes(form, typed);
+      expect(answerReady(boxes)).toBe(markAnswerV2(serverBoxes(boxes.values), KEYS[form]).ok);
+      boxes.values.forEach((value, i) => {
+        const rule = BOX_RULES[form][i];
+        expect(value).toMatch(/^-?\d*\.?\d*$/);
+        if (!rule.decimal) expect(value).not.toContain(".");
+        if (!rule.minus) expect(value).not.toContain("-");
+        const digits = value.replace(/\D/g, "").length;
+        expect(digits).toBeLessThanOrEqual(Math.min(MAX_BOX_DIGITS, typed[i].filter((k) => /\d/.test(k)).length));
+        if (digits === 0) expect(answerReady(boxes)).toBe(false);
+      });
     }));
   });
 
-  it("writes a leading zero before a first decimal point, toggles the minus, and deletes the last character", () => {
-    expect(typed([".", "5"])).toBe("0.5");
-    expect(typed(["-", ".", "5"])).toBe("-0.5");
-    expect(typed(["1", "-", "-"])).toBe("1");
-    expect(typed(["1", "2", "del"])).toBe("1");
-    expect(serverBoxes(["3.", "-4"])).toEqual(["3", "-4"]);
-  });
-
-  it("allows Submit only when every box holds a digit (D5)", () => {
-    const fraction = emptyBoxes("fraction");
-    expect(allFilled(fraction)).toBe(false);
-    const top = pressBox(fraction, "3");
-    expect(allFilled(top)).toBe(false);
-    expect(allFilled(pressBox(moveFocus(top, 1), "-"))).toBe(false);
-    expect(allFilled(pressBox(moveFocus(top, 1), "4"))).toBe(true);
+  it("deletes the last character", () => {
+    expect(applyPadKey("12", "del")).toBe("1");
+    expect(applyPadKey("", "del")).toBe("");
   });
 
   it("moves to the next box on down or right and the previous on up or left, wrapping (D6)", () => {
@@ -48,28 +103,37 @@ describe("the answer pad", () => {
 
 describe("what the question screen says", () => {
   it.each([
-    [0, true],
     [1, true],
     [2, true],
-    [3, false],
+    [3, true],
     [4, false],
-  ])("after %i two-box questions, the box hint is visible: %s (D7)", (before, visible) => {
-    expect(boxHintVisible(before)).toBe(visible);
+    [5, false],
+  ])("on the attempt's two-box question number %i, the box hint is visible: %s (D7)", (ordinal, visible) => {
+    expect(boxHintVisible(ordinal - 1)).toBe(visible);
   });
 
-  it("says how many questions are left without 'about' (D8)", () => {
-    expect(questionsLeftLabel(18)).toBe("18 questions left");
-    expect(questionsLeftLabel(1)).toBe("1 question left");
+  it("counts the attempt's answered two-box questions from the stored answers and the pinned forms, with one-box questions between (D7)", () => {
+    const forms: AnswerForm[] = ["number", "fraction", "number", "number", "quotient_remainder", "number", "fraction", "number", "quotient_remainder", "number"];
+    const read = { answers: Object.fromEntries(forms.map((form, i) => [`q${i}`, { ...KEYS[form] }])) };
+    const rows = forms.map((_, i) => ({ questionId: `q${i}` }));
+    const counts = rows.map((_, n) => twoBoxAnsweredOf(read, rows.slice(0, n)));
+    expect(counts).toEqual([0, 0, 1, 1, 1, 2, 2, 3, 3, 4]);
+    // The hint on each two-box question, by its ordinal 1..4 in the attempt: shown on the first three only.
+    expect(forms.flatMap((form, n) => (isTwoBox(form) ? [boxHintVisible(counts[n])] : []))).toEqual([true, true, true, false]);
+    expect(twoBoxAnsweredOf(read, [{ questionId: "unknown" }])).toBe(0);
   });
 
-  it("fills the dots in step with the answers, never past the last dot", () => {
-    expect(doneDots(0, 40)).toBe(0);
-    expect(doneDots(20, 20)).toBe(PROGRESS_DOTS / 2);
-    fc.assert(fc.property(fc.nat(500), fc.integer({ min: 1, max: 500 }), (answered, left) => {
-      const done = doneDots(answered, left);
-      expect(done).toBeGreaterThanOrEqual(0);
-      expect(done).toBeLessThanOrEqual(PROGRESS_DOTS);
-      expect(doneDots(answered + 1, Math.max(1, left - 1))).toBeGreaterThanOrEqual(done);
+  it("names the question on screen, never how many are left (D8)", () => {
+    expect(progressLabel(0)).toBe("Question 1");
+    expect(progressLabel(11)).toBe("Question 12");
+    expect(progressLabel(36)).toBe("Question 37");
+  });
+
+  it("fills one dot per answered question and never the whole row before the End screen (D8)", () => {
+    expect([0, 1, 5, 11, 12, 40].map(doneDots)).toEqual([0, 1, 5, 11, 11, 11]);
+    fc.assert(fc.property(fc.nat(500), (answered) => {
+      expect(doneDots(answered)).toBeLessThan(PROGRESS_DOTS);
+      expect(doneDots(answered + 1)).toBeGreaterThanOrEqual(doneDots(answered));
     }));
   });
 

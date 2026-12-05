@@ -1,7 +1,9 @@
 /* The child's v2 placement test (UNI-321), rebuilt from the approved UNI-320 design "r4-final".
    White Desk (Start, Rules, End): white page, content centred on both axes. Spotlight (questions): open white stage,
    one-row answer pad. Every selector starts with .pv2-. Tokens come from [data-look="warm"] (src/ds/styles/warm.css).
-   Phone: under 700px wide. Hover styles only for a fine pointer; reduced motion keeps fades and drops movement (D10). */
+   Phone: under 700px wide. Hover styles only for a fine pointer; reduced motion keeps fades and drops movement (D10).
+   Buttons move only through two variables, so the press scale always applies (also over the hover lift) and reduced
+   motion turns every button's movement off with one rule (D14): --pv2-lift (hover) and --pv2-press (press 0.97). */
 
 .pv2-root {
   --pv2-btn: #2b2622;
@@ -39,7 +41,8 @@
   font: 500 16px/1.1 var(--sans); text-decoration: none;
   transition: background 140ms var(--pv2-ease), border-color 140ms var(--pv2-ease), transform 160ms var(--pv2-ease), opacity 150ms var(--pv2-ease);
 }
-.pv2-btn:active:not(:disabled) { transform: scale(0.97); }
+.pv2-btn, .pv2-grade, .pv2-key, .pv2-submit { transform: translateY(var(--pv2-lift, 0px)) scale(var(--pv2-press, 1)); }
+.pv2-btn:active:not(:disabled), .pv2-grade:active, .pv2-key:active:not(:disabled), .pv2-submit:active:not(:disabled) { --pv2-press: 0.97; }
 .pv2-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .pv2-btn-full { width: 100%; }
 .pv2-btn-sm { min-height: 48px; padding: 0 18px; font-size: 15px; border-radius: 8px; }
@@ -97,7 +100,6 @@
   font: 500 16px/1 var(--sans); font-variant-numeric: tabular-nums;
   transition: background 120ms var(--pv2-ease), border-color 120ms var(--pv2-ease), transform 160ms var(--pv2-ease);
 }
-.pv2-grade:active { transform: scale(0.97); }
 .pv2-grade[aria-checked="true"] { background: var(--pv2-btn); border-color: var(--pv2-btn); color: #ffffff; }
 .pv2-start-actions { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
 .pv2-device-note { display: inline-flex; align-items: center; gap: 8px; font: 400 14px/1.4 var(--sans); color: var(--ink-2); }
@@ -156,23 +158,33 @@
   flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 20px; min-width: 0; padding: 12px 24px 24px; text-align: center;
 }
+/* Headings and the question take focus when their screen shows (D12); they are not controls, so no focus ring. */
+.pv2-root .pv2-question:focus, .pv2-root .pv2-end-title:focus, .pv2-root .pv2-h1:focus { outline: none; }
 .pv2-question {
   max-width: 22ch; font: 300 clamp(40px, 5vw, 72px)/1.15 var(--sans); letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere;
 }
 .pv2-question-note { font-size: 18px; line-height: 1.4; color: var(--ink-2); }
-.pv2-answer { display: flex; justify-content: center; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
+.pv2-answer { display: flex; justify-content: center; max-width: 100%; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
 .pv2-frac { display: inline-grid; justify-items: center; align-items: center; gap: 10px; }
 .pv2-bar { display: block; width: calc(100% + 16px); height: 3px; border-radius: 2px; background: var(--ink); }
-.pv2-rem { display: inline-flex; align-items: center; gap: 14px; }
+.pv2-rem { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; }
 .pv2-rem-r { font: 400 0.5em/1 var(--sans); color: var(--ink-2); letter-spacing: 0.02em; }
 .pv2-box {
   position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 120px; height: 96px; padding: 0 16px;
   border: 2px solid var(--line); border-radius: 18px; background: #ffffff; color: var(--ink); cursor: pointer;
   font: 400 56px/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   transition: border-color 120ms, box-shadow 180ms var(--pv2-ease);
+  /* A box never grows past its room: the font shrinks with the characters typed (--pv2-chars, set by the box), at 0.66em
+     each (wider than a tabular digit or the minus). --pv2-room is the text width left after the stage padding, the box
+     padding and borders, the gap and the "R" at each layout (D14). */
+  --pv2-font: 56px;
+  --pv2-room: calc(100vw - 120px);
+  max-width: 100%;
+  font-size: min(var(--pv2-font), calc(var(--pv2-room) / (var(--pv2-chars, 1) * 0.66)));
 }
-.pv2-frac .pv2-box { min-width: 112px; height: 84px; font-size: 48px; }
+.pv2-frac .pv2-box { min-width: 112px; height: 84px; --pv2-font: 48px; }
+.pv2-rem .pv2-box { --pv2-room: calc(50vw - 100px); }
 .pv2-box.is-on { border: 3px solid var(--sky); box-shadow: 0 0 0 5px rgba(91, 141, 239, 0.14); }
 .pv2-box:focus-visible { outline-offset: 5px; }
 .pv2-caret { display: inline-block; width: 2px; height: 0.82em; margin-left: 3px; background: var(--sky); animation: pv2-blink 1.05s steps(1) infinite; }
@@ -181,21 +193,32 @@
 .pv2-hint i { width: 8px; height: 8px; border-radius: 50%; background: var(--sky); flex: none; }
 .pv2-hint b { font-weight: 500; color: var(--ink); }
 
-/* Progress look "c": 12 dots and "N questions left", dots and words in one colour (D8). */
+/* Progress look "c": 12 dots and "Question N", dots and words in one colour, currentColor only (D8). Open dots are rings,
+   answered ones are filled, the question on screen is the larger ring. */
 .pv2-progress { display: inline-flex; align-items: center; gap: 12px; color: var(--ink-2); }
 .pv2-dots { display: flex; align-items: center; gap: 7px; }
-.pv2-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: background 200ms; }
+.pv2-dots i { width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; transition: background 200ms; }
 .pv2-dots i.is-done { background: currentColor; }
-.pv2-dots i.is-current { width: 11px; height: 11px; background: #ffffff; box-shadow: 0 0 0 2.5px currentColor; }
-.pv2-left { font: 400 13px/1 var(--mono); white-space: nowrap; }
+.pv2-dots i.is-current { width: 11px; height: 11px; box-shadow: inset 0 0 0 2.5px currentColor; }
+.pv2-count { font: 400 13px/1 var(--mono); white-space: nowrap; }
 
-/* The answer pad: one row on a wide screen. */
+/* The answer pad. Every key track is at least 44px, the key's own minimum, so keys never overlap (D14). Three rows in a
+   card from 701px; one row only from 920px, where its narrowest form fits: 13 keys x 44 + Submit 150 + the 10px gap +
+   14 gaps x 8 + padding 24 + border 2 = 870px <= 920 - 32. */
 .pv2-pad {
-  display: grid; gap: 8px; align-self: center; width: min(1092px, calc(100% - 32px)); margin: 0 auto 8px; padding: 12px;
-  grid-template-columns: repeat(10, minmax(0, 1fr)) 10px repeat(3, minmax(0, 1fr)) minmax(150px, 2.6fr);
-  grid-template-areas: "k1 k2 k3 k4 k5 k6 k7 k8 k9 k0 . kneg kdot kdel ksub";
+  display: grid; gap: 8px; align-self: center; width: min(560px, calc(100% - 32px)); margin: 0 auto 8px; padding: 12px;
+  grid-template-columns: repeat(5, minmax(44px, 1fr));
+  grid-template-areas: "k1 k2 k3 k4 k5" "k6 k7 k8 k9 k0" "kneg kdot kdel ksub ksub";
   border: 1px solid var(--line); border-radius: 22px; background: #ffffff;
   box-shadow: 0 28px 48px -30px rgba(12, 12, 14, 0.38), 0 1px 2px rgba(12, 12, 14, 0.04);
+}
+@media (min-width: 920px) {
+  .pv2-pad {
+    width: min(1092px, calc(100% - 32px));
+    grid-template-columns: repeat(10, minmax(44px, 1fr)) 10px repeat(3, minmax(44px, 1fr)) minmax(150px, 2.6fr);
+    grid-template-areas: "k1 k2 k3 k4 k5 k6 k7 k8 k9 k0 . kneg kdot kdel ksub";
+  }
+  .pv2-kneg::before { content: ""; position: absolute; left: -14px; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
 }
 .pv2-k1 { grid-area: k1; } .pv2-k2 { grid-area: k2; } .pv2-k3 { grid-area: k3; } .pv2-k4 { grid-area: k4; } .pv2-k5 { grid-area: k5; }
 .pv2-k6 { grid-area: k6; } .pv2-k7 { grid-area: k7; } .pv2-k8 { grid-area: k8; } .pv2-k9 { grid-area: k9; } .pv2-k0 { grid-area: k0; }
@@ -206,17 +229,17 @@
   font: 400 26px/1 var(--sans); font-variant-numeric: tabular-nums; touch-action: manipulation; user-select: none;
   transition: background 100ms, transform 160ms var(--pv2-ease);
 }
-.pv2-key:active { transform: scale(0.97); background: var(--line-soft); }
+.pv2-key:active:not(:disabled) { background: var(--line-soft); }
+.pv2-key:disabled { opacity: 0.32; cursor: not-allowed; }
+.pv2-pad.is-frozen .pv2-key { opacity: 0.55; }
 .pv2-kdot, .pv2-kneg, .pv2-kdel { color: var(--ink-2); }
 .pv2-kdel { font-size: 22px; }
 .pv2-kneg { position: relative; }
-.pv2-kneg::before { content: ""; position: absolute; left: -14px; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
 .pv2-submit {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border: 0; border-radius: 14px;
   background: var(--pv2-btn); color: #ffffff; cursor: pointer; font: 500 18px/1 var(--sans);
   transition: background 150ms, transform 160ms var(--pv2-ease), opacity 150ms;
 }
-.pv2-submit:active:not(:disabled) { transform: scale(0.97); }
 .pv2-submit:disabled { opacity: 0.36; cursor: not-allowed; }
 .pv2-under { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
 
@@ -242,12 +265,12 @@
 
 /* ---------- hover: only for a fine pointer, never on touch (D10) ---------- */
 @media (hover: hover) and (pointer: fine) {
-  .pv2-btn:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); transform: translateY(-1px); }
+  .pv2-btn:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); --pv2-lift: -1px; }
   .pv2-quiet:hover { color: var(--ink); background: var(--soft); }
   .pv2-input:hover { border-color: var(--ink-3); }
   .pv2-grade:hover:not([aria-checked="true"]) { border-color: var(--ink); background: var(--soft); }
   .pv2-box:hover:not(.is-on) { border-color: var(--ink-3); }
-  .pv2-key:hover { background: var(--line-soft); }
+  .pv2-key:hover:not(:disabled) { background: var(--line-soft); }
   .pv2-submit:hover:not(:disabled) { background: var(--ink); }
   .pv2-link:hover { color: var(--ink); text-decoration-color: var(--ink-3); }
 }
@@ -265,8 +288,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy { animation: pv2-fade 150ms linear both; }
   .pv2-q-in { animation: pv2-fade 120ms linear both; }
-  .pv2-btn:active, .pv2-grade:active, .pv2-key:active, .pv2-submit:active { transform: none; }
-  .pv2-btn:hover:not(:disabled) { transform: none; }
+  /* (0,1,1) beats every (0,1,0) button rule above, and no state rule sets transform itself. */
+  .pv2-root button { transform: none; }
 }
 
 /* ---------- phone (under 700px) ---------- */
@@ -281,7 +304,7 @@
   .pv2-end-card { min-height: 0; }
   .pv2-end-title { font-size: 34px; }
 
-  /* The progress row sits under the logo so "18 questions left" fits (D8). */
+  /* The progress row sits under the logo (D8). */
   .pv2-spot-top { grid-template-columns: minmax(0, 1fr); height: auto; padding: 12px 16px 6px; gap: 10px; }
   .pv2-spot-center { justify-content: flex-start; }
   .pv2-spot-top > span:last-child { display: none; }
@@ -289,24 +312,22 @@
   .pv2-dots { gap: 5px; }
   .pv2-dots i { width: 7px; height: 7px; }
   .pv2-dots i.is-current { width: 9px; height: 9px; }
-  .pv2-left { font-size: 11px; }
+  .pv2-count { font-size: 11px; }
 
   .pv2-stage { gap: 12px; padding: 8px 16px 12px; }
   .pv2-question { font-size: 34px; }
   .pv2-question-note { font-size: 16px; }
   .pv2-answer { font-size: 44px; }
-  .pv2-box { min-width: 72px; height: 62px; font-size: 34px; border-radius: 12px; padding: 0 12px; }
-  .pv2-frac .pv2-box { min-width: 66px; height: 54px; font-size: 30px; }
+  .pv2-box { min-width: 72px; height: 62px; --pv2-font: 34px; --pv2-room: calc(100vw - 70px); border-radius: 12px; padding: 0 12px; }
+  .pv2-frac .pv2-box { min-width: 66px; height: 54px; --pv2-font: 30px; }
+  .pv2-rem .pv2-box { --pv2-room: calc(50vw - 66px); }
   .pv2-box.is-on { box-shadow: 0 0 0 3px rgba(91, 141, 239, 0.14); }
   .pv2-rem { gap: 10px; }
 
   .pv2-pad {
     width: 100%; margin: 0; padding: 12px 16px 4px; gap: 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
     box-shadow: 0 -12px 24px -20px rgba(12, 12, 14, 0.25);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-areas: "k1 k2 k3 k4 k5" "k6 k7 k8 k9 k0" "kneg kdot kdel ksub ksub";
   }
-  .pv2-kneg::before { display: none; }
   .pv2-key, .pv2-submit { min-height: 52px; font-size: 24px; border-radius: 12px; }
   .pv2-submit { font-size: 17px; }
   .pv2-under { min-height: 48px; padding: 0 16px 8px; }

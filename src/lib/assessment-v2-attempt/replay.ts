@@ -1,6 +1,7 @@
 // Rebuilds an attempt's engine state from its pinned ladder, its pinned rules and its stored answers, in order.
-import { answer, next, start, type PlacementRules, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
+import { answer, next, start, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import type { LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
+import { isTwoBox } from "./test-screen";
 import type { AttemptV2AnswerRow, AttemptV2Row, PublicQuestionV2 } from "./types";
 
 export interface Replayed { state: PlacementState; step: ServedQuestion | "finished" }
@@ -33,7 +34,12 @@ export function publicQuestion(step: ServedQuestion, read: LadderInput): PublicQ
 }
 
 /**
- * About how many questions are left, for the child's progress bar: the questions before the safety net of the pinned
- * rules, and at least 1 while the test is open. The engine can stop sooner (most tests do), never much later.
+ * How many of the stored answers were to two-box questions (a fraction, a quotient and remainder), by the forms of the
+ * pinned ladder. The child's box hint shows on the first three of a test, so a reload, another device or a read that
+ * skips questions keeps the count (UNI-321 D7). Derived, never stored.
  */
-export const questionsLeftOf = (rules: PlacementRules, answeredCount: number): number => Math.max(1, rules.safetyNetQuestions - answeredCount);
+export const twoBoxAnsweredOf = (read: Pick<LadderInput, "answers">, answers: readonly Pick<AttemptV2AnswerRow, "questionId">[]): number =>
+  answers.filter((row) => {
+    const key = read.answers[row.questionId];
+    return !!key && isTwoBox(key.form);
+  }).length;

@@ -15,18 +15,19 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// A resume link ("email me a link to finish later", UNI-317) or a reload of the test (UNI-321) opens the attempt here,
-// read on the server by its token. Behind ASSESSMENT_V2_ENABLED, like /start/test.
+// A resume link ("email me a link to finish later", UNI-317), a reload of the test, or a signed-in parent's own attempt
+// (UNI-321) opens the attempt here, read on the server. A token in the address must match, also for the owner; a notice
+// gets no attempt field (S3). Behind ASSESSMENT_V2_ENABLED, like /start/test. /start/* sends no referrer (next.config.ts).
 export default async function ResumeTestPage({ searchParams }: PageProps<"/start/resume">) {
   const query = await searchParams;
   const page = await resumePageState({ get: (key) => (typeof query[key] === "string" ? query[key] : null) }, () => assessmentV2Access(), assessmentV2ServerDeps);
   if (!page) notFound();
-  if (page.kind === "missing") {
+  if (page.kind === "missing" || page.kind === "expired") {
     return (
       <PlacementFrame>
-        <NoticeScreen kind="missing" />
+        <NoticeScreen kind={page.kind} />
       </PlacementFrame>
     );
   }
-  return <PlacementTestV2 mode="resume" phone={isPhone(await headers())} attemptId={page.attemptId} token={page.token} initial={page.view} />;
+  return <PlacementTestV2 mode="resume" phone={isPhone(await headers())} opening={page} />;
 }

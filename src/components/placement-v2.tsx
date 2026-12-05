@@ -2,36 +2,46 @@
 
 // The child's v2 placement test (UNI-321): Start, Rules, one question per screen, then the End screen. It talks to the
 // attempt routes (src/lib/assessment-v2-attempt/test-client.ts). The first name stays in this browser (D-348): the start
-// sends the grade only. A reload or a resume link opens /start/resume, which reads the attempt on the server.
-// Every request has a time limit, and a failed save waits for the child's next press: nothing is retried by itself.
-import { useState, useSyncExternalStore } from "react";
-import { resolveResumeState, saveLocalChildName, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
-import { isTwoBox, serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
-import { readAttemptView, resumePath, startAttempt, submitAnswer, type AttemptRef, type V2Reply } from "@/lib/assessment-v2-attempt/test-client";
+// sends the grade only. The address shows /start/resume?attempt=<id> while the test runs, never the token: the token
+// stays in this tab's sessionStorage (S2), so a reload opens the attempt again. A signed-in parent's own attempt needs
+// no token (D11). Every request has a time limit, and a failed save waits for the child's next press: nothing is
+// retried by itself.
+import { useRef, useState, useSyncExternalStore } from "react";
+import { readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
+import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
+import {
+  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ResumeOpening, type V2Reply,
+} from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
-import { EndScreen, NameScreen, NoticeScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
+import { EndScreen, NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { FinishLater } from "@/components/placement-v2-later";
-import { QuestionScreen, type AnswerTiming, type InProgressView } from "@/components/placement-v2-question";
+import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
 
 export const SAVE_FAILED = "Something went wrong, and your answer is not saved yet. Press Submit to try again.";
 export const START_FAILED = "Something went wrong, and the test did not start. Press the button to try again.";
+export const OPEN_FAILED = "Something went wrong, and the test did not open. Press the button to try again.";
 
 /**
  * Where the test is. The timed facts step (UNI-322) goes between "rules" and the first "question": `begin` is the seam.
- * The parent's card after "end" comes with UNI-343.
+ * The parent's card after "end" comes with UNI-343. "opening": the attempt is read with the token this tab keeps.
  */
 type Stage =
   | { name: "start" }
   | { name: "rules" }
-  | { name: "question"; view: InProgressView; twoBoxBefore: number }
+  | { name: "opening" }
+  | { name: "question"; view: InProgressView }
   | { name: "end" }
-  | { name: "expired" };
+  | { name: "expired" }
+  | { name: "missing" };
 
-export type PlacementTestProps = { phone: boolean } & ({ mode: "new" } | { mode: "resume"; attemptId: string; token: string; initial: AttemptV2View });
+/** An answer sent for a question, kept until the server has it: a retry sends the same boxes and the first-submit time (S1). */
+interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
-function browserStorage(): NameStorage | null {
+export type PlacementTestProps = { phone: boolean } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
+
+function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
   try {
-    return window.localStorage;
+    return window[kind];
   } catch {
     return null;
   }
@@ -43,32 +53,74 @@ const noSubscribe = () => () => {};
 function useStoredName(attemptId: string | null): string | null | undefined {
   return useSyncExternalStore(
     noSubscribe,
-    () => (attemptId ? resolveResumeState(attemptId, browserStorage()).childFirstName : null),
+    () => (attemptId ? resolveResumeState(attemptId, browserStorage("localStorage")).childFirstName : null),
     () => undefined,
   );
 }
 
-function stageOf(view: AttemptV2View, before: Stage): Stage {
+function stageOf(view: AttemptV2View): Stage {
   if (view.status === "completed") return { name: "end" };
   if (view.status === "expired") return { name: "expired" };
-  if (before.name !== "question") return { name: "question", view, twoBoxBefore: 0 };
-  if (before.view.question.question.id === view.question.question.id) return { ...before, view };
-  return { name: "question", view, twoBoxBefore: before.twoBoxBefore + (isTwoBox(before.view.question.form) ? 1 : 0) };
+  return { name: "question", view };
 }
 
+function firstStage(opening: ResumeOpening): Stage {
+  if (opening.kind === "test") return { name: "question", view: opening.view };
+  if (opening.kind === "end") return { name: "end" };
+  return { name: "opening" };
+}
+
+/** The answer has a definite outcome: stored (ok), refused as written (bad_request), or the test expired. Anything else is uncertain. */
+const settled = (reply: V2Reply<AttemptV2View>) => reply.ok || reply.error === "bad_request" || reply.error === "expired";
+
 export function PlacementTestV2(props: PlacementTestProps) {
-  const resume = props.mode === "resume" ? props : null;
-  const [attempt, setAttempt] = useState<AttemptRef | null>(resume && { attemptId: resume.attemptId, token: resume.token });
-  const [stage, setStage] = useState<Stage>(() => (resume ? stageOf(resume.initial, { name: "start" }) : { name: "start" }));
-  const [grade, setGrade] = useState<number | null>(resume?.initial.grade ?? null);
+  const opening = props.mode === "resume" ? props.opening : null;
+  const [attempt, setAttempt] = useState<AttemptRef | null>(() => {
+    if (opening?.kind === "test") return { attemptId: opening.attemptId, token: opening.token };
+    if (opening?.kind === "end") return { attemptId: opening.attemptId, token: null };
+    return null;
+  });
+  const [stage, setStage] = useState<Stage>(() => (opening ? firstStage(opening) : { name: "start" }));
+  const [grade, setGrade] = useState<number | null>(opening?.kind === "test" ? opening.view.grade : null);
   const [typedName, setTypedName] = useState("");
   const [nameDone, setNameDone] = useState(false);
-  const storedName = useStoredName(resume?.attemptId ?? null);
+  const storedName = useStoredName(opening?.attemptId ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const name = nameDone || !resume ? typedName.trim() : storedName;
+  const [pending, setPending] = useState<Pending | null>(null);
+  const name = nameDone || !opening ? typedName.trim() : storedName;
 
-  const show = (view: AttemptV2View) => setStage((before) => stageOf(view, before));
+  const show = (view: AttemptV2View) => setStage(stageOf(view));
+
+  /** Opens a reloaded attempt with the token this tab keeps; with none, the link opens no test. One read, no retry by itself. */
+  const openFromTab = async (attemptId: string) => {
+    const token = readTabToken(attemptId, browserStorage("sessionStorage"));
+    if (!token) return setStage({ name: "missing" });
+    const ref = { attemptId, token };
+    setBusy(true);
+    setError(null);
+    const read = await readAttemptView(ref);
+    setBusy(false);
+    if (read.ok) {
+      setAttempt(ref);
+      setGrade(read.body.grade);
+      return show(read.body);
+    }
+    if (read.error === "expired") return setStage({ name: "expired" });
+    if (read.error === "not_found") return setStage({ name: "missing" });
+    setError(OPEN_FAILED);
+  };
+
+  // On arrival from a resume link the token moves out of the address into this tab (S2). A ref callback, so no effect;
+  // the guard keeps it to one run per page, however often React attaches the frame again.
+  const arrived = useRef(false);
+  const onFrame = (node: HTMLDivElement | null) => {
+    if (!node || !opening || arrived.current) return;
+    arrived.current = true;
+    if (opening.kind === "test" && opening.token) saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"));
+    if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
+    if (opening.kind === "tab") void openFromTab(opening.attemptId);
+  };
 
   /** Rules said "I understand": the attempt starts with the grade only, then its first question shows. */
   const begin = async () => {
@@ -80,32 +132,53 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (!started.ok) return setError(START_FAILED);
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
-    saveLocalChildName(ref.attemptId, typedName, browserStorage());
-    window.history.replaceState(null, "", resumePath(ref));
+    saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
+    saveTabToken(ref.attemptId, token, browserStorage("sessionStorage"));
+    window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
     show(view);
   };
 
+  /**
+   * Sends an answer. The first press fixes the boxes and the time; until the server has them they stay fixed and a retry
+   * sends the same (S1). An uncertain outcome (no reply in time, a lost reply, a duplicate, another question, a finished
+   * test) is settled with one read, which shows the next question or the End screen. Nothing is sent again by itself.
+   */
   const answer = async (values: string[], timing: AnswerTiming) => {
     if (!attempt || stage.name !== "question" || busy) return;
+    const questionId = stage.view.question.question.id;
+    const sent = pending?.questionId === questionId ? pending : { questionId, values, timing };
+    setPending(sent);
     setBusy(true);
     setError(null);
-    const sent = await submitAnswer(attempt, { questionId: stage.view.question.question.id, boxes: serverBoxes(values), ...timing });
-    // Already stored (a lost reply, or another tab): one read, then carry on from where the server is.
-    const reply: V2Reply<AttemptV2View> = !sent.ok && (sent.error === "already_answered" || sent.error === "wrong_question") ? await readAttemptView(attempt) : sent;
+    const saved = await submitAnswer(attempt, { questionId, boxes: serverBoxes(sent.values), ...sent.timing });
+    const reply = settled(saved) ? saved : await readAttemptView(attempt);
     setBusy(false);
-    if (reply.ok) return show(reply.body);
+    if (reply.ok) {
+      const stillHere = reply.body.status === "in_progress" && reply.body.question.question.id === questionId;
+      if (stillHere) setError(SAVE_FAILED);
+      else setPending(null);
+      return show(reply.body);
+    }
     if (reply.error === "expired") return setStage({ name: "expired" });
-    setError(reply.status === 400 && reply.message ? reply.message : SAVE_FAILED);
+    if (reply.error === "bad_request") {
+      setPending(null);
+      return setError(reply.message ?? SAVE_FAILED);
+    }
+    setError(SAVE_FAILED);
   };
 
   const content = (() => {
     if (stage.name === "expired") return <NoticeScreen kind="expired" />;
-    if (resume && !nameDone && stage.name !== "end") {
+    if (stage.name === "missing") return <NoticeScreen kind="missing" />;
+    if (stage.name === "opening") {
+      return error && opening ? <OpenFailedScreen message={error} busy={busy} onRetry={() => void openFromTab(opening.attemptId)} /> : null;
+    }
+    if (opening && !nameDone && stage.name !== "end") {
       if (storedName === undefined) return null;
       if (storedName === null) {
         const done = () => {
-          saveLocalChildName(resume.attemptId, typedName, browserStorage());
+          saveLocalChildName(opening.attemptId, typedName, browserStorage("localStorage"));
           setNameDone(true);
         };
         return <NameScreen name={typedName} onName={setTypedName} onContinue={done} />;
@@ -116,13 +189,14 @@ export function PlacementTestV2(props: PlacementTestProps) {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
     if (stage.name === "end") return <EndScreen name={name ?? null} />;
+    const questionId = stage.view.question.question.id;
     return (
       <QuestionScreen
-        key={stage.view.question.question.id}
+        key={questionId}
         view={stage.view}
-        twoBoxBefore={stage.twoBoxBefore}
         phone={props.phone}
         saving={busy}
+        frozen={pending?.questionId === questionId ? pending.values : null}
         error={error}
         onSubmit={(values, timing) => void answer(values, timing)}
         under={attempt?.token ? <FinishLater attempt={attempt} /> : null}
@@ -130,5 +204,5 @@ export function PlacementTestV2(props: PlacementTestProps) {
     );
   })();
 
-  return <PlacementFrame>{content}</PlacementFrame>;
+  return <PlacementFrame ref={onFrame}>{content}</PlacementFrame>;
 }

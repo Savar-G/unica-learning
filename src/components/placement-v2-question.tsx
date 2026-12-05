@@ -3,15 +3,15 @@
 // One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
 // boxes (one, a fraction's two, or a quotient and remainder), the answer pad and the keyboard. Keyed by question, so a
 // new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
+import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
 import {
-  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, allFilled, boxHintVisible, doneDots, emptyBoxes, focusBox, isTwoBox, moveFocus, pressBox, questionsLeftLabel,
-  type PadKey,
+  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule, isTwoBox,
+  keyAllowed, moveFocus, pressBox, progressLabel, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
-import { Wordmark } from "@/components/placement-v2-desk";
+import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
-export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
+export type { InProgressView };
 /** The time on the question and the time away from the tab, for the team-only flags. */
 export interface AnswerTiming { timeMs: number; awayCount: number; awayMs: number }
 
@@ -20,10 +20,16 @@ const KEY_ARIA: Partial<Record<PadKey, string>> = { ".": "Decimal point", "-": "
 const KEY_AREA: Partial<Record<PadKey, string>> = { ".": "kdot", "-": "kneg", del: "kdel" };
 const showValue = (value: string) => value.replace("-", "−");
 
+/** Whether a key event comes from a text field (the finish-later email): its keys, arrows included, stay there (D6). */
+export function inTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
 /**
  * The physical keyboard while a question is on screen: digits, "." or ",", "-", Backspace and Enter; on a two-box question
- * every arrow key (and "/") switches boxes and never scrolls the page (D6). Keys typed into a text field (the finish-later
- * email) stay there. A ref callback owns the listener, so there is no effect.
+ * every arrow key (and "/") switches boxes and never scrolls the page, except while focus is in a text field, where every
+ * key keeps its own behaviour (D6). A ref callback owns the listener, so there is no effect.
  */
 function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, move: ((step: 1 | -1) => void) | null) {
   return useCallback(
@@ -31,7 +37,7 @@ function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, move: (
       if (!node) return;
       const onKey = (e: KeyboardEvent) => {
         const target = e.target instanceof HTMLElement ? e.target : null;
-        if (e.metaKey || e.ctrlKey || e.altKey || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "")) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || inTextField(target)) return;
         const step = ARROW_STEP[e.key] ?? (e.key === "/" ? 1 : undefined);
         if (/^[0-9]$/.test(e.key)) press(e.key as PadKey);
         else if (e.key === "." || e.key === ",") press(".");
@@ -76,30 +82,31 @@ function useQuestionClock() {
   return [ref, read] as const;
 }
 
-/** 12 dots and "N questions left", in one colour (D8). */
-export function Progress({ answered, left }: { answered: number; left: number }) {
-  const done = doneDots(answered, left);
-  const label = questionsLeftLabel(left);
+/** 12 dots and "Question N", in one colour (D8). The dots are decoration; the words are the progress. */
+export function Progress({ answered, labelId }: { answered: number; labelId?: string }) {
+  const done = doneDots(answered);
   return (
     <div className="pv2-progress" data-part="progress">
-      <div className="pv2-dots" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={PROGRESS_DOTS} aria-valuenow={done}>
+      <div className="pv2-dots" aria-hidden="true">
         {Array.from({ length: PROGRESS_DOTS }, (_, i) => <i key={i} className={i < done ? "is-done" : i === done ? "is-current" : ""} />)}
       </div>
-      <span className="pv2-left">{label}</span>
+      <span className="pv2-count" id={labelId} aria-live="polite">{progressLabel(answered)}</span>
     </div>
   );
 }
 
 function Box({ name, value, active, onPick }: { name: string; value: string; active: boolean; onPick: () => void }) {
+  // The box's font shrinks with its length, so nine digits fit at any width (D14, placement-v2.css).
+  const style = { "--pv2-chars": Math.max(1, value.length) } as CSSProperties;
   return (
-    <button type="button" data-pv2-box="" className={`pv2-box${active ? " is-on" : ""}`} aria-label={`${name}${value ? `: ${showValue(value)}` : ", empty"}`} aria-pressed={active} onClick={onPick} onFocus={onPick}>
+    <button type="button" data-pv2-box="" className={`pv2-box${active ? " is-on" : ""}`} style={style} aria-label={`${name}${value ? `: ${showValue(value)}` : ", empty"}`} aria-pressed={active} onClick={onPick} onFocus={onPick}>
       {showValue(value)}
       {active && <i className="pv2-caret" aria-hidden="true" />}
     </button>
   );
 }
 
-function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["question"]["form"]; values: string[]; focus: number; onPick: (i: number) => void }) {
+function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["question"]["form"]; values: readonly string[]; focus: number; onPick: (i: number) => void }) {
   const names = BOX_NAMES[form];
   const box = (i: number) => <Box key={i} name={names[i]} value={values[i] ?? ""} active={focus === i} onPick={() => onPick(i)} />;
   if (form === "fraction") {
@@ -124,11 +131,11 @@ export function BoxHint({ name, visible, phone }: { name: string; visible: boole
   );
 }
 
-function Pad({ press, submit, canSubmit }: { press: (key: PadKey) => void; submit: () => void; canSubmit: boolean }) {
+function Pad({ press, submit, canSubmit, allowed, frozen }: { press: (key: PadKey) => void; submit: () => void; canSubmit: boolean; allowed: (key: PadKey) => boolean; frozen: boolean }) {
   return (
-    <div className="pv2-pad" role="group" aria-label="Answer pad" data-part="answer-pad">
+    <div className={`pv2-pad${frozen ? " is-frozen" : ""}`} role="group" aria-label="Answer pad" data-part="answer-pad">
       {PAD_KEYS.map((k) => (
-        <button key={k} type="button" className={`pv2-key pv2-${KEY_AREA[k] ?? `k${k}`}`} aria-label={KEY_ARIA[k]} onClick={() => press(k)}>
+        <button key={k} type="button" className={`pv2-key pv2-${KEY_AREA[k] ?? `k${k}`}`} aria-label={KEY_ARIA[k]} disabled={!allowed(k)} onClick={() => press(k)}>
           {KEY_LABEL[k] ?? k}
         </button>
       ))}
@@ -141,46 +148,57 @@ function Pad({ press, submit, canSubmit }: { press: (key: PadKey) => void; submi
 
 export interface QuestionScreenProps {
   view: InProgressView;
-  /** How many two-box questions this test showed before this one. */
-  twoBoxBefore: number;
   phone: boolean;
   saving: boolean;
+  /**
+   * The answer already sent for this question, while its save is pending or after it failed: the boxes show it and the
+   * pad and keyboard change nothing, so a retry sends exactly what the child first submitted (S1). Null while editing.
+   */
+  frozen: readonly string[] | null;
   error: string | null;
   onSubmit: (values: string[], timing: AnswerTiming) => void;
   /** "Email me a link to finish later", under the pad. */
   under?: ReactNode;
 }
 
-export function QuestionScreen({ view, twoBoxBefore, phone, saving, error, onSubmit, under }: QuestionScreenProps) {
+export function QuestionScreen({ view, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps) {
   const { form, lowestTerms, question } = view.question;
   const twoBox = isTwoBox(form);
+  const progressId = useId();
   const [boxes, setBoxes] = useState(() => emptyBoxes(form));
   const [clockRef, readClock] = useQuestionClock();
-  const press = useCallback((key: PadKey) => setBoxes((b) => pressBox(b, key)), []);
+  const locked = frozen !== null;
+  const press = useCallback((key: PadKey) => {
+    if (!locked) setBoxes((b) => pressBox(b, key));
+  }, [locked]);
   const move = useCallback((step: 1 | -1) => setBoxes((b) => moveFocus(b, step)), []);
-  const canSubmit = allFilled(boxes) && !saving;
+  const values: readonly string[] = frozen ?? boxes.values;
+  const canSubmit = !saving && (locked || answerReady(boxes));
+  const problem = locked ? null : answerProblem(boxes);
   const submit = useCallback(() => {
-    if (canSubmit) onSubmit(boxes.values, readClock());
-  }, [canSubmit, boxes.values, onSubmit, readClock]);
+    if (canSubmit) onSubmit([...values], readClock());
+  }, [canSubmit, values, onSubmit, readClock]);
   const keysRef = useAnswerKeys(press, submit, twoBox ? move : null);
+  const rule = focusRule(boxes);
   return (
     <div className="pv2-spot" ref={clockRef}>
       <div className="pv2-keys" ref={keysRef}>
         <header className="pv2-spot-top">
           <Wordmark />
-          <div className="pv2-spot-center"><Progress answered={view.answeredCount} left={view.questionsLeft} /></div>
+          <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage pv2-q-in">
-          <p className="pv2-question">{question.prompt}</p>
+          <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{question.prompt}</p>
           {lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
           <div className="pv2-answer">
-            <AnswerBoxes form={form} values={boxes.values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />
+            <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />
           </div>
-          {twoBox && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={boxHintVisible(twoBoxBefore)} phone={phone} />}
+          {twoBox && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
+          {problem && <p className="pv2-question-note" role="status">{problem}</p>}
           {error && <p className="pv2-error" role="alert">{error}</p>}
         </main>
-        <Pad press={press} submit={submit} canSubmit={canSubmit} />
+        <Pad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />
         <div className="pv2-under">{under}</div>
       </div>
     </div>
