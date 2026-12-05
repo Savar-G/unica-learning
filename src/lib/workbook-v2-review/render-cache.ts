@@ -11,6 +11,11 @@ import { planFiles, type ReviewPlan, type ReviewSeed } from "./render-plan";
 export const RENDER_BUCKET = "bank-sheet-renders";
 /** How long a signed link of a page image works: long enough to read a sheet, short enough not to leak. */
 export const IMAGE_URL_SECONDS = 600;
+/**
+ * The cache lifetime of a stored image, in seconds: no longer than its signed link, so no browser or CDN keeps an image
+ * after its link has stopped working. Storage sends it as "Cache-Control: max-age=600".
+ */
+export const IMAGE_CACHE_SECONDS = IMAGE_URL_SECONDS;
 
 export interface CachedFile { name: string; bytes: number }
 
@@ -50,7 +55,7 @@ export function supabaseRenderCache(db: SupabaseClient<Database>): RenderCache {
       return data.filter((f) => f.id !== null).map((f) => ({ name: f.name, bytes: Number((f.metadata as { size?: unknown } | null)?.size ?? 0) }));
     },
     async put(key, name, png) {
-      const { error } = await bucket().upload(`${key}/${name}`, png, { contentType: "image/png", upsert: false, cacheControl: "31536000" });
+      const { error } = await bucket().upload(`${key}/${name}`, png, { contentType: "image/png", upsert: false, cacheControl: String(IMAGE_CACHE_SECONDS) });
       // Another request stored the same bytes first.
       if (error && !/exists|duplicate/i.test(error.message)) throw new Error(`render cache put: ${error.message}`);
     },
@@ -77,9 +82,13 @@ export interface DrawnReview {
   ms: { cache: number; render: number; store: number; sign: number };
 }
 
+/** The reason a step of the cache or the renderer failed, in plain words. */
+const why = (error: unknown): string => (error instanceof RenderError || error instanceof Error ? error.message : String(error));
+
 /**
- * The pages of a plan, from the cache or drawn now. `renderer` is opened only on a miss. A renderer that cannot draw
- * gives a problem and no pages; the comments and decisions of the page still work.
+ * The pages of a plan, from the cache or drawn now. `renderer` is opened only on a miss. A renderer that cannot draw,
+ * or a storage error in any step (list, store, sign), gives a problem and no pages; it never throws, so the comments
+ * and decisions of the page still show.
  */
 export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer: () => Promise<Renderer>, now: () => number): Promise<DrawnReview> {
   const ms = { cache: 0, render: 0, store: 0, sign: 0 };
@@ -90,23 +99,22 @@ export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer:
     const start = now();
     try { return await work(); } finally { ms[part] += now() - start; }
   };
-  const stored = new Map((await step("cache", () => cache.list(key))).map((f) => [f.name, f.bytes]));
-  let state: DrawnReview["cache"] = "hit";
-  if (files.some((f) => !stored.has(f.name))) {
-    state = "miss";
-    const pages = plan.seeds.flatMap((s) => (s.ok ? s.pages : []));
-    let images: Uint8Array[];
-    try {
-      images = await step("render", async () => (await renderer()).images(pages));
-    } catch (error) {
+  let state: DrawnReview["cache"] = "none";
+  try {
+    const stored = new Map((await step("cache", () => cache.list(key))).map((f) => [f.name, f.bytes]));
+    state = "hit";
+    if (files.some((f) => !stored.has(f.name))) {
+      state = "miss";
+      const pages = plan.seeds.flatMap((s) => (s.ok ? s.pages : []));
       // A renderer that cannot open (no Typst on this computer) or draw: the page says so and keeps working.
-      const why = error instanceof RenderError || error instanceof Error ? error.message : String(error);
-      return { cache: "miss", pages: [], problem: `The pages could not be drawn here: ${why}`, ms };
+      const images = await step("render", async () => (await renderer()).images(pages));
+      if (images.length !== files.length) return { cache: "miss", pages: [], problem: `The renderer drew ${images.length} pages for ${files.length}.`, ms };
+      await step("store", () => Promise.all(files.map((f, i) => cache.put(key, f.name, images[i]))));
+      files.forEach((f, i) => stored.set(f.name, images[i].length));
     }
-    if (images.length !== files.length) return { cache: "miss", pages: [], problem: `The renderer drew ${images.length} pages for ${files.length}.`, ms };
-    await step("store", () => Promise.all(files.map((f, i) => cache.put(key, f.name, images[i]))));
-    files.forEach((f, i) => stored.set(f.name, images[i].length));
+    const links = await step("sign", () => cache.links(key, files.map((f) => f.name)));
+    return { cache: state, pages: files.map((f, i) => ({ seed: f.seed, side: f.side, url: links[i], bytes: stored.get(f.name) ?? 0 })), problem: null, ms };
+  } catch (error) {
+    return { cache: state, pages: [], problem: `The pages could not be drawn here: ${why(error)}`, ms };
   }
-  const links = await step("sign", () => cache.links(key, files.map((f) => f.name)));
-  return { cache: state, pages: files.map((f, i) => ({ seed: f.seed, side: f.side, url: links[i], bytes: stored.get(f.name) ?? 0 })), problem: null, ms };
 }

@@ -52,7 +52,9 @@ function Decision({ view }: { view: SheetReviewView }) {
   return (
     <section className="sr-panel" aria-labelledby="sr-decision">
       <h2 id="sr-decision">Decision on revision {header.revision} <StateChip state={view.state} /></h2>
-      {header.retired ? <p className="adm-sub">This sheet is retired: it takes no new decision.</p> : <DecisionForm sheetId={header.sheetId} revision={header.revision} />}
+      {header.retired ? <p className="adm-sub">This sheet is retired: it takes no new decision.</p>
+        : header.inputsHash ? <DecisionForm sheetId={header.sheetId} revision={header.revision} inputs={header.inputsHash} />
+        : <p className="adm-sub">The level&apos;s working copy could not be read as a snapshot, so this sheet takes no decision until it can.</p>}
       <h3>History</h3>
       {history.length === 0 ? <p className="adm-empty">No decision yet.</p> : (
         <ol className="sr-history">

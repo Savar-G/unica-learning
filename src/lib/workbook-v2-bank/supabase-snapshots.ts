@@ -1,4 +1,5 @@
-// Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity).
+// Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity;
+// page decisions with their inputs hash: 20261205200000_bank_sheet_review).
 // The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level writes one in
 // one transaction. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -44,14 +45,38 @@ const reviewOf = (row: ReviewRecord): ReviewRow => ({
   ...row, item_kind: oneOf<ReviewKind>(REVIEW_KINDS, row.item_kind, "review kind"), decision: oneOf<ReviewDecision>(REVIEW_DECISIONS, row.decision, "decision"),
 });
 
+const REVIEW_COLUMNS = "id, level_id, item_kind, item_key, revision, reviewer, decision, comment, created_at";
+
 export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: AllPages): SnapshotMethods {
   return {
-    readReviews: async (levelId) => (await allPages("reviews", (from, to) => db.from("bank_reviews")
-      .select("id, level_id, item_kind, item_key, revision, reviewer, decision, comment, created_at").eq("level_id", levelId).order("id").range(from, to))).map(reviewOf),
+    readReviews: async (levelId) => {
+      const [reviews, decisions] = await Promise.all([
+        allPages("reviews", (from, to) => db.from("bank_reviews").select(REVIEW_COLUMNS).eq("level_id", levelId).order("id").range(from, to)),
+        allPages("sheet decisions", (from, to) => db.from("bank_sheet_decisions").select("review_id, inputs_hash").eq("level_id", levelId).order("review_id").range(from, to)),
+      ]);
+      const hashes = new Map(decisions.map((d) => [d.review_id, d.inputs_hash]));
+      return reviews.map((row) => {
+        const hash = hashes.get(row.id);
+        return hash ? { ...reviewOf(row), inputs_hash: hash } : reviewOf(row);
+      });
+    },
 
-    addReview: async (review) => {
-      const { data, error } = await db.from("bank_reviews").insert(review)
-        .select("id, level_id, item_kind, item_key, revision, reviewer, decision, comment, created_at").single();
+    addReview: async ({ inputs_hash, ...review }) => {
+      // A page decision goes through bank_sheet_decisions, whose trigger writes the review in the same statement.
+      if (inputs_hash != null) {
+        const { data, error } = await db.from("bank_sheet_decisions").insert({
+          level_id: review.level_id, sheet_id: review.item_key, revision: review.revision, reviewer: review.reviewer, decision: review.decision, comment: review.comment, inputs_hash,
+        }).select("review_id").single();
+        if (error) {
+          if (error.code === REFUSED) return { ok: false, problem: error.message };
+          throw new Error(`bank sheet decision: ${error.message}`);
+        }
+        if (data.review_id === null) throw new Error("bank sheet decision: no review was written");
+        const { data: row, error: readError } = await db.from("bank_reviews").select(REVIEW_COLUMNS).eq("id", data.review_id).single();
+        if (readError) throw new Error(`bank sheet decision review: ${readError.message}`);
+        return { ok: true, review: { ...reviewOf(row), inputs_hash } };
+      }
+      const { data, error } = await db.from("bank_reviews").insert(review).select(REVIEW_COLUMNS).single();
       if (error) {
         // bank_review_current_revision: the item is retired, unknown or at another revision under the level lock.
         if (error.code === REFUSED) return { ok: false, problem: error.message };

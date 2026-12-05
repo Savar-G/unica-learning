@@ -6,9 +6,7 @@
 import { ENGINE_VERSION, type PageModel, type Side } from "@/lib/workbook-v2/contract";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
-import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
-import { STORY_FIELDS } from "@/lib/workbook-v2/themes/bank";
-import { frozenSnapshot } from "@/lib/workbook-v2-bank/snapshot-items";
+import { sheetSnapshot } from "@/lib/workbook-v2-bank/sheet-inputs";
 import type { LevelRows } from "@/lib/workbook-v2-bank/types";
 
 type Rec = Record<string, unknown>;
@@ -19,11 +17,6 @@ export type ReviewSeed = (typeof REVIEW_SEEDS)[number];
 export const REVIEW_SIDES = ["front", "back"] as const satisfies readonly Side[];
 /** Changes when the cached files change form (their names, their pixels per inch), so old files are never read as new. */
 export const RENDER_CACHE_VERSION = 1;
-/** The snapshot id of every review snapshot. The input hash covers the content, so one id serves every sheet. */
-const REVIEW_SNAPSHOT_ID = "sheet-review";
-
-const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
-const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isRec) : []);
 
 /** The name of one cached page image. */
 export const pageFile = (seed: ReviewSeed, side: Side): string => `seed-${seed}-${side}.png`;
@@ -37,27 +30,8 @@ export function reviewBook(sheetId: string, seed: ReviewSeed): Rec {
   };
 }
 
-const hasStoryRow = (sheet: Rec): boolean =>
-  REVIEW_SIDES.some((side) => isRec(sheet[side]) && recs((sheet[side] as Rec).rows).some((row) => row.shape === STORY_SHAPE_ID));
-
-/**
- * The snapshot of one live sheet: its level's name and id, its topic with its display code and only this sheet, the
- * sheet at its display page, and the word problems only when the sheet has a word problem row. Null when the level has
- * no such live sheet. Other sheets, test rows and links stay out, so a problem elsewhere in the level never hides it.
- */
-export function reviewSnapshot(rows: LevelRows, sheetId: string): Rec | null {
-  const whole = frozenSnapshot(rows, REVIEW_SNAPSHOT_ID);
-  if (!whole) return null;
-  const sheet = recs(whole.sheets).find((one) => one.id === sheetId);
-  const topic = recs(whole.topics).find((one) => Array.isArray(one.sheets) && one.sheets.includes(sheetId));
-  if (!sheet || !topic) return null;
-  const level = whole.level as Rec;
-  const stories = hasStoryRow(sheet) ? Object.fromEntries(STORY_FIELDS.filter((key) => Object.hasOwn(whole, key)).map((key) => [key, whole[key]])) : {};
-  return {
-    format: whole.format, id: REVIEW_SNAPSHOT_ID, level: { id: level.id, name: level.name }, ...stories,
-    topics: [{ id: topic.id, code: topic.code, title: topic.title, sheets: [sheetId] }], sheets: [sheet],
-  };
-}
+/** The one-sheet snapshot that the pages of a review draw (sheet-inputs.ts). */
+export const reviewSnapshot = sheetSnapshot;
 
 /** One seed of a review: its two pages and its input hash, or the problems that stop it. */
 export type SeedPlan =

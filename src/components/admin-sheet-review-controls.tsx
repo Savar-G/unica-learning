@@ -1,6 +1,6 @@
 "use client";
 // The writes of the sheet review page (UNI-268): a comment, the resolve of a comment, and a decision on the revision the
-// page shows. Each posts to the sheet's review route, which records the signed-in admin as the author; after a save
+// page shows (with the hash of the pages shown). Each posts to the sheet's review route, which records the signed-in admin as the author; after a save
 // the page reads again, so a comment or decision shows in the list and the history at once.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -84,7 +84,8 @@ export function ResolveButton({ sheetId, commentId }: { sheetId: string; comment
 
 const DECISIONS: readonly ReviewDecision[] = ["approved", "changes_requested", "rejected"];
 
-export function DecisionForm({ sheetId, revision }: { sheetId: string; revision: number }) {
+/** `inputs` is the hash of the pages shown: the server refuses the decision when the pages have changed since. */
+export function DecisionForm({ sheetId, revision, inputs }: { sheetId: string; revision: number; inputs: string }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [note, setNote] = useState("");
   return (
@@ -94,7 +95,7 @@ export function DecisionForm({ sheetId, revision }: { sheetId: string; revision:
       <div className="sr-form-row">
         {DECISIONS.map((decision) => (
           <button key={decision} type="button" className={`adm-btn${decision === "approved" ? "" : " is-quiet"}`} disabled={waiting}
-            onClick={async () => { if (await post({ action: "decide", revision, decision, note: note.trim() === "" ? null : note })) setNote(""); }}>
+            onClick={async () => { if (await post({ action: "decide", revision, inputs, decision, note: note.trim() === "" ? null : note })) setNote(""); }}>
             {DECISION_TEXT[decision].button} revision {revision}
           </button>
         ))}

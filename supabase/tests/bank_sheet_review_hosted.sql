@@ -7,20 +7,26 @@ do $$
 declare
   lvl constant text := 'synth-test-probe268';
   sheet constant text := 'probe268-t1-s1';
+  hash constant text := repeat('ab', 32);
+  tables constant text[] := array['public.bank_sheet_comments', 'public.bank_sheet_comment_resolutions', 'public.bank_sheet_decisions'];
+  tbl text;
+  priv text;
   checks text[] := '{}';
   c1 bigint;
   c2 bigint;
+  d1 bigint;
   refused boolean;
   code text;
 begin
-  -- Browser roles have nothing; the service role reads and inserts only.
-  if has_table_privilege('anon', 'public.bank_sheet_comments', 'select') or has_table_privilege('authenticated', 'public.bank_sheet_comments', 'insert')
-     or has_table_privilege('authenticated', 'public.bank_sheet_comment_resolutions', 'select') then raise exception 'browser_grant'; end if;
-  if not has_table_privilege('service_role', 'public.bank_sheet_comments', 'insert') or has_table_privilege('service_role', 'public.bank_sheet_comments', 'update')
-     or has_table_privilege('service_role', 'public.bank_sheet_comment_resolutions', 'delete') then raise exception 'service_grant'; end if;
-  if not (select relrowsecurity from pg_class where oid = 'public.bank_sheet_comments'::regclass)
-     or not (select relrowsecurity from pg_class where oid = 'public.bank_sheet_comment_resolutions'::regclass) then raise exception 'rls_off'; end if;
-  if exists (select 1 from pg_policies where tablename in ('bank_sheet_comments', 'bank_sheet_comment_resolutions')) then raise exception 'policy_present'; end if;
+  -- Browser roles have nothing; the service role selects and inserts only, also where default privileges grant more.
+  foreach tbl in array tables loop
+    foreach priv in array array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'] loop
+      if has_table_privilege('anon', tbl, priv) or has_table_privilege('authenticated', tbl, priv) then raise exception 'browser_grant: % on %', priv, tbl; end if;
+      if has_table_privilege('service_role', tbl, priv) <> (priv in ('select', 'insert')) then raise exception 'service_grant: % on %', priv, tbl; end if;
+    end loop;
+    if not (select relrowsecurity from pg_class where oid = tbl::regclass) then raise exception 'rls_off: %', tbl; end if;
+  end loop;
+  if exists (select 1 from pg_policies where tablename in ('bank_sheet_comments', 'bank_sheet_comment_resolutions', 'bank_sheet_decisions')) then raise exception 'policy_present'; end if;
   if not exists (select 1 from storage.buckets where id = 'bank-sheet-renders' and not public) then raise exception 'bucket_missing'; end if;
   checks := array_append(checks, 'grants, rls and private bucket'::text);
 
@@ -30,7 +36,8 @@ begin
     values (sheet, lvl, 'topic-1', 0, 1, 'practice', '{"front": {}, "back": {}}');
 
   execute 'set local role service_role';
-  -- A comment on the current revision is written; one on another revision or another level is refused (PT409).
+  -- A comment on the current revision is written; one on another revision or another level is refused (PT409), and a
+  -- seed with no side (or a side with no seed) breaks the place check (23514).
   insert into public.bank_sheet_comments (level_id, sheet_id, revision, seed, side, author, body)
     values (lvl, sheet, 1, 2, 'back', 'Probe', 'Invented comment') returning id into c1;
   begin
@@ -43,22 +50,59 @@ begin
     raise exception 'other_level_written';
   exception when sqlstate 'PT409' or foreign_key_violation then null;
   end;
-  checks := array_append(checks, 'comment only on the current revision of its level'::text);
+  foreach code in array array['2, null', 'null, ''front'''] loop
+    begin
+      execute format('insert into public.bank_sheet_comments (level_id, sheet_id, revision, seed, side, author, body) values (%L, %L, 1, %s, %L, %L)', lvl, sheet, code, 'Probe', 'Half a place');
+      raise exception 'half_place_written: %', code;
+    exception when check_violation then null;
+    end;
+  end loop;
+  checks := array_append(checks, 'comment only on the current revision of its level, with seed and side together'::text);
 
   -- A changes_requested review is taken, and the freeze still counts only an approval.
   insert into public.bank_reviews (level_id, item_kind, item_key, revision, reviewer, decision) values (lvl, 'sheet', sheet, 1, 'Probe', 'changes_requested');
   if not exists (select 1 from public.bank_reviews where item_key = sheet and decision = 'changes_requested') then raise exception 'decision_missing'; end if;
   checks := array_append(checks, 'changes_requested review'::text);
 
-  -- Resolve once; a second resolve is 23505. Updates and deletes of either table are refused (55000), also of no row.
+  -- A page decision writes its review in the same statement and keeps its id; one on another revision or with no valid
+  -- hash writes nothing.
+  insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, comment, inputs_hash)
+    values (lvl, sheet, 1, 'Probe', 'approved', 'Seen', hash) returning review_id into d1;
+  if not exists (select 1 from public.bank_reviews where id = d1 and item_kind = 'sheet' and item_key = sheet and revision = 1 and decision = 'approved' and comment = 'Seen') then
+    raise exception 'decision_review_missing';
+  end if;
+  begin
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash) values (lvl, sheet, 2, 'Probe', 'approved', hash);
+    raise exception 'decision_other_revision_written';
+  exception when sqlstate 'PT409' then null;
+  end;
+  begin
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash) values (lvl, sheet, 1, 'Probe', 'approved', 'not-a-hash');
+    raise exception 'decision_bad_hash_written';
+  exception when check_violation then null;
+  end;
+  if (select count(*) from public.bank_reviews where item_key = sheet) <> 2 or (select count(*) from public.bank_sheet_decisions where sheet_id = sheet) <> 1 then
+    raise exception 'refused_decision_left_rows';
+  end if;
+  checks := array_append(checks, 'page decision with its review and hash'::text);
+
+  -- Resolve once; a second resolve is 23505.
   insert into public.bank_sheet_comment_resolutions (comment_id, resolved_by) values (c1, 'Probe');
   begin
     insert into public.bank_sheet_comment_resolutions (comment_id, resolved_by) values (c1, 'Probe');
     raise exception 'second_resolve_written';
   exception when unique_violation then null;
   end;
+  execute 'reset role';
+
+  -- Insert only: as the table owner, who has every privilege, an update, delete (also of no row) or truncate of any of
+  -- the three tables is refused by the trigger (55000).
   foreach code in array array['update public.bank_sheet_comments set body = ''x'' where id = ' || c1, 'delete from public.bank_sheet_comments where id = -1',
-      'delete from public.bank_sheet_comment_resolutions where comment_id = ' || c1, 'update public.bank_sheet_comment_resolutions set resolved_by = ''x'' where comment_id = -1'] loop
+      'truncate public.bank_sheet_comments cascade',
+      'delete from public.bank_sheet_comment_resolutions where comment_id = ' || c1, 'update public.bank_sheet_comment_resolutions set resolved_by = ''x'' where comment_id = -1',
+      'truncate public.bank_sheet_comment_resolutions',
+      'update public.bank_sheet_decisions set inputs_hash = repeat(''cd'', 32) where review_id = ' || d1, 'delete from public.bank_sheet_decisions where id = -1',
+      'truncate public.bank_sheet_decisions'] loop
     refused := false;
     begin
       execute code;
@@ -67,7 +111,6 @@ begin
     if not refused then raise exception 'changed: %', code; end if;
   end loop;
   checks := array_append(checks, 'resolve once, insert only'::text);
-  execute 'reset role';
 
   -- After an edit (revision 2), the old comment stays and a new one is taken on revision 2 only.
   update public.bank_sheets set revision = 2, content = '{"front": {"instruction": "x"}, "back": {}}' where sheet_id = sheet;

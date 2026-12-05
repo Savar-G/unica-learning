@@ -11,7 +11,7 @@ import { reviewerName, sheetReviewDeps } from "@/lib/workbook-v2-review/server";
 // cache does not have them, and writes nothing else. The page images themselves load from their signed links.
 //
 // POST writes one action (actions.ts): { action: "comment", revision, body, seed?, side? }, { action: "resolve",
-// commentId } or { action: "decide", revision, decision, note? }. The reviewer is the signed-in admin, never a name in
+// commentId } or { action: "decide", revision, inputs, decision, note? } (inputs: the hash of the pages shown). The reviewer is the signed-in admin, never a name in
 // the body. Answers { ok: true, ... }; 400 for a bad body, 403 for another origin, 409 with { ok: false, error } for a
 // refusal in plain words (another revision, a retired sheet, a comment resolved already), 503 without the database.
 

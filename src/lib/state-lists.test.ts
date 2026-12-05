@@ -86,6 +86,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-242: reviews and snapshots of the bank (migration 20261127205833_bank_freeze_snapshots).
   { name: "REVIEW_KINDS", list: REVIEW_KINDS, table: "bank_reviews", column: "item_kind" },
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
+  { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_sheet_decisions", column: "decision" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },

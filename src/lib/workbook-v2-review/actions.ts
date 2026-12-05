@@ -1,8 +1,11 @@
 // The writes of the sheet review page (UNI-268): a comment, the resolve of a comment, and a decision (approve, ask for
 // changes, reject) on one exact revision. The body is checked here; every write names the revision the page showed,
 // and the stores refuse another revision (a decision through reviewItem and bank_reviews, a comment through the
-// trigger of bank_sheet_comments), so nothing is ever recorded for content the reviewer did not see.
+// trigger of bank_sheet_comments). A decision also names the inputs hash of the pages shown (sheet-inputs.ts):
+// reviewItem refuses it when a word problem or another input changed since, and the freeze refuses an approval whose
+// hash is no longer the current one, so nothing is ever recorded for content the reviewer did not see.
 import { reviewItem } from "@/lib/workbook-v2-bank/reviews";
+import { INPUTS_HASH } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { REVIEW_DECISIONS, type BankStore, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
 import { COMMENT_MOST_CHARS, COMMENT_SIDES, commentProblem, type CommentSide, type SheetCommentStore } from "./comments";
 import { REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
@@ -10,7 +13,7 @@ import { REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
 export type ReviewAction =
   | { action: "comment"; revision: number; body: string; seed: ReviewSeed | null; side: CommentSide | null }
   | { action: "resolve"; commentId: number }
-  | { action: "decide"; revision: number; decision: ReviewDecision; note: string | null };
+  | { action: "decide"; revision: number; inputs: string; decision: ReviewDecision; note: string | null };
 
 /** The largest body the route reads: a comment of 4,000 characters, each up to 4 bytes, with its fields. */
 export const MOST_ACTION_BYTES = 4 * COMMENT_MOST_CHARS + 1024;
@@ -31,6 +34,7 @@ export function parseReviewAction(body: unknown): Parsed {
     const side = body.side ?? null;
     if (seed !== null && !REVIEW_SEEDS.includes(seed as ReviewSeed)) return bad("A comment names seed 1, 2 or 3, or no seed.");
     if (side !== null && !COMMENT_SIDES.includes(side as CommentSide)) return bad("A comment names the front or the back, or no side.");
+    if ((seed === null) !== (side === null)) return bad("A comment names a seed and a side together, or neither.");
     return { ok: true, action: { action: "comment", revision: body.revision, body: body.body, seed: seed as ReviewSeed | null, side: side as CommentSide | null } };
   }
   if (body.action === "resolve") {
@@ -38,14 +42,15 @@ export function parseReviewAction(body: unknown): Parsed {
     return wholeAtLeast1(body.commentId) ? { ok: true, action: { action: "resolve", commentId: body.commentId } } : bad("The resolve names a comment.");
   }
   if (body.action === "decide") {
-    if (!only(body, ["action", "revision", "decision", "note"])) return bad("The decision has unknown fields.");
+    if (!only(body, ["action", "revision", "inputs", "decision", "note"])) return bad("The decision has unknown fields.");
     if (!wholeAtLeast1(body.revision)) return bad("The decision names the revision it is for.");
+    if (typeof body.inputs !== "string" || !INPUTS_HASH.test(body.inputs)) return bad("The decision names the pages it is for: reload the sheet.");
     if (!REVIEW_DECISIONS.includes(body.decision as ReviewDecision)) return bad("A decision is approve, ask for changes or reject.");
     const note = body.note ?? null;
     if (note !== null && typeof note !== "string") return bad("A note is text.");
     const trimmed = note === null ? "" : note.trim();
     if ([...trimmed].length > COMMENT_MOST_CHARS) return bad(`A note has ${COMMENT_MOST_CHARS.toLocaleString("en-US")} characters at most.`);
-    return { ok: true, action: { action: "decide", revision: body.revision, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed } };
+    return { ok: true, action: { action: "decide", revision: body.revision, inputs: body.inputs, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed } };
   }
   return bad("The request is not a review action.");
 }
@@ -72,6 +77,7 @@ export async function applyReviewAction(deps: ReviewActionDeps, sheetId: string,
   }
   const review = await reviewItem(deps.bank, {
     level_id: levelId, item_kind: "sheet", item_key: sheetId, revision: action.revision, reviewer: actor, decision: action.decision, comment: action.note,
+    inputs_hash: action.inputs,
   });
   return review.ok ? { status: "done", detail: { reviewId: review.review.id, decision: review.review.decision } } : { status: "refused", problem: review.problem };
 }

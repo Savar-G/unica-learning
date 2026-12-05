@@ -92,7 +92,8 @@ export function fakeBankSupabase(): FakeBankSupabase {
       bank_levels: rows([...t.levels.values()].map(({ row, version }) => ({ ...row, updated_at: version }))),
       bank_topics: rows(t.topics.values()), bank_sheets: rows(t.sheets.values()), bank_questions: rows(t.questions.values()),
       bank_scenarios: rows(t.scenarios.values()), bank_region_packs: rows(t.regionPacks.values()),
-      bank_reviews: rows(t.reviews), bank_snapshots: rows(t.snapshots.values()),
+      bank_reviews: rows(t.reviews.map((review) => Object.fromEntries(Object.entries(review).filter(([key]) => key !== "inputs_hash")))), bank_snapshots: rows(t.snapshots.values()),
+      bank_sheet_decisions: rows(t.reviews.filter((r) => r.inputs_hash).map((r) => ({ review_id: r.id, level_id: r.level_id, sheet_id: r.item_key, inputs_hash: r.inputs_hash }))),
       bank_snapshot_items: [...t.snapshotItems].flatMap(([snapshotId, items]) => rows(items.map((item) => ({ snapshot_id: snapshotId, ...item })))),
     };
   };
@@ -120,6 +121,12 @@ export function fakeBankSupabase(): FakeBankSupabase {
       } catch (error) {
         return json(400, { code: "23514", message: error instanceof Error ? error.message : String(error) });
       }
+    }
+    if (method === "POST" && path === "/rest/v1/bank_sheet_decisions") {
+      const { sheet_id, ...decision } = JSON.parse(String(init?.body));
+      const added = await memory.addReview({ ...decision, item_kind: "sheet", item_key: sheet_id });
+      if (!added.ok) return json(400, { code: "PT409", message: added.problem });
+      return json(201, { review_id: added.review.id });
     }
     if (method === "POST" && path === "/rest/v1/bank_reviews") {
       const added = await memory.addReview(JSON.parse(String(init?.body)));

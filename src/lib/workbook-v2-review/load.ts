@@ -42,12 +42,26 @@ export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): P
     ? await drawReview(plan, deps.cache, deps.renderer, deps.now)
     : { cache: "none", pages: [], problem: view.header.retired ? "This sheet is retired, so it has no pages to draw." : "The level's working copy could not be read as a snapshot, so no page was drawn.", ms: { cache: 0, render: 0, store: 0, sign: 0 } };
   const end = deps.now();
-  const r = Math.round;
-  const parts = { readMs: r(read - start), planMs: r(planned - read), cacheMs: r(drawn.ms.cache), renderMs: r(drawn.ms.render), storeMs: r(drawn.ms.store), signMs: r(drawn.ms.sign) };
-  const totalMs = Math.ceil(end - start);
-  const counted = Object.values(parts).reduce((a, b) => a + b, 0);
-  return {
-    status: "ok", view, seeds: plan?.seeds ?? [], drawn,
-    timing: { totalMs, parts: { ...parts, otherMs: Math.max(0, totalMs - counted) } },
-  };
+  return { status: "ok", view, seeds: plan?.seeds ?? [], drawn, timing: timingOf(end - start, { readMs: read - start, planMs: planned - read, cacheMs: drawn.ms.cache, renderMs: drawn.ms.render, storeMs: drawn.ms.store, signMs: drawn.ms.sign }) };
+}
+
+type Parts = Omit<SheetReviewTiming["parts"], "otherMs">;
+
+/**
+ * Whole milliseconds that add up. The parts are spans inside the total, read from the same clock, and the rest of the
+ * total is `otherMs`. Each part is rounded at its running sum, so the parts and `otherMs` add up to the rounded total
+ * and none is below 0.
+ */
+export function timingOf(total: number, raw: Parts): SheetReviewTiming {
+  const totalMs = Math.round(total);
+  let sum = 0;
+  let given = 0;
+  const parts = Object.fromEntries(Object.entries(raw).map(([name, value]) => {
+    sum = Math.min(total, sum + Math.max(0, value));
+    const upTo = Math.round(sum);
+    const part = upTo - given;
+    given = upTo;
+    return [name, part];
+  })) as Parts;
+  return { totalMs, parts: { ...parts, otherMs: totalMs - given } };
 }

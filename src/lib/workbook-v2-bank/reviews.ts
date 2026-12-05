@@ -1,7 +1,11 @@
 // Reviews of the working copy (architecture spec 9.2): an approval belongs to one exact revision of a sheet, question,
 // scenario or region pack. An edit makes a new revision (import-draft.ts), which needs a new approval. A freeze needs the
 // latest review of the current revision of every item that is not retired to be an approval. bank_freeze_level checks
-// the same rule again inside its transaction.
+// the same rule again inside its transaction. A sheet approval made on the review page also names the hash of the page
+// inputs that the reviewer saw (sheet-inputs.ts): it counts only while the inputs give that hash, since a word problem
+// that a sheet draws can change without a new sheet revision. bank_freeze_level cannot draw, so it does not check the
+// hash; its stale-read check makes it write only the rows that this check read.
+import { INPUTS_HASH, sheetInputsOf } from "./sheet-inputs";
 import type { BankStore, LevelRows, NewReview, ReviewKind, ReviewResult, ReviewRow } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS } from "./types";
 
@@ -48,10 +52,14 @@ export function storyRegionProblem(rows: LevelRows): string | null {
 /** One problem in plain words for each item that is not approved at its current revision; none when the level may freeze. */
 export function approvalProblems(rows: LevelRows, reviews: readonly ReviewRow[]): string[] {
   const byItem = reviewsByItem(reviews);
+  const inputsOf = sheetInputsOf(rows);
   return liveItems(rows).flatMap((item) => {
     const name = `${LABELS[item.kind]} "${item.key}"`;
     const all = byItem.get(itemKey(item.kind, item.key)) ?? [];
     const latest = all.find((r) => r.revision === item.revision);
+    if (latest?.decision === "approved" && latest.inputs_hash && latest.inputs_hash !== inputsOf(item.key)) {
+      return [`${name} (revision ${item.revision}) was approved by ${latest.reviewer} on pages that have changed since (a word problem, scenario or region pack it draws from, or its level or topic): open the sheet again and decide.`];
+    }
     if (latest?.decision === "approved") return [];
     if (latest) return [`${name} (revision ${item.revision}) ${latest.decision === "rejected" ? "was rejected" : "needs changes, asked"} by ${latest.reviewer}: fix it, then approve revision ${item.revision}.`];
     const older = all.find((r) => r.revision < item.revision && r.decision === "approved");
@@ -72,11 +80,15 @@ export async function reviewItem(store: BankStore, review: NewReview): Promise<R
   const reviewer = review.reviewer.trim();
   if (reviewer.length === 0 || reviewer.length > 200) return { ok: false, problem: "A review names its reviewer, in 1 to 200 characters." };
   if (review.comment !== null && review.comment.length > 4000) return { ok: false, problem: "A comment has 4,000 characters at most." };
+  if (review.inputs_hash != null && (review.item_kind !== "sheet" || !INPUTS_HASH.test(review.inputs_hash))) return { ok: false, problem: "Only a sheet's review names the hash of its pages, in 64 hex digits." };
   const rows = await store.readLevel(review.level_id);
   if (!rows.level) return { ok: false, problem: `There is no bank level "${review.level_id}".` };
   const name = `${LABELS[review.item_kind]} "${review.item_key}"`;
   const item = liveItems(rows).find((one) => one.kind === review.item_kind && one.key === review.item_key);
   if (!item) return { ok: false, problem: `${name} is not an item of level "${review.level_id}" that is not retired.` };
   if (item.revision !== review.revision) return { ok: false, problem: `${name} is at revision ${item.revision}, not revision ${review.revision}: review the current revision.` };
+  if (review.inputs_hash != null && review.inputs_hash !== sheetInputsOf(rows)(review.item_key)) {
+    return { ok: false, problem: `The pages of ${name.toLowerCase()} have changed since they were shown (a word problem, scenario or region pack it draws from, or its level or topic): reload the sheet and decide again.` };
+  }
   return store.addReview({ ...review, reviewer });
 }

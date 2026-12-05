@@ -3,6 +3,7 @@
 // (bank_reviews); the latest review of the current revision is the sheet's state, and the history lists every review of
 // the sheet, newest first. Comments of every revision stay: open ones first, each with the revision it was written on.
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { displayCode, frontPage } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { LevelRows, ReviewDecision, ReviewRow, SheetRow } from "@/lib/workbook-v2-bank/types";
 import type { SheetComment } from "./comments";
@@ -20,6 +21,8 @@ export interface SheetHeader {
   firstPage: number;
   revision: number;
   retired: boolean;
+  /** The hash of the inputs of the pages shown (sheet-inputs.ts), which a decision names; null for a sheet with no pages. */
+  inputsHash: string | null;
 }
 
 export interface HistoryEntry { id: number; revision: number; decision: ReviewDecision; reviewer: string; note: string | null; at: string; current: boolean }
@@ -50,7 +53,7 @@ export function sheetHeader(rows: LevelRows, sheetId: string): SheetHeader | nul
     levelId: rows.level.id, levelName: rows.level.display_name, sheetId,
     topicCode: topicIndex >= 0 ? displayCode(rows.level.display_name, topicIndex + 1) : (topic?.code ?? ""),
     topicTitle: topic?.title ?? "", number: inTopic + 1, firstPage: place >= 0 ? frontPage(place) : sheet.first_page,
-    revision: sheet.revision, retired: sheet.status === "retired",
+    revision: sheet.revision, retired: sheet.status === "retired", inputsHash: sheetInputsOf(rows)(sheetId),
   };
 }
 

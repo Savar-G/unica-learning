@@ -17,7 +17,7 @@ describe("sheetReviewView", () => {
   it("names the sheet by level, topic code, place and pages", async () => {
     expect((await view())!.header).toEqual({
       levelId: SYNTH_LEVEL, levelName: "99", sheetId: SYNTH_SHEETS.bars, topicCode: "99-1", topicTitle: "Invented topic for the sheet review check",
-      number: 2, firstPage: 3, revision: 1, retired: false,
+      number: 2, firstPage: 3, revision: 1, retired: false, inputsHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
 

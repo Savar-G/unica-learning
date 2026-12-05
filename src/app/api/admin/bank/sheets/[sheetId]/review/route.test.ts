@@ -4,6 +4,7 @@ const fake = vi.hoisted(() => ({ admin: true as boolean, world: null as unknown 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/admin-store", () => ({ adminSession: async () => (fake.admin ? { db: "admin-db", userId: "u-savar", email: "savar@example.invalid" } : null) }));
 vi.mock("@/lib/workbook-v2-review/server", () => ({ sheetReviewDeps: () => fake.world, reviewerName: async () => "Savar" }));
+import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS } from "@/lib/workbook-v2-review/review.fixtures";
 import { GET, POST } from "./route";
 
@@ -15,6 +16,8 @@ const url = (sheetId: string = SYNTH_SHEETS.columns) => `${ORIGIN}/api/admin/ban
 const post = (body: unknown, { origin = ORIGIN, sheetId = SYNTH_SHEETS.columns }: { origin?: string; sheetId?: string } = {}) =>
   POST(new Request(url(sheetId), { method: "POST", headers: { origin, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }), ctx(sheetId));
 const get = (sheetId: string = SYNTH_SHEETS.columns) => GET(new Request(url(sheetId)), ctx(sheetId));
+/** The inputs hash of the pages that the page shows now. */
+const shown = async (sheetId: string = SYNTH_SHEETS.columns) => sheetInputsOf(await fake.world!.bank.readLevel(SYNTH_LEVEL))(sheetId)!;
 
 beforeEach(async () => {
   fake.admin = true;
@@ -63,15 +66,16 @@ describe("POST /api/admin/bank/sheets/[sheetId]/review", () => {
     const commented = await post({ action: "comment", revision: 1, body: "Labels overlap.", seed: 1, side: "back" });
     expect(commented.status).toBe(200);
     expect(await commented.json()).toEqual({ ok: true, commentId: 1 });
-    const decided = await post({ action: "decide", revision: 1, decision: "rejected", note: "Fix the labels." });
+    const inputs = await shown();
+    const decided = await post({ action: "decide", revision: 1, inputs, decision: "rejected", note: "Fix the labels." });
     expect(await decided.json()).toMatchObject({ ok: true, decision: "rejected" });
     expect(await fake.world!.bank.readReviews(SYNTH_LEVEL)).toEqual([expect.objectContaining({ reviewer: "Savar", decision: "rejected", revision: 1 })]);
-    const stale = await post({ action: "decide", revision: 2, decision: "approved" });
+    const stale = await post({ action: "decide", revision: 2, inputs, decision: "approved" });
     expect(stale.status).toBe(409);
     expect((await stale.json()).error).toContain("is at revision 1, not revision 2");
   });
 
   it("answers 404 for a sheet no level has", async () => {
-    expect((await post({ action: "decide", revision: 1, decision: "approved" }, { sheetId: "synth-review-missing" })).status).toBe(404);
+    expect((await post({ action: "decide", revision: 1, inputs: "0".repeat(64), decision: "approved" }, { sheetId: "synth-review-missing" })).status).toBe(404);
   });
 });
