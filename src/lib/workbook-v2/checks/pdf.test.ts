@@ -190,21 +190,23 @@ describe("the strokes of notation in the PDF", () => {
   const stroked = (from: End, to: End, width: number) => check(glyph("√", 102, 118), strokeOf(from, to, width), glyph("2", 110, 118));
   // A stroke outside the box is not a part of the notation, which then has no bar.
   const outside = /^Page 381: the PDF draws the notation "√\(2\)" as "√" and it must draw "√", a bar and "2"\.$/;
+  // A stroke inside the box that is not level is the bar of the root, in the wrong place.
+  const slanted = 'Page 381: the PDF draws the notation "√(2)" with the bar of the root "√(2)" not level.';
 
-  it.each<[string, End, End, number, boolean]>([
-    ["a bar in the middle", [102, 110], [118, 110], 1, true],
-    ["a bar whose paint touches the top", [102, 100.5], [118, 100.5], 1, true],
-    ["a bar whose middle is inside and whose paint is above the box", [102, 99.5], [118, 99.5], 1, false],
-    ["a bar whose paint is below the box", [102, 119.6], [118, 119.6], 1, false],
-    ["a bar whose flat end is past the left side", [99.6, 110], [118, 110], 1, false],
-    ["a stroke down the right side, painted inside", [119.5, 102], [119.5, 118], 1, true],
-    ["a stroke down the right side, painted past it", [119.8, 102], [119.8, 118], 1, false],
-    ["a slanted stroke inside", [101, 101], [119, 119], 1, true],
-    ["a slanted stroke whose corner is outside", [100.2, 100.2], [119.8, 119.8], 1, false],
-  ])("%s", (_name, from, to, width, passes) => {
+  it.each<[string, End, End, number, RegExp | string | null]>([
+    ["a bar in the middle", [102, 110], [118, 110], 1, null],
+    ["a bar whose paint touches the top", [102, 100.5], [118, 100.5], 1, null],
+    ["a bar whose middle is inside and whose paint is above the box", [102, 99.5], [118, 99.5], 1, outside],
+    ["a bar whose paint is below the box", [102, 119.6], [118, 119.6], 1, outside],
+    ["a bar whose flat end is past the left side", [99.6, 110], [118, 110], 1, outside],
+    ["a stroke down the right side, painted inside", [119.5, 102], [119.5, 118], 1, slanted],
+    ["a stroke down the right side, painted past it", [119.8, 102], [119.8, 118], 1, outside],
+    ["a slanted stroke inside", [101, 101], [119, 119], 1, slanted],
+    ["a slanted stroke whose corner is outside", [100.2, 100.2], [119.8, 119.8], 1, outside],
+  ])("%s", (_name, from, to, width, problem) => {
     const found = stroked(from, to, width);
-    if (passes) expect(found).toEqual([]);
-    else expect(found).toEqual([expect.stringMatching(outside)]);
+    if (problem === null) expect(found).toEqual([]);
+    else expect(found).toEqual([typeof problem === "string" ? problem : expect.stringMatching(problem)]);
   });
 
   it("passes a straight stroke exactly when the rectangle it paints is inside the box", () => {
@@ -218,7 +220,8 @@ describe("the strokes of notation in the PDF", () => {
       const edges = [painted.x - box.x, painted.y - box.y, box.x + box.w - painted.x - painted.w, box.y + box.h - painted.y - painted.h];
       fc.pre(edges.every((e) => Math.abs(e + EPSILON) > 1e-6));
       const ends: [End, End] = flat ? [[along1, across], [along2, across]] : [[across, along1], [across, along2]];
-      expect(stroked(...ends, width).length === 0).toBe(inside(painted, box));
+      // A stroke inside the box can still be a bar in the wrong place: this property is only about the paint.
+      expect(stroked(...ends, width).some((found) => outside.test(found))).toBe(!inside(painted, box));
     }));
   });
 });
@@ -233,7 +236,8 @@ describe("the characters of notation in the PDF", () => {
   const root: Notation = { kind: "root", radicand: num("2"), index: null };
 
   it("passes a root that draws its characters and strokes in the order of Typst", () => {
-    expect(notationPage(root, box).check(...marks("√", "bar", "2"))).toEqual([]);
+    // The bar starts after the sign and reaches across the 2, which is 8 points wide.
+    expect(notationPage(root, box).check(glyph("√", 101, 126), strokeOf([110, 110], [127, 110]), glyph("2", 119, 126))).toEqual([]);
   });
 
   it.each<[string, Notation, string[], string]>([
@@ -287,7 +291,8 @@ describe("the characters of notation in the PDF", () => {
     const bare: Notation = { kind: "power", base: x, exponent: sum };
     expect(notationText(grouped)).toBe(notationText(bare));
     expect(notationPage(grouped, box, bare).check(...marks("x", "2", "+", "3"))).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
-    expect(notationPage(bare, box).check(...marks("x", "2", "+", "3"))).toEqual([]);
+    // The exponent stands 6 points above the line of x.
+    expect(notationPage(bare, box).check(glyph("x", 101, 126), glyph("2", 110, 120), glyph("+", 119, 120), glyph("3", 128, 120))).toEqual([]);
   });
 });
 
@@ -312,7 +317,51 @@ describe("the stacked fractions of notation in the PDF", () => {
     ["a bar 0.01 points long", fraction, [101, 108], [101, 126], [[101, 112], [101.01, 112]], [], 'with the bar of the fraction "3⁄4" too short to reach across "3"'],
     ["a bar that does not reach across the bottom", fraction, [101, 108], [104, 126], bar, [], 'with the bar of the fraction "3⁄4" too short to reach across "4"'],
     ["a mixed number whose fraction is upside down", mixed, [110, 126], [110, 108], [[110, 112], [118, 112]], [glyph("1", 101, 120)], 'with "3" of the fraction "1 3⁄4" on the wrong side of its bar'],
+    ["a bar with one end 6 points below the other", fraction, [101, 108], [101, 126], [[101, 112], [109, 118]], [], 'with the bar of the fraction "3⁄4" not level'],
   ])("refuses %s", (_name, notation, top, bottom, line, before, problem) => {
     expect(drawn(notation, top, bottom, line, before)).toEqual([`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`]);
+  });
+
+  it("places each piece of a tall sign, not only the first, on its side of the bar", () => {
+    // 1 over |7|, whose tall bars each have a second piece 12 points above the first one, below the bar, or 22 points
+    // above it, past the bar.
+    const tall: Notation = { kind: "frac", form: "stacked", num: num("1"), den: { kind: "abs", body: num("7") } };
+    const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
+    const at = (above: number) => notationPage(tall, box).check(glyph("1", 110, 108), glyph("|", 101, 126), unnamed(101, 126 - above), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 126 - above), strokeOf([101, 112], [127, 112]));
+    expect(at(12)).toEqual([]);
+    expect(at(22)).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
+  });
+});
+
+describe("the roots and powers of notation in the PDF", () => {
+  // In a box at (100, 100, 80 by 30), on the line y = 126: each character is 8 points wide.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const root: Notation = { kind: "root", radicand: num("333"), index: null };
+  const x: Notation = { kind: "var", name: "x" };
+  const power: Notation = { kind: "power", base: x, exponent: num("2") };
+  // √(333): the sign, its bar and each 3 under the bar, which reaches from 110 to 134 on the line y = 110.
+  const rooted = (from: End, to: End, y = 126) => notationPage(root, box).check(glyph("√", 101, 126), strokeOf(from, to), glyph("3", 110, y), glyph("3", 118, y), glyph("3", 126, y));
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+
+  it("passes a root whose bar is level above all that is under it and reaches across it", () => {
+    expect(rooted([110, 110], [134, 110])).toEqual([]);
+  });
+
+  it.each<[string, End, End, number, string]>([
+    ["a bar 0.10 points long", [110, 110], [110.1, 110], 126, 'with the bar of the root "√(333)" too short to reach across "3"'],
+    ["a bar that does not reach across the last 3", [110, 110], [130, 110], 126, 'with the bar of the root "√(333)" too short to reach across "3"'],
+    ["a bar with one end 6 points below the other", [110, 110], [134, 116], 126, 'with the bar of the root "√(333)" not level'],
+    ["what is under the bar drawn above it", [110, 110], [134, 110], 106, 'with "3" of the root "√(333)" on the wrong side of its bar'],
+  ])("refuses a root with %s", (_name, from, to, y, problem) => {
+    expect(rooted(from, to, y)).toEqual(refused(root, problem));
+  });
+
+  it("passes a power whose exponent stands above the line of its base, and refuses one whose exponent does not", () => {
+    // Typst raises the lowest mark of an exponent by 0.12 of the size of its base at the least: 1.44 points for an x of
+    // 12 points. The check wants 0.03 of that size, 0.36 points.
+    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 126 - rise));
+    for (const rise of [6.48, 1.44, 0.4]) expect(drawn(rise)).toEqual([]);
+    for (const rise of [0.3, 0, -3]) expect(drawn(rise)).toEqual(refused(power, 'with "2" of the power "x^2" not above the line of its base'));
   });
 });

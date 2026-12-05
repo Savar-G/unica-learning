@@ -301,6 +301,35 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(checkPdfPages([pages[0]], placed, [{ ...read[0], ink: short }])).toEqual(['Page 381: the PDF draws the notation "3⁄4 + 5⁄8 =" with the bar of the fraction "3⁄4" too short to reach across "3".']);
   });
 
+  it("refuses a PDF whose bars, the pieces of a tall sign or an exponent are out of their places", async () => {
+    const tall: Notation = { kind: "frac", form: "stacked", num: num("1"), den: { kind: "abs", body: { kind: "frac", form: "stacked", num: { kind: "frac", form: "stacked", num: num("1"), den: num("2") }, den: num("3") } } };
+    const pages = pagesOf([EVERY_NOTATION["stacked fraction"], EVERY_NOTATION["square root"], EVERY_NOTATION.exponent, tall]);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect(checkPdfPages(pages, placed, read)).toEqual([]);
+    /** The problems when each ink of one page is changed. */
+    const changed = (page: number, change: (ink: PdfInk) => PdfInk) => checkPdfPages([pages[page]], placed, [{ ...read[page], ink: read[page].ink.map(change) }]);
+    /** The first stroke of a page, or its first character of the math font, or its first one with this text. */
+    const first = (page: number, kind: PdfInk["kind"], text?: string) => read[page].ink.find((ink) => ink.kind === kind && (ink.kind !== "text" || (ink.font.startsWith("STIXTwoMath") && (text === undefined || ink.text === text))));
+    // The bar of 3⁄4 with its right end 6 points lower.
+    const bar = first(0, "line");
+    expect(changed(0, (ink) => (ink === bar && ink.kind === "line" ? { ...ink, to: { ...ink.to, y: ink.to.y + 6 } } : ink))).toEqual(['Page 381: the PDF draws the notation "3⁄4 + 5⁄8 =" with the bar of the fraction "3⁄4" not level.']);
+    // The bar of √(144) cut to 0.10 points.
+    const top = first(1, "line");
+    expect(changed(1, (ink) => (ink === top && ink.kind === "line" ? { ...ink, to: { ...ink.to, x: ink.from.x + 0.1 } } : ink))).toEqual(['Page 381: the PDF draws the notation "√(144) + √(9⁄16)" with the bar of the root "√(144)" too short to reach across "1".']);
+    // The 2 of x^2 lowered onto the line of the x, so that it reads x2.
+    const [x, two] = [first(2, "text"), first(2, "text", "2")];
+    expect(changed(2, (ink) => (ink === two && x?.kind === "text" ? { ...ink, y: x.y } : ink))).toEqual(['Page 381: the PDF draws the notation "x^2 + 3^(n + 1)" with "2" of the power "x^2" not above the line of its base.']);
+    // 1 over a tall |…|: each piece of its bars above the first one moved up 20 points, so that the top one is above the
+    // bar of the fraction.
+    const pieces = read[3].ink.filter((ink) => ink.kind === "text" && ink.text === "|");
+    const lowest = Math.max(...pieces.map((ink) => (ink.kind === "text" ? ink.y : 0)));
+    expect(pieces.length).toBeGreaterThan(4);
+    expect(changed(3, (ink) => (ink.kind === "text" && pieces.includes(ink) && ink.y < lowest ? { ...ink, y: ink.y - 20 } : ink))).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
+  });
+
   it("wants the characters of the nodes of the model, not of the report, when two notations have one text", async () => {
     // x^(2 + 3) with a group in its power, and with a bare sum: one text, and Typst draws brackets only for the group.
     const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };
