@@ -15,6 +15,11 @@ const MAX_ROWS = 10_000;
 const CHUNK = 200;
 /** Drafts per approvals read. A draft can hold many approvals, so a small chunk keeps each read far under MAX_ROWS. */
 const APPROVAL_CHUNK = 10;
+/**
+ * Clear tests per digest at most (R7), oldest first. A longer queue is named in `capped` and drains over the next digests,
+ * as each sent digest marks the ones it listed; the cap keeps one email, and its marking, small.
+ */
+export const CLEAR_QUEUE_MAX = 1_000;
 
 interface Page<T> { data: T[] | null; error: { message: string } | null }
 type Ranged<T> = { range(from: number, to: number): { abortSignal(s: AbortSignal): PromiseLike<Page<T>> } };
@@ -45,9 +50,9 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
     async read(fromMs, toMs, signal = AbortSignal.timeout(15_000)) {
       const from = new Date(fromMs).toISOString(), to = new Date(toMs).toISOString();
       const capped: string[] = [];
-      async function all<T>(what: string, query: () => Ranged<T>): Promise<T[]> {
+      async function all<T>(what: string, query: () => Ranged<T>, max = MAX_ROWS): Promise<T[]> {
         const out: T[] = [];
-        for (let start = 0; start < MAX_ROWS; start += PAGE) {
+        for (let start = 0; start < max; start += PAGE) {
           const r = await query().range(start, start + PAGE - 1).abortSignal(signal);
           if (r.error) throw new Error(`team digest ${what}: ${r.error.message}`);
           out.push(...(r.data ?? []));
@@ -78,10 +83,11 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         all("ad visits", () => db.from("ad_visits").select("id, visit_id, utm_campaign, visited_at").gte("visited_at", from).lt("visited_at", to).order("id")),
         all("ad steps", () => db.from("ad_visit_steps").select("visit_id, step, stepped_at").gte("stepped_at", from).lt("stepped_at", to).order("visit_id").order("step")),
         all("AI usage", () => db.from("ai_usage_events").select("id, feature, provider, cost_usd, calls, created_at").gte("created_at", from).lt("created_at", to).order("id")),
-        // Finished and claimed inside the period: both times before its end, and at least one inside it.
-        all("Clear tests", () => db.from("assessment_v2_attempts").select("id, parent_id, child_id, completed_at, claimed_at, gaps:result->gapTopics")
-          .eq("status", "completed").eq("result->>status", "clear").not("parent_id", "is", null).not("child_id", "is", null)
-          .lt("completed_at", to).lt("claimed_at", to).or(`completed_at.gte.${from},claimed_at.gte.${from}`).order("id")),
+        // R7: the Clear queue, with no time window: finished, claimed and not told yet, oldest first (the partial index
+        // assessment_v2_attempts_clear_unnotified_idx). Test families' rows are read too; the builder leaves them out.
+        all("Clear tests", () => db.from("assessment_v2_attempts").select("id, parent_id, child_id, completed_at, gaps:result->gapTopics")
+          .eq("status", "completed").is("team_notified_at", null).not("parent_id", "is", null).eq("result->>status", "clear")
+          .order("completed_at").order("id"), CLEAR_QUEUE_MAX),
         db.rpc("scan_team_waiting_count").abortSignal(signal),
       ]);
       if (scan.error) throw new Error(`team digest scan count: ${scan.error.message}`);
@@ -117,8 +123,8 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         adVisits: visits.map((v) => ({ visitId: v.visit_id, campaign: v.utm_campaign, at: v.visited_at })),
         adSteps: steps.map((s) => ({ visitId: s.visit_id, step: s.step, at: s.stepped_at })),
         aiUsage: ai.map((u) => ({ feature: u.feature, provider: u.provider, costUsd: u.cost_usd === null ? null : Number(u.cost_usd), calls: u.calls, at: u.created_at })),
-        clearTests: clear.flatMap((c) => (c.parent_id && c.child_id && c.completed_at && c.claimed_at
-          ? [{ attemptId: c.id, childId: c.child_id, parentId: c.parent_id, gaps: gapsOf(c.gaps), at: Date.parse(c.claimed_at) > Date.parse(c.completed_at) ? c.claimed_at : c.completed_at }]
+        clearTests: clear.flatMap((c) => (c.parent_id && c.child_id && c.completed_at
+          ? [{ attemptId: c.id, childId: c.child_id, parentId: c.parent_id, gaps: gapsOf(c.gaps), at: c.completed_at }]
           : [])),
         scanWaiting: Number.isSafeInteger(waiting) && waiting > 0 ? waiting : 0,
         capped,
@@ -138,6 +144,19 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
     },
     sent: async (day, emailId, signal) => { await note("sent", () => days().update({ state: "sent", email_id: emailId.slice(0, 100), error: null, updated_at: new Date().toISOString() }).eq("day", day).abortSignal(signal ?? AbortSignal.timeout(2_000))); },
     released: (day, _error, signal) => note("release", () => days().delete().eq("day", day).eq("state", "claimed").abortSignal(signal ?? AbortSignal.timeout(2_000))),
+    async markClearTold(attemptIds, signal) {
+      const at = new Date().toISOString();
+      for (let i = 0; i < attemptIds.length; i += CHUNK) {
+        const chunk = attemptIds.slice(i, i + CHUNK);
+        try {
+          const r = await db.from("assessment_v2_attempts").update({ team_notified_at: at }).in("id", chunk).is("team_notified_at", null)
+            .abortSignal(signal ?? AbortSignal.timeout(2_000));
+          if (r.error) console.error("[team digest] Clear tests not marked told; they come again", chunk.length, r.error.message);
+        } catch (e) {
+          console.error("[team digest] Clear tests not marked told; they come again", chunk.length, e instanceof Error ? e.message : "failed");
+        }
+      }
+    },
     unknown: async (day, error, signal) => { await note("unknown", () => days().update({ error: error.slice(0, 500), updated_at: new Date().toISOString() }).eq("day", day).abortSignal(signal ?? AbortSignal.timeout(2_000))); },
   };
 }

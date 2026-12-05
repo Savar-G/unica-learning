@@ -48,9 +48,10 @@ export interface TeamDigestRows {
   /** AI calls with their cost (public.ai_usage_events), test families included: the provider bills them too. */
   aiUsage: { feature: string; provider: string; costUsd: number | null; calls: number; at: At }[];
   /**
-   * v2 tests that read "Clear" (public.assessment_v2_attempts, UNI-324): the child has no Workbook 1 and no purchase step,
-   * so the team contacts the family. `at` is when the test was both finished and claimed. Each gap is a topic code from
-   * the result, with the start topic it helps with for a builds-on gap.
+   * The Clear queue (public.assessment_v2_attempts, UNI-324 R7): every finished, claimed v2 test that reads "Clear" and
+   * that no sent digest has told the team about yet (`team_notified_at` null), with no time window, oldest first. The child
+   * has no Workbook 1 and no purchase step, so the team contacts the family. `at` is `completed_at`. Each gap is a topic
+   * code from the result, with the start topic it helps with for a builds-on gap.
    */
   clearTests: { attemptId: string; childId: string; parentId: string; gaps: { topicId: string; explains: string | null }[]; at: At }[];
   /** Real families' answers waiting for a team mark now (scan_team_waiting_count). */
@@ -160,6 +161,14 @@ function realOnly<T extends { parentId: string | null }>(rows: T[], test: Set<st
   return rows.filter((r) => r.parentId === null || !test.has(r.parentId));
 }
 
+/**
+ * R7: the Clear tests a digest lists, oldest first: every queued test of a real family, whatever its day. After a sent
+ * digest the run marks exactly these as told (`team_notified_at`); test and admin families are never listed or marked.
+ */
+export function clearQueue(rows: Pick<TeamDigestRows, "clearTests" | "testFamilies">): TeamDigestRows["clearTests"] {
+  return realOnly(rows.clearTests, new Set(rows.testFamilies)).sort((a, b) => ms(a.at) - ms(b.at) || a.attemptId.localeCompare(b.attemptId));
+}
+
 const isSubscription = (r: { provider: string }) => r.provider === "subscription";
 
 /** "Level 4, topic 7" from a topic code; never the raw value, which the email does not print. */
@@ -244,9 +253,9 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     path: `${ADMIN_PATH}/maya/${a.callId}`,
   })));
 
-  // A Clear child has no Workbook 1 and no purchase step (UNI-324): each one, once, with its gap topics, so the team
-  // contacts the family. The day's window holds each test once.
-  add("Clear results (no Workbook 1)", day(realOnly(rows.clearTests, test)).map((c) => ({
+  // A Clear child has no Workbook 1 and no purchase step (UNI-324): each one with its gap topics, so the team contacts the
+  // family. A queue, not the day's window (R7): a test stays listed until a sent digest marks it told.
+  add("Clear results (no Workbook 1)", clearQueue(rows).map((c) => ({
     text: `Clear, child ${short(c.childId)}, test ${short(c.attemptId)}: ${c.gaps.length ? `gap topics ${c.gaps.map(gapText).join("; ")}` : "no gap topics"}`,
     path: `${ADMIN_PATH}/children/${c.childId}`,
   })));

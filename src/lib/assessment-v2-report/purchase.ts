@@ -3,6 +3,7 @@
 // step (the team digest tells the team instead). For new tests this replaces the BC-only card path (D-053); old reports
 // keep theirs. Pure: no database, no clock. The report page and the card routes both ask this one function.
 import type { PlacementResult, PlacementStatus } from "@/lib/assessment-v2";
+import { LEGACY_PROVINCES } from "@/lib/assessment-v2-attempt/regions";
 import { PLANS } from "@/lib/site";
 
 export type PurchaseCurrency = "CAD" | "USD";
@@ -18,7 +19,7 @@ export interface V2PurchaseInput {
   status: PlacementStatus;
   /** A check-in for a child who already has a v2 book: the parent has bought already. */
   reportOnly: boolean;
-  /** children.country ("CA" or "US"); null for a child added before v2 regions. */
+  /** children.country ("CA" or "US"); null for a child added before v2 regions or through Add child. */
   country: string | null;
   /** children.province: the v1 value, which every child has. */
   province: string | null;
@@ -28,11 +29,15 @@ export type V2Purchase =
   | { kind: "purchase"; currency: PurchaseCurrency; monthly: number }
   | { kind: "none"; reason: "clear" | "report-only" | "no-region" | "no-price" };
 
-/** The family's currency: USD in the United States, CAD in Canada. A child with no country was added in Canada (v1 signup). */
+/**
+ * The family's currency: USD in the United States, CAD in Canada. CAD needs positive evidence (R6): `country = 'CA'`, or
+ * no country and one of the five named Canadian provinces. A child with no country and "other" (or no province) may live
+ * anywhere (the Add child form saves no country, UNI-346), so it has no region and no purchase step.
+ */
 export function purchaseCurrency({ country, province }: Pick<V2PurchaseInput, "country" | "province">): PurchaseCurrency | null {
   if (country === "US") return "USD";
   if (country === "CA") return "CAD";
-  return country === null && province !== null ? "CAD" : null;
+  return country === null && LEGACY_PROVINCES.some((p) => p === province) ? "CAD" : null;
 }
 
 /** Whether the report offers Workbook 1, and at what price; `prices` is for tests. */

@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
-import { reportCardSetupUrl, type ReportCardSetup } from "@/lib/stripe";
+import { keepSavedPlan, reportCardCustomer, reportCardSetupUrl, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
 
@@ -62,5 +62,70 @@ describe("card setup metadata", () => {
     expect(body.get("metadata[report_id]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBeNull();
     expect(body.get("currency")).toBe("cad");
+  });
+});
+
+// R8: the child's customer names the record of the setup that saved the card. Stripe merges metadata on update and
+// removes a key sent as "", as this fake does. The reviewer's case is the first row: open A, open B, finish A.
+describe("the customer's record after a card is saved", () => {
+  const RECORD = ["assessment_id", "report_id", "v2_attempt_id"];
+  function fakeStripe() {
+    const customers = new Map<string, Record<string, string>>();
+    const sessions: Record<string, string>[] = [];
+    const client = new Stripe("sk_test_record", {
+      httpClient: Stripe.createFetchHttpClient(async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        const metadata = [...new URLSearchParams(String(init?.body ?? ""))].flatMap(([k, v]) => {
+          const key = /^metadata\[(.+)\]$/.exec(k)?.[1];
+          return key ? [[key, v] as const] : [];
+        });
+        const merge = (id: string) => {
+          const current = customers.get(id) ?? {};
+          for (const [k, v] of metadata) if (v === "") delete current[k]; else current[k] = v;
+          customers.set(id, current);
+        };
+        if (path === "/v1/customers") { merge("cus_child"); return Response.json({ id: "cus_child" }); }
+        const customer = /^\/v1\/customers\/([^/]+)$/.exec(path)?.[1];
+        if (customer) { merge(customer); return Response.json({ id: customer }); }
+        if (path === "/v1/checkout/sessions") { sessions.push(Object.fromEntries(metadata)); return Response.json({ id: `cs_${sessions.length}`, url: "https://checkout.stripe.com/x" }); }
+        return Response.json({}, { status: 404 });
+      }),
+    });
+    return { client, customers, sessions };
+  }
+  const v1 = (n: string) => ({ ...setup, assessmentId: `assessment-${n}`, reportId: `report-${n}`, v2AttemptId: null });
+  const v2 = (n: string) => ({ ...setup, assessmentId: null, reportId: null, v2AttemptId: `attempt-${n}`, plan: "one", price: 69.99 });
+  const recordOf = (metadata: Record<string, string>) => Object.fromEntries(Object.entries(metadata).filter(([k]) => RECORD.includes(k)));
+  const expected = (p: ReportCardSetup) => ({
+    ...(p.assessmentId ? { assessment_id: p.assessmentId } : {}), ...(p.reportId ? { report_id: p.reportId } : {}), ...(p.v2AttemptId ? { v2_attempt_id: p.v2AttemptId } : {}),
+  });
+
+  it.each([
+    ["v2 A, then v2 B", v2("A"), v2("B")],
+    ["v1 A, then v1 B", v1("A"), v1("B")],
+    ["v1 A, then v2 B (an unsaved v1 customer reused for v2)", v1("A"), v2("B")],
+    ["v2 A, then v1 B (a v2 customer reused for v1)", v2("A"), v1("B")],
+  ] as const)("%s, A finished first: names A only", async (_case, a, b) => {
+    const { client, customers, sessions } = fakeStripe();
+    const customer = await reportCardCustomer(client, { ...a, customerId: null });
+    await reportCardSetupUrl(client, customer, a);
+    expect(recordOf(customers.get(customer)!)).toEqual(expected(a));
+    await reportCardCustomer(client, { ...b, customerId: customer });
+    await reportCardSetupUrl(client, customer, b);
+    expect(recordOf(customers.get(customer)!)).toEqual(expected(b));
+
+    await keepSavedPlan(client, customer, sessions[0]);
+    expect(recordOf(customers.get(customer)!)).toEqual(expected(a));
+    expect(customers.get(customer)).toMatchObject({ price: String(a.price), plan: a.plan });
+    // The session itself names only its own record, never an empty key.
+    expect(Object.values(sessions[0])).not.toContain("");
+    expect(recordOf(sessions[0])).toEqual(expected(a));
+  });
+
+  it("leaves the record alone for a setup that names none", async () => {
+    const { client, customers } = fakeStripe();
+    const customer = await reportCardCustomer(client, { ...v2("A"), customerId: null });
+    await keepSavedPlan(client, customer, { plan: "one", price: "79.99", subject: "Math", grade: "3" });
+    expect(recordOf(customers.get(customer)!)).toEqual({ v2_attempt_id: "attempt-A" });
   });
 });

@@ -20,14 +20,24 @@ The day is claimed in `public.team_digest_days` (migration `team_digest_days`; o
 
 `public.email_log` cannot hold this claim, because each of its rows needs a parent.
 
+### The Clear queue (UNI-324 R7)
+
+The Clear section is a queue, not the day's window, because each Clear test must reach the team. After a digest's result is "sent", the run sets `assessment_v2_attempts.team_notified_at` for exactly the Clear tests that digest listed (in chunks of 200, only where it is still null). Nothing else marks them:
+
+- switch off, a run that fails, or a refused or unknown send: nothing is marked, so the tests come in a later digest (refused: the next run; unknown: the next day).
+- a failed mark: logged, and the tests come again the next day. A repeat is acceptable; a lost notice is not.
+- a long queue: one digest lists at most 1,000 (`CLEAR_QUEUE_MAX`), oldest first, and names the read limit; the rest drain over the next digests.
+
+Test and admin families' Clear tests are never listed and never marked.
+
 ## What it covers
 
-The day is from 7 a.m. Pacific the day before up to 7 a.m. Pacific on the email's day. Fridays also cover the last 7 days and the 7 days before them. A section with nothing in it is left out. An email with no section says "Nothing new" and still goes, so a missing email means a broken run.
+The day is from 7 a.m. Pacific the day before up to 7 a.m. Pacific on the email's day (the Clear queue has no day). Fridays also cover the last 7 days and the 7 days before them. A section with nothing in it is left out. An email with no section says "Nothing new" and still goes, so a missing email means a broken run.
 
 | Section | Source | Admin link |
 |---|---|---|
 | New families | `parents.created_at`, `assessments.completed_at` (first 10 of each listed) | `/admin/parents/<id>`, `/admin/assessments/<id>` |
-| Clear results (no Workbook 1) | `assessment_v2_attempts` that read "Clear", finished and claimed in the day (the later of `completed_at` and `claimed_at`), with each gap topic as "Level 4, topic 7" (UNI-324). The child has no purchase step, so the team contacts the family. The day's window holds each test once | `/admin/children/<id>` |
+| Clear results (no Workbook 1) | Every finished, claimed `assessment_v2_attempts` row that reads "Clear" and has `team_notified_at` null, with no time window, oldest `completed_at` first (partial index `assessment_v2_attempts_clear_unnotified_idx`), with each gap topic as "Level 4, topic 7" (UNI-324). The child has no purchase step, so the team contacts the family. A test stays listed until a sent digest marks it (see "The Clear queue") | `/admin/children/<id>` |
 | Maya safety alerts | `maya_call_alerts` (test families included and marked) | `/admin/maya/<call>` |
 | Plans | `child_plan_states`: every `payment_failed` row now; `ending` and `paying` rows with a Stripe event in the day; `plan_starts` open for more than 24 hours, and free months started in the day | `/admin/children/<id>`, `/admin/next-steps` |
 | Waiting for the team | `scan_team_waiting_count()` now; `workbook_runs` failed or stale in the day; `workbook_book1_baseline_pending` rows of the day, only for a draft's newest approved revision with no baseline (`workbook_audit`, `workbook_book1_baselines`; the rule of `admin_book1_baseline_items`, `openBook1Records` in `src/lib/admin-book1-baselines.ts`) | `/admin/scans`, `/admin/workbooks/runs/<id>`, `/admin/next-steps` |
@@ -62,7 +72,7 @@ The email leaves our system. It holds only counts, short ids and admin links: no
 ## Code
 
 - `src/lib/team-digest.ts`: the pure builder (period, sections, week rules, the email text and HTML).
-- `src/lib/team-digest-send.ts`: the run, the switch, the time limits and the day claim.
+- `src/lib/team-digest-send.ts`: the run, the switch, the time limits, the day claim and the Clear marking after a sent digest.
 - `src/lib/team-digest-store.ts`: the database reader and claim, with the secret key.
 - `src/lib/team-digest-memory.ts`: the in-memory store for tests.
 - `src/lib/team-digest.test.ts`: the tests.

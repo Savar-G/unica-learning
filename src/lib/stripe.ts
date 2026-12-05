@@ -104,6 +104,18 @@ export interface ReportCardSetup extends CardSetup {
   cancelPath: string;
 }
 
+/** The keys that name the record a report card setup is for: a v1 test and report, or a v2 attempt (UNI-324). */
+const RECORD_KEYS = ["assessment_id", "report_id", "v2_attempt_id"] as const;
+
+/**
+ * R8: a customer's metadata names one record, the one of this setup. Stripe merges metadata on update, so each record key
+ * this setup does not name is sent as "" (Stripe removes it): a reused customer drops the other version's ids.
+ */
+const withOnlyRecord = (metadata: Record<string, string>): Record<string, string> => ({
+  ...Object.fromEntries(RECORD_KEYS.map((k) => [k, ""])),
+  ...metadata,
+});
+
 const reportMetadata = (p: ReportCardSetup): Record<string, string> => ({
   ...cardMetadata(p),
   source: REPORT_SOURCE,
@@ -119,7 +131,7 @@ const reportMetadata = (p: ReportCardSetup): Record<string, string> => ({
  * with an idempotency key from the ref, so two clicks at the same moment get the same customer.
  */
 export async function reportCardCustomer(s: Stripe, p: ReportCardSetup): Promise<string> {
-  const metadata = reportMetadata(p);
+  const metadata = withOnlyRecord(reportMetadata(p));
   const description = cardDescription(p);
   if (p.customerId) {
     await s.customers.update(p.customerId, { description, metadata });
@@ -143,16 +155,18 @@ export async function reportCardCustomer(s: Stripe, p: ReportCardSetup): Promise
 }
 
 /**
- * After a card is saved: the customer's plan and description follow the setup that succeeded, so a later click on
- * another plan in a second tab cannot leave the customer on a plan the parent did not save the card for.
+ * After a card is saved: the customer's plan, description and record follow the setup that succeeded, so a later click
+ * on another plan or report in a second tab cannot leave the customer on a plan or record the parent did not save the
+ * card for. A setup that names a record (every report setup) removes the record keys it does not name (R8).
  */
 export async function keepSavedPlan(s: Stripe, customer: string, metadata: Record<string, string>) {
   if (!metadata.plan || !metadata.price) return;
-  const keys = ["plan", "price", "first_month_price", "subject", "grade", "report_id", "assessment_id"].filter((k) => metadata[k]);
+  const keys = ["plan", "price", "first_month_price", "subject", "grade", ...RECORD_KEYS].filter((k) => metadata[k]);
+  const kept = Object.fromEntries(keys.map((k) => [k, metadata[k]]));
   const price = priceWithOffer(Number(metadata.price));
   await s.customers.update(customer, {
     description: `${metadata.subject}, ${gradeName(Number(metadata.grade))}, ${price} from the first workbook`,
-    metadata: Object.fromEntries(keys.map((k) => [k, metadata[k]])),
+    metadata: RECORD_KEYS.some((k) => metadata[k]) ? withOnlyRecord(kept) : kept,
   });
 }
 

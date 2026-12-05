@@ -1,12 +1,14 @@
 import "server-only";
 import { sendEmailOnceInTime, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { resendTransport, TIME_LIMIT_MS } from "@/lib/email-resend";
-import { buildTeamDigest, digestDay, digestPeriod, readFrom, teamDigestEmail, type TeamDigestRows } from "@/lib/team-digest";
+import { buildTeamDigest, clearQueue, digestDay, digestPeriod, readFrom, teamDigestEmail, type TeamDigestRows } from "@/lib/team-digest";
 
 // Sends the team's daily digest (docs/team-digest.md). The reminders run calls `runTeamDigest` on every pass (every 15 minutes).
 // From 7 a.m. Pacific, once per Pacific day, one email goes to SIGNUP_NOTIFY_EMAIL. The day is claimed in public.team_digest_days
 // through the delivery module (send key: the day): a refused send gives the claim back, so the next run tries again; an unknown
 // outcome keeps it, and nothing sends that day's email again.
+// R7 (UNI-324): the Clear section is a queue. Only after a "sent" result are the listed Clear tests marked told
+// (team_notified_at); a refused or unknown send, the switch off, or the rows a capped read left out stay queued.
 
 /** The store seam: the database in production (src/lib/team-digest-store.ts), memory in tests (src/lib/team-digest-memory.ts). */
 export interface TeamDigestStore {
@@ -22,6 +24,8 @@ export interface TeamDigestStore {
   released(day: string, error: string, signal?: AbortSignal): Promise<boolean>;
   /** The email may have gone: the day stays claimed. Never throws. */
   unknown(day: string, error: string, signal?: AbortSignal): Promise<void>;
+  /** The digest that listed these Clear tests was sent: mark exactly them told. A failure is logged, and they come again. Never throws. */
+  markClearTold(attemptIds: readonly string[], signal?: AbortSignal): Promise<void>;
 }
 
 export type TeamDigestResult =
@@ -58,6 +62,13 @@ function dayLedger(store: TeamDigestStore, weekly: boolean, time?: RunTime): Rel
   };
 }
 
+/** After a sent digest. Out of time or failed: logged, and the tests come in the next digest (a repeat is acceptable, a lost notice is not). */
+async function markClearTold(store: TeamDigestStore, ids: string[], time?: RunTime) {
+  if (!ids.length) return;
+  try { await inTime((signal) => store.markClearTold(ids, signal), time, DATABASE_MS); }
+  catch (e) { console.error("[team digest] Clear tests not marked told; they come again in the next digest", e === OUT_OF_TIME ? "out of time" : e instanceof Error ? e.message : "failed"); }
+}
+
 export async function runTeamDigest(
   store: TeamDigestStore,
   now: number,
@@ -88,6 +99,7 @@ export async function runTeamDigest(
       const outcome = await sendEmailOnceInTime(dayLedger(store, weekly, time), day, message, { transport: bounded, inTime: mayStart });
       if (outcome.status === "busy") return { status: "already_sent" };
       if (outcome.status === "not_sent") return { status: "out_of_time", weekly };
+      if (outcome.status === "sent") await markClearTold(store, clearQueue(rows).map((c) => c.attemptId), time);
       return { status: outcome.status, weekly };
     } finally { clearTimeout(timer); }
   } catch (e) {

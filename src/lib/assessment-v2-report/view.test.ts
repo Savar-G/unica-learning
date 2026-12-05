@@ -271,6 +271,14 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
   return { outcome: placementResult(state), asked };
 }
 
+/** R6 and R4: every country x v1 province pair, with the purchase step the report and the card routes must agree on. */
+const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
+const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
+  country, province,
+  country === "US" ? { kind: "none", reason: "no-price" } as const
+    : country === "CA" || (province !== null && province !== "other") ? CAD_STEP : { kind: "none", reason: "no-region" } as const,
+] as const));
+
 describe("v2Purchase", () => {
   const CAD_ONLY = PLAN_PRICES;
   const WITH_USD = { CAD: 79.99, USD: 59 };
@@ -316,11 +324,17 @@ describe("v2Purchase", () => {
   });
 
   it.each([
-    [{ country: "CA", province: null }, "CAD"], [{ country: null, province: "other" }, "CAD"], [{ country: "US", province: "other" }, "USD"],
-    [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
+    [{ country: "CA", province: null }, "CAD"], [{ country: null, province: "ON" }, "CAD"], [{ country: "US", province: "other" }, "USD"],
+    [{ country: null, province: "other" }, null], [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
   ] as const)("names the currency of %j: %s", (child, currency) => {
     expect(purchaseCurrency(child)).toBe(currency);
     if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
+  });
+
+  // R6: CAD needs positive evidence. The Add child form saves a v1 province and no country, so (null, "other") may be a
+  // US family: no region, no step. The reviewer's case is the row (null, "other").
+  it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
+    for (const status of ["placed", "early-sign"] as const) expect(v2Purchase({ status, reportOnly: false, country, province })).toEqual(purchase);
   });
 });
 
@@ -435,6 +449,14 @@ describe("buildV2ReportFromStore", () => {
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
     expect(loaded.report.purchase).toEqual(purchase);
     expect(loaded.report.view.status).toBe(outcome);
+  });
+
+  it.each(REGION_GRID)("loads the report of a child in country %s, province %s with the step %j (R6)", async (country, province, purchase) => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, child: { country, province, subdivision: null } });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual(purchase);
+    expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
   });
 
   it("gives a check-in for a child who has a v2 book no purchase step", async () => {

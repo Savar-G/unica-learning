@@ -21,10 +21,10 @@ The admin action "Workbook delivered: start plan" (`/api/admin/cards/[id]/start`
 
 For a new (v2) test, the report's card step no longer depends on BC (it replaces D-053 for new tests; old reports keep their behaviour). One rule, `attemptPurchase` in `src/lib/assessment-v2-report/purchase.ts`, decides it for the report page (`/account/report/<attempt id>`) and for the card routes (`/api/account/card`, `/api/account/card/check`, through `next-step-server.ts`):
 
-- A child with a start topic ("placed" or "early sign") in any Canadian province or territory gets the card step: the same plan words, family price and Stripe page (CAD, shipping within Canada) as a BC v1 report. A child added before v2 regions (no `children.country`) is in Canada.
+- A child with a start topic ("placed" or "early sign") in any Canadian province or territory gets the card step: the same plan words, family price and Stripe page (CAD, shipping within Canada) as a BC v1 report. CAD needs positive evidence (R6): `children.country = 'CA'`, or no country and one of the five named provinces (BC, AB, SK, MB, ON). A child with no country and `province = 'other'` (or none), as Add child saves it, has no region: no card step, and the routes refuse it (409) before any write. Collecting the country in Add child is UNI-346.
 - A US child gets no card step yet: `PLAN_PRICES.USD` is null because US price and shipping are outside the v2 spec, and only a founder sets them. The routes refuse a US purchase (409) before any write. A USD price also needs a USD Stripe page with US shipping.
-- A "Clear" child, and a check-in for a child who already has a v2 book (`report_only`), get no card step and no sample pages. The team digest lists each Clear test once, with its gap topics (`docs/team-digest.md`).
-- The v2 report never shows the v1 first pages (`docs/first-pages.md`). A v2 card setup stores `card_setups.report_id` as null (the column points at v1 reports) and puts `v2_attempt_id` in the Stripe metadata, not `report_id` or `assessment_id`.
+- A "Clear" child, and a check-in for a child who already has a v2 book (`report_only`), get no card step and no sample pages. The team digest lists each Clear test until a sent digest has told the team (`team_notified_at`), with its gap topics (`docs/team-digest.md`).
+- The v2 report never shows the v1 first pages (`docs/first-pages.md`). A v2 card setup stores `card_setups.report_id` as null (the column points at v1 reports) and puts `v2_attempt_id` in the Stripe metadata, not `report_id` or `assessment_id`. The customer's metadata follows the setup that succeeded (`keepSavedPlan`, R8): its record ids, and none of the other report version's.
 
 ## What the switch controls
 
