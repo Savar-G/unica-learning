@@ -13,6 +13,7 @@ import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
+import { copyToken } from "./bank-check";
 import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
 import { shortTopics, snapshotKeys } from "./ladder-level";
@@ -43,6 +44,13 @@ export interface FreezeLevelOptions {
    * retry after a lost answer cannot save a second version. The command line leaves it out.
    */
   expectedVersion?: number;
+  /**
+   * The token of the working copy that the caller checked (copyToken). The freeze refuses, before it draws anything, when
+   * the rows it reads give another token, so it never saves content that was not checked. The command line leaves it out.
+   */
+  expectedCopy?: string;
+  /** Called with the content hash of the snapshot just before the write, so a caller whose answer is lost can match it. */
+  onWrite?: (contentHash: string) => void;
 }
 
 export type FreezeLevelResult =
@@ -132,12 +140,15 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
 }
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion }: FreezeLevelOptions): Promise<FreezeLevelResult> {
+export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion, expectedCopy, onWrite }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
   const rows = await store.readLevel(levelId);
   if (!rows.level || rows.version === null) return refuse([`There is no bank level "${levelId}".`]);
+  if (expectedCopy !== undefined && copyToken(rows) !== expectedCopy) {
+    return refuse(["The level changed since the page read it, so this freeze would save content that was not checked. Reload the page, run the check again, and then freeze."]);
+  }
   const snapshots = await store.readSnapshots(levelId);
   const version = nextVersion(snapshots);
   if (expectedVersion !== undefined && version !== expectedVersion) {
@@ -181,6 +192,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const again = assembleSnapshot(meta, items);
   if (!again.ok) throw new Error(`freeze ${levelId}: ${again.problem}`);
 
+  onWrite?.(frozen.hash);
   const written = await store.writeSnapshot({
     levelId, expected: rows.version, version, name, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: frozen.hash, manifestHash: manifest, items,
     expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId, position }) => ({ levelId: id, snapshotId, position })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),

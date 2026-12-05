@@ -1,6 +1,6 @@
 import "server-only";
 import { checkChoices, comparePair, parseBankQuery, type CheckChoice, type CompareView } from "@/lib/admin-bank-check";
-import { freezeReadiness, levelDraft, levelSteps, topicsOf, type FreezeReadiness } from "@/lib/workbook-v2-bank/bank-check";
+import { copyToken, freezeReadiness, levelDraft, levelSteps, topicsOf, type FreezeReadiness } from "@/lib/workbook-v2-bank/bank-check";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { bankServerStore } from "@/lib/workbook-v2-bank/server";
 import { compareSnapshots } from "@/lib/workbook-v2-bank/snapshot-compare";
@@ -20,7 +20,7 @@ export interface BankCheckView {
   /** The versions the compare form keeps selected, and why no compare shows. */
   picked: { from: number | null; to: number | null; problem: string | null };
   nextVersion: number;
-  /** The version of the working copy that the choices come from; every step of a check names it. */
+  /** The token of the working copy that the choices come from (copyToken); every step of a check and the freeze name it. */
   copyVersion: string | null;
 }
 
@@ -45,7 +45,7 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
     compare: pair && manifests ? { from: pair[0], to: pair[1], changes: compareSnapshots(manifests[0], manifests[1]) } : null,
     picked,
     nextVersion: snapshots.reduce((top, s) => Math.max(top, s.version), 0) + 1,
-    copyVersion: rows.version,
+    copyVersion: copyToken(rows),
   };
 }
 

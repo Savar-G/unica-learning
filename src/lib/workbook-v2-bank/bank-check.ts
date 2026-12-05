@@ -9,6 +9,7 @@
 // other frozen levels.
 import { checkBank, type BankOptions } from "@/lib/workbook-v2/build/check-bank";
 import { capacityOf, freezeContent, FULL_LEVEL, type ContentCheck, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { draftFromRows } from "./draft";
 import { approvalProblems, latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
@@ -35,6 +36,21 @@ export interface CheckReport {
   capacity: SheetCapacity[];
   /** The sheets drawn with every seed; 0 for the level step and for content that stopped before the drawings. */
   drawnSheets: number;
+}
+
+/**
+ * The token of the working copy that a check and the freeze read: the SHA-256 of the level's version and every row read
+ * (the level row and each row of its tables, retired rows too, in any order). A change of any row changes it, also a
+ * direct edit that leaves the level's version (`updated_at`) as it was. Every check step and the freeze compute it the
+ * same way and refuse when it is not the token that the page read. Null when there is no such level.
+ */
+export function copyToken(rows: LevelRows): string | null {
+  if (!rows.level || rows.version === null) return null;
+  const table = (list: readonly object[]) => list.map(canonicalJson).sort();
+  return sha256(canonicalJson({
+    version: rows.version, level: rows.level, topics: table(rows.topics), sheets: table(rows.sheets), questions: table(rows.questions),
+    scenarios: table(rows.scenarios), regionPacks: table(rows.regionPacks),
+  }));
 }
 
 /** The working copy of a level as the freeze reads it: its live rows as a draft, with the display codes of the positions. */

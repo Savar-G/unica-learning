@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { checkChoices, comparePair, parseBankAction, parseBankQuery } from "@/lib/admin-bank-check";
 import { bankCheckView } from "@/lib/admin-bank-check-server";
+import { copyToken } from "@/lib/workbook-v2-bank/bank-check";
 import { approveAll, editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -17,16 +18,18 @@ describe("parseBankAction", () => {
   it("reads a level step, a run of sheets and a freeze", () => {
     expect(parseBankAction({ action: "check", levelId: "lv-3", copyVersion: "v1", sheets: null })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: null } });
     expect(parseBankAction({ action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["s-1", "s-2"] })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["s-1", "s-2"] } });
-    expect(parseBankAction({ action: "freeze", levelId: "lv-3", version: 2 })).toEqual({ ok: true, action: { action: "freeze", levelId: "lv-3", version: 2 } });
+    expect(parseBankAction({ action: "freeze", levelId: "lv-3", copyVersion: "v1", version: 2 })).toEqual({ ok: true, action: { action: "freeze", levelId: "lv-3", copyVersion: "v1", version: 2 } });
   });
 
   it.each([
     null, "x", {}, { action: "check", levelId: "lv 3", copyVersion: "v1", sheets: null }, { action: "check", levelId: "lv-3", copyVersion: "v1" }, { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: [] },
     { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: ["a", "a"] }, { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: Array.from({ length: 11 }, (_, i) => `s${i}`) },
     { action: "check", levelId: "lv-3", copyVersion: "v1", sheets: [1] }, { action: "check", levelId: "lv-3", sheets: null }, { action: "check", levelId: "lv-3", copyVersion: "", sheets: null },
-    { action: "check", levelId: "lv-3", copyVersion: 1, sheets: null }, { action: "freeze", levelId: "lv-3" }, { action: "freeze", levelId: "lv-3", version: 0 },
-    { action: "freeze", levelId: "lv-3", version: 1.5 }, { action: "freeze", levelId: "lv-3", version: "1" }, { action: "freeze", levelId: "lv-3", version: 1, extra: 1 },
-    { action: "delete", levelId: "lv-3", version: 1 },
+    { action: "check", levelId: "lv-3", copyVersion: 1, sheets: null }, { action: "freeze", levelId: "lv-3", copyVersion: "v1" }, { action: "freeze", levelId: "lv-3", version: 1 },
+    { action: "freeze", levelId: "lv-3", copyVersion: "v1", version: 0 }, { action: "freeze", levelId: "lv-3", copyVersion: "v1", version: 1.5 },
+    { action: "freeze", levelId: "lv-3", copyVersion: "v1", version: "1" }, { action: "freeze", levelId: "lv-3", copyVersion: "", version: 1 },
+    { action: "freeze", levelId: "lv-3", copyVersion: "v1", version: 1, extra: 1 }, { action: "freeze", levelId: "lv-3", copyVersion: "v1", sheets: null },
+    { action: "delete", levelId: "lv-3", copyVersion: "v1", version: 1 },
   ])("refuses %j", (body) => {
     expect(parseBankAction(body).ok).toBe(false);
   });
@@ -36,7 +39,7 @@ describe("the page's choices", () => {
   it("opens the first level that is not retired unless the address names a level", () => {
     const levels = [level("old", "retired"), level("lv-3"), level("lv-4")];
     expect(parseBankQuery({}, levels)).toEqual({ levelId: "lv-3", from: null, to: null });
-    expect(parseBankQuery({ level: "lv-4", from: "2", to: "x" }, levels)).toEqual({ levelId: "lv-4", from: 2, to: null });
+    expect(parseBankQuery({ level: "lv-4", from: "2", to: "x" }, levels)).toEqual({ levelId: "lv-4", from: 2, to: "bad" });
     expect(parseBankQuery({ level: "nope" }, [])).toEqual({ levelId: null, from: null, to: null });
   });
 
@@ -54,6 +57,15 @@ describe("the page's choices", () => {
     expect(comparePair(all, 1, 1)).toEqual({ pair: null, problem: "Version 1 is picked twice. Pick two different versions to compare.", from: 1, to: 1 });
     expect(comparePair(all, 1, 7)).toEqual({ pair: null, problem: "Version 7 of this level is not frozen. Pick two frozen versions.", from: 1, to: 7 });
     expect(comparePair(all, 2, null)).toEqual({ pair: null, problem: "Pick two versions to compare.", from: 2, to: null });
+  });
+
+  it.each([
+    [{ from: "bad", to: "wrong" }, null, null], [{ from: "2", to: "x" }, 2, null], [{ from: "", to: "3" }, null, 3], [{ from: "0", to: "1" }, null, 1],
+  ])("shows an error for the address %j and never compares the default pair", (params, from, to) => {
+    const query = parseBankQuery(params, [level("lv-3")]);
+    expect(comparePair([meta(1), meta(2), meta(3)], query.from, query.to)).toEqual({
+      pair: null, problem: "The address names a version that is not a version number. Pick two frozen versions to compare.", from, to,
+    });
   });
 
   it("offers the whole level, each topic and each sheet", () => {
@@ -89,7 +101,7 @@ describe("bankCheckView", () => {
     if (!imported.ok) throw new Error(imported.problems.join("\n"));
     const before = await bankCheckView(store, {});
     if (before === "empty") throw new Error("empty");
-    expect(before).toMatchObject({ level: { id: imported.levelId, name: "Level 3" }, topics: 1, snapshots: [], compare: null, nextVersion: 1, copyVersion: (await store.readLevel(imported.levelId)).version });
+    expect(before).toMatchObject({ level: { id: imported.levelId, name: "Level 3" }, topics: 1, snapshots: [], compare: null, nextVersion: 1, copyVersion: copyToken(await store.readLevel(imported.levelId)) });
     expect(before.ready.ready).toBe(false);
     expect(before.choices.map((c) => c.value)).toEqual(["level", "topic:topic-20", ...before.choices.slice(2).map((c) => c.value)]);
     await approveAll(store, imported.levelId);

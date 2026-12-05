@@ -32,7 +32,7 @@ export default async function BankCheckPage({ searchParams }: PageProps<"/admin/
     </form>
     <section className="rec-sec" aria-labelledby="bc-freeze">
       <SectionHead id="bc-freeze" title="Approval and freeze" hint={`${ready.approved} of ${ready.items} items approved at their current revision.`} />
-      {ready.ready ? <AdminBankFreeze levelId={level.id} levelName={level.name} nextVersion={nextVersion} /> : <>
+      {ready.ready && copyVersion !== null ? <AdminBankFreeze levelId={level.id} levelName={level.name} nextVersion={nextVersion} copyVersion={copyVersion} /> : <>
         <p>The freeze button shows when every sheet, question, scenario and region pack is approved.</p>
         {ready.problems.length > 0 && <ul>{ready.problems.slice(0, MOST_LISTED).map((p) => <li key={p}>{p}</li>)}</ul>}
         {ready.problems.length > MOST_LISTED && <p className="rec-quiet">And {ready.problems.length - MOST_LISTED} more.</p>}

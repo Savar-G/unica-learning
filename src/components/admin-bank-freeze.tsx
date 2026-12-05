@@ -3,8 +3,9 @@
 // Workbooks > Bank check (UNI-270): the freeze button. The page shows it only when every item is approved at its current
 // revision. It runs freezeLevel on the server (the command line's freezeBank and the bank_freeze_level database function),
 // which checks everything again and saves the version, or nothing. The request names the version that the button shows,
-// and the freeze refuses any other, so a retry cannot save a second version. When the answer is lost, the page says so
-// and never says that nothing was saved.
+// and the freeze refuses any other, so a retry cannot save a second version. It also names the working copy that the page
+// read, and the freeze refuses when the level changed since. When the answer is lost, the page says so and never says
+// that nothing was saved.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
@@ -12,7 +13,7 @@ import { CapacityTable } from "@/components/admin-bank-check";
 
 interface FreezeAnswer { ok?: boolean; error?: string; problems?: string[]; version?: number; capacity?: SheetCapacity[]; warnings?: string[]; recovered?: boolean }
 
-export function AdminBankFreeze({ levelId, levelName, nextVersion }: { levelId: string; levelName: string; nextVersion: number }) {
+export function AdminBankFreeze({ levelId, levelName, nextVersion, copyVersion }: { levelId: string; levelName: string; nextVersion: number; copyVersion: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<FreezeAnswer | null>(null);
@@ -21,7 +22,7 @@ export function AdminBankFreeze({ levelId, levelName, nextVersion }: { levelId: 
     setBusy(true);
     setAnswer(null);
     try {
-      const res = await fetch("/api/admin/bank-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "freeze", levelId, version: nextVersion }) });
+      const res = await fetch("/api/admin/bank-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "freeze", levelId, copyVersion, version: nextVersion }) });
       const got = await res.json().catch(() => null) as FreezeAnswer | null;
       setAnswer(got ?? { ok: false, error: `The freeze gave no answer (${res.status}). Reload the page to see if version ${nextVersion} was saved.` });
       if (got?.ok) router.refresh();

@@ -4,7 +4,7 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { checkLevel, checkSheet, draftPart, freezeReadiness, levelDraft, levelSteps, MOST_SHEETS_A_STEP, sheetStep, topicSteps, topicsOf, type CheckStep } from "./bank-check";
+import { checkLevel, checkSheet, copyToken, draftPart, freezeReadiness, levelDraft, levelSteps, MOST_SHEETS_A_STEP, sheetStep, topicSteps, topicsOf, type CheckStep } from "./bank-check";
 import { approveAll, editSheet, fullLevelDraft, LOW_CAPACITY_AT, sheetIdOf } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { memoryBankStore, type MemoryBankStore } from "./memory-store";
@@ -110,6 +110,21 @@ describe("checkLevel", () => {
     const report = checkLevel(draft);
     expect(report.problems).toContain("The level has 1 topic and a full level has 20.");
     expect(report.capacity).toHaveLength(recs(draft.sheets).length);
+  });
+});
+
+describe("copyToken", () => {
+  it("changes with any row, also a direct edit that leaves the level's version, and not with the order of the rows", async () => {
+    const { levelId } = await storedDraft(synthDraft("tk"));
+    const rows = await store.readLevel(levelId);
+    const token = copyToken(rows);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(copyToken({ ...rows, sheets: [...rows.sheets].reverse(), questions: [...rows.questions].reverse() })).toBe(token);
+    const level = rows.level!;
+    expect(copyToken({ ...rows, level: { ...level, default_region: level.default_region === null ? "ca" : null } })).not.toBe(token);
+    expect(copyToken({ ...rows, topics: rows.topics.map((t, i) => (i === 0 ? { ...t, title: `${t.title}!` } : t)) })).not.toBe(token);
+    expect(copyToken({ ...rows, version: "another" })).not.toBe(token);
+    expect(copyToken({ ...rows, level: null, version: null })).toBeNull();
   });
 });
 
