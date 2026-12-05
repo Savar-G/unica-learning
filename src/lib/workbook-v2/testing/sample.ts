@@ -60,6 +60,15 @@ export function inventedTopicSnapshot(): Snapshot {
 export const inventedDraft = (): Record<string, unknown> => structuredClone(inventedDraftFile);
 
 export const goodBook = (): GoodBook => bookOf();
+
+/** The example book with an example sheet on its first page: the worked example on top, then 6 stacks (product spec 16.3). */
+export function exampleSheetBook(template = "example-columns-2x3"): GoodBook {
+  const snapshot = structuredClone(rawSnapshot);
+  const [sheet] = snapshot.sheets;
+  sheet.front.template = template;
+  sheet.front.rows[1].items = 2;
+  return plannedBook({ snapshot, book: rawBook });
+}
 export const goodPages = (): PageModel[] => goodBook().pages;
 
 /** The stack of a question, for tests of a book that prints nothing else. */

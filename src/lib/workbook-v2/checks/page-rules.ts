@@ -1,5 +1,5 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails.
-import { isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
@@ -380,21 +380,33 @@ function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell):
   }
 }
 
+const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+
 /**
- * The panel of a worked example: at most one, above every question, with only its border and its label. What it shows is
- * checked by the example step (UNI-250).
+ * The panel of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
+ * none. The panel is `PRINT_RULES.example.h` high across the live width, with its border inside it, below the instruction
+ * and at least the frame gap above every question. It prints its border and its label, at the size, weight and place of
+ * the print rules, and nothing else. What it shows is checked by the example step (UNI-250).
  */
-function checkExample(page: PageModel, tell: Tell): void {
+function checkExample(page: PageModel, live: Rect, tell: Tell): void {
   const panels = page.regions.filter((r) => r.role === "example");
-  if (panels.length > 1) tell(`there must be at most one example, not ${panels.length}`);
-  const [panel] = panels;
-  if (!panel) return;
-  const slots = page.regions.filter((r) => r.role === "slot");
-  if (slots.some((s) => s.rect.y < bottom(panel.rect) - EPSILON)) tell(`${regionLocation(panel)} must be above the questions`);
-  const { outline, label } = PRINT_RULES.example;
-  const [border, name, ...more] = panel.ink;
-  const isBorder = border?.kind === "outline" && border.width === outline && near(border.rect.x, panel.rect.x) && near(border.rect.y, panel.rect.y) && near(border.rect.w, panel.rect.w) && near(border.rect.h, panel.rect.h);
-  if (!isBorder || name?.kind !== "text" || name.text !== label.text || more.length > 0) tell(`${regionLocation(panel)} must print its border and the label "${label.text}" only`);
+  const wanted = isExampleTemplate(page.template) ? 1 : 0;
+  if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
+  const { h, inset, outline, label } = PRINT_RULES.example;
+  for (const panel of panels) {
+    const place = regionLocation(panel);
+    const across = { x: live.x + outline, w: live.w - 2 * outline };
+    if (!near(panel.rect.x, across.x) || !near(panel.rect.w, across.w) || !near(panel.rect.h, h)) tell(`${place} must be ${size(across.w)} by ${h} points from ${size(across.x)}`);
+    const instruction = page.regions.find((r) => r.role === "instruction");
+    if (instruction && panel.rect.y < bottom(instruction.rect) - EPSILON) tell(`${place} must be below the instruction`);
+    const slots = page.regions.filter((r) => r.role === "slot");
+    if (slots.some((s) => s.rect.y < bottom(panel.rect) + PRINT_RULES.frame.gap - EPSILON)) tell(`${place} must be at least ${PRINT_RULES.frame.gap} points above the questions`);
+    const [border, name, ...more] = panel.ink;
+    const isBorder = border?.kind === "outline" && border.width === outline && sameRect(border.rect, panel.rect);
+    const labelRect = { x: panel.rect.x + inset, y: panel.rect.y + inset, w: panel.rect.w - 2 * inset, h: label.h };
+    const isLabel = name?.kind === "text" && name.text === label.text && name.size === label.size && name.weight === label.weight && name.align === "left" && sameRect(name.rect, labelRect);
+    if (!isBorder || !isLabel || more.length > 0) tell(`${place} must print its border and the label "${label.text}" (${label.size} points, weight ${label.weight}, left, ${inset} points inside its top left corner) only`);
+  }
 }
 
 function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
@@ -404,7 +416,7 @@ function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   checkFrame(page, tell);
   checkQr(page, live, tell);
   checkMarks(page, live, tell);
-  checkExample(page, tell);
+  checkExample(page, live, tell);
   for (const problem of framePrintProblems(page, live)) tell(problem);
   for (const problem of timeLogProblems(page, live)) tell(problem);
 }

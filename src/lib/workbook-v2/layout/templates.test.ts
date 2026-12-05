@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { checkPage } from "../checks/page-rules";
-import { isOpenTemplate, PAPER, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { isExampleTemplate, isOpenTemplate, PAPER, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -87,16 +87,18 @@ describe("every template", () => {
       expect(TEMPLATES.has(id), id).toBe(true);
       expect(TEMPLATES.get(`${id}-open`)?.open, id).toBe(true);
     }
-    expect(LEVEL_3_LAYOUTS.filter((id) => id.startsWith("example-"))).toEqual([
+    expect(LEVEL_3_LAYOUTS.filter(isExampleTemplate)).toEqual([
       "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-sums-1x7", "example-blanks-1x7",
       "example-sequences-2x1", "example-remainders-1x7", "example-brackets-2x3", "example-brackets-1x3", "example-figures-1x3",
     ]);
     // Each example sheet holds the number its name says on each side: the worked example takes the rest (product spec 16.3).
-    for (const id of LEVEL_3_LAYOUTS.filter((one) => one.startsWith("example-"))) {
+    for (const id of LEVEL_3_LAYOUTS.filter(isExampleTemplate)) {
       const [, across, down] = /(\d)x(\d)$/.exec(id) ?? [];
       for (const s of SIDES) expect(TEMPLATES.get(id)?.sides[s].places.length, `${id} ${s}`).toBe(Number(across) * Number(down));
     }
-    expect([...LAYOUTS.keys()].every((id) => !isOpenTemplate(id) && !id.startsWith("example-"))).toBe(true);
+    expect([...LAYOUTS.keys()].every((id) => !isOpenTemplate(id) && !isExampleTemplate(id))).toBe(true);
+    // The page rules know an example sheet from its id alone, so the id and the panel of each side must agree.
+    for (const template of ALL) for (const s of SIDES) expect(template.sides[s].example !== undefined, `${template.id} ${s}`).toBe(isExampleTemplate(template.id));
   });
 
   it.each(ALL.map((t) => [t.id, t] as const))("%s holds the same number of questions on both sides, and the back is the front moved by the spine zone", (_id, template) => {
@@ -134,7 +136,7 @@ describe("every template", () => {
       for (const page of pages) {
         const answers = page.regions.filter((r) => r.role === "answer");
         expect(answers.every((a) => a.ink.length === (isOpenTemplate(page.template) ? 0 : 1)), page.template).toBe(true);
-        expect(page.regions.filter((r) => r.role === "example").length, page.template).toBe(page.template.startsWith("example-") ? 1 : 0);
+        expect(page.regions.filter((r) => r.role === "example").length, page.template).toBe(isExampleTemplate(page.template) ? 1 : 0);
       }
     });
 

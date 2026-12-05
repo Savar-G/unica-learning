@@ -330,6 +330,9 @@ export const PRINT_RULES = {
 /** A template whose answer areas print with no box ends in this, so that the page rules know it from the page model alone. */
 export const OPEN_TEMPLATE_SUFFIX = "-open";
 export const isOpenTemplate = (id: string): boolean => id.endsWith(OPEN_TEMPLATE_SUFFIX);
+/** A template with the panel of a worked example starts with this, so that the page rules know it from the page model alone. */
+export const EXAMPLE_TEMPLATE_PREFIX = "example-";
+export const isExampleTemplate = (id: string): boolean => id.startsWith(EXAMPLE_TEMPLATE_PREFIX);
 
 export const V2_SCAN_LAYOUT_VERSION = 2;
 export const SCAN_QR_QUIET_MODULES = 4;

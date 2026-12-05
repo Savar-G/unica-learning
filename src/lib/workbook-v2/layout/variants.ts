@@ -1,6 +1,6 @@
 // The variants of a template: its example sheet, with the panel of a worked example on top, and the variant whose answer
 // areas print with no box. Both keep the rectangles of the template they come from.
-import { OPEN_TEMPLATE_SUFFIX, PAPER, PRINT_RULES, type Rect, type Side } from "../contract";
+import { isExampleTemplate, OPEN_TEMPLATE_SUFFIX, PAPER, PRINT_RULES, type Rect, type Side } from "../contract";
 import type { ItemPlace, PageTemplate, TemplateSide } from "./templates";
 
 const LIVE = PAPER.w - PRINT_RULES.spineZone - PRINT_RULES.outerMargin;
@@ -12,6 +12,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
  * where they are, and the others go. So an example side holds fewer questions, in the same rectangles as its template.
  */
 export function withExample<P extends ItemPlace>(base: PageTemplate<P>, id: string): PageTemplate<P> {
+  // The page rules want the panel on a page exactly when its template id says so.
+  if (!isExampleTemplate(id)) throw new Error(`the example sheet "${id}" must have an id that says it is one`);
   const side = (s: Side): TemplateSide<P> => {
     const { frame, places } = base.sides[s];
     const top = Math.min(...places.map((p) => p.slot.y));
