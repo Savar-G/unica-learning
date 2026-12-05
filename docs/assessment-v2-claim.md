@@ -2,9 +2,9 @@
 
 Status: phase 2 (app code) on branch `site/uni-345-parent-screens`. The migration
 `supabase/migrations/20261205204308_assessment_v2_report_claim.sql` is applied in Production (2026-12-05, hosted probe
-`PROBE_OK`). Review round 1 added `supabase/migrations/20261205230000_assessment_v2_report_claim_fixes.sql` (two
-functions replaced, same signatures; not applied yet: the app code relies on it, so apply it and run the hosted probe
-`supabase/tests/assessment_v2_report_claim_hosted.sql` before the code ships). Phase 2 built the report email, the send route, the token report view, `/start/save` and its button, and the
+`PROBE_OK`). Review round 1 added `supabase/migrations/20261205231531_assessment_v2_report_claim_fixes.sql` (two
+functions replaced, same signatures), applied in Production on 2026-12-05 (hosted probe
+`supabase/tests/assessment_v2_report_claim_hosted.sql`: `PROBE_OK`). Phase 2 built the report email, the send route, the token report view, `/start/save` and its button, and the
 family-deletion drop (code map below). The Supabase Auth calls of the button are not yet checked on the hosted project
 (see the end). Privacy decision: D-349 (approved by Savar 2026-12-05), which changes D-348 for this case; `/privacy`
 discloses it.

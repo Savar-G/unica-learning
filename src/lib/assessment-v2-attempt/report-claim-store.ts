@@ -271,7 +271,7 @@ export function supabaseReportClaimStore(db: AssessmentV2Db): ReportClaimStore {
       return data !== null;
     },
     async claimByLink({ linkTokenHash, userId, userEmail, now, maxChildren, parentName, familyCap }) {
-      // No p_existing_child_id: the function chooses the child under the parent's lock (migration 20261205230000).
+      // No p_existing_child_id: the function chooses the child under the parent's lock (migration 20261205231531).
       const { data, error } = await db.rpc("assessment_v2_claim_by_link", {
         p_link_token_hash: linkTokenHash, p_user_id: userId, p_user_email: userEmail, p_now: now, p_max_children: maxChildren,
         ...(parentName ? { p_parent_name: parentName } : {}), p_family_cap: familyCap,

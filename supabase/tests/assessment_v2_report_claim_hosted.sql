@@ -1,5 +1,5 @@
 -- The placement report email and the email-link claim (migrations 20261205204308_assessment_v2_report_claim and
--- 20261205230000_assessment_v2_report_claim_fixes, UNI-345, D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
+-- 20261205231531_assessment_v2_report_claim_fixes, UNI-345, D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
 -- MCP `execute_sql` or the Management API (/v1/projects/cdjobwsyzndtltzfpyqa/database/query, Keychain token
 -- supabase-pagewise). It sends about ten records through the default global limit (20 in 10 minutes), so run it while
 -- few real report emails go. A pass is the error PROBE_OK: the final exception rolls back every change. It makes its own probe

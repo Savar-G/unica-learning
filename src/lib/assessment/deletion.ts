@@ -92,7 +92,7 @@ export async function deleteFamily(store: FamilyDeletionStore, parentId: string)
   await store.renew();
   // The addresses are read before Auth goes (the parent row and the Auth user are both gone after). The drop runs before
   // Auth and again after it: a send recorded in between (assessment_v2_record_report_claim's deletion fence refuses it
-  // since migration 20261205230000; the second drop covers what no fence saw) cannot outlive the family.
+  // since migration 20261205231531; the second drop covers what no fence saw) cannot outlive the family.
   const emails = await store.familyEmails();
   await store.dropPendingClaims(emails);
   await store.removeAuth();
