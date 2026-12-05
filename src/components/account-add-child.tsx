@@ -5,6 +5,10 @@
 // cleanAddedChild in src/lib/account.ts). `region` is the family's region (familyRegion in src/lib/child-region.ts), or
 // null when no child has one, and the parent chooses. The form starts with the current family region until the parent
 // chooses one: a sibling's region saved since (a refresh) moves the start with it.
+// A retry keeps the creation id (the route's retry key), so a create whose answer was lost never makes a second child.
+// When the parent changed the form after a send and the route answers that the child already existed, the form does not
+// say the changes were saved: it closes, shows the new child, and tells the parent to check the details.
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ChildFields, Submit, errorText, post } from "@/components/account";
@@ -27,9 +31,12 @@ export function AddChild({ region: familyRegion }: { region: Region | null }) {
   const [badRegion, setBadRegion] = useState(false);
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
+  const [kept, setKept] = useState(false);
 
-  const creationId = useRef<string | null>(null);
-  if (!open) return <button className="btn ghost" type="button" onClick={() => setOpen(true)}>Add another child</button>;
+  // The retry key and the first body sent with it; `edited` once a send with this key carried a different body.
+  const sent = useRef<{ id: string; body: string; edited: boolean } | null>(null);
+  const keptNote = kept && <p role="status" className="acct-alert">Your child was already added before your changes reached us, so your changes may not be saved. Check your child&apos;s name, grade and where they live on the <Link href="/account/settings">Account tab</Link>.</p>;
+  if (!open) return <>{keptNote}<button className="btn ghost" type="button" onClick={() => { setKept(false); setOpen(true); }}>Add another child</button></>;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,20 +51,28 @@ export function AddChild({ region: familyRegion }: { region: Region | null }) {
       return;
     }
     setBusy(true);
-    creationId.current ??= crypto.randomUUID();
     const { province } = regionColumns(chosen);
-    const res = await post("/api/account/children", { ...child, province, region: chosen, creationId: creationId.current, firstName: child.firstName.trim() });
+    const fields = { ...child, province, region: chosen, firstName: child.firstName.trim() };
+    const body = JSON.stringify(fields);
+    if (!sent.current) sent.current = { id: crypto.randomUUID(), body, edited: false };
+    else if (sent.current.body !== body) sent.current.edited = true;
+    const res = await post("/api/account/children", { ...fields, creationId: sent.current.id });
     setBusy(false);
     if (!res.ok) {
       setFailure(res.error ?? "store_failed");
       return;
     }
-    creationId.current = null;
-    track("child_added", { curriculum: province });
+    // An earlier send made the child, and this send's fields may not be the ones it stored.
+    const unsure = res.existing === true && sent.current.edited;
+    sent.current = null;
+    track("child_added", unsure ? {} : { curriculum: province });
     setChild(EMPTY);
     setDraft(null);
     setOpen(false);
-    router.push(goalsPath("/account"));
+    if (unsure) {
+      setKept(true);
+      router.refresh();
+    } else router.push(goalsPath("/account"));
   };
 
   return (

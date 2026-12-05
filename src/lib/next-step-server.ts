@@ -3,22 +3,24 @@ import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { gradeName, withFamilyCardOperation } from "@/lib/assessment";
+import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
 import { SUPPORT_EMAIL, BOOKING_URL } from "@/lib/contact";
 import { waitlistEmail } from "@/lib/founder-emails";
 import type { CardCheckResult, CardResult, NextStepError, ReportSrc, WaitlistResult } from "@/lib/next-step";
 import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
-import { CURRICULA } from "@/lib/signup";
+import { CURRICULA, curriculumOf } from "@/lib/signup";
 import { priceWithOffer, type PlanId } from "@/lib/site";
 import { reportCardCustomer, reportCardSetupUrl, stripe, type ReportCardSetup } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
-import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence, type RecordedCard } from "@/lib/saved-card";
+import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
-import { v2ReportRow, type ReportRow } from "@/lib/card-offer-server";
+import { attemptPurchase, opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { supabaseV2ChildReader } from "@/lib/assessment-v2-report/server";
+import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
 // from the request body, and every read here is filtered by that parent, so a parent can act only on their own report.
@@ -26,6 +28,18 @@ import { v2ReportRow, type ReportRow } from "@/lib/card-offer-server";
 
 type Fail = { ok: false; error: NextStepError; status: number };
 const fail = (error: NextStepError, status: number): Fail => ({ ok: false, error, status });
+
+/** The report with what the next step needs, read with the secret key for this parent only. */
+interface ReportRow {
+  id: string;
+  child_id: string;
+  /** Null for a v2 report, whose id is the attempt's (UNI-324). */
+  assessment_id: string | null;
+  cta: string | null;
+  assessment: { province: Province; grade: number } | null;
+  child: { first_name: string } | null;
+  v2?: boolean;
+}
 
 interface ParentRow {
   name: string;
@@ -59,6 +73,23 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
   // report's purchase step (card in every province, never the waitlist).
   if (found.cta !== cta) return fail("invalid", 409);
   return { report: found, parent };
+}
+
+/**
+ * UNI-324: a finished v2 attempt this parent claimed, as the next step reads a report. Its cta is "card" only when the
+ * v2 report offers Workbook 1 on a CAD card page (attemptPurchase, opensCardPage), so a "Clear" child, a check-in and a
+ * US family (no USD price yet) are refused. Null for any other id. A failed read throws.
+ */
+async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<ReportRow | null> {
+  const attempt = (await supabaseAssessmentV2Store(admin).readAttempt(attemptId))?.attempt;
+  if (!attempt || attempt.parentId !== parentId || !attempt.childId || attempt.status !== "completed" || !attempt.result) return null;
+  const child = await supabaseV2ChildReader(admin)(parentId, attempt.childId);
+  if (!child) return null;
+  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
+  return {
+    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: opensCardPage(purchase) ? "card" : null,
+    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
+  };
 }
 
 /**
@@ -171,20 +202,16 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
  * /thank-you confirmed a saved card with Stripe for a Checkout session from the report: marks the child's row saved,
  * on the plan of that session, so the report shows the saved card. The ref and the customer must both match the row,
  * and the first confirmation stays: a second tab cannot move a saved row to a plan the card was not saved for.
- * UNI-346: the report's purchase decision is asked again first (SavedCards.offer); a report that no longer offers the
- * plan records nothing and answers `not_offered`. Null when the site cannot record (no key, a ref that is no id).
  */
-export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedCard | null> {
+export async function recordCardSaved(evidence: CardEvidence) {
   const admin = adminClient();
-  if (!admin || !/^[0-9a-f-]{36}$/i.test(evidence.ref)) return null;
+  if (!admin || !/^[0-9a-f-]{36}$/i.test(evidence.ref)) return;
   const recorded = await recordSavedCard(evidence, savedCards(admin, stripe()));
-  if (recorded.state === "not_offered") console.error("[next-step] card saved for a plan the report no longer offers", evidence.ref);
-  else if (recorded.state !== "saved") console.error("[next-step] card saved record failed", evidence.ref);
+  if (recorded.state !== "saved") console.error("[next-step] card saved record failed", evidence.ref);
   else if (!emailConfigProblem()) after(async () => {
     try { await sendQueuedWorkbookWelcome(admin, evidence.ref); }
     catch { console.error("[workbook email] welcome remains queued", evidence.ref); }
   });
-  return recorded;
 }
 
 /** A parent outside BC joined the waitlist from the report. One row per child: a second click finds the first. */

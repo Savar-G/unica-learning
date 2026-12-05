@@ -62,16 +62,6 @@ describe("automatic workbook welcomes", () => {
     expect(scan?.searchParams.get("workbook_welcome_enabled")).toBe("eq.true");
     expect(scan?.searchParams.get("order")).toBe("workbook_email_checked_at.asc.nullsfirst,id.asc");
   });
-  // UNI-346: a card from a closed Checkout tab whose report no longer offers the plan (the child moved while Stripe's page
-  // was open), or whose report cannot be read now, is not recorded, so no welcome and no plan start.
-  it.each(["not_offered", "unknown"] as const)("records no card and sends no welcome when the report's offer is %s", async (answer) => {
-    const f = fixture(async () => ({ ref: "card-1", customer: "cus_1", savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-11-01T00:00:00Z", metadata: { v2_attempt_id: "attempt-1" } }));
-    const offer = vi.fn(async () => answer);
-    expect(await runWorkbookWelcomes(f.db, { cards: { ...f.cards, offer }, transport: f.transport })).toMatchObject({ checked: 1, sent: 0 });
-    expect(offer).toHaveBeenCalledOnce();
-    expect(f.record).not.toHaveBeenCalled();
-    expect(f.messages).toHaveLength(0);
-  });
   it("does no work after a Stripe read times out, even if that read finishes later", async () => {
     vi.useFakeTimers();
     try {

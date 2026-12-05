@@ -40,11 +40,14 @@ const stored = () => [...rows.values()][0];
 
 beforeEach(() => { rows.clear(); count = 0; parent = creationId; });
 
+// A retry answers done with `existing`, so the form can tell the parent when it sent different fields (UNI-346).
+const answer = async (res: Response) => ({ status: res.status, ...(await res.json()) });
+
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
-  expect((await create(["games", "fashion"])).status).toBe(200);
-  expect((await create(["dance"])).status).toBe(200);
+  expect(await answer(await create(["games", "fashion"]))).toEqual({ status: 200, ok: true });
+  expect(await answer(await create(["dance"]))).toEqual({ status: 200, ok: true, existing: true });
   count = MAX_CHILDREN;
-  expect((await create([])).status).toBe(200);
+  expect(await answer(await create([]))).toEqual({ status: 200, ok: true, existing: true });
   expect(rows.size).toBe(1);
   expect([...rows.values()][0].interests).toEqual(["games", "fashion"]);
   // A new creation id at the family limit is a new child, and the limit refuses it.
@@ -65,7 +68,7 @@ it.each([
   const before = { ...stored() };
   for (const siblings of [0, MAX_CHILDREN]) {
     count = siblings;
-    expect((await add(first)).status).toBe(200);
+    expect(await answer(await add(first))).toEqual({ status: 200, ok: true, existing: true });
   }
   expect(rows.size).toBe(1);
   expect(stored()).toEqual(before);

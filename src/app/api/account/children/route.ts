@@ -36,14 +36,14 @@ export async function POST(request: Request) {
 
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
-  // A retry of a create that succeeded answers as the first send did. The child's id is the creation id, kept for this
-  // parent alone, so finding it is the proof. Its fields are not compared: the parent may have changed the region, the
-  // name or the interests since, and the create still happened.
+  // A retry of a create that succeeded answers done, with `existing`, and changes nothing. The child's id is the creation
+  // id, kept for this parent alone, so finding it is the proof. Its fields are not compared here: the parent may have
+  // changed the child since. The form knows whether it sent different fields under this id, and then says so.
   const existingResponse = async () => {
     if (!creationId) return null;
     const { data, error } = await admin.from("children").select("id").eq("parent_id", id).eq("id", creationId).maybeSingle();
     if (error) return fail("store_failed", 502);
-    return data ? success() : null;
+    return data ? Response.json({ ok: true, existing: true } satisfies AccountResult) : null;
   };
   const success = () => Response.json({ ok: true } satisfies AccountResult);
   // Two requests at the same moment can pass this check together; the cap only has to stop a runaway script.

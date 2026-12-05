@@ -31,23 +31,12 @@ describe("a card that Stripe confirmed", () => {
   });
 
   it("gives the wait to no state without a saved card from a report: they have no results to see yet", () => {
-    for (const card of ["saved", "unconfirmed", "cancelled", "not_offered", null] as const) {
+    for (const card of ["saved", "unconfirmed", "cancelled", null] as const) {
       for (const fromReport of [true, false]) {
         if (card === "saved" && fromReport) continue;
         expect(resultCopy({ card, fromReport, delay: true }).notice).toBeNull();
       }
     }
-  });
-});
-
-describe("a card saved from a report that no longer offers the plan (UNI-346)", () => {
-  it("says no plan starts and nothing was charged, never that the card is saved, and gives the support email", () => {
-    const c = resultCopy({ card: "not_offered", fromReport: true });
-    expect(c.title).toBe("Your plan has not started.");
-    expect(c.lead).toMatch(/Nothing was charged, and no plan will start\./);
-    expect(text(c)).not.toMatch(/saved|free|workbook arrives/i);
-    expect(c.support).toBe(true);
-    expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
   });
 });
 

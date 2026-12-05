@@ -56,7 +56,8 @@ export type AccountError =
 
 /**
  * What /api/account/* answers. `linkSent`: finishing on a phone emailed the sign-in link (#63). `existing`: the parent
- * already had an account, so nothing changed: no new child, and the password stays the same (#82).
+ * already had an account, so nothing changed: no new child, and the password stays the same (#82). On Add child, the
+ * creation id was already this parent's child, so nothing changed (UNI-346).
  */
 export interface AccountResult {
   ok: boolean;
