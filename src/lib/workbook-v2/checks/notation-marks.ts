@@ -24,16 +24,22 @@ const plain = (text: string): string[] => [...text].filter((c) => c.trim() !== "
 
 /**
  * Where a mark stands in each node around it whose parts the check places: the top, the bottom or the bar of a stacked
- * fraction; the bar of a root or a mark under it; the base or the exponent of a power. Each such node has its own number,
- * also when one node object is in two places of the notation.
+ * fraction; the index, the sign, the bar of a root or a mark under it; the base or the exponent of a power. A limit or an
+ * integral sign with its limits is one unit, whose marks the check does not place. Each such node has its own number, also
+ * when one node object is in two places of the notation.
  */
-type Place = { kind: "fraction"; part: "top" | "bottom" | "bar" } | { kind: "root"; part: "under" | "bar" } | { kind: "power"; part: "base" | "exponent" };
+type Place =
+  | { kind: "fraction"; part: "top" | "bottom" | "bar" }
+  | { kind: "root"; part: "index" | "sign" | "bar" | "under" }
+  | { kind: "power"; part: "base" | "exponent" }
+  | { kind: "limit" | "integral"; part: "all" };
 type Part = Place & { node: number; text: string };
 interface Mark { mark: string; in: readonly Part[] }
 
 /** The marks that the notation must draw, in their order, each with the nodes that it is a part of. */
 function marksOf(n: Notation, around: readonly Part[], count = { nodes: 0 }): Mark[] {
-  const all = (...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: around })) : marksOf(p, around, count)));
+  const within = (at: readonly Part[], ...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: at })) : marksOf(p, at, count)));
+  const all = (...parts: (Notation | string | null)[]) => within(around, ...parts);
   /** A function that gives the parts of this node, which gets its number here. */
   const parts = () => {
     const node = count.nodes++;
@@ -57,12 +63,12 @@ function marksOf(n: Notation, around: readonly Part[], count = { nodes: 0 }): Ma
     }
     case "root": {
       const of = parts();
-      return [...all(n.index, "√"), { mark: BAR, in: of({ kind: "root", part: "bar" }) }, ...marksOf(n.radicand, of({ kind: "root", part: "under" }), count)];
+      return [...within(of({ kind: "root", part: "index" }), n.index), ...within(of({ kind: "root", part: "sign" }), "√"), { mark: BAR, in: of({ kind: "root", part: "bar" }) }, ...marksOf(n.radicand, of({ kind: "root", part: "under" }), count)];
     }
     case "abs": return all("|", n.body, "|");
     case "apply": return all(n.name, "(", ...n.args.flatMap((arg, i) => (i === 0 ? [arg] : [",", arg])), ")");
-    case "limit": return all("lim", n.variable, "→", n.to, n.body);
-    case "integral": return all("∫", n.upper, n.lower, n.body, "d", n.variable);
+    case "limit": return [...within(parts()({ kind: "limit", part: "all" }), "lim", n.variable, "→", n.to), ...all(n.body)];
+    case "integral": return [...within(parts()({ kind: "integral", part: "all" }), "∫", n.upper, n.lower), ...all(n.body, "d", n.variable)];
   }
 }
 
@@ -117,58 +123,124 @@ export function showMarks(marks: readonly string[]): string {
 }
 
 /**
- * How far a mark under a bar may stand past an end of the bar, and how far the two ends of a bar may stand from one line,
- * in points. Typst ends the bar of a fraction or a root where the widest part under it ends, and draws it level; over
- * some 2,100 drawings with 3,000 bars, the numbers of the PDF put that part less than 0.0001 points past an end, and the
- * two ends of each bar on exactly one line.
+ * Room for rounding, in points: how far a mark under a bar may stand past an end of the bar, how far the two ends of a bar
+ * may stand from one line, how far the bar of a root may start from the right side of its sign, and how far a mark may
+ * start left of the right side of the mark before it in its part. Typst ends the bar of a fraction or a root where the
+ * widest part under it ends, starts the bar of a root at its sign, draws each bar level, and puts each mark after the one
+ * before it with no kerning; over some 2,100 drawings, the numbers of the PDF put each of them less than 0.0001 points
+ * from that place.
  */
-const BAR_ROOM = 0.01;
+const ROOM = 0.01;
 /**
  * How far the line of each mark of an exponent stands above the lowest line of its base at the least, as a part of the
  * size of the base. Over the same drawings, Typst put the lowest mark of an exponent 0.12 of that size above the base at
  * the least (0.79 points for the smallest base), so this is far under it and far above rounding.
  */
 const POWER_RISE = 0.03;
+/**
+ * How far a bar may go past the marks of its fraction or root, as a part of the size of the largest of them. Typst leaves
+ * room after the last mark of some parts: 0.1 of its size round each stacked fraction, and a little after each exponent.
+ * Over the same drawings a bar went past its marks by 0.15 of that size at the most. A bar that reaches over the mark next
+ * to its fraction or root is refused with less room than this: that mark is then not to the right of it.
+ */
+const BAR_REACH = 0.3;
+/**
+ * The width of a bar at the least, as a part of the size of the largest mark of its fraction or root. Typst draws the bar
+ * of a fraction and of a root 0.068 of its size wide, and so 0.068 of the size of that mark at the least: half of that.
+ */
+const BAR_WEIGHT = 0.034;
 
 /**
- * The lines that letters stand on, the left and right ends and the size of the letters, of the inks of one mark. A stroke
- * stands where it is drawn, and has no size.
+ * The lines that letters stand on, the left and right ends, the size of the letters and the width of the strokes, of the
+ * inks of one mark. A stroke stands where it is drawn, and has no size.
  */
-function placeOf(inks: readonly PdfInk[]): { ys: number[]; xs: number[]; size: number } {
-  const each = inks.map((ink) => (ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0 } : ink.kind === "text" ? { ys: [ink.y], xs: [ink.x, ink.x + ink.w], size: ink.size } : { ys: [], xs: [], size: 0 }));
-  return { ys: each.flatMap((p) => p.ys), xs: each.flatMap((p) => p.xs), size: Math.max(0, ...each.map((p) => p.size)) };
+function placeOf(inks: readonly PdfInk[]): { ys: number[]; xs: number[]; size: number; width: number } {
+  const each = inks.map((ink) => (ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0, width: ink.width } : ink.kind === "text" ? { ys: [ink.y], xs: [ink.x, ink.x + ink.w], size: ink.size, width: Infinity } : { ys: [], xs: [], size: 0, width: Infinity }));
+  return { ys: each.flatMap((p) => p.ys), xs: each.flatMap((p) => p.xs), size: Math.max(0, ...each.map((p) => p.size)), width: Math.min(...each.map((p) => p.width)) };
 }
 
+type Placed = ReturnType<typeof placeOf>;
 /** The marks of one node in their parts, with their places. */
-type Parted = ({ name: string; part: Part["part"] } & ReturnType<typeof placeOf>)[];
+type Parted = ({ name: string; part: Part["part"] } & Placed)[];
+const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
+const rightOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.xs));
+const sizeOf = (marks: readonly Placed[]) => Math.max(0, ...marks.map((m) => m.size));
 
-/** What is wrong with the bar of a fraction or a root and the marks above and below it. */
+/**
+ * What is wrong with the bar of a fraction or a root and the marks above and below it. The bar is level and not too thin;
+ * it reaches across every mark of the top and the bottom of a fraction, or under a root, and not further than the widest of
+ * them, so that it covers no mark beside them; and the bar of a root starts at its sign.
+ */
 function barProblem(kind: "fraction" | "root", text: string, marks: Parted): string | null {
   const bar = marks.find((m) => m.part === "bar");
   if (!bar) return null;
   const node = `the ${kind} "${text}"`;
-  if (Math.abs(bar.ys[0] - bar.ys[1]) > BAR_ROOM) return `with the bar of ${node} not level`;
-  const [line, left, right] = [bar.ys[0], Math.min(...bar.xs), Math.max(...bar.xs)];
-  for (const { name, part, ys, xs } of marks) {
-    if (part === "bar") continue;
+  if (Math.abs(bar.ys[0] - bar.ys[1]) > ROOM) return `with the bar of ${node} not level`;
+  const size = sizeOf(marks);
+  if (bar.width < BAR_WEIGHT * size) return `with the bar of ${node} too thin`;
+  const [line, left, right] = [bar.ys[0], leftOf([bar]), rightOf([bar])];
+  const parts = marks.filter((m) => m.part === "top" || m.part === "bottom" || m.part === "under");
+  for (const { name, part, ys, xs } of parts) {
     if (!ys.every((y) => (part === "top" ? y < line : y > line))) return `with ${name} of ${node} on the wrong side of its bar`;
-    if (!xs.every((x) => x >= left - BAR_ROOM && x <= right + BAR_ROOM)) return `with the bar of ${node} too short to reach across ${name}`;
+    if (!xs.every((x) => x >= left - ROOM && x <= right + ROOM)) return `with the bar of ${node} too short to reach across ${name}`;
+  }
+  const sign = marks.filter((m) => m.part === "sign");
+  if (kind === "root" && Math.abs(left - rightOf(sign)) > ROOM) return `with the bar of ${node} not starting at its sign`;
+  if (right > rightOf(parts) + BAR_REACH * size || (kind === "fraction" && left < leftOf(parts) - BAR_REACH * size)) return `with the bar of ${node} too long`;
+  return null;
+}
+
+/** What is wrong with a power: each mark of its exponent stands clearly above the lowest line of its base, and to its right. */
+function powerProblem(text: string, marks: Parted): string | null {
+  const [bases, exponents] = [marks.filter((m) => m.part === "base"), marks.filter((m) => m.part === "exponent")];
+  const [line, size] = [Math.max(...bases.flatMap((m) => m.ys)), sizeOf(bases)];
+  const low = exponents.find((m) => !m.ys.every((y) => y <= line - POWER_RISE * size));
+  if (low) return `with ${low.name} of the power "${text}" not above the line of its base`;
+  return leftOf(exponents) < rightOf(bases) - ROOM ? `with the exponent of the power "${text}" not to the right of its base` : null;
+}
+
+/** One thing on a line in a part: a mark, the marks of one text of the PDF, or a node whose parts the check places. */
+type Item = { name: string } & Placed;
+
+/**
+ * The first two things of one part that do not stand from left to right in the order of the notation: in the whole
+ * notation, the top or the bottom of a fraction, the index of a root or what is under it, and the base or the exponent of
+ * a power. Each thing ends at the right side of its last mark, and the next one starts at the left side of its first mark.
+ */
+function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
+  const runs = new Map<string, { where: string; items: Map<string, Item> }>();
+  const texts = new Map<PdfInk, number>();
+  asked.forEach((mark, i) => {
+    const place = placeOf(drawn[i].inks);
+    const ink = drawn[i].inks[0];
+    if (!texts.has(ink)) texts.set(ink, texts.size);
+    [null, ...mark.in].forEach((part, j) => {
+      if (part && (part.part === "bar" || part.part === "sign" || part.part === "all")) return;
+      const child = mark.in[j];
+      const key = part ? `${part.node} ${part.part}` : "";
+      const run = runs.get(key) ?? { where: part ? ` in the ${part.kind} "${part.text}"` : "", items: new Map<string, Item>() };
+      runs.set(key, run);
+      const [id, name] = child ? [`node ${child.node}`, child.text] : [`text ${texts.get(ink)}`, mark.mark];
+      // The marks of one node or of one text of the PDF are one thing.
+      const item = run.items.get(id);
+      run.items.set(id, { ...place, name: item && !child ? item.name + name : name, xs: [...(item?.xs ?? []), ...place.xs], size: Math.max(item?.size ?? 0, place.size) });
+    });
+  });
+  for (const { where, items } of runs.values()) {
+    const all = [...items.values()];
+    for (let k = 1; k < all.length; k++) {
+      const [before, after] = [all[k - 1], all[k]];
+      if (leftOf([after]) < rightOf([before]) - ROOM) return `with "${after.name}" not to the right of "${before.name}"${where}`;
+    }
   }
   return null;
 }
 
-/** What is wrong with a power: each mark of its exponent stands clearly above the lowest line of its base. */
-function powerProblem(text: string, marks: Parted): string | null {
-  const bases = marks.filter((m) => m.part === "base");
-  const [line, size] = [Math.max(...bases.flatMap((m) => m.ys)), Math.max(...bases.map((m) => m.size))];
-  const low = marks.find((m) => m.part === "exponent" && !m.ys.every((y) => y <= line - POWER_RISE * size));
-  return low ? `with ${low.name} of the power "${text}" not above the line of its base` : null;
-}
-
 /**
  * The first node whose parts are not where a reader finds them: the top of each stacked fraction above its bar and the
- * bottom below it, the marks under the bar of a root below it, each bar level and reaching across all of them, and the
- * exponent of each power above its base. The drawn marks are the same as the notation's.
+ * bottom below it, the marks under the bar of a root below it, each bar level, thick enough and reaching across all of
+ * them and no further, the exponent of each power above its base and right of it, and the things of each part from left
+ * to right. The drawn marks are the same as the notation's.
  */
 function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
   const nodes = new Map<number, { kind: Place["kind"]; text: string; marks: Parted }>();
@@ -181,10 +253,10 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
     }
   });
   for (const { kind, text, marks } of nodes.values()) {
-    const problem = kind === "power" ? powerProblem(text, marks) : barProblem(kind, text, marks);
+    const problem = kind === "power" ? powerProblem(text, marks) : kind === "fraction" || kind === "root" ? barProblem(kind, text, marks) : null;
     if (problem) return problem;
   }
-  return null;
+  return orderProblem(asked, drawn);
 }
 
 /**

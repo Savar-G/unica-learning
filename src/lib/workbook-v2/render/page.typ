@@ -101,14 +101,23 @@
 }
 #let equation(n, display) = math.equation(block: false, if display { math.display(note(n)) } else { math.inline(note(n)) })
 
+// The height of a line of text: a box of no width that goes as far above and below the line as the text of a flow. With
+// it, a line of a flow that holds only notation is as high as a line of its text, as the fit check measures it.
+#let strut = context {
+  let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height
+  box(width: 0pt, height: line("ascender", "descender"), baseline: line("ascender", "descender") - line("ascender", "baseline"))
+}
+
 // Draws notation in one box on the line. For the report it says which notation came out, where its box starts, how large
 // it is, and for a piece of a flow the line that it stands in, measured with the text of the flow.
 #let drawn-math(n, display, in-flow) = {
   // The box of notation is the ink it draws, so that nothing of it is outside the size that the checks measure.
   let eq = { set text(top-edge: "bounds", bottom-edge: "bounds"); equation(n, display) }
-  if not reports { return box(eq) }
+  // In a flow, the box of notation is inside a box with the strut, so that the box itself still starts at the top of the ink.
+  let line-of(body) = if in-flow { box(strut + body) } else { body }
+  if not reports { return line-of(box(eq)) }
   end-of(<start>)
-  box(context {
+  line-of(box(context {
     let at = here().position()
     let size = measure(eq)
     let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height / 1pt
@@ -126,7 +135,7 @@
         (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise, fall: line("ascender", "descender") - rise)
       },
     )) <drawn>]
-  } + eq)
+  } + eq))
   end-of(<end>)
 }
 

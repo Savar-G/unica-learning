@@ -330,6 +330,40 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(changed(3, (ink) => (ink.kind === "text" && pieces.includes(ink) && ink.y < lowest ? { ...ink, y: ink.y - 20 } : ink))).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
   });
 
+  it("refuses a PDF whose marks are out of their order from left to right, or whose bar is too thin", async () => {
+    const y = { kind: "var", name: "y" } as const;
+    const pages = pagesOf([
+      { kind: "row", items: [{ kind: "root", radicand: num("2"), index: null }, { kind: "sign", sign: "+" }, num("3")] },
+      { kind: "row", items: [{ kind: "power", base: x, exponent: num("3") }, { kind: "sign", sign: "+" }, { kind: "power", base: y, exponent: num("2") }] },
+      { kind: "root", radicand: num("12"), index: null },
+      { kind: "frac", form: "stacked", num: num("12"), den: num("34") },
+    ]);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect(checkPdfPages(pages, placed, read)).toEqual([]);
+    const changed = (page: number, change: (ink: PdfInk) => PdfInk) => checkPdfPages([pages[page]], placed, [{ ...read[page], ink: read[page].ink.map(change) }]);
+    /** The characters of the math font on a page with this text, and its first stroke. */
+    const math = (page: number, text: string) => read[page].ink.filter((ink): ink is PdfInk & { kind: "text" } => ink.kind === "text" && ink.font.startsWith("STIXTwoMath") && ink.text === text);
+    const bar = (page: number) => read[page].ink.find((ink): ink is PdfInk & { kind: "line" } => ink.kind === "line");
+    /** The page with the x of two characters in each other's places, drawn in the same order. */
+    const swapped = (page: number, a: PdfInk & { kind: "text" }, b: PdfInk & { kind: "text" }) => changed(page, (ink) => (ink === a ? { ...ink, x: b.x } : ink === b ? { ...ink, x: a.x } : ink));
+    // The bar of √(2) drawn on to the right side of the 3, so that it reads √(2 + 3); and drawn only 0.5 points over the +.
+    const [[plus], [three]] = [math(0, "+"), math(0, "3")];
+    const longer = (end: number) => changed(0, (ink) => (ink === bar(0) && ink.kind === "line" ? { ...ink, to: { ...ink.to, x: end } } : ink));
+    expect(longer(three.x + three.w)).toEqual(['Page 381: the PDF draws the notation "√(2) + 3" with the bar of the root "√(2)" too long.']);
+    expect(longer(plus.x + 0.5)).toEqual(['Page 381: the PDF draws the notation "√(2) + 3" with "+" not to the right of "√(2)".']);
+    // The 3 and the 2 of x^3 + y^2 in each other's places, so that it reads x^2 + y^3.
+    expect(swapped(1, math(1, "3")[0], math(1, "2")[0])).toEqual(['Page 381: the PDF draws the notation "x^3 + y^2" with the exponent of the power "y^2" not to the right of its base.']);
+    // The 1 and the 2 of √(12) and of the top of 12⁄34 in each other's places, so that they read 21.
+    expect(swapped(2, math(2, "1")[0], math(2, "2")[0])).toEqual(['Page 381: the PDF draws the notation "√(12)" with "2" not to the right of "1" in the root "√(12)".']);
+    expect(swapped(3, math(3, "1")[0], math(3, "2")[0])).toEqual(['Page 381: the PDF draws the notation "12⁄34" with "2" not to the right of "1" in the fraction "12⁄34".']);
+    // The bar of 12⁄34 0.001 points wide, where Typst draws it 1.224 points wide.
+    expect(bar(3)?.width).toBeCloseTo(1.224, 6);
+    expect(changed(3, (ink) => (ink === bar(3) && ink.kind === "line" ? { ...ink, width: 0.001 } : ink))).toEqual(['Page 381: the PDF draws the notation "12⁄34" with the bar of the fraction "12⁄34" too thin.']);
+  });
+
   it("wants the characters of the nodes of the model, not of the report, when two notations have one text", async () => {
     // x^(2 + 3) with a group in its power, and with a bare sum: one text, and Typst draws brackets only for the group.
     const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };
@@ -379,6 +413,18 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     ["a long inline expression in a story line", () => withStory([...words("Find"), notationToken({ kind: "row", items: Array.from({ length: 21 }, (_, i) => (i % 2 === 0 ? num("123456") : { kind: "sign", sign: "+" })) }), ...words("now.")]), /the token "123456 \+ .* \+ 123456" of "slot-story" is [\d.]+ points wide and its place is 440/],
   ])("fails %s, naming its slot", async (_name, page, problem) => {
     expect((await fitOf(renderer, page())).join("\n")).toMatch(problem);
+  });
+
+  it("puts a line of a story that holds only notation where a line of its text goes", async () => {
+    // In a story 60 points wide, x^2 and "notebooks" go on two lines: the first line holds only notation.
+    const page = framePage();
+    const narrow: PageModel = { ...page, regions: [...page.regions, storySlot(page, "slot-story", { ...STORY_RECT, w: 60 }, [notationToken({ kind: "power", base: x, exponent: num("2") }), wordToken("notebooks")])] };
+    const { pdf, texts } = await renderer.render([narrow]);
+    const placed = placeTexts([narrow], texts);
+    const [power, word] = placed.flows[0].pieces.map((piece) => piece.drawn.start.y);
+    expect(word).toBeGreaterThan(power);
+    expect([...placed.problems, ...checkFit(placed)]).toEqual([]);
+    expect(checkPdf([narrow], placed, pdf)).toEqual([]);
   });
 
   it("fails a stacked fraction that is taller than a line of a story", async () => {
