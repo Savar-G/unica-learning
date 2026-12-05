@@ -36,7 +36,7 @@ function model(q: Question) {
     return {
       prompt: `Parallel to y=${polynomial(-2 * n, 1)} at (1,2); y`,
       value: polynomial(-2 * n, n + 2),
-      steps: [`${1 - n} - 1 = ${-n}`, `2 - (${-n}) × 1 = ${n + 2}`],
+      steps: [`(${-n}) × 1 = ${-n}`, `2 - (${-n}) × 1 = ${n + 2}`],
     };
   }
   const { numerator, b, y1, y2 } = alongPoints(n);
@@ -50,6 +50,14 @@ function model(q: Question) {
   };
 }
 
+function readPolynomial(twiceSlope: number, intercept: number): string {
+  if (twiceSlope === 0) return String(intercept);
+  const slope = twiceSlope / 2;
+  const term = slope === 1 ? "x" : slope === -1 ? "-x" :
+    Number.isInteger(slope) ? `${slope}x` : `${twiceSlope}/2x`;
+  return term + (intercept === 0 ? "" : intercept < 0 ? String(intercept) : `+${intercept}`);
+}
+
 function readLine(prompt: string): { question: Question; value: string } | null {
   const points = /^Line \((2),(0|-?[1-9]\d*)\),\((6),(0|-?[1-9]\d*)\); y$/.exec(prompt);
   if (points) {
@@ -58,13 +66,13 @@ function readLine(prompt: string): { question: Question; value: string } | null 
     const size = (Math.abs(twiceSlope) + 1) / 2;
     const offset = y2 - twiceSlope * x2 / 2;
     if (twiceSlope !== (2 * size - 1) * (size % 2 === 0 ? -1 : 1) || offset !== 2 - size % 4) return null;
-    return { question: { mode: "fractional", size }, value: polynomial(twiceSlope, offset) };
+    return { question: { mode: "fractional", size }, value: readPolynomial(twiceSlope, offset) };
   }
   const parallel = /^Parallel to y=(-(?:[2-9]\d*)?)x\+1 at \((1),(2)\); y$/.exec(prompt);
   if (parallel) {
     const coefficient = parallel[1] === "-" ? -1 : Number(parallel[1]);
     const offset = Number(parallel[3]) - coefficient * Number(parallel[2]);
-    return { question: { mode: "parallel", size: -coefficient }, value: polynomial(2 * coefficient, offset) };
+    return { question: { mode: "parallel", size: -coefficient }, value: readPolynomial(2 * coefficient, offset) };
   }
   const vertical = /^Line \((-[1-9]\d*),1\),\((-[1-9]\d*),4\); x$/.exec(prompt);
   return vertical && vertical[1] === vertical[2]
@@ -73,13 +81,12 @@ function readLine(prompt: string): { question: Question; value: string } | null 
 }
 
 function makeShape(id: string, modes: readonly string[], answerKind: AnswerKind, sizeBounds = bounds): Shape<Limits, Question> {
-  const answerOf = (value: string): Answer => ({ parts: [{ name: "answer", kind: answerKind, value }] });
-  const answer = (q: Question) => answerOf(model(q).value);
+  const answer = (q: Question): Answer => ({ parts: [{ name: q.mode === "vertical" ? "x" : "answer", kind: answerKind, value: model(q).value }] });
   const list = ({ mode, size }: Limits) => (mode === undefined || mode === "any" ? modes : [mode]).flatMap((m) =>
     Array.from({ length: size.max - size.min + 1 }, (_, i) => ({ mode: m, size: size.min + i })),
   );
   return {
-    id, version: 1, answerKind,
+    id, version: 2, answerKind,
     readLimits: (raw) => readLimitsThat<Limits>(
       readLimitFields(raw, { size: sizeBounds }, modes.length === 1 ? {} : { mode: [...modes, "any"] }),
       (l) => list(l).length,
@@ -91,7 +98,9 @@ function makeShape(id: string, modes: readonly string[], answerKind: AnswerKind,
       width: (q) => model(q).prompt.length,
     }),
     answer,
-    face: (q) => expressionFace(model(q).prompt),
+    face: (q) => q.mode === "vertical"
+      ? { kind: "equation", tokens: [{ text: model(q).prompt }, { text: "=" }, { blank: "x" }] }
+      : expressionFace(model(q).prompt),
     steps(q) {
       const { steps, value } = model(q);
       return [...steps, value].map((text) => ({ text, marks: [] }));
@@ -103,7 +112,7 @@ function makeShape(id: string, modes: readonly string[], answerKind: AnswerKind,
       if (!read) return null;
       const { question, value } = read;
       if (!modes.includes(question.mode) || !Number.isInteger(question.size) || question.size < sizeBounds.min || question.size > sizeBounds.max) return null;
-      return { question, answer: answerOf(value) };
+      return { question, answer: { parts: [{ name: question.mode === "vertical" ? "x" : "answer", kind: answerKind, value }] } };
     },
   };
 }

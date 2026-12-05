@@ -6,7 +6,7 @@ const limits = { size: { min: 1, max: 16 } };
 function entry(size: number) {
   const x = String(-size);
   const prompt = `Line (${x},1),(${x},4); x`;
-  const answer: Answer = { parts: [{ name: "answer", kind: "signed-number", value: x }] };
+  const answer: Answer = { parts: [{ name: "x", kind: "signed-number", value: x }] };
   return {
     prompt, answer, steps: [said(`(${x}) + 0 = ${x}`), said(x)],
     features: { size }, widths: { characters: prompt.length },

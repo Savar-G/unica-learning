@@ -14,7 +14,7 @@ function entry(mode: Mode, n: number) {
     : `${numerator}/2x` + (offset ? offset > 0 ? `+${offset}` : String(offset) : "");
   const prompt = mode === "parallel" ? `Parallel to y=${n === 1 ? "-x" : `-${n}x`}+1 at (1,2); y`
     : `Line (2,${first}),(6,${second}); y`;
-  const work = mode === "parallel" ? [`${1 - n} - 1 = ${-n}`, `2 - (${-n}) × 1 = ${n + 2}`]
+  const work = mode === "parallel" ? [`(${-n}) × 1 = ${-n}`, `2 - (${-n}) × 1 = ${n + 2}`]
     : [`((${second}) - (${first})) ÷ 4 = ${numerator}/2`, `(${first}) - (${numerator}/2) × 2 = ${offset}`];
   const answer: Answer = { parts: [{ name: "answer", kind: "simplified-expression", value: output }] };
   return { prompt, answer, steps: [...work, output].map(said), features: { mode, size: n }, widths: { characters: prompt.length } };
