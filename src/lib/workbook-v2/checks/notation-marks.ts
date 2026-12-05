@@ -248,7 +248,7 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
   if (kind === "root" && Math.abs(left - rightOf(sign)) > ROOM) return `with the bar of ${node} not starting at its sign`;
   if (right > rightOf(parts) + BAR_REACH * size || (kind === "fraction" && left < leftOf(parts) - BAR_REACH * size)) return `with the bar of ${node} too long`;
   const index = marks.filter((m) => m.part === "index");
-  if (index.length > 0 && (rightOf(index) > rightOf(sign) - INDEX_LEFT * sizeOf(sign) || Math.max(...index.flatMap((m) => m.ys)) > Math.max(...parts.flatMap((m) => m.ys)) - INDEX_RISE * sizeOf(sign))) return `with the index of ${node} not above the left of its sign`;
+  if (index.length > 0 && (rightOf(index) > rightOf(sign) - INDEX_LEFT * sizeOf(sign) || Math.max(...index.flatMap((m) => m.lines)) > Math.max(...parts.flatMap((m) => m.ys)) - INDEX_RISE * sizeOf(sign))) return `with the index of ${node} not above the left of its sign`;
   return null;
 }
 
@@ -256,7 +256,7 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
 function powerProblem(text: string, marks: Parted): string | null {
   const [bases, exponents] = [marks.filter((m) => m.part === "base"), marks.filter((m) => m.part === "exponent")];
   const [line, size] = [Math.max(...bases.flatMap((m) => m.ys)), sizeOf(bases)];
-  const low = exponents.find((m) => !m.ys.every((y) => y <= line - POWER_RISE * size));
+  const low = exponents.find((m) => !m.lines.every((y) => y <= line - POWER_RISE * size));
   if (low) return `with ${low.name} of the power "${text}" not above the line of its base`;
   return leftOf(exponents) < rightOf(bases) - ROOM ? `with the exponent of the power "${text}" not to the right of its base` : null;
 }
