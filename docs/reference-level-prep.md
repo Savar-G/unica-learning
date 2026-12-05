@@ -53,6 +53,8 @@ Every gap of every method record is listed with plain words, the hints, and high
 
 A photographed worked method closes the step in the method records. An approved Unica example closes it in the report. Add its review card ID, topic number, method step ID and approval date to `worked-examples.json`, then rebuild. The report moves matching `no_method` entries into `filled`. Keep pending examples and review materials in the private review files.
 
+Standalone review pages can import `verticalExampleCss`, `renderColumnExample` and `renderDivisionExample` from `src/lib/reference-level-prep/vertical-example.ts`. Include the CSS once per page. The renderer uses one digit per place-value column and counts carry and borrow marks from the ones column at zero.
+
 ## Shape map
 
 Every source item (including non-arithmetic items with `expr: null`) is counted. For each arithmetic/chain/missing item, code prints it in the row format of candidate B2 shapes, calls `solveAgain`, and compares the real `shape.face(question)` against the source layout, per-item response fields, and work-line requirements (catching mental-steps bracket division vs written `workLines > 0` and vertical `sequence` vs horizontal chains). Word problems are verified through `storyItem`, `storyShape.face`, `storyShape.answer`, unit checks, and response-area counts. Every source item is accounted for: `mappedItems + missingItems = totalItems`. The code does not change `src/lib/workbook-v2/`.
