@@ -356,6 +356,14 @@ describe("the Home (#560, #1003)", () => {
     expect(view?.onTheWay).toBe(2);
   });
 
+  it.each(["Calc 1", "Calc 2"])("names a delivered %s book, which has no level number, by workbooks.level_name", async (levelName) => {
+    const [first] = delivered.workbooks;
+    const view = await read({ workbooks: [{ ...first, levelData: { generator: "v2", levels: [], levelName } }] });
+    expect(view?.workbook?.levelLabel).toBe(levelName);
+    const unnamed = await read({ workbooks: [{ ...first, levelData: { generator: "v2", levels: [], levelName: null } }] });
+    expect(unnamed?.workbook?.levelLabel).toBeUndefined();
+  });
+
   it("before any book is delivered: no week and no card; the mailed book is on its way", async () => {
     const view = await read({ deliveries: [] });
     expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null });

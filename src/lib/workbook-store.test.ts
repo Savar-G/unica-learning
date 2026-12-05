@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { QUESTION_PACKAGE_VERSION, type Item } from "@/lib/question-package";
-import type { WorkbookInput, WorkbookRendering, WorkbookStore } from "@/lib/workbook-content";
+import { workbookLevelsText, type WorkbookInput, type WorkbookRendering, type WorkbookStore } from "@/lib/workbook-content";
 import {
   buildPrintContract,
   printedRevision,
@@ -478,6 +478,18 @@ describe.each(stores)("the %s workbook store", (_name, make) => {
       for (const [r, reason] of cases) expect(await store.saveRendering(r)).toEqual({ status: "refused", reason });
       expect(await store.workbook(WORKBOOK)).toEqual(before);
     });
+  });
+});
+
+describe("the Supabase workbook store reading a Calc book's level (UNI-335)", () => {
+  it("reads workbooks.level_name for a book with no level number, and shows it where the levels go", async () => {
+    const { store, tables } = supabase();
+    await store.write(sample());
+    Object.assign(tables.workbooks[0], { levels: [], level_name: "Calc 1" });
+    const book = await store.workbook(WORKBOOK);
+    expect(book).toMatchObject({ levels: [], levelName: "Calc 1" });
+    expect(workbookLevelsText(book!)).toBe("Calc 1");
+    expect([workbookLevelsText({ levels: [3, 4] }), workbookLevelsText({ levels: [] })]).toEqual(["U3, U4", ""]);
   });
 });
 

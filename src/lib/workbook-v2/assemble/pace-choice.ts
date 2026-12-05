@@ -15,9 +15,9 @@ export interface PacePreference { choice: PaceChoice; range: PaceRange }
  * Starting pace bands, keyed by the level name stored in the snapshot.
  */
 export const PACE_RANGES: readonly { names: readonly string[]; range: PaceRange }[] = [
-  { names: ["2", "3", "4", "5", "6"], range: { min: 8, max: 10 } },
+  { names: ["1", "2", "3", "4", "5", "6"], range: { min: 8, max: 10 } },
   { names: ["7", "8", "9"], range: { min: 6, max: 8 } },
-  { names: ["10", "11", "12"], range: { min: 4, max: 6 } },
+  { names: ["10", "11", "12", "Calc 1", "Calc 2"], range: { min: 4, max: 6 } },
 ];
 
 export const isPaceChoice = (value: unknown): value is PaceChoice => typeof value === "string" && (PACE_CHOICES as readonly string[]).includes(value);

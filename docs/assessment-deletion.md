@@ -504,3 +504,9 @@ Hosted checks on 5 November 2026, all rolled back: `supabase/tests/child_delete.
 ### Assessment merge integration
 
 The child-deletion branch includes assessment PR #658 at main `59af67dc`. The only conflict was the generated database types. The hosted generator reproduced the prior child candidate types exactly. The child worker, monthly claim code and email-scope SQL are unchanged. Assessment copies retain the explicit unknown-response marker and still remove arbitrary free text. The focused copy and child-worker checks passed 35 tests across four files. The full integrated gate on Savars-MacBook-Pro-5.local passed 16,288 tests across 417 files, with one optional render skip. Lint and the production build exited 0. Provider and hosted contention limits above remain.
+
+## Assessment v2 attempts (UNI-318)
+
+A claimed `assessment_v2_attempts` row has `parent_id` and `child_id`. Both foreign keys cascade, so family deletion and child deletion remove the attempt, and the cascade on `assessment_v2_answers.attempt_id` removes its answers. The table carries `fence_family_write` and `fence_child_delete_write`, so a claim cannot link a test to a family or child being deleted. Child deletion makes no test copy of a v2 attempt.
+
+An unclaimed attempt (`parent_id is null`) holds no name and no email (D-348). It is deleted 7 days after `started_at` by the service-only `delete_expired_unclaimed_v2_attempts(p_cutoff, p_limit)` (migration `20261204172500_assessment_v2_unclaimed_cleanup.sql`), in batches of at most 1,000, oldest first. It never deletes a claimed row. The daily `/api/child-deletions` job runs a bounded pass after the child retries and reports `unclaimedV2Deleted`; a cleanup failure never hides the child counts. `/api/assessment-v2/cleanup` runs the same pass with `CRON_SECRET`, and `?dry=1` only counts the due rows (`count_expired_unclaimed_v2_attempts`). Code: `src/lib/assessment-v2-attempt/cleanup.ts`.

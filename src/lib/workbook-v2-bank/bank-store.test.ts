@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { checkDraft } from "./draft";
 import { importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
-import { fakeBankSupabase, synthDraft, withExtraQuestions } from "./store.fixtures";
+import { fakeBankSupabase, named, synthDraft, withExtraQuestions } from "./store.fixtures";
 import { BANK_PAGE_ROWS, supabaseBankStore } from "./supabase-store";
 import type { BankStore, LevelRows } from "./types";
 
@@ -65,6 +65,24 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
       expect(story?.basis).toEqual({ sheet: { note: "Invented sheet: word problems." }, rows: { "one-step": { note: "Invented row: one step, one of them a half." } } });
     }, timeout);
 
+    it("lists every level with its name, place on the ladder and state, lowest place first", async () => {
+      const store = makeStore();
+      const [top, high, low] = [named(draftFor(), "12"), named(draftFor(), "9"), named(draftFor(), "2")];
+      // Imported in neither ladder order nor name order ("12", "2", "9"): the list is in ladder order.
+      for (const draft of [top, high, low]) await importDraft(draft, store);
+      const listed = async () => (await store.readLevels()).map((level) => level.display_name);
+      expect(await listed()).toEqual(["2", "9", "12"]);
+      const rows = await store.readLevel(levelOf(high));
+      if (!rows.level) throw new Error("no level");
+      // An admin edit renames the level and moves it up the ladder; the list follows the place, never the name.
+      expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level, display_name: "Calc 1", position: 13 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
+      expect(await store.readLevels()).toEqual([
+        { id: levelOf(low), display_name: "2", position: 2, status: "draft" },
+        { id: levelOf(top), display_name: "12", position: 12, status: "draft" },
+        { id: levelOf(high), display_name: "Calc 1", position: 13, status: "draft" },
+      ]);
+    }, timeout);
+
     it("keeps every revision on a re-import with no change", async () => {
       const store = makeStore();
       const draft = draftFor();
@@ -75,6 +93,38 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
       expect(revisions(after)).toEqual(revisions(before));
       expect(after.version).not.toEqual(before.version);
       expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
+    }, timeout);
+
+    it("keeps the groups of a draft's level and its topics' builds-on links, and a later draft replaces them", async () => {
+      const store = makeStore();
+      const draft = draftFor();
+      (draft.level as Rec).groups = [{ keyTopic: 1 }];
+      recs(draft.topics)[0].buildsOn = ["2-18", "1-20"];
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
+      const without = structuredClone(draft);
+      Reflect.deleteProperty(without.level as Rec, "groups");
+      Reflect.deleteProperty(recs(without.topics)[0], "buildsOn");
+      expect(await importDraft(without, store)).toMatchObject({ ok: true, counts: { added: 0, changed: 0, retired: 0 } });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(without);
+    }, timeout);
+
+    it("keeps the test rows of a draft's topics, refuses a tested flag in a draft, and a later draft replaces the rows", async () => {
+      const store = makeStore();
+      const draft = draftFor();
+      recs(draft.topics)[0].test = [
+        { id: "sevens", shape: "fact.mul", limits: { tables: [7], second: { min: 0, max: 10 }, result: { min: 0, max: 100 }, order: "mixed" }, form: "number" },
+        { id: "typed", prompt: "3/4 - 1/4 =", entries: [{ by: "Ana", answer: ["1", "2"] }, { by: "Ben", answer: ["1", "2"] }], form: "fraction", lowestTerms: true },
+      ];
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(draft);
+      const flagged = structuredClone(draft);
+      recs(flagged.topics)[0].tested = true;
+      expect(await importDraft(flagged, store)).toEqual({ ok: false, problems: [`Topic "${String(recs(draft.topics)[0].id)}": tested is set by the freeze, so a draft leaves it out.`] });
+      const without = structuredClone(draft);
+      Reflect.deleteProperty(recs(without.topics)[0], "test");
+      expect(await importDraft(without, store)).toMatchObject({ ok: true, counts: { added: 0, changed: 0, retired: 0 } });
+      expect(await store.exportLevelDraft(levelOf(draft))).toStrictEqual(without);
     }, timeout);
 
     it("bumps the revision of each edited sheet, question and scenario, and of nothing else", async () => {

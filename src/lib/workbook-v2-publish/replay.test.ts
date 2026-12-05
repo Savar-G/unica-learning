@@ -4,9 +4,10 @@ import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
-import { CHILD, memory, deps, request } from "./publish.fixtures";
+import { CHILD, memory, deps, lateRequest, request } from "./publish.fixtures";
 import { bookInput } from "./input";
 import { replayBook, type ReplayCause, type ReplayExpected } from "./replay";
 
@@ -44,6 +45,33 @@ describe("replay", () => {
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("54802dc36cfcf0bf5aa7ea1808230d73b5de0dd228cf0ce93dc43084b7e601e7");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("5376c838276c6d0fab3c0a831b1b6ea80835f85f9d031eaa839af6e3afdbea88");
     expect(sha256(result.pdf)).toBe("4f6d157ce8dee271909fc76b12ea194e7640273a001f285adf7b13b16cccb006");
+  });
+
+  it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {
+    const { store, files } = memory();
+    // 6 pages a day from topic 19: 6 days of 3 sheets and a last day of 2, the last sheet of the level.
+    const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6));
+    if (result.status !== "published") throw new Error(JSON.stringify(result));
+    const book = (await store.storedBook(result.record.workbookId))!;
+    const short = JSON.parse(new TextDecoder().decode((await files.get(book.inputPath))!)) as { checks: unknown };
+    expect(short.checks).toEqual(wholeBook(6));
+    const same: ReplayExpected = { ...book, pdfSha256: book.pdfSha256!, pageSha256s: book.pages.map((p) => p.imageSha256!) };
+    expect(await replayBook(short, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 40 });
+  });
+
+  it("publishes and replays a Calc 1 book byte for byte", async () => {
+    const { store, files } = memory();
+    const calc = request({ requestKey: "test-calc-book-0001" });
+    const snapshot = calc.snapshot as { level: { name: string }; topics: { code: string }[] };
+    snapshot.level.name = "Calc 1";
+    for (const topic of snapshot.topics) topic.code = `Calc 1-${topic.code.split("-")[1]}`;
+    const result = await publishV2Book(deps(store, files), calc);
+    if (result.status !== "published") throw new Error(JSON.stringify(result));
+    const book = (await store.storedBook(result.record.workbookId))!;
+    const input = JSON.parse(new TextDecoder().decode((await files.get(book.inputPath))!)) as { snapshot: { level: { name: string } } };
+    expect(input.snapshot.level.name).toBe("Calc 1");
+    const same: ReplayExpected = { ...book, pdfSha256: book.pdfSha256!, pageSha256s: book.pages.map((p) => p.imageSha256!) };
+    expect(await replayBook(input, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 8 });
   });
 
   it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15"])("names the archived engine before drawing a book saved with %s", async (version) => {

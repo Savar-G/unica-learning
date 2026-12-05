@@ -208,7 +208,7 @@ describe("refusals before the job", () => {
   });
 
   it("refuses a level with no confirmed pace", async () => {
-    expect(await makeBook(setup({ policy: { levelConfig: () => null } }), CHILD)).toMatchObject({ status: "refused", reason: "no-pace" });
+    expect(await makeBook(setup({ policy: { levelConfig: () => null } }), CHILD)).toMatchObject({ status: "refused", reason: "no-pace", problems: [expect.stringMatching(/^Level \d+ has no confirmed pace\.$/)] });
     expect(w.reports).toEqual(["position"]);
   });
 
@@ -465,7 +465,9 @@ describe("the policy defaults", () => {
     expect(pooledMinutesPerPage([{ minutes: 20, pages: 4 }, { minutes: 10, pages: 6 }])).toBe(3);
     expect(pooledMinutesPerPage([])).toBeNaN();
     expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("3")).toEqual({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 });
-    expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("1")).toBeNull();
+    expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("1")).toEqual({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 });
+    expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("Calc 1")).toEqual({ pagesPerDay: 5, minutesPerPage: 6, masteryPercent: 80 });
+    expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("13")).toBeNull();
     expect(DEFAULT_NEXT_BOOK_POLICY.paceRange("3")).toEqual({ min: 8, max: 10 });
     expect(PACE_CHOICE_OF).toEqual({ fewer: "fewer", same: "keep", more: "more" });
   });

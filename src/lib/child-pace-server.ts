@@ -4,19 +4,29 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { paceChoiceState, type PaceChoiceState } from "@/lib/child-pace";
 import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
+import { bookLevelName } from "@/lib/workbook-v2-bank/level-names";
 
 type Db = SupabaseClient<Database>;
 
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1;
 
+/** The level name that an allocation keeps (Calc 1, Calc 2, or the number of its one level), or null. */
+function allocatedName(allocation: unknown): string | null {
+  if (typeof allocation !== "object" || allocation === null || Array.isArray(allocation)) return null;
+  const { levels, levelName } = allocation as Record<string, unknown>;
+  if (!Array.isArray(levels) || !levels.every(isCount)) return null;
+  return bookLevelName(levels, typeof levelName === "string" ? levelName : undefined);
+}
+
 /**
  * The child's last book that is planned or issued, from the books (any status) and the allocations of a book that is
- * not published yet: its number, level and pages a day. Null when the child has no v2 book, or the newest book is not a
- * v2 book of one level (an older book has no pace that a choice could move).
+ * not published yet: its number, level name and pages a day. Null when the child has no v2 book, or the newest book is
+ * not a v2 book of one level (an older book has no pace that a choice could move). A book of Calc 1 or Calc 2 has no
+ * level number; workbooks.level_name (and, before it is published, its allocation) keeps its name.
  */
-async function lastBook(admin: Db, parent: string, childId: string): Promise<{ number: number; level: number; pagesPerDay: number } | null> {
+async function lastBook(admin: Db, parent: string, childId: string): Promise<{ number: number; levelName: string; pagesPerDay: number } | null> {
   const [books, allocations] = await Promise.all([
-    admin.from("workbooks").select("number, generator, levels, pages_per_day").eq("parent_id", parent).eq("child_id", childId).order("number", { ascending: false }).limit(1),
+    admin.from("workbooks").select("number, generator, levels, level_name, pages_per_day").eq("parent_id", parent).eq("child_id", childId).order("number", { ascending: false }).limit(1),
     admin.from("workbook_v2_allocations").select("workbook_number, allocation").eq("parent_id", parent).eq("child_id", childId).order("workbook_number", { ascending: false }).limit(1),
   ]);
   if (books.error || allocations.error) {
@@ -24,13 +34,14 @@ async function lastBook(admin: Db, parent: string, childId: string): Promise<{ n
     return null;
   }
   const book = books.data?.[0], allocation = allocations.data?.[0];
-  const fromAllocation = allocation && typeof allocation.allocation === "object" && allocation.allocation !== null && !Array.isArray(allocation.allocation) ? allocation.allocation : null;
+  const allocated = allocation ? allocatedName(allocation.allocation) : null;
   if (allocation && allocation.workbook_number > (book?.number ?? 0)) {
-    const levels = fromAllocation?.levels, pagesPerDay = fromAllocation?.pagesPerDay;
-    return Array.isArray(levels) && levels.length === 1 && isCount(levels[0]) && isCount(pagesPerDay) ? { number: allocation.workbook_number, level: levels[0], pagesPerDay } : null;
+    const pagesPerDay = (allocation.allocation as { pagesPerDay?: unknown } | null)?.pagesPerDay;
+    return allocated !== null && isCount(pagesPerDay) ? { number: allocation.workbook_number, levelName: allocated, pagesPerDay } : null;
   }
-  if (!book || book.generator !== "v2" || book.levels.length !== 1 || !isCount(book.pages_per_day)) return null;
-  return { number: book.number, level: book.levels[0], pagesPerDay: book.pages_per_day };
+  if (!book || book.generator !== "v2" || !isCount(book.pages_per_day)) return null;
+  const levelName = bookLevelName(book.levels, book.level_name);
+  return levelName === null ? null : { number: book.number, levelName, pagesPerDay: book.pages_per_day };
 }
 
 /** What the dashboard shows for one child, or null when there is nothing to choose (see `paceChoiceState`). A failed read is null. */
@@ -40,7 +51,7 @@ export async function readPaceChoice(admin: Db, parent: string, childId: string)
     admin.from("children").select("next_pace_choice, next_pace_book").eq("id", childId).eq("parent_id", parent).maybeSingle(),
   ]);
   if (!last || row.error || !row.data) return null;
-  return paceChoiceState({ levelName: String(last.level), lastBook: last.number, lastPagesPerDay: last.pagesPerDay, saved: { choice: row.data.next_pace_choice, book: row.data.next_pace_book } });
+  return paceChoiceState({ levelName: last.levelName, lastBook: last.number, lastPagesPerDay: last.pagesPerDay, saved: { choice: row.data.next_pace_choice, book: row.data.next_pace_book } });
 }
 
 export type SavePaceResult = { ok: true; state: PaceChoiceState } | { ok: false; error: "unavailable" | "stale" | "store_failed" };

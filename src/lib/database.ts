@@ -45,7 +45,10 @@ export type { Json };
 // 1. What a column holds where the schema says less: a check constraint limits a text column to a few values, and a
 // jsonb column holds the type the site writes to it. Each entry keeps the column's null; a column that is not jsonb
 // can only narrow. Reads, inserts and updates of these columns take these types.
-type Tbls = Generated["public"]["Tables"];
+// The Supabase CLI (2.118+) types a NOT NULL json or jsonb column as NonNullable<Json>; reads and writes keep it Json.
+type JsonColumns<T> = { [C in keyof T]: NonNullable<Json> extends T[C] ? T[C] | null : T[C] };
+type GenTbls = Generated["public"]["Tables"];
+type Tbls = { [N in keyof GenTbls]: { [P in keyof GenTbls[N]]: P extends "Row" | "Insert" | "Update" ? JsonColumns<GenTbls[N][P]> : GenTbls[N][P] } };
 type ColumnTypes = KnownColumns<{
   ad_visit_steps: { step: AdStep };
   anonymous_tests: { copy: AnonymousTestCopy };
@@ -112,12 +115,7 @@ type KnownColumns<T extends { [N in keyof T]: N extends keyof Tbls ? { [C in key
 type ApplyColumnTypes<T, C> = { [K in keyof T]: K extends keyof C ? C[K] : T[K] };
 type DbTables = {
   [N in keyof Tbls]: N extends keyof ColumnTypes
-    ? {
-      Row: ApplyColumnTypes<Tbls[N]["Row"], ColumnTypes[N]>;
-      Insert: ApplyColumnTypes<Tbls[N]["Insert"], ColumnTypes[N]>;
-      Update: ApplyColumnTypes<Tbls[N]["Update"], ColumnTypes[N]>;
-      Relationships: Tbls[N]["Relationships"];
-    }
+    ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
     : Tbls[N];
 };
 
@@ -191,6 +189,8 @@ type NullArgs = KnownArgs<{
   save_family_payment_progress: "head_id" | "after_id";
   // UNI-284: a founder's first sign-off of a row (or of a level's topics) expects no stored time.
   save_curriculum_signoffs: "p_expected_updated_at";
+  // A v2 claim names one of the parent's children or a new child's first name, never both.
+  assessment_v2_claim_attempt: "p_existing_child_id" | "p_first_name";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }

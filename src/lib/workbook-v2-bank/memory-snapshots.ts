@@ -1,12 +1,26 @@
 // Reviews and snapshots in memory, with the rules of migrations 20261127205833_bank_freeze_snapshots,
-// 20261127224116_bank_freeze_review_repair and 20261127231335_bank_freeze_integrity: every table is insert only, a
+// 20261127224116_bank_freeze_review_repair, 20261127231335_bank_freeze_integrity, 20261203120000_bank_freeze_ladder,
+// 20261203121000_bank_freeze_test_rows and 20261203190000_calc_level_names: every table is insert only, a
 // snapshot item never holds `basis`, a review names the current revision of a live item, and a snapshot write is refused
 // (and writes nothing) for a stale read, a version that is not the next one, an item that is not approved at its current
-// revision, items that are not exactly the items of the working copy, or a hash that is not the hash of the content. Each write checks and writes with no await in between, as the level lock of
-// bank_freeze_level does, so two concurrent writes cannot both take one version.
+// revision, a ladder that breaks a rule, a test row or tested flag that breaks a rule (test-topics.ts), items that are
+// not exactly the items of the working copy (a topic's tested flag aside), or a hash that is not the hash of the content.
+// With 20261203211500_bank_freeze_hardening and 20261203230000_bank_freeze_hardening_v2 it is also refused when the other
+// frozen levels are not the ones the write names, at the places it names (expectedOtherSnapshots), or, with
+// 20261203235000_bank_freeze_hardening_v3, when a builds-on link of any other frozen level (wherever it is on the
+// ladder), into the level's name now or the name of its latest snapshot, would point to a topic that the snapshot leaves
+// untested or does not have (links-from-above.ts), and, with 20261204001500_bank_freeze_hardening_v4, when a builds-on
+// link between this level and another frozen level, either way, does not point down the ladder by position to a tested
+// topic. Each write checks and writes with no await
+// in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
+// the checks against the other levels.
+import { ladderStoreProblem } from "./ladder";
+import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
+import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
 import { latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
-import { frozenItems, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
-import type { BankStore, LevelRows, NewReview, ReviewKind, ReviewResult, ReviewRow, SnapshotItemRow, SnapshotMeta, SnapshotWrite, SnapshotWriteResult } from "./types";
+import { frozenItems, frozenSnapshot, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
+import { testStoreProblem, withoutTested } from "./test-topics";
+import type { BankStore, LevelRow, LevelRows, NewReview, OtherSnapshot, ReviewKind, ReviewResult, ReviewRow, SnapshotItemRow, SnapshotMeta, SnapshotWrite, SnapshotWriteResult } from "./types";
 
 export interface MemorySnapshotTables {
   reviews: ReviewRow[];
@@ -26,19 +40,42 @@ function frozen<T>(value: T): T {
   return value;
 }
 const NON_SHEET = new Set(["level", "topic", "question", "scenario", "region_pack"]);
-const LEVEL_NAME = /^[1-9]\d?$/;
 
 /** Reads of the working copy that answer at once (no await), so each write checks the rows it writes against. */
 export interface WorkingCopyReads {
   rowsOf: (levelId: string) => LevelRows;
+  /** The row of every level. */
+  levelRows: () => readonly LevelRow[];
   versionOf: (levelId: string) => string | null;
   /** The current revision of an item that is not retired, or null. */
   liveRevision: (levelId: string, kind: ReviewKind, key: string) => number | null;
 }
 
-export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, versionOf, liveRevision }: WorkingCopyReads, uuid: () => string): SnapshotMethods {
+/** The latest snapshot of a level, if it has one. */
+export const latestSnapshotOf = (tables: MemorySnapshotTables, levelId: string): SnapshotMeta | undefined =>
+  [...tables.snapshots.values()].filter((s) => s.level_id === levelId).reduce<SnapshotMeta | undefined>((top, s) => (!top || s.version > top.version ? s : top), undefined);
+
+/** The content of each item of one kind in a snapshot. */
+export const snapshotContents = (tables: MemorySnapshotTables, snapshotId: string, kind: string): Record<string, unknown>[] =>
+  (tables.snapshotItems.get(snapshotId) ?? []).filter((item) => item.kind === kind).map((item) => item.content as Record<string, unknown>);
+
+/** Every level other than `levelId` that is not retired and has a snapshot, as the direction rule reads it (links-from-above.ts). */
+export function frozenOthersOf(tables: MemorySnapshotTables, levels: readonly LevelRow[], levelId: string): FrozenOther[] {
+  return levels.filter((level) => level.id !== levelId && level.status !== "retired").flatMap((level) => {
+    const latest = latestSnapshotOf(tables, level.id);
+    return latest
+      ? [{ levelName: level.display_name, names: [level.display_name, ...frozenHeaderName(snapshotContents(tables, latest.id, "level")[0])], position: level.position, topics: snapshotContents(tables, latest.id, "topic") }]
+      : [];
+  }).sort((a, b) => a.position - b.position);
+}
+
+export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, levelRows, versionOf, liveRevision }: WorkingCopyReads, uuid: () => string): SnapshotMethods {
   let reviews = 0;
   let frozenAt = 0;
+
+  const latestOf = (levelId: string) => latestSnapshotOf(tables, levelId);
+  /** The other levels that are not retired, each with its latest snapshot when it has one. */
+  const otherLevels = (levelId: string) => levelRows().filter((level) => level.id !== levelId && level.status !== "retired").map((level) => ({ level, latest: latestOf(level.id) }));
 
   const writeSnapshot = async (write: SnapshotWrite): Promise<SnapshotWriteResult> => {
     const { levelId } = write;
@@ -47,8 +84,16 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, vers
     if (current !== write.expected) return { ok: false, problem: `bank level ${levelId}: it changed since it was read` };
     const next = [...tables.snapshots.values()].filter((s) => s.level_id === levelId).reduce((top, s) => Math.max(top, s.version), 0) + 1;
     if (write.version !== next) return { ok: false, problem: `bank level ${levelId}: version ${write.version} is taken or skipped; the next version is ${next}` };
+    const others = otherLevels(levelId);
+    if (write.expectedOtherSnapshots !== undefined) {
+      const pairs = (list: readonly OtherSnapshot[]) => list.map((one) => `${one.levelId}\u0000${one.snapshotId}\u0000${String(one.position)}`).sort().join("\n");
+      const actual = others.flatMap(({ level, latest }) => (latest ? [{ levelId: level.id, snapshotId: latest.id, position: level.position }] : []));
+      if (pairs(actual) !== pairs(write.expectedOtherSnapshots)) {
+        return { ok: false, problem: `bank level ${levelId}: another level was frozen while this level was being checked; retry the freeze` };
+      }
+    }
     const rows = rowsOf(levelId);
-    if (!LEVEL_NAME.test(rows.level?.display_name ?? "")) return { ok: false, problem: `bank level ${levelId}: its name must be a number from 1 to 99` };
+    if (!isLevelName(rows.level?.display_name ?? "")) return { ok: false, problem: `bank level ${levelId}: its name must be ${LEVEL_NAME_RULE}` };
     const regionProblem = storyRegionProblem(rows);
     if (regionProblem) return { ok: false, problem: regionProblem };
     const latestReview = latestReviewOf(tables.reviews.filter((r) => r.level_id === levelId));
@@ -57,12 +102,40 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, vers
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
+    const levelName = rows.level?.display_name ?? "";
+    const position = rows.level?.position ?? 0;
+    const itemsOf = (snapshotId: string, kind: string) => snapshotContents(tables, snapshotId, kind);
+    const frozenOthers = frozenOthersOf(tables, levelRows(), levelId);
+    const working = frozenSnapshot(rows, write.name) ?? {};
+    const ladder = ladderStoreProblem(levelId, working, frozenNames(frozenOthers, levelName));
+    if (ladder) return { ok: false, problem: ladder };
+    // The working copy's topics, with the tested flags that the write gives them, as bank_freeze_level reads them.
+    const flags = new Map(write.items.filter((item) => item.kind === "topic" && Object.hasOwn(item.content, "tested")).map((item) => [item.key, item.content.tested]));
+    const topics = (Array.isArray(working.topics) ? (working.topics as Record<string, unknown>[]) : []).map((topic) => (flags.has(String(topic.id)) ? { ...topic, tested: flags.get(String(topic.id)) } : topic));
+    const wordSheets = new Set(rows.sheets.filter((sheet) => sheet.status !== "retired" && sheet.kind === "word").map((sheet) => sheet.sheet_id));
+    const test = testStoreProblem(levelId, (working.level as Record<string, unknown> | undefined)?.groups, topics, wordSheets);
+    if (test) return { ok: false, problem: test };
+    const into = linksIntoFrozen(topics, levelName, position, frozenOthers);
+    if (into.length > 0) {
+      return { ok: false, problem: `bank level ${levelId}: these builds-on links do not point to a tested topic of a frozen level below this level on the ladder: ${into.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
+    }
+    const mine = write.items.filter((item) => item.kind === "topic").map((item) => ({ code: String(item.content.code), tested: item.content.tested === true }));
+    const previous = latestOf(levelId);
+    const previousName = previous ? frozenHeaderName(itemsOf(previous.id, "level")[0]) : [];
+    const broken = linksFromAbove(frozenOthers, [levelName, ...previousName], position, mine);
+    const below = broken.filter((b) => b.why === "order");
+    if (below.length > 0) {
+      return { ok: false, problem: `bank level ${levelId}: these builds-on links of other frozen levels come from a level that is not above this level on the ladder: ${below.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
+    }
+    if (broken.length > 0) {
+      return { ok: false, problem: `bank level ${levelId}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: ${broken.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
+    }
     const live = new Set(liveRows.map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     const mismatch = [...live].filter((k) => !given.has(k)).concat([...given].filter((k) => !live.has(k)));
     if (mismatch.length > 0) return { ok: false, problem: `bank level ${levelId}: the snapshot items do not match the working copy: ${mismatch.join(", ")}` };
     if (write.items.some((item) => holdsBasis(item.content))) throw new Error('new row for relation "bank_snapshot_items" violates check constraint "bank_snapshot_items_content_check"');
-    const differ = itemsThatDiffer(frozenItems(rows, write.name) ?? [], write.items);
+    const differ = itemsThatDiffer(frozenItems(rows, write.name) ?? [], write.items.map((item) => (item.kind === "topic" ? { ...item, content: withoutTested(item.content) as typeof item.content } : item)));
     if (differ.length > 0) return { ok: false, problem: `bank level ${levelId}: the content of these snapshot items is not the approved working copy: ${differ.join(", ")}` };
     const hashes = snapshotWriteProblem(write);
     if (hashes) return { ok: false, problem: `bank level ${levelId}: ${hashes}` };

@@ -1,0 +1,4 @@
+// Assessment v2 placement engine (UNI-305). Import it only through `@/lib/assessment-v2`.
+export { answer, next, result, start } from "./engine";
+export { DEFAULT_PLACEMENT_RULES } from "./rules";
+export type * from "./types";

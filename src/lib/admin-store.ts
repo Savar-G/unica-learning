@@ -884,11 +884,11 @@ async function runRows(a: AdminSession, runs: WorkbookRun[]): Promise<RunListRow
   });
 }
 
-const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at";
-type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null };
+const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, level_name, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at";
+type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; level_name: string | null; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null };
 const bookSummary = (w: BookRow): WorkbookSummary => ({
-  id: w.id, parentId: w.parent_id, childId: w.child_id, number: w.number, levels: w.levels, status: w.status, pdfPath: w.pdf_path,
-  profileBuild: w.profile_build, createdAt: w.created_at, approvedAt: w.approved_at, printedAt: w.printed_at, shippedAt: w.shipped_at,
+  id: w.id, parentId: w.parent_id, childId: w.child_id, number: w.number, levels: w.levels, ...(w.level_name ? { levelName: w.level_name } : {}),
+  status: w.status, pdfPath: w.pdf_path, profileBuild: w.profile_build, createdAt: w.created_at, approvedAt: w.approved_at, printedAt: w.printed_at, shippedAt: w.shipped_at,
 });
 
 /**
