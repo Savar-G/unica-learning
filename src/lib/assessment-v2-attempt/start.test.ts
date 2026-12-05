@@ -53,7 +53,7 @@ function seed(result: PlacementResult, owner: { parentId: string; childId: strin
     id, accessTokenHash: hashAttemptToken(token), grade: 4, seed: 7, rulesVersion: "r1", rules: { version: "r1" } as unknown as AttemptV2Row["rules"],
     ladderVersions: [], startedAt: new Date(T0 - 3_600_000).toISOString(), resumeUntil: new Date(T0 + 3_600_000).toISOString(), status: "completed",
     lastAnswerAt: null, completedAt: new Date(T0).toISOString(), result, flags: { answerCount: 1 } as unknown as AttemptV2Row["flags"],
-    parentId: owner?.parentId ?? null, childId: owner?.childId ?? null, claimedAt: owner ? new Date(T0).toISOString() : null, reportOnly: false,
+    parentId: owner?.parentId ?? null, childId: owner?.childId ?? null, claimedAt: owner ? new Date(T0).toISOString() : null, reportOnly: false, facts: null,
   };
   attempts.attempts.set(id, row);
   attempts.answers.set(id, []);
