@@ -35,10 +35,10 @@ export function V2ReportCard({ view }: { view: V2ReportView }) {
       <header className="rpt-head">
         <div>
           <span className="rpt-word">{BRAND}</span>
-          <h1 id="rpt-title">Math placement report<span className="sr-only"> for {view.childName}</span></h1>
+          <h1 id="rpt-title">Math placement report{view.childName && <span className="sr-only"> for {view.childName}</span>}</h1>
         </div>
         <dl className="rpt-facts">
-          <div><dt>Child</dt><dd>{view.childName}</dd></div>
+          {view.childName && <div><dt>Child</dt><dd>{view.childName}</dd></div>}
           <div><dt>School grade</dt><dd>{view.grade}</dd></div>
           <div><dt>Date</dt><dd>{view.dateLabel}</dd></div>
           <div><dt>Region</dt><dd>{view.regionLabel}</dd></div>

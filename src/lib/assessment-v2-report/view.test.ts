@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
@@ -218,6 +218,34 @@ describe("the overall sentence (P7)", () => {
     expect(v2ReportView(input({ childName: "", result: result("clear") })).headline).toBe("Your child cleared the top of this math test.");
   });
 
+  it.each([
+    { label: "a real name", childName: "Kai" as string | null, name: "Kai" as string | null },
+    { label: "a padded name", childName: "  Kai ", name: "Kai" },
+    { label: "an empty name", childName: "", name: null },
+    { label: "a whitespace-only name", childName: " ", name: null },
+    { label: "no name", childName: null, name: null },
+  ])("uses one name rule for $label in the header, the title, the headline and every sentence (P7a)", ({ childName, name }) => {
+    const who = name ?? "your child";
+    const Who = name ?? "Your child";
+    for (const status of ["placed", "early-sign", "clear"] as const) {
+      const view = v2ReportView(input({ childName, reportOnly: true, result: result(status) }));
+      expect(view.childName).toBe(name);
+      expect(view.headline).toBe(status === "clear" ? `${Who} cleared the top of this math test.` : `Level 4 looks like the right place for ${who} to start.`);
+      expect(view.whereText.startsWith(`${Who} `)).toBe(true);
+      expect(view.reportOnlyNote).toBe(`This check-in is for your records and does not change ${who}'s current workbook plan.`);
+      if (status === "early-sign") expect(view.earlySignNote).toContain(`as ${who} works through the first pages`);
+      if (status !== "clear") expect(view.subline).toContain(`${who}'s school grade`);
+      expectPlain(textsOf(view));
+      for (const text of textsOf(view)) expect(text).not.toMatch(/ {2}|for \.| 's\b|^\s|\s$/);
+      const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+      const title = html.match(/<h1 id="rpt-title">(.*?)<\/h1>/)?.[1];
+      expect(title && visibleText(title).replace(/\s+/g, " ").trim()).toBe(name ? `Math placement report for ${name}` : "Math placement report");
+      if (name) expect(html).toContain(`<div><dt>Child</dt><dd>${name}</dd></div>`);
+      else expect(html).not.toContain("<dt>Child</dt>");
+      expect(html).not.toMatch(/<dd>\s*<\/dd>|for\s*<\/span>/);
+    }
+  });
+
   it("keeps a Clear's own outcome text, with no start level", () => {
     const view = v2ReportView(input({ grade: 12, result: result("clear", { levelEvidence: evidence({}, "mastered") }) }));
     expect(view.headline).toBe("Kai cleared the top of this math test.");
@@ -302,10 +330,16 @@ describe("the level bars (P8, P9)", () => {
     }));
   });
 
+  const VALID = { levelId: "lvl-3", topicId: "3-1", questionId: "3-q0", right: true };
   it.each([
     ["no answer list", undefined],
     ["a damaged answer list", [{ levelId: "lvl-3" }]],
-  ])("shows an old result with %s by its tags only, without bars or a crash", (_, answers) => {
+    ["an answer missing both ids beside a valid one", [VALID, { levelId: "lvl-4", right: true }]],
+    ["the same answer twice", [VALID, VALID]],
+    ["an unknown level beside a valid answer", [VALID, { ...VALID, questionId: "x-q1", levelId: "wrong" }]],
+    ["a right/wrong that is not true or false beside a valid answer", [VALID, { ...VALID, questionId: "4-q1", levelId: "lvl-4", right: "yes" }]],
+    ["an entry that is not an object beside a valid answer", [VALID, "lvl-4"]],
+  ])("shows a result with %s by its tags only, with no bar for any level and no crash (P9b)", (_, answers) => {
     const old = { ...result("placed", { levelEvidence: evidence(evidenceOf) }), answers } as unknown as PlacementResult;
     const view = v2ReportView(input({ result: old }));
     expect(view.levelFacts.map((f) => f.badge)).toEqual(["Mastered", "Checked", "Checked", "Not passed", "Not passed", "Spot-checked", "Started (early sign)", "Not tested"]);
@@ -455,7 +489,7 @@ describe("buildV2ReportFromStore", () => {
   const PARENT = "parent-1";
   const CHILD: V2ReportChild = { firstName: "Leah", province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null };
 
-  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null } = {}) {
+  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; child?: V2ReportChild } = {}) {
     const ladder = await readLadder(bank);
     if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
     const store = memoryAssessmentV2Store();
@@ -480,7 +514,7 @@ describe("buildV2ReportFromStore", () => {
     const reads: [string, string][] = [];
     const childReader = async (parentId: string, childId: string) => {
       reads.push([parentId, childId]);
-      return parentId === PARENT && childId === "child-1" ? CHILD : null;
+      return parentId === PARENT && childId === "child-1" ? over.child ?? CHILD : null;
     };
     return { store, id, childReader, reads, low, high };
   }
@@ -515,6 +549,18 @@ describe("buildV2ReportFromStore", () => {
     const { store, id, childReader, reads } = await seeded(over);
     expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toEqual({ status: "not_found" });
     expect(reads).toEqual([]);
+  });
+
+  it.each([
+    { firstName: "Leah", name: "Leah", title: "Level 3 looks like the right place for Leah to start." },
+    { firstName: null, name: null, title: "Level 3 looks like the right place for your child to start." },
+  ])("loads the report whatever the child's name ($firstName), with one name in every line (P7a)", async ({ firstName, name, title }) => {
+    const { store, id, childReader } = await seeded({ child: { ...CHILD, firstName } });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.view.childName).toBe(name);
+    expect(loaded.report.view.headline).toBe(title);
+    expect(loaded.report.view.reportOnlyNote).toContain(`${name ?? "your child"}'s current workbook plan`);
   });
 
   it("refuses an id with no attempt, and a child that is not this parent's", async () => {
@@ -568,6 +614,30 @@ describe("supabaseTopicTitles", () => {
   it("throws on a database error and on a snapshot with no topic rows, never giving titles quietly missing", async () => {
     await expect(reader(() => Response.json({ code: "57014", message: "timeout" }, { status: 500 }))(["s1"])).rejects.toThrow(/timeout/);
     await expect(reader(() => Response.json([{ snapshot_id: "s1", code: "3-8", title: "Area" }]))(["s1", "s2"])).rejects.toThrow(/pinned snapshot s2/);
+  });
+});
+
+describe("supabaseV2ChildReader", () => {
+  /** A secret-key client: the children read gets `child` (an empty list for none), the parents read one family row. */
+  const clientWith = (child: Record<string, unknown> | null) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", {
+    auth: { persistSession: false },
+    global: { fetch: async (url) => Response.json(String(url).includes("/children") ? (child ? [child] : []) : [{ postal: "V5K 0A1", time_zone: null }]) },
+  });
+  const row = (first_name: unknown) => ({ first_name, province: "BC", country: "CA", subdivision: null });
+
+  it.each([
+    ["a real name", "Kai", "Kai"],
+    ["a padded name", " Kai ", "Kai"],
+    ["an empty name", "", null],
+    ["a whitespace-only name", " ", null],
+    ["no name", null, null],
+  ])("reads the child with %s, with the name trimmed or absent, never refused (P7a)", async (_, stored, firstName) => {
+    const child = await supabaseV2ChildReader(clientWith(row(stored)))("parent-1", "child-1");
+    expect(child).toEqual({ firstName, province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null });
+  });
+
+  it("finds no child when this parent has none with that id", async () => {
+    expect(await supabaseV2ChildReader(clientWith(null))("parent-1", "child-9")).toBeNull();
   });
 });
 

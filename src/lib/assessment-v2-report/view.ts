@@ -10,7 +10,8 @@ export const DEFAULT_QUESTION_LIMIT = 40;
 
 export interface V2ReportInput {
   attemptId: string;
-  childName: string;
+  /** The child's first name; missing, empty or only spaces is no name. */
+  childName?: string | null;
   /** School grade, 3 to 12. */
   grade: number;
   regionLabel: string;
@@ -48,7 +49,8 @@ export interface V2LevelFact { label: string; state: LevelEvidenceState; badge: 
 
 export interface V2ReportView {
   attemptId: string;
-  childName: string;
+  /** The trimmed first name; null when there is none (every line then says "your child"). */
+  childName: string | null;
   grade: number;
   dateLabel: string;
   regionLabel: string;
@@ -67,6 +69,12 @@ export interface V2ReportView {
   levelFacts: V2LevelFact[];
   factsLine: string;
   reportOnlyNote: string | null;
+}
+
+/** The one name rule of the report: the trimmed first name, or null for a missing, empty or whitespace-only one. */
+export function childNameOf(raw: unknown): string | null {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  return name === "" ? null : name;
 }
 
 /** Each level state in a parent's words. */
@@ -155,10 +163,9 @@ function levelFacts(input: V2ReportInput): V2LevelFact[] {
 
 export function v2ReportView(input: V2ReportInput): V2ReportView {
   const { result } = input;
-  // The child's first name, or "your child" when there is none.
-  const name = input.childName.trim();
-  const who = name || "your child";
-  const Who = name || "Your child";
+  const name = childNameOf(input.childName);
+  const who = name ?? "your child";
+  const Who = name ?? "Your child";
   const start = result.status === "clear" ? null : result.start;
   const verdict = verdictOf(input, start);
   const level = start ? levelOf(input, start.levelId) : null;
@@ -173,7 +180,7 @@ export function v2ReportView(input: V2ReportInput): V2ReportView {
     : `${Who} cleared ${top ? `${top}, the highest level this test checks` : "the highest level this test checks"}.`;
   return {
     attemptId: input.attemptId,
-    childName: input.childName,
+    childName: name,
     grade: input.grade,
     dateLabel: formatInZone(input.completedAt, input.timeZone ?? PACIFIC_ZONE, { dateStyle: "long" }),
     regionLabel: input.regionLabel,
