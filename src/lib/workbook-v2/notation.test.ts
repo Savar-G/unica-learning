@@ -562,6 +562,7 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
   it.each<[string, Notation]>([
     ["a root whose index is a power of a function in brackets", { kind: "root", index: { kind: "group", body: { kind: "power", base: { kind: "apply", name: "sin", args: [x] }, exponent: x } }, radicand: x }],
     ["a root whose index is a sign, in a fraction", stacked({ kind: "root", index: { kind: "sign", sign: "−" }, radicand: { kind: "var", name: "g" } }, num("2"))],
+    ["a root whose index is a fraction over a sign, over a number", { kind: "root", index: stacked(stacked(x, { kind: "sign", sign: "−" }), num("8")), radicand: x }],
   ])("passes every check for %s in a 12-point slot", async (_name, notation) => {
     const pages = pagesOf([notation], 12);
     const { pdf, texts, images } = await renderer.render(pages);

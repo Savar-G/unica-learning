@@ -181,10 +181,11 @@ const UNDER_BAR = 0.3;
  * How far from the paint of a bar the axis of a sign stands at the least, on its side, as a part of the size of the sign:
  * above a bar and below it. Typst sets the parts of a fraction and what is under a root by the box round their ink, and
  * the axis is in the middle of the ink of a sign, so a sign is placed against a bar by its axis, not its baseline. Over the
- * drawings the axis of a sign stood at least 0.226 of its size from the paint (a − under a root; above a bar 0.245, below
- * one 0.261): the baseline of a − in the top of a fraction above another bar can be below the paint of that bar.
+ * drawings the axis of a sign stood at least 0.098 of its size from the paint (a − over a smaller sign in the top of a
+ * fraction in the index of a root, (x⁄(−))⁄8; otherwise 0.226 or more): the baseline of a − in the top of a fraction above
+ * another bar can be below the paint of that bar. A sign on the bar is still refused.
  */
-const SIGN_CLEAR = 0.1;
+const SIGN_CLEAR = 0.09;
 /**
  * Where the index of a root stands, as parts of the size of its sign: its right side left of the right side of the sign
  * (where the sign goes up to the bar) by 0.2 at the least, and its baseline above the lowest baseline under the root by
