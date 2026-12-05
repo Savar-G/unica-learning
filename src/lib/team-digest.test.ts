@@ -297,3 +297,40 @@ describe("the review findings of PR #999", () => {
     expect(one.week!.lookAt[0].text).toBe("Only 1 of 4 new families finished a test this week.");
   });
 });
+
+// UNI-324 R2: a Clear child has no Workbook 1 and no purchase step, so the team is told, once, with any gap topics.
+describe("Clear v2 results", () => {
+  const ATTEMPT = "55555555-eeee-4eee-8eee-000000000005";
+  const clear = (over: Partial<TeamDigestRows["clearTests"][number]> = {}): TeamDigestRows["clearTests"][number] => ({
+    attemptId: ATTEMPT, childId: CHILD, parentId: REAL, at: iso(pt(11, 15)),
+    gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "Calc 1-1" }, { topicId: "not a code", explains: null }], ...over,
+  });
+
+  it("lists each real family's Clear test of the day with its gap topics and the child's admin page", () => {
+    const d = buildTeamDigest(rows({ clearTests: [
+      clear(),
+      clear({ attemptId: "66666666-ffff-4fff-8fff-000000000006", childId: "77777777-0000-4000-8000-000000000007", gaps: [] }),
+      clear({ parentId: TEST }), clear({ parentId: ADMIN }), clear({ at: iso(pt(12, 7)) }), clear({ at: iso(pt(11, 6, 59)) }),
+    ] }), digestPeriod(THURSDAY));
+    expect(d.quiet).toBe(false);
+    expect(d.sections.find((x) => x.title === "Clear results (no Workbook 1)")?.lines).toEqual([
+      { text: "Clear, child 44444444, test 55555555: gap topics Level 4, topic 7; Level 3, topic 2 (helps with Calc 1, topic 1); a topic", path: `/admin/children/${CHILD}` },
+      { text: "Clear, child 77777777, test 66666666: no gap topics", path: "/admin/children/77777777-0000-4000-8000-000000000007" },
+    ]);
+    const email = teamDigestEmail(d, ORIGIN);
+    expect(email.text).toContain(`CLEAR RESULTS (NO WORKBOOK 1)
+- Clear, child 44444444`);
+    expect(email.text).not.toContain("not a code");
+  });
+
+  it("goes in one digest only, however often the run repeats", async () => {
+    const mail = memoryTransport();
+    const db = memoryTeamDigestStore(rows({ clearTests: [clear()] }));
+    const run = (now: number) => runTeamDigest(db.store, now, { enabled: "on", to: TO, origin: ORIGIN, transport: mail.transport });
+    expect(await run(pt(12, 7, 5))).toEqual({ status: "sent", weekly: false });
+    expect(await run(pt(12, 7, 20))).toEqual({ status: "already_sent" });
+    expect(await run(pt(13, 7, 5))).toEqual({ status: "sent", weekly: true });
+    const told = mail.delivered.filter((m) => m.text?.includes("test 55555555"));
+    expect(told.map((m) => m.subject)).toEqual(["Unica daily digest 2026-11-12: 1 section"]);
+  });
+});

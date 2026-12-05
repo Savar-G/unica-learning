@@ -27,6 +27,7 @@ The day is from 7 a.m. Pacific the day before up to 7 a.m. Pacific on the email'
 | Section | Source | Admin link |
 |---|---|---|
 | New families | `parents.created_at`, `assessments.completed_at` (first 10 of each listed) | `/admin/parents/<id>`, `/admin/assessments/<id>` |
+| Clear results (no Workbook 1) | `assessment_v2_attempts` that read "Clear", finished and claimed in the day (the later of `completed_at` and `claimed_at`), with each gap topic as "Level 4, topic 7" (UNI-324). The child has no purchase step, so the team contacts the family. The day's window holds each test once | `/admin/children/<id>` |
 | Maya safety alerts | `maya_call_alerts` (test families included and marked) | `/admin/maya/<call>` |
 | Plans | `child_plan_states`: every `payment_failed` row now; `ending` and `paying` rows with a Stripe event in the day; `plan_starts` open for more than 24 hours, and free months started in the day | `/admin/children/<id>`, `/admin/next-steps` |
 | Waiting for the team | `scan_team_waiting_count()` now; `workbook_runs` failed or stale in the day; `workbook_book1_baseline_pending` rows of the day, only for a draft's newest approved revision with no baseline (`workbook_audit`, `workbook_book1_baselines`; the rule of `admin_book1_baseline_items`, `openBook1Records` in `src/lib/admin-book1-baselines.ts`) | `/admin/scans`, `/admin/workbooks/runs/<id>`, `/admin/next-steps` |

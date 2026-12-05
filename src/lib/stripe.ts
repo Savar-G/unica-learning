@@ -94,8 +94,10 @@ export interface ReportCardSetup extends CardSetup {
   ref: string;
   parentId: string;
   childId: string;
-  assessmentId: string;
-  reportId: string;
+  /** The v1 test and report; both null for a v2 report, which has `v2AttemptId` instead (UNI-324). */
+  assessmentId: string | null;
+  reportId: string | null;
+  v2AttemptId: string | null;
   /** The child's Stripe customer from an earlier click, or null the first time. */
   customerId: string | null;
   /** Where Stripe's back link returns: the report page at its next step. */
@@ -107,8 +109,9 @@ const reportMetadata = (p: ReportCardSetup): Record<string, string> => ({
   source: REPORT_SOURCE,
   parent_id: p.parentId,
   child_id: p.childId,
-  assessment_id: p.assessmentId,
-  report_id: p.reportId,
+  ...(p.assessmentId ? { assessment_id: p.assessmentId } : {}),
+  ...(p.reportId ? { report_id: p.reportId } : {}),
+  ...(p.v2AttemptId ? { v2_attempt_id: p.v2AttemptId } : {}),
 });
 
 /**

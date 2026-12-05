@@ -5,7 +5,7 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const fail = (error: NextStepError, status: number) => Response.json({ ok: false, error } satisfies CardResult, { status });
 
-// A BC parent chose a plan on the report (#66). Answers with Stripe's page to save the card, or "later" when Stripe
+// A parent chose a plan on the report (#66): a BC v1 report, or a v2 report in any province (UNI-324). Answers with Stripe's page to save the card, or "later" when Stripe
 // is off or failed. JSON only: a form on another site cannot send it with the parent's cookies.
 export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);

@@ -46,7 +46,7 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | --- | --- | --- |
 | Assessment Start Screen | `/account/start/[child]` | `src/lib/assessment/attempt.ts` (`AS2`) |
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
-| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`) |
+| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 

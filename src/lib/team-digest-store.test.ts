@@ -23,14 +23,26 @@ function reader(tables: Record<string, Row[]>) {
       const table = url.pathname.split("/").pop()!;
       if (table === "scan_team_waiting_count") return Response.json(0);
       let rows = [...(tables[table] ?? [])];
+      /** A column, or a JSON path ("result->>status", "result->gapTopics"). */
+      const value = (r: Row, path: string): unknown => path.split(/->>?/).reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : undefined), r);
+      const matches = (r: Row, key: string, filter: string) => {
+        if (filter.startsWith("gte.")) return String(value(r, key)) >= filter.slice(4);
+        if (filter.startsWith("lt.")) return value(r, key) != null && String(value(r, key)) < filter.slice(3);
+        return true;
+      };
       for (const [key, filter] of url.searchParams) {
-        if (filter.startsWith("eq.")) rows = rows.filter((r) => String(r[key]) === filter.slice(3));
+        if (key === "or") {
+          const parts = filter.slice(1, -1).split(",").map((p) => { const dot = p.indexOf("."); return [p.slice(0, dot), p.slice(dot + 1)]; });
+          rows = rows.filter((r) => parts.some(([k, f]) => matches(r, k, f)));
+          continue;
+        }
+        if (filter === "not.is.null") rows = rows.filter((r) => value(r, key) != null);
+        if (filter.startsWith("eq.")) rows = rows.filter((r) => String(value(r, key)) === filter.slice(3));
         if (filter.startsWith("in.(")) {
           const values = filter.slice(4, -1).split(",");
           rows = rows.filter((r) => values.includes(String(r[key])));
         }
-        if (filter.startsWith("gte.")) rows = rows.filter((r) => String(r[key]) >= filter.slice(4));
-        if (filter.startsWith("lt.")) rows = rows.filter((r) => String(r[key]) < filter.slice(3));
+        if (filter.startsWith("gte.") || filter.startsWith("lt.")) rows = rows.filter((r) => matches(r, key, filter));
       }
       const order = url.searchParams.get("order")?.split(",")[0];
       if (order) {
@@ -44,7 +56,8 @@ function reader(tables: Record<string, Row[]>) {
       const limit = Number(url.searchParams.get("limit") ?? 1000);
       rows = rows.slice(offset, offset + limit);
       const selected = url.searchParams.get("select")?.split(",");
-      return Response.json(selected ? rows.map((r) => Object.fromEntries(selected.map((key) => [key, r[key]]))) : rows);
+      const field = (key: string): [string, string] => (key.includes(":") ? key.split(":") as [string, string] : [key, key]);
+      return Response.json(selected ? rows.map((r) => Object.fromEntries(selected.map((key) => [field(key)[0], value(r, field(key)[1])]))) : rows);
     } },
   });
   return { requests, read: () => teamDigestStore(db).read(readFrom(period), period.to) };
@@ -85,4 +98,25 @@ it("does not report superseded Book 1 rows when drafts hold many approvals", asy
   // Each draft's latest approval is revision 51. SQL therefore returns no pending revision 50.
   expect(rows.capped).not.toContain("Book 1 approvals");
   expect(rows.book1Pending).toHaveLength(0);
+});
+
+// UNI-324: the Clear v2 tests of the read window (the builder keeps the day's), each with its gap topics; `at` is when it was both finished and claimed.
+it("reads each Clear v2 test finished and claimed in the period, once, with its gap topics", async () => {
+  const from = readFrom(period), to = period.to;
+  const t = (ms: number) => new Date(ms).toISOString();
+  const inside = t(period.from + 3_600_000), before = t(from - 3_600_000), after = t(to + 60_000);
+  const gaps = [{ levelId: "l4", topicId: "4-7", source: "hole" }, { levelId: "l3", topicId: "3-2", source: "builds-on", explains: { levelId: "l5", topicId: "5-1" } }, { topicId: 7 }];
+  const attempt = (id: string, over: Row) => ({ id, status: "completed", parent_id: parent, child_id: child, completed_at: inside, claimed_at: inside, result: { status: "clear", gapTopics: gaps }, ...over });
+  const fixture = reader({ assessment_v2_attempts: [
+    attempt("a-finished-and-claimed-inside", {}),
+    attempt("b-finished-before-claimed-inside", { completed_at: before }),
+    attempt("c-both-before", { completed_at: before, claimed_at: before }),
+    attempt("d-claimed-after", { claimed_at: after }),
+    attempt("e-placed", { result: { status: "placed", gapTopics: [] } }),
+    attempt("f-unclaimed", { parent_id: null, child_id: null, claimed_at: null }),
+    attempt("g-in-progress", { status: "in_progress" }),
+  ] });
+  const rows = await fixture.read();
+  expect(rows.clearTests.map((c) => [c.attemptId, c.at])).toEqual([["a-finished-and-claimed-inside", inside], ["b-finished-before-claimed-inside", inside]]);
+  expect(rows.clearTests[0]).toMatchObject({ childId: child, parentId: parent, gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "5-1" }] });
 });

@@ -4,7 +4,7 @@ import type { TeamDigestStore } from "@/lib/team-digest-send";
 /** No rows at all: the start of every test's data. */
 export const emptyDigestRows = (): TeamDigestRows => ({
   testFamilies: [], signups: [], finishedTests: [], feedback: [], emailProblems: [], safetyAlerts: [], planStates: [], planStarts: [],
-  workbookRuns: [], book1Pending: [], adVisits: [], adSteps: [], aiUsage: [], scanWaiting: 0, capped: [],
+  workbookRuns: [], book1Pending: [], adVisits: [], adSteps: [], aiUsage: [], clearTests: [], scanWaiting: 0, capped: [],
 });
 
 /**
@@ -23,6 +23,7 @@ export function memoryTeamDigestStore(rows: TeamDigestRows = emptyDigestRows()) 
         signups: within(rows.signups), finishedTests: within(rows.finishedTests), feedback: within(rows.feedback),
         emailProblems: within(rows.emailProblems), safetyAlerts: within(rows.safetyAlerts), workbookRuns: within(rows.workbookRuns),
         book1Pending: within(rows.book1Pending), adVisits: within(rows.adVisits), adSteps: within(rows.adSteps), aiUsage: within(rows.aiUsage),
+        clearTests: within(rows.clearTests),
         planStarts: rows.planStarts.filter((s) => s.state === "open" || (s.finishedAt !== null && Date.parse(s.finishedAt) >= from && Date.parse(s.finishedAt) < to)),
       };
     },
