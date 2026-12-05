@@ -518,6 +518,7 @@ export type Database = {
           seed: number
           started_at: string
           status: string
+          team_notified_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -540,6 +541,7 @@ export type Database = {
           seed: number
           started_at?: string
           status?: string
+          team_notified_at?: string | null
         }
         Update: {
           access_token_hash?: string
@@ -561,6 +563,7 @@ export type Database = {
           seed?: number
           started_at?: string
           status?: string
+          team_notified_at?: string | null
         }
         Relationships: [
           {
