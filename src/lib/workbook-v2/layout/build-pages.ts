@@ -3,7 +3,8 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
-import { cellsFor, placeForFace, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 

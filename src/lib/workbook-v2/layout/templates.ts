@@ -3,7 +3,7 @@
 import { answerLine, BRACKET_SIGN, faceTokenText, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
-import { fractionSlots } from "./fraction-places";
+import { fractionPlaces } from "./fraction-places";
 import { needsOf, type Needs } from "./template-needs";
 import { openVariant, withExample } from "./variants";
 
@@ -39,16 +39,9 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
  * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
  * that all answer areas are in one column.
- * A `rule` is a line above a question that stands below another one.
+ * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
-export interface TokenPlace extends PlaceFrame {
-  forms: TokenCell[][];
-  from: "first" | "last";
-  textSize: number;
-  rule: Rect | null;
-  /** A full-width place on the same row for a long fraction prompt. */
-  longPrompt?: TokenPlace;
-}
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null; longPrompt?: TokenPlace }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -235,7 +228,7 @@ function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: num
 export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
   if (template.fractionLayout && count > 0 && count < places.length) {
-    return fractionPlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
+    return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
   }
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
@@ -338,28 +331,13 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters, rows 
   return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
 }
 
-const FRACTION_PROMPT_CHARACTERS = 16;
-
-function fractionPlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
-  const left = liveLeft(side);
-  return fractionSlots(rect(left, top, LIVE, bottom - top), count).map(slot => ({
-    ...expressionPlace(slot, EXPRESSION.characters, "right"),
-    longPrompt: expressionPlace({ ...slot, x: left, w: LIVE }, EXPRESSION.characters, "left"),
-  }));
-}
-
-/** The staggered slots have a row each, so a long prompt can use the full row. */
-export function placeForFace(place: ItemPlace, face: Face): ItemPlace {
-  if ("forms" in place && place.longPrompt && face.kind === "equation" &&
-    face.tokens.some(token => "text" in token && token.text.length > FRACTION_PROMPT_CHARACTERS)) {
-    return place.longPrompt;
-  }
-  return place;
+function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
+  return fractionPlaces(rect(liveLeft(side), top, LIVE, bottom - top), count, (slot, align) => expressionPlace(slot, EXPRESSION.characters, align));
 }
 
 /** Use the existing template IDs so saved draft rows pick up the updated geometry. */
 function fractionResponses(rows: number): PageTemplate<TokenPlace> {
-  const side = (s: Side) => ({ frame: frame(s), places: fractionPlaces(s, rows) });
+  const side = (s: Side) => ({ frame: frame(s), places: fractionSidePlaces(s, rows) });
   return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
 }
 
