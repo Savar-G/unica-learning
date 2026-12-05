@@ -6,7 +6,7 @@ function triangleDistance(n: number): Record<string, TriangleFact> {
   const pair = sumOfSquares(a, b);
   const p = 5 * n ** 2, q = 7 * n ** 2;
   return {
-    perpendicular: [`PH perp. AB; PH ${n * 5}, AH ${n * 12}; PA`, sumOfSquares(n * 5, n * 12), String(n * 13)],
+    perpendicular: [`Foot H on AB; PH${n * 5},AH${n * 12}; PA`, sumOfSquares(n * 5, n * 12), String(n * 13)],
     extended: [`Foot H past A; PH${b},AH${a}; PA`, sumOfSquares(b, a), d],
     "radical-legs": [`Legs sqrt(${p}),sqrt(${q}); hyp.`, `${p} + ${q} = ${12 * n ** 2}`, radical(n + n, 3)],
     coordinates: [
@@ -28,5 +28,5 @@ function triangleDistance(n: number): Record<string, TriangleFact> {
 }
 
 export const triangleDistanceFacts = triangleLengthRegistration(
-  "geometry.triangle-distance", triangleDistance, "radical-legs", "Dist. (1,2) to (1,2)",
+  "geometry.triangle-distance", triangleDistance, "radical-legs", "Dist. (1,2) to (4,7)",
 );

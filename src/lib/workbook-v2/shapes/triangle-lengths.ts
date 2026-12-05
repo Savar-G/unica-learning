@@ -14,7 +14,7 @@ interface Form {
   make(scale: number): Length;
   pattern: RegExp;
   scale(values: number[]): number;
-  solve(values: number[]): string | null;
+  solve(values: number[], scale: number): string | null;
 }
 interface Limits {
   mode: string;
@@ -47,9 +47,9 @@ const rightTriangleForms = {
         value: String(12 * n),
       };
     },
-    pattern: /^Hyp\. (\d+), leg (\d+); other leg$/,
+    pattern: /^Hyp\. ([1-9]\d*), leg ([1-9]\d*); other leg$/,
     scale: ([hyp]) => hyp / 13,
-    solve: ([hyp, leg]) => integerLength(hyp ** 2 - leg ** 2),
+    solve: ([hyp, leg], n) => leg === 5 * n ? integerLength(hyp ** 2 - leg ** 2) : null,
   },
   similar: {
     make(n) {
@@ -60,7 +60,7 @@ const rightTriangleForms = {
         value: String(5 * (n + 1)),
       };
     },
-    pattern: /^Similar: legs (\d+),(\d+); hyp\. (\d+), \?$/,
+    pattern: /^Similar: legs (3),([1-9]\d*); hyp\. (5), \?$/,
     scale: ([short, long]) => long / short - 1,
     solve: ([short, long, hyp]) => String((long * hyp) / short),
   },
@@ -72,7 +72,7 @@ const rightTriangleForms = {
         value: timesRoot(n, 2),
       };
     },
-    pattern: /^45-45-90: leg (\d+); hypotenuse$/,
+    pattern: /^45-45-90: leg ([1-9]\d*); hypotenuse$/,
     scale: ([leg]) => leg,
     solve: ([leg]) => exactRoot(leg ** 2 + leg ** 2),
   },
@@ -84,7 +84,7 @@ const rightTriangleForms = {
         value: String(2 * n),
       };
     },
-    pattern: /^45s: leg (\d+); hyp\. as leg; hyp\.$/,
+    pattern: /^45s: leg ([1-9]\d*); hyp\. as leg; hyp\.$/,
     scale: ([leg]) => leg,
     solve: ([leg]) => integerLength(4 * leg ** 2),
   },
@@ -94,14 +94,14 @@ const triangleDistanceForms = {
   perpendicular: {
     make(n) {
       return {
-        prompt: `PH perp. AB; PH ${5 * n}, AH ${12 * n}; PA`,
+        prompt: `Foot H on AB; PH${5 * n},AH${12 * n}; PA`,
         work: [`${square(5 * n)} + ${square(12 * n)} = ${169 * n * n}`],
         value: String(13 * n),
       };
     },
-    pattern: /^PH perp\. AB; PH (\d+), AH (\d+); PA$/,
+    pattern: /^Foot H on AB; PH([1-9]\d*),AH([1-9]\d*); PA$/,
     scale: ([height]) => height / 5,
-    solve: ([height, base]) => integerLength(height ** 2 + base ** 2),
+    solve: ([height, base], n) => base === 12 * n ? integerLength(height ** 2 + base ** 2) : null,
   },
   extended: {
     make(n) {
@@ -111,9 +111,9 @@ const triangleDistanceForms = {
         value: String(5 * n),
       };
     },
-    pattern: /^Foot H past A; PH(\d+),AH(\d+); PA$/,
+    pattern: /^Foot H past A; PH([1-9]\d*),AH([1-9]\d*); PA$/,
     scale: ([height]) => height / 4,
-    solve: ([height, base]) => integerLength(height ** 2 + base ** 2),
+    solve: ([height, base], n) => base === 3 * n ? integerLength(height ** 2 + base ** 2) : null,
   },
   "radical-legs": {
     make(n) {
@@ -125,9 +125,9 @@ const triangleDistanceForms = {
         value: timesRoot(2 * n, 3),
       };
     },
-    pattern: /^Legs sqrt\((\d+)\),sqrt\((\d+)\); hyp\.$/,
+    pattern: /^Legs sqrt\(([1-9]\d*)\),sqrt\(([1-9]\d*)\); hyp\.$/,
     scale: ([a]) => Math.sqrt(a / 5),
-    solve: ([a, b]) => exactRoot(a + b),
+    solve: ([a, b], n) => b === 7 * n * n ? exactRoot(a + b) : null,
   },
   coordinates: {
     make(n) {
@@ -141,9 +141,10 @@ const triangleDistanceForms = {
         value: String(5 * n),
       };
     },
-    pattern: /^Dist\. \((\d+),(\d+)\) to \((\d+),(\d+)\)$/,
+    pattern: /^Dist\. \((1),(2)\) to \(([1-9]\d*),([1-9]\d*)\)$/,
     scale: ([x, , nextX]) => (nextX - x) / 3,
-    solve: ([x, y, nextX, nextY]) => integerLength((nextX - x) ** 2 + (nextY - y) ** 2),
+    solve: ([x, y, nextX, nextY], n) =>
+      nextY - y === 4 * n ? integerLength((nextX - x) ** 2 + (nextY - y) ** 2) : null,
   },
   "fractional-coordinates": {
     make(n) {
@@ -157,9 +158,10 @@ const triangleDistanceForms = {
         value: String(5 * n),
       };
     },
-    pattern: /^Dist\. \((-?\d+)\/2,(-?\d+)\) to \((\d+)\/2,(\d+)\)$/,
+    pattern: /^Dist\. \((-1)\/2,(-1)\) to \(([1-9]\d*)\/2,([1-9]\d*)\)$/,
     scale: ([twiceX, , twiceNextX]) => (twiceNextX - twiceX) / 6,
-    solve: ([twiceX, y, twiceNextX, nextY]) => integerLength(((twiceNextX - twiceX) / 2) ** 2 + (nextY - y) ** 2),
+    solve: ([twiceX, y, twiceNextX, nextY], n) =>
+      nextY - y === 4 * n ? integerLength(((twiceNextX - twiceX) / 2) ** 2 + (nextY - y) ** 2) : null,
   },
   intersection: {
     make(n) {
@@ -174,9 +176,10 @@ const triangleDistanceForms = {
         value: String(5 * n),
       };
     },
-    pattern: /^y=x,y=(\d+)-x meet; dist\. \((\d+),(\d+)\)$/,
+    pattern: /^y=x,y=([1-9]\d*)-x meet; dist\. \(([1-9]\d*),([1-9]\d*)\)$/,
     scale: ([intercept]) => intercept / 2,
-    solve: ([intercept, x, y]) => integerLength((x - intercept / 2) ** 2 + (y - intercept / 2) ** 2),
+    solve: ([intercept, x, y], n) =>
+      x === 4 * n && y === 5 * n ? integerLength((x - intercept / 2) ** 2 + (y - intercept / 2) ** 2) : null,
   },
 } satisfies Record<string, Form>;
 
@@ -215,10 +218,8 @@ function triangleShape(id: string, forms: Readonly<Record<string, Form>>): Shape
         if (!match) continue;
         const values = match.slice(1).map(Number);
         const scale = form.scale(values);
-        // The canonical prompt identifies the question. Compute its answer from the parsed dimensions.
-        if (!Number.isInteger(scale) || scale < scales.min || scale > scales.max || form.make(scale).prompt !== prompt)
-          return null;
-        const value = form.solve(values);
+        if (!Number.isInteger(scale) || scale < scales.min || scale > scales.max) return null;
+        const value = form.solve(values, scale);
         return value === null ? null : { question: { mode, scale }, answer: answerOf(value) };
       }
       return null;
