@@ -1090,6 +1090,153 @@ export type Database = {
           },
         ]
       }
+      bank_sheet_comment_resolutions: {
+        Row: {
+          comment_id: number
+          resolved_at: string
+          resolved_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id: number
+          resolved_at?: string
+          resolved_by: string
+        }
+        Update: {
+          comment_id?: number
+          resolved_at?: string
+          resolved_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_comment_resolutions_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: true
+            referencedRelation: "bank_sheet_comments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_sheet_comments: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          id: number
+          level_id: string
+          revision: number
+          seed: number | null
+          sheet_id: string
+          side: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          author: string
+          body: string
+          created_at?: string
+          id?: never
+          level_id: string
+          revision: number
+          seed?: number | null
+          sheet_id: string
+          side?: string | null
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          id?: never
+          level_id?: string
+          revision?: number
+          seed?: number | null
+          sheet_id?: string
+          side?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_comments_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_comments_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "bank_sheets"
+            referencedColumns: ["sheet_id"]
+          },
+        ]
+      }
+      bank_sheet_decisions: {
+        Row: {
+          comment: string | null
+          created_at: string
+          decision: string
+          id: number
+          inputs_hash: string
+          level_id: string
+          level_version: string
+          request_key: string
+          review_id: number | null
+          reviewer: string
+          revision: number
+          sheet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          decision: string
+          id?: never
+          inputs_hash: string
+          level_id: string
+          level_version: string
+          request_key: string
+          review_id?: number | null
+          reviewer: string
+          revision: number
+          sheet_id: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          decision?: string
+          id?: never
+          inputs_hash?: string
+          level_id?: string
+          level_version?: string
+          request_key?: string
+          review_id?: number | null
+          reviewer?: string
+          revision?: number
+          sheet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_decisions_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_decisions_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: true
+            referencedRelation: "bank_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_decisions_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "bank_sheets"
+            referencedColumns: ["sheet_id"]
+          },
+        ]
+      }
       bank_sheets: {
         Row: {
           basis: NonNullable<Json>
