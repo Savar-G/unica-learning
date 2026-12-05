@@ -3,9 +3,10 @@
 // and the ladder versions it started on and replays its stored answers on them, so a level frozen again mid-attempt
 // changes nothing. Responses never hold an expected answer or the team-only flags. Before a parent claims an attempt
 // it holds no name and no email (D-348).
-import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, result, start, type PlacementState } from "@/lib/assessment-v2";
+import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, publicFactsResult, result, start, type FactsResultV2, type PlacementState } from "@/lib/assessment-v2";
 import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt } from "./replay";
@@ -14,7 +15,8 @@ import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
   V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
   type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
-  type AttemptV2Result, type AttemptV2View, type FactsStepRecord, type NewAttemptV2, type PublicQuestionV2, type StoredAttemptV2,
+  type AttemptV2Result, type AttemptV2Row, type AttemptV2View, type FactsColumn, type FactsStepRecord, type NewAttemptV2, type PublicAttemptV2Result,
+  type PublicQuestionV2, type StoredAttemptV2,
 } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -25,16 +27,22 @@ const MAX_BOX_CHARS = 64;
 
 const STATUS: Record<AttemptV2ErrorCode, number> = {
   bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502, rate_limited: 429,
+  busy: 503, bad_answer: 400, step_ended: 409, step_full: 409, not_current_fact: 409, attempt_finished: 409, attempt_expired: 410, facts_damaged: 500,
 };
+/** Writes refused because another write came first are read again and made again this many times, then refused as busy. */
+export const WRITE_TRIES = 3;
 
 export const refuse = (code: AttemptV2ErrorCode, message: string): AttemptV2Error => ({ ok: false, code, status: STATUS[code], message });
 const NOT_FOUND = () => refuse("not_found", "No test was found.");
 const EXPIRED = () => refuse("expired", "This test has expired. Start a new one.");
+export const BUSY = () => refuse("busy", "The test is busy. Try again.");
 
 export const iso = (ms: number) => new Date(ms).toISOString();
 const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
-interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number }
+/** Tells the team that an attempt's facts column is damaged: the attempt id only, never its data. */
+export type ReportDamagedFacts = (attemptId: string) => void;
+interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts }
 export interface StartDeps extends Deps { newSeed: () => number; newToken: () => string }
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
 export interface Caller { attemptId: string; token?: string | null; parentId?: string | null }
@@ -80,9 +88,15 @@ export async function authorized(store: AssessmentV2Store, caller: Caller): Prom
 
 export const isError = (value: unknown): value is AttemptV2Error => typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === false;
 
+/** The result record for a reply: the facts lines without the answers or the rules (the stored record keeps all for the report). */
+export function publicResult(record: AttemptV2Result): PublicAttemptV2Result {
+  const { facts, ...placement } = record;
+  return facts === undefined ? placement : { ...placement, facts: facts && publicFactsResult(facts) };
+}
+
 function closedView({ attempt, answers }: StoredAttemptV2): AttemptV2View | null {
   const base = { attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length };
-  if (attempt.status === "completed" && attempt.result && attempt.completedAt) return { status: "completed", ...base, completedAt: attempt.completedAt, result: attempt.result };
+  if (attempt.status === "completed" && attempt.result && attempt.completedAt) return { status: "completed", ...base, completedAt: attempt.completedAt, result: publicResult(attempt.result) };
   if (attempt.status === "expired") return { status: "expired", ...base };
   return null;
 }
@@ -95,20 +109,41 @@ async function pinnedLadder(bankStore: BankStore, stored: StoredAttemptV2): Prom
 /** The facts step's time: milliseconds since it started. */
 export const factsAtMs = (facts: FactsStepRecord, nowMs: number) => nowMs - Date.parse(facts.startedAt);
 
+/** The facts result of a finishing attempt from the facts column it read: none for no step or a damaged one. */
+const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
+  facts === null || isFactsDamaged(facts) ? null : factsResult(facts.session, factsAtMs(facts, nowMs));
+
 /**
  * Stores the result and the team-only flags of a finished attempt, and gives its view (never the flags). The facts
  * result goes beside the placement, which never reads it: the facts step never moves the level or adds a gap topic.
+ * The completion is guarded on the facts column it read, so the result always holds the newest facts step: when a
+ * facts write came first, the attempt is read again and the facts result made again (WRITE_TRIES times, then busy).
+ * A damaged facts column never stops the placement: the result holds no facts and the team is told once.
  */
-async function finish(store: AssessmentV2Store, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
-  const { facts } = stored.attempt;
-  const record: AttemptV2Result = { ...result(state), facts: facts ? factsResult(facts.session, factsAtMs(facts, nowMs)) : null };
+async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+  const { store } = deps;
+  const placement = result(state);
+  const flags = computeAttemptV2Flags(answers);
   const completedAt = iso(nowMs);
-  if (await store.completeAttempt(stored.attempt.id, { completedAt, result: record, flags: computeAttemptV2Flags(answers) })) {
-    return { ok: true, view: { status: "completed", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, completedAt, result: record } };
+  let attempt: AttemptV2Row = stored.attempt;
+  let reported = false;
+  for (let tries = 0; tries < WRITE_TRIES; tries++) {
+    if (isFactsDamaged(attempt.facts) && !reported) {
+      deps.reportDamagedFacts?.(attempt.id);
+      reported = true;
+    }
+    const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
+    if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
+      return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
+    }
+    const again = await store.readAttempt(attempt.id);
+    if (!again) return NOT_FOUND();
+    const view = closedView(again);
+    if (view) return { ok: true, view };
+    if (again.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is no longer open.");
+    attempt = again.attempt;
   }
-  const again = await store.readAttempt(stored.attempt.id);
-  const view = again && closedView(again);
-  return view ? { ok: true, view } : refuse("not_in_progress", "This test is no longer open.");
+  return BUSY();
 }
 
 /**
@@ -133,7 +168,7 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   const read = await pinnedLadder(input.bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
-  if (step === "finished") return finish(input.store, stored, state, stored.answers, nowMs);
+  if (step === "finished") return finish(input, stored, state, stored.answers, nowMs);
   return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length, resumeUntil: stored.attempt.resumeUntil, question: publicQuestion(step, read) } };
 }
 
@@ -182,7 +217,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   const read = await pinnedLadder(bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
-  if (step === "finished") return finish(store, stored, state, stored.answers, nowMs);
+  if (step === "finished") return finish(input, stored, state, stored.answers, nowMs);
   if (step.question.id !== fields.questionId) return refuse("wrong_question", "This is not the question the test is on.");
   const marked = markAnswerV2(fields.boxes, read.answers[step.question.id]);
   if (!marked.ok) return refuse("bad_request", marked.error);
@@ -196,6 +231,6 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   const answers = [...stored.answers, row];
   const after = answer(state, step, marked.right);
   const following = next(after);
-  if (following === "finished") return finish(store, stored, after, answers, nowMs);
+  if (following === "finished") return finish(input, stored, after, answers, nowMs);
   return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, resumeUntil, question: publicQuestion(following, read) } };
 }

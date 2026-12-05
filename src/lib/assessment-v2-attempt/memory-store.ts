@@ -1,7 +1,10 @@
 // An in-memory AssessmentV2Store with the database's rules: one answer per position and per question of an attempt,
 // every status change guarded on `in_progress`, and the answer insert and the expiry as the SQL functions of migration
 // 20261204183500_assessment_v2_atomic_ops and the resume-email claim of 20261204193500 and 20261204201200 (each call runs to its end without an await, as one transaction).
+// The facts column is decoded on every read as the Supabase store decodes it, and the completion and facts writes are
+// guarded on it the same way.
 import { randomUUID } from "node:crypto";
+import { decodeFactsColumn, factsMatch } from "./facts-record";
 import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./types";
 
 export interface MemoryAssessmentV2Store extends AssessmentV2Store {
@@ -36,7 +39,8 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     async readAttempt(id) {
       const attempt = attempts.get(id);
       if (!attempt) return null;
-      return { attempt: copy(attempt), answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
+      const read = copy(attempt);
+      return { attempt: { ...read, facts: decodeFactsColumn(read.facts) }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
     },
     async insertAnswer(attemptId, answer, times) {
       const attempt = attempts.get(attemptId);
@@ -53,15 +57,15 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       attempts.set(attemptId, { ...attempt, resumeUntil: times.resumeUntil, lastAnswerAt: answer.answeredAt });
       return { ok: true };
     },
-    async completeAttempt(id, done) {
+    async completeAttempt(id, done, facts) {
       const attempt = attempts.get(id);
-      if (!attempt || attempt.status !== "in_progress") return false;
+      if (!attempt || attempt.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts), facts)) return false;
       attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: copy(done.result), flags: copy(done.flags) });
       return true;
     },
     async saveFacts(id, facts, expectedRevision) {
       const attempt = attempts.get(id);
-      if (attempt?.status !== "in_progress" || (attempt.facts?.revision ?? null) !== expectedRevision) return false;
+      if (attempt?.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts), expectedRevision)) return false;
       attempts.set(id, { ...attempt, facts: copy(facts) });
       return true;
     },

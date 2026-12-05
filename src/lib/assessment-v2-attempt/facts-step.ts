@@ -1,12 +1,28 @@
 // The facts step of a v2 attempt (UNI-322): start it, read it, answer its facts and end it early. The server measures
-// every time from the step's stored start, so the browser clock never decides when the time is up. The step is stored
-// beside the attempt (assessment_v2_attempts.facts); its result goes into the result record when the test finishes and
-// never changes the placement.
-import { DEFAULT_FACTS_RULES, endFacts, factsView, startFacts, submitFact, type FactRefusal, type FactsSession, type FactsStepView } from "@/lib/assessment-v2";
-import { isFactResponse, isFactTime } from "@/lib/facts-api";
+// every time from the step's stored start, so the browser clock never decides when the time is up or how fast a child
+// was. The step is stored beside the attempt (assessment_v2_attempts.facts); its result goes into the result record when
+// the test finishes and never changes the placement.
+//
+// Each call checks the caller first, then the payload, then the attempt. A write is stored only over the revision it
+// read and only while the attempt is in progress; when another write came first, the call reads the step again and
+// makes its own change again (WRITE_TRIES times, then busy). So an early end always takes effect unless the step had
+// already ended, and an answer stored meanwhile is kept and comes before the stop.
+//
+// One answer at a time: the screen (UNI-344) waits for each answer to be saved before it sends the next. An answer to
+// fact n+1 that arrives before fact n is stored is refused as not_current_fact and stores nothing.
+//
+// Refusals: step_ended (after an early end, or past the late margin of a time out), not_current_fact (not the fact the
+// step is on), already_answered (this fact already has its answer), step_full (the step holds maxAnswers),
+// attempt_finished, attempt_expired, facts_damaged (the stored step cannot be read), bad_answer (not 1 to 3 digits or "").
+import {
+  DEFAULT_FACTS_RULES, endFacts, factsResult, factsResultView, factsView, parseFactResponse, startFacts, submitFact,
+  type FactRefusal, type FactsSession, type FactsStepView,
+} from "@/lib/assessment-v2";
+import { isFactTime } from "@/lib/facts-api";
+import { isFactsDamaged } from "./facts-record";
 import { hasNul } from "./http";
-import { authorized, current, factsAtMs, isError, iso, refuse, type Caller } from "./service";
-import type { AssessmentV2Store, AttemptV2Error, AttemptV2Outcome, FactsStepRecord, StoredAttemptV2 } from "./types";
+import { authorized, BUSY, current, factsAtMs, isError, iso, refuse, WRITE_TRIES, type Caller } from "./service";
+import type { AssessmentV2Store, AttemptV2Error, AttemptV2Outcome, AttemptV2Row, FactsStepRecord, StoredAttemptV2 } from "./types";
 
 export interface FactsDeps { store: AssessmentV2Store; now: () => number }
 
@@ -17,87 +33,107 @@ export type FactsStepOutcome = AttemptV2Outcome<{ facts: FactsStepV2View }>;
 const MAX_FACT_ID = 20;
 
 const REFUSED: Record<FactRefusal, () => AttemptV2Error> = {
-  ended: () => refuse("not_in_progress", "The facts step has ended."),
+  "bad-time": () => refuse("bad_request", "The server time is not a time."),
+  "bad-answer": () => refuse("bad_answer", "A fact answer is empty or 1 to 3 digits."),
+  full: () => refuse("step_full", "The facts step holds no more answers."),
+  ended: () => refuse("step_ended", "The facts step has ended."),
   answered: () => refuse("already_answered", "This fact is already answered."),
-  "wrong-fact": () => refuse("wrong_question", "This is not the fact the step is on."),
-  "bad-time": () => refuse("bad_request", "The answer came before the last one."),
+  "wrong-fact": () => refuse("not_current_fact", "This is not the fact the step is on."),
 };
+const NOT_FOUND = () => refuse("not_found", "No test was found.");
+const NOT_STARTED = () => refuse("bad_request", "The facts step has not started.");
+const DAMAGED = () => refuse("facts_damaged", "The facts step cannot be read.");
+const NOT_STARTED_VIEW: FactsStepV2View = { status: "not_started", seconds: DEFAULT_FACTS_RULES.seconds };
 
-const viewOf = (facts: FactsStepRecord | null, nowMs: number): FactsStepV2View =>
-  facts ? factsView(facts.session, factsAtMs(facts, nowMs)) : { status: "not_started", seconds: DEFAULT_FACTS_RULES.seconds };
+const ok = (facts: FactsStepV2View): FactsStepOutcome => ({ ok: true, facts });
+const viewOf = (facts: FactsStepRecord, nowMs: number): FactsStepView => factsView(facts.session, factsAtMs(facts, nowMs));
 
-/** The attempt when the caller may see it and it is still in progress. */
-async function openAttempt(input: Caller & FactsDeps, nowMs: number): Promise<StoredAttemptV2 | AttemptV2Error> {
-  const found = await authorized(input.store, input);
-  if (isError(found)) return found;
-  const stored = await current(input.store, found, nowMs);
-  if (!stored) return refuse("not_found", "No test was found.");
-  if (stored.attempt.status === "expired") return refuse("expired", "This test has expired. Start a new one.");
-  if (stored.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
-  return stored;
-}
+/** The step frozen where the attempt closed (`closedMs`), or where its stop was stored. */
+const frozenAt = (facts: FactsStepRecord, closedMs: number): FactsStepView => factsResultView(factsResult(facts.session, factsAtMs(facts, closedMs)));
+
+/** A planned write: the step to store, or the answer to give without a write. */
+type Plan = { save: FactsSession } | { reply: FactsStepOutcome };
 
 /**
- * Stores the step over the revision it was read at, and gives its view. When another write came first, the step is
- * read again: an attempt no longer open is refused, and a changed step asks the screen to read it again.
+ * Makes a facts write from the attempt as it stands, and stores it over the revision it read. When another write came
+ * first, the attempt is read again and the plan made again on it.
  */
-async function save(input: Caller & FactsDeps, stored: StoredAttemptV2, session: FactsSession, nowMs: number): Promise<FactsStepOutcome> {
-  const before = stored.attempt.facts;
-  const facts: FactsStepRecord = { startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session };
-  if (await input.store.saveFacts(stored.attempt.id, facts, before?.revision ?? null)) return { ok: true, facts: viewOf(facts, nowMs) };
-  const again = await openAttempt(input, nowMs);
-  if (isError(again)) return again;
-  return refuse("already_answered", "The facts step changed. Read it again.");
+async function write(store: AssessmentV2Store, found: StoredAttemptV2, nowMs: number, plan: (facts: FactsStepRecord | null, attempt: AttemptV2Row) => Plan): Promise<FactsStepOutcome> {
+  let stored = found;
+  for (let tries = 0; tries < WRITE_TRIES; tries++) {
+    const open = await current(store, stored, nowMs);
+    if (!open) return NOT_FOUND();
+    const { attempt } = open;
+    if (attempt.status === "expired") return refuse("attempt_expired", "This test has expired. Start a new one.");
+    if (attempt.status !== "in_progress") return refuse("attempt_finished", "This test is finished.");
+    if (isFactsDamaged(attempt.facts)) return DAMAGED();
+    const before = attempt.facts;
+    const planned = plan(before, attempt);
+    if ("reply" in planned) return planned.reply;
+    const record: FactsStepRecord = { startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session: planned.save };
+    if (await store.saveFacts(attempt.id, record, before?.revision ?? null)) return ok(viewOf(record, nowMs));
+    const again = await store.readAttempt(attempt.id);
+    if (!again) return NOT_FOUND();
+    stored = again;
+  }
+  return BUSY();
 }
 
 /** Starts the facts step at the server's time. A step already started is given as it stands. */
 export async function startFactsStep(input: Caller & FactsDeps): Promise<FactsStepOutcome> {
   const nowMs = input.now();
-  const stored = await openAttempt(input, nowMs);
-  if (isError(stored)) return stored;
-  if (stored.attempt.facts) return { ok: true, facts: viewOf(stored.attempt.facts, nowMs) };
-  const session = startFacts({ grade: stored.attempt.grade, seed: stored.attempt.seed, rules: DEFAULT_FACTS_RULES });
-  const saved = await save(input, stored, session, nowMs);
-  if (saved.ok) return saved;
-  // Another start came first: give the step it stored.
-  const again = await openAttempt(input, nowMs);
-  return isError(again) ? again : { ok: true, facts: viewOf(again.attempt.facts, nowMs) };
+  const found = await authorized(input.store, input);
+  if (isError(found)) return found;
+  return write(input.store, found, nowMs, (facts, attempt) =>
+    facts ? { reply: ok(viewOf(facts, nowMs)) } : { save: startFacts({ grade: attempt.grade, seed: attempt.seed, rules: DEFAULT_FACTS_RULES }) });
 }
 
-/** The facts step as it stands, with its clock at the server's time (stopped where the step ended). */
+/**
+ * The facts step as it stands, with its clock at the server's time. A finished attempt gives the frozen view of its
+ * result; an expired one the step stopped where its stop was stored or where the attempt timed out. Neither ever runs.
+ */
 export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsStepOutcome> {
   const nowMs = input.now();
   const found = await authorized(input.store, input);
   if (isError(found)) return found;
-  return { ok: true, facts: viewOf(found.attempt.facts, nowMs) };
+  const stored = await current(input.store, found, nowMs);
+  if (!stored) return NOT_FOUND();
+  const { attempt } = stored;
+  const final = attempt.status === "completed" ? attempt.result?.facts : null;
+  if (final) return ok(factsResultView(final));
+  if (attempt.facts === null) return ok(NOT_STARTED_VIEW);
+  if (isFactsDamaged(attempt.facts)) return DAMAGED();
+  if (attempt.status === "completed") return ok(frozenAt(attempt.facts, Date.parse(attempt.completedAt ?? attempt.resumeUntil)));
+  if (attempt.status === "expired") return ok(frozenAt(attempt.facts, Date.parse(attempt.resumeUntil)));
+  return ok(viewOf(attempt.facts, nowMs));
 }
 
 export interface FactAnswerInputV2 { factId: unknown; response: unknown; browserMs?: unknown }
 
 /** Marks the answer to the fact the step is on, timed by the server. An empty response skips the fact. */
 export async function submitFactAnswer(input: Caller & FactsDeps & FactAnswerInputV2): Promise<FactsStepOutcome> {
+  const nowMs = input.now();
+  const found = await authorized(input.store, input);
+  if (isError(found)) return found;
   const { factId, response, browserMs = null } = input;
   if (typeof factId !== "string" || factId.length === 0 || factId.length > MAX_FACT_ID || hasNul(factId)) return refuse("bad_request", "The fact id is missing.");
-  if (!isFactResponse(response)) return refuse("bad_request", "A fact answer is empty or up to three digits.");
+  if (typeof response !== "string" || !parseFactResponse(response)) return REFUSED["bad-answer"]();
   if (!isFactTime(browserMs)) return refuse("bad_request", "The fact time must be a number of 0 or more.");
-  const nowMs = input.now();
-  const stored = await openAttempt(input, nowMs);
-  if (isError(stored)) return stored;
-  const { facts } = stored.attempt;
-  if (!facts) return refuse("bad_request", "The facts step has not started.");
-  const submitted = submitFact(facts.session, { factId, response, atMs: factsAtMs(facts, nowMs), browserMs });
-  if (!submitted.ok) return REFUSED[submitted.reason]();
-  return save(input, stored, submitted.session, nowMs);
+  return write(input.store, found, nowMs, (facts) => {
+    if (!facts) return { reply: NOT_STARTED() };
+    const submitted = submitFact(facts.session, { factId, response, atMs: factsAtMs(facts, nowMs), browserMs });
+    return submitted.ok ? { save: submitted.session } : { reply: REFUSED[submitted.reason]() };
+  });
 }
 
-/** Ends the facts step early at the server's time; its clock stays where it stopped. A step that already ended is given as it stands. */
+/** Ends the facts step at the server's time; its clock stays where it stopped. A step whose stop is stored is given as it stands. */
 export async function endFactsStep(input: Caller & FactsDeps): Promise<FactsStepOutcome> {
   const nowMs = input.now();
-  const stored = await openAttempt(input, nowMs);
-  if (isError(stored)) return stored;
-  const { facts } = stored.attempt;
-  if (!facts) return refuse("bad_request", "The facts step has not started.");
-  const ended = endFacts(facts.session, factsAtMs(facts, nowMs));
-  if (ended === facts.session) return { ok: true, facts: viewOf(facts, nowMs) };
-  return save(input, stored, ended, nowMs);
+  const found = await authorized(input.store, input);
+  if (isError(found)) return found;
+  return write(input.store, found, nowMs, (facts) => {
+    if (!facts) return { reply: NOT_STARTED() };
+    const ended = endFacts(facts.session, factsAtMs(facts, nowMs));
+    return ended === facts.session ? { reply: ok(viewOf(facts, nowMs)) } : { save: ended };
+  });
 }

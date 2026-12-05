@@ -2,15 +2,21 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FACTS_RULES,
+  FACT_OPERATIONS,
   drawFacts,
   endFacts,
+  factAnswers,
   factOperations,
   factsClock,
   factsResult,
+  factsRulesProblem,
   factsView,
+  parseFactResponse,
+  parseFactsSession,
   scoreFacts,
   startFacts,
   submitFact,
+  validateFactsRules,
   type FactAnswerV2,
   type FactOperation,
   type FactsRules,
@@ -137,12 +143,28 @@ describe("R5: a fact with no answer when the time ends is not counted", () => {
 
   it("refuses an answer to another fact, to a fact already answered, and after an early end", () => {
     let session = startFacts({ grade: 4, seed: 3 });
+    const facts = drawFacts(4, 3, 6);
     session = answerAt(session, SECOND);
-    expect(submitFact(session, { factId: "f0", response: "1", atMs: 2 * SECOND })).toEqual({ ok: false, reason: "answered" });
-    expect(submitFact(session, { factId: "f5", response: "1", atMs: 2 * SECOND })).toEqual({ ok: false, reason: "wrong-fact" });
-    expect(submitFact(session, { factId: "f1", response: "1", atMs: SECOND / 2 })).toEqual({ ok: false, reason: "bad-time" });
+    expect(submitFact(session, { factId: facts[0].id, response: "1", atMs: 2 * SECOND })).toEqual({ ok: false, reason: "answered" });
+    expect(submitFact(session, { factId: facts[5].id, response: "1", atMs: 2 * SECOND })).toEqual({ ok: false, reason: "wrong-fact" });
+    expect(submitFact(session, { factId: facts[1].id, response: "1", atMs: Number.NaN })).toEqual({ ok: false, reason: "bad-time" });
     const ended = endFacts(session, 3 * SECOND);
-    expect(submitFact(ended, { factId: "f1", response: "1", atMs: 3 * SECOND })).toEqual({ ok: false, reason: "ended" });
+    expect(submitFact(ended, { factId: facts[1].id, response: "1", atMs: 3 * SECOND })).toEqual({ ok: false, reason: "ended" });
+    expect(submitFact(ended, { factId: facts[0].id, response: "1", atMs: 3 * SECOND })).toEqual({ ok: false, reason: "ended" });
+  });
+
+  it("F12: refuses the next fact before the one before it is stored, and stores nothing", () => {
+    const session = startFacts({ grade: 4, seed: 3 });
+    const [, second] = drawFacts(4, 3, 2);
+    expect(submitFact(session, { factId: second.id, response: String(second.answer), atMs: SECOND })).toEqual({ ok: false, reason: "wrong-fact" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("keeps the answers in time order: a time before the last answer counts as the last answer's time", () => {
+    const session = answerAt(startFacts({ grade: 4, seed: 3 }), 5 * SECOND);
+    const next = drawFacts(4, 3, 2)[1];
+    const done = submitFact(session, { factId: next.id, response: "", atMs: 4 * SECOND });
+    expect(done.ok && done.session.answers.map((a) => a.atMs)).toEqual([5 * SECOND, 5 * SECOND]);
   });
 });
 
@@ -186,10 +208,10 @@ describe("R6: one line per operation, at each configured boundary", () => {
     expect(lineFor("×", answers("×", 10, 9, 2000, missed))).not.toHaveProperty("tablesMissed");
   });
 
-  it("does not count a skip as an answer, and uses the server's time when the screen sent none", () => {
+  it("does not count a skip as an answer, and times every answer by the server", () => {
     let session = startFacts({ grade: 3, seed: 2 });
     for (let i = 1; i <= 12; i++) session = answerAt(session, i * 2 * SECOND, i <= 2 ? "skip" : "right");
-    expect(scoreFacts(3, session.answers)).toEqual([
+    expect(scoreFacts(3, factAnswers(session))).toEqual([
       { op: "+", line: "secure", answered: 5, correct: 5, skipped: 1, medianMs: 2 * SECOND },
       { op: "-", line: "secure", answered: 5, correct: 5, skipped: 1, medianMs: 2 * SECOND },
     ]);
@@ -217,5 +239,185 @@ describe("R8: the clock stops when the step ends", () => {
     expect(factsView(ended, 52 * SECOND)).toEqual(factsView(ended, 47 * SECOND));
     expect(endFacts(ended, 90 * SECOND)).toBe(ended);
     expect(factsResult(ended, LIMIT * 3)).toMatchObject({ elapsedMs: 47 * SECOND, endedBy: "early" });
+  });
+});
+
+describe("F2: only the server's time scores the step", () => {
+  /** One answer every `gapMs` on the server, right, each with a browser time from `browser`. */
+  function timed(gapMs: number, browser: (i: number) => number | null, n = 24): FactsSession {
+    let session = startFacts({ grade: 4, seed: 11 });
+    for (let i = 0; i < n; i++) {
+      const fact = drawFacts(4, 11, i + 1)[i];
+      const done = submitFact(session, { factId: fact.id, response: String(fact.answer), atMs: (i + 1) * gapMs, browserMs: browser(i) });
+      if (!done.ok) throw new Error(done.reason);
+      session = done.session;
+    }
+    return session;
+  }
+  const scored = (session: FactsSession) => factsResult(session, LIMIT).operations;
+
+  it("gives the same lines and medians whatever the browser sent", () => {
+    const baseline = scored(timed(4 * SECOND, () => null));
+    expect(baseline.map((op) => [op.line, op.medianMs])).toEqual(Array(4).fill(["slow", 4 * SECOND]));
+    fc.assert(
+      fc.property(fc.array(fc.option(fc.oneof(fc.constant(0), fc.nat({ max: 10_000_000 }), fc.double({ min: 0, max: 1e50, noNaN: true })), { nil: null }), { minLength: 24, maxLength: 24 }), (browser) => {
+        expect(scored(timed(4 * SECOND, (i) => browser[i]))).toEqual(baseline);
+      }),
+    );
+  });
+
+  it("keeps the browser time as information only, never above the server's", () => {
+    const answers = factsResult(timed(2 * SECOND, (i) => (i === 0 ? 1e50 : 500), 2), LIMIT).answers;
+    expect(answers.map((a) => [a.serverMs, a.browserMs])).toEqual([[2 * SECOND, 2 * SECOND], [2 * SECOND, 500]]);
+  });
+});
+
+describe("F4: a stored stop never reopens", () => {
+  it("stores the time out on an end after the limit, and a lower time later still reads ended", () => {
+    const session = startFacts({ grade: 4, seed: 7 });
+    expect(factsView(session, LIMIT).status).toBe("ended");
+    const timedOut = endFacts(session, LIMIT + SECOND);
+    expect(timedOut.endedMs).toBe(LIMIT);
+    for (const at of [LIMIT - 1, 0, LIMIT + 60 * SECOND]) expect(factsView(timedOut, at)).toEqual({ status: "ended", seconds: 120, elapsedMs: LIMIT, answered: 0, endedBy: "time" });
+  });
+
+  it("stores the time out on a late answer, and still takes another answer inside the late margin", () => {
+    const facts = drawFacts(4, 7, 3);
+    const first = submitFact(startFacts({ grade: 4, seed: 7 }), { factId: facts[0].id, response: String(facts[0].answer), atMs: LIMIT + SECOND });
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.session.endedMs).toBe(LIMIT);
+    expect(factsView(first.session, LIMIT - 10 * SECOND)).toMatchObject({ status: "ended", elapsedMs: LIMIT, endedBy: "time" });
+    const second = submitFact(first.session, { factId: facts[1].id, response: "", atMs: LIMIT + DEFAULT_FACTS_RULES.lateMs });
+    expect(second.ok && second.session.answers).toHaveLength(2);
+  });
+
+  it("never stops an early end before the last answer, and never turns the clock back", () => {
+    const session = answerAt(startFacts({ grade: 4, seed: 7 }), 21 * SECOND);
+    expect(endFacts(session, 20 * SECOND).endedMs).toBe(21 * SECOND);
+    expect(factsClock(session, 20 * SECOND)).toMatchObject({ running: true, elapsedMs: 21 * SECOND });
+  });
+});
+
+describe("F5: a fact id names the attempt's fact, not only its position", () => {
+  /** A second seed whose first facts all differ from seed 7's, and one whose first fact is the same. */
+  const first = drawFacts(4, 7, 4);
+  const otherSeed = SEEDS.find((seed) => drawFacts(4, seed, 4).every((f, i) => f.a !== first[i].a || f.b !== first[i].b))!;
+  const sameFirst = Array.from({ length: 5000 }, (_, i) => i + 100).find((seed) => drawFacts(4, seed, 1)[0].id === first[0].id)!;
+
+  it.each(FACT_OPERATIONS.map((op, i) => [op, i] as const))("refuses another attempt's %s fact at the same position", (op, position) => {
+    let session = startFacts({ grade: 4, seed: otherSeed });
+    const own = drawFacts(4, otherSeed, position + 1);
+    for (let i = 0; i < position; i++) session = answerAt(session, (i + 1) * SECOND);
+    expect(own[position].op).toBe(op);
+    expect(first[position].op).toBe(op);
+    const foreign = submitFact(session, { factId: first[position].id, response: String(first[position].answer), atMs: 10 * SECOND });
+    expect(foreign).toEqual({ ok: false, reason: "wrong-fact" });
+    expect(submitFact(session, { factId: own[position].id, response: String(own[position].answer), atMs: 10 * SECOND }).ok).toBe(true);
+  });
+
+  it("takes an id from another attempt only when it is the same fact, and never one ahead", () => {
+    expect(sameFirst).toBeDefined();
+    const session = startFacts({ grade: 4, seed: sameFirst });
+    expect(submitFact(session, { factId: first[0].id, response: String(first[0].answer), atMs: SECOND }).ok).toBe(true);
+    expect(submitFact(session, { factId: drawFacts(4, sameFirst, 2)[1].id, response: "1", atMs: SECOND })).toEqual({ ok: false, reason: "wrong-fact" });
+    expect(first.map((f) => f.id)).toEqual(first.map((f, i) => `f${i}-${f.a}${({ "+": "p", "-": "m", "×": "x", "÷": "d" } as const)[f.op]}${f.b}`));
+  });
+});
+
+describe("F8: the rules a step can run on match the generator", () => {
+  const rules = (over: Partial<FactsRules>): FactsRules => ({ ...DEFAULT_FACTS_RULES, version: "test", ...over });
+
+  it.each([
+    ["the defaults", rules({}), true],
+    ["tables from 0: a division by 0", rules({ tables: { min: 0, max: 9 } }), false],
+    ["tables 1 to 1, window 4: one fact, one in the window", rules({ tables: { min: 1, max: 1 }, noRepeatWithin: 4 }), false],
+    ["tables 1 to 1, window 3: one fact, none in the window", rules({ tables: { min: 1, max: 1 }, noRepeatWithin: 3 }), true],
+    ["no repeat window", rules({ noRepeatWithin: 0 }), false],
+    ["addends 2 to 2, window 2: one fact, one in the window", rules({ addends: { min: 2, max: 2 }, noRepeatWithin: 2 }), false],
+    ["addends 2 to 3, window 6: four facts, three in the window", rules({ addends: { min: 2, max: 3 }, noRepeatWithin: 6 }), true],
+    ["addends 2 to 3, window 8: four facts, four in the window", rules({ addends: { min: 2, max: 3 }, noRepeatWithin: 8 }), false],
+    ["an answer of four digits", rules({ tables: { min: 2, max: 40 } }), false],
+    ["no answers allowed", rules({ maxAnswers: 0 }), false],
+    ["no version", rules({ version: "" }), false],
+  ] as const)("%s", (_, candidate, valid) => {
+    expect(factsRulesProblem(candidate) === null).toBe(valid);
+    if (valid) expect(() => drawFacts(4, 1, 50, candidate)).not.toThrow();
+    else expect(() => validateFactsRules(candidate)).toThrow(/not valid/);
+    if (!valid) expect(() => drawFacts(4, 1, 1, candidate)).toThrow(/not valid/);
+  });
+
+  it("never repeats a fact inside the window on any rules it accepts", () => {
+    const range = (least: number) => fc.tuple(fc.integer({ min: least, max: 5 }), fc.integer({ min: 0, max: 4 })).map(([min, span]) => ({ min, max: min + span }));
+    fc.assert(
+      fc.property(range(0), range(1), fc.integer({ min: 1, max: 12 }), fc.constantFrom(3, 4), fc.integer(), (addends, tables, noRepeatWithin, grade, seed) => {
+        const candidate = rules({ addends, tables, noRepeatWithin });
+        fc.pre(factsRulesProblem(candidate) === null);
+        const keys = drawFacts(grade, seed, 120, candidate).map((f) => `${f.a}${f.op}${f.b}`);
+        return keys.every((k, i) => !keys.slice(Math.max(0, i - noRepeatWithin), i).includes(k));
+      }),
+    );
+  });
+});
+
+describe("F10: one answer grammar", () => {
+  it.each([
+    ["7", true], ["07", true], ["007", true], ["999", true], ["", true],
+    [" 7", false], ["7 ", false], [" ", false], ["+7", false], ["-7", false], ["7.0", false], ["1e2", false], ["1000", false], ["7\n", false], ["٧", false],
+  ])("%j: an answer is %s", (response, valid) => {
+    expect(parseFactResponse(response) !== null).toBe(valid);
+    const fact = drawFacts(4, 5, 1)[0];
+    const done = submitFact(startFacts({ grade: 4, seed: 5 }), { factId: fact.id, response, atMs: SECOND });
+    expect(done.ok ? true : done.reason === "bad-answer" ? false : done.reason).toBe(valid);
+  });
+
+  it("reads leading zeros as the number and an empty answer as a skip", () => {
+    expect(parseFactResponse("07")).toEqual({ skip: false, value: 7 });
+    expect(parseFactResponse("")).toEqual({ skip: true });
+    const session = startFacts({ grade: 3, seed: 5 });
+    const fact = drawFacts(3, 5, 1)[0];
+    const done = submitFact(session, { factId: fact.id, response: String(fact.answer).padStart(3, "0"), atMs: SECOND });
+    expect(done.ok && factAnswers(done.session)[0].correct).toBe(true);
+  });
+});
+
+describe("F11: a step stores at most maxAnswers answers", () => {
+  it("stores 600, ends the step with the last, refuses the 601st, and keeps the stored JSON small", () => {
+    expect(DEFAULT_FACTS_RULES.maxAnswers).toBe(600);
+    let session = startFacts({ grade: 12, seed: 4 });
+    const facts = drawFacts(12, 4, 601);
+    for (let i = 0; i < 600; i++) {
+      const done = submitFact(session, { factId: facts[i].id, response: String(facts[i].answer), atMs: (i + 1) * 199, browserMs: 150 });
+      if (!done.ok) throw new Error(`${i}: ${done.reason}`);
+      session = done.session;
+    }
+    expect(session.answers).toHaveLength(600);
+    expect(session.endedMs).toBe(600 * 199);
+    expect(factsView(session, 600 * 199)).toMatchObject({ status: "ended", answered: 600, endedBy: "early" });
+    expect(submitFact(session, { factId: facts[600].id, response: "1", atMs: 600 * 200 })).toEqual({ ok: false, reason: "full" });
+    expect(JSON.stringify(session).length).toBeLessThan(30_000);
+    expect(factsResult(session, LIMIT).answers).toHaveLength(600);
+  });
+});
+
+describe("F9: a stored session is checked in full", () => {
+  const session = answerAt(startFacts({ grade: 4, seed: 6 }), SECOND);
+  it.each([
+    ["a valid session", session, true],
+    ["a copy through JSON", JSON.parse(JSON.stringify(session)), true],
+    ["an empty object", {}, false],
+    ["a number", 42, false],
+    ["null", null, false],
+    ["an answer that is a number", { ...session, answers: [{ ...session.answers[0], response: 7 }] }, false],
+    ["an answer with spaces", { ...session, answers: [{ ...session.answers[0], response: " 7" }] }, false],
+    ["an answer before the one before", { ...session, answers: [{ response: "", atMs: 5, browserMs: null }, { response: "", atMs: 4, browserMs: null }] }, false],
+    ["an answer with no time", { ...session, answers: [{ response: "1", browserMs: null }] }, false],
+    ["rules with no tables", { ...session, rules: { ...session.rules, tables: undefined } }, false],
+    ["rules dividing by 0", { ...session, rules: { ...session.rules, tables: { min: 0, max: 9 } } }, false],
+    ["a stop past the limit", { ...session, endedMs: LIMIT + 1 }, false],
+    ["more answers than maxAnswers", { ...session, rules: { ...session.rules, maxAnswers: 1 }, answers: [...session.answers, ...session.answers] }, false],
+  ])("%s", (_, value, valid) => {
+    const parsed = parseFactsSession(value);
+    expect(parsed !== null).toBe(valid);
+    if (valid) expect(parsed).toEqual(session);
   });
 });

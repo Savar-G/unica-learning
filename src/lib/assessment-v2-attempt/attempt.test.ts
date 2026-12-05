@@ -10,7 +10,7 @@ const { computeAttemptV2Flags } = await import("./flags");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
-const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
+const { publicResult, readAttempt, startAnonymousAttempt, submitAttemptAnswer, WRITE_TRIES } = await import("./service");
 const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer } = await import("./facts-step");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { assessmentV2Mode, assessmentV2Open } = await import("./switch");
@@ -18,7 +18,9 @@ const { generateAttemptToken, hashAttemptToken, verifyAttemptToken } = await imp
 type AssessmentV2Store = import("./types").AssessmentV2Store;
 type AttemptV2View = import("./types").AttemptV2View;
 type AttemptV2Result = import("./types").AttemptV2Result;
+type FactsStepRecord = import("./types").FactsStepRecord;
 type PublicFactV2 = import("@/lib/assessment-v2").PublicFactV2;
+const { DEFAULT_PLACEMENT_RULES, drawFacts, factsResultView, parseFactResponse, startFacts } = await import("@/lib/assessment-v2");
 
 const HOUR = 3_600_000;
 const FACTS_MS = 120_000;
@@ -27,23 +29,63 @@ const solve = ({ a, op, b }: PublicFactV2) => (op === "+" ? a + b : op === "-" ?
 /** The placement part of a result record: everything but the facts. */
 const placementOf = (result: AttemptV2Result) => Object.fromEntries(Object.entries(result).filter(([key]) => key !== "facts"));
 const T0 = Date.parse("2026-12-04T17:00:00.000Z");
+const iso = (ms: number) => new Date(ms).toISOString();
 
-/** One store under test, and its rows as the database would hold them (snake_case keys for Supabase). */
-interface StoreCase { name: string; make(): { store: AssessmentV2Store; attemptRow(id: string): Record<string, unknown>; attemptCount(): number } }
+/** A store whose first call of `method` waits until `release()`; `entered` settles when that call arrives. Later calls pass. */
+function held(store: AssessmentV2Store, method: "saveFacts" | "completeAttempt" | "readAttempt") {
+  let enter = () => {};
+  let release = () => {};
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let first = true;
+  const call = store[method] as (...args: unknown[]) => Promise<unknown>;
+  const wrapped = { ...store, [method]: async (...args: unknown[]) => {
+    if (first) {
+      first = false;
+      enter();
+      await gate;
+    }
+    return call(...args);
+  } } as AssessmentV2Store;
+  return { store: wrapped, entered, release };
+}
+
+/** A store that counts the calls of every write: facts writes, and status writes (completion, expiry, answer insert). */
+function counted(store: AssessmentV2Store) {
+  const writes = { facts: 0, status: 0 };
+  const count = <A extends unknown[], R>(kind: keyof typeof writes, fn: (...args: A) => Promise<R>) => async (...args: A) => {
+    writes[kind] += 1;
+    return fn(...args);
+  };
+  const wrapped: AssessmentV2Store = {
+    ...store, saveFacts: count("facts", store.saveFacts), completeAttempt: count("status", store.completeAttempt),
+    expireAttempt: count("status", store.expireAttempt), insertAnswer: count("status", store.insertAnswer),
+  };
+  return { store: wrapped, writes };
+}
+
+/** One store under test, its rows as the database would hold them (snake_case keys for Supabase), and a raw write of the facts column. */
+interface StoreCase { name: string; make(): { store: AssessmentV2Store; attemptRow(id: string): Record<string, unknown>; attemptCount(): number; setFacts(id: string, value: unknown): void } }
 
 const CASES: StoreCase[] = [
   {
     name: "memoryAssessmentV2Store",
     make() {
       const store = memoryAssessmentV2Store();
-      return { store, attemptRow: (id) => ({ ...store.attempts.get(id) }), attemptCount: () => store.attempts.size };
+      return {
+        store, attemptRow: (id) => ({ ...store.attempts.get(id) }), attemptCount: () => store.attempts.size,
+        setFacts: (id, value) => Object.assign(store.attempts.get(id)!, { facts: value }),
+      };
     },
   },
   {
     name: "supabaseAssessmentV2Store (fake PostgREST)",
     make() {
       const fake = fakeAttemptsDb();
-      return { store: supabaseAssessmentV2Store(fake.db), attemptRow: (id) => ({ ...fake.attempts.find((row) => row.id === id) }), attemptCount: () => fake.attempts.length };
+      return {
+        store: supabaseAssessmentV2Store(fake.db), attemptRow: (id) => ({ ...fake.attempts.find((row) => row.id === id) }), attemptCount: () => fake.attempts.length,
+        setFacts: (id, value) => Object.assign(fake.attempts.find((row) => row.id === id)!, { facts: value }),
+      };
     },
   },
 ];
@@ -75,7 +117,7 @@ const boxesFor = (ladder: LadderInput, questionId: string, knows: (levelId: stri
 
 /** A fresh store of one case, its clock and token counter, and a scripted child who answers to the end. */
 function harness({ make }: StoreCase) {
-  const { store, attemptRow, attemptCount } = make();
+  const { store, attemptRow, attemptCount, setFacts } = make();
   const state = { clock: T0, tokens: 0 };
   const deps = () => ({ store, bankStore: bank, now: () => state.clock, newSeed: () => 7, newToken: () => `token-${++state.tokens}` });
 
@@ -95,7 +137,7 @@ function harness({ make }: StoreCase) {
     }
     return views;
   }
-  return { store, attemptRow, attemptCount, state, deps, finishTest };
+  return { store, attemptRow, attemptCount, setFacts, state, deps, finishTest };
 }
 
 // A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
@@ -140,9 +182,10 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let state: { clock: number; tokens: number };
   let deps: ReturnType<typeof harness>["deps"];
   let finishTest: ReturnType<typeof harness>["finishTest"];
+  let setFacts: ReturnType<typeof harness>["setFacts"];
 
   beforeEach(() => {
-    ({ store, attemptRow, attemptCount, state, deps, finishTest } = harness(storeCase));
+    ({ store, attemptRow, attemptCount, setFacts, state, deps, finishTest } = harness(storeCase));
   });
 
   it("starts with the grade only, runs to the end, and stores the placement result", async () => {
@@ -305,8 +348,9 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       if (last.status !== "completed") throw new Error("not completed");
       const read = await readAttempt({ attemptId: started.attemptId, token: started.token, ...deps() });
       expect(read.ok && read.view).toEqual(last);
-      expect((await store.readAttempt(started.attemptId))!.attempt.result).toEqual(last.result);
-      results.push(last.result);
+      const stored = (await store.readAttempt(started.attemptId))!.attempt.result!;
+      expect(publicResult(stored)).toEqual(last.result);
+      results.push(stored);
     }
     const [secure, gaps, none] = results;
     expect(secure.facts).toMatchObject({ seconds: 120, elapsedMs: FACTS_MS, endedBy: "time" });
@@ -338,42 +382,50 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(ended).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 47_000, answered: 0, endedBy: "early" } });
     state.clock = startedAt + 52_000;
     expect(await readFactsStep(caller(early))).toEqual(ended);
-    expect(await submitFactAnswer({ ...caller(early), factId: "f0", response: "1" })).toMatchObject({ ok: false, code: "not_in_progress", status: 409 });
+    expect(await submitFactAnswer({ ...caller(early), factId: drawFacts(12, 7, 1)[0].id, response: "1" })).toMatchObject({ ok: false, code: "step_ended", status: 409 });
     state.clock = startedAt + FACTS_MS;
     const timedOut = await readFactsStep(caller(timed));
     expect(timedOut).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } });
     state.clock = startedAt + FACTS_MS + 5000;
     expect(await readFactsStep(caller(timed))).toEqual(timedOut);
     expect(await endFactsStep(caller(timed))).toEqual(timedOut);
-    expect(await submitFactAnswer({ ...caller(timed), factId: "f0", response: "1" })).toMatchObject({ ok: false, code: "not_in_progress" });
+    expect(await submitFactAnswer({ ...caller(timed), factId: drawFacts(3, 7, 1)[0].id, response: "1" })).toMatchObject({ ok: false, code: "step_ended" });
   });
 
   it("refuses a bad fact answer, a wrong token, and a write over a newer facts step", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
     if (!started.ok) throw new Error(started.message);
     const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+    const [f0, , , f3] = drawFacts(4, 7, 4);
     expect(await startFactsStep({ ...caller, token: "wrong" })).toMatchObject({ ok: false, code: "not_found", status: 404 });
     await startFactsStep(caller);
-    for (const bad of [{ factId: "", response: "1" }, { factId: "f0", response: "1234" }, { factId: "f0", response: "x" }, { factId: "f0", response: "1", browserMs: -1 }, { factId: "f0\0", response: "1" }]) {
-      expect(await submitFactAnswer({ ...caller, ...bad })).toMatchObject({ ok: false, code: "bad_request" });
+    for (const [bad, code] of [
+      [{ factId: "", response: "1" }, "bad_request"], [{ factId: f0.id, response: "1234" }, "bad_answer"], [{ factId: f0.id, response: "x" }, "bad_answer"],
+      [{ factId: f0.id, response: 7 }, "bad_answer"], [{ factId: f0.id, response: "1", browserMs: -1 }, "bad_request"], [{ factId: "f0 ", response: "1" }, "bad_request"],
+    ] as const) {
+      expect(await submitFactAnswer({ ...caller, ...bad })).toMatchObject({ ok: false, code, status: 400 });
     }
-    expect(await submitFactAnswer({ ...caller, factId: "f3", response: "1" })).toMatchObject({ ok: false, code: "wrong_question" });
+    expect(await submitFactAnswer({ ...caller, factId: f3.id, response: "1" })).toMatchObject({ ok: false, code: "not_current_fact" });
     state.clock += 1000;
-    const first = await submitFactAnswer({ ...caller, factId: "f0", response: "", browserMs: 900 });
+    const first = await submitFactAnswer({ ...caller, factId: f0.id, response: "", browserMs: 900 });
     expect(first).toMatchObject({ ok: true, facts: { status: "running", answered: 0 } });
-    expect(await submitFactAnswer({ ...caller, factId: "f0", response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
-    const stored = (await store.readAttempt(started.attemptId))!.attempt.facts!;
+    expect(await submitFactAnswer({ ...caller, factId: f0.id, response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
+    const stored = (await store.readAttempt(started.attemptId))!.attempt.facts as FactsStepRecord;
     expect(stored).toMatchObject({ revision: 1, startedAt: new Date(T0).toISOString() });
-    expect(stored.session.answers).toMatchObject([{ factId: "f0", response: "", correct: false, atMs: 1000, browserMs: 900 }]);
+    expect(stored.session.answers).toEqual([{ response: "", atMs: 1000, browserMs: 900 }]);
     // A write made from an older read never replaces the newer step.
     expect(await store.saveFacts(started.attemptId, { ...stored, revision: 1 }, 0)).toBe(false);
     expect(await store.saveFacts(started.attemptId, { ...stored, revision: 0 }, null)).toBe(false);
     expect((await store.readAttempt(started.attemptId))!.attempt.facts).toEqual(stored);
+    // A read that never catches up is tried WRITE_TRIES times, then refused as busy: never a wrong write.
+    let reads = 0;
     const lagging: AssessmentV2Store = { ...store, readAttempt: async (id) => {
+      reads += 1;
       const read = await store.readAttempt(id);
       return read && { ...read, attempt: { ...read.attempt, facts: { ...stored, revision: 0, session: { ...stored.session, answers: [] } } } };
     } };
-    expect(await submitFactAnswer({ ...caller, store: lagging, factId: "f0", response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
+    expect(await submitFactAnswer({ ...caller, store: lagging, factId: f0.id, response: "4" })).toMatchObject({ ok: false, code: "busy", status: 503 });
+    expect(reads).toBe(1 + WRITE_TRIES);
     expect((await store.readAttempt(started.attemptId))!.attempt.facts).toEqual(stored);
   });
 
@@ -401,6 +453,363 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(text).not.toMatch(/flags|"boxes"/);
     if (next.status === "in_progress") expect(JSON.stringify(next)).not.toContain(JSON.stringify(ladder.answers[next.question.question.id].boxes));
     expect((await submitAnswerRoute(post({ questionId, boxes: ["1"], timeMs: 4000 }, { "x-attempt-token": started.token }), id, open, deps)).status).toBe(409);
+  });
+
+  /** An attempt stored directly (no bank): grade 4, seed 7 unless told, open until `dueMs` after T0. */
+  async function bare(over: { seed?: number; dueMs?: number } = {}) {
+    const token = "bare-token";
+    const attemptId = await store.insertAttempt({
+      accessTokenHash: hashAttemptToken(token), grade: 4, seed: over.seed ?? 7, rulesVersion: DEFAULT_PLACEMENT_RULES.version, rules: DEFAULT_PLACEMENT_RULES,
+      ladderVersions: [], startedAt: iso(T0), resumeUntil: iso(T0 + (over.dueMs ?? 24 * HOUR)),
+    });
+    return { attemptId, token };
+  }
+  const at = (who: { attemptId: string; token: string }, ms: number) => ({ ...who, store, now: () => T0 + ms });
+  const factsOf = async (attemptId: string) => (await store.readAttempt(attemptId))!.attempt.facts as FactsStepRecord | null;
+  /** A finished attempt's record for tests that need one without the bank. */
+  const done = (ms: number) => ({ completedAt: iso(T0 + ms), result: { facts: null } as unknown as AttemptV2Result, flags: computeAttemptV2Flags([]) });
+
+  /** Answers placement questions through `via` until the test finishes, 20 ms apart; gives the last outcome. */
+  async function placeToEnd(attemptId: string, token: string, via: AssessmentV2Store, extra: { reportDamagedFacts?: (id: string) => void } = {}) {
+    const ladder = await pinned(store, attemptId);
+    let view = await readAttempt({ attemptId, token, ...deps(), store: via, ...extra });
+    for (let n = 0; view.ok && view.view.status === "in_progress"; n++) {
+      if (n > 400) throw new Error("the test never finished");
+      const questionId = view.view.question.question.id;
+      state.clock += 20;
+      view = await submitAttemptAnswer({ attemptId, token, questionId, boxes: [...ladder.answers[questionId].boxes], timeMs: 5000, ...deps(), store: via, ...extra });
+    }
+    return view;
+  }
+
+  for (const op of ["start", "answer", "end"] as const) {
+    it(`F1: the result holds the newest facts step when a facts ${op} races the completion, in both orders`, async () => {
+      for (const order of ["facts first", "completion first"] as const) {
+        const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+        if (!started.ok) throw new Error(started.message);
+        const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+        const [f0, f1] = drawFacts(4, 7, 2);
+        if (op !== "start") {
+          await startFactsStep(caller);
+          state.clock += 1000;
+          expect(await submitFactAnswer({ ...caller, factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
+        }
+        state.clock += 1000;
+        // The facts call's server time is 500 ms before the completion's, so a stale facts result would show.
+        const factsCaller = (via: AssessmentV2Store) => ({ ...caller, store: via, now: () => state.clock - 500 });
+        const factsOp = (via: AssessmentV2Store) =>
+          op === "start" ? startFactsStep(factsCaller(via))
+            : op === "answer" ? submitFactAnswer({ ...factsCaller(via), factId: f1.id, response: String(f1.answer) })
+              : endFactsStep(factsCaller(via));
+        let completion: Awaited<ReturnType<typeof placeToEnd>>;
+        if (order === "facts first") {
+          const hold = held(store, "completeAttempt");
+          const finishing = placeToEnd(started.attemptId, started.token, hold.store);
+          await hold.entered;
+          expect(await factsOp(store)).toMatchObject({ ok: true });
+          hold.release();
+          completion = await finishing;
+        } else {
+          const hold = held(store, "saveFacts");
+          const pending = factsOp(hold.store);
+          await hold.entered;
+          completion = await placeToEnd(started.attemptId, started.token, store);
+          hold.release();
+          expect(await pending).toMatchObject({ ok: false, code: "attempt_finished", status: 409 });
+        }
+        if (!completion.ok || completion.view.status !== "completed") throw new Error("not completed");
+        const row = (await store.readAttempt(started.attemptId))!.attempt;
+        const facts = row.facts as FactsStepRecord | null;
+        const final = row.result!.facts ?? null;
+        expect(completion.view.result).toEqual(publicResult(row.result!));
+        // One snapshot: the result holds exactly the stored step.
+        expect(final === null).toBe(facts === null);
+        if (facts && final) expect(final.answers.map((a) => [a.factId, a.atMs])).toEqual(facts.session.answers.map((a, i) => [drawFacts(4, 7, i + 1)[i].id, a.atMs]));
+        const won = order === "facts first";
+        if (op === "start") expect(facts === null).toBe(!won);
+        if (op === "answer") expect(final!.answers).toHaveLength(won ? 2 : 1);
+        if (op === "end") {
+          expect(facts!.session.endedMs === null).toBe(!won);
+          expect(final!.endedBy).toBe("early");
+          if (won) expect(final!.elapsedMs).toBe(facts!.session.endedMs);
+        }
+      }
+    }, 120_000);
+  }
+
+  it("F1: a completion refused WRITE_TRIES times by facts writes is refused as busy, never stored wrong", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    let tries = 0;
+    const racing: AssessmentV2Store = { ...store, completeAttempt: async () => { tries += 1; return false; } };
+    expect(await placeToEnd(started.attemptId, started.token, racing)).toMatchObject({ ok: false, code: "busy", status: 503 });
+    expect(tries).toBe(WRITE_TRIES);
+    expect((await store.readAttempt(started.attemptId))!.attempt).toMatchObject({ status: "in_progress", result: null });
+  }, 60_000);
+
+  it("F3: an early end and an answer race in all three orders; the step stops, its answers before the stop", async () => {
+    const [f0, f1] = drawFacts(4, 7, 2);
+    const stopsInOrder = async (attemptId: string) => {
+      const { session } = (await factsOf(attemptId))!;
+      expect(session.endedMs).not.toBeNull();
+      expect(session.answers.every((a) => a.atMs <= session.endedMs!)).toBe(true);
+    };
+    // The answer is stored while the end waits to write: the end reads again and still stops the step.
+    const answerWins = await bare();
+    await startFactsStep(at(answerWins, 0));
+    let hold = held(store, "saveFacts");
+    const end = endFactsStep({ ...at(answerWins, 2000), store: hold.store });
+    await hold.entered;
+    expect(await submitFactAnswer({ ...at(answerWins, 1999), factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
+    hold.release();
+    expect(await end).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 1, endedBy: "early" } });
+    expect(await submitFactAnswer({ ...at(answerWins, 2001), factId: f1.id, response: "4" })).toMatchObject({ ok: false, code: "step_ended" });
+    await stopsInOrder(answerWins.attemptId);
+    // The end is stored while the answer waits to write: the answer reads again and is refused.
+    const endWins = await bare();
+    await startFactsStep(at(endWins, 0));
+    hold = held(store, "saveFacts");
+    const answer = submitFactAnswer({ ...at(endWins, 2000), store: hold.store, factId: f0.id, response: String(f0.answer) });
+    await hold.entered;
+    expect(await endFactsStep(at(endWins, 2000))).toMatchObject({ ok: true, facts: { status: "ended", endedBy: "early" } });
+    hold.release();
+    expect(await answer).toMatchObject({ ok: false, code: "step_ended", status: 409 });
+    expect((await factsOf(endWins.attemptId))!.session.answers).toEqual([]);
+    await stopsInOrder(endWins.attemptId);
+    // The end's read waits until an answer received later is stored: the stop comes after that answer.
+    const lateRead = await bare();
+    await startFactsStep(at(lateRead, 0));
+    hold = held(store, "readAttempt");
+    const delayed = endFactsStep({ ...at(lateRead, 2000), store: hold.store });
+    await hold.entered;
+    expect(await submitFactAnswer({ ...at(lateRead, 2100), factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
+    hold.release();
+    expect(await delayed).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2100, answered: 1, endedBy: "early" } });
+    await stopsInOrder(lateRead.attemptId);
+  });
+
+  it("F3: two starts that race keep the first stored start and its clock", async () => {
+    const attempt = await bare();
+    const hold = held(store, "saveFacts");
+    const slow = startFactsStep({ ...at(attempt, 5), store: hold.store });
+    await hold.entered;
+    expect(await startFactsStep(at(attempt, 10))).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 0 } });
+    hold.release();
+    expect(await slow).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 0 } });
+    expect(await factsOf(attempt.attemptId)).toMatchObject({ revision: 0, startedAt: iso(T0 + 10) });
+  });
+
+  it("F3 and F12: gives each refusal its own reason, and stores nothing for any", async () => {
+    const [f0, f1] = drawFacts(4, 7, 2);
+    const codes = new Set<string>();
+    const refused = async (outcome: Promise<{ ok: boolean }>, code: string) => {
+      expect(await outcome).toMatchObject({ ok: false, code });
+      codes.add(code);
+    };
+    const open = await bare();
+    await startFactsStep(at(open, 0));
+    await refused(submitFactAnswer({ ...at(open, 100), factId: f1.id, response: String(f1.answer) }), "not_current_fact");
+    expect((await factsOf(open.attemptId))!.session.answers).toEqual([]);
+    const both = await Promise.all([1000, 1000].map((ms) => submitFactAnswer({ ...at(open, ms), factId: f0.id, response: "1" })));
+    expect(both.filter((o) => o.ok)).toHaveLength(1);
+    expect(both.find((o) => !o.ok)).toMatchObject({ code: "already_answered" });
+    await refused(submitFactAnswer({ ...at(open, 1100), factId: f0.id, response: "1" }), "already_answered");
+    await endFactsStep(at(open, 1200));
+    await refused(submitFactAnswer({ ...at(open, 1300), factId: f1.id, response: "1" }), "step_ended");
+    await refused(submitFactAnswer({ ...at(open, 1300), factId: f0.id, response: "1" }), "step_ended");
+    expect((await factsOf(open.attemptId))!.session.answers).toHaveLength(1);
+    const finished = await bare();
+    await startFactsStep(at(finished, 0));
+    expect(await store.completeAttempt(finished.attemptId, done(500), 0)).toBe(true);
+    const expired = await bare({ dueMs: 2000 });
+    await startFactsStep(at(expired, 0));
+    for (const [who, code] of [[finished, "attempt_finished"], [expired, "attempt_expired"]] as const) {
+      await refused(submitFactAnswer({ ...at(who, 3000), factId: f0.id, response: "1" }), code);
+      await refused(startFactsStep(at(who, 3000)), code);
+      await refused(endFactsStep(at(who, 3000)), code);
+      expect((await factsOf(who.attemptId))!).toMatchObject({ revision: 0, session: { answers: [], endedMs: null } });
+    }
+    expect([...codes].sort()).toEqual(["already_answered", "attempt_expired", "attempt_finished", "not_current_fact", "step_ended"]);
+  });
+
+  it("F4: a finished or expired attempt reads frozen, and a stored time out never reopens", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+    await startFactsStep(caller);
+    state.clock += 1000;
+    await submitFactAnswer({ ...caller, factId: f0.id, response: String(f0.answer) });
+    expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed" } });
+    const final = (await store.readAttempt(started.attemptId))!.attempt.result!.facts!;
+    const frozen = await readFactsStep(caller);
+    expect(frozen).toEqual({ ok: true, facts: factsResultView(final) });
+    expect(frozen).toMatchObject({ facts: { status: "ended", answered: 1, endedBy: "early" } });
+    state.clock += 5000;
+    expect(await readFactsStep(caller)).toEqual(frozen);
+    // An attempt that expired while its step ran stops where the attempt timed out, and stays there.
+    const expired = await bare({ dueMs: 2000 });
+    await startFactsStep(at(expired, 1999));
+    const stopped = await readFactsStep(at(expired, 2001));
+    expect(stopped).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 1, answered: 0, endedBy: "early" } });
+    expect((await store.readAttempt(expired.attemptId))!.attempt.status).toBe("expired");
+    expect(await readFactsStep(at(expired, 60_000))).toEqual(stopped);
+    const longAfter = await bare({ dueMs: 10 * 60_000 });
+    await startFactsStep(at(longAfter, 0));
+    expect(await readFactsStep(at(longAfter, 11 * 60_000))).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } });
+    // A time out stored by an end, or by a late answer, never reopens on a lower server time.
+    const timedOut = await bare();
+    await startFactsStep(at(timedOut, 0));
+    expect(await endFactsStep(at(timedOut, FACTS_MS + 5000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time" } });
+    expect((await factsOf(timedOut.attemptId))!.session.endedMs).toBe(FACTS_MS);
+    expect(await readFactsStep(at(timedOut, FACTS_MS - 1000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS } });
+    const late = await bare();
+    await startFactsStep(at(late, 0));
+    expect(await submitFactAnswer({ ...at(late, FACTS_MS + 1000), factId: f0.id, response: "" })).toMatchObject({ ok: true, facts: { status: "ended" } });
+    expect((await factsOf(late.attemptId))!.session.endedMs).toBe(FACTS_MS);
+    expect(await readFactsStep(at(late, FACTS_MS - 20_000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time" } });
+  }, 60_000);
+
+  it("F5: refuses another attempt's fact id at the same position for all 4 operations", async () => {
+    const theirs = drawFacts(4, 7, 4);
+    const seed = Array.from({ length: 200 }, (_, i) => i + 8).find((s) => drawFacts(4, s, 4).every((f, i) => f.id !== theirs[i].id))!;
+    const mine = drawFacts(4, seed, 4);
+    for (let position = 0; position < 4; position++) {
+      const attempt = await bare({ seed });
+      await startFactsStep(at(attempt, 0));
+      for (let i = 0; i < position; i++) await submitFactAnswer({ ...at(attempt, (i + 1) * 1000), factId: mine[i].id, response: String(mine[i].answer) });
+      expect(theirs[position].op).toBe(mine[position].op);
+      const foreign = await submitFactAnswer({ ...at(attempt, 9000), factId: theirs[position].id, response: String(theirs[position].answer) });
+      expect(foreign).toMatchObject({ ok: false, code: "not_current_fact" });
+      expect((await factsOf(attempt.attemptId))!.session.answers).toHaveLength(position);
+    }
+  });
+
+  it("F6: a finished attempt's GET and POST replies hold the facts lines, never their answers, seed or rules", async () => {
+    const open = async () => ({ open: true, parentId: null });
+    const post = (body: unknown, token: string) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body), headers: { "x-attempt-token": token } });
+    const started = await (await startAttemptRoute(new Request("https://x.invalid/", { method: "POST", body: JSON.stringify({ grade: 4 }) }), open, deps)).json();
+    const caller = { attemptId: started.attemptId as string, token: started.token as string, ...deps() };
+    expect(await startFactsStep(caller)).toMatchObject({ ok: true });
+    for (let i = 0; i < 6; i++) {
+      state.clock += 1000;
+      const read = await readFactsStep(caller);
+      if (!read.ok || read.facts.status !== "running") throw new Error("not running");
+      expect(read.facts.facts.every((f) => Object.keys(f).sort().join() === "a,b,id,op")).toBe(true);
+      await submitFactAnswer({ ...caller, factId: read.facts.facts[0].id, response: String(solve(read.facts.facts[0])) });
+    }
+    const ladder = await pinned(store, caller.attemptId);
+    let body = started;
+    for (let n = 0; body.status === "in_progress"; n++) {
+      if (n > 400) throw new Error("the test never finished");
+      state.clock += 20;
+      const questionId = body.question.question.id;
+      body = await (await submitAnswerRoute(post({ questionId, boxes: ladder.answers[questionId].boxes, timeMs: 4000 }, caller.token), caller.attemptId, open, deps)).json();
+    }
+    const got = await (await readAttemptRoute(new Request("https://x.invalid/", { headers: { "x-attempt-token": caller.token } }), caller.attemptId, open, deps)).json();
+    const keysUnder = (value: unknown): string[] =>
+      typeof value === "object" && value !== null ? Object.entries(value).flatMap(([k, v]) => [k, ...keysUnder(v)]) : [];
+    for (const reply of [body, got]) {
+      expect(reply.status).toBe("completed");
+      expect(reply.result.facts.operations.map((o: { answered: number }) => o.answered)).toEqual([2, 2, 1, 1]);
+      expect(keysUnder(reply.result.facts).filter((k) => ["answer", "answers", "response", "seed", "rules", "rulesVersion"].includes(k))).toEqual([]);
+    }
+    expect((await store.readAttempt(caller.attemptId))!.attempt.result!.facts!.answers).toHaveLength(6);
+  }, 60_000);
+
+  it("F7: checks the caller, then the payload, then the attempt; a refused caller writes nothing", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const callers = { token: { token: "bare-token" }, "wrong token": { token: "nope" }, "no token": { token: null }, stranger: { token: null, parentId: "someone" } };
+    const payloads = { good: { factId: f0.id, response: "" }, "bad answer": { factId: f0.id, response: "xyz" }, "bad id": { factId: "", response: "1" } };
+    const expected = { "not started": ["bad_request", 0, 0], running: [true, 1, 0], ended: ["step_ended", 0, 0], finished: ["attempt_finished", 0, 0], due: ["attempt_expired", 0, 1] } as const;
+    for (const [state, [goodCode, factsWrites, statusWrites]] of Object.entries(expected)) {
+      for (const [who, credentials] of Object.entries(callers)) {
+        for (const [payload, body] of Object.entries(payloads)) {
+          const attempt = await bare({ dueMs: state === "due" ? 2000 : undefined });
+          if (state !== "not started") await startFactsStep(at(attempt, 0));
+          if (state === "ended") await endFactsStep(at(attempt, 500));
+          if (state === "finished") await store.completeAttempt(attempt.attemptId, done(500), 0);
+          const { store: watched, writes } = counted(store);
+          const caller = { attemptId: attempt.attemptId, ...credentials, store: watched, now: () => T0 + 3000 };
+          const outcome = await submitFactAnswer({ ...caller, ...body });
+          const row = `${state} / ${who} / ${payload}`;
+          if (who !== "token") {
+            expect(outcome, row).toMatchObject({ ok: false, code: "not_found", status: 404 });
+            for (const call of [startFactsStep, endFactsStep, readFactsStep]) expect(await call(caller), row).toMatchObject({ code: "not_found" });
+            expect(writes, row).toEqual({ facts: 0, status: 0 });
+          } else if (payload !== "good") {
+            expect(outcome, row).toMatchObject({ ok: false, code: payload === "bad answer" ? "bad_answer" : "bad_request", status: 400 });
+            expect(writes, row).toEqual({ facts: 0, status: 0 });
+          } else {
+            expect(goodCode === true ? outcome.ok : !outcome.ok && outcome.code, row).toBe(goodCode);
+            expect(writes, row).toEqual({ facts: factsWrites, status: statusWrites });
+          }
+        }
+      }
+    }
+  });
+
+  it("F9: a damaged facts column is never read as not started, stops facts writes, and never stops the placement", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const valid = { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }) };
+    const badAnswer = { ...valid, session: { ...valid.session, answers: [{ response: 7, atMs: 1, browserMs: null }] } };
+    for (const [name, value, kind] of [["SQL null", null, "none"], ["a valid step", valid, "valid"], ["{}", {}, "damaged"], ["42", 42, "damaged"], ["a step with a bad answer", badAnswer, "damaged"]] as const) {
+      const attempt = await bare();
+      setFacts(attempt.attemptId, structuredClone(value));
+      const { store: watched, writes } = counted(store);
+      const caller = { attemptId: attempt.attemptId, token: attempt.token, store: watched, now: () => T0 + 1000 };
+      const read = await readFactsStep(caller);
+      if (kind === "damaged") {
+        expect((await store.readAttempt(attempt.attemptId))!.attempt.facts, name).toEqual({ damaged: true });
+        expect(read, name).toMatchObject({ ok: false, code: "facts_damaged" });
+        expect(await startFactsStep(caller), name).toMatchObject({ ok: false, code: "facts_damaged" });
+        expect(await submitFactAnswer({ ...caller, factId: f0.id, response: "1" }), name).toMatchObject({ ok: false, code: "facts_damaged" });
+        expect(await endFactsStep(caller), name).toMatchObject({ ok: false, code: "facts_damaged" });
+        expect(writes, name).toEqual({ facts: 0, status: 0 });
+      } else if (kind === "none") {
+        expect(read, name).toEqual({ ok: true, facts: { status: "not_started", seconds: 120 } });
+      } else {
+        expect((await store.readAttempt(attempt.attemptId))!.attempt.facts, name).toEqual(valid);
+        expect(read, name).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 1000 } });
+      }
+    }
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    setFacts(started.attemptId, 42);
+    const reports: unknown[][] = [];
+    const finished = await placeToEnd(started.attemptId, started.token, store, { reportDamagedFacts: (...args) => reports.push(args) });
+    expect(finished).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
+    expect((await store.readAttempt(started.attemptId))!.attempt.result!.facts).toBeNull();
+    expect(reports).toEqual([[started.attemptId]]);
+  }, 60_000);
+
+  it("F10: the service takes exactly the answers the pure grammar takes", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    for (const response of ["7", "07", "007", "", " 7", "7 ", " ", "+7", "-7", "7.0", "1000", "7\n", "1".repeat(4096)]) {
+      const attempt = await bare();
+      await startFactsStep(at(attempt, 0));
+      const outcome = await submitFactAnswer({ ...at(attempt, 1000), factId: f0.id, response });
+      expect(outcome.ok ? true : outcome.code, JSON.stringify(response.slice(0, 8))).toBe(parseFactResponse(response) !== null ? true : "bad_answer");
+    }
+  });
+
+  it("F2: keeps the browser time as information and scores the stored step the same whatever it was", async () => {
+    const facts = drawFacts(4, 7, 8);
+    const sessions = [];
+    for (const browserMs of [null, 0, 1e9]) {
+      const attempt = await bare();
+      await startFactsStep(at(attempt, 0));
+      for (const [i, fact] of facts.entries()) {
+        expect(await submitFactAnswer({ ...at(attempt, (i + 1) * 4000), factId: fact.id, response: String(fact.answer), browserMs })).toMatchObject({ ok: true });
+      }
+      sessions.push((await factsOf(attempt.attemptId))!.session);
+    }
+    const { factsResult } = await import("@/lib/assessment-v2");
+    const lines = sessions.map((session) => factsResult(session, FACTS_MS).operations);
+    expect(lines[1]).toEqual(lines[0]);
+    expect(lines[2]).toEqual(lines[0]);
+    expect(lines[0].map((o) => o.medianMs)).toEqual([4000, 4000, 4000, 4000]);
+    expect(sessions[2].answers[0].browserMs).toBe(4000);
   });
 });
 

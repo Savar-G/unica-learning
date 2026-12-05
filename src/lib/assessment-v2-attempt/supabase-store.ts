@@ -3,13 +3,15 @@
 // `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
 // the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
 // and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500, global window 20261204201200).
-// The facts step is the facts column (20261204230000), written only over the revision it was read at.
+// The facts step is the facts column (20261205020002_assessment_v2_facts.sql), decoded in full (decodeFactsColumn) and
+// written only over the revision it was read at; the completion is guarded on the same revision.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementRules } from "@/lib/assessment-v2";
 import type { Database } from "@/lib/database";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
-import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type ResumeEmailClaim, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Result, type AttemptV2Row, type AttemptV2Status, type FactsStepRecord } from "./types";
+import { decodeFactsColumn } from "./facts-record";
+import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type ResumeEmailClaim, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Result, type AttemptV2Row, type AttemptV2Status, type FactsGuard } from "./types";
 
 /** The two methods of a Supabase client the stores use: `from` reads rows as unknown, `rpc` calls the typed SQL functions. */
 export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<Database>, "rpc">;
@@ -43,7 +45,7 @@ function attemptOf(row: unknown): AttemptV2Row {
     startedAt: text(row, "started_at"), lastAnswerAt: textOrNull(row, "last_answer_at"), resumeUntil: text(row, "resume_until"),
     completedAt: textOrNull(row, "completed_at"), result: isRec(row.result) ? (row.result as unknown as AttemptV2Result) : null,
     flags: isRec(row.flags) ? (row.flags as unknown as AttemptV2Flags) : null, parentId: textOrNull(row, "parent_id"), childId: textOrNull(row, "child_id"),
-    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: isRec(row.facts) ? (row.facts as unknown as FactsStepRecord) : null,
+    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: decodeFactsColumn(row.facts),
   };
 }
 
@@ -78,9 +80,11 @@ function resumeEmailClaimOf(value: unknown): ResumeEmailClaim {
 }
 
 export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store {
-  /** Updates an attempt still in progress; true when a row changed. */
-  const updateOpen = async (what: string, id: string, patch: Rec): Promise<boolean> => {
-    const { data, error } = await db.from(ATTEMPTS).update(patch).eq("id", id).eq("status", "in_progress").select("id");
+  /** Updates an attempt still in progress whose facts column matches `facts`; true when a row changed. */
+  const updateOpen = async (what: string, id: string, patch: Rec, facts: FactsGuard): Promise<boolean> => {
+    const update = db.from(ATTEMPTS).update(patch).eq("id", id).eq("status", "in_progress");
+    const guarded = facts === "any" ? update : facts === null ? update.is("facts", null) : update.eq("facts->>revision", String(facts));
+    const { data, error } = await guarded.select("id");
     if (error) fail(what, error);
     return Array.isArray(data) && data.length > 0;
   };
@@ -117,15 +121,11 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       if (error) fail("insert answer", error);
       return answerInsertOf(data);
     },
-    async completeAttempt(id, done) {
-      return updateOpen("complete attempt", id, { status: "completed", completed_at: done.completedAt, result: done.result, flags: done.flags });
+    async completeAttempt(id, done, facts) {
+      return updateOpen("complete attempt", id, { status: "completed", completed_at: done.completedAt, result: done.result, flags: done.flags }, facts);
     },
     async saveFacts(id, facts, expectedRevision) {
-      const update = db.from(ATTEMPTS).update({ facts }).eq("id", id).eq("status", "in_progress");
-      const guarded = expectedRevision === null ? update.is("facts", null) : update.eq("facts->>revision", String(expectedRevision));
-      const { data, error } = await guarded.select("id");
-      if (error) fail("save facts", error);
-      return Array.isArray(data) && data.length > 0;
+      return updateOpen("save facts", id, { facts }, expectedRevision);
     },
     async expireAttempt(id, now) {
       const { data, error } = await db.rpc("assessment_v2_expire_if_due", { p_attempt_id: id, p_now: now });
