@@ -67,7 +67,9 @@ export function missingReportMarkdown(report: MissingReport): string {
     `Steps with no method: ${counts.noMethod}.${counts.filled === undefined ? "" : ` Steps filled by approved Unica worked examples: ${counts.filled}.`}${counts.skipped === undefined ? "" : ` Steps skipped by Cedric: ${counts.skipped}.`} Steps that code cannot tell: ${counts.stepNotKnown}. Missing openers: ${counts.openers}. Fronts with no verified photo: ${counts.aSides}. Backs with no verified photo: ${counts.bSides}.`,
     "",
     report.reviewTopics.length > 0
-      ? `Topics ${report.reviewTopics.join(", ")} review an earlier level. Cedric can confirm skipping their worked-example requests.`
+      ? `Topics ${report.reviewTopics.join(", ")} review an earlier level. ${report.filled === undefined
+        ? "Their steps may be skipped as prior-level review if both founders confirm."
+        : "Cedric can confirm skipping their worked-example requests."}`
       : "No topic is marked as a review of an earlier level.",
     "",
     "## Steps with no method",

@@ -4,7 +4,7 @@ import type { ArithExpr } from "@/lib/reference-record";
 import { buildMissingReport, checkMissingReport } from "./missing-report";
 import { DEMO, demoLevel, demoMethods, titleOf, validLadder } from "./test-level";
 import { buildTopicMap } from "./topic-map";
-import type { MissingReport, TopicMap } from "./types";
+import type { MissingReport, TopicMap, WorkedExampleDecisions } from "./types";
 
 const mul = (a: number, b: number): ArithExpr => ({ kind: "arith", op: "mul", operands: [a, b] });
 
@@ -47,10 +47,10 @@ describe("buildMissingReport", () => {
     );
   });
 
-  it("marks the steps of review topics as steps that Cedric may skip", () => {
+  it("marks the steps of review topics as steps that the founders may skip", () => {
     const { report } = build(demoLevel(), [1]);
     const [first, second] = report.steps;
-    expect(first).toMatchObject({ topic: 1, priorLevelReview: true, neededToFill: expect.stringMatching(/Cedric can confirm skipping this step/) });
+    expect(first).toMatchObject({ topic: 1, priorLevelReview: true, neededToFill: expect.stringMatching(/if both founders confirm, skip this step/) });
     expect(second).toMatchObject({ topic: 2, priorLevelReview: false });
     expect(second.neededToFill).not.toMatch(/skip/);
   });
@@ -92,5 +92,33 @@ describe("checkMissingReport", () => {
     const copy = structuredClone(report);
     edit(copy);
     expect(checkMissingReport(copy, map as TopicMap, methods, []).join("\n")).toMatch(problem);
+  });
+
+  it("requires a matching confirmation and enough detail to reopen a skipped step", () => {
+    const { map, methods, report } = build(demoLevel(), [1]);
+    const gap = report.steps.find((s) => s.topic === 1);
+    if (!gap) throw new Error("Expected an earlier-practice gap");
+    const decisions: WorkedExampleDecisions = {
+      examples: [], priorReviewSkip: { confirmedOn: "2026-01-01", steps: [{ topic: gap.topic, step: gap.step }] },
+    };
+    const resolved = buildMissingReport(map, methods, [1], undefined, decisions);
+    const [step] = resolved.skipped ?? [];
+    if (!step) throw new Error("Expected the confirmed skip");
+    const check = (value: MissingReport, input: WorkedExampleDecisions = decisions) =>
+      checkMissingReport(value, map, methods, [1], input).join("\n");
+    const cases: Array<[MissingReport, RegExp]> = [
+      [{ ...resolved, skipped: undefined }, /no list of skipped steps/],
+      [{ ...resolved, steps: [...resolved.steps, gap], skipped: [] }, /confirmed skip and is still open/],
+      [{ ...resolved, skipped: [{ ...step, step: "other" }] }, /no matching prior-review confirmation/],
+      [{ ...resolved, skipped: [{ ...step, topic: 2 }] }, /no matching prior-review confirmation/],
+      [{ ...resolved, skipped: [{ ...step, priorLevelReview: false }] }, /no matching prior-review confirmation/],
+      [{ ...resolved, skipped: [{ ...step, kind: "step_not_known" }] }, /no matching prior-review confirmation/],
+      [{ ...resolved, skipped: [{ ...step, confirmedOn: "2026-01-02" }] }, /no matching prior-review confirmation/],
+      [{ ...resolved, skipped: [{ ...step, neededToFill: "" }] }, /neededToFill is empty/],
+      [{ ...resolved, counts: { ...resolved.counts, skipped: 0 } }, /skipped count does not match/],
+    ];
+    expect(check(resolved)).toBe("");
+    expect(check(resolved, { examples: [] })).toMatch(/without a prior-review confirmation/);
+    for (const [edited, problem] of cases) expect(check(edited)).toMatch(problem);
   });
 });

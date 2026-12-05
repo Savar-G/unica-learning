@@ -4,20 +4,26 @@ import { referenceRefOf } from "./ladder";
 import { describeStep, highlightsOf } from "./step-words";
 import {
   SHEETS_PER_TOPIC, SIDES, type FilledStep, type Ladder, type LadderLine, type MissingPage, type MissingReport, type MissingStep, type Side, type TopicMap,
-  type TopicMapEntry, type WorkedExampleDecisions,
+  type PriorReviewSkip, type TopicMapEntry, type WorkedExampleDecisions,
 } from "./types";
 import { approvedFor } from "./worked-examples";
 
 const short = (ref: string): string => ref.split(":").at(-1) ?? ref;
 
-function stepAction(step: Omit<MissingStep, "neededToFill">, entry: TopicMapEntry): string {
+function stepAction(step: Omit<MissingStep, "neededToFill">, entry: TopicMapEntry, hasDecisions: boolean): string {
   const pages = step.pages.map(short).join(", ");
   if (step.kind === "step_not_known") {
     return `Check the record of ${pages}: code cannot tell the step of its questions. Correct the record, then build the reports again.`;
   }
   const look = step.hints.length > 0 ? ` Look first at ${step.hints.map((h) => `${short(h.page)} ${h.at} (${h.kind})`).join("; ")}: a hint is not a method.` : "";
-  const skip = step.priorLevelReview ? ` Topic ${entry.code} reviews an earlier level: Cedric can confirm skipping this step.` : "";
+  const confirmation = hasDecisions ? "Cedric can confirm skipping this step." : "if both founders confirm, skip this step as prior-level review instead.";
+  const skip = step.priorLevelReview ? ` Topic ${entry.code} reviews an earlier level: ${confirmation}` : "";
   return `Photograph a page of topic ${entry.code} with a worked example of ${step.words}, or write and approve a Unica worked example for it (questions on ${pages}).${look}${skip}`;
+}
+
+function skipDate(step: Pick<MissingStep, "topic" | "step" | "kind">, reviewTopics: readonly number[], skip?: PriorReviewSkip): string | undefined {
+  if (step.kind !== "no_method" || !reviewTopics.includes(step.topic)) return;
+  if (skip?.steps.some((candidate) => candidate.topic === step.topic && candidate.step === step.step)) return skip.confirmedOn;
 }
 
 function pageAction(state: MissingPage["state"], ref: string, sheet: number, side: Side, opener: boolean, line?: LadderLine): string {
@@ -84,12 +90,11 @@ export function buildMissingReport(
         priorLevelReview: reviewTopics.includes(entry.topic),
       };
       const own = gap.kind === "no_method" ? approvedFor(decisions?.examples ?? [], entry.topic, gap.step) : undefined;
-      const missing = { ...step, neededToFill: stepAction(step, entry) };
+      const missing = { ...step, neededToFill: stepAction(step, entry, decisions !== undefined) };
+      const confirmedOn = skipDate(step, reviewTopics, skip);
       if (own) filled.push({ topic: entry.topic, code: entry.code, step: gap.step, words: step.words, pages: gap.pages, example: own.id, approvedOn: own.approvedOn });
-      else if (skip && gap.kind === "no_method" && step.priorLevelReview &&
-        skip.steps.some((candidate) => candidate.topic === entry.topic && candidate.step === gap.step)) {
-        skipped.push({ ...missing, confirmedOn: skip.confirmedOn });
-      } else steps.push(missing);
+      else if (confirmedOn) skipped.push({ ...missing, confirmedOn });
+      else steps.push(missing);
     }
     aSides.push(...missingPagesOf(map, entry, "a", ladderIndex));
     bSides.push(...missingPagesOf(map, entry, "b", ladderIndex));
@@ -120,8 +125,8 @@ export function buildMissingReport(
 }
 
 // The rules of every report, also of one that a person edited: each list complete against the topic map and the
-// method records, expected review policy matched when provided, each entry with an action, and, with the level's worked
-// examples, each step filled exactly when an approved example of it exists.
+// method records, expected review policy matched when provided, each entry with an action, and step resolutions
+// backed by the level's approved examples or confirmed skips.
 export function checkMissingReport(
   report: MissingReport,
   map: TopicMap,
@@ -141,11 +146,23 @@ export function checkMissingReport(
   for (const gap of gaps) if (!listed.includes(gap)) problems.push(`the step ${gap.split("|").slice(1).join(" ")} of topic ${gap.split("|")[0]} is not listed`);
   for (const step of listed) if (!gaps.includes(step)) problems.push(`the listed step ${step} is not a gap of the method records`);
   const examples = decisions?.examples ?? [];
+  const skip = decisions?.priorReviewSkip;
+  const reviewTopics = expectedReviewTopics ?? report.reviewTopics;
   if (decisions && report.filled === undefined) problems.push("the level has worked examples, and the report has no list of filled steps");
+  if (skip && report.skipped === undefined) problems.push("the level has a confirmed review skip, and the report has no list of skipped steps");
+  if (!skip && report.skipped !== undefined) problems.push("the report lists skipped steps without a prior-review confirmation");
   for (const s of report.filled ?? []) {
     if (approvedFor(examples, s.topic, s.step)?.id !== s.example) problems.push(`the filled step ${s.step} of topic ${s.code} names no approved worked example of it`);
   }
   for (const s of [...report.steps, ...skipped]) if (s.kind === "no_method" && approvedFor(examples, s.topic, s.step)) problems.push(`the step ${s.step} of topic ${s.code} has an approved worked example and is still listed`);
+  for (const s of skipped) {
+    const confirmedOn = skipDate(s, reviewTopics, skip);
+    if (!s.priorLevelReview || !confirmedOn || confirmedOn !== s.confirmedOn) problems.push(`the skipped step ${s.step} of topic ${s.code} has no matching prior-review confirmation`);
+  }
+  for (const s of report.steps) {
+    if (skipDate(s, reviewTopics, skip)) problems.push(`the step ${s.step} of topic ${s.code} has a confirmed skip and is still open`);
+  }
+  if (report.skipped !== undefined && report.counts.skipped !== skipped.length) problems.push("the skipped count does not match the list of skipped steps");
   for (const side of SIDES) {
     const list = side === "a" ? report.aSides : report.bSides;
     const want = map.topics.reduce((sum, t) => sum + (side === "a" ? t.unphotographedA : t.unphotographedB), 0);
@@ -154,7 +171,7 @@ export function checkMissingReport(
   const openers = map.topics.filter((t) => !t.photographed.includes(referenceRefOf(map, t, 1, "a")));
   if (report.openers.length !== openers.length) problems.push(`${report.openers.length} missing openers are listed, and ${openers.length} topics have none`);
   for (const t of openers) if (!report.openers.some((o) => o.topic === t.topic)) problems.push(`the opener of topic ${t.code} is not listed`);
-  const entries = [...report.steps, ...report.openers, ...report.aSides, ...report.bSides];
+  const entries = [...report.steps, ...skipped, ...report.openers, ...report.aSides, ...report.bSides];
   for (const e of entries) if (typeof e.neededToFill !== "string" || e.neededToFill.trim() === "") problems.push(`${"ref" in e ? e.ref : e.step}: neededToFill is empty`);
   return problems;
 }

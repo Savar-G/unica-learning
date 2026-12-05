@@ -4,6 +4,12 @@ import type { PriorReviewSkip, WorkedExampleApproval, WorkedExampleDecisions } f
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+function isConfirmationDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(`${value}T`);
+}
+
 export function checkWorkedExamples(
   value: unknown,
   { key, methods }: LevelInputs,
@@ -41,7 +47,7 @@ export function checkWorkedExamples(
   const skip: unknown = value.priorReviewSkip;
   let priorReviewSkip: PriorReviewSkip | undefined;
   if (skip !== undefined) {
-    if (!isPlainObject(skip) || typeof skip.confirmedOn !== "string" || !DATE.test(skip.confirmedOn) ||
+    if (!isPlainObject(skip) || !isConfirmationDate(skip.confirmedOn) ||
       !Array.isArray(skip.steps) || skip.steps.length === 0) {
       problems.push("priorReviewSkip: expected a confirmation date (YYYY-MM-DD) and a non-empty list of steps");
     } else {
@@ -55,9 +61,10 @@ export function checkWorkedExamples(
         }
         const { topic, step } = entry;
         const method = methods.find((record) => record.topic === topic);
-        if (!reviewTopics.includes(topic) ||
-          !method?.evidence.steps.some((candidate) => candidate.id === step && candidate.features !== "not_stated")) {
-          problems.push(`${at}: expected a known step from a prior-level review topic`);
+        if (!reviewTopics.includes(topic) || !method?.evidence.gaps.some((candidate) => candidate.step === step && candidate.kind === "no_method")) {
+          problems.push(`${at}: expected a worked-example gap in a prior-level review topic`);
+        } else if (approvedFor(examples, topic, step)) {
+          problems.push(`${at}: this step already has an approved worked example`);
         } else if (priorReviewSkip.steps.some((candidate) => candidate.topic === topic && candidate.step === step)) {
           problems.push(`${at}: duplicate topic and step`);
         } else {
