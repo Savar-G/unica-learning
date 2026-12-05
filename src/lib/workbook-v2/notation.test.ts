@@ -84,6 +84,11 @@ describe("notation as data", () => {
     ["a variable of two letters", { kind: "var", name: "xy" }, /"name" must be one letter/],
     ["a sum as the base of a power", { kind: "power", base: { kind: "row", items: [x, { kind: "sign", sign: "+" }, num("1")] }, exponent: num("2") }, /notation\.base: a "row" must be in a group here/],
     ["a row of one item", { kind: "row", items: [x] }, /a row has two items or more/],
+    ["a fraction on the line under another one, which prints 1/2/3", { kind: "frac", form: "inline", num: num("1"), den: { kind: "frac", form: "inline", num: num("2"), den: num("3") } }, /notation\.den: a "frac" must be in a group here/],
+    ["a fraction on the line as the base of a power, which prints 2/3²", { kind: "power", base: { kind: "frac", form: "inline", num: num("2"), den: num("3") }, exponent: num("2") }, /notation\.base: a "frac" must be in a group here/],
+    ["a stacked fraction as the base of a power", { kind: "power", base: { kind: "frac", form: "stacked", num: num("2"), den: num("3") }, exponent: num("2") }, /notation\.base: a "frac" must be in a group here/],
+    ["a mixed number as the base of a power", { kind: "power", base: { kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }, exponent: num("2") }, /notation\.base: a "mixed" must be in a group here/],
+    ["a mixed number over a fraction on the line", { kind: "frac", form: "inline", num: { kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }, den: num("4") }, /notation\.num: a "mixed" must be in a group here/],
     ["a mixed number with a letter", { kind: "mixed", whole: x, num: num("1"), den: num("2") }, /notation\.whole: must be a number/],
     ["an integral with one bound", { kind: "integral", lower: num("0"), upper: null, body: x, variable: x }, /both bounds or neither/],
     ["a function that is not known", { kind: "apply", name: "arcsin", args: [x] }, /"name" must be one letter or one of/],
@@ -92,6 +97,59 @@ describe("notation as data", () => {
     const result = read(raw);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.problem).toMatch(problem);
+  });
+
+  it("prints a fraction inside a fraction on the line or under a power in its group's brackets", () => {
+    const third = { kind: "frac", form: "inline", num: num("2"), den: num("3") } as const;
+    const grouped = (n: unknown) => { const r = read(n); return r.ok ? notationText(r.notation) : r.problem; };
+    expect(grouped({ kind: "frac", form: "inline", num: num("1"), den: { kind: "group", body: third } })).toBe("1/(2/3)");
+    expect(grouped({ kind: "power", base: { kind: "group", body: third }, exponent: num("2") })).toBe("(2/3)^2");
+    expect(grouped(third)).toBe("2/3");
+  });
+
+  it("never prints a part that a power or a fraction on the line takes as one unit with a sign of its own between its pieces", () => {
+    // Any node in any place; the reader keeps only what can be drawn. The drawer prints each part of a power or of a
+    // fraction on the line as it is, so each such part must read as one unit: its text outside brackets has no space,
+    // slash, fraction slash or power.
+    const loose: fc.Arbitrary<unknown> = fc.letrec<{ node: unknown }>((tie) => ({
+      node: fc.oneof(
+        { depthSize: "small", withCrossShrink: true },
+        fc.constantFrom(num("2"), num("3.5"), x),
+        tie("node").map((body) => ({ kind: "group", body })),
+        fc.tuple(tie("node"), tie("node")).map(([a, b]) => ({ kind: "row", items: [a, { kind: "sign", sign: "+" }, b] })),
+        fc.tuple(fc.constantFrom("stacked", "inline"), tie("node"), tie("node")).map(([form, n, d]) => ({ kind: "frac", form, num: n, den: d })),
+        fc.constant({ kind: "mixed", whole: num("1"), num: num("2"), den: num("3") }),
+        fc.tuple(tie("node"), tie("node")).map(([base, exponent]) => ({ kind: "power", base, exponent })),
+        fc.tuple(tie("node"), fc.option(tie("node"), { nil: null })).map(([radicand, index]) => ({ kind: "root", radicand, index })),
+        tie("node").map((body) => ({ kind: "abs", body })),
+        tie("node").map((arg) => ({ kind: "apply", name: "f", args: [arg] })),
+        tie("node").map((body) => ({ kind: "limit", variable: x, to: num("0"), body })),
+      ),
+    })).node;
+    const unbracketed = (text: string) => {
+      let out = text;
+      for (let before = ""; before !== out;) [before, out] = [out, out.replace(/\([^()]*\)/g, "").replace(/\|[^|]*\|/g, "")];
+      return out;
+    };
+    const unitsOf = (n: Notation): Notation[] => {
+      const below = (...parts: (Notation | null)[]) => parts.flatMap((p) => (p ? unitsOf(p) : []));
+      switch (n.kind) {
+        case "num": case "var": case "sign": case "mixed": return [];
+        case "row": return below(...n.items);
+        case "group": case "abs": return below(n.body);
+        case "frac": return [...(n.form === "inline" ? [n.num, n.den] : []), ...below(n.num, n.den)];
+        case "power": return [n.base, ...below(n.base, n.exponent)];
+        case "root": return below(n.index, n.radicand);
+        case "apply": return below(...n.args);
+        case "limit": return below(n.to, n.body);
+        case "integral": return below(n.lower, n.upper, n.body);
+      }
+    };
+    fc.assert(fc.property(loose, (raw) => {
+      const result = read(raw);
+      if (!result.ok) return;
+      for (const unit of unitsOf(result.notation)) expect(unbracketed(notationText(unit))).not.toMatch(/[ /⁄^]/);
+    }), { numRuns: 500 });
   });
 
   it("fills the placeholders of its numbers, and refuses a number that is not digits once filled", () => {

@@ -326,6 +326,28 @@ describe("the word problems of a snapshot", () => {
     expect(storyProblems((t) => { (question(t, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "latex", source: "\\frac{1}{2}" } }); })).toMatch(/token \d+: notation: "latex" is not a kind of notation\./);
   });
 
+  // The plain text of notation has brackets of its own (∫[[a],[b]] x dx): its placeholders and digits are read from its numbers.
+  const integral = (lower: string, upper: string) => ({ math: { kind: "integral", lower: { kind: "num", text: lower }, upper: { kind: "num", text: upper }, body: { kind: "var", name: "x" }, variable: { kind: "var", name: "x" } } });
+  const slotsAsBounds = (lower: string, upper: string, ...drop: string[]) => (s: Stories) => {
+    const tokens = question(s, "muffin-boxes").phrasings[0].tokens as Record<string, unknown>[];
+    tokens.splice(0, tokens.length, ...tokens.filter((t) => !drop.includes(String(t.word))), integral(lower, upper));
+  };
+  it.each<[string, (s: Stories) => unknown, RegExp | null]>([
+    ["slots as the bounds of an integral", slotsAsBounds("[groups]", "[each]", "[groups]", "[each]"), null],
+    ["slots in a stacked fraction, whose bar the text fonts cannot print", (s) => {
+      slotsAsBounds("[groups]", "[each]", "[groups]", "[each]")(s);
+      (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).splice(-1, 1, { math: { kind: "frac", form: "stacked", num: { kind: "num", text: "[groups]" }, den: { kind: "num", text: "[each]" } } });
+    }, null],
+    ["digits as the bounds of an integral", slotsAsBounds("0", "1"), /^Question "muffin-boxes", phrasing "packs": the token "∫\[0,1\] x dx" has a digit, and only a slot prints a number\.$/],
+    ["a placeholder that is no slot as a bound", slotsAsBounds("[groups]", "[nope]", "[groups]"), /^Question "muffin-boxes", phrasing "packs": the placeholder \[nope\] is not known\.$/],
+    ["a slot as a bound and as a word", slotsAsBounds("[groups]", "[each]", "[each]"), /^Question "muffin-boxes", phrasing "packs": the slot "groups" must be printed one time and it is printed 2 times\.$/],
+    ["a bracket in a word", (s) => { (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ word: "x]" }); }, /^Question "muffin-boxes", phrasing "packs": the token "x\]" has a bracket that is not a placeholder\.$/],
+  ])("reads the placeholders of %s", (_name, change, problem) => {
+    const found = storyProblems(change);
+    if (problem === null) expect(found).toBe("");
+    else expect(found.split("\n")).toEqual([expect.stringMatching(problem)]);
+  });
+
   it.each<[string, (s: Stories) => unknown, RegExp]>([
     // Q1: the defined questions.
     ["one phrasing", (s) => { question(s, "muffin-boxes").phrasings.pop(); }, /^Question "muffin-boxes": a question needs at least 2 phrasings, and it has 1\.$/m],

@@ -150,7 +150,8 @@ function crossCheck(r: FieldReader, bank: StoryBank): void {
         question.phrasings.forEach((phrasing, i) => {
           const filled = fill(question, values, scenario, pack, i);
           if (!filled.ok) r.problem(`${place}, scenario "${scenario.id}", region "${pack.id}"`, filled.problem);
-          else if (!filled.tokens.every((t) => t.pieces.every(isPrintable))) r.problem(`${place}, phrasing "${phrasing.id}"`, "a token has a character that the fonts cannot print");
+          // Notation is drawn by the math font from its checked nodes; only the other tokens must be printable by the text fonts.
+          else if (!filled.tokens.every((t) => t.notation !== undefined || t.pieces.every(isPrintable))) r.problem(`${place}, phrasing "${phrasing.id}"`, "a token has a character that the fonts cannot print");
         });
       }
     }

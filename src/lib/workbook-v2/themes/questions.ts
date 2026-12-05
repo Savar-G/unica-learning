@@ -1,7 +1,7 @@
 // Reads one defined question: its slots, its formula, its unit and its approved phrasings. The formula is worked for every
 // choice of numbers that the slots allow, so that no book can meet a step that a child cannot write.
 import { isPrintable } from "../contract";
-import { notationText, readNotation } from "../notation";
+import { notationNumbers, notationText, readNotation } from "../notation";
 import { FieldReader, isId } from "../bank/fields";
 import { isRecord } from "../shapes/shape";
 import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from "./fill";
@@ -50,15 +50,22 @@ function readToken(r: FieldReader, at: string, raw: unknown): PhrasingToken | nu
   return null;
 }
 
-/** The placeholders of a token in order, and its text outside them. */
-const partsOf = (text: string) => ({ names: [...text.matchAll(PLACEHOLDER)].map((m) => m[1]), outside: text.replace(PLACEHOLDER, "") });
+/**
+ * The placeholders of a token in order, and its text outside them. Typed notation holds them only in its numbers: the
+ * brackets and signs of its plain text (the bounds of an integral, ∫[[a],[b]]) are not written by the bank.
+ */
+const partsOf = ({ text, notation }: PhrasingToken) => {
+  const source = notation ? notationNumbers(notation).join(" ") : text;
+  return { names: [...source.matchAll(PLACEHOLDER)].map((m) => m[1]), outside: source.replace(PLACEHOLDER, "") };
+};
 
 /** What is wrong with the placeholders of a phrasing: each slot one time, only known names, matching fractions, and no digit of its own. */
 function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Record<string, SlotRange>>, formulaFractions: readonly string[] | null): string[] {
   const problems: string[] = [];
   const seen = new Map<string, number>();
-  for (const { kind, text } of tokens) {
-    const { names, outside } = partsOf(text);
+  for (const token of tokens) {
+    const { kind, text } = token;
+    const { names, outside } = partsOf(token);
     if (/\d/.test(outside)) problems.push(`the token "${text}" has a digit, and only a slot prints a number`);
     if (kind === "word" && /[½¼¾]/.test(outside)) problems.push(`the word "${text}" has a fraction: a fraction must be a math token`);
     if (/[[\]]/.test(outside)) problems.push(`the token "${text}" has a bracket that is not a placeholder`);

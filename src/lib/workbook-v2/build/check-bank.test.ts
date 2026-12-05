@@ -1,8 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PageModel, Rect } from "../contract";
+import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type PageModel, type Rect } from "../contract";
+import { notationNumbers, notationText } from "../notation";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -18,7 +20,7 @@ import { quickRenderer, skipTypstTests, testAssets } from "../testing/typst";
 import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
 import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
 import { validateSnapshot } from "../bank/snapshot";
-import { storyCombos } from "./story-combos";
+import { eachDigit, storyCombos } from "./story-combos";
 import { planBook } from "./build-book";
 import { checkDrawing } from "../checks/drawn";
 import inventedDraft from "../fixtures/draft-invented-topic.json";
@@ -260,6 +262,29 @@ describe("a bank of bar models, and the time log", () => {
 });
 
 describe("a bank of word problems", () => {
+  it("measures each digit in every place of the numbers of a story, notation drawn from its nodes as well as text", () => {
+    const number = fc.stringMatching(/^[1-9]\d{0,2}$/);
+    const token: fc.Arbitrary<FlowToken> = fc.oneof(
+      fc.constantFrom("Sam", "has", "cups").map(wordToken),
+      number.map((n) => wordToken(n)),
+      fc.tuple(number, number).map(([a, b]) => mathToken(`${a} + ${b}`)),
+      fc.tuple(number, number).map(([a, b]) => notationToken({ kind: "frac", form: "stacked", num: { kind: "num", text: a }, den: { kind: "num", text: b } })),
+      fc.tuple(number, number).map(([a, b]) => notationToken({ kind: "integral", lower: { kind: "num", text: a }, upper: { kind: "num", text: b }, body: { kind: "var", name: "x" }, variable: { kind: "var", name: "x" } })),
+    );
+    fc.assert(fc.property(fc.array(token, { minLength: 1, maxLength: 6 }), (tokens) => {
+      const each = eachDigit(tokens, 12);
+      expect(each).toHaveLength(10);
+      each.forEach(({ tokens: changed }, d) => {
+        expect(changed.map((t) => tokenText(t).replace(/\d/g, "#"))).toEqual(tokens.map((t) => tokenText(t).replace(/\d/g, "#")));
+        for (const t of changed) {
+          expect(tokenText(t).replace(/\D/g, "")).toMatch(new RegExp(`^${d}*$`));
+          // What Typst draws is the nodes: they hold the same digit, and the text that the checks match is theirs.
+          if (t.notation) expect([notationNumbers(t.notation).join("").replace(new RegExp(String(d), "g"), ""), t.pieces]).toEqual(["", [notationText(t.notation)]]);
+        }
+      });
+    }));
+  });
+
   it("lists every phrasing of every question of a row with every scenario and region pack, one time for each text", () => {
     const bank = validateSnapshot(inventedSnapshot);
     if (!bank.ok || !bank.snapshot.stories) throw new Error("no stories");

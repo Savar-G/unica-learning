@@ -1,9 +1,12 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { mathToken, wordToken, type Ink, type PageModel } from "../contract";
+import { mathToken, wordToken, type DrawnText, type Ink, type PageModel, type Rect } from "../contract";
+import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
 import { divisionBook, factsBook, goodPages } from "../testing/sample";
+import { EPSILON, inside } from "./rects";
 
 const pages = goodPages();
 const [front] = pages;
@@ -155,5 +158,49 @@ describe("the PDF of a book", () => {
     ["an object that is not there", Buffer.from(Buffer.from(pagesPdf(pages)).toString("latin1").replace(/Kids\[\d+ 0 R/, "Kids[999 0 R"), "latin1")],
   ])("%s is no PDF of a book", (_name, pdf) => {
     expect(checkPdf(pages, texts, pdf)).toEqual(["The PDF cannot be read."]);
+  });
+});
+
+describe("the strokes of notation in the PDF", () => {
+  // A fraction whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box.
+  const notation: Notation = { kind: "frac", form: "stacked", num: { kind: "num", text: "1" }, den: { kind: "num", text: "2" } };
+  const box: Rect = { x: 100, y: 100, w: 20, h: 20 };
+  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, color: "black", notation, size: 12, align: "left" }] }] };
+  const report: DrawnText[] = [{ sheet: 1, x: 100, y: 100, text: notationText(notation), size: 12, weight: 400, start: { x: 100, y: 116 }, end: { x: 120, y: 116 }, natural: { w: 20, capitals: 0, above: 16, below: 4 }, flow: null, notation }];
+  type End = readonly [number, number];
+  const stroked = (from: End, to: End, width: number) => {
+    const page = pdfPageOf(model);
+    page.commands.push(`q 1 0 0 -1 0 ${page.h} cm/c0 CS 0 SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`);
+    return checkPdf([model], report, pdfFile([page]));
+  };
+  const outside = /^Page 381: the PDF draws a line and the model has the notation "1⁄2" at \(100, 100, 20 by 20\)\.$/;
+
+  it.each<[string, End, End, number, boolean]>([
+    ["a bar in the middle", [102, 110], [118, 110], 1, true],
+    ["a bar whose paint touches the top", [102, 100.5], [118, 100.5], 1, true],
+    ["a bar whose middle is inside and whose paint is above the box", [102, 99.5], [118, 99.5], 1, false],
+    ["a bar whose paint is below the box", [102, 119.6], [118, 119.6], 1, false],
+    ["a bar whose flat end is past the left side", [99.6, 110], [118, 110], 1, false],
+    ["a stroke down the right side, painted inside", [119.5, 102], [119.5, 118], 1, true],
+    ["a stroke down the right side, painted past it", [119.8, 102], [119.8, 118], 1, false],
+    ["a slanted stroke inside", [101, 101], [119, 119], 1, true],
+    ["a slanted stroke whose corner is outside", [100.2, 100.2], [119.8, 119.8], 1, false],
+  ])("%s", (_name, from, to, width, passes) => {
+    const found = stroked(from, to, width);
+    if (passes) expect(found).toEqual([]);
+    else expect(found).toEqual([expect.stringMatching(outside)]);
+  });
+
+  it("passes a straight stroke exactly when the rectangle it paints is inside the box", () => {
+    const at = fc.integer({ min: 9000, max: 13000 }).map((n) => n / 100);
+    fc.assert(fc.property(at, at, at, fc.integer({ min: 1, max: 300 }).map((n) => n / 100), fc.boolean(), (along1, along2, across, width, flat) => {
+      const [low, high] = [Math.min(along1, along2), Math.max(along1, along2)];
+      const painted: Rect = flat ? { x: low, y: across - width / 2, w: high - low, h: width } : { x: across - width / 2, y: low, w: width, h: high - low };
+      // Away from the edge of what is allowed, so that the rounding of the reader cannot decide it.
+      const edges = [painted.x - box.x, painted.y - box.y, box.x + box.w - painted.x - painted.w, box.y + box.h - painted.y - painted.h];
+      fc.pre(edges.every((e) => Math.abs(e + EPSILON) > 1e-6));
+      const ends: [End, End] = flat ? [[along1, across], [along2, across]] : [[across, along1], [across, along2]];
+      expect(stroked(...ends, width).length === 0).toBe(inside(painted, box));
+    }));
   });
 });

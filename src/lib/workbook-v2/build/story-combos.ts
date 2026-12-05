@@ -3,7 +3,8 @@
 // digit 0 to 9 in each place of its numbers, as the widest digits can be other ones than those of the largest number.
 import { canonicalJson } from "../hash";
 import type { SnapshotRow } from "../bank/snapshot";
-import type { FlowToken } from "../contract";
+import { notationToken, type FlowToken } from "../contract";
+import { fillNotation } from "../notation";
 import { longestAnswer, storyItem, type BoundQuestion, type StoryLimits, type StoryQuestion } from "../shapes/story";
 import type { Item } from "../shapes/shape";
 import { rangesOf, widestValues } from "../themes/ranges";
@@ -58,5 +59,13 @@ export function storyCombos({ limits }: SnapshotRow, bank: StoryBank): StoryComb
 export function eachDigit(tokens: readonly FlowToken[], size: number): { tokens: FlowToken[]; room: number }[] {
   const numbers = tokens.flatMap((t) => t.pieces.join("").match(/\d+/g) ?? []);
   const room = numbers.reduce((sum, n) => sum + DIGIT_KERNING * size * (n.length - 1), 0);
-  return DIGITS.map((d) => ({ tokens: tokens.map((t) => ({ ...t, pieces: t.pieces.map((p) => p.replace(/\d/g, d)) })), room }));
+  return DIGITS.map((d) => ({ tokens: tokens.map((t) => withDigit(t, d)), room }));
+}
+
+/** A token with each digit replaced. Notation is drawn from its nodes, so its numbers change there and its text follows. */
+function withDigit(token: FlowToken, digit: string): FlowToken {
+  if (!token.notation) return { ...token, pieces: token.pieces.map((p) => p.replace(/\d/g, digit)) };
+  const filled = fillNotation(token.notation, (text) => text.replace(/\d/g, digit));
+  if (typeof filled === "string") throw new Error(`a filled story has notation whose numbers are not digits: ${filled}`);
+  return notationToken(filled);
 }

@@ -68,7 +68,7 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-Engine `2.0.0-s16` draws typed math notation (fractions, powers, roots and the rest) in STIX Two Math and reads it back from the PDF as one group. Replay `2.0.0-s15` with commit `dd448ef3e94c7e6c5b511c876975475602e1c285`.
+Engine `2.0.0-s16` draws typed math notation (fractions, powers, roots and the rest) in STIX Two Math and reads it back from the PDF as one group. Replay `2.0.0-s15` with commit `f822cb412b8599eda11c87f4a6e862bb4819fbd4`, the last commit of `main` with that engine (it has short last days, the Calc level names and the linear inequalities).
 
 Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `9b733ea0cbcf50ca9895a0d229bc49472aebcd2b`.
 

@@ -37,11 +37,25 @@ const MATH_FONT = "STIXTwoMath";
 /** The box that notation reports: its whole ink, from where it starts on its line. */
 const mathBox = ({ start, natural: { w, above, below } }: DrawnText): Rect => ({ x: start.x, y: start.y - above, w, h: above + below });
 
+type Point = { x: number; y: number };
+
+/**
+ * The corners of the paint of a straight stroke: its ends, moved half its width to each side. The reader refuses a PDF that
+ * sets the ends of its lines ("J"), so each stroke has flat ends that stop where it does.
+ */
+function strokeCorners({ from, to, width }: Extract<PdfInk, { kind: "line" }>): Point[] {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length === 0) return [from];
+  const side = { x: ((from.y - to.y) / length) * (width / 2), y: ((to.x - from.x) / length) * (width / 2) };
+  return [from, to].flatMap((p) => [{ x: p.x + side.x, y: p.y + side.y }, { x: p.x - side.x, y: p.y - side.y }]);
+}
+
 /** Whether one ink of the PDF is a part of notation inside its box: a letter of the math font, or a stroke of a bar. */
 function inMath(ink: PdfInk, box: Rect): boolean {
-  const inside = (x: number, y: number, room = 0) => x >= box.x - room - EPSILON && x <= box.x + box.w + room + EPSILON && y >= box.y - room - EPSILON && y <= box.y + box.h + room + EPSILON;
-  if (ink.kind === "line") return inside(ink.from.x, ink.from.y, ink.width / 2) && inside(ink.to.x, ink.to.y, ink.width / 2);
-  return ink.kind === "text" && ink.font.startsWith(MATH_FONT) && inside(ink.x, ink.y) && inside(ink.x + ink.w, ink.y);
+  const inside = ({ x, y }: Point) => x >= box.x - EPSILON && x <= box.x + box.w + EPSILON && y >= box.y - EPSILON && y <= box.y + box.h + EPSILON;
+  // All the paint of a stroke is inside the box, not only the line along its middle.
+  if (ink.kind === "line") return strokeCorners(ink).every(inside);
+  return ink.kind === "text" && ink.font.startsWith(MATH_FONT) && inside(ink) && inside({ x: ink.x + ink.w, y: ink.y });
 }
 
 function name(ink: Shown | undefined): string {

@@ -40,8 +40,11 @@ const NUMBER = /^(?:\d+(?:\.\d+)?|\[[a-z][a-z0-9-]*\])$/;
 /** Limits that keep a node small enough to draw and check: how deep it nests, and how many nodes it has. */
 export const NOTATION_LIMITS = { depth: 8, nodes: 64, args: 4 } as const;
 
-/** Bases and parts that print with no brackets of their own: anything else must be a group. */
-const ATOMIC = new Set<Notation["kind"]>(["num", "var", "group", "abs", "apply", "frac", "mixed", "root"]);
+/**
+ * Parts that print as one unit with no brackets around them, so they can be the base of a power or a part of a fraction on
+ * the line: anything else must be a group. A fraction or a mixed number is not one: 1/2/3 and 2/3² cannot be read.
+ */
+const ATOMIC = new Set<Notation["kind"]>(["num", "var", "group", "abs", "apply", "root"]);
 
 type Read = { ok: true; notation: Notation } | { ok: false; problem: string };
 
@@ -166,7 +169,7 @@ export function fillNotation(notation: Notation, fill: (text: string) => string 
  * x^2, √(x), |x|, f(x), lim(x→0) …, ∫[0,1] x dx. Two notations that draw differently never have the same text.
  */
 export function notationText(n: Notation): string {
-  const part = (p: Notation) => (ATOMIC.has(p.kind) && p.kind !== "frac" && p.kind !== "mixed" ? notationText(p) : `(${notationText(p)})`);
+  const part = (p: Notation) => (ATOMIC.has(p.kind) ? notationText(p) : `(${notationText(p)})`);
   switch (n.kind) {
     case "num": return n.text;
     case "var": return n.name;
@@ -181,5 +184,23 @@ export function notationText(n: Notation): string {
     case "apply": return `${n.name}(${n.args.map(notationText).join(", ")})`;
     case "limit": return `lim(${n.variable.name}→${notationText(n.to)}) ${notationText(n.body)}`;
     case "integral": return `∫${n.lower && n.upper ? `[${notationText(n.lower)},${notationText(n.upper)}]` : ""} ${notationText(n.body)} d${n.variable.name}`;
+  }
+}
+
+/** The text of each number of the notation: the only place where it holds digits or placeholders. */
+export function notationNumbers(n: Notation): string[] {
+  const all = (...parts: (Notation | null)[]) => parts.flatMap((p) => (p ? notationNumbers(p) : []));
+  switch (n.kind) {
+    case "num": return [n.text];
+    case "var": case "sign": return [];
+    case "row": return all(...n.items);
+    case "group": case "abs": return all(n.body);
+    case "frac": return all(n.num, n.den);
+    case "mixed": return all(n.whole, n.num, n.den);
+    case "power": return all(n.base, n.exponent);
+    case "root": return all(n.index, n.radicand);
+    case "apply": return all(...n.args);
+    case "limit": return all(n.to, n.body);
+    case "integral": return all(n.lower, n.upper, n.body);
   }
 }
