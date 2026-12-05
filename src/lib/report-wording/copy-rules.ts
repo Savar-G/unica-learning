@@ -1,16 +1,18 @@
 // The copy rules every report and email sentence keeps (UNI-365, spec "What the parent sees" and "Pre-written text").
 // The tests run them over the whole table and over every template filled; `fillWording` runs them over each filled
 // sentence and hides one that breaks a rule, so a topic name such as "Find 25% of a number" is never printed. The only
-// exceptions belong to slots (COPY_RULE_EXEMPTIONS in ./slots.ts): the test date and the copyright year may be dates.
+// exceptions belong to slots (COPY_RULE_EXEMPTIONS in ./slots.ts): the test date and the copyright year may be dates,
+// and what the child wrote may be a fraction ("2/10"), which a topic name may not.
 
 export interface CopyRule { id: string; rule: string; breaks: (text: string) => boolean }
 
 const MONTH = "January|February|March|April|May|June|July|August|September|October|November|December";
 const MONTH_SHORT = "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec";
 const DATE_PATTERNS: readonly RegExp[] = [
-  // A month by name ("by March"); "May" only with a day or a year, as "may" is a common word.
+  // A month by name ("by March"); "May" only with a day or a year, as "may" is a common word. Any case: a topic name
+  // mid-sentence is lower-cased, so "May 5 Review" reads "may 5 Review".
   /\b(January|February|March|April|June|July|August|September|October|November|December)\b/i,
-  /\bMay\.? \d/,
+  new RegExp(`\\b(${MONTH})\\.? \\d{1,2}(st|nd|rd|th)?\\b`, "i"),
   // A short month with a day or a year: "Dec. 5", "Dec 5", "Sept 2027".
   new RegExp(`\\b(${MONTH_SHORT})\\.? ?\\d{1,4}\\b`, "i"),
   // A day before the month: "5 Dec", "5th of December".
@@ -22,9 +24,13 @@ const DATE_PATTERNS: readonly RegExp[] = [
   /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/,
 ];
 
+/** A day and a month in numbers: "12/05", "5/12". It reads the same as a fraction, so only fraction slots are exempt. */
+const SHORT_DATE = /\b\d{1,2}\/\d{1,2}\b/;
+
 export const COPY_RULES: readonly CopyRule[] = [
   { id: "no-percent", rule: "No percentages: counts only (\"3 of 4 right\").", breaks: (t) => /%|\bper ?cent\b/i.test(t) },
   { id: "no-dates", rule: "No dates except the test date (and the copyright year), each in its own slot.", breaks: (t) => DATE_PATTERNS.some((re) => re.test(t)) },
+  { id: "no-short-dates", rule: "No short dates in numbers (\"12/05\"); a fraction only where a fraction belongs (what the child wrote).", breaks: (t) => SHORT_DATE.test(t) },
   { id: "strong-not-mastered", rule: "\"Strong\", never \"mastered\", for what the test asked.", breaks: (t) => /\bmastered\b/i.test(t) },
   { id: "no-should-know", rule: "Never \"should already know\".", breaks: (t) => /\bshould (already )?(know|have known)\b/i.test(t) },
   { id: "no-because", rule: "\"Because\" is never used for a cause.", breaks: (t) => /\bbecause\b/i.test(t) },

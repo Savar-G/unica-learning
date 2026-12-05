@@ -216,12 +216,12 @@ export const WORDING = {
   "next.band": entry("Next step", "next", REPORT, "v11"),
   "next.head": entry("Ready to start [child]'s learning program?", "next", STARTING, "v11"),
   "next.start": entry("Start [child]'s plan", "next", STARTING, "v11", "Also the small button in the top bar."),
-  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", undefined, "both"),
-  "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", undefined, "both"),
+  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", "Page only: the email has its own call line."),
+  "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", "Page only: the email has its own call line."),
   "next.paperScan": entry("Scan or visit [planLink]", "next", STARTING, "v11", "On paper, under the QR code."),
-  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", CLEAR, "v11", undefined, "both"),
-  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", undefined, "both"),
-  "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists.", "both"),
+  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", CLEAR, "v11", "Page only: the Clear email's call is its main button."),
+  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too.", "both"),
+  "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists."),
 
   // 5. What's included every month
   "included.title": entry("What's included every month", "included", STARTING, "v11"),
@@ -276,11 +276,12 @@ export const WORDING = {
   "email.subjectRushed": entry("[child]'s math results: one quick note", "email", { rush: ["rushed"] }, "spec", undefined, "email"),
   "email.greeting": entry("Hi [parent],", "email", EVERY, "new", undefined, "email"),
   "email.greetingNoName": entry("Hi,", "email", EVERY, "new", "The parent's first name is missing.", "email"),
-  "email.headline": entry("[level] is the right place for [child] to start.", "email", { status: MEASURED, rush: ["none"] }, "spec", "Then the page's 'That's [W] work…' line.", "email"),
+  "email.headline": entry("[level] is the right place for [child] to start.", "email", { status: MEASURED, rush: ["none"] }, "spec", "The first line of the email; the page's 'That's [W] work…' line comes right after it.", "email"),
   "email.strength": entry("Strong at [strength]: every question right.", "email", { status: MEASURED, rush: ["none"] }, "spec", "One strength, if any.", "email"),
-  "email.button": entry("See [child]'s report", "email", { rush: ["none"], start: ["new"] }, "spec", undefined, "email"),
-  "email.buttonPlain": entry("See the report", "email", [{ rush: ["rushed"] }, { rush: ["none"], start: ["written", "hasPlan"] }], "spec", "Rushed: a link under the retake button.", "email"),
-  "email.callLine": entry("Want to go over the results? Book a free call with our founders: [callLink]", "email", { status: MEASURED, rush: ["none"], start: ["new", "written"] }, "spec", "One line with the call link.", "email"),
+  "email.button": entry("See [child]'s report", "email", [{ status: MEASURED, rush: ["none"], start: ["new", "written"] }, { ...CLEAR, rush: ["none"] }], "spec", "The main button; in the Clear email, a secondary link under 'Book a call'.", "email"),
+  "email.buttonPlain": entry("See the report", "email", [CARD, { status: MEASURED, rush: ["none"], start: ["hasPlan"] }], "spec", "Already has a plan: the main button. Rushed: a link under the retake button.", "email"),
+  "email.dashboard": entry("Continue in [child]'s dashboard", "email", { ...CLEAR, rush: ["none"], start: ["hasPlan"] }, "spec", "Clear, only when a v2 book exists: a link under 'See [child]'s report'.", "email"),
+  "email.callLine": entry("Want to go over the results? Book a free call with our founders: [callLink]", "email", { status: MEASURED, rush: ["none"], start: ["new", "written"] }, "spec", "The email's one call line. Not when the child already has a plan.", "email"),
   "email.reason": entry("You asked for [child]'s free math placement report on Unica Learning.", "email", EVERY, "new", undefined, "email"),
 } as const satisfies Record<string, WordingEntry>;
 
@@ -302,7 +303,53 @@ export function wordingShows(key: WordingKey, state: ReportState, medium: "page"
   return e.states.some((rule) => matches(rule, state));
 }
 
-/** The keys that may show in `state` on the page or in the email. */
+/**
+ * The email, top to bottom (spec "Email", "Order in every email"): the subject, the greeting, the headline, the grade
+ * comparison right after it (or the Clear line, or the rushed line), the other lines, the main button, its links, the
+ * one call line and the reason. A key is listed once; lines of one place are alternatives, at most one of them shows.
+ * Every key that may show in an email is here, and nothing else (a test checks both).
+ */
+export const EMAIL_ORDER = [
+  "email.subject", "email.subjectRushed",
+  "email.greeting", "email.greetingNoName",
+  "email.headline",
+  "where.behind", "where.at", "where.ahead",
+  "where.clearLine",
+  "rushed.body",
+  "email.strength",
+  "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked",
+  "reach.workbookStart", "reach.workbookStill",
+  "where.early",
+  "rushed.retake", "next.clearButton", "email.button", "email.buttonPlain",
+  "email.dashboard",
+  "email.callLine",
+  "email.reason",
+] as const satisfies readonly WordingKey[];
+
+/**
+ * The keys that may show in `state` on the page or in the email. The page's keys come in table order; the email's in
+ * the email's order (EMAIL_ORDER).
+ */
 export function wordingFor(state: ReportState, medium: "page" | "email"): WordingKey[] {
-  return WORDING_KEYS.filter((key) => wordingShows(key, state, medium));
+  const keys: readonly WordingKey[] = medium === "email" ? EMAIL_ORDER : WORDING_KEYS;
+  return keys.filter((key) => wordingShows(key, state, medium));
+}
+
+/** The email's main button and the links under it. */
+export interface EmailActions {
+  readonly button: WordingKey;
+  readonly links: readonly WordingKey[];
+}
+
+/**
+ * The email's main button and links (spec "Email"), or null for a state that sends no email. Rushed: "Retake the test",
+ * then "See the report". Clear: "Book a call", then "See [child]'s report" (and the dashboard when a v2 book exists).
+ * Already has a plan: "See the report", with no Workbook 1 line and no call line. Otherwise "See [child]'s report".
+ */
+export function emailActions(state: ReportState): EmailActions | null {
+  if (state.rush === "seenAnyway") return null;
+  if (state.rush === "rushed") return { button: "rushed.retake", links: ["email.buttonPlain"] };
+  if (state.status === "clear") return { button: "next.clearButton", links: state.start === "hasPlan" ? ["email.button", "email.dashboard"] : ["email.button"] };
+  if (state.start === "hasPlan") return { button: "email.buttonPlain", links: [] };
+  return { button: "email.button", links: [] };
 }

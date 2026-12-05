@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  COPY_RULES, EMAIL_STATES, KNOWN_MISTAKES, REPORT_STATES, SLOT_TYPES, UNKNOWN_KEY, WORDING, WORDING_KEYS, copyRuleProblems, factRowName, fillWording,
+  COPY_RULES, EMAIL_ORDER, EMAIL_STATES, KNOWN_MISTAKES, REPORT_STATES, SLOT_TYPES, UNKNOWN_KEY, WORDING, WORDING_KEYS, copyRuleProblems, emailActions, factRowName, fillWording,
   fixedWording, isProductionRuntime, knownMistake, readTopicNames, slotsOfText, stateLabel, topicNames, wordingFor,
   type ReportState, type TextMissingEvent, type TopicName, type WordingKey,
 } from "@/lib/report-wording";
@@ -60,6 +60,10 @@ describe("the copy rules", () => {
     ["no-dates", "Ready by 5 Dec"],
     ["no-dates", "Ready by the 5th of December"],
     ["no-dates", "Ready by May 5"],
+    ["no-dates", "Practise the may 5 review"],
+    ["no-dates", "Ready by june 5th"],
+    ["no-short-dates", "Review by 12/05"],
+    ["no-short-dates", "Due 5/12"],
     ["no-dates", "Ready by 12/5/2026"],
     ["no-dates", "Ready by 5.12.26"],
     ["no-dates", "Ready on 2026-12-05"],
@@ -76,7 +80,7 @@ describe("the copy rules", () => {
     expect(COPY_RULES.map((rule) => rule.id)).toContain(id);
   });
 
-  it.each(["1/4 + 1/6: 3 of 4 right. This result may be lower.", "It may take 3 months.", "Grade 12 · 7 topics", "Multiplying by 8 and by 9", "Secondary 3, Quebec", "Steps 1 to 3, up to the goal"])(
+  it.each(["3 of 4 right. This result may be lower.", "It may take 3 months.", "Grade 12 · 7 topics", "Multiplying by 8 and by 9", "Secondary 3, Quebec", "Steps 1 to 3, up to the goal"])(
     "lets %s through",
     (text) => { expect(copyRuleProblems(text)).toEqual([]); },
   );
@@ -134,9 +138,9 @@ function emailRequired(state: ReportState): WordingKey[] {
   const keys: WordingKey[] = ["email.greeting", "email.greetingNoName", "email.reason"];
   if (state.rush === "rushed") return [...keys, "email.subjectRushed", "rushed.body", "rushed.retake", "email.buttonPlain"];
   keys.push("email.subject");
-  if (state.status === "clear") return [...keys, "where.clearLine", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
+  if (state.status === "clear") return [...keys, "where.clearLine", "next.clearButton", "email.button", ...(has(state) ? ["email.dashboard" as const] : [])];
   keys.push("email.headline", state.fit === "behind" ? "where.behind" : state.fit === "at" ? "where.at" : "where.ahead", "email.strength", "found.causeOne", "found.causeChecked", "found.causeNotChecked");
-  keys.push(state.start === "new" ? "email.button" : "email.buttonPlain");
+  keys.push(has(state) ? "email.buttonPlain" : "email.button");
   if (state.start === "new") keys.push("reach.workbookStart");
   if (state.start === "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("email.callLine", ...(state.status === "early" ? ["where.early" as const] : []));
@@ -144,11 +148,14 @@ function emailRequired(state: ReportState): WordingKey[] {
 }
 
 function emailForbidden(state: ReportState): WordingKey[] {
-  const keys: WordingKey[] = ["header.print", "next.start", "found.wrote", "full.title", "included.title"];
+  // The page's call strings and its dashboard button are page-only: the email has its own call line and buttons.
+  const keys: WordingKey[] = ["header.print", "next.start", "found.wrote", "full.title", "included.title", "next.callAsk", "next.callLink", "next.clearHead", "next.dashboard"];
   if (state.rush === "rushed") keys.push("email.subject", "email.headline", "email.button", "reach.workbookStart", "email.callLine");
   else keys.push("email.subjectRushed", "rushed.body");
-  if (has(state)) keys.push("reach.workbookStart", "reach.workbookStill", "email.callLine", "where.early", "email.button");
-  if (state.status === "clear") keys.push("email.headline", "reach.workbookStart", "email.callLine");
+  if (has(state)) keys.push("reach.workbookStart", "reach.workbookStill", "email.callLine", "where.early");
+  if (has(state) && state.status !== "clear") keys.push("email.button", "email.dashboard");
+  if (state.status === "clear") keys.push("email.headline", "reach.workbookStart", "email.callLine", "email.buttonPlain");
+  if (state.status !== "clear" || !has(state)) keys.push("email.dashboard");
   return keys;
 }
 
@@ -169,6 +176,70 @@ describe("the sentences of each state", () => {
     const shown = wordingFor(state, "email");
     expect(emailRequired(state).filter((key) => !shown.includes(key))).toEqual([]);
     expect(emailForbidden(state).filter((key) => shown.includes(key))).toEqual([]);
+  });
+
+  it("lists every line an email can hold in the email's order, once", () => {
+    const emailKeys = WORDING_KEYS.filter((key) => WORDING[key].on !== "page");
+    expect([...EMAIL_ORDER].sort()).toEqual([...emailKeys].sort());
+    expect(new Set(EMAIL_ORDER).size).toBe(EMAIL_ORDER.length);
+  });
+
+  it.each(EMAIL_STATES.map((state) => [stateLabel(state), state] as const))("email order: %s", (_label, state) => {
+    const shown = wordingFor(state, "email");
+    const body = shown.filter((key) => !key.startsWith("email.subject") && !key.startsWith("email.greeting"));
+    const comparison = shown.filter((key) => ["where.behind", "where.at", "where.ahead"].includes(key));
+    if (state.rush === "none" && state.status !== "clear") {
+      // The headline opens the email, and the grade comparison comes right after it.
+      expect(body[0]).toBe("email.headline");
+      expect(comparison).toHaveLength(1);
+      expect(body[1]).toBe(comparison[0]);
+    } else {
+      expect(shown).not.toContain("email.headline");
+      expect(comparison).toEqual([]);
+      expect(body[0]).toBe(state.status === "clear" ? "where.clearLine" : "rushed.body");
+    }
+    expect(shown.at(-1)).toBe("email.reason");
+  });
+
+  it.each(EMAIL_STATES.map((state) => [stateLabel(state), state] as const))("email call prompt and buttons: %s", (_label, state) => {
+    const shown = wordingFor(state, "email");
+    // One call prompt at most: the email's own call line, or the Clear email's "Book a call" button. Never the page's.
+    const callPrompts = shown.filter((key) => ["email.callLine", "next.clearButton", "next.callAsk", "next.callLink", "next.clearHead"].includes(key));
+    const offersCall = state.rush === "none" && !has(state);
+    expect(callPrompts).toEqual(!offersCall ? (state.status === "clear" ? ["next.clearButton"] : []) : state.status === "clear" ? ["next.clearButton"] : ["email.callLine"]);
+    // The buttons and links are exactly the email's actions, the main button first.
+    const actions = emailActions(state);
+    expect(actions).not.toBeNull();
+    const shownActions = shown.filter((key) => ["rushed.retake", "next.clearButton", "email.button", "email.buttonPlain", "email.dashboard"].includes(key));
+    expect(shownActions).toEqual([actions!.button, ...actions!.links]);
+  });
+
+  it("makes the already-has-a-plan email the standard one without the Workbook 1 line or the call line, button See the report", () => {
+    const hasPlan = wordingFor({ status: "placed", fit: "at", rush: "none", start: "hasPlan" }, "email");
+    const standard = wordingFor({ status: "placed", fit: "at", rush: "none", start: "new" }, "email");
+    expect(standard.filter((key) => !hasPlan.includes(key))).toEqual(["reach.workbookStart", "email.button", "email.callLine"]);
+    expect(hasPlan.filter((key) => !standard.includes(key))).toEqual(["email.buttonPlain"]);
+    expect(emailActions({ status: "early", fit: "behind", rush: "none", start: "hasPlan" })).toEqual({ button: "email.buttonPlain", links: [] });
+    expect(fillWording("email.buttonPlain", {})).toBe("See the report");
+  });
+
+  it("makes Book a call the Clear email's main button, with See [child]'s report as a link under it", () => {
+    expect(emailActions({ status: "clear", fit: null, rush: "none", start: "new" })).toEqual({ button: "next.clearButton", links: ["email.button"] });
+    expect(emailActions({ status: "clear", fit: null, rush: "none", start: "hasPlan" })).toEqual({ button: "next.clearButton", links: ["email.button", "email.dashboard"] });
+    expect(wordingFor({ status: "clear", fit: null, rush: "none", start: "written" }, "email")).toEqual([
+      "email.subject", "email.greeting", "email.greetingNoName", "where.clearLine", "found.causeOne", "found.causeTwo", "next.clearButton", "email.button", "email.reason",
+    ]);
+    expect(fillWording("next.clearButton", {})).toBe("Book a call");
+    expect(fillWording("email.button", { child: "Sam" })).toBe("See Sam's report");
+    expect(emailActions({ status: "placed", fit: "at", rush: "seenAnyway", start: "new" })).toBeNull();
+  });
+
+  it("orders an early-sign, ahead, new-start email: headline, comparison, then the rest, with one call line", () => {
+    expect(wordingFor({ status: "early", fit: "ahead", rush: "none", start: "new" }, "email")).toEqual([
+      "email.subject", "email.greeting", "email.greetingNoName", "email.headline", "where.ahead", "email.strength",
+      "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked", "reach.workbookStart", "where.early",
+      "email.button", "email.callLine", "email.reason",
+    ]);
   });
 
   it("keeps the measured level and goal when the child already has a plan", () => {
@@ -322,6 +393,19 @@ describe("topic names", () => {
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["start", "placeholder"], ["gaps", "placeholder"]]);
   });
 
+  it.each([[false], [true]])("refuses a label carrying the placeholder marker whatever its flag says (production: %s)", (production) => {
+    if (production) vi.stubEnv("VERCEL_ENV", "production");
+    const forged: TopicName = { kind: "topic-name", label: "  [Placeholder topic name: Level 6, topic 4] ", placeholder: false };
+    const { events, onMissing } = collect();
+    expect(fillWording("reach.workbookStill", { start: forged }, { onMissing })).toBeNull();
+    expect(fillWording("found.causeTwo", { gaps: [topic("5-9"), forged] }, { onMissing })).toBeNull();
+    if (production) {
+      expect(fillWording("reach.workbookStill", { start: forged }, { allowPlaceholders: true, onMissing })).toBeNull();
+      expect(fillWording("found.causeOne", { gaps: [forged] }, { allowPlaceholders: true, onMissing })).toBeNull();
+    }
+    expect(events.map((e) => [e.slot, e.reason])).toEqual([["start", "placeholder"], ["gaps", "placeholder"], ...(production ? [["start", "placeholder"], ["gaps", "placeholder"]] : [])]);
+  });
+
   it("knows the production deployment from Vercel's setting", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(isProductionRuntime()).toBe(false);
@@ -363,8 +447,10 @@ describe("known mistakes", () => {
 });
 
 describe("every template, filled", () => {
-  // The only dates a sentence may hold are the test date and the copyright year, and only in their own slots.
-  const withoutDateSlots = (text: string, values: Record<string, unknown>) => text.replace(String(values.testDate), "X").replace(String(values.year), "X");
+  // The only dates a sentence may hold are the test date and the copyright year, and only in their own slots; the only
+  // fraction is what the child wrote.
+  const withoutDateSlots = (text: string, values: Record<string, unknown>) =>
+    text.replace(String(values.testDate), "X").replace(String(values.year), "X").replace(String(values.wrote), "X");
 
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (_name, values) => {
     for (const key of WORDING_KEYS) {
@@ -398,8 +484,31 @@ describe("every template, filled", () => {
     expect(JSON.stringify(events)).not.toMatch(/25|Dec|March|2027|mastered|Sept/);
   });
 
+  it("refuses a topic name holding a lower-cased month and day, or a short date in numbers", () => {
+    const named = topicNames({ "6-1": "May 5 Review", "6-2": "Review by 12/05", "6-3": "june 5th check", "6-4": "Due 5/12" }, LIVE);
+    const { events, onMissing } = collect();
+    // Mid-sentence the first letter is lower-cased: "may 5 Review".
+    expect(fillWording("reach.workbookStill", { start: named.name("6-1") }, { onMissing })).toBeNull();
+    expect(fillWording("found.causeChecked", { start: named.name("6-1") }, { onMissing })).toBeNull();
+    expect(fillWording("reach.workbookStill", { start: named.name("6-2") }, { onMissing })).toBeNull();
+    expect(fillWording("found.causeOne", { gaps: [named.name("6-2")!] }, { onMissing })).toBeNull();
+    expect(fillWording("reach.workbookStill", { start: named.name("6-3") }, { onMissing })).toBeNull();
+    expect(fillWording("found.causeWorkbookOne", { weak: [named.name("6-4")!] }, { onMissing })).toBeNull();
+    expect(events.map((e) => [e.slot, e.reason])).toEqual([
+      ["start", "copy-rule"], ["start", "copy-rule"], ["start", "copy-rule"], ["gaps", "copy-rule"], ["start", "copy-rule"], ["weak", "copy-rule"],
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/12\/05|5\/12|May|june/i);
+  });
+
+  it("lets a fraction through where the child wrote one", () => {
+    expect(fillWording("found.mistakeAddAcrossDetail", { wrote: "2/10" })).toBe("2/10 is what you get by adding the tops and the bottoms separately.");
+    expect(fillWording("found.mistakeAddAcrossDetail", { wrote: "12/05" })).toBe("12/05 is what you get by adding the tops and the bottoms separately.");
+  });
+
   it("lets a child named like a month, or named Maya, through", () => {
     expect(fillWording("header.title", { child: "June" })).toBe("June's math report");
+    expect(fillWording("header.title", { child: "May" })).toBe("May's math report");
+    expect(fillWording("where.clearLine", { child: "May", W: "Calc 2" })).toBe("May passed the test's highest level (Calc 2 work).");
     expect(fillWording("where.line", { child: "Maya" })).toBe("The right place for Maya to start.");
     expect(fillWording("email.greeting", { parent: "April" })).toBe("Hi April,");
   });

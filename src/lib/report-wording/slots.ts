@@ -3,7 +3,7 @@
 // Numbers are counts, never shares, so no slot can print a percentage. The only date slot is the test date.
 // Grades come in three types: the grade of the work ("Grade 6", "Calc 1"; Level N is Grade N in every region), the
 // child's school grade in the region's words ("Grade 7", "Secondary 3"; never Calc), and the goal, which is either.
-import type { TopicName } from "./topic-names";
+import { PLACEHOLDER_PREFIX, type TopicName } from "./topic-names";
 
 /** What each slot holds, and how the review page explains it. */
 export const SLOT_TYPES = {
@@ -128,12 +128,14 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
 
 /**
  * The copy rules a slot's words are exempt from (./copy-rules.ts); every other slot keeps them all. The test date and
- * the copyright year are the only dates allowed. A name may read like a month or be "Maya" ("June", "April"). A link
- * is an address, not words.
+ * the copyright year are the only dates allowed. What the child wrote may be a fraction ("2/10"); a topic name may
+ * not, as "12/05" reads as a date. A name may read like a month or be "Maya" ("June", "April"). A link is an address,
+ * not words.
  */
 export const COPY_RULE_EXEMPTIONS: Readonly<Partial<Record<SlotName, readonly string[] | "all">>> = {
   testDate: ["no-dates"],
   year: ["no-dates"],
+  wrote: ["no-short-dates"],
   child: ["no-dates", "maya-named"],
   parent: ["no-dates", "maya-named"],
   planLink: "all",
@@ -146,8 +148,10 @@ export function exemptFromRule(name: SlotName, ruleId: string): boolean {
   return exempt === "all" || (exempt?.includes(ruleId) ?? false);
 }
 
-/** Whether a slot value is a placeholder topic name (only test data ever has one). */
+/** A placeholder topic name: flagged as one, or carrying the placeholder marker whatever its flag says. */
+const isPlaceholder = (v: unknown) => isTopic(v) && (v.placeholder || v.label.trim().includes(PLACEHOLDER_PREFIX));
+
+/** Whether a slot value is a placeholder topic name, or a list holding one (only test data ever has one). */
 export function holdsPlaceholder(value: unknown): boolean {
-  if (isTopic(value)) return value.placeholder;
-  return Array.isArray(value) && value.some((v) => isTopic(v) && v.placeholder);
+  return isPlaceholder(value) || (Array.isArray(value) && value.some(isPlaceholder));
 }

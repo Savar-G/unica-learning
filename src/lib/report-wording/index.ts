@@ -1,9 +1,9 @@
 // The v2 report's wording (UNI-365): the one table of sentences, the typed fill, the topic-name seam and the
 // known-mistake notes. See table.ts for the rules.
 export {
-  EMAIL_STATES, GRADE_FITS, REPORT_STATES, RUSH_STATES, SECTIONS, SECTION_LABELS, START_STATES, STATE_PART_LABELS, STATUSES, WORDING, WORDING_KEYS,
-  stateLabel, wordingFor, wordingShows,
-  type GradeFit, type ReportState, type ReportStatus, type RushState, type StartState, type StateRule, type WordingEntry, type WordingKey, type WordingSection,
+  EMAIL_ORDER, EMAIL_STATES, GRADE_FITS, REPORT_STATES, RUSH_STATES, SECTIONS, SECTION_LABELS, START_STATES, STATE_PART_LABELS, STATUSES, WORDING, WORDING_KEYS,
+  emailActions, stateLabel, wordingFor, wordingShows,
+  type EmailActions, type GradeFit, type ReportState, type ReportStatus, type RushState, type StartState, type StateRule, type WordingEntry, type WordingKey, type WordingSection,
 } from "./table";
 export { COPY_RULE_EXEMPTIONS, SLOT_TYPES, midSentence, type SlotName } from "./slots";
 export { UNKNOWN_KEY, fillWording, fixedWording, logReportTextMissing, slotsOfText, type FillOptions, type FixedWordingKey, type SlotsOf, type TextMissingEvent, type TextMissingReason, type TextMissingSink } from "./fill";
