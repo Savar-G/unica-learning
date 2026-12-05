@@ -174,6 +174,7 @@ describe("the strokes of notation in the PDF", () => {
     return checkPdf([model], report, pdfFile([page]));
   };
   const outside = /^Page 381: the PDF draws a line and the model has the notation "1⁄2" at \(100, 100, 20 by 20\)\.$/;
+  const incomplete = /^Page 381: the glyphs and strokes of the PDF do not match the notation "1⁄2" at \(100, 100, 20 by 20\)\.$/;
 
   it.each<[string, End, End, number, boolean]>([
     ["a bar in the middle", [102, 110], [118, 110], 1, true],
@@ -185,10 +186,9 @@ describe("the strokes of notation in the PDF", () => {
     ["a stroke down the right side, painted past it", [119.8, 102], [119.8, 118], 1, false],
     ["a slanted stroke inside", [101, 101], [119, 119], 1, true],
     ["a slanted stroke whose corner is outside", [100.2, 100.2], [119.8, 119.8], 1, false],
-  ])("%s", (_name, from, to, width, passes) => {
-    const found = stroked(from, to, width);
-    if (passes) expect(found).toEqual([]);
-    else expect(found).toEqual([expect.stringMatching(outside)]);
+  ])("%s", (_name, from, to, width, contained) => {
+    // A stroke inside the box reaches the signature check, which refuses it without its two numbers.
+    expect(stroked(from, to, width)).toEqual([expect.stringMatching(contained ? incomplete : outside)]);
   });
 
   it("passes a straight stroke exactly when the rectangle it paints is inside the box", () => {
@@ -200,7 +200,7 @@ describe("the strokes of notation in the PDF", () => {
       const edges = [painted.x - box.x, painted.y - box.y, box.x + box.w - painted.x - painted.w, box.y + box.h - painted.y - painted.h];
       fc.pre(edges.every((e) => Math.abs(e + EPSILON) > 1e-6));
       const ends: [End, End] = flat ? [[along1, across], [along2, across]] : [[across, along1], [across, along2]];
-      expect(stroked(...ends, width).length === 0).toBe(inside(painted, box));
+      expect(stroked(...ends, width)).toEqual([expect.stringMatching(inside(painted, box) ? incomplete : outside)]);
     }));
   });
 });

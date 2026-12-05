@@ -1,7 +1,9 @@
 // The printer gets the PDF, and the page images come from another run of the typesetter. So the PDF is read back too: each
 // page must draw the inks of the model, at their places and in their order, and nothing else.
 import type { DrawnText, Ink, PageModel, Rect } from "../contract";
-import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
+import type { Notation } from "../notation";
+import { MATH_FONT, readPdf, type PdfInk, type PdfPage } from "./pdf-file";
+import { matchesNotation } from "./pdf-notation";
 import { EPSILON, near } from "./rects";
 import { INK_GREYS } from "../line-graph";
 import type { PlacedTexts } from "./texts";
@@ -22,7 +24,7 @@ const at = ({ x, y, w, h }: Rect) => `at (${show(x)}, ${show(y)}, ${show(w)} by 
 const same = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /** What a page must draw: the shapes of the model, and the texts where the typesetter reports them. */
-type Wanted = { kind: "fill"; rect: Rect; grey: number } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText } | { kind: "math"; drawn: DrawnText };
+type Wanted = { kind: "fill"; rect: Rect; grey: number } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; drawn: DrawnText } | { kind: "math"; drawn: DrawnText; notation: Notation };
 type Shown = { kind: "fill"; rect: Rect } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; x: number; y: number; text: string; size: number; weight: number };
 
 const shownText = ({ start, text, size, weight }: DrawnText): Shown => ({ kind: "text", x: start.x, y: start.y, text, size, weight });
@@ -30,9 +32,6 @@ const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wante
 /** The grey of an ink colour as the PDF writes it, from 0 (black) to 1 (paper). Only black and the graph grey exist. */
 const pdfGrey = (color: string) => (INK_GREYS[color] ?? Number.NaN) / 255;
 const shownInk = (ink: Exclude<PdfInk, { kind: "line" }>): Shown => (ink.kind === "text" ? { ...ink, weight: WEIGHTS[ink.font] ?? Number.NaN } : ink);
-
-/** The font that draws notation, and nothing else. */
-const MATH_FONT = "STIXTwoMath";
 
 /** The box that notation reports: its whole ink, from where it starts on its line. */
 const mathBox = ({ start, natural: { w, above, below } }: DrawnText): Rect => ({ x: start.x, y: start.y - above, w, h: above + below });
@@ -83,6 +82,7 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
       const first = i;
       for (; i < inks.length && inMath(inks[i], box); i++) if (Math.abs(inks[i].grey) > 1e-6) return `the PDF draws the notation "${model.drawn.text}" in the grey ${inks[i].grey}, which the model does not use`;
       if (i === first) return `the PDF draws ${inkName(inks[i])} and the model has the notation "${model.drawn.text}" ${at(box)}`;
+      if (!matchesNotation(model.notation, inks.slice(first, i))) return `the glyphs and strokes of the PDF do not match the notation "${model.drawn.text}" ${at(box)}`;
       continue;
     }
     const ink = inks[i++];
@@ -99,12 +99,15 @@ const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a 
 
 /** What each page must draw. A text that was not reported is a problem of `checkTexts`, and here it is not drawn. */
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
-  const reported = new Map<Ink, readonly DrawnText[]>();
-  for (const { ink, drawn: one } of texts) reported.set(ink, [one]);
-  for (const { ink, pieces } of flows) reported.set(ink, pieces.map((p) => p.drawn));
-  for (const { ink, drawn: one } of maths) reported.set(ink, [one]);
-  const wanted = (one: DrawnText): Wanted => (one.notation ? { kind: "math", drawn: one } : { kind: "text", drawn: one });
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : (reported.get(ink) ?? []).map(wanted))));
+  const reported = new Map<Ink, Wanted[]>();
+  for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn }]);
+  for (const { ink, pieces } of flows) {
+    reported.set(ink, pieces.map(({ token, drawn }) => token.kind === "math" && token.notation
+      ? { kind: "math", drawn, notation: token.notation }
+      : { kind: "text", drawn }));
+  }
+  for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation }]);
+  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : reported.get(ink) ?? [])));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */

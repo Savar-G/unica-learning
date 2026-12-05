@@ -4,10 +4,13 @@
 import { inflateSync } from "node:zlib";
 import type { Rect } from "../contract";
 
+export const MATH_FONT = "STIXTwoMath";
+export interface PdfMathGlyph { code: number; text: string | null; x: number; y: number; width: number; size: number }
+
 export type PdfInk =
   | { kind: "fill"; rect: Rect; grey: number }
   | { kind: "outline"; rect: Rect; grey: number; width: number }
-  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number }
+  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number; mathGlyphs?: PdfMathGlyph[] }
   /** A straight stroke between two points: the bar of a fraction or the top of a root. */
   | { kind: "line"; from: { x: number; y: number }; to: { x: number; y: number }; grey: number; width: number };
 
@@ -255,6 +258,8 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
     let width = 0;
     let move = 0;
     let glyphs = 0;
+    const [x, y] = point(text.dx, text.dy);
+    const mathGlyphs: PdfMathGlyph[] | undefined = font.name.startsWith(MATH_FONT) ? [] : undefined;
     for (const part of parts) {
       if (isNumber(part)) {
         move -= part;
@@ -270,14 +275,21 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       glyphs += part.text.length / 2;
       for (let i = 0; i < part.text.length; i += 2) {
         const code = part.text.charCodeAt(i) * 256 + part.text.charCodeAt(i + 1);
-        written += font.textOf.get(code) ?? refuse("has a character that it does not name");
-        width += font.widthOf(code);
+        const character = font.textOf.get(code);
+        const advance = font.widthOf(code);
+        // Krilla maps the first piece of an assembled sign to Unicode. Later pieces may have no mapping.
+        // Keep those glyphs as ink so the notation check must account for them.
+        if (mathGlyphs) mathGlyphs.push({ code, text: character ?? null, x: x + (width * now.size) / 1000, y, width: advance, size: now.size });
+        else if (character === undefined) refuse("has a character that it does not name");
+        written += character ?? "";
+        width += advance;
       }
     }
     if (move !== 0) return refuse("moves the end of a text");
-    const [x, y] = point(text.dx, text.dy);
     // The space between two tokens of a flow is a text of its own, and draws nothing.
-    if (written.trim() !== "") ink.push({ kind: "text", x, y, w: (width * now.size) / 1000, glyphs, text: written, size: now.size, font: font.name, grey: now.fill });
+    if (written.trim() !== "" || mathGlyphs?.some((glyph) => glyph.text === null)) {
+      ink.push({ kind: "text", x, y, w: (width * now.size) / 1000, glyphs, text: written, size: now.size, font: font.name, grey: now.fill, mathGlyphs });
+    }
     text.placed = false;
   };
   const TURNED = "turns, tilts or scales what it draws";

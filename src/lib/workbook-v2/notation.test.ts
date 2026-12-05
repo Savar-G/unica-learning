@@ -1,17 +1,18 @@
 import fc from "fast-check";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkFit } from "./checks/fit";
 import { checkImages, checkItemImage } from "./checks/images";
 import { checkPdf } from "./checks/pdf";
+import { readPdf } from "./checks/pdf-file";
 import { placeTexts } from "./checks/texts";
 import { notationToken, wordToken, type PageModel, type Region } from "./contract";
 import { fillNotation, NOTATION_LIMITS, notationText, readNotation, SIGNS, type Notation } from "./notation";
 import type { Renderer } from "./renderer";
 import { EVERY_NOTATION, framePage, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
-import { quickRenderer, skipTypstTests } from "./testing/typst";
+import { quickRenderer, skipTypstTests, testAssets } from "./testing/typst";
 
 const read = (raw: unknown) => readNotation(JSON.parse(JSON.stringify(raw)));
 const num = (text: string) => ({ kind: "num", text }) as const;
@@ -211,6 +212,50 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
   const words = (text: string) => text.split(" ").map(wordToken);
   const stacked = (n: Notation, d: Notation): Notation => ({ kind: "frac", form: "stacked", num: n, den: d });
   const nestedRoot = (depth: number): Notation => Array.from({ length: depth }).reduce<Notation>((inner) => ({ kind: "root", radicand: stacked(num("1"), inner), index: null }), num("2"));
+
+  it("reads assembled brackets, radicals and math-italic letters from the PDF", async () => {
+    const tall = nestedRoot(3);
+    const pages = [
+      withSlot({ kind: "group", body: tall }, 300, 150),
+      withSlot({ kind: "abs", body: tall }, 300, 150),
+      withSlot({ kind: "root", index: num("3"), radicand: tall }, 300, 150),
+      withSlot({ kind: "row", items: [..."Ahxzαβθπ"].map((name) => ({ kind: "var", name })) }, 300, 150),
+      withSlot({ kind: "row", items: SIGNS.map((sign) => ({ kind: "sign", sign })) }, 300, 150),
+    ];
+    const { pdf, texts } = await renderer.render(pages);
+    expect(checkPdf(pages, placeTexts(pages, texts), pdf)).toEqual([]);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    const glyphs = read.map(({ ink }) => ink.flatMap((part) => part.kind === "text" ? part.mathGlyphs ?? [] : []));
+    // Confirm the fixtures actually cross the assembly threshold. Parentheses and roots use distinct pieces;
+    // absolute-value signs repeat the same glyph vertically.
+    expect(glyphs[0].filter(({ width }) => width === 484).length).toBeGreaterThanOrEqual(4);
+    expect(glyphs[1].filter(({ text }) => text === "|").length).toBeGreaterThan(2);
+    expect(glyphs[2].filter(({ width }) => width === 1212).length).toBeGreaterThanOrEqual(2);
+    expect(glyphs[3].map(({ text }) => text).join("")).toBe("𝐴ℎ𝑥𝑧𝛼𝛽𝜃𝜋");
+  });
+
+  it("rejects a fraction bar alone and a fraction with the wrong numbers on each side of its bar", async () => {
+    const pages = [stacked(num("41"), num("72")), stacked(num("53"), num("68"))].map((notation) => withSlot(notation, 300, 100));
+    const assets = testAssets();
+    const template = join(folder, "incomplete-fractions.typ");
+    const source = readFileSync(assets.template, "utf8");
+    const broken = source.replace(
+      'else if k == "frac" { math.frac(',
+      `else if k == "frac" and not reports and n.num.text == "41" { math.frac(hide(note(n.num)), hide(note(n.den))) }
+       else if k == "frac" and not reports and n.num.text == "53" { math.frac(note(n.den), note(n.num)) }
+       else if k == "frac" { math.frac(`,
+    );
+    expect(broken).not.toBe(source);
+    writeFileSync(template, broken);
+    const { pdf, texts } = await (await quickRenderer(folder, { ...assets, template })).render(pages);
+    const placed = placeTexts(pages, texts);
+    expect(placed.problems).toEqual([]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([
+      expect.stringContaining('the glyphs and strokes of the PDF do not match the notation "41⁄72"'),
+      expect.stringContaining('the glyphs and strokes of the PDF do not match the notation "53⁄68"'),
+    ]);
+  });
 
   it.each<[string, () => PageModel, RegExp]>([
     ["a wide fraction", () => withSlot(stacked({ kind: "row", items: [num("123456789"), { kind: "sign", sign: "+" }, num("987654321")] }, num("7")), 160, 60), /^Page 381: the notation "\(123456789 \+ 987654321\)⁄7" of "slot-7" is [\d.]+ points wide and its place is 148\.$/],
