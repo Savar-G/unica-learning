@@ -15,6 +15,10 @@ Read approved titles and tags from `approvals.json` by topic code. Join a method
 
 Start each unphotographed back with the earlier steps of its topic in teaching order. Continue the front's skill with less help. Finish the last word side with two-step problems within the same topic. The division topics use the remainder to answer the story question. The approved Level 3 division recall in topics 4-7 and 4-8 applies only to the specified practice fronts.
 
+## Bank approvals
+
+The optional `bank` record under `topics["4-1"]` lists the approved sheet numbers in `sheets` and their approval date in `approvedOn`. A `status` of `partial` lists the sheets still awaiting approval in `pendingSheets`. Use `approved` when every sheet has been approved and omit `pendingSheets`.
+
 ## Fraction answer acceptance
 
 Use **simplifying** in Levels 4 and 5. The answer key records the value and the expected form. For Level 4 and up, an equivalent unreduced fraction or an improper fraction where a mixed number was expected is right with a **reduce it** note. It counts toward mastery. A wrong value is wrong. Where converting a mixed number to an improper fraction is the skill, the answer must be improper. The `fractionAnswerAcceptance` record in `approvals.json` gives the bank draft the same policy.

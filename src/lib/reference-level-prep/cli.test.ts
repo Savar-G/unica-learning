@@ -9,7 +9,7 @@ import type { ReferenceRecord } from "@/lib/reference-record";
 import { FILES, runPrepCommand, type PrepCommandDeps } from "./cli";
 import type { ScannedLine } from "./leak";
 import { demoLevel, demoMethods, titleOf, validLadder } from "./test-level";
-import type { Ladder, TopicMap } from "./types";
+import type { Ladder, MissingReport, TopicMap } from "./types";
 
 let root: string;
 let out: string[];
@@ -89,6 +89,78 @@ describe("npm run reference:prep", () => {
     await buildAll();
     expect(await validate("--review-topics", "20")).toBe(1);
     expect(err.join("\n")).toMatch(/reviewTopics is \[1, 2\], expected \[20\]/);
+  });
+
+  it("fills only the approved example's topic and step and detects a stale report when the approval is removed", async () => {
+    await buildAll();
+    const registry = { kind: "level_worked_examples", unicaLevel: "9", examples: [] };
+    writeOut(FILES.examples, registry);
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    const before = readOut<MissingReport>(FILES.missing);
+    const gap = before.steps.find((step) => step.topic === 20 && step.kind === "no_method");
+    if (!gap) throw new Error("Expected a gap in the invented topic without an opener");
+    const approval = { id: "9-20.1", topic: 20, step: gap.step, approvedOn: "2026-01-01" };
+    writeOut(FILES.examples, { ...registry, examples: [approval] });
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    const after = readOut<MissingReport>(FILES.missing);
+    expect(after.steps).toEqual(before.steps.filter((step) => step !== gap));
+    expect(after.filled).toEqual([expect.objectContaining({ topic: 20, step: gap.step, example: approval.id })]);
+    expect(after.openers).toEqual(before.openers);
+    expect(await validate("--review-topics", "1,2")).toBe(0);
+
+    writeOut(FILES.examples, { ...registry, examples: [{ ...approval, approvedOn: undefined }] });
+    expect(await build("--review-topics", "1,2")).toBe(1);
+    expect(err).toContainEqual(expect.stringContaining("expected an approval date"));
+    expect(readOut<MissingReport>(FILES.missing)).toEqual(after);
+
+    rmSync(join(dir("out"), FILES.examples));
+    expect(await validate("--review-topics", "1,2")).toBe(1);
+    expect(err).toContainEqual(expect.stringContaining("missing-pages.json is not what code builds"));
+  });
+
+  it("moves only the confirmed review step out of the outstanding list", async () => {
+    await buildAll();
+    const registry = { kind: "level_worked_examples", unicaLevel: "9", examples: [] };
+    writeOut(FILES.examples, registry);
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    const before = readOut<MissingReport>(FILES.missing);
+    const gap = before.steps.find((step) => step.topic === 1 && step.kind === "no_method");
+    if (!gap) throw new Error("Expected an earlier-practice gap");
+    const key = { topic: gap.topic, step: gap.step };
+    const skip = { confirmedOn: "2026-01-01", steps: [key] };
+    writeOut(FILES.examples, { ...registry, priorReviewSkip: skip });
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    const after = readOut<MissingReport>(FILES.missing);
+    expect(after.steps).toEqual(before.steps.filter((step) => step !== gap));
+    expect(after.skipped).toEqual([{ ...gap, confirmedOn: "2026-01-01" }]);
+    expect(after.counts).toMatchObject({ noMethod: before.counts.noMethod - 1, skipped: 1 });
+    expect(await validate("--review-topics", "1,2")).toBe(0);
+    expect(await build("--review-topics", "2")).toBe(1);
+    expect(err).toContainEqual(expect.stringContaining("expected a worked-example gap in a prior-level review topic"));
+    expect(readOut<MissingReport>(FILES.missing)).toEqual(after);
+
+    const [method] = demoMethods(demoLevel(), [1]);
+    const taught = method.evidence.steps.find((step) => !method.evidence.gaps.some((candidate) => candidate.step === step.id));
+    if (!taught) throw new Error("Expected a step taught by a photographed example");
+    const invalid: Array<[unknown, string]> = [
+      [{ ...registry, priorReviewSkip: { ...skip, confirmedOn: "2026-02-30" } }, "expected a confirmation date"],
+      [{ ...registry, priorReviewSkip: { ...skip, steps: [] } }, "non-empty list"],
+      [{ ...registry, priorReviewSkip: { ...skip, steps: [null] } }, "expected a topic and step"],
+      [{ ...registry, priorReviewSkip: { ...skip, steps: [key, key] } }, "duplicate topic and step"],
+      [{ ...registry, priorReviewSkip: { ...skip, steps: [{ ...key, step: "unknown" }] } }, "expected a worked-example gap"],
+      [{ ...registry, priorReviewSkip: { ...skip, steps: [{ ...key, step: taught.id }] } }, "expected a worked-example gap"],
+      [{ ...registry, priorReviewSkip: skip, examples: [{ ...key, id: "9-1.1", approvedOn: skip.confirmedOn }] }, "already has an approved worked example"],
+    ];
+    for (const [value, error] of invalid) {
+      err.length = 0;
+      writeOut(FILES.examples, value);
+      expect(await build("--review-topics", "1,2")).toBe(1);
+      expect(err.join("\n")).toContain(error);
+      expect(readOut<MissingReport>(FILES.missing)).toEqual(after);
+    }
+    writeOut(FILES.examples, registry);
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    expect(readOut<MissingReport>(FILES.missing)).toEqual(before);
   });
 
   it("validate stops when a page record changed after the method records were drafted", async () => {

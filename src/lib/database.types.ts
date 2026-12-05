@@ -503,6 +503,7 @@ export type Database = {
           child_id: string | null
           claimed_at: string | null
           completed_at: string | null
+          facts: Json | null
           flags: Json | null
           grade: number
           id: string
@@ -518,6 +519,7 @@ export type Database = {
           seed: number
           started_at: string
           status: string
+          team_notified_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -525,6 +527,7 @@ export type Database = {
           child_id?: string | null
           claimed_at?: string | null
           completed_at?: string | null
+          facts?: Json | null
           flags?: Json | null
           grade: number
           id?: string
@@ -540,12 +543,14 @@ export type Database = {
           seed: number
           started_at?: string
           status?: string
+          team_notified_at?: string | null
         }
         Update: {
           access_token_hash?: string
           child_id?: string | null
           claimed_at?: string | null
           completed_at?: string | null
+          facts?: Json | null
           flags?: Json | null
           grade?: number
           id?: string
@@ -561,6 +566,7 @@ export type Database = {
           seed?: number
           started_at?: string
           status?: string
+          team_notified_at?: string | null
         }
         Relationships: [
           {
@@ -12899,6 +12905,17 @@ export type Database = {
           p_result: string
         }
         Returns: Json
+      }
+      record_workbook_start: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_level_test_state: string
+          p_pages_request: string
+          p_parent: string
+          p_start_sheet: string
+        }
+        Returns: string
       }
       recover_maya_chat_message: {
         Args: { p_child: string; p_parent: string }

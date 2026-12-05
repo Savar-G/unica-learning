@@ -2,7 +2,9 @@ import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
+import { rightTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
+import { quadraticFactor } from "./quadratic-factor";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
@@ -113,5 +115,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearInequality,
   inequalityIntersection,
   solidDistance,
+  rightTriangle,
+  triangleDistance,
   quadraticFormula,
+  quadraticFactor,
 ]);

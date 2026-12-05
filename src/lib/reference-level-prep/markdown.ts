@@ -64,10 +64,12 @@ export function missingReportMarkdown(report: MissingReport): string {
   return [
     title("missing pages and methods", report),
     "",
-    `Steps with no method: ${counts.noMethod}. Steps that code cannot tell: ${counts.stepNotKnown}. Missing openers: ${counts.openers}. Fronts with no verified photo: ${counts.aSides}. Backs with no verified photo: ${counts.bSides}.`,
+    `Steps with no method: ${counts.noMethod}.${counts.filled === undefined ? "" : ` Steps filled by approved Unica worked examples: ${counts.filled}.`}${counts.skipped === undefined ? "" : ` Steps skipped by Cedric: ${counts.skipped}.`} Steps that code cannot tell: ${counts.stepNotKnown}. Missing openers: ${counts.openers}. Fronts with no verified photo: ${counts.aSides}. Backs with no verified photo: ${counts.bSides}.`,
     "",
     report.reviewTopics.length > 0
-      ? `Topics ${report.reviewTopics.join(", ")} review an earlier level. Their steps may be skipped as prior-level review if both founders confirm.`
+      ? `Topics ${report.reviewTopics.join(", ")} review an earlier level. ${report.filled === undefined
+        ? "Their steps may be skipped as prior-level review if both founders confirm."
+        : "Cedric can confirm skipping their worked-example requests."}`
       : "No topic is marked as a review of an earlier level.",
     "",
     "## Steps with no method",
@@ -77,6 +79,18 @@ export function missingReportMarkdown(report: MissingReport): string {
       report.steps.map((s) => [s.code, s.words, s.highlights.join(", ") || "-", s.pages.map(short).join(", "), s.priorLevelReview ? "may skip" : "no", s.neededToFill]),
     ),
     "",
+    ...(report.filled === undefined ? [] : [
+      "## Steps filled by approved Unica worked examples",
+      "",
+      ...table(["Topic", "Step", "Pages", "Worked example", "Approved on"], report.filled.map((s) => [s.code, s.words, s.pages.map(short).join(", "), s.example, s.approvedOn])),
+      "",
+    ]),
+    ...(report.skipped === undefined ? [] : [
+      "## Steps skipped by Cedric",
+      "",
+      ...table(["Topic", "Step", "Pages", "Confirmed on"], report.skipped.map((s) => [s.code, s.words, s.pages.map(short).join(", "), s.confirmedOn])),
+      "",
+    ]),
     "## Missing openers (sheet 1, front)",
     "",
     ...pageRows(report.openers),

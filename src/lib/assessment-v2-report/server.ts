@@ -17,11 +17,13 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { v2ReportView, type V2ReportView } from "./view";
+import { attemptPurchase, type V2Purchase } from "./purchase";
+import { childNameOf, v2ReportView, type V2ReportView } from "./view";
 
 /** The child and family facts the report needs, read for this parent only. */
 export interface V2ReportChild {
-  firstName: string;
+  /** Trimmed; null when the stored name is missing or blank (the report still loads and says "your child"). */
+  firstName: string | null;
   province: string | null;
   country: string | null;
   subdivision: string | null;
@@ -44,7 +46,8 @@ export interface V2ReportDeps {
   attemptId: string;
 }
 
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string }
+/** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
+export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null }
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -144,7 +147,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     topicTitles: await readTopicTitles(titledSnapshotIds(attempt.result, pins)),
     questionLimit: attempt.rules.safetyNetQuestions,
   });
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id } };
+  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province } };
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */
@@ -158,9 +162,9 @@ export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2Child
     if (parent.error) throw new Error(`v2 report parent: ${parent.error.message}`);
     const row: unknown = child.data;
     const family: unknown = parent.data;
-    if (!isRec(row) || !textOf(row.first_name)) return null;
+    if (!isRec(row)) return null;
     return {
-      firstName: String(row.first_name), province: textOf(row.province), country: textOf(row.country), subdivision: textOf(row.subdivision),
+      firstName: childNameOf(row.first_name), province: textOf(row.province), country: textOf(row.country), subdivision: textOf(row.subdivision),
       postal: isRec(family) ? textOf(family.postal) : null, timeZone: isRec(family) ? textOf(family.time_zone) : null,
     };
   };

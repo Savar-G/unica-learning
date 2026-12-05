@@ -3,7 +3,7 @@
 // address, a QR or sign-in token, or a query string. The SDK options (src/lib/sentry-options.ts) turn off what Sentry
 // would collect by itself (request bodies, cookies, headers, query strings, AI prompts and answers, database queries);
 // this file is the second line: it cleans every address and every free text before it leaves.
-import { mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
+import { CHILD_PAGES, mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 // Long opaque values: sign-in and unsubscribe tokens, API keys, Stripe secrets, JWTs. UUIDs stay: they are our own ids.
@@ -186,9 +186,10 @@ export function scrubMetric<T extends ScrubbableMetric>(metric: T): T {
 
 // --- Session Replay ------------------------------------------------------------------------------------------------
 
-// Pages a replay never records: the child's own screens (the desk and its QR pages, the start screen, the test), the scan pages with photos
-// of a child's work, the admin area (every family's records), and the parent preview pages under /admin.
-const NO_REPLAY = [/^\/+tutor(\/|$)/i, /^\/+admin(\/|$)/i, /^\/+account\/+(scan|test|start)(\/|$)/i];
+// Pages a replay never records: the child's own screens (CHILD_PAGES: the desk and its QR pages, the start screen, the
+// tests, the scan pages with photos of a child's work), the admin area (every family's records), and the parent preview
+// pages under /admin.
+const NO_REPLAY = [CHILD_PAGES, /^\/+admin(\/|$)/i];
 
 /**
  * Whether a replay may record on this page. False on child, scan and admin pages, and on any address that may carry a

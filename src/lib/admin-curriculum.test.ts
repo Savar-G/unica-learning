@@ -17,14 +17,14 @@ const sign = (founder: CurriculumFounder, scope: SignoffRow["scope"], topic = 0,
   ({ level: "3", scope, topic_number: topic, founder, approved, updated_at: AT, updated_by_email: `${founder}@example.invalid` });
 
 describe("Level 3's files", () => {
-  it("has 20 topics on pages 1 to 400, 400 ladder sides, 9 missing openers and 69 missing steps", () => {
+  it("has 20 topics on pages 1 to 400, 400 ladder sides, 5 missing openers and 17 skippable earlier-practice steps", () => {
     expect(L3.topics.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `3-${i + 1}`));
     expect(L3.unicaPages).toEqual([1, 400]);
     expect(L3.ladder).toHaveLength(400);
     for (const t of L3.topics) expect(L3.ladder.filter((l) => l.topic === t.number).map((l) => `${l.sheet}${l.side}`))
       .toEqual(Array.from({ length: 10 }, (_, i) => [`${i + 1}a`, `${i + 1}b`]).flat());
-    expect(L3.openers.map((o) => o.sheet)).toEqual(["101a", "121a", "131a", "141a", "151a", "161a", "171a", "181a", "191a"]);
-    expect(L3.steps).toHaveLength(69);
+    expect(L3.openers.map((o) => o.sheet)).toEqual(["121a", "151a", "161a", "171a", "181a"]);
+    expect(L3.steps).toHaveLength(17);
     expect(L3.reviewTopics).toEqual([1, 2, 3, 4, 5]);
   });
 
@@ -57,7 +57,7 @@ describe("the founders", () => {
 describe("the view", () => {
   it("starts with every opener needed, every step missing, and nothing signed", () => {
     const v = buildCurriculumView(L3, EMPTY);
-    expect(v.counts).toEqual({ openers: 9, methods: 69, savar: 0, cedric: 0, ready: 0, topics: 20 });
+    expect(v.counts).toEqual({ openers: 5, methods: 17, savar: 0, cedric: 0, ready: 0, topics: 20 });
     expect(v.priorReview).toMatchObject({ topics: "3-1 to 3-5", photosMissing: false });
     expect(v.priorReview?.items).toEqual(L3.steps
       .filter((s) => s.priorLevelReview && L3.reviewTopics.includes(s.topic))
@@ -66,19 +66,18 @@ describe("the view", () => {
     expect(v.topics.every((t) => t.method.status === "missing")).toBe(true);
   });
 
-  it("skips the prior-level review steps only when both founders confirm", () => {
-    const one = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip")] });
-    expect(one.counts.methods).toBe(69);
-    expect(one.priorSkipped).toBe(false);
-    const withdrawn = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip"), sign("cedric", "prior_review_skip", 0, false)] });
-    expect(withdrawn.counts.methods).toBe(69);
-    const both = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip"), sign("cedric", "prior_review_skip")] });
-    expect(both.priorSkipped).toBe(true);
-    expect(both.counts.methods).toBe(52);
-    // Only topics 1 to 5 lose steps; topic 6 keeps its 3.
-    expect(both.topics.find((t) => t.number === 1)?.gaps).toBe(0);
-    expect(both.topics.find((t) => t.number === 6)?.gaps).toBe(3);
-    expect(both.topics.find((t) => t.number === 1)?.steps.every((s) => s.skipped)).toBe(true);
+  it("clears earlier-practice requests with Cedric’s confirmation and reopens them on withdrawal", () => {
+    const savar = sign("savar", "prior_review_skip");
+    const cedric = sign("cedric", "prior_review_skip");
+    const savarOnly = buildCurriculumView(L3, { ...EMPTY, signoffs: [savar] });
+    expect(savarOnly.counts.methods).toBe(17);
+    const confirmed = buildCurriculumView(L3, { ...EMPTY, signoffs: [cedric] });
+    expect(confirmed.priorSkipped).toBe(true);
+    expect(filterTopics(confirmed.topics, "methods")).toEqual([]);
+    expect(confirmed.counts.methods).toBe(0);
+    expect(confirmed.topics.slice(0, 4).map((topic) => topic.steps.filter((step) => step.skipped).length)).toEqual([7, 4, 5, 1]);
+    const withdrawn = buildCurriculumView(L3, { ...EMPTY, signoffs: [savar, { ...cedric, approved: false }] });
+    expect(withdrawn.counts.methods).toBe(17);
   });
 
   it("counts a topic ready only when both founders signed it, and ignores other levels and withdrawn marks", () => {
@@ -93,16 +92,16 @@ describe("the view", () => {
   });
 
   it("subtracts sent openers, and the badge counts the same", () => {
-    const sheets = [{ level: "3", sheet_code: "101a", status: "sent" as const, updated_at: AT, updated_by_email: "luis@example.invalid" },
+    const sheets = [{ level: "3", sheet_code: "151a", status: "sent" as const, updated_at: AT, updated_by_email: "luis@example.invalid" },
       { level: "3", sheet_code: "121a", status: "needed" as const, updated_at: AT, updated_by_email: "" }];
     const v = buildCurriculumView(L3, { ...EMPTY, sheets });
-    expect(v.counts.openers).toBe(8);
-    expect(remainingOpeners(L3, sheets)).toBe(8);
-    expect(remainingOpeners(L3, [{ sheet_code: "999a", status: "sent" }])).toBe(9);
-    expect(v.topics.find((t) => t.number === 11)?.opener).toEqual({ sheet: "101a", status: "sent" });
-    expect(photoList(v.openers).split("\n")).toHaveLength(8);
+    expect(v.counts.openers).toBe(4);
+    expect(remainingOpeners(L3, sheets)).toBe(4);
+    expect(remainingOpeners(L3, [{ sheet_code: "999a", status: "sent" }])).toBe(5);
+    expect(v.topics.find((t) => t.number === 16)?.opener).toEqual({ sheet: "151a", status: "sent" });
+    expect(photoList(v.openers).split("\n")).toHaveLength(4);
     expect(photoList(v.openers)).toContain("Topic 3-13 (");
-    expect(photoList(v.openers)).not.toContain("101a");
+    expect(photoList(v.openers)).not.toContain("151a");
   });
 
   it("reads the method record's sentences and its status", () => {
@@ -174,8 +173,8 @@ describe("the API's actions", () => {
     expect(parse({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-level", level: "3", approved: false, expectedUpdatedAt: null })).toMatchObject({ ok: true });
     expect(parse({ action: "toggle-prior-skip", level: "3", approved: true, expectedUpdatedAt: null })).toMatchObject({ ok: true });
-    expect(parse({ action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true }))
-      .toEqual({ ok: true, action: { action: "toggle-missing-sheet", level: "3", sheetCode: "191a", sent: true } });
+    expect(parse({ action: "toggle-missing-sheet", level: "3", sheetCode: "181a", sent: true }))
+      .toEqual({ ok: true, action: { action: "toggle-missing-sheet", level: "3", sheetCode: "181a", sent: true } });
   });
 
   it("keeps a note on a single sign-off and the time the page saw, microseconds and all", () => {

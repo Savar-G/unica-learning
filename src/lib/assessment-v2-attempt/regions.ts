@@ -51,7 +51,8 @@ export function regionSubdivisionLabel(country: unknown, subdivision: unknown): 
 /** "British Columbia, Canada". */
 export const regionLabel = (region: Region): string => `${REGION_SUBDIVISIONS[region.country][region.subdivision]}, ${COUNTRY_LABELS[region.country]}`;
 
-const LEGACY_PROVINCES: readonly CurriculumId[] = ["BC", "AB", "SK", "MB", "ON"];
+/** The five Canadian provinces with a v1 curriculum id in children.province; every other region is "other". */
+export const LEGACY_PROVINCES: readonly CurriculumId[] = ["BC", "AB", "SK", "MB", "ON"];
 
 /** The children.province value of a region: a v1 curriculum id for those five provinces, else "other". */
 export function legacyProvinceForRegion(region: Region): CurriculumId {

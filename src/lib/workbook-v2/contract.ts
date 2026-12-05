@@ -179,8 +179,11 @@ export interface BookItem {
   difficulty: number;
 }
 
-/** Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers. */
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph"] as const;
+/**
+ * Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers.
+ * `example` is the panel of the worked example on the first page of a topic: it belongs to no question and is never marked.
+ */
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
 /**
@@ -327,10 +330,30 @@ export const PRINT_RULES = {
    */
   story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, answerOffset: 267.2, unit: { top: 146, size: 16, weight: 400 }, gap: 6 },
   timeLog: { top: 700, h: 36, label: { w: 40, size: 11, weight: 600 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
+  /**
+   * The panel of a worked example: as high as a row of stacks, across the live width, above the questions of its side. Its
+   * label stands `inset` inside its top left corner. The look is a stand-in until the page design is chosen.
+   */
+  example: { h: 140, inset: 6, label: { text: "Solution", h: 18, size: 12, weight: 600 }, outline: 0.75 },
   maxAnswerColumns: 2,
   maxInstructionCharacters: 60,
   maxTitleCharacters: 44,
 } as const;
+
+/** A template whose answer areas print with no box ends in this, so that the page rules know it from the page model alone. */
+export const OPEN_TEMPLATE_SUFFIX = "-open";
+export const isOpenTemplate = (id: string): boolean => id.endsWith(OPEN_TEMPLATE_SUFFIX);
+/** A template with the panel of a worked example starts with this, so that the page rules know it from the page model alone. */
+export const EXAMPLE_TEMPLATE_PREFIX = "example-";
+export const isExampleTemplate = (id: string): boolean => id.startsWith(EXAMPLE_TEMPLATE_PREFIX);
+/**
+ * The way of laying out questions that a template belongs to: its id with no example prefix, no open suffix and no grid
+ * size. So "facts-2x10", "facts-2x10-open", "example-facts-2x7" and "example-facts-2x7-open" are all "facts".
+ */
+export function templateFamily(id: string): string {
+  const boxed = isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id;
+  return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+/, "");
+}
 
 export const V2_SCAN_LAYOUT_VERSION = 2;
 export const SCAN_QR_QUIET_MODULES = 4;

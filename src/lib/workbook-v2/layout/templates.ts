@@ -2,6 +2,8 @@
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { deepFrozen } from "./copies";
+import { openVariant, withExample } from "./variants";
 
 export interface PageFrame {
   heading: Rect;
@@ -68,12 +70,20 @@ export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | F
 /** How large a question is, in each way that a template cares about. */
 export type Needs = Readonly<Record<string, number>>;
 
+/** One side of a template. `example` is the panel of a worked example above the questions, on a template that has one. */
+export interface TemplateSide<P extends ItemPlace = ItemPlace> { frame: PageFrame; places: P[]; example?: Rect }
+
 export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   id: string;
   faces: readonly Face["kind"][];
   /** The largest question that each place holds, under the names that `needsOf` uses. */
   holds: Needs;
-  sides: Record<Side, { frame: PageFrame; places: P[] }>;
+  sides: Record<Side, TemplateSide<P>>;
+  /**
+   * The answer areas print with no box: the same rectangles, reaches and marking, with nothing drawn. Only the variants of
+   * the answer-box test have it (product spec 8.4; UNI-145 decides, and then the other variant goes).
+   */
+  open?: true;
   /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
   endBlankLayout?: EndBlankLayout;
 }
@@ -216,17 +226,20 @@ export function placesForPage(template: PageTemplate, side: Side, count: number)
   const { places } = template.sides[side];
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
-  // A reader finishes the left column before starting the right, as on a full facts page.
+  // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
+  // rows of the side: all of them, or on an example sheet the rows below the worked example.
   const leftCount = Math.ceil(count / layout.columns);
   const left = liveLeft(side);
+  const top = Math.min(...places.map((p) => p.slot.y));
+  const sideRows = places.length / layout.columns;
   return Array.from({ length: count }, (_, index) => {
     const onRight = index >= leftCount;
     const rows = onRight ? count - leftCount : leftCount;
-    const pitch = LINE.pitch * LINE.rows / rows;
+    const pitch = LINE.pitch * sideRows / rows;
     const row = onRight ? index - leftCount : index;
     const x = count === 1 ? left + (LIVE - layout.width) / 2 : left + (onRight ? TWO.pitch : 0);
     // Center the question crop in its row without enlarging the scan region.
-    return endBlankPlace(layout, x, LINE.top + row * pitch + (pitch - LINE.pitch) / 2);
+    return endBlankPlace(layout, x, top + row * pitch + (pitch - LINE.pitch) / 2);
   });
 }
 
@@ -437,7 +450,8 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
   return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };
 }
 
-const ALL: readonly PageTemplate[] = [
+/** Every template of the bank before the example sheets, in the order the shape harness tries them. */
+const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, WIDE_FACT.gap, TWO.w, 3, 18),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2, 16),
@@ -454,7 +468,46 @@ const ALL: readonly PageTemplate[] = [
   figuresTemplate("figures-1x4", 4),
   storiesTemplate("stories-1x3", 3),
 ];
-export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, t]));
+const baseTemplate = (id: string): PageTemplate => {
+  const found = BASE.find((t) => t.id === id);
+  if (!found) throw new Error(`there is no template "${id}"`);
+  return found;
+};
+
+/**
+ * The example sheet of each Level 3 layout that opens a topic: the worked example on top, then the questions (product spec
+ * 16.3: a worked example in columns and 6 stacks).
+ */
+const LEVEL_3_EXAMPLES: readonly PageTemplate[] = ([
+  ["columns-2x4", "example-columns-2x3"], ["columns-2x4-wide", "example-columns-wide-2x3"], ["facts-2x10", "example-facts-2x7"],
+  ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
+  ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
+  ["figures-1x4", "example-figures-1x3"],
+] as const).map(([base, id]) => withExample(baseTemplate(base), id));
+
+/**
+ * The layouts of Level 3 (UNI-249): the fact grid, column arithmetic, chains, missing numbers, division on a line and in a
+ * bracket, bar figures, word problems with a work box and a unit, and the example sheets. Each has a variant with no answer
+ * boxes until the answer-box test decides.
+ */
+export const LEVEL_3_LAYOUTS: readonly string[] = [
+  "columns-2x4", "columns-2x4-wide", "facts-2x10", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
+  "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3", "figures-1x4", "stories-1x3",
+  ...LEVEL_3_EXAMPLES.map((t) => t.id),
+];
+
+const WITH_EXAMPLES = [...BASE, ...LEVEL_3_EXAMPLES];
+const ALL: readonly PageTemplate[] = [
+  ...WITH_EXAMPLES,
+  ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
+];
+/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
+export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
+/**
+ * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
+ * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).
+ */
+export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
 
 /** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */

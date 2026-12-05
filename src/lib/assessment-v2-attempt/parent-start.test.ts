@@ -11,7 +11,7 @@ const { computeAttemptV2Flags } = await import("./flags");
 const { startParentAttemptV2 } = await import("./parent-start");
 const { parentStartRoute } = await import("./parent-start-route");
 const { memoryParentStartV2Store, supabaseParentStartV2Store } = await import("./parent-start-store");
-const { readAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { readAttemptRoute, resumePageState, submitAnswerRoute } = await import("./routes");
 const { submitAttemptAnswer } = await import("./service");
 type ParentStartV2Store = import("./parent-start-store").ParentStartV2Store;
 type AttemptV2Row = import("./types").AttemptV2Row;
@@ -108,7 +108,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
       const started = await start(childId);
       if (!started.ok) throw new Error(started.message);
       expect(started).toMatchObject({ resumed: false, childId, grade, status: "in_progress", answeredCount: 0, reportOnly: false, resumeUntil: new Date(T0 + 24 * HOUR).toISOString() });
-      expect(Object.keys(started).sort()).toEqual(["answeredCount", "attemptId", "childId", "grade", "ok", "question", "reportOnly", "resumeUntil", "resumed", "status"]);
+      expect(Object.keys(started).sort()).toEqual(["answeredCount", "attemptId", "childId", "grade", "ok", "question", "reportOnly", "resumeUntil", "resumed", "status", "twoBoxAnswered"]);
       const row = (await store.readAttempt(started.attemptId))!.attempt;
       expect(row).toMatchObject({ parentId: parent, childId, claimedAt: row.startedAt, reportOnly: false, status: "in_progress", grade });
       expect(row.accessTokenHash).toMatch(/^[0-9a-f]{64}$/);
@@ -176,6 +176,34 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(started).toMatchObject({ ok: true, resumed: false, reportOnly });
     if (!started.ok) throw new Error(started.message);
     expect((await store.readAttempt(started.attemptId))!.attempt.reportOnly).toBe(reportOnly);
+  });
+
+  // D11: the parent-start response has an attempt id and no token. The page the child opens is /start/resume?attempt=<id>.
+  it("opens the parent's attempt on the resume page with the session alone, answers it, and opens the next question on a reload", async () => {
+    const childId = family.addChild(parent, 5);
+    const other = randomUUID();
+    const gateFor = (who: string | null) => async () => ({ open: true, parentId: who });
+    const started = await start(childId);
+    if (!started.ok || started.status !== "in_progress") throw new Error("not started");
+    const address = new URLSearchParams({ attempt: started.attemptId });
+    const opened = await resumePageState(address, gateFor(parent), deps);
+    expect(opened).toEqual({ kind: "test", attemptId: started.attemptId, token: null, view: expect.objectContaining({ status: "in_progress", answeredCount: 0, question: started.question }) });
+    // The browser sends no token for this attempt (test-client: no Authorization header when the token is null).
+    const ladder = await pinned(started.attemptId);
+    const questionId = started.question.question.id;
+    const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
+    const answered = await submitAnswerRoute(post({ questionId, boxes: ladder.answers[questionId].boxes, timeMs: 9000 }), started.attemptId, gateFor(parent), deps);
+    expect(answered.status).toBe(200);
+    const reloaded = await resumePageState(address, gateFor(parent), deps);
+    expect(reloaded).toMatchObject({ kind: "test", token: null, view: { answeredCount: 1 } });
+    if (reloaded?.kind === "test") expect(reloaded.view.question.question.id).not.toBe(questionId);
+    // Another parent's session, or none, with no token: the page asks the tab for its token, and this tab has none, so the
+    // child sees the missing-link notice (placement-v2.test.ts); the attempt's routes refuse that session.
+    for (const who of [other, null]) {
+      expect(await resumePageState(address, gateFor(who), deps)).toEqual({ kind: "tab", attemptId: started.attemptId });
+      expect((await readAttemptRoute(new Request("https://x.invalid/"), started.attemptId, gateFor(who), deps)).status).toBe(404);
+    }
+    expect((await store.readAttempt(started.attemptId))!.answers).toHaveLength(1);
   });
 
   it("resumes the open attempt inside its 24-hour window instead of starting another", async () => {

@@ -8,7 +8,7 @@ import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-
 
 /** A row of public.card_setups. */
 export interface MemoryCardRow extends CardRecord, CardKey {
-  reportId: string;
+  reportId: string | null;
 }
 
 type Operation = "load" | "choose" | "record" | "find" | "keepPlan";

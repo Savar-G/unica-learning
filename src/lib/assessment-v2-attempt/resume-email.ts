@@ -7,14 +7,14 @@ import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-deliv
 import { EMAIL } from "@/lib/signup";
 import { hasNul } from "./http";
 import { authorized, current, isError, refuse } from "./service";
+import { resumeLinkPath } from "./test-client";
 import { V2_GLOBAL_RESUME_EMAIL_MAX, V2_GLOBAL_RESUME_WINDOW_MINUTES, V2_MAX_RESUME_EMAILS, V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Error, type AttemptV2Outcome, type ResumeEmailClaim, type ResumeEmailLimits } from "./types";
 
 /** The longest address an email column holds anywhere on the site. */
 const EMAIL_MAX = 320;
 
 /** The page that opens an unfinished test from the link. */
-export const resumeLinkUrl = (origin: string, attemptId: string, token: string): string =>
-  `${origin}/start/resume?attempt=${encodeURIComponent(attemptId)}&token=${encodeURIComponent(token)}`;
+export const resumeLinkUrl = (origin: string, attemptId: string, token: string): string => `${origin}${resumeLinkPath({ attemptId, token })}`;
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);

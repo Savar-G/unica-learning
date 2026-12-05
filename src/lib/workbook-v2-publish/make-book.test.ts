@@ -13,6 +13,7 @@ import { readSavedInput } from "./replay";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { V2File, V2Storage } from "./types";
+import { workbookStart } from "./workbook-start";
 
 // makeBook (UNI-260): the next v2 book of a test-family child, planned from stored state and published by the book job.
 const BOOK_1 = "66666666-6666-4666-8666-666666666666";
@@ -253,6 +254,25 @@ describe("the book", () => {
     expect(allocation.inputPath.startsWith(`${PARENT}/${result.workbookIds[0]}/`)).toBe(true);
     expect([...w.files.files.keys()].every((path) => path.startsWith(`${PARENT}/${result.workbookIds[0]}/`))).toBe(true);
     expect(FAMILY_BUCKETS).toContain(WORKBOOK_FILES_BUCKET);
+  });
+
+  // UNI-325: a placement at Level 3 topic 7 writes the start; Workbook 1 is that level only, from the topic's first sheet.
+  it("makes Workbook 1 of a new child from the first sheet of the test's start topic, with no sheet below it", async () => {
+    const read = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    const start = workbookStart(CHILD, { status: "placed", start: { levelId: "level-3", topicId: "3-7" } }, { v1Books: 0, v2Books: 0, startLevels: [] }, read.snapshot);
+    if (!start.write) throw new Error(start.reason);
+    w.books = [];
+    w.levels = [{ ...LEVEL, startSheetId: start.state.startSheetId }];
+    const result = ok(await makeBook(setup({ policy: SHORT }), CHILD));
+    expect(result.requestKey).toBe(`v2-first:${CHILD}`);
+    const [book] = w.store.tables.books;
+    expect(book.payload.workbook).toMatchObject({ levels: [3] });
+    const order = FULL_BOOK_SNAPSHOT.topics.flatMap((t) => t.sheets);
+    const below = new Set(order.slice(0, order.indexOf(start.state.startSheetId)));
+    expect(book.payload.sheets[0]).toMatchObject({ sheetId: "times-facts-3", day: 1, attempt: 1 });
+    expect(book.payload.sheets.some((s) => below.has(s.sheetId))).toBe(false);
+    expect(new Set(book.payload.sheets.map((s) => s.snapshotId))).toEqual(new Set([FULL_BOOK_SNAPSHOT.id]));
   });
 
   it("publishes one book after a lost publish answer, and a later call gives the same book back", async () => {

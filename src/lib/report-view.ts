@@ -444,21 +444,23 @@ export interface NextStep {
   familyTerms?: string;
 }
 
+/** The plan choice and card step, in the approved family words; the v2 report (UNI-324) uses it too. No offer, no plan button. */
+export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep {
+  const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
+  return {
+    kind: "card",
+    title: w.reportHeading(name),
+    text: familyTerms,
+    familyTerms,
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
+    email: { label: `Choose a plan for ${name}`, step: "plan" },
+  };
+}
+
 /** Card for BC families (charged on day 30, after the free first month, which starts when the first workbook arrives at your home, D-139); the waitlist for every other province (D-082). */
 export function nextStep(v: ReportView): NextStep {
   const name = v.childName;
-  if (v.model.callToAction === "card") {
-    const offer = v.planOffer ?? null;
-    const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
-    return {
-      kind: "card",
-      title: w.reportHeading(name),
-      text: familyTerms,
-      familyTerms,
-      plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
-      email: { label: `Choose a plan for ${name}`, step: "plan" },
-    };
-  }
+  if (v.model.callToAction === "card") return cardStep(name, v.planOffer ?? null);
   return {
     kind: "waitlist",
     title: v.province === "other" ? "Books for more provinces are coming" : `Books for the ${CURRICULA[v.province]} curriculum are coming`,

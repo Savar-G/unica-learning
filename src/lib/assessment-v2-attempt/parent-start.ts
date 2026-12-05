@@ -39,7 +39,7 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
   if (started.status === "not_found") return refuse("not_found", "No child was found.");
   if (started.status === "created") {
     return {
-      ok: true, status: "in_progress", attemptId: started.attemptId, grade: child.grade, answeredCount: 0, resumeUntil: attempt.resumeUntil, question,
+      ok: true, status: "in_progress", attemptId: started.attemptId, grade: child.grade, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: attempt.resumeUntil, question,
       resumed: false, childId, reportOnly: started.reportOnly,
     };
   }
