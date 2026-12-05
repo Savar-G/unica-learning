@@ -41,6 +41,7 @@ import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
+import { linearRemainder } from "./linear-remainder";
 import { linearEquation } from "./linear-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
@@ -127,4 +128,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quadraticFormula,
   quadraticFactor,
   polynomialRemainder,
+  linearRemainder,
 ]);
