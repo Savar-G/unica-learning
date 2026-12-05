@@ -22,6 +22,9 @@ describe("QR token redaction", () => {
     ["https://unicalearning.com/sign-in/link?t=SECRET", "https://unicalearning.com/sign-in/link?t=redacted"],
     ["https://unicalearning.com/unsubscribe?t=SECRET#x", "https://unicalearning.com/unsubscribe?t=redacted#x"],
     ["/start/resume?attempt=a&token=SECRET", "/start/resume"],
+    ["/start/resume?attempt=a&%74oken=SECRET", "/start/resume"],
+    ["/start/resume?attempt=a&%54=SECRET", "/start/resume"],
+    ["/start/resume?attempt=a", "/start/resume?attempt=a"],
   ])("replaces a credential query value in %s", (url, clean) => {
     expect(redactUrlTokens(url)).toBe(clean);
     expect(redactUrlTokens(url)).not.toContain("SECRET");

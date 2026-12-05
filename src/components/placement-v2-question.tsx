@@ -62,6 +62,7 @@ function useQuestionClock() {
     if (!node) return;
     const clock = clockRef.current;
     clock.shownAt = performance.now();
+    clock.hiddenAt = document.visibilityState === "hidden" ? clock.shownAt : null;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") clock.hiddenAt = performance.now();
       else if (clock.hiddenAt !== null) {

@@ -57,9 +57,21 @@ export function redactUrlTokens(url: string): string {
     }
     return changed ? parsed.toString() : url;
   } catch {
-    // A bare path: one whose query holds a credential key loses its whole query.
-    const credential = new RegExp(`[?&](?:${CREDENTIAL_QUERY_KEYS.join("|")})=`, "i").test(url);
-    return redactPathTokens(credential ? url.replace(/[?#].*$/, "") : url);
+    // A bare path: one whose query holds a credential key, also percent-encoded ("%74oken"), loses its whole query.
+    // A query that cannot be read is dropped too.
+    return redactPathTokens(bareCredential(url) ? url.replace(/[?#].*$/, "") : url);
+  }
+}
+
+/** True when a bare path's query (or hash) holds a credential key, read decoded; true when it cannot be read. */
+function bareCredential(url: string): boolean {
+  if (new RegExp(`[?&](?:${CREDENTIAL_QUERY_KEYS.join("|")})=`, "i").test(url)) return true;
+  try {
+    const parsed = new URL(url, "https://unicalearning.com");
+    const keys = [...parsed.searchParams.keys(), ...new URLSearchParams(parsed.hash.replace(/^#[^?]*\??/, "")).keys()];
+    return keys.some((key) => CREDENTIAL_QUERY_KEYS.includes(key.toLowerCase()));
+  } catch {
+    return /[?#]/.test(url);
   }
 }
 

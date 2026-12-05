@@ -241,7 +241,8 @@
   transition: background 150ms, transform 160ms var(--pv2-ease), opacity 150ms;
 }
 .pv2-submit:disabled { opacity: 0.36; cursor: not-allowed; }
-.pv2-under { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
+.pv2-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
+.pv2-under-note { flex-basis: 100%; max-width: 60ch; margin: 0 0 6px; text-align: center; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 
 /* Finish later */
 .pv2-later { position: relative; display: inline-flex; }

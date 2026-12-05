@@ -9,7 +9,7 @@ const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, markedDb, reorde
 const { computeAttemptV2Flags } = await import("./flags");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
-const { readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { queryReader, readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
 const { isTwoBox } = await import("./test-screen");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
@@ -350,6 +350,9 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     for (const [parentId, key, expected] of grid) expect(await page(key, parentId), `${parentId} ${key}`).toEqual(expected);
     expect(await resumePageState(new URLSearchParams(address.current), closed, linkDeps)).toBeNull();
     expect(await resumePageState(new URLSearchParams({ attempt: "not-a-uuid", token: started.token }), gate(OWNER), linkDeps)).toEqual(missing);
+    // The page's query: a repeated token is refused, never read as no token (which would open the owner's test).
+    expect(await resumePageState(queryReader({ attempt: attemptId, token: [started.token, started.token] }), gate(OWNER), linkDeps)).toEqual(missing);
+    expect(await resumePageState(queryReader({ attempt: attemptId }), gate(OWNER), linkDeps)).toEqual({ kind: "test", attemptId, token: null, view });
 
     // A finished attempt opens its End screen with only its id (for this device's first name).
     const done = await startAnonymousAttempt({ grade: 4, ...linkDeps() });

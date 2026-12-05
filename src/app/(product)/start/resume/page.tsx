@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
-import { resumePageState } from "@/lib/assessment-v2-attempt/routes";
+import { queryReader, resumePageState } from "@/lib/assessment-v2-attempt/routes";
 import { assessmentV2ServerDeps } from "@/lib/assessment-v2-attempt/server";
 import { pageMetadata } from "@/lib/metadata";
 import { PlacementTestV2 } from "@/components/placement-v2";
@@ -20,7 +20,7 @@ export const metadata = pageMetadata({
 // gets no attempt field (S3). Behind ASSESSMENT_V2_ENABLED, like /start/test. /start/* sends no referrer (next.config.ts).
 export default async function ResumeTestPage({ searchParams }: PageProps<"/start/resume">) {
   const query = await searchParams;
-  const page = await resumePageState({ get: (key) => (typeof query[key] === "string" ? query[key] : null) }, () => assessmentV2Access(), assessmentV2ServerDeps);
+  const page = await resumePageState(queryReader(query), () => assessmentV2Access(), assessmentV2ServerDeps);
   if (!page) notFound();
   if (page.kind === "missing" || page.kind === "expired") {
     return (

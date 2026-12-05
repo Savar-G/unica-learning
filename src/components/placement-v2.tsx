@@ -14,12 +14,13 @@ import {
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { EndScreen, NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
-import { FinishLater } from "@/components/placement-v2-later";
+import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
 
 export const SAVE_FAILED = "Something went wrong, and your answer is not saved yet. Press Submit to try again.";
 export const START_FAILED = "Something went wrong, and the test did not start. Press the button to try again.";
 export const OPEN_FAILED = "Something went wrong, and the test did not open. Press the button to try again.";
+export const TAB_NOT_KEPT = `This browser cannot keep the test open after a reload. To stop for now, use "${FINISH_LATER}".`;
 
 /**
  * Where the test is. The timed facts step (UNI-322) goes between "rules" and the first "question": `begin` is the seam.
@@ -88,6 +89,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [tabKept, setTabKept] = useState(true);
   const name = nameDone || !opening ? typedName.trim() : storedName;
 
   const show = (view: AttemptV2View) => setStage(stageOf(view));
@@ -117,7 +119,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const onFrame = (node: HTMLDivElement | null) => {
     if (!node || !opening || arrived.current) return;
     arrived.current = true;
-    if (opening.kind === "test" && opening.token) saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"));
+    if (opening.kind === "test" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
   };
@@ -133,7 +135,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
     saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
-    saveTabToken(ref.attemptId, token, browserStorage("sessionStorage"));
+    setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
     show(view);
@@ -199,7 +201,12 @@ export function PlacementTestV2(props: PlacementTestProps) {
         frozen={pending?.questionId === questionId ? pending.values : null}
         error={error}
         onSubmit={(values, timing) => void answer(values, timing)}
-        under={attempt?.token ? <FinishLater attempt={attempt} /> : null}
+        under={attempt?.token ? (
+          <>
+            {!tabKept && <p className="pv2-under-note" role="status">{TAB_NOT_KEPT}</p>}
+            <FinishLater attempt={attempt} />
+          </>
+        ) : null}
       />
     );
   })();

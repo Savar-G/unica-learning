@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
+import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/test-rows";
 import { markAnswerV2 } from "./marking";
 import { twoBoxAnsweredOf } from "./replay";
 import {
@@ -87,6 +88,13 @@ describe("the answer pad (D13)", () => {
         if (digits === 0) expect(answerReady(boxes)).toBe(false);
       });
     }));
+  });
+
+  it("takes every digit of an answer the bank can freeze, and no more", () => {
+    expect(MAX_BOX_DIGITS).toBe(MAX_ANSWER_DIGITS);
+    const longest = "9".repeat(MAX_ANSWER_DIGITS);
+    const typed = [...longest, "1"].reduce((value, key) => applyPadKey(value, key as PadKey), "");
+    expect(typed).toBe(longest);
   });
 
   it("deletes the last character", () => {

@@ -3,7 +3,7 @@
 // The White Desk screens of the v2 test (UNI-321, design UNI-320 "r4-final"): Start, Rules and End on a white page with
 // the content in the middle. No pills in the top bars (D2). The question screens are in placement-v2-question.tsx.
 import Link from "next/link";
-import type { ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { V2_MAX_GRADE, V2_MIN_GRADE } from "@/lib/assessment-v2-attempt/types";
 import { endHeading } from "@/lib/assessment-v2-attempt/test-screen";
 
@@ -12,6 +12,21 @@ export const focusOnShow = (node: HTMLElement | null) => node?.focus({ preventSc
 import "@/components/placement-v2.css";
 
 const GRADES = Array.from({ length: V2_MAX_GRADE - V2_MIN_GRADE + 1 }, (_, i) => V2_MIN_GRADE + i);
+const GRADE_STEP: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** The grade buttons are one radio group: arrow keys move the choice (and focus) around, Home and End go to the ends. */
+function onGradeKey(e: KeyboardEvent<HTMLDivElement>, grade: number | null, onGrade: (grade: number) => void) {
+  const step = GRADE_STEP[e.key];
+  const at = grade === null ? -1 : GRADES.indexOf(grade);
+  let next: number | null = null;
+  if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = GRADES.length - 1;
+  else if (step !== undefined) next = at === -1 ? (step > 0 ? 0 : GRADES.length - 1) : (at + step + GRADES.length) % GRADES.length;
+  if (next === null) return;
+  e.preventDefault();
+  onGrade(GRADES[next]);
+  (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
+}
 
 export const DEVICE_NOTE = "Best on a computer or tablet.";
 export const RULES = [
@@ -88,9 +103,10 @@ export function StartScreen({ name, onName, grade, onGrade, onContinue }: { name
           </div>
           <fieldset className="pv2-grades">
             <legend className="pv2-label">Current grade ({V2_MIN_GRADE}–{V2_MAX_GRADE})</legend>
-            <div className="pv2-grade-grid" role="radiogroup" aria-label="Current grade">
+            <div className="pv2-grade-grid" role="radiogroup" aria-label="Current grade" onKeyDown={(e) => onGradeKey(e, grade, onGrade)}>
               {GRADES.map((g) => (
-                <button key={g} type="button" role="radio" aria-checked={grade === g} className="pv2-grade" onClick={() => onGrade(g)}>{g}</button>
+                <button key={g} type="button" role="radio" aria-checked={grade === g} tabIndex={grade === g || (grade === null && g === GRADES[0]) ? 0 : -1}
+                  className="pv2-grade" onClick={() => onGrade(g)}>{g}</button>
               ))}
             </div>
           </fieldset>

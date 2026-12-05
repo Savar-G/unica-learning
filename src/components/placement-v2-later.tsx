@@ -2,7 +2,7 @@
 
 // "Email me a link to finish later" under the answer pad (UNI-321, design UNI-320). The server sends the link once and
 // keeps no address (UNI-317); a refusal shows the server's own sentence. Nothing is sent again by itself.
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { sendResumeLink, type AttemptRef } from "@/lib/assessment-v2-attempt/test-client";
 
 export const FINISH_LATER = "Email me a link to finish later";
@@ -14,6 +14,7 @@ type Sending = { state: "idle" } | { state: "sending" } | { state: "sent"; to: s
 export function FinishLater({ attempt }: { attempt: AttemptRef }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState<Sending>({ state: "idle" });
   const valid = EMAIL.test(email.trim());
@@ -25,8 +26,8 @@ export function FinishLater({ attempt }: { attempt: AttemptRef }) {
     setSending(sent.ok ? { state: "sent", to: email.trim() } : { state: "failed", message: sent.message ?? SEND_FAILED });
   };
   return (
-    <div className="pv2-later" data-part="finish-later" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" className="pv2-link" aria-expanded={open} aria-controls={`${id}-pop`} onClick={() => setOpen((o) => !o)}>
+    <div className="pv2-later" data-part="finish-later" onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); trigger.current?.focus(); } }}>
+      <button ref={trigger} type="button" className="pv2-link" aria-expanded={open} aria-controls={`${id}-pop`} onClick={() => setOpen((o) => !o)}>
         {FINISH_LATER}
       </button>
       {open && (

@@ -6,7 +6,7 @@ import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resu
 import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
 import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
-import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, type PlacementTestProps } from "@/components/placement-v2";
+import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -112,6 +112,7 @@ afterEach(async () => {
   host.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
@@ -157,6 +158,35 @@ describe("Start and Rules", () => {
     expect(window.location.pathname + window.location.search).toBe(`/start/resume?attempt=${ID}`);
     expect(window.location.href).not.toContain(TOKEN);
     expect(prompt()).toBe("Question 1");
+    expect(text()).not.toContain(TAB_NOT_KEPT);
+  });
+
+  it("says a reload would lose the test when this tab cannot keep the token, and keeps the token out of the address", async () => {
+    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: () => { throw new Error("refused"); }, removeItem: () => {} });
+    await startTest();
+    expect(prompt()).toBe("Question 1");
+    expect(host.querySelector('.pv2-under [role="status"]')?.textContent).toBe(TAB_NOT_KEPT);
+    expect(window.location.href).not.toContain(TOKEN);
+  });
+
+  it("moves the grade with the arrow keys from one tab stop, like a radio group", async () => {
+    await render({ mode: "new", phone: false });
+    const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const stops = () => radios().filter((r) => r.tabIndex === 0).map((r) => r.textContent);
+    const checked = () => radios().find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+    const [first, last] = [radios()[0].textContent, radios().at(-1)!.textContent];
+    expect(stops()).toEqual([first]);
+    await click("5");
+    expect(stops()).toEqual(["5"]);
+    expect((await keydown("ArrowRight", button("5"))).defaultPrevented).toBe(true);
+    expect([checked(), stops(), document.activeElement?.textContent]).toEqual(["6", ["6"], "6"]);
+    await keydown("ArrowUp", button("6"));
+    expect(checked()).toBe("5");
+    await keydown("End", button("5"));
+    expect([checked(), document.activeElement?.textContent]).toEqual([last, last]);
+    await keydown("ArrowRight", button(last!));
+    expect(checked()).toBe(first);
+    expect((await keydown("a", button(first!))).defaultPrevented).toBe(false);
   });
 });
 
@@ -281,6 +311,18 @@ describe("a question", () => {
     expect(hint.getAttribute("aria-live")).toBe("polite");
     expect(hint.className).toBe(visible ? "pv2-hint" : "pv2-sr");
     expect(hint.textContent).toBe("Now typing the top number. Press any arrow key to switch boxes.");
+  });
+
+  it("counts the time away from a question that shows while the tab is hidden", async () => {
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await startTest();
+    await act(async () => vi.advanceTimersByTime(4_000));
+    state.mockReturnValue("visible");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => vi.advanceTimersByTime(1_000));
+    await press("7");
+    await act(async () => submit().click());
+    expect(answerCalls()[0].body).toMatchObject({ timeMs: 5_000, awayCount: 1, awayMs: 4_000 });
   });
 
   it("keeps counting two-box questions across one-box questions in a test (D7)", async () => {
@@ -546,6 +588,16 @@ describe("email me a link to finish later", () => {
     await sendLink();
     expect(calls.at(-1)).toMatchObject({ url: `/api/assessment-v2/attempts/${ID}/resume-link`, method: "POST", body: { email: "parent@example.com" }, auth: `Bearer ${TOKEN}` });
     expect(text()).toContain("Link sent to parent@example.com. It opens the test where you stopped.");
+  });
+
+  it("closes on Escape and gives focus back to the link", async () => {
+    await startTest();
+    await click("Email me a link to finish later");
+    const email = host.querySelector<HTMLInputElement>('input[type="email"]')!;
+    expect(document.activeElement).toBe(email);
+    await keydown("Escape", email);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button("Email me a link to finish later"));
   });
 
   it("shows the server's refusal and sends nothing more by itself", async () => {

@@ -67,6 +67,14 @@ export type ResumePage = { kind: "missing" } | { kind: "expired" } | ResumeOpeni
  * address must match, also for a signed-in owner (S3). With no token, only the signed-in owner opens it here (a parent's
  * own attempt has no token in the browser, D11).
  */
+/**
+ * A page's query as the resume address reads it: an absent key is null, one value is kept, and any other value (a
+ * repeated `token`) is "", which the address refuses. A repeated token never reads as no token (the owner's path).
+ */
+export function queryReader(query: Record<string, string | string[] | undefined>): { get(key: string): string | null } {
+  return { get: (key) => { const value = query[key]; return value === undefined ? null : typeof value === "string" ? value : ""; } };
+}
+
 export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
   const access = await gate();
   if (!access.open) return null;
