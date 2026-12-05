@@ -8,29 +8,40 @@
 // makes its own change again (WRITE_TRIES times, then busy). So an early end always takes effect unless the step had
 // already ended, and an answer stored meanwhile is kept and comes before the stop.
 //
-// One answer at a time: the screen (UNI-344) waits for each answer to be saved before it sends the next. An answer to
-// fact n+1 that arrives before fact n is stored is refused as not_current_fact and stores nothing.
+// One answer at a time (rule F12): an answer to fact n+1 that arrives before answer n is stored is refused as
+// not_current_fact and stores nothing. The server measures an answer's time from its arrival, so an answer that arrived
+// before the one before it was stored would be timed from the wrong place. A running view carries `answerToken`, the
+// token of the fact the step is on (factsAnswerToken: signed with the step's own key, bound to the attempt and the
+// position). The server gives position n+1's token only in a view made after answer n was stored (the reply that
+// stored it, or a later read), and submitFactAnswer stores an answer only with its position's token. So the screen
+// (UNI-344) sends each answer with the answerToken of the latest view; it may show the next fact at once (the view's
+// `facts`), but it sends that answer only after the reply that saved the one before. A token from before a time out
+// still works for an answer inside the late margin.
 //
 // Refusals: step_ended (after an early end, or past the late margin of a time out), not_current_fact (not the fact the
 // step is on), already_answered (this fact already has its answer), step_full (the step holds maxAnswers),
-// attempt_finished, attempt_expired, facts_damaged (the stored step cannot be read), bad_answer (not 1 to 3 digits or "").
+// attempt_finished, attempt_expired, facts_damaged (the stored step cannot be read), bad_answer (not 1 to 3 digits or ""),
+// bad_request (a missing fact id or answer token). A wrong answer token is not_current_fact.
 import {
   DEFAULT_FACTS_RULES, endFacts, factsResult, factsResultView, factsView, parseFactResponse, startFacts, submitFact,
-  type FactRefusal, type FactsSession, type FactsStepView,
+  type FactRefusal, type FactsEndedView, type FactsSession, type FactsStepView,
 } from "@/lib/assessment-v2";
 import { isFactTime } from "@/lib/facts-api";
-import { isFactsDamaged } from "./facts-record";
+import { factsAnswerToken, isFactsAnswerToken, isFactsDamaged, newAnswerKey } from "./facts-record";
 import { hasNul } from "./http";
 import { authorized, BUSY, current, factsAtMs, isError, iso, refuse, WRITE_TRIES, type Caller } from "./service";
 import type { AssessmentV2Store, AttemptV2Error, AttemptV2Outcome, AttemptV2Row, FactsStepRecord, StoredAttemptV2 } from "./types";
 
 export interface FactsDeps { store: AssessmentV2Store; now: () => number }
 
+/** A running step's view, with the token the answer to its current fact must carry. */
+export type RunningFactsV2View = Extract<FactsStepView, { status: "running" }> & { answerToken: string };
 /** What the facts screen gets: "not_started" before the step starts, then the step's view. */
-export type FactsStepV2View = { status: "not_started"; seconds: number } | FactsStepView;
+export type FactsStepV2View = { status: "not_started"; seconds: number } | RunningFactsV2View | FactsEndedView;
 export type FactsStepOutcome = AttemptV2Outcome<{ facts: FactsStepV2View }>;
 
 const MAX_FACT_ID = 20;
+const MAX_ANSWER_TOKEN = 64;
 
 const REFUSED: Record<FactRefusal, () => AttemptV2Error> = {
   "bad-time": () => refuse("bad_request", "The server time is not a time."),
@@ -52,10 +63,14 @@ const NOT_STARTED_VIEW: FactsStepV2View = { status: "not_started", seconds: DEFA
 const NO_STEP_VIEW: FactsStepV2View = { status: "ended", seconds: DEFAULT_FACTS_RULES.seconds, elapsedMs: 0, answered: 0, endedBy: "early" };
 
 const ok = (facts: FactsStepV2View): FactsStepOutcome => ({ ok: true, facts });
-const viewOf = (facts: FactsStepRecord, nowMs: number): FactsStepView => factsView(facts.session, factsAtMs(facts, nowMs));
+/** The step's view at the server's time; a running one carries the token of the fact it is on. */
+function viewOf(facts: FactsStepRecord, attemptId: string, nowMs: number): FactsStepV2View {
+  const view = factsView(facts.session, factsAtMs(facts, nowMs));
+  return view.status === "running" ? { ...view, answerToken: factsAnswerToken(facts, attemptId, facts.session.answers.length) } : view;
+}
 
 /** The step frozen where the attempt closed (`closedMs`), or where its stop was stored. */
-const frozenAt = (facts: FactsStepRecord, closedMs: number): FactsStepView => factsResultView(factsResult(facts.session, factsAtMs(facts, closedMs)));
+const frozenAt = (facts: FactsStepRecord, closedMs: number): FactsEndedView => factsResultView(factsResult(facts.session, factsAtMs(facts, closedMs)));
 
 /** A planned write: the step to store, or the answer to give without a write. */
 type Plan = { save: FactsSession } | { reply: FactsStepOutcome };
@@ -76,8 +91,10 @@ async function write(store: AssessmentV2Store, found: StoredAttemptV2, nowMs: nu
     const before = attempt.facts;
     const planned = plan(before, attempt);
     if ("reply" in planned) return planned.reply;
-    const record: FactsStepRecord = { startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session: planned.save };
-    if (await store.saveFacts(attempt.id, record, before?.revision ?? null)) return ok(viewOf(record, nowMs));
+    const record: FactsStepRecord = {
+      startedAt: before?.startedAt ?? iso(nowMs), revision: (before?.revision ?? -1) + 1, session: planned.save, answerKey: before?.answerKey ?? newAnswerKey(),
+    };
+    if (await store.saveFacts(attempt.id, record, before?.revision ?? null)) return ok(viewOf(record, attempt.id, nowMs));
     const again = await store.readAttempt(attempt.id);
     if (!again) return NOT_FOUND();
     stored = again;
@@ -91,7 +108,7 @@ export async function startFactsStep(input: Caller & FactsDeps): Promise<FactsSt
   const found = await authorized(input.store, input);
   if (isError(found)) return found;
   return write(input.store, found, nowMs, (facts, attempt) =>
-    facts ? { reply: ok(viewOf(facts, nowMs)) } : { save: startFacts({ grade: attempt.grade, seed: attempt.seed, rules: DEFAULT_FACTS_RULES }) });
+    facts ? { reply: ok(viewOf(facts, attempt.id, nowMs)) } : { save: startFacts({ grade: attempt.grade, seed: attempt.seed, rules: DEFAULT_FACTS_RULES }) });
 }
 
 /**
@@ -118,24 +135,30 @@ export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsSte
   }
   if (facts === null) return ok(NOT_STARTED_VIEW);
   if (isFactsDamaged(facts)) return DAMAGED();
-  return ok(viewOf(facts, nowMs));
+  return ok(viewOf(facts, attempt.id, nowMs));
 }
 
-export interface FactAnswerInputV2 { factId: unknown; response: unknown; browserMs?: unknown }
+export interface FactAnswerInputV2 { factId: unknown; response: unknown; browserMs?: unknown; answerToken: unknown }
 
-/** Marks the answer to the fact the step is on, timed by the server. An empty response skips the fact. */
+/**
+ * Marks the answer to the fact the step is on, timed by the server from its arrival. An empty response skips the fact.
+ * The answer is stored only with the answer token of its position (rule F12); a wrong token is not_current_fact.
+ */
 export async function submitFactAnswer(input: Caller & FactsDeps & FactAnswerInputV2): Promise<FactsStepOutcome> {
   const nowMs = input.now();
   const found = await authorized(input.store, input);
   if (isError(found)) return found;
-  const { factId, response, browserMs = null } = input;
+  const { factId, response, browserMs = null, answerToken } = input;
   if (typeof factId !== "string" || factId.length === 0 || factId.length > MAX_FACT_ID || hasNul(factId)) return refuse("bad_request", "The fact id is missing.");
+  if (typeof answerToken !== "string" || answerToken.length === 0 || answerToken.length > MAX_ANSWER_TOKEN) return refuse("bad_request", "The answer token is missing.");
   if (typeof response !== "string" || !parseFactResponse(response)) return REFUSED["bad-answer"]();
   if (!isFactTime(browserMs)) return refuse("bad_request", "The fact time must be a number of 0 or more.");
-  return write(input.store, found, nowMs, (facts) => {
+  return write(input.store, found, nowMs, (facts, attempt) => {
     if (!facts) return { reply: NOT_STARTED() };
     const submitted = submitFact(facts.session, { factId, response, atMs: factsAtMs(facts, nowMs), browserMs });
-    return submitted.ok ? { save: submitted.session } : { reply: REFUSED[submitted.reason]() };
+    if (!submitted.ok) return { reply: REFUSED[submitted.reason]() };
+    // Checked on the step as it stands at this write (again on a retry): an answer sent before the one before it was stored has an older token.
+    return isFactsAnswerToken(answerToken, facts, attempt.id, facts.session.answers.length) ? { save: submitted.session } : { reply: REFUSED["wrong-fact"]() };
   });
 }
 
@@ -144,9 +167,9 @@ export async function endFactsStep(input: Caller & FactsDeps): Promise<FactsStep
   const nowMs = input.now();
   const found = await authorized(input.store, input);
   if (isError(found)) return found;
-  return write(input.store, found, nowMs, (facts) => {
+  return write(input.store, found, nowMs, (facts, attempt) => {
     if (!facts) return { reply: NOT_STARTED() };
     const ended = endFacts(facts.session, factsAtMs(facts, nowMs));
-    return ended === facts.session ? { reply: ok(viewOf(facts, nowMs)) } : { save: ended };
+    return ended === facts.session ? { reply: ok(viewOf(facts, attempt.id, nowMs)) } : { save: ended };
   });
 }

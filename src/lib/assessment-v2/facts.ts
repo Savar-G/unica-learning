@@ -153,8 +153,16 @@ const isTime = (n: unknown): n is number => typeof n === "number" && Number.isFi
 
 /** The largest answer a child can type: three digits. */
 const MAX_TYPED = 999;
-/** Ids stay short: "f" and up to 5 digits, then the fact. */
-const MAX_ANSWERS = 10_000;
+/**
+ * The writer's bounds on the rules (shared by every stored step's replay): at most 600 answers, a step of at most 10
+ * minutes and a late margin of at most 10 seconds. So a stored step's replay draws at most 600 facts and every time it
+ * holds is within 610 s of its start. Only DEFAULT_FACTS_RULES has ever been stored, and it is inside them.
+ */
+export const MAX_FACT_ANSWERS = 600;
+const MAX_SECONDS = 600;
+const MAX_LATE_MS = 10_000;
+/** A rules version: short plain text (no quote or backslash, so a stored step's text holds no key inside a string). */
+const VERSION = /^[0-9A-Za-z.-]{1,32}$/;
 
 /** How many facts of each operation the step can draw. */
 function poolSize(op: FactOperation, rules: FactsRules): number {
@@ -168,13 +176,15 @@ function poolSize(op: FactOperation, rules: FactsRules): number {
  */
 const recentSameOp = (op: FactOperation, rules: FactsRules) => Math.floor(rules.noRepeatWithin / (op === "+" || op === "-" ? 2 : 4));
 
-/** Why a step cannot run on these rules, or null when it can. */
+/** Why a step cannot run on these rules, or null when it can: the one check for the writer and for every stored step. */
 export function factsRulesProblem(rules: FactsRules): string | null {
-  if (typeof rules.version !== "string" || rules.version.length === 0) return "it has no version";
-  if (![rules.seconds, rules.ahead, rules.minAnswers, rules.tablesFromGrade, rules.noRepeatWithin].every((n) => isWhole(n, 1))) return "a count is not a whole number of 1 or more";
-  if (!isWhole(rules.maxAnswers, 1, MAX_ANSWERS)) return `maxAnswers is not from 1 to ${MAX_ANSWERS}`;
-  if (![rules.lateMs, rules.quickMs].every((n) => isWhole(n, 0))) return "a time is not a whole number of 0 or more";
-  if (!isWhole(rules.seconds * 1000 + rules.lateMs, 0)) return "the time limit and its late margin are not a safe number of milliseconds";
+  if (typeof rules.version !== "string" || !VERSION.test(rules.version)) return "its version is not 1 to 32 letters, digits, dots or dashes";
+  if (!isWhole(rules.seconds, 1, MAX_SECONDS)) return `seconds is not from 1 to ${MAX_SECONDS}`;
+  if (!isWhole(rules.lateMs, 0, MAX_LATE_MS)) return `lateMs is not from 0 to ${MAX_LATE_MS}`;
+  if (!isWhole(rules.quickMs, 0, MAX_SECONDS * 1000)) return "quickMs is not a whole number of milliseconds within the longest step";
+  if (!isWhole(rules.maxAnswers, 1, MAX_FACT_ANSWERS)) return `maxAnswers is not from 1 to ${MAX_FACT_ANSWERS}`;
+  if (![rules.ahead, rules.minAnswers, rules.noRepeatWithin].every((n) => isWhole(n, 1, MAX_FACT_ANSWERS))) return `a count is not a whole number from 1 to ${MAX_FACT_ANSWERS}`;
+  if (!isWhole(rules.tablesFromGrade, 1, 13)) return "tablesFromGrade is not from 1 to 13";
   if (!isRec(rules.addends) || !isWhole(rules.addends.min, 0) || !isWhole(rules.addends.max, rules.addends.min)) return "the addends are not a range from 0";
   if (!isRec(rules.tables) || !isWhole(rules.tables.min, 1) || !isWhole(rules.tables.max, rules.tables.min)) return "the tables are not a range from 1";
   if (rules.addends.max * 2 > MAX_TYPED || rules.tables.max ** 2 > MAX_TYPED) return "an answer would need more than three digits";
@@ -415,6 +425,46 @@ export function factsResultView(result: FactsResultV2): FactsEndedView {
 /** The facts result for a public reply: the clock and the lines, never the answers or the rules. */
 export function publicFactsResult(result: FactsResultV2): PublicFactsResultV2 {
   return { seconds: result.seconds, elapsedMs: result.elapsedMs, endedBy: result.endedBy, operations: result.operations.map((op) => ({ ...op })) };
+}
+
+const FACTS_LINES: readonly FactsLine[] = ["secure", "slow", "gaps", "not-enough-answers"];
+const FACT_ID = /^f\d{1,3}-\d{1,3}[pmxd]\d{1,3}$/;
+const hasKeys = (value: Record<string, unknown>, keys: readonly string[], optional: readonly string[] = []) =>
+  keys.every((k) => Object.hasOwn(value, k)) && Object.keys(value).every((k) => keys.includes(k) || optional.includes(k));
+
+/** One stored operation line within the writer's bounds, on operation `op`. */
+function lineFits(value: unknown, op: FactOperation, limitMs: number): boolean {
+  if (!isRec(value) || !hasKeys(value, ["op", "line", "answered", "correct", "skipped", "medianMs"], ["tablesMissed"])) return false;
+  const { answered, correct, skipped, medianMs, tablesMissed } = value;
+  return value.op === op && FACTS_LINES.includes(value.line as FactsLine)
+    && isWhole(answered, 0, MAX_FACT_ANSWERS) && isWhole(correct, 0, answered) && isWhole(skipped, 0, MAX_FACT_ANSWERS)
+    && (medianMs === null || (isTime(medianMs) && medianMs <= limitMs))
+    && (tablesMissed === undefined || (Array.isArray(tablesMissed) && tablesMissed.length <= 100 && tablesMissed.every((t) => isWhole(t, 0, MAX_TYPED))));
+}
+
+/** One stored answer of a result within the writer's bounds. */
+function answerFits(value: unknown, limitMs: number): boolean {
+  if (!isRec(value) || !hasKeys(value, ["id", "op", "a", "b", "answer", "factId", "response", "atMs", "browserMs", "correct", "serverMs"])) return false;
+  const { id, a, b, answer, atMs, browserMs, serverMs } = value;
+  return typeof id === "string" && FACT_ID.test(id) && value.factId === id && FACT_OPERATIONS.includes(value.op as FactOperation)
+    && [a, b, answer].every((n) => isWhole(n, 0, MAX_TYPED)) && parseFactResponse(value.response) !== null
+    && isWhole(atMs, 0, limitMs) && (browserMs === null || isWhole(browserMs, 0, atMs)) && isWhole(serverMs, 0, atMs) && typeof value.correct === "boolean";
+}
+
+/**
+ * A stored facts result (the result record's `facts`) within the writer's bounds, or null: the writer's keys only, a
+ * step of at most 10 minutes, 2 or 4 operation lines in the writer's order, at most 600 answers, every count and time a
+ * whole number in range. So the result code (factsResultView, publicFactsResult, the report) never throws on it.
+ */
+export function factsResultOf(value: unknown): FactsResultV2 | null {
+  if (!isRec(value) || !hasKeys(value, ["rulesVersion", "seconds", "elapsedMs", "endedBy", "operations", "answers"])) return null;
+  const { rulesVersion, seconds, elapsedMs, endedBy, operations, answers } = value;
+  if (typeof rulesVersion !== "string" || !VERSION.test(rulesVersion) || !isWhole(seconds, 1, MAX_SECONDS)) return null;
+  const limitMs = seconds * 1000 + MAX_LATE_MS;
+  if (!isWhole(elapsedMs, 0, seconds * 1000) || (endedBy !== "time" && endedBy !== "early")) return null;
+  if (!Array.isArray(operations) || (operations.length !== 2 && operations.length !== 4) || !operations.every((line, i) => lineFits(line, FACT_OPERATIONS[i], limitMs))) return null;
+  if (!Array.isArray(answers) || answers.length > MAX_FACT_ANSWERS || !answers.every((a) => answerFits(a, limitMs))) return null;
+  return value as unknown as FactsResultV2;
 }
 
 function rulesOf(value: unknown): FactsRules | null {

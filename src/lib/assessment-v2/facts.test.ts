@@ -340,6 +340,13 @@ describe("F8: the rules a step can run on match the generator", () => {
     ["no answers allowed", rules({ maxAnswers: 0 }), false],
     ["no version", rules({ version: "" }), false],
     ["a time limit past safe milliseconds", rules({ seconds: Number.MAX_SAFE_INTEGER }), false],
+    ["the writer's bounds: 600 seconds, a 10 s margin, 600 answers", rules({ seconds: 600, lateMs: 10_000, maxAnswers: 600 }), true],
+    ["a step of 601 seconds", rules({ seconds: 601 }), false],
+    ["a late margin of 10,001 ms", rules({ lateMs: 10_001 }), false],
+    ["601 answers", rules({ maxAnswers: 601 }), false],
+    ["a repeat window of 601", rules({ noRepeatWithin: 601 }), false],
+    ["a version with a quote", rules({ version: 'a"b' }), false],
+    ["a version of 33 characters", rules({ version: "v".repeat(33) }), false],
   ] as const)("%s", (_, candidate, valid) => {
     expect(factsRulesProblem(candidate) === null).toBe(valid);
     if (valid) expect(() => drawFacts(4, 1, 50, candidate)).not.toThrow();

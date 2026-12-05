@@ -1,10 +1,10 @@
 // An in-memory AssessmentV2Store with the database's rules: one answer per position and per question of an attempt,
 // every status change guarded on `in_progress`, and the answer insert and the expiry as the SQL functions of migration
 // 20261204183500_assessment_v2_atomic_ops and the resume-email claim of 20261204193500 and 20261204201200 (each call runs to its end without an await, as one transaction).
-// The facts column is decoded on every read as the Supabase store decodes it, and the completion and facts writes are
-// guarded on it the same way.
+// The facts column and the result record go through the same read-time bounds check as in the Supabase store
+// (readStoredFacts), and the completion and facts writes are guarded on the column the same way.
 import { randomUUID } from "node:crypto";
-import { decodeFactsColumn, factsMatch } from "./facts-record";
+import { decodeFactsColumn, factsMatch, readStoredFacts } from "./facts-record";
 import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./types";
 
 export interface MemoryAssessmentV2Store extends AssessmentV2Store {
@@ -40,7 +40,7 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
       const attempt = attempts.get(id);
       if (!attempt) return null;
       const read = copy(attempt);
-      return { attempt: { ...read, facts: decodeFactsColumn(read.facts, read) }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
+      return { attempt: { ...read, ...readStoredFacts(read, read, "json") }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
     },
     async insertAnswer(attemptId, answer, times) {
       const attempt = attempts.get(attemptId);

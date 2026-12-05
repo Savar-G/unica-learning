@@ -14,8 +14,8 @@ const { memoryAssessmentV2Store } = await import("./memory-store");
 const { queryReader, readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
 const { isTwoBox } = await import("./test-screen");
 const { publicResult, readAttempt, startAnonymousAttempt, submitAttemptAnswer, WRITE_TRIES } = await import("./service");
-const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer } = await import("./facts-step");
-const { decodeFactsColumn } = await import("./facts-record");
+const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer: submitFactAnswerAs } = await import("./facts-step");
+const { decodeFactsColumn, factsAnswerToken, isFactsDamaged, readStoredFacts } = await import("./facts-record");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { assessmentV2Mode, assessmentV2Open } = await import("./switch");
 const { generateAttemptToken, hashAttemptToken, verifyAttemptToken } = await import("./token");
@@ -25,7 +25,7 @@ type AttemptV2Result = import("./types").AttemptV2Result;
 type FactsStepRecord = import("./types").FactsStepRecord;
 type FactsSession = import("@/lib/assessment-v2").FactsSession;
 type PublicFactV2 = import("@/lib/assessment-v2").PublicFactV2;
-const { DEFAULT_FACTS_RULES, DEFAULT_PLACEMENT_RULES, drawFacts, endFacts, factsResultView, parseFactResponse, startFacts, submitFact } = await import("@/lib/assessment-v2");
+const { DEFAULT_FACTS_RULES, DEFAULT_PLACEMENT_RULES, drawFacts, endFacts, factsResult, factsResultView, parseFactResponse, startFacts, submitFact } = await import("@/lib/assessment-v2");
 
 const HOUR = 3_600_000;
 const FACTS_MS = 120_000;
@@ -35,6 +35,8 @@ const solve = ({ a, op, b }: PublicFactV2) => (op === "+" ? a + b : op === "-" ?
 const placementOf = (result: AttemptV2Result) => Object.fromEntries(Object.entries(result).filter(([key]) => key !== "facts"));
 const T0 = Date.parse("2026-12-04T17:00:00.000Z");
 const iso = (ms: number) => new Date(ms).toISOString();
+/** A step's answer key as the writer stores one (43 base64url characters). */
+const KEY = "k".repeat(43);
 
 /** A store whose first call of `method` waits until `release()`; `entered` settles when that call arrives. Later calls pass. */
 function held(store: AssessmentV2Store, method: "saveFacts" | "completeAttempt" | "readAttempt") {
@@ -74,6 +76,8 @@ interface StoreCase {
   name: string;
   make(): {
     store: AssessmentV2Store; attemptRow(id: string): Record<string, unknown>; attemptCount(): number; setFacts(id: string, value: unknown): void; own(id: string, parentId: string): void;
+    /** A raw write of the result column. */
+    setResult(id: string, value: unknown): void;
     /** The PATCH queries the store sent (Supabase only). */
     patches(): URLSearchParams[] | null;
   };
@@ -87,6 +91,7 @@ const CASES: StoreCase[] = [
       return {
         store, attemptRow: (id) => ({ ...store.attempts.get(id) }), attemptCount: () => store.attempts.size,
         setFacts: (id, value) => Object.assign(store.attempts.get(id)!, { facts: value }),
+        setResult: (id, value) => Object.assign(store.attempts.get(id)!, { result: value }),
         own: (id, parentId) => void store.attempts.set(id, { ...store.attempts.get(id)!, parentId }),
         patches: () => null,
       };
@@ -99,6 +104,7 @@ const CASES: StoreCase[] = [
       return {
         store: supabaseAssessmentV2Store(fake.db), attemptRow: (id) => ({ ...fake.attempts.find((row) => row.id === id) }), attemptCount: () => fake.attempts.length,
         setFacts: (id, value) => Object.assign(fake.attempts.find((row) => row.id === id)!, { facts: value }),
+        setResult: (id, value) => Object.assign(fake.attempts.find((row) => row.id === id)!, { result: value }),
         own: (id, parentId) => void Object.assign(fake.attempts.find((row) => row.id === id)!, { parent_id: parentId }),
         patches: () => fake.patches.map((p) => p.params),
       };
@@ -133,7 +139,7 @@ const boxesFor = (ladder: LadderInput, questionId: string, knows: (levelId: stri
 
 /** A fresh store of one case, its clock and token counter, and a scripted child who answers to the end. */
 function harness({ make }: StoreCase) {
-  const { store, attemptRow, attemptCount, setFacts, own, patches } = make();
+  const { store, attemptRow, attemptCount, setFacts, setResult, own, patches } = make();
   const state = { clock: T0, tokens: 0 };
   const deps = () => ({ store, bankStore: bank, now: () => state.clock, newSeed: () => 7, newToken: () => `token-${++state.tokens}` });
 
@@ -153,7 +159,7 @@ function harness({ make }: StoreCase) {
     }
     return views;
   }
-  return { store, attemptRow, attemptCount, setFacts, own, patches, state, deps, finishTest };
+  return { store, attemptRow, attemptCount, setFacts, setResult, own, patches, state, deps, finishTest };
 }
 
 // A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
@@ -199,12 +205,26 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let deps: ReturnType<typeof harness>["deps"];
   let finishTest: ReturnType<typeof harness>["finishTest"];
   let setFacts: ReturnType<typeof harness>["setFacts"];
+  let setResult: ReturnType<typeof harness>["setResult"];
   let own: ReturnType<typeof harness>["own"];
   let patches: ReturnType<typeof harness>["patches"];
 
   beforeEach(() => {
-    ({ store, attemptRow, attemptCount, setFacts, own, patches, state, deps, finishTest } = harness(storeCase));
+    ({ store, attemptRow, attemptCount, setFacts, setResult, own, patches, state, deps, finishTest } = harness(storeCase));
   });
+
+  type FactAnswerCall = Parameters<typeof submitFactAnswerAs>[0];
+  /**
+   * submitFactAnswer as an honest screen sends it: with the answer token of the fact it answers (its position from its
+   * id), from the step as stored now, or "none" with no readable step. A call that names its token sends that one.
+   */
+  async function submitFactAnswer(input: Omit<FactAnswerCall, "answerToken"> & { answerToken?: unknown }) {
+    if ("answerToken" in input) return submitFactAnswerAs(input as FactAnswerCall);
+    const facts = (await store.readAttempt(input.attemptId))?.attempt.facts ?? null;
+    const position = Number(/^f(\d+)-/.exec(String(input.factId))?.[1] ?? 0);
+    const answerToken = facts && !isFactsDamaged(facts) ? factsAnswerToken(facts, input.attemptId, position) : "none";
+    return submitFactAnswerAs({ ...input, answerToken });
+  }
 
   it("starts with the grade only, runs to the end, and stores the placement result", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -823,7 +843,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
 
   it("F9: a damaged facts column is never read as not started, stops facts writes, and never stops the placement", async () => {
     const [f0] = drawFacts(4, 7, 1);
-    const valid = { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }) };
+    const valid = { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }), answerKey: KEY };
     const badAnswer = { ...valid, session: { ...valid.session, answers: [{ response: 7, atMs: 1, browserMs: null }] } };
     for (const [name, value, kind] of [["SQL null", null, "none"], ["a valid step", valid, "valid"], ["{}", {}, "damaged"], ["42", 42, "damaged"], ["a step with a bad answer", badAnswer, "damaged"]] as const) {
       const attempt = await bare();
@@ -864,11 +884,17 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     };
     const fresh = startFacts({ grade: 4, seed: 7 });
     const rows: Record<string, unknown> = {
-      "R2-1: a start of +275760-09-13 with an answer at 1 ms": { startedAt: "+275760-09-13T00:00:00.000Z", revision: 1, session: { ...fresh, answers: [{ response: "", atMs: 1, browserMs: null }] } },
-      "R2-3: no answers, revision 0 and a stop at 1000 ms": { startedAt: iso(T0), revision: 0, session: { ...fresh, endedMs: 1000 } },
-      "R2-4: a session on seed 8 for an attempt on seed 7": { startedAt: iso(T0), revision: 1, session: answered(startFacts({ grade: 4, seed: 8 }), 1000) },
-      "R2-4: a Grade 3 session for a Grade 4 attempt": { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 3, seed: 7 }) },
-      "R1: the revision 2^53": { startedAt: iso(T0), revision: 2 ** 53, session: fresh },
+      "R2-1: a start of +275760-09-13 with an answer at 1 ms": { startedAt: "+275760-09-13T00:00:00.000Z", revision: 1, session: { ...fresh, answers: [{ response: "", atMs: 1, browserMs: null }] }, answerKey: KEY },
+      "R2-3: no answers, revision 0 and a stop at 1000 ms": { startedAt: iso(T0), revision: 0, session: { ...fresh, endedMs: 1000 }, answerKey: KEY },
+      "R2-4: a session on seed 8 for an attempt on seed 7": { startedAt: iso(T0), revision: 1, session: answered(startFacts({ grade: 4, seed: 8 }), 1000), answerKey: KEY },
+      "R2-4: a Grade 3 session for a Grade 4 attempt": { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 3, seed: 7 }), answerKey: KEY },
+      "R1: the revision 2^53": { startedAt: iso(T0), revision: 2 ** 53, session: fresh, answerKey: KEY },
+      "R3-4: rules of 10^12 seconds holding a stop at 8.64e15 ms": { startedAt: iso(T0), revision: 1, session: { ...fresh, rules: { ...fresh.rules, seconds: 8.64e12 }, endedMs: 8.64e15 }, answerKey: KEY },
+      "R3-5: rules of 10,000 answers holding 10,000 skips": {
+        startedAt: iso(T0), revision: 10_000, answerKey: KEY,
+        session: { ...fresh, rules: { ...fresh.rules, maxAnswers: 10_000, noRepeatWithin: 1 }, answers: Array.from({ length: 10_000 }, () => ({ response: "", atMs: 0, browserMs: null })) },
+      },
+      "R3: a step with no answer key": { startedAt: iso(T0), revision: 0, session: fresh },
     };
     for (const [name, value] of Object.entries(rows)) {
       const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -888,7 +914,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     if (!started.ok) throw new Error(started.message);
     // A store that hands the service a decoded step (stored at revision 1, an early end at 1000 ms) whose start, plus
     // that stop, is past the Date range: the floor leaves that time out instead of throwing on every retry.
-    setFacts(started.attemptId, { startedAt: iso(T0), revision: 1, session: endFacts(startFacts({ grade: 4, seed: 7 }), 1000) });
+    setFacts(started.attemptId, { startedAt: iso(T0), revision: 1, session: endFacts(startFacts({ grade: 4, seed: 7 }), 1000), answerKey: KEY });
     const far: AssessmentV2Store = { ...store, readAttempt: async (id) => {
       const read = await store.readAttempt(id);
       const facts = read?.attempt.facts as FactsStepRecord | null;
@@ -911,7 +937,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     };
     const one = submitFact(startFacts({ grade: 4, seed: 7 }), { factId: f0.id, response: String(f0.answer), atMs: 1000 });
     if (!one.ok) throw new Error(one.reason);
-    setFacts(started.attemptId, stored({ startedAt: iso(T0), revision: 1, session: one.session }));
+    setFacts(started.attemptId, stored({ startedAt: iso(T0), revision: 1, session: one.session, answerKey: KEY }));
     expect(await readFactsStep(caller)).toMatchObject({ ok: true, facts: { status: "running", answered: 1 } });
     expect(await submitFactAnswer({ ...caller, factId: f1.id, response: String(f1.answer) })).toMatchObject({ ok: true, facts: { answered: 2 } });
     const two = (await factsOf(started.attemptId))!;
@@ -926,6 +952,102 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(guards.filter(([revision]) => revision !== null)).toEqual([["eq.1", false], ["eq.2", false]]);
     }
   }, 60_000);
+
+  it.runIf(storeCase.name.startsWith("supabase"))("R3-1: a revision Postgres keeps as 1.00000000000000001 is damaged, never busy; 1.000 still guards as 1", async () => {
+    const [f0, f1] = drawFacts(4, 7, 2);
+    const one = submitFact(startFacts({ grade: 4, seed: 7 }), { factId: f0.id, response: String(f0.answer), atMs: 1000 });
+    if (!one.ok) throw new Error(one.reason);
+    const textAt = (revision: string) => {
+      const text = JSON.stringify({ startedAt: iso(T0), revision: 1, session: one.session, answerKey: KEY }).replace('"revision":1,', `"revision":${revision},`);
+      expect(text).toContain(`"revision":${revision},`);
+      return new JsonbText(text);
+    };
+    // JSON.parse rounds it to 1, but the jsonb guard `facts->revision=eq.1` matches no row: every write would be busy.
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const caller = { attemptId: started.attemptId, token: started.token, store, now: () => T0 + 2000 };
+    setFacts(started.attemptId, textAt("1.00000000000000001"));
+    expect((await store.readAttempt(started.attemptId))!.attempt.facts).toEqual({ damaged: true });
+    expect(await readFactsStep(caller)).toMatchObject({ ok: false, code: "facts_damaged" });
+    expect(await submitFactAnswer({ ...caller, factId: f1.id, response: String(f1.answer) })).toMatchObject({ ok: false, code: "facts_damaged" });
+    expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
+    for (const revision of ["1.000", "1"]) {
+      const open = await bare();
+      setFacts(open.attemptId, textAt(revision));
+      expect(await submitFactAnswer({ ...at(open, 2000), factId: f1.id, response: String(f1.answer) }), revision).toMatchObject({ ok: true, facts: { answered: 2 } });
+    }
+    for (const revision of ["1.5", "10e-1", "01", "-1", "1.00000000000000001"]) {
+      const open = await bare();
+      setFacts(open.attemptId, textAt(revision));
+      expect((await store.readAttempt(open.attemptId))!.attempt.facts, revision).toEqual({ damaged: true });
+    }
+  }, 60_000);
+
+  it("R3-3: a stored facts result outside the writer's bounds reads as facts: null, never a throw; the placement result stays", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const answered = submitFact(startFacts({ grade: 4, seed: 7 }), { factId: f0.id, response: String(f0.answer), atMs: 1000 });
+    if (!answered.ok) throw new Error(answered.reason);
+    const valid = factsResult(answered.session, 2000);
+    const line = valid.operations[0];
+    const rows: Record<string, unknown> = {
+      "{}": {}, "42": 42, "a list": [], "text": "facts",
+      "operations an object": { ...valid, operations: {} },
+      "a line answered as text": { ...valid, operations: [{ ...line, answered: "1" }, ...valid.operations.slice(1)] },
+      "a line with more right than answered": { ...valid, operations: [{ ...line, correct: line.answered + 1 }, ...valid.operations.slice(1)] },
+      "three lines": { ...valid, operations: valid.operations.slice(0, 3) },
+      "lines out of order": { ...valid, operations: [...valid.operations].reverse() },
+      "seconds 10^12": { ...valid, seconds: 1e12 },
+      "endedBy another word": { ...valid, endedBy: "never" },
+      "601 answers": { ...valid, answers: Array.from({ length: 601 }, () => valid.answers[0]) },
+      "an answer with a fact id that is not its id": { ...valid, answers: [{ ...valid.answers[0], factId: "f9-1p1" }] },
+      "an extra key": { ...valid, note: 1 },
+    };
+    for (const [name, facts] of [...Object.entries(rows), ["null", null], ["valid", valid]] as [string, unknown][]) {
+      const attempt = await bare();
+      expect(await store.completeAttempt(attempt.attemptId, done(500), "any")).toBe(true);
+      setResult(attempt.attemptId, { marker: "placement", facts: structuredClone(facts) });
+      const kept = name === "valid" ? valid : null;
+      expect((await store.readAttempt(attempt.attemptId))!.attempt.result, name).toEqual({ marker: "placement", facts: kept });
+      const view = await readAttempt({ ...at(attempt, 3000), bankStore: bank });
+      expect(view, name).toMatchObject({ ok: true, view: { status: "completed", result: { marker: "placement", facts: kept && { seconds: 120, elapsedMs: 2000 } } } });
+      expect(await readFactsStep(at(attempt, 3000)), name).toMatchObject({ ok: true, facts: { status: "ended", answered: kept ? 1 : 0 } });
+    }
+  });
+
+  it("F12: an answer sent before the answer before it is stored is refused and stores nothing, even when its read comes after that save", async () => {
+    const [f0, f1, f2] = drawFacts(4, 7, 3);
+    const attempt = await bare();
+    const started = await startFactsStep(at(attempt, 0));
+    if (!started.ok || started.facts.status !== "running") throw new Error("not running");
+    const firstToken = started.facts.answerToken;
+    // The first answer arrives at 1000 ms and waits at its save; the second arrives at 1001 ms, before that save is
+    // stored, but its read runs after it: it holds only the token the screen had, the first fact's.
+    const hold = held(store, "saveFacts");
+    const first = submitFactAnswerAs({ ...at(attempt, 1000), store: hold.store, factId: f0.id, response: String(f0.answer), answerToken: firstToken });
+    await hold.entered;
+    hold.release();
+    const saved = await first;
+    if (!saved.ok || saved.facts.status !== "running") throw new Error("the first answer was not saved");
+    expect(await submitFactAnswerAs({ ...at(attempt, 1001), factId: f1.id, response: String(f1.answer), answerToken: firstToken })).toMatchObject({ ok: false, code: "not_current_fact", status: 409 });
+    expect(await submitFactAnswerAs({ ...at(attempt, 1001), factId: f1.id, response: String(f1.answer), answerToken: "" })).toMatchObject({ ok: false, code: "bad_request" });
+    expect(await factsOf(attempt.attemptId)).toMatchObject({ revision: 1, session: { answers: [{ atMs: 1000 }] } });
+    // Another attempt's token for the same position never works.
+    const other = await bare();
+    const otherStarted = await startFactsStep(at(other, 0));
+    if (!otherStarted.ok || otherStarted.facts.status !== "running") throw new Error("not running");
+    expect(await submitFactAnswerAs({ ...at(attempt, 1500), factId: f1.id, response: "1", answerToken: otherStarted.facts.answerToken })).toMatchObject({ ok: false, code: "not_current_fact" });
+    // The sequential path: the token from the reply that stored the first answer.
+    const second = await submitFactAnswerAs({ ...at(attempt, 2000), factId: f1.id, response: String(f1.answer), answerToken: saved.facts.answerToken });
+    if (!second.ok || second.facts.status !== "running") throw new Error("the second answer was not saved");
+    expect((await factsOf(attempt.attemptId))!.session.answers.map((a) => a.atMs)).toEqual([1000, 2000]);
+    // A late answer inside the margin after the time out, with the token of the last running view.
+    const late = await submitFactAnswerAs({ ...at(attempt, FACTS_MS + 1000), factId: f2.id, response: String(f2.answer), answerToken: second.facts.answerToken });
+    expect(late).toMatchObject({ ok: true, facts: { status: "ended", endedBy: "time", answered: 3 } });
+    expect(late.ok && "answerToken" in late.facts).toBe(false);
+    // A read gives the token of the fact the step is on, and only while it runs.
+    const runningRead = await readFactsStep(at(other, 1000));
+    expect(runningRead.ok && runningRead.facts.status === "running" && runningRead.facts.answerToken).toBe(otherStarted.facts.answerToken);
+  });
 
   it("F9: a finished test whose result holds no facts reads as a step that ended before it ran; a failing report never stops it", async () => {
     let handled = false;
@@ -1009,7 +1131,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   it("F4: the attempt's status comes before its facts column, so a facts view never conflicts with the next call", async () => {
     const [f0] = drawFacts(4, 7, 1);
     const noStep = { status: "ended", seconds: 120, elapsedMs: 0, answered: 0, endedBy: "early" };
-    const columns = { none: null, valid: { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }) }, damaged: 42 };
+    const columns = { none: null, valid: { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }), answerKey: KEY }, damaged: 42 };
     type Want = { read: string | Record<string, unknown>; start: string; submit: string; end: string };
     const closed = (read: Want["read"], code: string): Want => ({ read, start: code, submit: code, end: code });
     // Every call at 3000 ms; an expired attempt was due at 2000 ms, a completed one finished at 500 ms.
@@ -1093,7 +1215,6 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       }
       sessions.push((await factsOf(attempt.attemptId))!.session);
     }
-    const { factsResult } = await import("@/lib/assessment-v2");
     const lines = sessions.map((session) => factsResult(session, FACTS_MS).operations);
     expect(lines[1]).toEqual(lines[0]);
     expect(lines[2]).toEqual(lines[0]);
@@ -1198,7 +1319,7 @@ describe("facts column decoded by replay", () => {
       if (session !== before) revision += 1;
     }
     const owner: Owner = { grade, seed, resumeUntil: RESUME };
-    return { owner, record: { startedAt: iso(T0 + startMs), revision, session } as FactsStepRecord };
+    return { owner, record: { startedAt: iso(T0 + startMs), revision, session, answerKey: KEY } as FactsStepRecord };
   });
 
   /**
@@ -1208,9 +1329,10 @@ describe("facts column decoded by replay", () => {
    */
   function writerMakes(value: unknown, owner: Owner): boolean {
     try {
-      const { startedAt, session } = value as { startedAt: string; session: { rules: Rec; answers: Rec[]; endedMs: number } };
+      const { startedAt, session, answerKey } = value as { startedAt: string; session: { rules: Rec; answers: Rec[]; endedMs: number }; answerKey: unknown };
       const ms = Date.parse(startedAt);
       if (!(ms >= Date.parse("2020-01-01T00:00:00.000Z") && ms <= Date.parse(owner.resumeUntil) + HOUR && iso(ms) === startedAt)) return false;
+      if (typeof answerKey !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(answerKey)) return false;
       const raw = session.rules;
       const rules = { ...Object.fromEntries(Object.keys(DEFAULT_FACTS_RULES).map((k) => [k, raw[k]])), addends: { ...(raw.addends as Rec) }, tables: { ...(raw.tables as Rec) } } as typeof DEFAULT_FACTS_RULES;
       for (const endAt of [null, ...Array.from({ length: session.answers.length + 1 }, (_, i) => i)]) {
@@ -1230,7 +1352,7 @@ describe("facts column decoded by replay", () => {
           made = done.ok;
           if (done.ok) [step, writes] = [done.session, writes + 1];
         }
-        if (made && isDeepStrictEqual({ startedAt, revision: writes, session: step }, value)) return true;
+        if (made && isDeepStrictEqual({ startedAt, revision: writes, session: step, answerKey }, value)) return true;
       }
     } catch {
       // A writer that throws makes nothing.
@@ -1292,6 +1414,15 @@ describe("facts column decoded by replay", () => {
     ["an extra key on the session", always, (r) => void (sessionOf(r).note = 1)],
     ["an extra key on the rules", always, (r) => void ((sessionOf(r).rules as Rec).note = 1)],
     ["the session missing", always, (r) => void delete r.session],
+    ["R3-4: rules of 10^12 seconds holding a stop at 8.64e15 ms", always, (r) => void Object.assign(sessionOf(r), { rules: { ...(sessionOf(r).rules as Rec), seconds: 8.64e12 }, endedMs: 8.64e15 })],
+    ["R3-5: rules allowing 10,000 answers", always, (r) => void ((sessionOf(r).rules as Rec).maxAnswers = 10_000)],
+    ["rules of 601 seconds", always, (r) => void ((sessionOf(r).rules as Rec).seconds = 601)],
+    ["rules with a late margin of 10,001 ms", always, (r) => void ((sessionOf(r).rules as Rec).lateMs = 10_001)],
+    ["rules with a repeat window of 601", always, (r) => void ((sessionOf(r).rules as Rec).noRepeatWithin = 601)],
+    ["rules with a version holding a revision key", always, (r) => void ((sessionOf(r).rules as Rec).version = 'x", "revision": 0, "y": "')],
+    ["the answer key missing", always, (r) => void delete r.answerKey],
+    ["the answer key 42 characters", always, (r) => void (r.answerKey = "k".repeat(42))],
+    ["the answer key with a quote", always, (r) => void (r.answerKey = `${"k".repeat(42)}"`)],
   ];
 
   it("decodes a change the writer can make as that record: another typed answer", () => {
@@ -1318,6 +1449,134 @@ describe("facts column decoded by replay", () => {
       }
     }), { numRuns: 150 });
     expect(damaged).toBeGreaterThan(0);
+  });
+});
+
+describe("stored facts values bounded at read time", () => {
+  type Rec = Record<string, unknown>;
+  const OWNER = { grade: 12, seed: 4, resumeUntil: iso(T0 + 24 * HOUR) };
+  const LATE = DEFAULT_FACTS_RULES.lateMs;
+  /** A full step of 600 answers as the writer stores it (revision 600: the last answer stored the stop). */
+  function fullStep(): Rec {
+    const facts = drawFacts(OWNER.grade, OWNER.seed, 600);
+    let session = startFacts(OWNER);
+    for (const [i, fact] of facts.entries()) {
+      const done = submitFact(session, { factId: fact.id, response: String(fact.answer), atMs: (i + 1) * 199, browserMs: 150 });
+      if (!done.ok) throw new Error(done.reason);
+      session = done.session;
+    }
+    return JSON.parse(JSON.stringify({ startedAt: iso(T0), revision: 600, session, answerKey: KEY }));
+  }
+  const full = fullStep();
+  /** The column with its answers behind a proxy that counts each answer read: the replay's work. */
+  function counting(record: Rec): { record: Rec; reads: () => number } {
+    let reads = 0;
+    const session = record.session as Rec;
+    const answers = new Proxy(session.answers as unknown[], {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^[0-9]+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    return { record: { ...record, session: { ...session, answers } }, reads: () => reads };
+  }
+  const rulesOf = (r: Rec) => (r.session as Rec).rules as Rec;
+  const answersOf = (r: Rec) => (r.session as Rec).answers as Rec[];
+  const above = (least: number) => fc.oneof(fc.integer({ min: least, max: 2 ** 31 }), fc.constantFrom(least, 8.64e12, 2 ** 53, 1e300));
+  const notWhole = fc.oneof(fc.double({ min: -1e6, max: 1e6, noNaN: true }).filter((n) => !Number.isInteger(n)), fc.constantFrom(-1, "1", null, true));
+  /** Each bounded field of a stored column, set outside the writer's bounds: [field, values, set]. */
+  const FIELDS: [string, fc.Arbitrary<unknown>, (r: Rec, v: unknown) => void][] = [
+    ["rules.seconds", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).seconds = v)],
+    ["rules.lateMs", fc.oneof(above(10_001), notWhole), (r, v) => void (rulesOf(r).lateMs = v)],
+    ["rules.maxAnswers", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).maxAnswers = v)],
+    ["rules.noRepeatWithin", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).noRepeatWithin = v)],
+    ["rules.ahead", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).ahead = v)],
+    ["rules.minAnswers", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).minAnswers = v)],
+    ["rules.quickMs", fc.oneof(above(600_001), notWhole), (r, v) => void (rulesOf(r).quickMs = v)],
+    ["rules.tablesFromGrade", fc.oneof(above(14), notWhole, fc.constant(0)), (r, v) => void (rulesOf(r).tablesFromGrade = v)],
+    ["rules.version", fc.oneof(fc.string({ minLength: 33, maxLength: 64 }), fc.constantFrom("", 'a"b', "a\\b", "a b", 7)), (r, v) => void (rulesOf(r).version = v)],
+    ["revision", fc.oneof(above(601), notWhole), (r, v) => void (r.revision = v)],
+    ["startedAt", fc.oneof(fc.integer({ min: T0 + 25 * HOUR + 1, max: 8.64e15 }), fc.integer({ min: -8.64e15, max: Date.parse("2020-01-01T00:00:00.000Z") - 1 })).map(iso), (r, v) => void (r.startedAt = v)],
+    ["an answer's atMs", fc.oneof(above(FACTS_MS + LATE + 1), notWhole), (r, v) => void (answersOf(r)[599].atMs = v)],
+    ["the stop", fc.oneof(above(FACTS_MS + LATE + 1), notWhole), (r, v) => void ((r.session as Rec).endedMs = v)],
+  ];
+
+  it("reads the full step, replaying each answer a bounded number of times", () => {
+    const { record, reads } = counting(full);
+    expect(decodeFactsColumn(record, OWNER)).toEqual(full);
+    expect(reads()).toBeLessThanOrEqual(3 * 600);
+  });
+
+  it.each(FIELDS)("reads a column with %s outside the writer's bounds as damaged, never a throw, with bounded replay work", (_, values, set) => {
+    fc.assert(fc.property(values, fc.integer({ min: 0, max: 3000 }), (value, extra) => {
+      const changed = JSON.parse(JSON.stringify(full)) as Rec;
+      set(changed, value);
+      // Extra answers too, so a bound that let them through would show as work.
+      answersOf(changed).push(...Array.from({ length: extra }, () => ({ response: "", atMs: FACTS_MS, browserMs: null })));
+      const { record, reads } = counting(changed);
+      expect(() => decodeFactsColumn(record, OWNER)).not.toThrow();
+      expect(decodeFactsColumn(record, OWNER)).toEqual({ damaged: true });
+      expect(reads()).toBeLessThanOrEqual(2 * 3 * 600);
+    }), { numRuns: 60 });
+  });
+
+  it("R3-5: refuses 10,000 answers on rules allowing them before replaying any", () => {
+    const changed = JSON.parse(JSON.stringify(full)) as Rec;
+    rulesOf(changed).maxAnswers = 10_000;
+    rulesOf(changed).noRepeatWithin = 1;
+    answersOf(changed).push(...Array.from({ length: 9400 }, () => ({ response: "", atMs: FACTS_MS, browserMs: null })));
+    changed.revision = 10_000;
+    const { record, reads } = counting(changed);
+    expect(decodeFactsColumn(record, OWNER)).toEqual({ damaged: true });
+    expect(reads()).toBe(0);
+  });
+
+  it("R3-4: reads a start whose step would end past the Date range as damaged, even on a resume_until edited that far", () => {
+    const edge = { ...OWNER, resumeUntil: iso(8.64e15) };
+    const at = (ms: number) => JSON.parse(JSON.stringify({ startedAt: iso(ms), revision: 0, session: startFacts(OWNER), answerKey: KEY }));
+    expect(decodeFactsColumn(at(8.64e15 - 1000), edge)).toEqual({ damaged: true });
+    expect(decodeFactsColumn(at(8.64e15 - FACTS_MS - LATE), edge)).not.toEqual({ damaged: true });
+  });
+
+  it("keeps every rules value the writer has stored readable", () => {
+    expect(decodeFactsColumn(JSON.parse(JSON.stringify({ startedAt: iso(T0), revision: 0, session: startFacts(OWNER), answerKey: KEY })), OWNER)).not.toEqual({ damaged: true });
+  });
+
+  /** A facts result as the completion stores it, with every field filled: a timed-out step of answers on all four operations. */
+  const result = (() => {
+    const facts = drawFacts(OWNER.grade, OWNER.seed, 30);
+    let session = startFacts(OWNER);
+    for (const [i, fact] of facts.entries()) {
+      const done = submitFact(session, { factId: fact.id, response: i % 3 === 0 ? "999" : i % 7 === 0 ? "" : String(fact.answer), atMs: (i + 1) * 3001, browserMs: i % 2 ? null : 900 });
+      if (!done.ok) throw new Error(done.reason);
+      session = done.session;
+    }
+    return JSON.parse(JSON.stringify(factsResult(session, FACTS_MS + 1000))) as Rec;
+  })();
+  const RESULT_FIELDS: [string, fc.Arbitrary<unknown>, (r: Rec, v: unknown) => void][] = [
+    ["seconds", fc.oneof(above(601), notWhole, fc.constant(0)), (r, v) => void (r.seconds = v)],
+    ["elapsedMs", fc.oneof(above(FACTS_MS + 1), notWhole), (r, v) => void (r.elapsedMs = v)],
+    ["endedBy", fc.oneof(fc.string(), fc.constant(null)).filter((v) => v !== "time" && v !== "early"), (r, v) => void (r.endedBy = v)],
+    ["operations", fc.oneof(fc.constantFrom({}, null, 7, []), fc.array(fc.constant({}), { minLength: 1, maxLength: 5 })), (r, v) => void (r.operations = v)],
+    ["a line's answered", fc.oneof(above(601), notWhole), (r, v) => void ((r.operations as Rec[])[1].answered = v)],
+    ["a line's medianMs", fc.oneof(above(FACTS_MS + LATE + 10_001), fc.constantFrom(-1, "1")), (r, v) => void ((r.operations as Rec[])[0].medianMs = v)],
+    ["a line's tablesMissed", fc.constantFrom({}, [1000], ["1"], Array.from({ length: 101 }, () => 1)), (r, v) => void ((r.operations as Rec[])[2].tablesMissed = v)],
+    ["answers", fc.oneof(fc.constantFrom({}, null), fc.integer({ min: 601, max: 2000 }).map((n) => Array.from({ length: n }, () => (result.answers as unknown[])[0]))), (r, v) => void (r.answers = v)],
+    ["an answer's atMs", fc.oneof(above(FACTS_MS + LATE + 10_001), notWhole), (r, v) => void ((r.answers as Rec[])[3].atMs = v)],
+    ["an answer's response", fc.constantFrom(7, " 7", "1234", null), (r, v) => void ((r.answers as Rec[])[3].response = v)],
+    ["an answer's serverMs", fc.oneof(above(FACTS_MS + LATE + 10_001), notWhole), (r, v) => void ((r.answers as Rec[])[3].serverMs = v)],
+  ];
+
+  it("reads every facts result the completion stores as itself", () => {
+    expect(readStoredFacts({ facts: null, result: { marker: 1, facts: result } }, OWNER, "json").result).toEqual({ marker: 1, facts: result });
+  });
+
+  it.each(RESULT_FIELDS)("reads a facts result with %s outside the writer's bounds as facts: null, never a throw", (_, values, set) => {
+    fc.assert(fc.property(values, (value) => {
+      const changed = JSON.parse(JSON.stringify(result)) as Rec;
+      set(changed, value);
+      expect(readStoredFacts({ facts: null, result: { marker: 1, facts: changed } }, OWNER, "json").result).toEqual({ marker: 1, facts: null });
+    }), { numRuns: 40 });
   });
 });
 

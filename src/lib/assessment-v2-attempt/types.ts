@@ -74,6 +74,8 @@ export interface FactsStepRecord {
   startedAt: string;
   revision: number;
   session: FactsSession;
+  /** 32 random bytes (base64url), set at the start and never sent: the key of the step's answer tokens (factsAnswerToken). */
+  answerKey: string;
 }
 
 /** A facts column that is not SQL null and not a valid step (decodeFactsColumn): never read as "not started". */

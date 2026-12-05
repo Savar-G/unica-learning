@@ -107,13 +107,43 @@ function valueAt(row: Rec, col: string): unknown {
   return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
 }
 
+/** A decimal number's text in one form (no sign on 0, no leading zeros, no trailing zeros after the point), or null. */
+function decimalText(text: string): string | null {
+  const found = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(text);
+  if (!found) return null;
+  const whole = found[2].replace(/^0+(?=[0-9])/, "");
+  const fraction = (found[3] ?? "").replace(/0+$/, "");
+  const sign = whole === "0" && fraction === "" ? "" : found[1];
+  return `${sign}${whole}${fraction ? `.${fraction}` : ""}`;
+}
+
+/**
+ * A number field of a jsonb value stored as text, as Postgres compares it: exactly (numeric), never rounded as a
+ * double (`1.00000000000000001` is not 1; `1.0` is). Undefined when the field is not a number in the stored text.
+ */
+function storedNumberEquals(row: Rec, col: string, filter: string): boolean | undefined {
+  const [column, field] = col.split("->");
+  const stored = row[column];
+  if (!(stored instanceof JsonbText)) return undefined;
+  const raw = new RegExp(`"${field}"\\s*:\\s*(-?[0-9][0-9.eE+-]*)`).exec(stored.text)?.[1];
+  if (raw === undefined) return undefined;
+  const want = decimalText(filter);
+  return want !== null && decimalText(raw) === want;
+}
+
 /** Rows matching every `col=eq.value` filter of the query; a `column->key` filter compares jsonb values (1.0 = 1). */
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
     const value = valueAt(row, col);
     if (isJsonPath(col)) {
-      if (!filter.startsWith("eq.") || value === undefined || !isDeepStrictEqual(value, JSON.parse(filter.slice(3)))) return false;
+      if (!filter.startsWith("eq.")) return false;
+      const exact = storedNumberEquals(row, col, filter.slice(3));
+      if (exact !== undefined) {
+        if (!exact) return false;
+        continue;
+      }
+      if (value === undefined || !isDeepStrictEqual(value, JSON.parse(filter.slice(3)))) return false;
       continue;
     }
     if (filter === "is.null") {
