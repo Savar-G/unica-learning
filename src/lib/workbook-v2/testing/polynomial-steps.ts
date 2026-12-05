@@ -23,3 +23,20 @@ export function polynomialStepProblem(text: string) {
   }
   return null;
 }
+
+/** Factorization must preserve the coefficients of the expanded quadratic. */
+export function factoringStepProblem(text: string) {
+  const [left, right, ...more] = text.split(" = ");
+  const expanded = /^(?:[1-9]\d*)?x\^2(?:[+-][1-9]\d*x)?(?:[+-][1-9]\d*)?$/;
+  const factors = /^(?:[1-9]\d*)?(?:x|\((?:[1-9]\d*)?x[+-][1-9]\d*\))\((?:[1-9]\d*)?x[+-][1-9]\d*\)$/;
+  if (more.length || !expanded.test(left) || !factors.test(right)) return { unread: text };
+  const at = (expression: string, x: number) => evaluate(
+    expression.replaceAll("x^2", "(x×x)").replace(/([0-9x)])(?=[x(])/g, "$1×").replaceAll("x", `(${x})`),
+  );
+  for (const x of [0, 1, -1]) {
+    const lhs = at(left, x), rhs = at(right, x);
+    if (!lhs || !rhs) return { unread: text };
+    if (!same(lhs, rhs)) return { wrong: text };
+  }
+  return null;
+}

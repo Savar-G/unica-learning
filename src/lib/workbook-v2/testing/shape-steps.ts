@@ -5,7 +5,7 @@ import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
-import { polynomialStepProblem } from "./polynomial-steps";
+import { factoringStepProblem, polynomialStepProblem } from "./polynomial-steps";
 import { fractionLinesProblem, fractionStepProblem } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
@@ -46,6 +46,10 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "intersection") {
     return steps.length >= 2 && steps.every(step => step.marks.length === 0)
       && steps.at(-1)?.text === answer.parts[0].value ? null : "show the bounds and their intersection";
+  }
+  if (working === "quadratic-factor") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0)
+      ? null : "show the factorization and its roots";
   }
   if (working === "pythagoras") {
     const length = Number(answer.parts[0].value);
@@ -111,11 +115,12 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
-  const exact = question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
+  const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
   const read = exact || question.working === "rationalize" || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
-      const problem = question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);
+      const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
+        : question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);
       if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
       else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
     }
