@@ -19,11 +19,51 @@
     "div.long",
     "place.value",
     "figure.bar",
+    "frac.to-mixed",
+    "frac.to-improper",
+    "frac.reduce",
+    "frac.reduce-once",
+    "decimal.place-name",
+    "decimal.place",
+    "decimal.to-fraction",
+    "decimal.expression",
+    "decimal.column",
+    "decimal.from-fraction",
+    "frac.expression",
+    "int.signed",
+    "alg.substitute",
+    "eq.linear",
+    "alg.polynomial",
+    "sys2.solve",
+    "root.square",
+    "function.value",
+    "eq.quadratic",
+    "root.simplify",
+    "root.product",
+    "ineq.linear",
+    "complex.product",
+    "eq.rational-roots",
+    "graph.line-grid",
+    "graph.line-slope",
+    "line.equation",
+    "graph.parabola-grid",
+    "graph.vertex-form",
+    "line.point-slope",
+    "line.intercept",
+    "line.intersections",
+    "root.rationalize",
+    "quadratic.complete-square",
+    "quadratic.square-term",
+    "root.combine",
+    "inequality.linear",
+    "inequality.intersection",
+    "geometry.solid-distance",
+    "quadratic.formula",
     "story"
   ],
-  "totalItems": 740,
-  "mappedItems": 646,
-  "missingItems": 94,
+  "totalItems": 858,
+  "mappedItems": 721,
+  "missingItems": 137,
   "forms": [
     {
       "form": "arith div 2x1 bracket remainder=no",
@@ -40,10 +80,11 @@
       "status": "capability_gap",
       "shape": null,
       "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
-      "items": 23,
+      "items": 25,
       "pages": [
         "kumon:C:165a",
         "kumon:C:170a",
+        "kumon:C:171b",
         "kumon:C:175a",
         "kumon:C:180a"
       ],
@@ -82,15 +123,16 @@
       "status": "capability_gap",
       "shape": null,
       "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
-      "items": 13,
+      "items": 21,
       "pages": [
+        "kumon:C:171b",
         "kumon:C:175a",
         "kumon:C:180a"
       ],
       "examples": [
-        "175a item 2",
-        "175a item 5",
-        "175a item 6"
+        "171b item 12",
+        "171b item 13",
+        "171b item 14"
       ],
       "tried": [
         {
@@ -158,18 +200,20 @@
       },
       "status": "capability_gap",
       "shape": null,
-      "reason": "div.long solves these numbers, but its bracket face reserves 6 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
-      "items": 19,
+      "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 24,
       "pages": [
+        "kumon:C:181b",
         "kumon:C:185a",
         "kumon:C:190a",
-        "kumon:C:195a",
-        "kumon:C:200a"
+        "kumon:C:191a",
+        "kumon:C:191b",
+        "kumon:C:195a"
       ],
       "examples": [
-        "185a item 1",
-        "185a item 2",
-        "185a item 3"
+        "181b item 9",
+        "181b item 10",
+        "181b item 11"
       ],
       "tried": [
         {
@@ -200,17 +244,20 @@
       },
       "status": "capability_gap",
       "shape": null,
-      "reason": "div.long solves these numbers, but its bracket face reserves 4 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
-      "items": 8,
+      "reason": "div.long solves these numbers, but its bracket face reserves 6 written subtraction work lines, while the reference uses mental steps with no written work area. div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
+      "items": 33,
       "pages": [
         "kumon:C:185a",
         "kumon:C:190a",
-        "kumon:C:195a"
+        "kumon:C:191a",
+        "kumon:C:191b",
+        "kumon:C:195a",
+        "kumon:C:200a"
       ],
       "examples": [
-        "185a item 6",
-        "185a item 7",
-        "185a item 8"
+        "185a item 1",
+        "185a item 2",
+        "185a item 3"
       ],
       "tried": [
         {
@@ -433,6 +480,110 @@
         "51a item 1",
         "51a item 2",
         "51a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its column face prints 1 answer area(s), while the reference asks for 3 answer areas. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:C:101a"
+      ],
+      "examples": [
+        "101a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its column face prints 1 answer area(s), while the reference asks for 4 answer areas. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:C:101b"
+      ],
+      "examples": [
+        "101b item 16"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 vertical carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its column face prints 1 answer area(s), while the reference asks for 3 answer areas. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:C:101b"
+      ],
+      "examples": [
+        "101b item 12"
       ],
       "tried": [
         {
@@ -843,11 +994,12 @@
       "status": "mapped",
       "shape": "div.fact",
       "reason": "div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines).",
-      "items": 7,
+      "items": 9,
       "pages": [
         "kumon:C:115a",
         "kumon:C:125a",
-        "kumon:C:130a"
+        "kumon:C:130a",
+        "kumon:C:131a"
       ],
       "examples": [
         "115a item 1",
@@ -884,10 +1036,11 @@
       "status": "mapped",
       "shape": "div.remainder",
       "reason": "div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
-      "items": 3,
+      "items": 5,
       "pages": [
         "kumon:C:125a",
-        "kumon:C:130a"
+        "kumon:C:130a",
+        "kumon:C:131a"
       ],
       "examples": [
         "125a item 2",
@@ -965,15 +1118,21 @@
       "status": "mapped",
       "shape": "div.fact",
       "reason": "div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines).",
-      "items": 53,
+      "items": 71,
       "pages": [
         "kumon:C:115a",
         "kumon:C:120a",
+        "kumon:C:121b",
         "kumon:C:125a",
         "kumon:C:130a",
+        "kumon:C:131a",
+        "kumon:C:131b",
         "kumon:C:135a",
         "kumon:C:140a",
+        "kumon:C:141a",
+        "kumon:C:141b",
         "kumon:C:150a",
+        "kumon:C:151b",
         "kumon:C:155a",
         "kumon:C:160a"
       ],
@@ -1012,15 +1171,16 @@
       "status": "mapped",
       "shape": "div.long",
       "reason": "div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines).",
-      "items": 3,
+      "items": 6,
       "pages": [
+        "kumon:C:151b",
         "kumon:C:155a",
         "kumon:C:160a"
       ],
       "examples": [
-        "155a item 10",
-        "160a item 8",
-        "160a item 10"
+        "151b item 18",
+        "151b item 19",
+        "151b item 20"
       ],
       "tried": [
         {
@@ -1052,21 +1212,27 @@
       "status": "mapped",
       "shape": "div.remainder",
       "reason": "div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
-      "items": 54,
+      "items": 89,
       "pages": [
+        "kumon:C:121b",
         "kumon:C:125a",
         "kumon:C:130a",
+        "kumon:C:131a",
+        "kumon:C:131b",
         "kumon:C:135a",
         "kumon:C:140a",
+        "kumon:C:141a",
+        "kumon:C:141b",
         "kumon:C:145a",
         "kumon:C:150a",
+        "kumon:C:151b",
         "kumon:C:155a",
         "kumon:C:160a"
       ],
       "examples": [
-        "125a item 4",
-        "125a item 7",
-        "125a item 9"
+        "121b item 12",
+        "121b item 14",
+        "121b item 16"
       ],
       "tried": [
         {
@@ -1364,6 +1530,79 @@
       ]
     },
     {
+      "form": "arith mul 3x1 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": []
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 10,
+      "pages": [
+        "kumon:C:101a",
+        "kumon:C:101b"
+      ],
+      "examples": [
+        "101a item 2",
+        "101a item 3",
+        "101a item 4"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:C:101b"
+      ],
+      "examples": [
+        "101b item 17",
+        "101b item 18"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
       "form": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
       "features": {
         "expr_kind": "arith",
@@ -1419,12 +1658,15 @@
       "status": "mapped",
       "shape": "mul.column",
       "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
-      "items": 1,
+      "items": 4,
       "pages": [
+        "kumon:C:101b",
         "kumon:C:105a"
       ],
       "examples": [
-        "105a item 1"
+        "101b item 13",
+        "101b item 14",
+        "101b item 15"
       ],
       "tried": [
         {
@@ -1952,8 +2194,11 @@
         "kumon:C:33a",
         "kumon:C:51a",
         "kumon:C:89a",
+        "kumon:C:101a",
+        "kumon:C:101b",
         "kumon:C:111a",
-        "kumon:C:112a"
+        "kumon:C:112a",
+        "kumon:C:151b"
       ],
       "reason": "B2 prints one answer area for each part of an answer. It has no box for each digit (a place guide)."
     },

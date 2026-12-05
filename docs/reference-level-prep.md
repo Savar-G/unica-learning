@@ -25,6 +25,7 @@ Each command checks every path before it reads or writes. `--records`, `--method
 | `topic-map.json/.md` | 20 topics: code `<unica level>-<n>`, working title, Unica pages `(n-1)×20+1` to `n×20`, 10 sheets, standard time, reference sheets, verified photographed pages, pages with no verified photo, gaps, method digest | `build-reports` |
 | `ladders.json` | 400 basis lines (20 topics × 10 sheets × fronts and backs) | a person |
 | `ladders.md` | the page of the ladder | `build-reports` |
+| `worked-examples.json` (optional) | approved Unica example IDs, topic and step keys, and approval dates | a person |
 | `missing-pages.json/.md` | every step with no method, every missing opener (sheet 1a), every front and back with no verified photo, each with `neededToFill` | `build-reports` |
 | `shape-map.json/.md` | every source item of the verified pages (including non-arithmetic items) checked against the real B2 shapes and faces | `build-reports` |
 
@@ -49,6 +50,8 @@ Each line has `topic`, `code`, `sheet` (1 to 10), `side` (`a`, `b`), `unicaPage`
 ## Missing pages and methods
 
 Every gap of every method record is listed with plain words, the hints, and highlights (carrying, borrowing, remainder, long division, linked pair, chain, word problem, missing number). Steps of `--review-topics` say that the founders may skip them as prior-level review. When a validated ladder is present, missing-page actions cite the actual ladder kind.
+
+A photographed worked method closes the step in the method records. An approved Unica example closes it in the report. Add its review card ID, topic number, method step ID and approval date to `worked-examples.json`, then rebuild. The report moves matching `no_method` entries into `filled`. Keep pending examples and review materials in the private review files.
 
 ## Shape map
 
