@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
-import { bookCheckInput, PART_OF_BOOK, planBook, wholeBook } from "../build/build-book";
+import { bookCheckInput, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
+import { TEMPLATES } from "../layout/templates";
 import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
@@ -8,13 +9,13 @@ import { openRenderer } from "../render/typst";
 import type { Rendering } from "../renderer";
 import { SHAPES } from "../shapes";
 import { questionKey, type Shape } from "../shapes/shape";
-import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSheet, TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { shortFactsInput } from "../testing/sample";
+import { exampleSheetInput, shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
@@ -508,6 +509,79 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     const [front] = emitted.pages;
     const finding = named(findings, "level", "page-template", { sheet: front.sheetId, page: front.page, slot: "page" });
     expect(finding.message).toBe(`page 1 of the book prints the template "facts-2x10", and the plan has the template "example-facts-2x7-open" for the front of "${front.sheetId}"`);
+  });
+
+  describe("each question in the place of its planned template", () => {
+    const plannedOf = (input: BuildInput, templates?: TemplateLibrary) => {
+      const plan = planBook(input, SHAPES, templates);
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return plan;
+    };
+    const checked = async (plan: BookPlan, pages = plan.pages, source = plan.source) =>
+      checkBook({ ...bookCheckInput(plan, await fakeRenderer().render(pages), PART_OF_BOOK), pages, ...source });
+    const places = (findings: readonly BookFinding[]) => findings.map((f) => [f.check, f.rule, f.page, f.slot]);
+    const moveRegion = (region: Region, dx: number, dy: number): Region => ({
+      ...region, rect: { ...region.rect, x: region.rect.x + dx, y: region.rect.y + dy }, ink: region.ink.map((ink) => ({ ...ink, rect: { ...ink.rect, x: ink.rect.x + dx, y: ink.rect.y + dy } })),
+    });
+
+    it("stops an example sheet of stacks drawn with the wider answer boxes of another template under its own id", async () => {
+      const planned = plannedOf(exampleSheetInput("example-columns-2x3"));
+      expect(await checked(planned)).toEqual([]);
+      // The stacks of example-columns-wide-2x3 have 120-point answer boxes in the same slots; the page keeps the planned id.
+      const wide = plannedOf(exampleSheetInput("example-columns-wide-2x3"));
+      const pages = wide.pages.map((page) => ({ ...page, template: planned.pages.find((p) => p.id === page.id)?.template ?? page.template }));
+      const [front] = pages;
+      const numbers = planned.items.filter((item) => item.id.startsWith(`${front.id}/`)).map((item) => item.number);
+      const findings = await checked(planned, pages);
+      expect(places(findings)).toEqual(numbers.map((n) => ["level", "page-template", front.page, `slot-${n}`]));
+      const [answer] = front.regions.filter((r) => r.role === "answer");
+      expect(answer.rect.w).toBe(120);
+      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 120 by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 72 by [\d.]+\)$/);
+    });
+
+    it.each(["front", "back"] as const)("stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left", async (side) => {
+      const planned = plannedOf(shortFactsInput("example-facts-2x7-open"));
+      const page = planned.pages.find((p) => p.side === side)!;
+      const [first, second] = page.regions.filter((r) => r.role === "slot");
+      const [dx, dy] = [second.rect.x - first.rect.x, second.rect.y - first.rect.y];
+      const swapped = { ...page, regions: page.regions.map((r) => (r.item === first.item ? moveRegion(r, dx, dy) : r.item === second.item ? moveRegion(r, -dx, -dy) : r)) };
+      const findings = await checked(planned, planned.pages.map((p) => (p === page ? swapped : p)));
+      expect(places(findings)).toEqual([1, 2].map((n) => ["level", "page-template", page.page, `slot-${n}`]));
+    });
+
+    it.each(["facts-2x10", "facts-2x10-open", "example-facts-2x7", "example-facts-2x7-open"].flatMap((t) => [[t, 0], [t, 1]] as const))("stops a page of %s (side %i) with its two facts in one wide column", (template, index) => {
+      const planned = plannedOf(shortFactsInput(template));
+      const page = structuredClone(planned.pages[index]);
+      // Each fact has its label at the left edge of the left column and its answer area in the right column, one below the other.
+      const [first, second] = page.regions.filter((r) => r.role === "slot");
+      const [left, across, dy, shift] = [first.rect.x, second.rect.x + second.rect.w - first.rect.x, first.rect.y + first.rect.h - second.rect.y, second.rect.x - first.rect.x];
+      page.regions = page.regions.map((r) => {
+        if (r.item === second.item) return moveRegion(r, r.role === "label" ? -shift : 0, dy);
+        return r.item === first.item && (r.role === "question" || r.role === "answer" || r.role === "reach") ? moveRegion(r, shift, 0) : r;
+      });
+      for (const slot of page.regions.filter((r) => r.role === "slot")) slot.rect = { ...slot.rect, x: left, w: across };
+      const pages = planned.pages.map((p, i) => (i === index ? page : p));
+      expect(places(checkLevel({ ...planned.source, pages, items: planned.items, ...PART_OF_BOOK }))).toEqual([1, 2].map((n) => ["level", "page-template", page.page, `slot-${n}`]));
+    });
+
+    it("judges a page by the template library that the planner read: a supplied fact grid with its right column 4 points to the left", async () => {
+      const input = shortFactsInput("facts-2x10", 20);
+      const base = TEMPLATES.get("facts-2x10")!;
+      const shifted = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(shifted);
+        if (!value || typeof value !== "object") return value;
+        if ("x" in value && typeof value.x === "number") return { ...value, x: value.x - 4 };
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shifted(v)]));
+      };
+      const side = (s: "front" | "back") => ({ ...base.sides[s], places: base.sides[s].places.map((p, i) => (i < 10 ? p : (shifted(p) as typeof p))) });
+      const library: TemplateLibrary = new Map([...TEMPLATES, ["facts-2x10", { ...base, sides: { front: side("front"), back: side("back") } }]]);
+      const supplied = plannedOf(input, library);
+      expect(await checked(supplied)).toEqual([]);
+      // The pages of the built-in grid do not stand where the supplied plan puts them: the right column is 4 points off.
+      const builtIn = plannedOf(input);
+      const findings = await checked(supplied, builtIn.pages);
+      expect(places(findings)).toEqual(builtIn.pages.flatMap((p) => Array.from({ length: 10 }, (_, i) => ["level", "page-template", p.page, `slot-${i + 11}`])));
+    });
   });
 
   it("stops a first page of a day with no time log", () => {

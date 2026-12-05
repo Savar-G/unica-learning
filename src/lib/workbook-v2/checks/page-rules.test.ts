@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { mathToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
 import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
-import { right } from "./rects";
 
 const find = (page: PageModel, role: RegionRole, index = 0): Region => {
   const region = page.regions.filter((r) => r.role === role)[index];
@@ -30,7 +29,6 @@ it("rejects a facts page that leaves the other half unused", () => {
   const page = { ...full, regions: full.regions.filter((region) => region.item === null || firstColumn.has(region.item)) };
   expect(checkPage(page, items.filter((item) => firstColumn.has(item.id)))).toEqual([
     `Page ${page.page}: the facts leave a large unused side margin.`,
-    `Page ${page.page}: the facts use 1 of the columns of the template "facts-2x10", and 10 facts must use 2.`,
   ]);
 });
 
@@ -43,29 +41,7 @@ it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (te
   const [first, second] = page.regions.filter((r) => r.role === "slot");
   const [dx, dy] = [first.rect.x - second.rect.x, first.rect.y + first.rect.h - second.rect.y];
   for (const region of page.regions.filter((r) => r.item === second.item)) move(region, dx, dy);
-  expect(checkPage(page, items)).toEqual([
-    `Page ${page.page}: the facts leave a large unused side margin.`,
-    `Page ${page.page}: the facts use 1 of the columns of the template "${template}", and 2 facts must use 2.`,
-  ]);
-});
-
-it.each(FACT_GRIDS.flatMap((template) => [[template, 0], [template, 1]] as const))("rejects a page of %s (side %i) with its two facts in one wide column", (template, side) => {
-  const { pages, items } = shortFactsBook(template);
-  const page = pages[side];
-  expect(checkPage(page, items)).toEqual([]);
-  // Each fact has its label at the left edge of the left column and its question and answer area in the right column, and
-  // the second fact stands in the row below the first one.
-  const [first, second] = page.regions.filter((r) => r.role === "slot");
-  const [left, across, dy] = [first.rect.x, right(second.rect) - first.rect.x, first.rect.y + first.rect.h - second.rect.y];
-  const shift = second.rect.x - first.rect.x;
-  for (const region of page.regions.filter((r) => r.item === second.item)) move(region, 0, dy);
-  for (const region of page.regions.filter((r) => r.item === first.item && (r.role === "question" || r.role === "answer" || r.role === "reach"))) move(region, shift, 0);
-  move(page.regions.find((r) => r.item === second.item && r.role === "label")!, -shift, 0);
-  for (const slot of [first, second]) slot.rect = { ...slot.rect, x: left, w: across };
-  expect(checkPage(page, items)).toEqual([
-    ...[1, 2].map((n) => `Page ${page.page}: question ${n} does not have its label and its answer areas in one column of the template "${template}".`),
-    `Page ${page.page}: the facts use 0 of the columns of the template "${template}", and 2 facts must use 2.`,
-  ]);
+  expect(checkPage(page, items)).toEqual([`Page ${page.page}: the facts leave a large unused side margin.`]);
 });
 
 describe("a page that breaks a rule", () => {

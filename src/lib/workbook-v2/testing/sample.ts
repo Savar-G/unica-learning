@@ -75,14 +75,16 @@ export const inventedDraft = (): Record<string, unknown> => structuredClone(inve
 
 export const goodBook = (): GoodBook => bookOf();
 
-/** The example book with an example sheet on its first page: the worked example on top, then 6 stacks (product spec 16.3). */
-export function exampleSheetBook(template = "example-columns-2x3"): GoodBook {
+/** The input of the example book with an example sheet on its first page: the worked example on top, then 6 stacks. */
+export function exampleSheetInput(template = "example-columns-2x3"): BuildInput {
   const snapshot = structuredClone(rawSnapshot);
   const [sheet] = snapshot.sheets;
   sheet.front.template = template;
   sheet.front.rows[1].items = 2;
-  return plannedBook({ snapshot, book: rawBook });
+  return { snapshot, book: rawBook };
 }
+/** The example book with an example sheet on its first page: the worked example on top, then 6 stacks (product spec 16.3). */
+export const exampleSheetBook = (template = "example-columns-2x3"): GoodBook => plannedBook(exampleSheetInput(template));
 export const goodPages = (): PageModel[] => goodBook().pages;
 
 /** The stack of a question, for tests of a book that prints nothing else. */

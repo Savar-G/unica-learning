@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
+import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
 import { isExampleTemplate, isOpenTemplate, PAPER, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
@@ -50,14 +51,19 @@ function widestFor(template: PageTemplate, place: ItemPlace, all: readonly Candi
   return all.find((c) => supportsGraphTemplate(template, c.shape) && placeProblem(template, place, c.face, c.answer) === null && (!("graph" in place) || lineGraphOf(c.shape, c.question) !== null));
 }
 
-/** One sheet of a template, with each place of both sides full. Its first page is the first of a day, with the time log. */
-function fullSheet(template: PageTemplate, index: number, all: readonly Candidate[]): { pages: PageModel[]; items: BookItem[] } | string {
+/**
+ * One sheet of a template with `count` questions on each side, in the places that the planner gives them, each place full
+ * (every place by default). Its first page is the first of a day, with the time log.
+ */
+function fullSheet(template: PageTemplate, index: number, all: readonly Candidate[], count?: number): { pages: PageModel[]; items: BookItem[] } | string {
   const sheetId = `template-${index + 1}`;
   const side = () => ({ instruction: "Answer each question.", template, rows: [] });
   const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side(), back: side() } as unknown as SnapshotSheet;
   const items: BookItem[] = [];
   for (const s of SIDES) {
-    const places = placesForPage(template, s, template.sides[s].places.length);
+    // The planner puts the questions of a side in the first places that `placesForPage` gives for their count.
+    const wanted = count ?? template.sides[s].places.length;
+    const places = placesForPage(template, s, wanted).slice(0, wanted);
     for (const [i, place] of places.entries()) {
       const widest = widestFor(template, place, all);
       if (!widest) return `${template.id}, ${s} side, place ${i + 1}: no registered question fits`;
@@ -133,11 +139,31 @@ describe("every template", () => {
       expect(sheets.flatMap(([, sheet]) => (typeof sheet === "string" ? [sheet] : []))).toEqual([]);
       expect(pages).toHaveLength(2 * ALL.length);
       expect(pages.flatMap((page) => checkPage(page, items))).toEqual([]);
+      expect(pages.flatMap((page) => placeProblems(page, TEMPLATES.get(page.template)!, items.filter((i) => i.id.startsWith(`${page.id}/`))))).toEqual([]);
       for (const page of pages) {
         const answers = page.regions.filter((r) => r.role === "answer");
         expect(answers.every((a) => a.ink.length === (isOpenTemplate(page.template) ? 0 : 1)), page.template).toBe(true);
         expect(page.regions.filter((r) => r.role === "example").length, page.template).toBe(isExampleTemplate(page.template) ? 1 : 0);
       }
+    });
+
+    it("with each count of questions on both sides, has each question in its planned place and passes the page rules", () => {
+      const problems: string[] = [];
+      let checked = 0;
+      ALL.forEach((template, i) => {
+        for (let count = 1; count <= template.sides.front.places.length; count++) {
+          const sheet = fullSheet(template, i, all, count);
+          if (typeof sheet === "string") { problems.push(`${template.id} with ${count}: ${sheet}`); continue; }
+          for (const page of sheet.pages) {
+            checked++;
+            const onPage = sheet.items.filter((item) => item.id.startsWith(`${page.id}/`));
+            expect(onPage, `${template.id} ${page.side} ${count}`).toHaveLength(count);
+            problems.push(...checkPage(page, sheet.items), ...placeProblems(page, template, onPage).map((p) => `${template.id} ${page.side} ${count}: ${p.message}`));
+          }
+        }
+      });
+      expect(problems).toEqual([]);
+      expect(checked).toBe(2 * ALL.reduce((sum, t) => sum + t.sides.front.places.length, 0));
     });
 
     const skip = skipTypstTests();
