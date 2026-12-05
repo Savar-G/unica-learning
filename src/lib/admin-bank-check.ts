@@ -9,15 +9,17 @@ import type { LevelListing, SnapshotItemKind, SnapshotMeta } from "@/lib/workboo
  * A body of POST /api/admin/bank-check. Both actions name `copyVersion`, the token of the working copy that the page read
  * (copyToken), so every step of one check reads the same rows and the freeze saves only the rows that were checked. A
  * check step (`sheets` null is the level step), or a freeze that saves `version`, the next version that the page showed
- * (so a retry cannot save a second version).
+ * (so a retry cannot save a second version). A freeze also names `levelName`, the level name that the admin confirmed,
+ * read from the same row as the token; the freeze refuses when the level has another name.
  */
 export type BankAction =
   | { action: "check"; levelId: string; copyVersion: string; sheets: string[] | null }
-  | { action: "freeze"; levelId: string; copyVersion: string; version: number };
+  | { action: "freeze"; levelId: string; levelName: string; copyVersion: string; version: number };
 
 /** The highest version number that a freeze takes. */
 export const MOST_VERSION = 999_999;
 const MOST_COPY_VERSION_CHARS = 200;
+const MOST_LEVEL_NAME_CHARS = 40;
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -26,14 +28,16 @@ const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
 export function parseBankAction(body: unknown): { ok: true; action: BankAction } | { ok: false; error: string } {
   if (!isRec(body) || !isId(body.levelId)) return { ok: false, error: "Name a level." };
   const keys = Object.keys(body).length;
-  const isFreeze = body.action === "freeze" && keys === 4 && Object.hasOwn(body, "version");
+  const isFreeze = body.action === "freeze" && keys === 5 && Object.hasOwn(body, "version") && Object.hasOwn(body, "levelName");
   if (!isFreeze && (body.action !== "check" || keys !== 4 || !Object.hasOwn(body, "sheets"))) return { ok: false, error: "Ask for a check or a freeze." };
   const copyVersion = body.copyVersion;
   if (typeof copyVersion !== "string" || copyVersion.length === 0 || copyVersion.length > MOST_COPY_VERSION_CHARS) return { ok: false, error: "Name the version of the level that the page read." };
   if (isFreeze) {
     const v = body.version;
     if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > MOST_VERSION) return { ok: false, error: "Name the version that the freeze saves." };
-    return { ok: true, action: { action: "freeze", levelId: body.levelId, copyVersion, version: v } };
+    const levelName = body.levelName;
+    if (typeof levelName !== "string" || levelName.length === 0 || levelName.length > MOST_LEVEL_NAME_CHARS) return { ok: false, error: "Name the level that the freeze saves." };
+    return { ok: true, action: { action: "freeze", levelId: body.levelId, levelName, copyVersion, version: v } };
   }
   if (body.sheets === null) return { ok: true, action: { action: "check", levelId: body.levelId, copyVersion, sheets: null } };
   const sheets = body.sheets;
@@ -60,17 +64,24 @@ export function checkChoices(topics: readonly CheckTopic[], wholeLevel: readonly
 
 /** A version that the address picks: a number, "bad" for a value that is not a version number, or null when not asked. */
 export type VersionPick = number | "bad" | null;
-export interface BankQuery { levelId: string | null; from: VersionPick; to: VersionPick }
+/** `unknownLevel` is true when ?level= names no level of the bank, or names more than one: the page then opens no level. */
+export interface BankQuery { levelId: string | null; unknownLevel: boolean; from: VersionPick; to: VersionPick }
 
-const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
-const version = (v: string | undefined): VersionPick => (v === undefined ? null : /^[1-9][0-9]{0,5}$/.test(v) ? Number(v) : "bad");
+/** A version parameter given more than once is "bad", never one of its values. */
+const version = (v: string | string[] | undefined): VersionPick =>
+  (v === undefined ? null : typeof v === "string" && /^[1-9][0-9]{0,5}$/.test(v) ? Number(v) : "bad");
 const asNumber = (v: VersionPick): number | null => (typeof v === "number" ? v : null);
 
-/** ?level= picks a level (the first level that is not retired by default); ?from= and ?to= pick two versions to compare. */
+/** ?level= picks a level (the first level that is not retired when it is absent); ?from= and ?to= pick two versions to compare. */
 export function parseBankQuery(params: Record<string, string | string[] | undefined>, levels: readonly LevelListing[]): BankQuery {
-  const asked = one(params.level);
-  const level = levels.find((l) => l.id === asked) ?? levels.find((l) => l.status !== "retired") ?? levels[0];
-  return { levelId: level?.id ?? null, from: version(one(params.from)), to: version(one(params.to)) };
+  const [from, to] = [version(params.from), version(params.to)];
+  const asked = params.level;
+  if (asked !== undefined) {
+    const level = typeof asked === "string" ? levels.find((l) => l.id === asked) : undefined;
+    return { levelId: level?.id ?? null, unknownLevel: !level, from, to };
+  }
+  const level = levels.find((l) => l.status !== "retired") ?? levels[0];
+  return { levelId: level?.id ?? null, unknownLevel: false, from, to };
 }
 
 /**
@@ -88,7 +99,7 @@ export function comparePair(snapshots: readonly SnapshotMeta[], fromPick: Versio
   }
   const [from, to] = [asNumber(fromPick), asNumber(toPick)];
   const refuse = (problem: string): ComparePick => ({ pair: null, problem, from, to });
-  if (fromPick === "bad" || toPick === "bad") return refuse("The address names a version that is not a version number. Pick two frozen versions to compare.");
+  if (fromPick === "bad" || toPick === "bad") return refuse("The address must name each version once, as a version number. Pick two frozen versions to compare.");
   if (from === null || to === null) return refuse("Pick two versions to compare.");
   const a = snapshots.find((s) => s.version === from);
   const b = snapshots.find((s) => s.version === to);

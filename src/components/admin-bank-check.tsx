@@ -2,13 +2,15 @@
 
 // Workbooks > Bank check (UNI-270): runs the bank check on the whole level, a topic or a sheet, one request for each step
 // (the level step, then each topic), and lists every problem in plain words with the capacity of each sheet. Every step
-// names the version of the working copy that the page read; when the level changes between steps, the check stops.
+// names the version of the working copy that the page read; when the level changes between steps, the check stops. A
+// report shows only while the page shows the copy that it checked.
 import { useState } from "react";
 import type { CheckChoice } from "@/lib/admin-bank-check";
 import type { SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 
 interface StepAnswer { ok?: boolean; error?: string; problems?: string[]; capacity?: SheetCapacity[]; drawnSheets?: number }
-interface Result { problems: string[]; capacity: SheetCapacity[]; drawn: number; stopped: string | null }
+/** `copy` is the working copy that the check read: the page shows the report only beside that copy. */
+interface Result { copy: string; problems: string[]; capacity: SheetCapacity[]; drawn: number; stopped: string | null }
 
 const attempts = (n: number) => `${n} ${n === 1 ? "attempt" : "attempts"}`;
 
@@ -32,12 +34,14 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
   const [value, setValue] = useState(choices[0]?.value ?? "");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
-  const [result, setResult] = useState<Result | null>(null);
+  const [checked, setChecked] = useState<Result | null>(null);
+  // After a refresh loads another working copy, a report of the old copy never shows beside the new copy's freeze.
+  const result = checked?.copy === copyVersion ? checked : null;
   const run = async () => {
     const choice = choices.find((c) => c.value === value);
     if (!choice) return;
     setBusy(true);
-    setResult(null);
+    setChecked(null);
     const problems = new Set<string>(choice.problems);
     const capacity = new Map<string, SheetCapacity>();
     let [drawn, stopped] = [0, null as string | null];
@@ -52,7 +56,7 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
         drawn += answer.drawnSheets ?? 0;
       } catch { stopped = `The answer to step ${i + 1} was lost. Run the check again.`; break; }
     }
-    setResult({ problems: [...problems], capacity: [...capacity.values()], drawn, stopped });
+    setChecked({ copy: copyVersion, problems: [...problems], capacity: [...capacity.values()], drawn, stopped });
     setProgress("");
     setBusy(false);
   };

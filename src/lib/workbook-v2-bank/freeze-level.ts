@@ -49,6 +49,11 @@ export interface FreezeLevelOptions {
    * the rows it reads give another token, so it never saves content that was not checked. The command line leaves it out.
    */
   expectedCopy?: string;
+  /**
+   * The level name (display_name) that the caller confirmed. The freeze refuses, before it draws anything, when the level
+   * has another name now, so it never saves a level that the person did not confirm. The command line leaves it out.
+   */
+  expectedName?: string;
   /** Called with the content hash of the snapshot just before the write, so a caller whose answer is lost can match it. */
   onWrite?: (contentHash: string) => void;
 }
@@ -140,12 +145,15 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
 }
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion, expectedCopy, onWrite }: FreezeLevelOptions): Promise<FreezeLevelResult> {
+export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion, expectedCopy, expectedName, onWrite }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
   const rows = await store.readLevel(levelId);
   if (!rows.level || rows.version === null) return refuse([`There is no bank level "${levelId}".`]);
+  if (expectedName !== undefined && rows.level.display_name !== expectedName) {
+    return refuse([`You confirmed a freeze of ${levelLabel(expectedName)}, and this level is ${levelLabel(rows.level.display_name)} now. Reload the page, check the level again, and then freeze.`]);
+  }
   if (expectedCopy !== undefined && copyToken(rows) !== expectedCopy) {
     return refuse(["The level changed since the page read it, so this freeze would save content that was not checked. Reload the page, run the check again, and then freeze."]);
   }

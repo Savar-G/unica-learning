@@ -1,0 +1,37 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CheckChoice } from "@/lib/admin-bank-check";
+import { AdminBankCheck } from "./admin-bank-check";
+
+// Workbooks > Bank check (UNI-270): the check report belongs to the working copy it read, and the page never shows it
+// beside the token of another copy.
+
+const CHOICES: CheckChoice[] = [{ value: "level", label: "The whole level", steps: [{ kind: "level" }] }];
+
+describe("AdminBankCheck", () => {
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ ok: true, problems: [], capacity: [], drawnSheets: 0 }))));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("drops the report of a check when the page loads another working copy", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-a", choices: CHOICES })));
+      await act(async () => host.querySelector("button")!.click());
+      expect(host.querySelector('[aria-label="Check result"]')?.textContent).toContain("No problems.");
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-b", choices: CHOICES })));
+      expect(host.querySelector('[aria-label="Check result"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+});

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { SectionHead } from "@/components/admin-family-page";
 import { AdminFrame } from "@/components/admin-frame";
@@ -24,6 +25,7 @@ export default async function BankCheckPage({ searchParams }: PageProps<"/admin/
     lead="Check a level of the question bank before it freezes, freeze it, and compare two frozen versions.">{body}</AdminFrame>;
   if (view === "unavailable") return frame(<p className="adm-empty" role="status">The bank could not be loaded right now. Reload the page in a minute.</p>);
   if (view === "empty") return frame(<p className="adm-empty">The bank has no level yet.</p>);
+  if (view === "unknown-level") return frame(<p className="adm-empty" role="alert">The address names a level that is not in the bank. <Link href="/admin/bank-check">Open the first level</Link>.</p>);
   const { level, levels, ready, topics, choices, snapshots, compare, picked, nextVersion, copyVersion } = view;
   return frame(<>
     <form className="adm-filters" method="get" aria-label="Pick a level">
@@ -32,7 +34,7 @@ export default async function BankCheckPage({ searchParams }: PageProps<"/admin/
     </form>
     <section className="rec-sec" aria-labelledby="bc-freeze">
       <SectionHead id="bc-freeze" title="Approval and freeze" hint={`${ready.approved} of ${ready.items} items approved at their current revision.`} />
-      {ready.ready && copyVersion !== null ? <AdminBankFreeze levelId={level.id} levelName={level.name} nextVersion={nextVersion} copyVersion={copyVersion} /> : <>
+      {ready.ready && copyVersion !== null ? <AdminBankFreeze levelId={level.id} levelName={level.levelName} nextVersion={nextVersion} copyVersion={copyVersion} /> : <>
         <p>The freeze button shows when every sheet, question, scenario and region pack is approved.</p>
         {ready.problems.length > 0 && <ul>{ready.problems.slice(0, MOST_LISTED).map((p) => <li key={p}>{p}</li>)}</ul>}
         {ready.problems.length > MOST_LISTED && <p className="rec-quiet">And {ready.problems.length - MOST_LISTED} more.</p>}

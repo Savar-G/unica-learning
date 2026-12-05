@@ -26,7 +26,7 @@ const post = (body: unknown, origin = "https://test.invalid") =>
 const LEVEL = "synth-test-rt";
 const SHEET = "rt-column-multiplication-1";
 const copyVersion = async () => String(copyToken(await fake.store!.readLevel(LEVEL)));
-const freezeBody = async (version: number, copy?: string) => ({ action: "freeze", levelId: LEVEL, copyVersion: copy ?? await copyVersion(), version });
+const freezeBody = async (version: number, copy?: string, levelName = "3") => ({ action: "freeze", levelId: LEVEL, levelName, copyVersion: copy ?? await copyVersion(), version });
 /** Version 1 as a freeze saves it, with the content hash `hash`, by `by`. */
 const saveVersion1 = (by: string, hash: string) => {
   const meta: SnapshotMeta = { id: "snap-1", level_id: LEVEL, version: 1, name: `${LEVEL}-v1`, content_hash: hash, manifest_hash: "m", min_engine_version: "1", item_count: 1, frozen_by: by, frozen_at: "2026-12-05T00:00:00Z" };
@@ -59,8 +59,9 @@ describe("POST /api/admin/bank-check", () => {
     fake.admin = true;
     expect((await POST(post(await freezeBody(1), "https://other.invalid"))).status).toBe(403);
     expect((await POST(post("not json"))).status).toBe(400);
-    expect((await POST(post({ action: "freeze", levelId: LEVEL, copyVersion: await copyVersion() }))).status).toBe(400);
-    expect((await POST(post({ action: "freeze", levelId: LEVEL, version: 1 }))).status).toBe(400);
+    expect((await POST(post({ action: "freeze", levelId: LEVEL, levelName: "3", copyVersion: await copyVersion() }))).status).toBe(400);
+    expect((await POST(post({ action: "freeze", levelId: LEVEL, levelName: "3", version: 1 }))).status).toBe(400);
+    expect((await POST(post({ action: "freeze", levelId: LEVEL, copyVersion: await copyVersion(), version: 1 }))).status).toBe(400);
     expect((await POST(post({ action: "check", levelId: LEVEL, copyVersion: await copyVersion(), sheets: ["rt-story-problems-1", SHEET] }))).status).toBe(400);
     expect(freezeLevel).not.toHaveBeenCalled();
   });
@@ -115,6 +116,16 @@ describe("POST /api/admin/bank-check", () => {
     expect(await fake.store!.readSnapshots(LEVEL)).toEqual([]);
   });
 
+  it("refuses, before it draws, a freeze of another level than the one the admin confirmed", async () => {
+    fake.store!.tables.levels.get(LEVEL)!.row.display_name = "4";
+    const readReviews = vi.spyOn(fake.store!, "readReviews");
+    const refused = await POST(post(await freezeBody(1, undefined, "3")));
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).problems).toEqual(["You confirmed a freeze of Level 3, and this level is Level 4 now. Reload the page, check the level again, and then freeze."]);
+    expect(readReviews).not.toHaveBeenCalled();
+    expect(await fake.store!.readSnapshots(LEVEL)).toEqual([]);
+  });
+
   it("freezes with freezeLevel, as the signed-in admin, and says why it refused", async () => {
     const copy = await copyVersion();
     const refused = await POST(post(await freezeBody(1, copy)));
@@ -157,20 +168,31 @@ describe("POST /api/admin/bank-check", () => {
     expect((await sameAdmin.json()).error).toContain("saved by another freeze");
     fake.store!.tables.snapshots.clear();
 
-    vi.mocked(freezeLevel).mockImplementationOnce(loseAnswer(null, { by: ME, hash: "another request" }));
-    const beforeWrite = await POST(post(await freezeBody(1)));
-    expect(beforeWrite.status).toBe(409);
-    fake.store!.tables.snapshots.clear();
 
     vi.mocked(freezeLevel).mockImplementationOnce(loseAnswer("mine", { by: "other@example.invalid", hash: "mine" }));
     const otherAdmin = await POST(post(await freezeBody(1)));
     expect(otherAdmin.status).toBe(409);
     expect((await otherAdmin.json()).error).toContain("saved by another freeze (other@example.invalid)");
 
-    vi.mocked(freezeLevel).mockRejectedValueOnce(new Error("the connection closed"));
+    vi.mocked(freezeLevel).mockImplementationOnce(loseAnswer("mine"));
     vi.spyOn(fake.store!, "readSnapshots").mockRejectedValueOnce(new Error("no answer"));
     const unknown = await POST(post(await freezeBody(2)));
     expect(unknown.status).toBe(503);
     expect((await unknown.json()).error).toBe("The freeze stopped before it ended, and the bank could not be read to see if version 2 was saved. Reload the page to see the frozen versions before you try again.");
+  });
+
+  it("says plainly that nothing was saved when the freeze stopped before its write", async () => {
+    vi.spyOn(fake.store!, "readReviews").mockRejectedValueOnce(new Error("no answer"));
+    const stopped = await POST(post(await freezeBody(1)));
+    expect(stopped.status).toBe(503);
+    expect((await stopped.json()).error).toBe("The freeze stopped before it saved anything, so nothing was saved. Try again.");
+    expect(await fake.store!.readSnapshots(LEVEL)).toEqual([]);
+  });
+
+  it("never says recovered for a request that did not write, even when another request saved the same content", async () => {
+    vi.mocked(freezeLevel).mockImplementationOnce(loseAnswer(null, { by: ME, hash: "same" }));
+    const neverWrote = await POST(post(await freezeBody(1)));
+    expect(neverWrote.status).toBe(409);
+    expect(await neverWrote.json()).toEqual({ ok: false, error: `This freeze stopped before it saved anything. The level was already frozen as version 1 by another request (${ME}). Reload the page.` });
   });
 });
