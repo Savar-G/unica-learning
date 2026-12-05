@@ -9,7 +9,8 @@ const { fakeAttemptsDb, frozenBank, importAndFreeze, JSONB_NULL, levelIdOf, mark
 const { computeAttemptV2Flags } = await import("./flags");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
-const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { queryReader, readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { isTwoBox } = await import("./test-screen");
 const { publicResult, readAttempt, startAnonymousAttempt, submitAttemptAnswer, WRITE_TRIES } = await import("./service");
 const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer } = await import("./facts-step");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
@@ -65,7 +66,7 @@ function counted(store: AssessmentV2Store) {
 }
 
 /** One store under test, its rows as the database would hold them (snake_case keys for Supabase), and a raw write of the facts column. */
-interface StoreCase { name: string; make(): { store: AssessmentV2Store; attemptRow(id: string): Record<string, unknown>; attemptCount(): number; setFacts(id: string, value: unknown): void } }
+interface StoreCase { name: string; make(): { store: AssessmentV2Store; attemptRow(id: string): Record<string, unknown>; attemptCount(): number; setFacts(id: string, value: unknown): void; own(id: string, parentId: string): void } }
 
 const CASES: StoreCase[] = [
   {
@@ -75,6 +76,7 @@ const CASES: StoreCase[] = [
       return {
         store, attemptRow: (id) => ({ ...store.attempts.get(id) }), attemptCount: () => store.attempts.size,
         setFacts: (id, value) => Object.assign(store.attempts.get(id)!, { facts: value }),
+        own: (id, parentId) => void store.attempts.set(id, { ...store.attempts.get(id)!, parentId }),
       };
     },
   },
@@ -85,6 +87,7 @@ const CASES: StoreCase[] = [
       return {
         store: supabaseAssessmentV2Store(fake.db), attemptRow: (id) => ({ ...fake.attempts.find((row) => row.id === id) }), attemptCount: () => fake.attempts.length,
         setFacts: (id, value) => Object.assign(fake.attempts.find((row) => row.id === id)!, { facts: value }),
+        own: (id, parentId) => void Object.assign(fake.attempts.find((row) => row.id === id)!, { parent_id: parentId }),
       };
     },
   },
@@ -117,7 +120,7 @@ const boxesFor = (ladder: LadderInput, questionId: string, knows: (levelId: stri
 
 /** A fresh store of one case, its clock and token counter, and a scripted child who answers to the end. */
 function harness({ make }: StoreCase) {
-  const { store, attemptRow, attemptCount, setFacts } = make();
+  const { store, attemptRow, attemptCount, setFacts, own } = make();
   const state = { clock: T0, tokens: 0 };
   const deps = () => ({ store, bankStore: bank, now: () => state.clock, newSeed: () => 7, newToken: () => `token-${++state.tokens}` });
 
@@ -137,7 +140,7 @@ function harness({ make }: StoreCase) {
     }
     return views;
   }
-  return { store, attemptRow, attemptCount, setFacts, state, deps, finishTest };
+  return { store, attemptRow, attemptCount, setFacts, own, state, deps, finishTest };
 }
 
 // A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
@@ -183,9 +186,10 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let deps: ReturnType<typeof harness>["deps"];
   let finishTest: ReturnType<typeof harness>["finishTest"];
   let setFacts: ReturnType<typeof harness>["setFacts"];
+  let own: ReturnType<typeof harness>["own"];
 
   beforeEach(() => {
-    ({ store, attemptRow, attemptCount, setFacts, state, deps, finishTest } = harness(storeCase));
+    ({ store, attemptRow, attemptCount, setFacts, own, state, deps, finishTest } = harness(storeCase));
   });
 
   it("starts with the grade only, runs to the end, and stores the placement result", async () => {
@@ -199,6 +203,9 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(JSON.stringify(row)).not.toContain("token-1");
     const twoId = levelIdOf(drafts.two);
     const views = await finishTest(started.attemptId, "token-1", (level) => level === twoId);
+    // Each open view counts the two-box questions answered before it, from the stored answers (D7).
+    const open = [started, ...views].filter((v): v is Extract<AttemptV2View, { status: "in_progress" }> => v.status === "in_progress");
+    open.forEach((v, n) => expect(v.twoBoxAnswered).toBe(open.slice(0, n).filter((before) => isTwoBox(before.question.form)).length));
     const last = views.at(-1)!;
     expect(last.status).toBe("completed");
     const read = await readAttempt({ attemptId: started.attemptId, token: "token-1", ...deps() });
@@ -316,7 +323,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const response = await startAttemptRoute(post({ grade: 5 }), open, deps);
     expect(response.status).toBe(201);
     const body = await response.json();
-    expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token"]);
+    expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token", "twoBoxAnswered"]);
     const row = attemptRow(body.attemptId);
     // A column named for a name or an email may hold only a number (resume_email_count), never text.
     expect(Object.entries(row).filter(([key, value]) => /name|email/i.test(key) && typeof value !== "number")).toEqual([]);
@@ -898,6 +905,67 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(lines[0].map((o) => o.medianMs)).toEqual([4000, 4000, 4000, 4000]);
     expect(sessions[2].answers[0].browserMs).toBe(4000);
   });
+
+  // S3 and D11: owner, another parent and no session, each with no token, a malformed one, an empty one, another
+  // attempt's and its own. A notice ("missing", "expired") holds nothing but its kind, so no attempt field reaches the page.
+  it("opens the resume page for a matching token or, with no token, only the signed-in owner; a notice carries no attempt field", async () => {
+    const closed = async () => ({ open: false, parentId: null });
+    const gate = (parentId: string | null) => async () => ({ open: true, parentId });
+    const linkDeps = () => ({ ...deps(), newToken: generateAttemptToken });
+    const started = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
+    if (!started.ok) throw new Error(started.message);
+    const attemptId = started.attemptId;
+    const OWNER = "aaaaaaaa-1111-4222-8333-444444444444";
+    const OTHER = "bbbbbbbb-1111-4222-8333-444444444444";
+    own(attemptId, OWNER);
+    const address = {
+      absent: { attempt: attemptId },
+      malformed: { attempt: attemptId, token: "short" },
+      empty: { attempt: attemptId, token: "" },
+      mismatched: { attempt: attemptId, token: generateAttemptToken() },
+      current: { attempt: attemptId, token: started.token },
+    };
+    const page = (key: keyof typeof address, parentId: string | null) => resumePageState(new URLSearchParams(address[key]), gate(parentId), linkDeps);
+    const view = expect.objectContaining({ status: "in_progress", attemptId, answeredCount: 0, twoBoxAnswered: 0 });
+    const missing = { kind: "missing" };
+    const grid: [string | null, keyof typeof address, unknown][] = [
+      [OWNER, "absent", { kind: "test", attemptId, token: null, view }],
+      [OWNER, "malformed", missing],
+      [OWNER, "empty", missing],
+      [OWNER, "mismatched", missing],
+      [OWNER, "current", { kind: "test", attemptId, token: started.token, view }],
+      [OTHER, "absent", { kind: "tab", attemptId }],
+      [OTHER, "malformed", missing],
+      [OTHER, "empty", missing],
+      [OTHER, "mismatched", missing],
+      [OTHER, "current", { kind: "test", attemptId, token: started.token, view }],
+      [null, "absent", { kind: "tab", attemptId }],
+      [null, "malformed", missing],
+      [null, "mismatched", missing],
+      [null, "current", { kind: "test", attemptId, token: started.token, view }],
+    ];
+    for (const [parentId, key, expected] of grid) expect(await page(key, parentId), `${parentId} ${key}`).toEqual(expected);
+    expect(await resumePageState(new URLSearchParams(address.current), closed, linkDeps)).toBeNull();
+    expect(await resumePageState(new URLSearchParams({ attempt: "not-a-uuid", token: started.token }), gate(OWNER), linkDeps)).toEqual(missing);
+    // The page's query: a repeated token is refused, never read as no token (which would open the owner's test).
+    expect(await resumePageState(queryReader({ attempt: attemptId, token: [started.token, started.token] }), gate(OWNER), linkDeps)).toEqual(missing);
+    expect(await resumePageState(queryReader({ attempt: attemptId }), gate(OWNER), linkDeps)).toEqual({ kind: "test", attemptId, token: null, view });
+
+    // A finished attempt opens its End screen with only its id (for this device's first name).
+    const done = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
+    if (!done.ok) throw new Error(done.message);
+    await finishTest(done.attemptId, done.token, () => true);
+    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId });
+
+    // Past its window: the expired notice, still only for a matching token or the owner.
+    state.clock += 25 * HOUR;
+    for (const parentId of [OWNER, OTHER, null]) {
+      expect(await page("current", parentId)).toEqual({ kind: "expired" });
+      expect(await page("mismatched", parentId)).toEqual(missing);
+    }
+    expect(await page("absent", OWNER)).toEqual({ kind: "expired" });
+    expect(await page("absent", OTHER)).toEqual({ kind: "tab", attemptId });
+  }, 60_000);
 });
 
 describe("request body limit", () => {

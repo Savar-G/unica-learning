@@ -63,6 +63,7 @@ describe("the checked question of a row that two people entered", () => {
     ["two answers that differ", entered([{ by: "Ana", answer: ["2", "4"] }, { by: "Ben", answer: ["1", "2"] }], "fraction"), 'Ana entered "2, 4" and Ben entered "1, 2", so its answer is not checked'],
     ["a fraction that is not in lowest terms", entered([{ by: "Ana", answer: ["2", "4"] }, { by: "Ben", answer: ["2", "4"] }], "fraction", { lowestTerms: true }), 'its answer is "2, 4", which is not in lowest terms'],
     ["an answer that is not a number", entered([{ by: "Ana", answer: ["x"] }, { by: "Ben", answer: ["x"] }]), 'its answer is "x", which is not one number in one box'],
+    ["an answer longer than the pad takes", entered([{ by: "Ana", answer: ["1234567890"] }, { by: "Ben", answer: ["1234567890"] }]), 'its answer is "1234567890", which has more than 9 digits in a box, more than the test pad takes'],
     ["a quotient with no remainder box", entered([{ by: "Ana", answer: ["9"] }, { by: "Ben", answer: ["9"] }], "quotient_remainder"), 'its answer is "9", which is not a quotient and a remainder in two boxes'],
   ])("refuses %s", (_name, row, problem) => expect(problemOf(row)).toBe(problem));
 });

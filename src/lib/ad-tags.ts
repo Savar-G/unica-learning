@@ -20,7 +20,7 @@
 // Pure apart from getAdTags and its browser helpers: createAdTags takes its browser parts, so tests use fakes.
 import { getConsent, subscribeConsent, type ConsentState } from "@/lib/consent";
 import { PLANS } from "@/lib/site";
-import { redactPathTokens } from "@/lib/url-tokens";
+import { CHILD_PAGES, redactPathTokens } from "@/lib/url-tokens";
 
 export interface AdConfig {
   metaPixelId: string | null;
@@ -55,9 +55,6 @@ export function adConfig(
   };
 }
 
-// The pages a child uses: the start screen the parent hands over (/account/start/<child>), the test
-// (/account/test/<child>), and the desk with its Forgot PIN screen and page QR codes (/tutor, /tutor/p/<token>, #301).
-const CHILD_PAGES = /^\/(?:account\/(?:start|test|scan)|tutor)(?:\/|$)/i;
 // Pages whose address can hold a sign-in or unsubscribe token, the admin area, and the family's account settings, workbooks and progress (#544):
 // no ad tags there either.
 const PRIVATE_PAGES = /^\/(?:admin|api|auth|sign-in|unsubscribe|account\/(?:settings|workbooks|progress))(?:\/|$)/i;

@@ -56,6 +56,8 @@ const MAX_PROMPT = 200;
 const MAX_PERSON = 200;
 const WHOLE = /^\d+$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
+/** The most digits a box of an answer has: what the test pad takes (MAX_BOX_DIGITS in test-screen.ts, UNI-321). */
+export const MAX_ANSWER_DIGITS = 9;
 
 export const isShapeRow = (row: TestRow): row is ShapeTestRow => Object.hasOwn(row, "shape");
 /** What a child sees, as a key: the text with no space. */
@@ -121,6 +123,8 @@ function boxesOf(values: readonly string[], form: TestForm, lowestTerms: boolean
   const [top, bottom] = values;
   const fits = values.length === BOXES[form] && (form === "number" ? NUMBER.test(top) : WHOLE.test(top) && WHOLE.test(bottom) && (form !== "fraction" || Number(bottom) > 0));
   if (!fits) return `which is not ${FORM_WORDS[form]}`;
+  // A longer answer could never be typed on the test pad.
+  if (values.some((box) => box.replace(/\D/g, "").length > MAX_ANSWER_DIGITS)) return `which has more than ${MAX_ANSWER_DIGITS} digits in a box, more than the test pad takes`;
   if (lowestTerms && greatestCommonDivisor(Number(top), Number(bottom)) !== 1) return "which is not in lowest terms";
   return [...values];
 }

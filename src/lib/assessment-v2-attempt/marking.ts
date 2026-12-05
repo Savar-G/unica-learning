@@ -46,28 +46,50 @@ export function gcd(a: bigint, b: bigint): bigint {
 
 const boxesError = (count: number, got: number) => ({ ok: false as const, error: `This answer needs ${count} box${count === 1 ? "" : "es"}, not ${got}.` });
 
+type AnswerForm = QuestionAnswer["form"];
+/** The child's boxes read as their form's numbers, or why the form cannot mark them. Needs no answer key. */
+type ReadBoxes = { ok: true; number: Decimal } | { ok: true; whole: [bigint, bigint] } | { ok: false; error: string };
+
+function readBoxes(form: AnswerForm, boxes: readonly string[]): ReadBoxes {
+  if (!Array.isArray(boxes) || boxes.some((box) => typeof box !== "string")) return { ok: false, error: "Each box must be text." };
+  if (form === "number") {
+    if (boxes.length !== 1) return boxesError(1, boxes.length);
+    const number = decimalOf(boxes[0]);
+    return number ? { ok: true, number } : { ok: false, error: "Write a number." };
+  }
+  if (boxes.length !== 2) return boxesError(2, boxes.length);
+  const [first, second] = boxes.map(integerOf);
+  if (first === null || second === null) return { ok: false, error: "Write a whole number in each box." };
+  if (form === "fraction" && second === ZERO) return { ok: false, error: "The bottom number cannot be 0." };
+  if (form === "quotient_remainder" && second < ZERO) return { ok: false, error: "The remainder cannot be negative." };
+  return { ok: true, whole: [first, second] };
+}
+
+/**
+ * Why the form cannot mark these boxes, or null when it can. The child's screen enables Submit only on null, so the pad
+ * and the marking accept exactly the same answers (UNI-321 D13).
+ */
+export function boxesProblem(form: AnswerForm, boxes: readonly string[]): string | null {
+  const read = readBoxes(form, boxes);
+  return read.ok ? null : read.error;
+}
+
 export function markAnswerV2(submittedBoxes: readonly string[], expected: QuestionAnswer): MarkV2 {
-  if (!Array.isArray(submittedBoxes) || submittedBoxes.some((box) => typeof box !== "string")) return { ok: false, error: "Each box must be text." };
-  if (expected.form === "number") {
-    if (submittedBoxes.length !== 1) return boxesError(1, submittedBoxes.length);
-    const given = decimalOf(submittedBoxes[0]);
-    if (!given) return { ok: false, error: "Write a number." };
+  const read = readBoxes(expected.form, submittedBoxes);
+  if (!read.ok) return read;
+  if ("number" in read) {
     const key = decimalOf(expected.boxes[0] ?? "");
     if (!key) return { ok: false, error: "The question's answer is not a number." };
-    return { ok: true, right: sameDecimal(given, key), normalized: [decimalText(given)] };
+    return { ok: true, right: sameDecimal(read.number, key), normalized: [decimalText(read.number)] };
   }
-  if (submittedBoxes.length !== 2) return boxesError(2, submittedBoxes.length);
-  const [first, second] = submittedBoxes.map(integerOf);
+  const [first, second] = read.whole;
   const [keyFirst, keySecond] = expected.boxes.map(integerOf);
-  if (first === null || second === null) return { ok: false, error: "Write a whole number in each box." };
   if (keyFirst === null || keySecond === null || keyFirst === undefined || keySecond === undefined) return { ok: false, error: "The question's answer is not in its form." };
   const normalized = [first.toString(), second.toString()];
   if (expected.form === "fraction") {
-    if (second === ZERO) return { ok: false, error: "The bottom number cannot be 0." };
     const equal = first * keySecond === keyFirst * second;
     const lowest = !expected.lowestTerms || (second > ZERO && gcd(first, second) === ONE);
     return { ok: true, right: equal && lowest, normalized };
   }
-  if (second < ZERO) return { ok: false, error: "The remainder cannot be negative." };
   return { ok: true, right: first === keyFirst && second === keySecond, normalized };
 }
