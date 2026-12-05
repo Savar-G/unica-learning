@@ -76,8 +76,8 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
   const ink: Ink[] = [];
   const areas: Region[] = [];
   tokens.forEach((token, i) => {
-    const { text: rect, area } = cells[i];
-    if ("text" in token && rect) ink.push(text(rect, token.text, size, REGULAR, "center"));
+    const { text: rect, area, align = "center" } = cells[i];
+    if ("text" in token && rect) ink.push(text(rect, token.text, size, REGULAR, align));
     if ("blank" in token && area) areas.push(...areaRegions(make, area, token.blank));
   });
   return { ink, areas };
