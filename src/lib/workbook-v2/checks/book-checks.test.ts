@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
-import { bookCheckInput, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
+import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
 import { exampleInk } from "../layout/build-pages";
 import { TEMPLATES } from "../layout/templates";
-import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Region } from "../contract";
+import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
 import { openRenderer } from "../render/typst";
-import type { Rendering } from "../renderer";
+import type { Renderer, Rendering } from "../renderer";
 import { SHAPES } from "../shapes";
 import { questionKey, type Shape } from "../shapes/shape";
 import type { SnapshotRow, SnapshotSheet, TemplateLibrary } from "../bank/snapshot";
@@ -579,6 +579,13 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const library: TemplateLibrary = new Map([...TEMPLATES, ["facts-2x10", { ...base, sides: { front: side("front"), back: side("back") } }]]);
       const supplied = plannedOf(input, library);
       expect(await checked(supplied)).toEqual([]);
+      // The plan reads a frozen copy of the supplied template: a later change to the library or to the plan's template
+      // cannot make the template agree with a page, and the caller's own objects stay as they were.
+      const read = supplied.source.sheets[0].sheet.front.template;
+      expect(read).not.toBe(library.get("facts-2x10"));
+      expect(read).toEqual(library.get("facts-2x10"));
+      expect(() => { read.sides.front.places[10].slot.x -= 4; }).toThrow(TypeError);
+      expect(Object.isFrozen(library.get("facts-2x10")!.sides.front.places[10].slot)).toBe(false);
       // The pages of the built-in grid do not stand where the supplied plan puts them: the right column is 4 points off.
       const builtIn = plannedOf(input);
       const findings = await checked(supplied, builtIn.pages);
@@ -594,6 +601,46 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const findings = await checked(planned, [low, back]);
       expect(places(findings)).toEqual([["level", "page-template", front.page, "example"]]);
       expect(findings[0].message).toMatch(/^the example panel is at \([\d.]+, 142, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 82, [\d.]+ by [\d.]+\)$/);
+    });
+
+    /**
+     * A typesetter that changes rectangles of the pages in place before it draws them, as a careless step after planning
+     * would: each rectangle object once, wherever the page holds it (a region and its ink may hold the same one).
+     */
+    const changingInPlace = (pick: (pages: readonly PageModel[]) => Region[], change: (rect: Rect) => void): Renderer => {
+      const fake = fakeRenderer();
+      return { ...fake, render: (pages) => {
+        for (const rect of new Set(pick(pages).flatMap((r) => [r.rect, ...r.ink.map((ink) => ink.rect)]))) change(rect);
+        return fake.render(pages);
+      } };
+    };
+    const builtPlaces = async (input: BuildInput, renderer: Renderer) => {
+      const result = await buildBook(input, renderer, PART_OF_BOOK);
+      return { status: result.status, places: result.status === "failed" ? places(result.findings ?? []) : [], findings: result.status === "failed" ? result.findings ?? [] : [] };
+    };
+
+    it("stops the worked example of example-facts-2x7-open and its label moved 60 points down in place on the page model", async () => {
+      const input = shortFactsInput("example-facts-2x7-open");
+      const [front] = plannedOf(input).pages;
+      const built = await builtPlaces(input, changingInPlace((pages) => pages[0].regions.filter((r) => r.role === "example"), (rect) => { rect.y += 60; }));
+      expect(built.places).toEqual([["level", "page-template", front.page, "example"]]);
+      expect(built.findings[0].message).toMatch(/^the example panel is at \([\d.]+, 142, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 82, [\d.]+ by [\d.]+\)$/);
+      // The template, and the boxed sheet that it comes from, keep their panel.
+      for (const id of ["example-facts-2x7-open", "example-facts-2x7"]) expect(TEMPLATES.get(id)!.sides.front.example!.y, id).toBe(82);
+    });
+
+    it.each([
+      ["a slot 1 point taller (140 to 141)", ["slot"], (rect: Rect) => { rect.h += 1; }],
+      ["an answer area and its reach 4 points wider", ["answer", "reach"], (rect: Rect) => { rect.w += 4; }],
+    ] as const)("stops a stack of example-columns-2x3 with %s in place on the page model", async (_name, roles, change) => {
+      const input = exampleSheetInput("example-columns-2x3");
+      const [front] = plannedOf(input).pages;
+      const first = (page: PageModel) => page.regions.find((r) => r.role === "slot")!.item;
+      const pick = (pages: readonly PageModel[]) => pages[0].regions.filter((r) => r.item === first(pages[0]) && (roles as readonly string[]).includes(r.role));
+      const number = plannedOf(input).items.find((item) => item.id === first(front))!.number;
+      if (roles[0] === "slot") expect(pick([front])[0].rect.h).toBe(140);
+      const built = await builtPlaces(input, changingInPlace(pick, change));
+      expect(built.places).toEqual([["level", "page-template", front.page, `slot-${number}`]]);
     });
 
     it("finds the worked example of each side of every example template only in its planned place", () => {

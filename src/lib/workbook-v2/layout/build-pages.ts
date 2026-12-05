@@ -1,6 +1,7 @@
 // Puts the content of a sheet into the rectangles of its templates. It decides no position of its own.
 import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { lineGraphOf } from "../line-graph";
@@ -231,7 +232,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const timeLog = startsDay && side === "front" ? timeLogOf(frame, at("time-log")) : null;
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { heading, footer, marks } = frame;
-  return {
+  // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
+  // change to the template that the checks judge it by.
+  return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
     regions: [
@@ -246,7 +249,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       ...(timeLog ? [timeLog.region] : []),
     ],
     captures: timeLog ? [timeLog.capture] : [],
-  };
+  });
 }
 
 export function buildPages(sheets: readonly PlannedSheet[]): PagesResult {

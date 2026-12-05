@@ -5,7 +5,7 @@ import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
-import { factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
+import { exampleSheetBook, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
@@ -91,6 +91,25 @@ describe("the two pages of a sheet", () => {
 
   it("never print an answer", () => {
     for (const page of pages()) for (const answer of regions(page, "answer")) expect(answer.ink.map((i) => i.kind)).toEqual(["outline"]);
+  });
+
+  it("hold no object of a template, and no object twice, so that a change to a page changes no template and no other rectangle", () => {
+    const parts = (value: unknown): object[] => (value && typeof value === "object" ? [value, ...Object.values(value).flatMap(parts)] : []);
+    const ofTemplates = new Set([...TEMPLATES.values()].flatMap(parts));
+    const books = [goodPages(), exampleSheetBook().pages, shortFactsBook("example-facts-2x7-open").pages, shortFactsBook("facts-2x10", 20).pages, inventedBook().pages];
+    for (const page of books.flat()) {
+      const own = parts(page);
+      expect(own.filter((part) => ofTemplates.has(part)), page.id).toEqual([]);
+      expect(new Set(own).size, page.id).toBe(own.length);
+    }
+    // The panel of a worked example is a copy of the template's rectangle, and its border has a copy of its own.
+    const [front] = shortFactsBook("example-facts-2x7-open").pages;
+    const panel = one(front, "example");
+    const planned = TEMPLATES.get("example-facts-2x7-open")!.sides.front.example!;
+    expect(panel.rect).toEqual(planned);
+    expect(panel.rect).not.toBe(planned);
+    expect(panel.ink[0].rect).toEqual(panel.rect);
+    expect(panel.ink[0].rect).not.toBe(panel.rect);
   });
 
   it("have ids that no other rectangle of the book has", () => {

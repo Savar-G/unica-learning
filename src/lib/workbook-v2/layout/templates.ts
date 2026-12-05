@@ -2,6 +2,7 @@
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { deepFrozen } from "./copies";
 import { openVariant, withExample } from "./variants";
 
 export interface PageFrame {
@@ -500,8 +501,8 @@ const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
-/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. */
-export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, t]));
+/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
+export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /**
  * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
  * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).

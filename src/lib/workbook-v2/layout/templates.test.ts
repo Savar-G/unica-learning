@@ -121,6 +121,16 @@ describe("every template", () => {
     expect([back.frame.qr.y, back.frame.qr.w, back.frame.qr.h]).toEqual([front.frame.qr.y, front.frame.qr.w, front.frame.qr.h]);
   });
 
+  it("is frozen with all its parts, so that a change in place throws and cannot move a page that the checks judge by it", () => {
+    const parts = (value: unknown): object[] => (value && typeof value === "object" ? [value, ...Object.values(value).flatMap(parts)] : []);
+    for (const template of ALL) expect(parts(template).every((part) => Object.isFrozen(part)), template.id).toBe(true);
+    const example = TEMPLATES.get("example-facts-2x7-open")!;
+    expect(() => { example.sides.front.example!.y += 60; }).toThrow(TypeError);
+    expect(() => { TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h = 141; }).toThrow(TypeError);
+    expect(() => { example.sides.back.places.push(example.sides.back.places[0]); }).toThrow(TypeError);
+    expect([example.sides.front.example!.y, TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h, example.sides.back.places.length]).toEqual([82, 140, 14]);
+  });
+
   it("with no answer boxes has the rectangles of its template, and prints nothing in its answer areas", () => {
     for (const template of ALL.filter((t) => t.open)) {
       const boxed = TEMPLATES.get(template.id.replace(/-open$/, ""));
