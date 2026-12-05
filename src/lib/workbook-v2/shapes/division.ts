@@ -25,11 +25,15 @@ const SAY = {
 /** One digit of the quotient: the part of the dividend that is divided, how many times the divisor fits, and what is left. */
 interface Place { part: number; times: number; rest: number; next: number | null }
 
-/** The places of the quotient, from the left. The first two digits are used together when the first one is too small. */
+/** The places of the quotient, from the first prefix large enough to divide. */
 export function placesOf(dividend: number, divisor: number): Place[] {
   const digits = [...String(dividend)].map(Number);
-  const first = digits[0] < divisor && digits.length > 1 ? 1 : 0;
-  let rest = first === 1 ? digits[0] : 0;
+  let first = 0;
+  let rest = 0;
+  while (first + 1 < digits.length && rest * 10 + digits[first] < divisor) {
+    rest = rest * 10 + digits[first];
+    first++;
+  }
   return digits.slice(first).map((digit, i): Place => {
     const part = rest * 10 + digit;
     const times = Math.floor(part / divisor);
@@ -52,7 +56,13 @@ export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
   const places = placesOf(dividend, divisor);
   const digits = String(dividend).length;
   const steps: Step[] = [];
-  if (places.length > 1 && places.length < digits) steps.push({ text: `${SAY.less(Math.floor(places[0].part / 10), divisor)}, ${SAY.together(places[0].part)}`, marks: [] });
+  const skipped = digits - places.length;
+  if (digits > 2) {
+    const text = String(dividend);
+    for (let end = 1; end <= skipped; end++) {
+      steps.push({ text: `${SAY.less(Number(text.slice(0, end)), divisor)}, ${SAY.together(Number(text.slice(0, end + 1)))}`, marks: [] });
+    }
+  }
   let row = 0;
   places.forEach(({ part, times, rest, next }, i) => {
     const place = places.length - 1 - i;
@@ -64,7 +74,8 @@ export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
     row += 1;
     steps.push({ text: `${divisor} × ${times} = ${times * divisor}, ${SAY.tooMuch(divisor, times + 1)}, ${SAY.write(times)}`, marks: [quotient, ...product.map((d, at) => mark("product", row, place + product.length - 1 - at, d))] });
     row += 1;
-    steps.push({ text: `${part} - ${times * divisor} = ${rest}${down}`, marks: [mark("rest", row, place, rest), ...downMark()] });
+    const left = [...String(rest)];
+    steps.push({ text: `${part} - ${times * divisor} = ${rest}${down}`, marks: [...left.map((digit, at) => mark("rest", row, place + left.length - 1 - at, digit)), ...downMark()] });
   });
   return [...steps, { text: end, marks: [] }];
 }
