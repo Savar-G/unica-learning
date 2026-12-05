@@ -106,6 +106,7 @@ function space(limits: Limits) {
   return {
     count: size(runs),
     at(index: number) {
+      if (!Number.isSafeInteger(index) || index < 0) throw new RangeError("division item index is outside the pool");
       for (const run of runs) {
         if (index < run.count) return item(dividendAt(run, index), run.divisor, limits);
         index -= run.count;

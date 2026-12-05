@@ -45,6 +45,17 @@ describe("buildShapeMap", () => {
         { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
       ],
     ],
+    [
+      "bracket division by two digits with written work",
+      arith("div", 240, 20),
+      "bracket",
+      "mapped",
+      "div.two-digit-bracket",
+      [
+        { position: "above_bracket", cue: null, answer: "12", answer_source: "computed" },
+        { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
+      ],
+    ],
     ["a dividend of four digits", arith("div", 1000, 4), "bracket", "capability_gap", null],
     ["a division by ten in a bracket (0 work lines)", arith("div", 70, 10), "bracket", "mapped", "div.fact"],
     ["a missing factor", { kind: "missing", op: "mul", operands: [2, null], result: 6 }, "horizontal", "mapped", "missing.factor"],

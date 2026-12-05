@@ -158,7 +158,10 @@ export const divTwoDigitRegistration: ShapeRegistration = {
     { name: "exact division", limits: { ...only(24, 119, 121), remainder: "none" }, questions: [q("24)120")] },
     { name: "rounded divisor overestimates by one", limits: { ...only(24, 119, 121), estimate: "one-high" }, questions: [q("24)119 R"), q("24)120 R"), q("24)121 R")] },
   ],
-  witnesses: witnesses.map(([limit, fields, inside, outside]) => ({ limit, limits: { ...wide, ...fields }, inside: q(inside), outside: q(outside) })),
+  witnesses: [
+    ...witnesses.map(([limit, fields, inside, outside]) => ({ limit, limits: { ...wide, ...fields }, inside: q(inside), outside: q(outside) })),
+    { limit: "dividend", limits: only(50, 60, 109), inside: q("50)99 R"), outside: q("50)59 R") },
+  ],
   harder: [{ name: "a larger dividend", easier: q("24)120 R"), harder: q("24)245 R") }],
   examples: [{
     name: "a two-digit remainder",

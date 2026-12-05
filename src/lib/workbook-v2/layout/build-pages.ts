@@ -93,12 +93,14 @@ function tokenRegions(make: MakeRegion, place: TokenPlace, { face }: LaidOut): R
 function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "bracket") throw new Error("a bracket has two numbers");
   const { ink, areas } = tokenInk(make, place.above, face.above, 18);
+  // Keep divisor and dividend on one baseline. Two-digit divisors need more room in the same box.
+  const digitSize = Number(face.outside) > 10 ? 20 : 22;
   return [
     make("question", place.question, [
       ...ink,
-      text(place.outside, face.outside, 22, REGULAR, "right"),
+      text(place.outside, face.outside, digitSize, REGULAR, "right"),
       text(place.sign, BRACKET_SIGN, 30, REGULAR, "center"),
-      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, 22, REGULAR, "center")),
+      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, digitSize, REGULAR, "center")),
       fill(place.line),
     ]),
     ...areas,

@@ -11,7 +11,11 @@ const answerSize = (parts: Answer["parts"]): number => parts.reduce((most, part)
 export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
   const answer = answerSize(parts);
   if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
-  if (face.kind === "bracket") return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": answer, "lines of work": face.workLines };
+  if (face.kind === "bracket") {
+    // A remainder box must have room for every remainder of its divisor's width, including zero.
+    const bracketAnswer = face.above.some((token) => "blank" in token && token.blank === "remainder") ? Math.max(answer, face.outside.length) : answer;
+    return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": bracketAnswer, "lines of work": face.workLines };
+  }
   // A figure asks only for its bars, so that the question with the most bars is the largest one: each bar holds any number
   // that a shape prints there, and the bank check measures each one. The page rules check the width of the answer area.
   if (face.kind === "figure") return { bars: face.figure.parts.length };
