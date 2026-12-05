@@ -116,6 +116,27 @@ describe("npm run reference:prep", () => {
     expect(err).toContainEqual(expect.stringContaining("missing-pages.json is not what code builds"));
   });
 
+  it("moves only the confirmed review step out of the outstanding list", async () => {
+    await buildAll();
+    const before = readOut<MissingReport>(FILES.missing);
+    const gap = before.steps.find((step) => step.topic === 1 && step.kind === "no_method");
+    if (!gap) throw new Error("Expected an earlier-practice gap");
+    const registry = {
+      kind: "level_worked_examples", unicaLevel: "9", examples: [],
+      priorReviewSkip: { confirmedOn: "2026-01-01", steps: [{ topic: gap.topic, step: gap.step }] },
+    };
+    writeOut(FILES.examples, registry);
+    expect(await build("--review-topics", "1,2")).toBe(0);
+    const after = readOut<MissingReport>(FILES.missing);
+    expect(after.steps).toEqual(before.steps.filter((step) => step !== gap));
+    expect(after.skipped).toEqual([{ ...gap, confirmedOn: "2026-01-01" }]);
+    expect(after.counts).toMatchObject({ noMethod: before.counts.noMethod - 1, skipped: 1 });
+    expect(await validate("--review-topics", "1,2")).toBe(0);
+    expect(await build("--review-topics", "2")).toBe(1);
+    expect(err).toContainEqual(expect.stringContaining("expected a known step from a prior-level review topic"));
+    expect(readOut<MissingReport>(FILES.missing)).toEqual(after);
+  });
+
   it("validate stops when a page record changed after the method records were drafted", async () => {
     await buildAll();
     writeFileSync(join(dir("final"), "demo-Z-5a.json"), JSON.stringify(makePage("5a", { title: titleOf(1), items: [makeItem(1, add(41, 7))] })));

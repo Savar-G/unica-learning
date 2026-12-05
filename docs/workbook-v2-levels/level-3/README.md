@@ -12,7 +12,7 @@ These files hold only Unica's own words: topic codes and working titles, page an
 | `ladders.json` | 400 approved basis lines (20 topics × 10 sheets × front and back) | LV3a and LV3b |
 | `ladders.md` | The page of the ladder | `build-reports` |
 | `missing-pages.json` / `.md` | The steps with no worked method, the missing openers, and the sides with no photo, each with the action to fill it | `build-reports` |
-| `worked-examples.json` | IDs and step keys for approved Unica worked examples | review decisions |
+| `worked-examples.json` | Approved Unica worked-example IDs and confirmed prior-review skips | review decisions |
 | `shape-map.json` / `.md` | Each verified source item checked against the B2 shapes and faces of today | `build-reports` |
 | `approvals.json` | Approved titles, standards tags, ladder decisions, and the resolution for each missing method and opener | LV3b |
 
@@ -41,4 +41,4 @@ npm run reference:prep -- validate --records <records> --methods <methods> --out
 npm run reference:prep -- check-private --out $O --source kumon --records <records> --methods <methods>
 ```
 
-After a change to `ladders.json` or to the records, run `build-reports` with the same options as `validate`, then `validate` and `check-private` again.
+After a change to approvals in `worked-examples.json`, to `ladders.json`, or to the records, run `build-reports` with the same options as `validate`, then `validate` and `check-private` again.

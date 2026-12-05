@@ -87,7 +87,7 @@ export interface MissingStep {
   pages: string[];
   hints: GapHint[];
   highlights: string[];
-  // The topic is a review of an earlier level: its steps may be skipped if the founders confirm.
+  // The topic is a review of an earlier level: its worked-example gaps may be skipped if Cedric confirms.
   priorLevelReview: boolean;
   neededToFill: string;
 }
@@ -108,6 +108,16 @@ export interface WorkedExampleApproval {
   approvedOn: string;
 }
 
+export interface PriorReviewSkip {
+  confirmedOn: string;
+  steps: Pick<MissingStep, "topic" | "step">[];
+}
+
+export interface WorkedExampleDecisions {
+  examples: WorkedExampleApproval[];
+  priorReviewSkip?: PriorReviewSkip;
+}
+
 // A step with no method of the records that an approved Unica worked example fills.
 export interface FilledStep {
   topic: number;
@@ -125,10 +135,11 @@ export interface MissingReport extends LevelKey {
   steps: MissingStep[];
   // Only when the level has worked-examples.json.
   filled?: FilledStep[];
+  skipped?: (MissingStep & { confirmedOn: string })[];
   openers: MissingPage[];
   aSides: MissingPage[];
   bSides: MissingPage[];
-  counts: { noMethod: number; stepNotKnown: number; filled?: number; openers: number; aSides: number; bSides: number };
+  counts: { noMethod: number; stepNotKnown: number; filled?: number; skipped?: number; openers: number; aSides: number; bSides: number };
 }
 
 export const FORM_STATUSES = ["mapped", "missing_shape", "capability_gap"] as const;

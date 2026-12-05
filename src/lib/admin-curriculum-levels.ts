@@ -42,7 +42,11 @@ function levelThree(): CurriculumLevelData {
       topic: l.topic, sheet: l.sheet, side: l.side === "b" ? "b" : "a", unicaPage: l.unicaPage,
       role: l.role as LadderRole, kind: l.kind as LadderKind, step: l.step,
     })),
-    steps: missing.steps.map((s) => ({ topic: s.topic, words: s.words, pages: s.pages.map(sheetCode), priorLevelReview: s.priorLevelReview, neededToFill: s.neededToFill })),
+    // Keep the skipped steps available if Cedric withdraws his confirmation.
+    steps: [...missing.steps, ...missing.skipped].map((s) => ({
+      topic: s.topic, words: s.words, pages: s.pages.map(sheetCode),
+      priorLevelReview: s.priorLevelReview && s.kind === "no_method", neededToFill: s.neededToFill,
+    })),
     openers: missing.openers.map((o) => ({ topic: o.topic, sheet: sheetCode(o.ref) })),
     shapeGaps,
     reviewTopics: missing.reviewTopics,

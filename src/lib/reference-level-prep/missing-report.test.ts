@@ -47,10 +47,10 @@ describe("buildMissingReport", () => {
     );
   });
 
-  it("marks the steps of review topics as steps that the founders may skip", () => {
+  it("marks the steps of review topics as steps that Cedric may skip", () => {
     const { report } = build(demoLevel(), [1]);
     const [first, second] = report.steps;
-    expect(first).toMatchObject({ topic: 1, priorLevelReview: true, neededToFill: expect.stringMatching(/if both founders confirm, skip this step/) });
+    expect(first).toMatchObject({ topic: 1, priorLevelReview: true, neededToFill: expect.stringMatching(/Cedric can confirm skipping this step/) });
     expect(second).toMatchObject({ topic: 2, priorLevelReview: false });
     expect(second.neededToFill).not.toMatch(/skip/);
   });
