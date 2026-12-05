@@ -14,17 +14,23 @@ import { CapacityTable } from "@/components/admin-bank-check";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
 interface FreezeAnswer { ok?: boolean; error?: string; problems?: string[]; version?: number; capacity?: SheetCapacity[]; warnings?: string[]; recovered?: boolean }
+/** `name` and `sent` are the level name and version that the confirmation showed, kept with the answer, so a refresh that
+ * loads another name or version never changes what the result says was saved. */
+interface Shown { answer: FreezeAnswer; name: string; sent: number }
 
 /** `levelName` is the raw level name (display_name) of the row that `copyVersion` covers. */
 export function AdminBankFreeze({ levelId, levelName: raw, nextVersion, copyVersion }: { levelId: string; levelName: string; nextVersion: number; copyVersion: string }) {
   const levelName = levelLabel(raw);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [answer, setAnswer] = useState<FreezeAnswer | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const answer = shown?.answer ?? null;
   const freeze = async () => {
     if (!window.confirm(`Freeze ${levelName} as version ${nextVersion}? A frozen version can never be changed or deleted.`)) return;
+    const [name, sent] = [levelName, nextVersion];
+    const setAnswer = (got: FreezeAnswer) => setShown({ answer: got, name, sent });
     setBusy(true);
-    setAnswer(null);
+    setShown(null);
     try {
       const res = await fetch("/api/admin/bank-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "freeze", levelId, levelName: raw, copyVersion, version: nextVersion }) });
       const got = await res.json().catch(() => null) as FreezeAnswer | null;
@@ -38,9 +44,9 @@ export function AdminBankFreeze({ levelId, levelName: raw, nextVersion, copyVers
       <button type="button" className="btn adm-btn" disabled={busy} onClick={freeze}>{busy ? "Freezing" : `Freeze ${levelName} as version ${nextVersion}`}</button>
     </div>
     {busy && <p role="status">The freeze checks and draws every sheet again. It can take a few minutes. Keep this page open.</p>}
-    {answer?.ok && <p role="status">{answer.recovered
-      ? `${levelName} version ${answer.version} is saved with the content that this freeze sent. The answer was lost, so the capacity report does not show here.`
-      : `Saved ${levelName} version ${answer.version}.`}</p>}
+    {shown && answer?.ok && <p role="status">{answer.recovered
+      ? `${shown.name} version ${answer.version ?? shown.sent} is saved with the content that this freeze sent. The answer was lost, so the capacity report does not show here.`
+      : `Saved ${shown.name} version ${answer.version ?? shown.sent}.`}</p>}
     {answer && !answer.ok && <div role="alert" className="adm-note">
       {answer.error ?? "The freeze found problems. Nothing was saved."}
       {answer.problems && <ul>{answer.problems.map((p) => <li key={p}>{p}</li>)}</ul>}

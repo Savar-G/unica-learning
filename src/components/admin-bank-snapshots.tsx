@@ -27,21 +27,24 @@ function Changes({ view }: { view: CompareView }) {
 interface Picked { from: number | null; to: number | null; problem: string | null }
 
 export function AdminBankSnapshots({ levelId, snapshots, compare, picked }: { levelId: string; snapshots: readonly SnapshotMeta[]; compare: CompareView | null; picked: Picked }) {
-  if (snapshots.length === 0) return <p className="adm-empty">No version of this level is frozen yet.</p>;
+  // An address that cannot compare shows why, whatever the number of frozen versions.
+  const problem = picked.problem && <p role="alert" className="adm-note">{picked.problem}</p>;
+  if (snapshots.length === 0) return <>{problem}<p className="adm-empty">No version of this level is frozen yet.</p></>;
   const newest = [...snapshots].sort((a, b) => b.version - a.version);
   return <>
     <table className="adm-table">
       <thead><tr><th scope="col">Version</th><th scope="col">Frozen by</th><th scope="col">When (Pacific)</th><th scope="col">Items</th></tr></thead>
       <tbody>{newest.map((s) => <tr key={s.id}><th scope="row">{s.version}</th><td>{s.frozen_by}</td><td>{when(s.frozen_at)}</td><td>{s.item_count}</td></tr>)}</tbody>
     </table>
-    {snapshots.length < 2 ? <p className="adm-empty">Compare needs two frozen versions.</p> : <>
-      <form className="adm-filters" method="get" aria-label="Compare two versions">
+    {snapshots.length < 2 ? <>{problem}<p className="adm-empty">Compare needs two frozen versions.</p></> : <>
+      {/* The key resets the form when a refresh shows another pair, so the form always names the versions of the result. */}
+      <form key={`${picked.from}-${picked.to}`} className="adm-filters" method="get" aria-label="Compare two versions">
         <input type="hidden" name="level" value={levelId} />
         <label>From<select name="from" defaultValue={picked.from ?? undefined}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
         <label>To<select name="to" defaultValue={picked.to ?? undefined}>{newest.map((s) => <option key={s.id} value={s.version}>Version {s.version}</option>)}</select></label>
         <button type="submit" className="btn ghost adm-btn">Compare</button>
       </form>
-      {picked.problem && <p role="alert" className="adm-note">{picked.problem}</p>}
+      {problem}
       {compare && <Changes view={compare} />}
     </>}
   </>;

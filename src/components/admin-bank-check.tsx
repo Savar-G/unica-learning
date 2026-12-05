@@ -37,8 +37,11 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
   const [checked, setChecked] = useState<Result | null>(null);
   // After a refresh loads another working copy, a report of the old copy never shows beside the new copy's freeze.
   const result = checked?.copy === copyVersion ? checked : null;
+  // After a refresh removes the picked sheet or topic, the pick falls back to the first choice (the whole level), so the
+  // selector and the button always name the same choice.
+  const picked = choices.some((c) => c.value === value) ? value : (choices[0]?.value ?? "");
   const run = async () => {
-    const choice = choices.find((c) => c.value === value);
+    const choice = choices.find((c) => c.value === picked);
     if (!choice) return;
     setBusy(true);
     setChecked(null);
@@ -63,7 +66,7 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
   return <div>
     <div className="adm-filters" role="group" aria-label="What to check">
       <label>What to check
-        <select value={value} disabled={busy} onChange={(e) => setValue(e.target.value)}>{choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+        <select value={picked} disabled={busy} onChange={(e) => setValue(e.target.value)}>{choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
       </label>
       <button type="button" className="btn adm-btn" disabled={busy || choices.length === 0} onClick={run}>{busy ? "Checking" : "Run the check"}</button>
     </div>

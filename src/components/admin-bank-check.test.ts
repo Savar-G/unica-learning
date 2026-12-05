@@ -9,6 +9,7 @@ import { AdminBankCheck } from "./admin-bank-check";
 // beside the token of another copy.
 
 const CHOICES: CheckChoice[] = [{ value: "level", label: "The whole level", steps: [{ kind: "level" }] }];
+const SHEET: CheckChoice = { value: "sheet:s1", label: "Sheet s1 (topic 3-1)", steps: [{ kind: "sheets", topic: "t1", sheets: ["s1"] }] };
 
 describe("AdminBankCheck", () => {
   beforeEach(() => {
@@ -29,6 +30,28 @@ describe("AdminBankCheck", () => {
       expect(host.querySelector('[aria-label="Check result"]')?.textContent).toContain("No problems.");
       await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-b", choices: CHOICES })));
       expect(host.querySelector('[aria-label="Check result"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("falls back to the whole level when a refresh removes the picked sheet, and the button still runs the check", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-a", choices: [...CHOICES, SHEET] })));
+      const select = host.querySelector("select")!;
+      await act(async () => {
+        select.value = SHEET.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-b", choices: CHOICES })));
+      expect(host.querySelector("select")!.value).toBe("level");
+      await act(async () => host.querySelector("button")!.click());
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ copyVersion: "copy-b", sheets: null });
     } finally {
       await act(async () => root.unmount());
       host.remove();
