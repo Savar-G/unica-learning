@@ -51,6 +51,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.point-slope": "write a line from its slope and one point",
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
+  "poly.remainder": "find the integer remainder of a cubic divided by a linear polynomial",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
   "quadratic.factor": "solve a quadratic equation by factoring",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
