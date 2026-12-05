@@ -19,13 +19,13 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
-import { BRACKET_SIGN, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
+import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
 
 /** The printed blank of an answer area in a prompt. */
 const BLANK = "□";
 
-const tokenLine = (tokens: readonly FaceToken[]): string => tokens.map((t) => ("text" in t ? t.text : BLANK)).join(" ");
+const tokenLine = (tokens: readonly FaceToken[]): string => tokens.map((t) => ("blank" in t ? BLANK : faceTokenText(t))).join(" ");
 
 /** The question as it prints, in one line of text. */
 export function promptOf(face: Face): string {

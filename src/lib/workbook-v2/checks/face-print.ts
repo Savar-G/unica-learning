@@ -1,7 +1,9 @@
 // What a question must print: each text and each line of its face, at its place and in its size. The places follow from the
 // answer areas of the question and the print rules, never from a template, so a template that leaves a part out fails.
 // The image check looks for all that the model prints, so a part of a face is on the paper too.
-import { BRACKET_SIGN, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Rect, type Region, type StoryFace } from "../contract";
+import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
+import { canonicalJson } from "../hash";
+import { notationText } from "../notation";
 import { bottom, EPSILON, near, right } from "./rects";
 
 const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, questionSize: SIZE, bracket: BRACKET } = PRINT_RULES;
@@ -17,7 +19,7 @@ export function faceTokens(face: Face): readonly FaceToken[] {
 /** The text of a question with no spaces. */
 export function faceText(face: Face): string {
   if (face.kind === "column") return face.top + face.sign + face.bottom;
-  const texts = faceTokens(face).map((t) => ("text" in t ? t.text : "")).join("");
+  const texts = faceTokens(face).map((t) => ("blank" in t ? "" : faceTokenText(t))).join("");
   return face.kind === "bracket" ? `${texts}${face.outside}${BRACKET_SIGN}${face.inside}` : texts;
 }
 
@@ -25,7 +27,7 @@ export function faceText(face: Face): string {
 export const faceBlanks = (face: Face): string[] | null => (face.kind === "column" ? null : faceTokens(face).flatMap((t) => ("blank" in t ? [t.blank] : [])));
 
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. */
-interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[] }
+interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
@@ -35,6 +37,10 @@ const line = (x: number, y: number, w: number): Print => ({ text: null, rect: { 
 const filled = (rect: Rect): Print => ({ text: null, rect });
 /** A text of one line that stands in the line of an area. */
 const beside = (value: string, x: number, w: number, area: Rect, align?: Print["align"]): Print => text(value, x, middle(area) - TEXT_HEIGHT / 2, w, TEXT_HEIGHT, align);
+const tokenBeside = (token: Exclude<FaceToken, { blank: string }>, x: number, w: number, area: Rect): Print => {
+  const print = beside(faceTokenText(token), x, w, area);
+  return "notation" in token ? { ...print, notation: token.notation, align: "center" } : print;
+};
 
 /** Ones under ones from the right end of the question, the sign left of the lower number, and the line below all of it. */
 function columnPrint({ top, sign, bottom: low }: ColumnFace, question: Rect): Print[] {
@@ -52,7 +58,7 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
   const digits = bar + LINE.height + LINE.gap;
   const texts = above.flatMap((t, i): Print[] => {
     const [left, next] = [row[i - 1], row[i + 1]];
-    return "text" in t && left && next ? [beside(t.text, right(left.reach), next.reach.x - right(left.reach), answer)] : [];
+    return !("blank" in t) && left && next ? [tokenBeside(t, right(left.reach), next.reach.x - right(left.reach), answer)] : [];
   });
   return [
     ...texts,
@@ -68,8 +74,8 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
  * Every second token is a sign and the others are numbers: the signs have one width, and so do the numbers.
  */
 function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, ink: readonly Ink[]): Print[] {
-  const printed = ink.filter((i) => i.kind === "text");
-  const isText = tokens.map((t) => "text" in t);
+  const printed = ink.filter((i) => i.kind === "text" || i.kind === "math");
+  const isText = tokens.map((t) => !("blank" in t));
   const widths = [0, 1].map((odd) => Math.max(...tokens.flatMap((_, i) => (isText[i] && i % 2 === odd ? [printed[isText.slice(0, i).filter(Boolean).length]?.rect.w ?? 0] : [0]))));
   const areaOf = (t: FaceToken) => ("blank" in t ? areas.get(t.blank) : undefined);
   const widthOf = (t: FaceToken, i: number) => areaOf(t)?.reach.w ?? widths[i % 2];
@@ -81,7 +87,7 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   const gap = space >= 0 && space <= PRINT_RULES.equationGap + EPSILON ? space : 0;
   const widthFrom = (from: number, to: number) => tokens.slice(from, to).reduce((sum, t, i) => sum + widthOf(t, from + i), 0);
   const leftOf = (i: number) => (i < at ? anchor.reach.x - gap - widthFrom(i, at) : anchor.reach.x + widthFrom(at, i));
-  return tokens.flatMap((t, i): Print[] => ("text" in t ? [beside(t.text, leftOf(i), widths[i % 2], anchor.answer)] : []));
+  return tokens.flatMap((t, i): Print[] => ("blank" in t ? [] : [tokenBeside(t, leftOf(i), widths[i % 2], anchor.answer)]));
 }
 
 /** The terms go down the page in the places of areas. A sequence below another one has a line at its top. */
@@ -91,7 +97,7 @@ function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   const anchor = at >= 0 && token && "blank" in token ? areas.get(token.blank) : undefined;
   if (!anchor) return [];
   const { answer, reach } = anchor;
-  const terms = tokens.flatMap((t, i): Print[] => ("text" in t ? [beside(t.text, answer.x, answer.w, { ...answer, y: answer.y + (i - at) * reach.h })] : []));
+  const terms = tokens.flatMap((t, i): Print[] => ("blank" in t ? [] : [tokenBeside(t, answer.x, answer.w, { ...answer, y: answer.y + (i - at) * reach.h })]));
   return isBelow ? [...terms, line(reach.x, question.y, reach.w)] : terms;
 }
 
@@ -164,11 +170,15 @@ const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean =
 const isFlow = (wanted: readonly FlowToken[], ink: Ink): boolean =>
   ink.kind === "flow" && ink.size === STORY.flow.size && ink.weight === STORY.flow.weight && ink.leading === STORY.flow.leading && sameTokens(wanted, ink.tokens);
 
-const isPrint = ({ text: wanted, rect, align, outline, flow }: Print, ink: Ink): boolean => {
-  if (flow) return isFlow(flow, ink) && near(ink.rect.x, rect.x) && near(ink.rect.y, rect.y) && near(ink.rect.w, rect.w) && near(ink.rect.h, rect.h);
+const isPrint = ({ text: wanted, rect, align, outline, flow, notation }: Print, ink: Ink): boolean => {
+  if (!(near(ink.rect.x, rect.x) && near(ink.rect.y, rect.y) && near(ink.rect.w, rect.w) && near(ink.rect.h, rect.h))) return false;
+  if (flow) return isFlow(flow, ink);
+  if (notation) {
+    return ink.kind === "math" && ink.size >= SIZE.min && ink.size <= SIZE.max && ink.align === align
+      && canonicalJson(ink.notation) === canonicalJson(notation);
+  }
   const isLine = outline === undefined ? ink.kind === "fill" : ink.kind === "outline" && near(ink.width, outline);
-  const isKind = wanted === null ? isLine : ink.kind === "text" && ink.text === wanted && ink.size >= SIZE.min && ink.size <= SIZE.max && (align === undefined || ink.align === align);
-  return isKind && near(ink.rect.x, rect.x) && near(ink.rect.y, rect.y) && near(ink.rect.w, rect.w) && near(ink.rect.h, rect.h);
+  return wanted === null ? isLine : ink.kind === "text" && ink.text === wanted && ink.size >= SIZE.min && ink.size <= SIZE.max && (align === undefined || ink.align === align);
 };
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -182,5 +192,5 @@ export function printProblems(face: Face, question: Region, areas: ReadonlyMap<s
     const what = wanted.flow ? "its flow text" : wanted.text !== null ? `"${wanted.text}"` : wanted.outline === undefined ? "a line" : "an outline";
     return found >= 0 ? [] : [`must print ${what} at (${[x, y].map(round).join(", ")}, ${round(w)} by ${round(h)})`];
   });
-  return [...missing, ...left.map((ink) => `prints ${ink.kind === "text" ? `"${ink.text}"` : ink.kind === "flow" ? "flow text" : ink.kind === "outline" ? "an outline" : "a line"} that its face does not have there`)];
+  return [...missing, ...left.map((ink) => `prints ${ink.kind === "text" ? `"${ink.text}"` : ink.kind === "math" ? `notation "${notationText(ink.notation)}"` : ink.kind === "flow" ? "flow text" : ink.kind === "outline" ? "an outline" : "a line"} that its face does not have there`)];
 }

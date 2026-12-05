@@ -2,13 +2,12 @@
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
 import { answerLine, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { canonicalJson } from "../hash";
+import { notationText } from "../notation";
 import type { Shape, ShapeLibrary } from "../shapes";
 import { STORY_SHAPE_ID, storyShape } from "../shapes/story";
 import { answerProblem } from "./answer-form";
 import { storyAnswerProblem } from "./story-answers";
 import { bottom, EPSILON } from "./rects";
-
-type Text = Extract<Ink, { kind: "text" }>;
 
 /** How a blank reads in a row: a character that no page prints. */
 export const BLANK = "□";
@@ -28,7 +27,12 @@ export const rowSeparator = (face: Face): string => (face.kind === "figure" ? " 
 
 /** The text of each printed row: rows from top to bottom, and each row from left to right. `blanks` are answer areas. */
 export function printedRows(ink: readonly Ink[], blanks: readonly Rect[] = [], separator = ""): string[] {
-  const pieces: Piece[] = [...ink.filter((i): i is Text => i.kind === "text"), ...blanks.map((rect) => ({ rect, text: BLANK }))];
+  const pieces = ink.flatMap((i): Piece[] => {
+    if (i.kind === "text") return [i];
+    if (i.kind === "math") return [{ rect: i.rect, text: notationText(i.notation) }];
+    return [];
+  });
+  pieces.push(...blanks.map((rect) => ({ rect, text: BLANK })));
   const mark = separator.trim();
   if (mark !== "" && pieces.some((p) => p.text.includes(mark))) return [];
   const rows: Piece[][] = [];
