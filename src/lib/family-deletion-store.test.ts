@@ -97,6 +97,7 @@ describe("the copy without names before a deletion", () => {
     const saved: Record<string, unknown>[] = [];
     let copied = false;
     let workbookRemoved = false;
+    const dropped: string[] = [];
     const db = createClient("https://database.example.invalid", "synthetic-service-key", {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: async (input, init) => {
@@ -132,9 +133,10 @@ describe("the copy without names before a deletion", () => {
             expect(args.prefixes).toEqual([`${parent}/book/page-1.png`]);
             workbookRemoved = true;
             return json([{ name: `${parent}/book/page-1.png` }]);
-          // UNI-345: the open pending report claims of the family's email go before Auth.
+          // UNI-345: the open pending report claims of every family address go before Auth, and again after it.
           case "GET /rest/v1/parents": return json([{ email: "Family@Example.ca" }]);
-          case "assessment_v2_drop_pending_claims_for_email": expect(args).toEqual({ p_email: "Family@Example.ca" }); return json(1);
+          case `GET /auth/v1/admin/users/${parent}`: return json({ id: parent, email: "family.new@example.ca" });
+          case "assessment_v2_drop_pending_claims_for_email": dropped.push(args.p_email); return json(1);
           case `DELETE /auth/v1/admin/users/${parent}`: return json({});
           case "complete_family_deletion": return json(true);
           case "release_family_deletion": return json(null);
@@ -142,7 +144,7 @@ describe("the copy without names before a deletion", () => {
         }
       } },
     });
-    return { db, calls, saved };
+    return { db, calls, saved, dropped };
   }
 
   it("saves each test's copy and has the database confirm it before Storage and Auth", async () => {
@@ -158,7 +160,10 @@ describe("the copy without names before a deletion", () => {
     expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("DELETE /storage/v1/object/workbook-pages"));
     // RC-15: the family's open pending report claims are dropped by its email after Storage and before Auth.
     expect(first("assessment_v2_drop_pending_claims_for_email")).toBeGreaterThan(first("DELETE /storage/v1/object/workbook-pages"));
-    expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("assessment_v2_drop_pending_claims_for_email"));
+    expect(first(`DELETE /auth/v1/admin/users/${parent}`)).toBeGreaterThan(first("assessment_v2_drop_pending_claims_for_email"));
+    // Both addresses (the parent row's and the newer Auth one), before Auth goes and again after it.
+    expect(f.dropped).toEqual(["family@example.ca", "family.new@example.ca", "family@example.ca", "family.new@example.ca"]);
+    expect(f.calls.lastIndexOf("assessment_v2_drop_pending_claims_for_email")).toBeGreaterThan(f.calls.indexOf(`DELETE /auth/v1/admin/users/${parent}`));
     // The copy holds no id of the family or of the test.
     expect(JSON.stringify(f.saved)).not.toContain(parent);
     expect(JSON.stringify(f.saved)).not.toContain(test.id);
@@ -182,7 +187,7 @@ describe("the copy without names before a deletion", () => {
     const f = family(false);
     referralDeletion.mockRejectedValueOnce(new Error("Referral history unreadable"));
     await expect(runFamilyDeletion(f.db, parent, f.db)).rejects.toThrow("Referral history unreadable");
-    expect(f.calls.some(c => c.includes("/auth/") || c === "complete_family_deletion")).toBe(false);
+    expect(f.calls.some(c => c.startsWith("DELETE /auth/") || c === "complete_family_deletion")).toBe(false);
     expect(f.calls.at(-1)).toBe("release_family_deletion");
   });
 

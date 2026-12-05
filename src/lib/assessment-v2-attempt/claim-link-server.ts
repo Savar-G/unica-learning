@@ -1,6 +1,7 @@
 // The Supabase side of the save link (claim-link.ts): the Auth calls and the deps, with the secret key. The session start
-// is the one of /api/account/sign-in-link/use (a magic link made and verified at once; Supabase sends no email for it).
-// Logs hold only error codes, never the address or a token.
+// spends an admin-made recovery token at once (as /auth/confirm does for the reset email; Supabase sends no email for
+// it). A recovery token, unlike a magic link, is never made for an address with no user, so neither the user lookup nor
+// the session step can create an Auth user. Logs hold only error codes, never the address or a token.
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { claimFamilyFinish, releaseFamilyFinish } from "@/lib/account-server";
@@ -32,9 +33,13 @@ export function supabaseLinkAuth(admin: NonNullable<ReturnType<typeof adminClien
       return userOf(data.user);
     },
     async findUser(email) {
-      // generateLink answers with the user of the address; it is called only after createUser said the user exists.
-      const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
-      if (error) throw new Error(`assessment v2 link: find user failed (${error.code ?? error.status})`);
+      // generateLink answers with the user of the address. Type "recovery" refuses an address with no user (a magic link
+      // would make one), so a user that moved away since createUser said "exists" is not replaced by a new one.
+      const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
+      if (error) {
+        if (error.code === "user_not_found" || error.status === 404) return null;
+        throw new Error(`assessment v2 link: find user failed (${error.code ?? error.status})`);
+      }
       return userOf(data.user);
     },
     async userById(id) {
@@ -50,14 +55,22 @@ export function supabaseLinkAuth(admin: NonNullable<ReturnType<typeof adminClien
     },
     takeFinish: (id, claim) => claimFamilyFinish(admin, id, claim),
     releaseFinish: (id, claim) => releaseFamilyFinish(admin, id, claim),
-    async startSession(email, signOutFirst) {
-      const session = await sessionClient();
-      if (signOutFirst) await session.auth.signOut({ scope: "local" });
-      const generated = await admin.auth.admin.generateLink({ type: "magiclink", email });
-      const tokenHash = generated.data.properties?.hashed_token;
-      const { error } = tokenHash ? await session.auth.verifyOtp({ type: "email", token_hash: tokenHash }) : { error: generated.error ?? new Error("no link") };
-      if (error) console.error("[assessment-v2] link sign-in failed", "code" in error ? error.code : "no_link");
-      return !error;
+    async signOutHere() {
+      await (await sessionClient()).auth.signOut({ scope: "local" });
+    },
+    async sessionLinkFor(email) {
+      const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
+      const tokenHash = data.properties?.hashed_token;
+      if (error || !tokenHash || !data.user) {
+        if (error) console.error("[assessment-v2] link sign-in token failed", error.code ?? error.status);
+        return null;
+      }
+      return { userId: data.user.id.toLowerCase(), tokenHash };
+    },
+    async verifySessionLink(tokenHash) {
+      const { data, error } = await (await sessionClient()).auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
+      if (error) console.error("[assessment-v2] link sign-in failed", error.code ?? error.status);
+      return error ? null : data.user?.id.toLowerCase() ?? null;
     },
   };
 }

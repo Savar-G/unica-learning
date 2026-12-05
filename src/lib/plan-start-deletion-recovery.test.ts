@@ -53,6 +53,7 @@ function world({ made = false, phase = "checking", cancelFails = false, readFail
         case "family_copy_sources": return Response.json([]);
         case "release_family_deletion": return Response.json(null);
         case "GET /rest/v1/parents": return Response.json([{ email: "family@example.ca" }]);
+        case `GET /auth/v1/admin/users/${PARENT}`: return Response.json({ id: PARENT, email: "family@example.ca" });
         case "assessment_v2_drop_pending_claims_for_email": return Response.json(0);
         case `DELETE /auth/v1/admin/users/${PARENT}`: return Response.json({});
         default:

@@ -396,6 +396,8 @@ describe("a v2 attempt id", () => {
   it.each([
     ["Kai", { ready: "1" }, "Kai&#x27;s report is below."],
     [null, { ready: "1" }, "Your child&#x27;s report is below."],
+    // Review finding 12: the address is not a fact about the email, so ?sent=1 never claims a copy is in the inbox.
+    ["Kai", { ready: "1", sent: "1" }, "Kai&#x27;s report is below."],
     ["Kai", {}, null],
     ["Kai", { ready: "yes" }, null],
   ] as const)("shows the ready banner for %s with %j only when the test's last step opened it", async (name, query, line) => {

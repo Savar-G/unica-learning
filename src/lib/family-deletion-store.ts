@@ -273,17 +273,22 @@ function deletionStore(db: SupabaseClient<Database>, parent: string, token: stri
       const { error } = await db.storage.from(bucket).remove(paths);
       if (error) throw new Error("Storage removal failed");
     },
-    async dropPendingClaims() {
+    async familyEmails() {
       timeRemaining(deadline, execution);
       const { data: row, error } = await db.from("parents").select("email").eq("id", parent).maybeSingle();
       if (error) throw new Error("Parent email unreadable");
-      let email = row?.email ?? null;
-      if (!email) {
-        const { data, error: authError } = await db.auth.admin.getUserById(parent);
-        if (authError && authError.code !== "user_not_found") throw new Error("Auth email unreadable");
-        email = data?.user?.email ?? null;
+      const { data, error: authError } = await db.auth.admin.getUserById(parent);
+      if (authError && authError.code !== "user_not_found" && authError.status !== 404) throw new Error("Auth email unreadable");
+      const all = [row?.email, data?.user?.email].filter((e): e is string => typeof e === "string" && e.trim() !== "");
+      return [...new Set(all.map((e) => e.trim().toLowerCase()))];
+    },
+    async dropPendingClaims(emails) {
+      let dropped = 0;
+      for (const email of emails) {
+        timeRemaining(deadline, execution);
+        dropped += await rpc(db, "assessment_v2_drop_pending_claims_for_email", { p_email: email });
       }
-      return email ? rpc(db, "assessment_v2_drop_pending_claims_for_email", { p_email: email }) : 0;
+      return dropped;
     },
     async removeAuth() {
       timeRemaining(deadline, execution);

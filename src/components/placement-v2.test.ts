@@ -746,20 +746,49 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).not.toHaveBeenCalled();
   });
 
-  it.each(["failed", "rate_limited"])("RC-21: says the email could not go when the send answered %s, never that a copy is in the inbox", async (email) => {
+  it.each([
+    ["failed", "We could not send the email. If an earlier email came, its link no longer works. Try again in a few minutes."],
+    ["rate_limited", "We could not send the email right now. Try again in a few minutes."],
+    ["refused", "We could not send the email right now. Try again in a few minutes."],
+  ])("RC-21, finding 8: shows the report when the send answered %s, says the email could not go, and offers to send it again", async (email, line) => {
     await finishTest();
     await toGoals();
-    claims.push(() => json({ path: "link", attemptId: ID, email }));
+    claims.push(() => json({ path: "link", attemptId: ID, email, view: REPORT_VIEW }), () => json({ path: "link", attemptId: ID, email: "sent", view: REPORT_VIEW }));
     await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
-    expect(banner()).toBe("Placement report readyAsha's report is below. We could not send the email right now.");
+    expect(banner()).toBe(`Placement report readyAsha's report is below. ${line}`);
     expect(banner()).not.toContain("inbox");
+    expect(host.querySelector("#rpt-level")?.textContent).toBe(REPORT_VIEW.headline);
+    // The report came with the send's answer: no second read.
+    expect(calls.filter((c) => c.method === "GET" && c.url.endsWith("/report"))).toEqual([]);
+    await click("Send the email again →");
+    expect(claimCalls()).toHaveLength(2);
+    expect(claimCalls()[1].body).toEqual(claimCalls()[0].body);
+    expect(banner()).toContain("A copy is in your inbox too.");
+    expect(buttons().some((b) => b.textContent === "Send the email again →")).toBe(false);
   });
 
-  it("RC-19: a signed-in parent sees the account's address read-only, sends no email field, and opens the account report", async () => {
-    for (const [email, path] of [["sent", `/account/report/${ID}?ready=1&sent=1`], ["failed", `/account/report/${ID}?ready=1`]] as const) {
+  // Review finding 3: the server refused because another tab signed in or out; only a reload shows the right destination.
+  it("asks for a reload when the send answers session_changed, and sends nothing more", async () => {
+    await finishTest();
+    await toGoals();
+    const message = "You signed in or out in another tab, so we did not send the report. Reload this page to see where it goes.";
+    claims.push(() => json({ error: "session_changed", message }, 409));
+    await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+    expect(alertShown()).toBe(message);
+    expect(buttons().some((b) => b.textContent === "Try again →")).toBe(false);
+    const reload = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload } as Location);
+    await click("Reload the page →");
+    expect(reload).toHaveBeenCalledOnce();
+    expect(claimCalls()).toHaveLength(1);
+  });
+
+  it("RC-19: a signed-in parent sees the account's address read-only, sends the account it showed, and opens the account report", async () => {
+    const account = { parentId: "22222222-2222-4333-8444-555555555555", email: "owner@family.ca" };
+    for (const email of ["sent", "failed"] as const) {
       nav.push.mockReset();
       calls.length = 0;
-      await render({ mode: "new", phone: false, accountEmail: "owner@family.ca" });
+      await render({ mode: "new", phone: false, account });
       await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
       await click("5");
       await click(/^Continue/);
@@ -775,8 +804,9 @@ describe("the parent after the test (UNI-345)", () => {
       await click("Next →");
       claims.push(() => json({ path: "account", attemptId: ID, reportPath: `/account/report/${ID}`, email }));
       await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
-      expect(claimCalls().map((c) => c.body)).toEqual([{ firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" } }]);
-      expect(nav.push.mock.calls).toEqual([[path]]);
+      expect(claimCalls().map((c) => c.body)).toEqual([{ firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" }, account }]);
+      // Review finding 12: the address says nothing about the email.
+      expect(nav.push.mock.calls).toEqual([[`/account/report/${ID}?ready=1`]]);
       await act(async () => root.unmount());
       root = createRoot(host);
     }

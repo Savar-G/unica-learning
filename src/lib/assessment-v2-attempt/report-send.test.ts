@@ -6,7 +6,7 @@ import type { EmailMessage, SendResult } from "@/lib/email-delivery";
 import { BC, DAY, GOALS, HOUR, T0, reportClaimEnv } from "./report-claim.fixtures";
 import { newClaimLinkToken, reportEmail, reportLinkExpiresAt, reportSummary, V2_GLOBAL_REPORT_EMAIL_MAX, V2_MAX_REPORT_EMAILS } from "./report-email";
 import { readTokenReportRoute, sendReportRoute } from "./report-route";
-import { pendingEmailOf, sendAttemptReport, type ReportSendDeps, type ReportSession } from "./report-send";
+import { pendingEmailOf, sendAttemptReport, SESSION_CHANGED_MESSAGE, type ReportSendDeps, type ReportSession } from "./report-send";
 import { hashAttemptToken } from "./token";
 
 const ORIGIN = "https://unicalearning.com";
@@ -29,7 +29,8 @@ function deps(over: Partial<ReportSendDeps> = {}): ReportSendDeps {
   return {
     claimStore: env.reports.claimStore,
     reportStore: env.reports,
-    tokenView: async () => VIEW,
+    // The view names the child and region it was given, so a test sees which send's values built it.
+    tokenView: async (_id, _token, child) => ({ ...VIEW, childName: child.firstName, regionLabel: child.subdivision }),
     accountView: async () => VIEW,
     now: () => env.clock.now,
     newLinkToken: () => {
@@ -55,13 +56,15 @@ afterEach(() => vi.restoreAllMocks());
 describe("the report email of a signed-out parent", () => {
   it("records the pending claim with the email in lower case, then sends the report with a one-time save link (RC-2, RC-24)", async () => {
     const attempt = env.seed();
-    expect(await send(attempt)).toEqual({ ok: true, path: "link", attemptId: attempt.id, email: "sent" });
+    expect(await send(attempt)).toEqual({ ok: true, path: "link", attemptId: attempt.id, email: "sent", view: { ...VIEW, childName: "Asha", regionLabel: "BC" } });
     expect(await env.reports.openClaim(attempt.id)).toMatchObject({ email: "priya@family.ca", firstName: "Asha", province: "BC", country: "CA", subdivision: "BC" });
     expect(sent).toHaveLength(1);
     const [message] = sent;
     expect(message.to).toBe("priya@family.ca");
     expect(message.log).toEqual({ kind: "assessment_v2_report", parentId: null, childId: null });
-    expect(message.text).toContain(`${ORIGIN}/start/save?t=${"link-1".padEnd(43, "x")}`);
+    // The token rides in the fragment, which no request carries (review finding 2).
+    expect(message.text).toContain(`${ORIGIN}/start/save#t=${"link-1".padEnd(43, "x")}`);
+    expect(`${message.text}${message.html}`).not.toMatch(/[?&]t=/);
     // The claim link is never the attempt token, and the database keeps only its hash.
     expect(`${message.text}${message.html}`).not.toContain(attempt.token);
     const row = env.reports.pending.get(attempt.id)!;
@@ -119,15 +122,17 @@ describe("the report email of a signed-out parent", () => {
     const attempt = env.seed();
     for (let i = 1; i <= V2_MAX_REPORT_EMAILS; i++) expect(await send(attempt)).toMatchObject({ ok: true, email: "sent" });
     const before = structuredClone(env.reports.pending.get(attempt.id));
-    expect(await send(attempt)).toEqual({ ok: true, path: "link", attemptId: attempt.id, email: "rate_limited" });
+    expect(await send(attempt)).toMatchObject({ ok: true, path: "link", attemptId: attempt.id, email: "rate_limited", view: { childName: "Asha" } });
     expect(env.reports.pending.get(attempt.id)).toEqual(before);
     expect(sent).toHaveLength(V2_MAX_REPORT_EMAILS);
   });
 
-  it("RC-5: sends at most 20 emails across attempts in 10 minutes; a first send refused by the window writes nothing", async () => {
+  it("RC-5: sends at most 20 emails across attempts in 10 minutes; a first send refused by the window writes nothing and still shows the report", async () => {
     for (let i = 0; i < V2_GLOBAL_REPORT_EMAIL_MAX; i++) expect(await send(env.seed())).toMatchObject({ ok: true, email: "sent" });
     const late = env.seed();
-    expect(await send(late)).toMatchObject({ ok: false, code: "rate_limited", status: 429 });
+    const window = [...env.reports.sends];
+    expect(await send(late)).toMatchObject({ ok: true, path: "link", email: "rate_limited", view: { childName: "Asha" } });
+    expect(env.reports.sends).toEqual(window);
     expect(await env.reports.openClaim(late.id)).toBeNull();
     expect(sent).toHaveLength(V2_GLOBAL_REPORT_EMAIL_MAX);
     env.clock.now += 11 * 60_000;
@@ -171,7 +176,7 @@ describe("the report email of a signed-out parent", () => {
 
   it("RC-22: a failed send logs only its outcome, never the address, the link or a token", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    outcome = { status: "refused", error: `Invalid to: priya@family.ca for ${ORIGIN}/start/save?t=${"link-1".padEnd(43, "x")}` };
+    outcome = { status: "refused", error: `Invalid to: priya@family.ca for ${ORIGIN}/start/save#t=${"link-1".padEnd(43, "x")}` };
     const attempt = env.seed();
     expect(await send(attempt)).toMatchObject({ ok: true, email: "failed" });
     expect(errors).toHaveBeenCalledWith("[assessment-v2] report email failed:", "refused");
@@ -185,7 +190,7 @@ describe("the report email of a signed-in parent", () => {
     const parentId = env.addParent("owner@family.ca");
     const session = { parentId, emailVerified: true, email: "owner@family.ca" };
     const attempt = env.seed();
-    const done = await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS, email: "typed@other.ca" });
+    const done = await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email: "Owner@Family.ca" } });
     expect(done).toEqual({ ok: true, path: "account", attemptId: attempt.id, reportPath: `/account/report/${attempt.id}`, email: "sent" });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("owner@family.ca");
@@ -193,7 +198,7 @@ describe("the report email of a signed-in parent", () => {
     expect(sent[0].text).not.toMatch(/start\/save|t=/);
     expect(sent[0].log).toMatchObject({ kind: "assessment_v2_report", parentId });
     expect(env.reports.pending.size).toBe(0);
-    expect(await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS })).toMatchObject({ ok: true, path: "account", email: "none" });
+    expect(await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email: "owner@family.ca" } })).toMatchObject({ ok: true, path: "account", email: "none" });
     expect(sent).toHaveLength(1);
   });
 
@@ -209,7 +214,7 @@ describe("the report email of a signed-in parent", () => {
     const attempt = env.seed();
     await send(attempt);
     const parentId = env.addParent("owner@family.ca");
-    await send(attempt, { parentId, emailVerified: true, email: "owner@family.ca" });
+    await send(attempt, { parentId, emailVerified: true, email: "owner@family.ca" }, { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email: "owner@family.ca" } });
     const row = env.reports.pending.get(attempt.id)!;
     expect(row.closedAt).not.toBeNull();
     expect(row.profile).toBeNull();
@@ -217,9 +222,105 @@ describe("the report email of a signed-in parent", () => {
   });
 });
 
+// Review finding 3 (class: the destination the parent confirmed and the write use different session snapshots). The card
+// sends what it showed; the server compares it with the live session and refuses with nothing written when they differ.
+describe("the destination the card showed", () => {
+  const A = { email: "a.parent@family.ca" };
+  const B = { email: "b.parent@family.ca" };
+  const fields = { firstName: "Asha", region: BC, goals: GOALS };
+  it.each([
+    ["A signed in, card showed A", "A", true, { account: "A" }, "account"],
+    ["B signed in since, card showed A", "B", true, { account: "A" }, "session_changed"],
+    ["A changed the address since, card showed the old one", "A*", true, { account: "A" }, "session_changed"],
+    ["signed out since, card showed A", null, false, { account: "A" }, "session_changed"],
+    ["A signed in since, card showed the field", "A", true, { email: "typed@else.ca" }, "session_changed"],
+    ["A signed in unconfirmed, card showed the field", "A", false, { email: "typed@else.ca" }, "link"],
+    ["A signed in unconfirmed, card showed A", "A", false, { account: "A" }, "session_changed"],
+    ["signed out, card showed the field", null, false, { email: "typed@else.ca" }, "link"],
+  ] as const)("%s → %s", async (_label, who, confirmed, shown, path) => {
+    const ids = { A: env.addParent(A.email), B: env.addParent(B.email) };
+    const session: ReportSession = who === null ? SIGNED_OUT
+      : { parentId: ids[who === "A*" ? "A" : who], emailVerified: confirmed, email: who === "B" ? B.email : who === "A*" ? "a.new@family.ca" : A.email };
+    const body = "account" in shown ? { ...fields, account: { parentId: ids.A, email: A.email } } : { ...fields, email: shown.email };
+    const attempt = env.seed();
+    const done = await send(attempt, session, body);
+    if (path === "session_changed") {
+      expect(done).toEqual({ ok: false, code: "session_changed", status: 409, message: SESSION_CHANGED_MESSAGE });
+      expect(env.attempts.attempts.get(attempt.id)!.parentId).toBeNull();
+      expect(env.reports.pending.size).toBe(0);
+      expect(sent).toEqual([]);
+      return;
+    }
+    expect(done).toMatchObject({ ok: true, path });
+    expect(sent.map((m) => m.to)).toEqual([path === "account" ? A.email : "typed@else.ca"]);
+    if (path === "account") expect(env.attempts.attempts.get(attempt.id)!.parentId).toBe(ids.A);
+  });
+
+  it("refuses a body that names both the account and an address, or a malformed account", async () => {
+    const attempt = env.seed();
+    const parentId = env.addParent(A.email);
+    for (const body of [{ ...fields, email: A.email, account: { parentId, email: A.email } }, { ...fields, account: "yes" }, { ...fields, account: { parentId } }]) {
+      expect(await send(attempt, { parentId, emailVerified: true, email: A.email }, body)).toMatchObject({ ok: false, code: "bad_request" });
+    }
+    expect(sent).toEqual([]);
+  });
+});
+
+// Review finding 5 (class: a mutable row reread after the recipient is fixed). The email and the screen's report are built
+// from the values this request recorded, so two overlapping sends never mix one's recipient with the other's child.
+describe("overlapping sends", () => {
+  it("each email and report carries its own send's child, even when the other send replaced the row in between", async () => {
+    const attempt = env.seed();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const reportStore = { ...env.reports, record: async (request: Parameters<typeof env.reports.record>[0]) => {
+      const answer = await env.reports.record(request);
+      if (request.email === "a@family.ca") await held;
+      return answer;
+    } };
+    const first = send(attempt, SIGNED_OUT, { email: "a@family.ca", firstName: "Asha", region: BC, goals: GOALS }, { reportStore });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = await send(attempt, SIGNED_OUT, { email: "b@family.ca", firstName: "Bo", region: { country: "US", subdivision: "WA" }, goals: GOALS }, { reportStore });
+    release();
+    const firstDone = await first;
+    expect(firstDone).toMatchObject({ ok: true, view: { childName: "Asha", regionLabel: "BC" } });
+    expect(second).toMatchObject({ ok: true, view: { childName: "Bo", regionLabel: "WA" } });
+    expect(sent.map((m) => [m.to, m.subject])).toEqual([["b@family.ca", "Bo's math placement report"], ["a@family.ca", "Asha's math placement report"]]);
+    expect(sent[1].text).not.toContain("Bo");
+    // The row holds the later send; only its link works (RC-4).
+    expect(await env.reports.openClaim(attempt.id)).toMatchObject({ email: "b@family.ca", firstName: "Bo" });
+  });
+});
+
+// Review finding 8 (class: the report on screen depends on the email). Every limit and failure still answers the report.
+describe("limits and failures", () => {
+  const linkHash = (n: number) => createHash("sha256").update(`link-${n}`.padEnd(43, "x")).digest("hex");
+  it.each([
+    { label: "the global window is full on the first send", setup: async () => { for (let i = 0; i < V2_GLOBAL_REPORT_EMAIL_MAX; i++) env.reports.sends.push(new Date(env.clock.now).toISOString()); }, email: "rate_limited", row: "none", emails: 0 },
+    { label: "the attempt already sent 3", setup: async (a: { id: string; token: string }) => { for (let i = 0; i < 3; i++) await send(a); sent.length = 0; }, email: "rate_limited", row: "old link works", emails: 0 },
+    { label: "the first delivery fails", setup: async () => { outcome = { status: "refused", error: "down" }; }, email: "failed", row: "new link", emails: 1 },
+    { label: "a resend's delivery fails", setup: async (a: { id: string; token: string }) => { await send(a); sent.length = 0; outcome = { status: "refused", error: "down" }; }, email: "failed", row: "earlier link dead", emails: 1 },
+    { label: "the address is a family's being deleted", setup: async () => { const id = env.addParent(EMAIL); env.reports.deletions.add(id); }, email: "refused", row: "none", emails: 0 },
+  ] as const)("$label: answers the report with email $email ($row)", async ({ setup, email, row, emails }) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const attempt = env.seed();
+    await setup(attempt);
+    const sends = links;
+    const done = await send(attempt);
+    expect(done).toMatchObject({ ok: true, path: "link", email, view: { childName: "Asha" } });
+    expect(sent).toHaveLength(emails);
+    const open = await env.reports.openClaim(attempt.id);
+    if (row === "none") expect(open).toBeNull();
+    if (row === "old link works") expect(await env.reports.linkByHash(linkHash(sends))).toMatchObject({ open: { email: "priya@family.ca" } });
+    if (row === "new link") expect(await env.reports.linkByHash(linkHash(sends + 1))).toMatchObject({ open: { email: "priya@family.ca" } });
+    // The choice for a failed resend: the replaced link is not kept; the banner says the earlier email's link no longer works.
+    if (row === "earlier link dead") expect(await env.reports.linkByHash(linkHash(sends))).toBeNull();
+  });
+});
+
 describe("the email copy", () => {
   it("holds a short summary with the child's first name and one link; the link email says how long the link works", () => {
-    const link = reportEmail({ view: VIEW, childName: null, url: `${ORIGIN}/start/save?t=abc`, kind: "link" });
+    const link = reportEmail({ view: VIEW, childName: null, url: `${ORIGIN}/start/save#t=abc`, kind: "link" });
     expect(link.subject).toBe("Asha's math placement report");
     expect(reportSummary(VIEW)).toEqual([VIEW.headline, VIEW.subline, "Where to start: Level 4, Fractions of a set."]);
     for (const line of reportSummary(VIEW)) expect(link.text).toContain(line);
@@ -231,9 +332,9 @@ describe("the email copy", () => {
   });
 
   it("names the child from the screen when the report could not be read for the email", () => {
-    const email = reportEmail({ view: null, childName: "Kai", url: `${ORIGIN}/start/save?t=abc`, kind: "link" });
+    const email = reportEmail({ view: null, childName: "Kai", url: `${ORIGIN}/start/save#t=abc`, kind: "link" });
     expect(email.subject).toBe("Kai's math placement report");
-    expect(email.text).toContain(`${ORIGIN}/start/save?t=abc`);
+    expect(email.text).toContain(`${ORIGIN}/start/save#t=abc`);
   });
 
   it("keeps an address only as the column allows: trimmed, lower case, at most 200 characters", () => {
@@ -267,7 +368,7 @@ describe("the report routes", () => {
     const res = await sendReportRoute(post(attempt.id, attempt.token), attempt.id, open, async () => SIGNED_OUT, () => deps(), () => ORIGIN);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ path: "link", attemptId: attempt.id, email: "sent" });
+    expect(JSON.parse(text)).toEqual({ path: "link", attemptId: attempt.id, email: "sent", view: { ...VIEW, childName: "Asha", regionLabel: "BC" } });
     expect(text).not.toMatch(new RegExp(`${attempt.token}|link-1|priya`, "i"));
   });
 

@@ -97,18 +97,22 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
   );
 }
 
-/** What the banner's second line adds about the report email (UNI-345): only a send that answered `sent` says "inbox". */
+/**
+ * What the banner's second line adds about the report email (UNI-345): only a send that answered `sent` says "inbox".
+ * `failed` went wrong after the send replaced the link, so an earlier email's link no longer works and the line says so.
+ */
 const INBOX_LINE: Readonly<Record<string, string>> = {
   sent: " A copy is in your inbox too.",
-  failed: " We could not send the email right now.",
-  rate_limited: " We could not send the email right now.",
+  failed: " We could not send the email. If an earlier email came, its link no longer works. Try again in a few minutes.",
+  rate_limited: " We could not send the email right now. Try again in a few minutes.",
+  refused: " We could not send the email right now. Try again in a few minutes.",
 };
 
 /**
  * UNI-345: the banner over the report when the parent's last step after the test opens it. Outside the report card, so
  * the report itself is unchanged. `inbox`: the report email's outcome; none adds no line about email.
  */
-export function V2ReportReady({ childName, inbox = null }: { childName: string | null; inbox?: "sent" | "failed" | "rate_limited" | "none" | null }) {
+export function V2ReportReady({ childName, inbox = null }: { childName: string | null; inbox?: "sent" | "failed" | "rate_limited" | "refused" | "none" | null }) {
   return (
     <div className="rpt-ready" role="status" data-part="report-ready">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">

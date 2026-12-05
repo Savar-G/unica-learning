@@ -1,6 +1,6 @@
 // The handlers behind /api/assessment-v2/attempts/[id]/report (UNI-345), with the gate, the session and the deps passed
-// in so they are tested without Next. POST sends the report (report-send.ts); GET is the token view of the report before
-// any account. The token rides in the Authorization header, never in the address; no response holds it, the address or
+// in so they are tested without Next. POST sends the report (report-send.ts) and, on the link path, answers the report
+// built from the values it recorded; GET is the token view of the report before any account (the latest recorded send). The token rides in the Authorization header, never in the address; no response holds it, the address or
 // the flags.
 import type { V2TokenReportLoad } from "@/lib/assessment-v2-report/server";
 import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
@@ -29,7 +29,7 @@ export async function sendReportRoute(
   if (!sent.ok) return v2Json({ error: sent.code, message: sent.message }, sent.status);
   return v2Json(sent.path === "account"
     ? { path: sent.path, attemptId: sent.attemptId, reportPath: sent.reportPath, email: sent.email }
-    : { path: sent.path, attemptId: sent.attemptId, email: sent.email });
+    : { path: sent.path, attemptId: sent.attemptId, email: sent.email, view: sent.view });
 }
 
 /** The token view: the report while the test is unsaved with an open pending claim; `saved` once an account holds it. */

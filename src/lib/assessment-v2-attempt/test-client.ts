@@ -16,7 +16,7 @@ export interface AttemptRef { attemptId: string; token: string | null }
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
 export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null };
 /** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), or "network". */
-export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed";
+export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "session_changed";
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
@@ -72,10 +72,10 @@ export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: 
 /** The parent's report of a claimed attempt (UNI-323). */
 export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
 /**
- * The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). `sent`:
- * the report email went, so the banner says a copy is in the inbox.
+ * The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). The
+ * address says nothing about the email: a banner line about the inbox comes only from the send's own answer.
  */
-export const reportReadyPath = (attemptId: string, sent = false): string => `${reportPathOf(attemptId)}?ready=1${sent ? "&sent=1" : ""}`;
+export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
 
 /** What the parent gives after the test (UNI-345): a first name for a new child, the region and the three goal answers. */
 export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals }
@@ -84,21 +84,27 @@ export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed
 /** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
-/** What the banner says about the report email (report-send.ts): sent, could not go, held back by the limits, or none. */
-export type ReportEmailState = "sent" | "failed" | "rate_limited" | "none";
+/** What the banner says about the report email (report-send.ts): sent, could not go, held back or refused, or none. */
+export type ReportEmailState = "sent" | "failed" | "rate_limited" | "refused" | "none";
 export type SendReportReply =
   | { path: "account"; attemptId: string; reportPath: string; email: ReportEmailState }
-  | { path: "link"; attemptId: string; email: ReportEmailState };
+  | { path: "link"; attemptId: string; email: ReportEmailState; view: V2ReportView | null };
+
+/** The signed-in parent with a confirmed email, as the card shows it: the report goes to this account's address. */
+export interface ReportAccount { parentId: string; email: string }
+/** Where the card said the report goes: the signed-in account it showed, or the address the parent typed. */
+export type ReportDestination = { account: ReportAccount } | { email: string };
 
 /**
- * The report body: the claim fields, and the typed email unless the signed-in parent's account address takes it (null).
- * The server chooses the path by the session, never by this body.
+ * The report body: the claim fields and the destination the card showed. The server chooses the path by the live
+ * session and refuses (session_changed) when it no longer matches this destination.
  */
-export const reportBodyOf = (fields: ClaimFields, email: string | null) => (email === null ? claimBodyOf(fields) : { ...claimBodyOf(fields), email: email.trim() });
+export const reportBodyOf = (fields: ClaimFields, to: ReportDestination) =>
+  ("account" in to ? { ...claimBodyOf(fields), account: { parentId: to.account.parentId, email: to.account.email } } : { ...claimBodyOf(fields), email: to.email.trim() });
 
 /** Sends the report after the test (UNI-345): one request, never sent again by itself. */
-export const sendReport = (ref: AttemptRef, fields: ClaimFields, email: string | null) =>
-  request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, email), token: ref.token });
+export const sendReport = (ref: AttemptRef, fields: ClaimFields, to: ReportDestination) =>
+  request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, to), token: ref.token });
 
 export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved"; message: string };
 

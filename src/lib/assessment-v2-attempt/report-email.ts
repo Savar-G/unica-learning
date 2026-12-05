@@ -28,8 +28,11 @@ export function newClaimLinkToken(): { token: string; hash: string } {
   return { token, hash: createHash("sha256").update(token).digest("hex") };
 }
 
-/** The page the claim link opens; opening it changes nothing. */
-export const saveLinkPath = (token: string): string => `/start/save?t=${encodeURIComponent(token)}`;
+/**
+ * The page the claim link opens; opening it changes nothing. The token rides in the fragment (`#t=`), which a browser
+ * never sends to a server, so it reaches no request log; the page reads it and posts it in a body (save-page.ts).
+ */
+export const saveLinkPath = (token: string): string => `/start/save#t=${encodeURIComponent(token)}`;
 
 /** The short summary: the overall line, the comparison with the school grade, and where to start when there is one. */
 export function reportSummary(view: V2ReportView): string[] {

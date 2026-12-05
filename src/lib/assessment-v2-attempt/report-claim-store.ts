@@ -1,8 +1,9 @@
 // Storage of the placement report email and the email-link claim (UNI-345, D-349, docs/assessment-v2-claim.md): the
 // pending claim a signed-out parent's report send records (assessment_v2_record_report_claim), the click of the emailed
 // link (assessment_v2_claim_by_link), and the open rows family deletion drops. The memory store keeps the SQL's rules
-// (each call runs to its end without an await): a new send replaces the link, any claim closes the row and erases its
-// personal columns, and a refused click leaves no parent, no child and the link open.
+// (each call runs to its end without an await): a new send replaces the link, an address of a family being deleted
+// takes no claim, any claim closes the row and erases its personal columns, the child is chosen inside the claim, and a
+// refused click leaves no parent, no child and the link open.
 import type { ChildGoals } from "@/lib/child-goals";
 import type { CurriculumId } from "@/lib/signup";
 import type { ClaimV2Request, ClaimV2Result, MemoryClaimV2Store } from "./claim-store";
@@ -23,8 +24,8 @@ export interface RecordReportClaimRequest extends PendingProfile {
   limits: ReportSendLimits;
 }
 
-const RECORD_ANSWERS = ["recorded", "not_found", "expired", "not_completed", "claimed", "rate_limited"] as const;
-/** Only `recorded` wrote anything; the email goes only after it. */
+const RECORD_ANSWERS = ["recorded", "not_found", "expired", "not_completed", "claimed", "rate_limited", "unavailable"] as const;
+/** Only `recorded` wrote anything; the email goes only after it. `unavailable`: the address is a family's being deleted. */
 export type RecordReportClaimResult = (typeof RECORD_ANSWERS)[number];
 
 /** An open pending row: what the token view and the link page read. */
@@ -38,7 +39,7 @@ export interface ClaimByLinkRequest {
   userEmail: string;
   now: string;
   maxChildren: number;
-  existingChildId: string | null;
+  /** For a new account only. The child is chosen by the database under the parent's lock (one first-name match, else new). */
   parentName: string | null;
   familyCap: number;
 }
@@ -63,6 +64,8 @@ export interface ReportClaimStore {
   linkByHash(hash: string): Promise<PendingLink | null>;
   /** The family whose parent row has this email, with its children; null when none. */
   familyByEmail(email: string): Promise<LinkFamily | null>;
+  /** Whether this Auth user id has a parent row (a family), as opposed to a half signup. */
+  parentExists(userId: string): Promise<boolean>;
   claimByLink(request: ClaimByLinkRequest): Promise<ClaimByLinkResult>;
   /** Family deletion: deletes the open rows that hold this email; the number deleted. */
   dropForEmail(email: string): Promise<number>;
@@ -102,6 +105,8 @@ export interface MemoryReportClaimStore extends ReportClaimStore {
   parents: Map<string, MemoryParent>;
   /** Parent ids with a family deletion request (the deletion fence). */
   deletions: Set<string>;
+  /** Auth addresses by user id, where they differ from the parent row's (the deletion fence reads both). */
+  authEmails: Map<string, string>;
   /** The signed-in claim (UNI-318) as the database runs it now: a claim also closes the attempt's pending row. */
   claimStore: MemoryClaimV2Store;
 }
@@ -117,6 +122,10 @@ export function memoryReportClaimStore(attempts: MemoryAssessmentV2Store, claims
   const sends: string[] = [];
   const parents = new Map<string, MemoryParent>();
   const deletions = new Set<string>();
+  const authEmails = new Map<string, string>();
+  /** The deletion fence by address: a parent row or an Auth user with this address whose family is being deleted. */
+  const deleting = (email: string) => [...parents.values()].some((p) => p.email === email && deletions.has(p.id))
+    || [...authEmails].some(([id, address]) => address.toLowerCase() === email && deletions.has(id));
   const close = (attemptId: string, now: string) => {
     const row = pending.get(attemptId);
     if (row && row.closedAt === null) pending.set(attemptId, { ...row, closedAt: now, profile: null });
@@ -129,7 +138,7 @@ export function memoryReportClaimStore(attempts: MemoryAssessmentV2Store, claims
   };
   const claimStore: MemoryClaimV2Store = { ...claims, claimAttempt: claim };
   return {
-    pending, sends, parents, deletions, claimStore,
+    pending, sends, parents, deletions, authEmails, claimStore,
     async record({ attemptId, now, linkTokenHash, linkExpiresAt, limits, ...profile }) {
       const attempt = attempts.attempts.get(attemptId);
       if (!attempt) return "not_found";
@@ -141,13 +150,14 @@ export function memoryReportClaimStore(attempts: MemoryAssessmentV2Store, claims
       if (attempt.status !== "completed") return "not_completed";
       if (attempt.parentId !== null) return "claimed";
       if (Date.parse(linkExpiresAt) <= Date.parse(now)) return "expired";
+      if (deleting(profile.email.trim().toLowerCase())) return "unavailable";
       const row = pending.get(attemptId);
       if ((row?.sendCount ?? 0) >= limits.maxSends) return "rate_limited";
       const since = Date.parse(now) - Math.max(limits.windowMinutes, 1) * 60_000;
       const recent = sends.filter((at) => Date.parse(at) >= since);
-      sends.splice(0, sends.length, ...recent);
       if (recent.length >= limits.globalMax) return "rate_limited";
-      sends.push(now);
+      // Only an admitted send prunes: a refusal writes nothing.
+      sends.splice(0, sends.length, ...recent, now);
       pending.set(attemptId, { attemptId, linkTokenHash, linkExpiresAt, sendCount: (row?.sendCount ?? 0) + 1, closedAt: null, profile: { ...profile } });
       return "recorded";
     },
@@ -165,7 +175,10 @@ export function memoryReportClaimStore(attempts: MemoryAssessmentV2Store, claims
       const children = [...claims.children.values()].filter((c) => c.parent_id === parent.id).map((c) => ({ id: c.id, firstName: c.first_name }));
       return { parentId: parent.id, children };
     },
-    async claimByLink({ linkTokenHash, userId, userEmail, now, maxChildren, existingChildId, parentName, familyCap }) {
+    async parentExists(userId) {
+      return parents.has(userId);
+    },
+    async claimByLink({ linkTokenHash, userId, userEmail, now, maxChildren, parentName, familyCap }) {
       const row = [...pending.values()].find((r) => r.linkTokenHash === linkTokenHash);
       if (!row) return { status: "unknown" };
       if (row.closedAt !== null || !row.profile) return { status: "used" };
@@ -182,7 +195,14 @@ export function memoryReportClaimStore(attempts: MemoryAssessmentV2Store, claims
         createdParent = true;
       }
       const { profile } = row;
-      const child = existingChildId ? { existingChildId } : { firstName: profile.firstName };
+      if (deletions.has(userId)) {
+        if (createdParent) parents.delete(userId);
+        return { status: "unavailable" };
+      }
+      // Savar's decision 3, inside the claim: exactly one child of the saved first name (trimmed, any case), else a new one.
+      const key = profile.firstName.trim().toLowerCase();
+      const same = [...claims.children.values()].filter((c) => c.parent_id === userId && c.first_name.trim().toLowerCase() === key);
+      const child = same.length === 1 ? { existingChildId: same[0].id } : { firstName: profile.firstName };
       const result = await claim({ attemptId: row.attemptId, parentId: userId, now, maxChildren, child, profile: { province: profile.province, country: profile.country, subdivision: profile.subdivision, goals: profile.goals } });
       if (result.status === "claimed" || result.status === "already_claimed_by_self") {
         close(row.attemptId, now);
@@ -245,11 +265,19 @@ export function supabaseReportClaimStore(db: AssessmentV2Db): ReportClaimStore {
       if (kids.error) throw new Error(`assessment v2 children read: ${kids.error.message}`);
       return { parentId, children: ((kids.data ?? []) as { id: string; first_name: string }[]).map((c) => ({ id: c.id, firstName: c.first_name })) };
     },
-    async claimByLink({ linkTokenHash, userId, userEmail, now, maxChildren, existingChildId, parentName, familyCap }) {
+    async parentExists(userId) {
+      const { data, error } = await db.from("parents").select("id").eq("id", userId).maybeSingle();
+      if (error) throw new Error(`assessment v2 parent read: ${error.message}`);
+      return data !== null;
+    },
+    async claimByLink({ linkTokenHash, userId, userEmail, now, maxChildren, parentName, familyCap }) {
+      // No p_existing_child_id: the function chooses the child under the parent's lock (migration 20261205230000).
       const { data, error } = await db.rpc("assessment_v2_claim_by_link", {
         p_link_token_hash: linkTokenHash, p_user_id: userId, p_user_email: userEmail, p_now: now, p_max_children: maxChildren,
-        ...(existingChildId ? { p_existing_child_id: existingChildId } : {}), ...(parentName ? { p_parent_name: parentName } : {}), p_family_cap: familyCap,
+        ...(parentName ? { p_parent_name: parentName } : {}), p_family_cap: familyCap,
       });
+      // The family write fence (55000 family_unavailable): a family being deleted, answered as the function now answers it.
+      if (error?.code === "55000") return { status: "unavailable" };
       if (error) throw new Error(`assessment v2 claim by link: ${error.message}`);
       return claimByLinkResultOf(data);
     },

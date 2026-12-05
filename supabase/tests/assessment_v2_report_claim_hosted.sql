@@ -1,5 +1,5 @@
--- The placement report email and the email-link claim (migration 20261205204308_assessment_v2_report_claim, UNI-345,
--- D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
+-- The placement report email and the email-link claim (migrations 20261205204308_assessment_v2_report_claim and
+-- 20261205230000_assessment_v2_report_claim_fixes, UNI-345, D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
 -- MCP `execute_sql` or the Management API (/v1/projects/cdjobwsyzndtltzfpyqa/database/query, Keychain token
 -- supabase-pagewise). It sends about ten records through the default global limit (20 in 10 minutes), so run it while
 -- few real report emails go. A pass is the error PROBE_OK: the final exception rolls back every change. It makes its own probe
@@ -10,12 +10,20 @@ declare
   u_known uuid := gen_random_uuid();
   u_full uuid := gen_random_uuid();
   u_gone uuid := gen_random_uuid();
+  u_del uuid := gen_random_uuid();
+  u_moved uuid := gen_random_uuid();
   e_new text;
   e_known text;
   e_full text;
   e_gone text;
+  e_del text;
+  e_moved text;
   k_child uuid := gen_random_uuid();
   a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid; a_open uuid;
+  a7 uuid; a8 uuid; a9 uuid; a10 uuid; a11 uuid;
+  k_twin uuid := gen_random_uuid();
+  v_old_send bigint;
+  v_kids integer;
   h1 text := md5('h1' || random()) || md5('h1x' || random());
   h1b text := md5('h1b' || random()) || md5('h1bx' || random());
   h1c text := md5('h1c' || random()) || md5('h1cx' || random());
@@ -25,6 +33,11 @@ declare
   h4 text := md5('h4' || random()) || md5('h4x' || random());
   h5 text := md5('h5' || random()) || md5('h5x' || random());
   h6 text := md5('h6' || random()) || md5('h6x' || random());
+  h7 text := md5('h7' || random()) || md5('h7x' || random());
+  h8 text := md5('h8' || random()) || md5('h8x' || random());
+  h9 text := md5('h9' || random()) || md5('h9x' || random());
+  h10 text := md5('h10' || random()) || md5('h10x' || random());
+  h11 text := md5('h11' || random()) || md5('h11x' || random());
   v_now timestamptz := now();
   v_until timestamptz := now() + interval '7 days';
   v_text text;
@@ -38,6 +51,8 @@ begin
   e_known := u_known::text || '@example.invalid';
   e_full := u_full::text || '@example.invalid';
   e_gone := u_gone::text || '@example.invalid';
+  e_del := u_del::text || '@example.invalid';
+  e_moved := u_moved::text || '.moved@example.invalid';
 
   -- RC-1: service role only, for every new function and both new tables.
   foreach f in array array[
@@ -201,6 +216,76 @@ begin
   v_json := public.assessment_v2_claim_by_link(h6, u_gone, e_gone, v_now, 5, null, 'Probe Gone');
   if v_json->>'status' <> 'unavailable' then raise exception 'deleted family answered %', v_json; end if;
   if exists (select 1 from public.parents where id = u_gone) then raise exception 'a deleted family was made again'; end if;
+
+  -- Fixes migration (review round 1). The new probes pass a large global limit so they never meet the window.
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('7' || random()) || md5('7x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a7;
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('8' || random()) || md5('8x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a8;
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('9' || random()) || md5('9x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a9;
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('10' || random()) || md5('10x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a10;
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('11' || random()) || md5('11x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a11;
+
+  -- Finding 8: a refusal by the global window writes nothing, not even the prune of old send times; an admitted send prunes.
+  insert into public.assessment_v2_report_sends (sent_at) values (v_now - interval '1 hour') returning id into v_old_send;
+  v_text := public.assessment_v2_record_report_claim(a7, v_now, e_known, 'Probe Seven', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h7, v_until, 3, 0, 10);
+  if v_text <> 'rate_limited' then raise exception 'window refusal answered %', v_text; end if;
+  if not exists (select 1 from public.assessment_v2_report_sends where id = v_old_send) then raise exception 'a refused send pruned old send times'; end if;
+  v_text := public.assessment_v2_record_report_claim(a7, v_now, e_known, 'Probe Seven', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h7, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a7 record answered %', v_text; end if;
+  if exists (select 1 from public.assessment_v2_report_sends where id = v_old_send) then raise exception 'an admitted send kept a send time past the window'; end if;
+
+  -- Finding 6: an address of a family being deleted takes no pending claim and writes nothing: the parent row's address,
+  -- the Auth address when the parent row holds an older one, and a parent row marked deletion_requested_at.
+  insert into auth.users (id, email) values (u_del, e_del), (u_moved, e_moved);
+  insert into public.parents (id, name, email, postal) values (u_del, 'Probe deleting', e_del, null), (u_moved, 'Probe moved', 'old.' || e_moved, null);
+  insert into public.family_deletions (parent_id, reason) values (u_del, 'request'), (u_moved, 'request');
+  select count(*) into v_sends from public.assessment_v2_report_sends;
+  v_text := public.assessment_v2_record_report_claim(a8, v_now, upper(e_del), 'Probe Eight', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h8, v_until, 3, 1000, 10);
+  if v_text <> 'unavailable' then raise exception 'a deleting family''s parent address answered %', v_text; end if;
+  v_text := public.assessment_v2_record_report_claim(a8, v_now, e_moved, 'Probe Eight', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h8, v_until, 3, 1000, 10);
+  if v_text <> 'unavailable' then raise exception 'a deleting family''s Auth address answered %', v_text; end if;
+  update public.parents set deletion_requested_at = v_now where id = u_known;
+  v_text := public.assessment_v2_record_report_claim(a8, v_now, e_known, 'Probe Eight', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h8, v_until, 3, 1000, 10);
+  if v_text <> 'unavailable' then raise exception 'a parent marked for deletion answered %', v_text; end if;
+  if exists (select 1 from public.assessment_v2_pending_claims where attempt_id = a8) or (select count(*) from public.assessment_v2_report_sends) <> v_sends then
+    raise exception 'a send refused by the deletion fence wrote';
+  end if;
+  -- Finding 9: a link of an existing family being deleted answers unavailable (not the fence's 55000) and writes nothing.
+  select count(*) into v_kids from public.children where parent_id = u_known;
+  v_json := public.assessment_v2_claim_by_link(h7, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'unavailable' then raise exception 'a deleting family''s link answered %', v_json; end if;
+  if (select count(*) from public.children where parent_id = u_known) <> v_kids
+    or (select closed_at from public.assessment_v2_pending_claims where attempt_id = a7) is not null then
+    raise exception 'a refused link of a deleting family wrote';
+  end if;
+  update public.parents set deletion_requested_at = null where id = u_known;
+
+  -- Finding 7: the child is matched under the parent's lock: one child of the first name (trimmed, any case) is reused,
+  -- two or none add a child. u_known has one 'Probe Kid' (k_child) and none named 'Probe Seven'.
+  v_text := public.assessment_v2_record_report_claim(a9, v_now, e_known, 'probe kid', 'ON', 'CA', 'ON', 'get_ahead', 'enjoys', 'tutor', h9, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a9 record answered %', v_text; end if;
+  v_json := public.assessment_v2_claim_by_link(h9, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'claimed' or (v_json->>'childId')::uuid <> k_child then raise exception 'one match answered %', v_json; end if;
+  if (select learning_goal from public.children where id = k_child) <> 'get_ahead' then raise exception 'the matched child kept its old answers'; end if;
+  insert into public.children (id, parent_id, first_name, grade, province) values (k_twin, u_known, 'PROBE KID', 4, 'BC');
+  v_text := public.assessment_v2_record_report_claim(a10, v_now, e_known, 'Probe Kid', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h10, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a10 record answered %', v_text; end if;
+  select count(*) into v_kids from public.children where parent_id = u_known;
+  v_json := public.assessment_v2_claim_by_link(h10, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'claimed' or (v_json->>'childId')::uuid in (k_child, k_twin)
+    or (select count(*) from public.children where parent_id = u_known) <> v_kids + 1 then
+    raise exception 'two matches answered %', v_json;
+  end if;
+  v_text := public.assessment_v2_record_report_claim(a11, v_now, e_known, 'Probe Seven', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h11, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a11 record answered %', v_text; end if;
+  v_json := public.assessment_v2_claim_by_link(h11, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'claimed' or (select first_name from public.children where id = (v_json->>'childId')::uuid) <> 'Probe Seven' then
+    raise exception 'no match answered %', v_json;
+  end if;
 
   -- RC-2: the table refuses an open row without its answers and a closed row with personal data.
   begin

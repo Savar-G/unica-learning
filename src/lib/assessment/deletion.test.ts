@@ -41,6 +41,8 @@ function system(count = 1007) {
   const copies: AnonymousTestCopy[] = [];
   const log: string[] = [];
   let failCopy = false;
+  const pendingClaims = new Set(["family@example.ca", "family.new@example.ca", "someone@else.ca"]);
+  let raceSend: string | null = null;
   const store: FamilyDeletionStore = {
     async copySources() { log.push("copy"); return auth ? [{ ...test, copied: copies.length > 0 }] : []; },
     async saveCopy(id, copy) {
@@ -62,17 +64,26 @@ function system(count = 1007) {
       paths.forEach((p) => images.delete(p));
     },
     async renew() {},
-    async dropPendingClaims() { log.push("pending"); return 0; },
+    // UNI-345: the family's addresses (its parent row's and a newer Auth one) and the open pending report claims by address.
+    async familyEmails() { return auth ? ["family@example.ca", "family.new@example.ca"] : []; },
+    async dropPendingClaims(emails) {
+      log.push("pending");
+      const before = pendingClaims.size;
+      emails.forEach((e) => pendingClaims.delete(e));
+      return before - pendingClaims.size;
+    },
     async removeAuth() {
       if ([...images].some((p) => p.startsWith("family/"))) throw new Error("images remain");
       if (failAuth) { failAuth = false; throw new Error("auth unavailable"); }
+      // A report send racing the deletion: recorded after the first drop, before Auth goes.
+      if (raceSend) pendingClaims.add(raceSend);
       log.push("auth");
       auth = false;
     },
     async complete() { pending = false; },
   };
   return {
-    store, images, copies, log, state: () => ({ auth, pending }),
+    store, images, copies, log, pendingClaims, state: () => ({ auth, pending }), raceSend: (email: string) => { raceSend = email; },
     failStorage: () => { failStorage = true; }, failAuth: () => { failAuth = true; }, failCopy: () => { failCopy = true; },
   };
 }
@@ -81,7 +92,7 @@ describe("delete a frozen family", () => {
   it("writes the copy without names before it removes any image or Auth (#201)", async () => {
     const s = system(3);
     expect(await deleteFamily(s.store, "family")).toEqual({ images: 3, copies: 1 });
-    expect(s.log.filter((step, i) => step !== s.log[i - 1])).toEqual(["copy", "images", "pending", "auth"]);
+    expect(s.log.filter((step, i) => step !== s.log[i - 1])).toEqual(["copy", "images", "pending", "auth", "pending"]);
     expect(s.copies).toHaveLength(1);
     expect(JSON.stringify(s.copies)).not.toContain("test-1");
     expect(s.state()).toEqual({ auth: false, pending: false });
@@ -133,6 +144,7 @@ describe("delete a frozen family", () => {
         return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(offset, offset + Math.min(limit, pageCap));
       },
       async removeImages(paths) { paths.forEach((p) => { expect(images.delete(p)).toBe(true); removed.push(p); }); },
+      async familyEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { expect([...images]).toEqual(["foreign/test/keep.png"]); authRemoved = true; },
       async complete() { complete = true; },
@@ -175,6 +187,7 @@ describe("delete a frozen family", () => {
         return [...names].sort().slice(offset, offset + limit).map(([name, folder]) => ({ name, folder }));
       },
       async removeImages(paths, bucket) { paths.forEach((p) => expect(files.delete(`${bucket}/${p}`)).toBe(true)); },
+      async familyEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { expect([...files]).toEqual(["workbook-pages/foreign/book/page-1.png"]); authRemoved = true; },
       async complete() {},
@@ -194,6 +207,7 @@ describe("delete a frozen family", () => {
       async renew() {},
       async listImages(prefix) { return images.has(`${prefix}/work.png`) ? [{ name: "work.png", folder: false }] : []; },
       async removeImages(paths) { paths.forEach((p) => images.delete(p)); },
+      async familyEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { if (images.size) throw new Error("Storage remains"); authRemoved = true; },
       async complete() {},
@@ -216,19 +230,29 @@ describe("delete a frozen family", () => {
     expect(await deleteFamily(s.store, "family")).toEqual({ images: 203, copies: 0 });
     expect(s.state()).toEqual({ auth: false, pending: false });
   });
-  it("RC-15: drops the open pending report claims of the family's email before Auth, and keeps Auth when that fails", async () => {
+  it("RC-15: drops the open pending report claims of every family address before Auth, and keeps Auth when that fails", async () => {
     const s = system(1);
+    const drop = s.store.dropPendingClaims;
     let failDrop = true;
-    s.store.dropPendingClaims = async () => {
+    s.store.dropPendingClaims = async (emails) => {
       if (failDrop) { failDrop = false; throw new Error("pending claims unavailable"); }
-      s.log.push("pending");
-      return 1;
+      return drop(emails);
     };
     await expect(deleteFamily(s.store, "family")).rejects.toThrow("pending claims unavailable");
     expect(s.state()).toEqual({ auth: true, pending: true });
+    expect(s.pendingClaims.size).toBe(3);
     await deleteFamily(s.store, "family");
-    expect(s.log.slice(-2)).toEqual(["pending", "auth"]);
+    expect(s.log.slice(-3)).toEqual(["pending", "auth", "pending"]);
+    // Both the parent row's address and the Auth one; another family's claim stays.
+    expect([...s.pendingClaims]).toEqual(["someone@else.ca"]);
     expect(s.state()).toEqual({ auth: false, pending: false });
+  });
+  it.each(["family@example.ca", "family.new@example.ca"])("RC-15: a send of %s racing the deletion (after the first drop, before Auth) is dropped after Auth", async (email) => {
+    const s = system(1);
+    s.raceSend(email);
+    s.pendingClaims.clear();
+    await deleteFamily(s.store, "family");
+    expect(s.pendingClaims.size).toBe(0);
   });
   it("retries Auth after Storage is empty without losing the request", async () => {
     const s = system(203);

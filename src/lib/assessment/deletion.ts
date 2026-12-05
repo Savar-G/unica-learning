@@ -36,10 +36,15 @@ export interface FamilyDeletionStore extends FamilyCopyStore {
   removeImages(paths: string[], bucket: FamilyBucket): Promise<void>;
   renew(): Promise<void>;
   /**
-   * UNI-345, D-349: deletes the open pending report claims (assessment_v2_pending_claims) that hold the family's email, so
-   * no emailed save link of this address outlives the family. Idempotent; a family with no address left drops none.
+   * UNI-345, D-349: every address of the family, lower case: its parent row's and its Auth user's (they can differ when
+   * the parent changed the Auth address). Read before Auth goes; a family with no address left has none.
    */
-  dropPendingClaims(): Promise<number>;
+  familyEmails(): Promise<string[]>;
+  /**
+   * Deletes the open pending report claims (assessment_v2_pending_claims) that hold any of these addresses, so no emailed
+   * save link of the family outlives it. Idempotent.
+   */
+  dropPendingClaims(emails: string[]): Promise<number>;
   removeAuth(): Promise<void>;
   complete(): Promise<void>;
 }
@@ -85,9 +90,13 @@ export async function deleteFamily(store: FamilyDeletionStore, parentId: string)
   let images = 0;
   for (const bucket of FAMILY_BUCKETS) images += await removeDeletionImages(store, parentId, bucket);
   await store.renew();
-  // Before Auth goes: the family's address is read from its parent row or Auth user, both gone after.
-  await store.dropPendingClaims();
+  // The addresses are read before Auth goes (the parent row and the Auth user are both gone after). The drop runs before
+  // Auth and again after it: a send recorded in between (assessment_v2_record_report_claim's deletion fence refuses it
+  // since migration 20261205230000; the second drop covers what no fence saw) cannot outlive the family.
+  const emails = await store.familyEmails();
+  await store.dropPendingClaims(emails);
   await store.removeAuth();
+  await store.dropPendingClaims(emails);
   await store.complete();
   return { images, copies };
 }

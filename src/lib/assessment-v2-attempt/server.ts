@@ -12,6 +12,7 @@ import { sendEmail } from "@/lib/email-delivery";
 import type { ParentStartV2Deps } from "./parent-start";
 import { supabaseReportClaimStore } from "./report-claim-store";
 import type { ReportSendDeps, ReportSession } from "./report-send";
+import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
@@ -52,7 +53,7 @@ export function reportSendServerDeps(): ReportSendDeps | null {
   return {
     claimStore: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
     reportStore: supabaseReportClaimStore(db),
-    tokenView: async (attemptId, token) => { const loaded = await loadV2TokenReport(db, attemptId, token); return loaded.status === "found" ? loaded.view : null; },
+    tokenView: async (attemptId, token, child) => { const loaded = await loadV2TokenReport(db, attemptId, token, child); return loaded.status === "found" ? loaded.view : null; },
     accountView: async (parentId, attemptId) => { const loaded = await loadV2ReportView(db, parentId, attemptId); return loaded.status === "found" ? loaded.report.view : null; },
     now: Date.now,
     send: (message) => sendEmail(message),
@@ -75,13 +76,14 @@ export async function claimV2Session(): Promise<ClaimSession & ReportSession> {
 }
 
 /**
- * The address the parent card shows read-only (UNI-345): a signed-in parent with a confirmed email gets the report there,
- * so the card asks for no email. Null for anyone else, or when the session cannot be read (the card then asks).
+ * The account the parent card shows read-only (UNI-345): a signed-in parent with a confirmed email gets the report at its
+ * address, so the card asks for no email. The card sends this id and address back with the report, and the send refuses
+ * when the live session no longer matches them. Null for anyone else, or when the session cannot be read (the card asks).
  */
-export async function reportAccountEmail(): Promise<string | null> {
+export async function reportAccount(): Promise<ReportAccount | null> {
   try {
     const who = await claimV2Session();
-    return who.parentId && who.emailVerified ? who.email : null;
+    return who.parentId && who.emailVerified && who.email ? { parentId: who.parentId, email: who.email } : null;
   } catch {
     return null;
   }

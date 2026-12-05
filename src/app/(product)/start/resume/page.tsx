@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { queryReader, resumePageState } from "@/lib/assessment-v2-attempt/routes";
-import { assessmentV2ServerDeps, reportAccountEmail } from "@/lib/assessment-v2-attempt/server";
+import { assessmentV2ServerDeps, reportAccount } from "@/lib/assessment-v2-attempt/server";
 import { pageMetadata } from "@/lib/metadata";
 import { PlacementTestV2 } from "@/components/placement-v2";
 import { NoticeScreen, PlacementFrame } from "@/components/placement-v2-desk";
@@ -29,5 +29,5 @@ export default async function ResumeTestPage({ searchParams }: PageProps<"/start
       </PlacementFrame>
     );
   }
-  return <PlacementTestV2 mode="resume" phone={isPhone(await headers())} opening={page} accountEmail={await reportAccountEmail()} />;
+  return <PlacementTestV2 mode="resume" phone={isPhone(await headers())} opening={page} account={await reportAccount()} />;
 }

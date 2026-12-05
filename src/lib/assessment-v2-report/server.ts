@@ -166,13 +166,17 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
  * Pacific time). A claimed attempt answers `saved` (the screen then says to sign in). A wrong token, an unfinished test or
  * no open row is not_found. The view never holds the flags.
  */
+/** The child's facts the token view shows. */
+export type V2TokenChildFacts = Pick<OpenPendingClaim, "firstName" | "province" | "country" | "subdivision">;
+
 export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" } | { status: "not_found" } | { status: "unavailable" };
 
 export interface V2TokenReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
   bankStore: BankStore;
   readTopicTitles?: V2TopicTitleReader;
-  pendingReader: (attemptId: string) => Promise<OpenPendingClaim | null>;
+  /** The child's facts: the open pending row's (the GET), or the values a report send just recorded (its answer). */
+  pendingReader: (attemptId: string) => Promise<V2TokenChildFacts | null>;
   attemptId: string;
   token: string | null;
 }
@@ -189,15 +193,18 @@ export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTit
   return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, false) };
 }
 
-/** The token view with Supabase; unavailable when the secret key is missing or a read fails. */
-export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null): Promise<V2TokenReportLoad> {
+/**
+ * The token view with Supabase; unavailable when the secret key is missing or a read fails. `child`: a report send's own
+ * values (UNI-345 review: never a reread of a row an overlapping send may have replaced); without it, the open row's.
+ */
+export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child?: V2TokenChildFacts): Promise<V2TokenReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
     return await buildV2TokenReport({
       attemptStore: supabaseAssessmentV2Store(admin),
       bankStore: supabaseBankStore(admin),
       readTopicTitles: supabaseTopicTitles(admin),
-      pendingReader: (id) => supabaseReportClaimStore(admin).openClaim(id),
+      pendingReader: child ? async () => child : (id) => supabaseReportClaimStore(admin).openClaim(id),
       attemptId,
       token,
     });

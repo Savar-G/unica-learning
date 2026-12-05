@@ -5,15 +5,18 @@
 // signed-in parent with a confirmed email sees the account's address instead), then the region and the three goal
 // questions come one per screen, and one request sends the report (docs/assessment-v2-claim.md). A signed-in parent's
 // test is saved at once and the account's report page opens under the "Placement report ready" banner; anyone else sees
-// the report here, under the same banner, read by the attempt token, and saves it from the emailed link. A signed-in
-// parent's own attempt (D11) already belongs to the child, so it gets no card, only the way to its report. Every request
-// has a time limit and is never sent again by itself: a failure waits for the parent's next press.
+// the report here, under the same banner (the send answers it, built from what this send recorded), and saves it from
+// the emailed link; the report shows whatever happened to the email, with a way to send the email again. The send names
+// the destination the card showed (the account, or the typed address); when another tab signed in or out meanwhile the
+// server refuses it and the screen asks for a reload. A signed-in parent's own attempt (D11) already belongs to the
+// child, so it gets no card, only the way to its report. Every request has a time limit and is never sent again by
+// itself: a failure waits for the parent's next press.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
-import { readTokenReport, reportPathOf, reportReadyPath, sendReport, type AttemptRef, type ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
+import { readTokenReport, reportPathOf, reportReadyPath, sendReport, type AttemptRef, type ReportAccount, type ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { emailAddress, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
@@ -23,6 +26,8 @@ import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 export const CLAIM_FAILED = "Something went wrong, and the report is not sent yet. Press the button to try again.";
 export const REPORT_READ_FAILED = "The report is sent, but it did not open here. Press the button to try again.";
 const FIRST_NAME_MAX = 40;
+/** Email outcomes after which the report screen offers to send the email again. */
+const EMAIL_RETRY: ReadonlySet<ReportEmailState> = new Set(["failed", "rate_limited", "refused"]);
 
 type Draft = { [K in GoalKey]: ChildGoals[K] | null };
 const NO_GOALS: Draft = { goal: null, feeling: null, help: null };
@@ -38,7 +43,7 @@ const possessive = (name: string) => `${name}'s`;
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
  * so the card waits for it). Steps: 0 is the email card, 1 the region, then each goal question.
  */
-export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: AttemptRef | null; name: string | null | undefined; accountEmail?: string | null }) {
+export function ParentFinish({ attempt, name, account = null }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
@@ -49,6 +54,10 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
   const [goals, setGoals] = useState<Draft>(NO_GOALS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The live session no longer matches the card (another tab signed in or out): only a reload helps. */
+  const [stale, setStale] = useState(false);
+  /** The goal answers of the last send, for "Send the email again". */
+  const [sentGoals, setSentGoals] = useState<ChildGoals | null>(null);
   /** After the link path's send: the email's outcome, and the report once the token view read it. */
   const [sent, setSent] = useState<{ email: ReportEmailState; view: V2ReportView | null } | null>(null);
 
@@ -68,17 +77,25 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
     setError(saved ?? (read.ok ? null : read.message) ?? REPORT_READ_FAILED);
   };
 
-  /** The one send: the first name, the region and the answers, and the typed email unless the account's takes it. */
+  /** The one send: the first name, the region and the answers, and the destination the card showed. */
   const save = async (all: ChildGoals) => {
     if (saving) return;
     setSaving(true);
     setError(null);
-    const done = await sendReport({ attemptId: attempt.attemptId, token }, { firstName: childName, region: { country, subdivision }, goals: all }, accountEmail ? null : email);
-    if (done.ok && done.body.path === "account") return router.push(reportReadyPath(attempt.attemptId, done.body.email === "sent"));
-    if (done.ok) return show(done.body.email);
+    setSentGoals(all);
+    const done = await sendReport({ attemptId: attempt.attemptId, token }, { firstName: childName, region: { country, subdivision }, goals: all }, account ? { account } : { email });
+    if (done.ok) {
+      const reply = done.body;
+      if (reply.path === "account") return router.push(reportReadyPath(attempt.attemptId));
+      if (!reply.view) return show(reply.email);
+      setSaving(false);
+      return setSent({ email: reply.email, view: reply.view });
+    }
     setSaving(false);
+    setStale(done.error === "session_changed");
     setError(done.message ?? CLAIM_FAILED);
   };
+  const reload = <button type="button" className="pv2-btn" onClick={() => window.location.reload()}>Reload the page →</button>;
 
   if (sent) {
     return (
@@ -88,6 +105,12 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
           {sent.view ? (
             <>
               <V2ReportReady childName={sent.view.childName} inbox={sent.email} />
+              {(error || EMAIL_RETRY.has(sent.email)) && sentGoals && (
+                <div className="pv2-ask pv2-resend">
+                  {error && <p className="pv2-error" role="alert">{error}</p>}
+                  {stale ? reload : <button type="button" className="pv2-btn" disabled={saving} onClick={() => void save(sentGoals)}>Send the email again →</button>}
+                </div>
+              )}
               <V2ReportCard view={sent.view} />
             </>
           ) : (
@@ -102,7 +125,7 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
   }
 
   if (step === 0) {
-    const ready = (accountEmail !== null || emailAddress(email) !== null) && childName.length > 0;
+    const ready = (account !== null || emailAddress(email) !== null) && childName.length > 0;
     return (
       <EndScreen name={kept}>
         <section className="pv2-parent-card" data-part="parent-email">
@@ -117,10 +140,10 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
             )}
             <div className="pv2-field">
               <label className="pv2-label" htmlFor={`${id}-email`}>Parent email</label>
-              {accountEmail !== null
-                ? <input id={`${id}-email`} className="pv2-input" type="email" value={accountEmail} readOnly aria-describedby={`${id}-account`} />
+              {account !== null
+                ? <input id={`${id}-email`} className="pv2-input" type="email" value={account.email} readOnly aria-describedby={`${id}-account`} />
                 : <input id={`${id}-email`} className="pv2-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="parent@example.com" autoComplete="email" />}
-              {accountEmail !== null && <p id={`${id}-account`} className="pv2-account-note">We send it to your account&apos;s email.</p>}
+              {account !== null && <p id={`${id}-account`} className="pv2-account-note">We send it to your account&apos;s email.</p>}
             </div>
             <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Send the report →</button>
           </form>
@@ -184,7 +207,7 @@ export function ParentFinish({ attempt, name, accountEmail = null }: { attempt: 
           {error && (
             <>
               <p className="pv2-error" role="alert">{error}</p>
-              {chosen && <button type="button" className="pv2-btn" disabled={saving} onClick={() => pick(chosen)}>Try again →</button>}
+              {stale ? reload : chosen && <button type="button" className="pv2-btn" disabled={saving} onClick={() => pick(chosen)}>Try again →</button>}
             </>
           )}
         </div>
