@@ -27,6 +27,10 @@ The page records (`--records`) and the method records (`--methods`) stay outside
 - Use the nine approved own opening examples. The binder photos are optional and still open. Unphotographed fronts and backs use the approved ladder. The backs start with earlier steps in the order taught and finish with the newest step.
 - The remaining shape gaps are in `shape-map.md`. The bank draft accounts for those gaps and uses the private source records for observed steps.
 
+## Bank approvals
+
+The optional `bank` record under `topics["3-1"]` lists the approved sheet numbers in `sheets` and their approval date in `approvedOn`. A `status` of `partial` lists the sheets still awaiting approval in `pendingSheets`. Use `approved` when every sheet has been approved and omit `pendingSheets`.
+
 ## Check it again
 
 Give the private folders in place of `<records>` and `<methods>`. Use the current ladder for validation. The pilot lines in topics 6 and 11 include the approved update to the last word side.
