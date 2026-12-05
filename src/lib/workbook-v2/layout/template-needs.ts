@@ -1,4 +1,4 @@
-import type { Answer, Face } from "../contract";
+import { faceTokenText, type Answer, type Face } from "../contract";
 import type { Item, Shape } from "../shapes/shape";
 import type { PageTemplate } from "./templates";
 
@@ -24,7 +24,7 @@ export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
   if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
   // Older token layouts share a character limit between their numbers and blanks.
   const separateAnswer = face.kind === "equation" && holds?.["characters in an answer"] !== undefined;
-  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), separateAnswer ? 0 : answer);
+  const characters = face.tokens.reduce((most, t) => ("blank" in t ? most : Math.max(most, faceTokenText(t).length)), separateAnswer ? 0 : answer);
   if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
   const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
   // A row of place names needs room for every place it can ask for in that row.

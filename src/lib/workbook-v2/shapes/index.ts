@@ -1,3 +1,4 @@
+import { decimalRoot, fractionRoot, negativeSquareRoot, scaledRoot, rootBounds, squareAndRoots } from "./evaluated-roots";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
@@ -131,4 +132,10 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quadraticFactor,
   polynomialRemainder,
   linearRemainder,
+  decimalRoot,
+  fractionRoot,
+  negativeSquareRoot,
+  scaledRoot,
+  rootBounds,
+  squareAndRoots,
 ]);

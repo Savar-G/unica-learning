@@ -1,3 +1,9 @@
+import { decimalRootFacts } from "./registrations/root-decimal";
+import { fractionRootFacts } from "./registrations/root-fraction";
+import { negativeSquareRootFacts } from "./registrations/root-negative-square";
+import { scaledRootFacts } from "./registrations/root-scaled";
+import { rootBoundsFacts } from "./registrations/root-bounds";
+import { squareAndRootsFacts } from "./registrations/root-square-and-roots";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
@@ -137,4 +143,10 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticFactorFacts,
   polynomialRemainderFacts,
   linearRemainderFacts,
+  decimalRootFacts,
+  fractionRootFacts,
+  negativeSquareRootFacts,
+  scaledRootFacts,
+  rootBoundsFacts,
+  squareAndRootsFacts,
 ];
