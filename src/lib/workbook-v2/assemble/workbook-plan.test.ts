@@ -275,6 +275,7 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
       }
       const sheets = workbookSheets(chosen as typeof where.queue, LEVEL_3, pace);
       const facts = coverFactsOf(sheets, LEVEL_3, pace);
+      expect(facts.levelLabel).toBe("Level 3");
       expect(facts.totalPages % 4).toBe(0);
       expect(facts.totalPages).toBeLessThanOrEqual(MAX_TOTAL_PAGES);
       expect(facts.totalPages).toBe(COVER_PAGES + 2 * sheets.length);

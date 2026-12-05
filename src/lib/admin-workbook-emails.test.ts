@@ -15,12 +15,17 @@ it("loads the saved book's own family, child, card and email number using only a
       if (name === "admin_card_setups") return Response.json([{ id: "correct-card" }]);
       if (name === "admin_parents") return Response.json([{ name: "Priya", email: "parent@example.invalid" }]);
       if (name === "admin_children") return Response.json([{ first_name: "Asha" }]);
+      if (name === "workbooks") return Response.json([{ generator: "v2", levels: [5] }]);
       if (name === "workbook_emails") return Response.json([]);
       throw Error(`Unexpected request: ${name}`);
     } },
   });
-  const panel = await getWorkbookEmailPanel({ db, email: "admin@example.invalid", userId: "admin" }, { parentId: "family-b", childId: "child-b", number: 4 });
-  expect(panel?.cardId).toBe("correct-card");
+  vi.stubEnv("WORKBOOK_EMAIL_LEVEL", "on");
+  try {
+    const panel = await getWorkbookEmailPanel({ db, email: "admin@example.invalid", userId: "admin" }, { parentId: "family-b", childId: "child-b", number: 4 });
+    expect(panel?.cardId).toBe("correct-card");
+    expect(panel?.levelLabels).toEqual({ 4: "Level 5" });
+  } finally { vi.unstubAllEnvs(); }
   const query = (name: string) => requests.find((u) => u.pathname.endsWith(`/${name}`))!.searchParams;
   expect(query("admin_card_setups").get("parent_id")).toBe("eq.family-b");
   expect(query("admin_card_setups").get("child_id")).toBe("eq.child-b");

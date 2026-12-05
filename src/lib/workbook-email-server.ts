@@ -1,4 +1,5 @@
 import "server-only";
+import { workbookEmailLevel } from "@/lib/workbook-email-level";
 import { randomUUID } from "node:crypto";
 import Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -58,15 +59,16 @@ export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: Work
   const { data: card, error } = await db.from("card_setups").select("parent_id, child_id, card_saved_at").eq("id", key.cardId).maybeSingle();
   if (error) throw Error("store_failed");
   if (!card?.card_saved_at) throw Error("card_not_saved");
-  const [parent, child] = await Promise.all([
+  const [parent, child, levelLabel] = await Promise.all([
     db.from("parents").select("name, email").eq("id", card.parent_id).maybeSingle(),
     db.from("children").select("first_name").eq("id", card.child_id).eq("parent_id", card.parent_id).maybeSingle(),
+    workbookEmailLevel(db, card.parent_id, card.child_id, key.kind === "welcome" ? 0 : key.workbookNumber),
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
   const message: EmailMessage = {
     // The founders sign the welcome after a saved card (D-225); the team signs the dispatch notices.
     sender: key.kind === "welcome" ? { to: "parent", from: "founders" } : { to: "parent" }, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
+    ...workbookEmail({ levelLabel, parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
   };
   return sendEmailOnce(workbookEmailLedger(db, message), key, message, { transport });
 }
