@@ -41,8 +41,8 @@ export function notationSlot(page: PageModel, id: string, rect: Rect, notation: 
 }
 
 /** A word problem slot whose text holds `tokens`, as a story question of a higher level would print it. */
-export function storySlot(page: PageModel, id: string, rect: Rect, tokens: Extract<Ink, { kind: "flow" }>["tokens"]): Region {
-  const ink: Ink = { kind: "flow", rect, color: "black", tokens, size: STORY_SIZE, weight: 400, leading: 5 };
+export function storySlot(page: PageModel, id: string, rect: Rect, tokens: Extract<Ink, { kind: "flow" }>["tokens"], size = STORY_SIZE): Region {
+  const ink: Ink = { kind: "flow", rect, color: "black", tokens, size, weight: 400, leading: 5 };
   return { id: `${page.id}/${id}`, role: "slot", rect, item: null, part: null, ink: [ink] };
 }
 

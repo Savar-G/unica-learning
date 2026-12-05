@@ -1395,6 +1395,21 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(again.record).toEqual(one.record);
   });
 
+  it("builds a story whose number is typed notation, and the layout check compares the filled number", async () => {
+    const renderer = await openRenderer(testAssets());
+    const snapshot = structuredClone(inventedSnapshotFixture);
+    const muffins = snapshot.questions.find((q) => q.id === "muffin-boxes");
+    for (const phrasing of muffins?.phrasings ?? []) {
+      (phrasing.tokens as unknown[]).splice(phrasing.tokens.findIndex((t) => t.word === "[groups]"), 1, { math: { kind: "num", text: "[groups]" } });
+    }
+    const book = { ...structuredClone(inventedBookFixture), sheets: [structuredClone(inventedBookFixture.sheets[2])] };
+    const story = await built({ snapshot, book } as unknown as Input, renderer);
+    const item = story.items.find((i) => (i.question as StoryQuestion).question === "muffin-boxes");
+    if (item?.face.kind !== "story") throw new Error("no muffin story");
+    const [{ value: groups }] = (item.question as StoryQuestion).slots;
+    expect(item.face.tokens.filter((t) => t.notation)).toEqual([{ kind: "math", pieces: [String(groups)], notation: { kind: "num", text: String(groups) } }]);
+  });
+
   it("the same input gives the same bytes, and another child's book has other bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const few = (childId: string) => input((i) => { put(i.book, "childId", childId); for (const side of [i.snapshot.sheets[0].front, i.snapshot.sheets[0].back]) put(side, "rows", [{ ...side.rows[0], items: 2 }]); });

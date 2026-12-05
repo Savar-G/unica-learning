@@ -485,6 +485,49 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(checkPdf([narrow], placed, pdf)).toEqual([]);
   });
 
+  it("checks notation where Typst breaks the line before it: in a story 30 points wide, x^2 goes on the line after Find", async () => {
+    const page = framePage();
+    const narrow: PageModel = { ...page, regions: [...page.regions, storySlot(page, "slot-story", { ...STORY_RECT, w: 30 }, [wordToken("Find"), notationToken({ kind: "power", base: x, exponent: num("2") })])] };
+    const { pdf, texts } = await renderer.render([narrow]);
+    const placed = placeTexts([narrow], texts);
+    const [find, power] = placed.flows[0].pieces.map((piece) => piece.drawn.start);
+    expect([power.x, power.y > find.y]).toEqual([STORY_RECT.x, true]);
+    expect([...placed.problems, ...checkFit(placed)]).toEqual([]);
+    expect(checkPdf([narrow], placed, pdf)).toEqual([]);
+  });
+
+  it.each([6.6, 12, 18])("checks notation at the start, in the middle and at the end of the lines of a story 20 to 120 points wide at %s points", async (size) => {
+    const power = notationToken({ kind: "power", base: x, exponent: num("2") });
+    const sum = notationToken({ kind: "row", items: [{ kind: "frac", form: "inline", num: num("3"), den: num("4") }, { kind: "sign", sign: "+" }, { kind: "var", name: "y" }] });
+    const orders = [power, sum].flatMap((n) => [[n, ...words("is a sum")], [...words("Find"), n, ...words("now")], [...words("Find the"), n]]);
+    const frame = framePage();
+    const widths = Array.from({ length: 51 }, (_, i) => 20 + 2 * i);
+    const pages: PageModel[] = widths.flatMap((w) => orders.map((tokens, i) => ({ ...frame, id: `${frame.id}-${w}-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 110, y: 300, w, h: 240 }, tokens, size)] })));
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect([placed.problems, placed.flows.length, read.length]).toEqual([[], pages.length, pages.length]);
+    const seen = { fits: 0, before: 0, after: 0, between: 0 };
+    pages.forEach((page, i) => {
+      const flow = placed.flows[i];
+      const problems = [...checkFit({ texts: [], flows: [flow], maths: [], problems: [] }), ...checkPdfPages([page], placed, [read[i]])];
+      // Notation fits when no piece of the story is wider than its place: then Typst puts it, and every check, on its line.
+      const fits = flow.pieces.every((p) => p.drawn.natural.w <= flow.ink.rect.w);
+      expect({ page: page.id, problems: fits ? problems : problems.length > 0 }).toEqual({ page: page.id, problems: fits ? [] : true });
+      if (!fits) return;
+      seen.fits++;
+      const at = flow.pieces.findIndex((p) => p.token.notation);
+      const [before, math, after] = [flow.pieces[at - 1], flow.pieces[at], flow.pieces[at + 1]].map((p) => p?.drawn.start.y);
+      if (before !== undefined && math > before) seen.before++;
+      if (after !== undefined && after > math) seen.after++;
+      if (before !== undefined && after !== undefined && before === math && math === after) seen.between++;
+    });
+    // Most stories fit, and lines break before the notation, after it, and round it with the notation inside a line.
+    expect(seen.fits).toBeGreaterThan(pages.length / 2);
+    expect(Math.min(seen.before, seen.after, seen.between)).toBeGreaterThan(0);
+  });
+
   it("fails a stacked fraction that is taller than a line of a story", async () => {
     const page = withStory([...words("Sam pours"), notationToken({ kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }), ...words("cups.")]);
     expect((await fitOf(renderer, page)).join("\n")).toMatch(/the token "1 1⁄2" of "slot-story" is [\d.]+ points high and a line of its text is [\d.]+/);

@@ -116,8 +116,8 @@
   // In a flow, the box of notation is inside a box with the strut, so that the box itself still starts at the top of the ink.
   let line-of(body) = if in-flow { box(strut + body) } else { body }
   if not reports { return line-of(box(eq)) }
-  end-of(<start>)
-  line-of(box(context {
+  // The marks of the start and the end are in the box with the notation, so a line never breaks between them and it.
+  box(end-of(<start>) + line-of(box(context {
     let at = here().position()
     let size = measure(eq)
     let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height / 1pt
@@ -135,8 +135,7 @@
         (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise, fall: line("ascender", "descender") - rise)
       },
     )) <drawn>]
-  } + eq))
-  end-of(<end>)
+  } + eq)) + end-of(<end>))
 }
 
 #let drawers = (
