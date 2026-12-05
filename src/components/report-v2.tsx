@@ -37,16 +37,16 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
       <header className="rpt-head">
         <div>
           <span className="rpt-word">{BRAND}</span>
-          <h1 id="rpt-title">Math placement report<span className="sr-only"> for {view.childName}</span></h1>
+          <h1 id="rpt-title">Math placement report{view.childName && <span className="sr-only"> for {view.childName}</span>}</h1>
         </div>
         <dl className="rpt-facts">
-          <div><dt>Child</dt><dd>{view.childName}</dd></div>
+          {view.childName && <div><dt>Child</dt><dd>{view.childName}</dd></div>}
           <div><dt>School grade</dt><dd>{view.grade}</dd></div>
           <div><dt>Date</dt><dd>{view.dateLabel}</dd></div>
           <div><dt>Region</dt><dd>{view.regionLabel}</dd></div>
         </dl>
       </header>
-      <section className={`rpt-overall is-${view.verdict}`} aria-labelledby="rpt-level">
+      <section className={`rpt-overall rpt-v2-overall is-${view.verdict}`} aria-labelledby="rpt-level">
         <p className="eyebrow">Overall</p>
         <h2 id="rpt-level">{view.headline}</h2>
         <p className="rpt-verdict">{view.subline}</p>
@@ -76,8 +76,16 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         <ul className="rpt-v2-levels">
           {view.levelFacts.map((fact) => (
             <li key={fact.label}>
-              <p className="rpt-topic-t">{fact.label}</p>
-              <span className={`rpt-chip ${CHIP[fact.state]}`}>{fact.badge}</span>
+              <div className="rpt-v2-level-top">
+                <p className="rpt-topic-t">{fact.label}</p>
+                <span className={`rpt-chip ${CHIP[fact.state]}`}>{fact.badge}</span>
+              </div>
+              {fact.bar && (
+                <>
+                  <span className={`rpt-v2-bar is-${fact.bar.tone}`} aria-hidden="true"><i style={{ width: `${fact.bar.percent}%` }} /></span>
+                  <p className="rpt-v2-count">{fact.bar.caption}</p>
+                </>
+              )}
               <p className="rpt-v2-why">{fact.text}</p>
             </li>
           ))}

@@ -353,12 +353,13 @@ describe("a v2 attempt id", () => {
       levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
     });
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC" } });
-    expect(await open()).not.toContain("Kai is ready to start");
+    expect(await open()).not.toContain("looks like the right place for Kai to start");
     expect(loadV2).not.toHaveBeenCalled();
     state.report = null;
     const out = await open();
     expect(loadV2).toHaveBeenCalledWith(null, "p1", ID);
-    expect(out).toContain("Kai is ready to start at Level 4 — Rounding.");
+    expect(out).toContain("Level 4 looks like the right place for Kai to start.");
+    expect(out).toContain("Level 4: Rounding");
     expect(out).toContain("← Your account");
     loadV2.mockResolvedValue({ status: "not_found" });
     await expect(open()).rejects.toThrow("NOT FOUND");
@@ -375,7 +376,7 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string) {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string, childName: string | null = "Kai") {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
@@ -383,13 +384,19 @@ describe("a v2 attempt id", () => {
       gapTopics: [{ levelId: "l4", topicId: "4-1", source: "hole" as const }], levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [], levels: [], answers: [],
     };
     const view = v2ReportView({
-      attemptId: ID, childName: "Kai", grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
       result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly: false }, region), province: region.province } });
     return open();
   }
+
+  it("names a child with no first name \"your child\" on the card step", async () => {
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", null);
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Start your child&#x27;s plan");
+  });
 
   it.each([
     ["British Columbia", { country: "CA", province: "BC" }, "placed"], ["British Columbia", { country: "CA", province: "BC" }, "early-sign"],
@@ -415,7 +422,7 @@ describe("a v2 attempt id", () => {
 
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
-    expect(out).toContain("Kai is ready to start at Level 4 — Rounding.");
+    expect(out).toContain("Level 4 looks like the right place for Kai to start.");
     expect(out).not.toContain('id="rpt-next"');
     expect(out).not.toMatch(/CAD|Start Kai|rpt-first-pages|Join the waitlist/);
     expect(planOffer).not.toHaveBeenCalled();

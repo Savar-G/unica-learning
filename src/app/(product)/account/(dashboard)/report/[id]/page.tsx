@@ -122,7 +122,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!opensCardPage(report.purchase)) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
-  return <ReportNextActions reportId={report.attemptId} step={cardStep(report.view.childName, offer)} childName={report.view.childName} province={curriculumOf(report.province)}
+  const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
+  return <ReportNextActions reportId={report.attemptId} step={cardStep(name, offer)} childName={name} province={curriculumOf(report.province)}
     src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
 }
 

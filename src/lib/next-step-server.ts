@@ -88,7 +88,7 @@ async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, at
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   return {
     id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: opensCardPage(purchase) ? "card" : null,
-    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName },
+    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
   };
 }
 
