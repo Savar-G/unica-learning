@@ -21,7 +21,7 @@ let root: Root;
 let host: HTMLElement;
 const fetched = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
-const form = (region: Region | null) => createElement(AddChild, { region });
+const form = (region: Region | null, accountTab = false) => createElement(AddChild, { region, accountTab });
 const render = (region: Region | null) => act(async () => root.render(form(region)));
 const select = (id: string) => host.querySelector<HTMLSelectElement>(`#k-${id}`);
 const shown = () => ({ country: select("country")!.value, subdivision: select("subdivision")?.value });
@@ -86,14 +86,92 @@ describe("Add child's region", () => {
   });
 });
 
+// Form state follows useFormSave (form-save.tsx): while the create is on its way the whole form is locked, so the child
+// stored is the child the form shows, and a refresh does not move it.
+describe("while the create is on its way", () => {
+  const BC: Region = { country: "CA", subdivision: "BC" };
+  let answer: (body: object) => void = () => undefined;
+  const pending = () => fetched.mockImplementationOnce(() => new Promise((resolve) => { answer = (body) => resolve(new Response(JSON.stringify(body), { status: 200 })); }));
+  const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  const reply = (body: object) => act(async () => answer(body));
+  async function startSave() {
+    await render(BC);
+    await click("Add another child");
+    await type("first", "Mia");
+    pending();
+    await submit();
+  }
+  /** Every field and button of the form sits in its one lock; whether the lock is on. */
+  function locked() {
+    const controls = [...host.querySelectorAll("form input, form select, form button")];
+    const lock = host.querySelector<HTMLFieldSetElement>("form fieldset")!;
+    expect(controls.length).toBeGreaterThan(3);
+    expect(controls.every((c) => c.closest("fieldset") === lock)).toBe(true);
+    return lock.disabled;
+  }
+
+  it("ignores a region change made while the create is on its way, and stores the region it shows", async () => {
+    await startSave();
+    expect(locked()).toBe(true);
+    await choose("subdivision", "ON");
+    await type("first", "Leo");
+    expect(shown()).toEqual(BC);
+    expect(host.querySelector<HTMLInputElement>("#k-first")!.value).toBe("Mia");
+    await reply({ ok: true });
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(fetched.mock.calls[0][1]?.body))).toMatchObject({ firstName: "Mia", province: "BC", region: BC });
+    expect(nav.push).toHaveBeenCalledWith("/account/goals?next=%2Faccount");
+    expect(nav.track).toHaveBeenCalledWith("child_added", { curriculum: "BC" });
+  });
+
+  it("sends one create for a double press, and Cancel does nothing meanwhile", async () => {
+    await startSave();
+    await submit();
+    await click("Cancel");
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(host.querySelector("form")).not.toBeNull();
+    await reply({ ok: true });
+    expect(nav.push).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the region on show when a refresh comes during the create, and opens on the new region after it", async () => {
+    await startSave();
+    await render({ country: "US", subdivision: "WA" });
+    expect(shown()).toEqual(BC);
+    await reply({ ok: true });
+    expect(host.querySelector("form")).toBeNull();
+    await click("Add another child");
+    expect(shown()).toEqual({ country: "US", subdivision: "WA" });
+    expect(host.querySelector<HTMLInputElement>("#k-first")!.value).toBe("");
+  });
+
+  it("keeps the parent's form after a failed create, though a refresh came; Cancel then opens on the page's region", async () => {
+    await startSave();
+    await render({ country: "US", subdivision: "WA" });
+    await reply({ ok: false, error: "store_failed" });
+    expect(locked()).toBe(false);
+    expect(host.querySelector("[role=alert]")?.textContent).toBeTruthy();
+    expect(shown()).toEqual(BC);
+    expect(host.querySelector<HTMLInputElement>("#k-first")!.value).toBe("Mia");
+    await render({ country: "CA", subdivision: "QC" });
+    expect(shown()).toEqual(BC);
+    await click("Cancel");
+    await click("Add another child");
+    expect(shown()).toEqual({ country: "CA", subdivision: "QC" });
+  });
+});
+
 // A create whose answer was lost: the retry keeps the creation id, so it never makes a second child. When the parent
 // changed the form in between and the route says the child already existed, the form must not say the change was saved.
 describe("a retry after a lost answer", () => {
   const BC: Region = { country: "CA", subdivision: "BC" };
-  // Parent home mounts the form alone; the Account tab mounts it inside its settings page.
+  // Parent home mounts the form alone, with or without the Account tab open to the family; the Account tab mounts it
+  // inside its settings page. The note links to the Account tab only when the family can use it.
+  const SUPPORT = "mailto:contact@unicalearning.com";
   const mounts = {
-    "Parent home": () => act(async () => root.render(form(BC))),
-    "the Account tab": () => act(async () => root.render(createElement(ParentAccountSettings, { card: null, billing: null, details: null, hasCard: false, region: BC }))),
+    "Parent home, Account tab closed": { mount: () => act(async () => root.render(form(BC))), link: SUPPORT },
+    "Parent home, Account tab open": { mount: () => act(async () => root.render(form(BC, true))), link: "/account/settings" },
+    "the Account tab": { mount: () => act(async () => root.render(createElement(ParentAccountSettings, { card: null, billing: null, details: null, hasCard: false, region: BC }))), link: "/account/settings" },
   };
   const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   const sent = (call: number) => JSON.parse(String(fetched.mock.calls[call][1]?.body));
@@ -111,7 +189,7 @@ describe("a retry after a lost answer", () => {
     expect(sent(1).creationId).toBe(sent(0).creationId);
   }
 
-  for (const [where, mount] of Object.entries(mounts)) {
+  for (const [where, { mount, link }] of Object.entries(mounts)) {
     describe(`on ${where}`, () => {
       it("says the changes may not be saved when the parent edited the form and the child already existed", async () => {
         await mount();
@@ -120,7 +198,7 @@ describe("a retry after a lost answer", () => {
         expect(sent(1)).toMatchObject({ region: { country: "CA", subdivision: "ON" }, province: "ON" });
         expect(host.querySelector("form")).toBeNull();
         expect(host.querySelector("[role=status]")?.textContent).toMatch(/already added before your changes reached us, so your changes may not be saved/);
-        expect(host.querySelector<HTMLAnchorElement>("[role=status] a")?.getAttribute("href")).toBe("/account/settings");
+        expect(host.querySelector<HTMLAnchorElement>("[role=status] a")?.getAttribute("href")).toBe(link);
         expect(nav.refresh).toHaveBeenCalledOnce();
         expect(nav.push).not.toHaveBeenCalled();
         // Analytics does not name a region the child may not have.

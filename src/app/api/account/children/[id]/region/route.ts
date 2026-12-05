@@ -17,7 +17,7 @@ const fail = (error: ChildRegionError, status: number) => reply(status, { ok: fa
 // the v1 province that v1 tests, reports and workbooks read follows the correction: a BC child moved to Ontario is ON, to
 // Quebec or a US state "other". It writes filtered on this parent, so another family's child is not found. The family
 // write fence on public.children refuses a family being deleted in the race (409); a family already queued for deletion
-// gets 410 from src/proxy.ts before this runs.
+// gets 410 from src/proxy.ts before this runs. It answers the region the row holds after the write.
 export async function POST(request: Request, { params }: RouteContext<"/api/account/children/[id]/region">) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return fail("forbidden", 403);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);
@@ -40,12 +40,15 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
   const { data, error } = await admin.from("children").update(regionColumns(region))
-    .eq("id", id.toLowerCase()).eq("parent_id", parent).select("id");
+    .eq("id", id.toLowerCase()).eq("parent_id", parent).select("id, country, subdivision");
   if (error) {
     if (error.code === "55000") return fail("unavailable", 409);
     console.error("[account] region change failed", error.code);
     return fail("store_failed", 502);
   }
   if (!data?.length) return fail("not_found", 404);
-  return reply(200, { ok: true });
+  // The region the row now holds: the form shows it as saved, not the page's data from before the save.
+  const saved = cleanRegion({ country: data[0].country, subdivision: data[0].subdivision });
+  if (!saved) return fail("store_failed", 502);
+  return reply(200, { ok: true, region: saved });
 }

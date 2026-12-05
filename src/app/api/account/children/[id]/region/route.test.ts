@@ -29,7 +29,7 @@ function admin() {
         const found = store.children.filter((row) => filters.every(([k, v]) => row[k] === v));
         if (found.some((row) => store.fenced.has(row.parent_id as string))) return { data: null, error: { code: "55000", message: "family_unavailable" } };
         for (const row of found) Object.assign(row, change);
-        return { data: found.map((r) => ({ id: r.id })), error: null };
+        return { data: found.map((r) => ({ ...r })), error: null };
       };
       const query = {
         update: (row: Row) => { change = row; return query; },
@@ -77,7 +77,8 @@ describe("setting a child's region", () => {
     expect(before).toEqual({ kind: "none", reason: "no-region" });
     const res = await send(MINE, { country: "ca", subdivision: "nl" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    // The answer names the cleaned region the row holds, not the body's spelling.
+    expect(await res.json()).toEqual({ ok: true, region: { country: "CA", subdivision: "NL" } });
     // Newfoundland has no v1 curriculum, so the v1 province stays "other".
     expect(child(MINE)).toMatchObject({ province: "other", country: "CA", subdivision: "NL" });
     const after = v2Purchase({ status: "placed", reportOnly: false, country: child(MINE).country as string, province: "other" });
@@ -95,7 +96,10 @@ describe("setting a child's region", () => {
   it.each(["BC", "AB", "SK", "MB", "ON", "other"])("writes the v1 province of the new region over the old province %s", async (old) => {
     for (const region of regions) {
       Object.assign(child(MINE), { province: old, country: "CA", subdivision: old === "other" ? "QC" : old });
-      expect((await send(MINE, region)).status).toBe(200);
+      const res = await send(MINE, region);
+      expect(res.status).toBe(200);
+      // The answer names the region the row now holds, which the form shows as saved.
+      expect(await res.json()).toEqual({ ok: true, region });
       expect(child(MINE)).toEqual({ id: MINE, parent_id: "parent-1", ...region, province: expectedProvince(region) });
     }
   });

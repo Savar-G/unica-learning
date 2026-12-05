@@ -26,15 +26,14 @@ interface SelectProps {
   bad: boolean;
   error: string;
   hint?: ReactNode;
-  disabled: boolean;
 }
 
-function Select({ id, label, value, options, placeholder, onChange, bad, error, hint, disabled }: SelectProps) {
+function Select({ id, label, value, options, placeholder, onChange, bad, error, hint }: SelectProps) {
   const described = [hint ? `h-${id}` : "", bad ? `e-${id}` : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className={`fld${bad ? " bad" : ""}`}>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad} aria-describedby={described} disabled={disabled}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad} aria-describedby={described}>
         {!value && <option value="" disabled>{placeholder}</option>}
         {Object.entries(options).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </select>
@@ -44,11 +43,8 @@ function Select({ id, label, value, options, placeholder, onChange, bad, error, 
   );
 }
 
-/**
- * `bad`: the form was sent without a complete region, so the first missing select is marked. `disabled`: the form is
- * saving this value, so it cannot change under its confirmation.
- */
-export function RegionFields({ prefix, value, onChange, bad = false, hint, disabled = false }: { prefix: string; value: RegionChoice; onChange: (value: RegionChoice) => void; bad?: boolean; hint?: ReactNode; disabled?: boolean }) {
+/** `bad`: the form was sent without a complete region, so the first missing select is marked. */
+export function RegionFields({ prefix, value, onChange, bad = false, hint }: { prefix: string; value: RegionChoice; onChange: (value: RegionChoice) => void; bad?: boolean; hint?: ReactNode }) {
   const missing = bad ? regionFieldToFix(prefix, value) : null;
   const { country } = value;
   const setCountry = (next: string) => {
@@ -58,10 +54,10 @@ export function RegionFields({ prefix, value, onChange, bad = false, hint, disab
   return (
     <>
       <Select id={`${prefix}-country`} label="Country" value={country} options={COUNTRY_LABELS} placeholder="Choose a country" onChange={setCountry}
-        bad={missing === `${prefix}-country`} error="Choose your country." hint={hint} disabled={disabled} />
+        bad={missing === `${prefix}-country`} error="Choose your country." hint={hint} />
       {country && (
         <Select id={`${prefix}-subdivision`} label={SUBDIVISION_LABEL[country]} value={value.subdivision} options={REGION_SUBDIVISIONS[country]} placeholder="Choose one"
-          onChange={(subdivision) => onChange({ country, subdivision })} bad={missing === `${prefix}-subdivision`} error={`Choose your ${SUBDIVISION_LABEL[country].toLowerCase()}.`} disabled={disabled} />
+          onChange={(subdivision) => onChange({ country, subdivision })} bad={missing === `${prefix}-subdivision`} error={`Choose your ${SUBDIVISION_LABEL[country].toLowerCase()}.`} />
       )}
     </>
   );

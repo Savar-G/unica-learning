@@ -639,6 +639,21 @@ describe("buildV2ReportFromStore", () => {
     expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
   });
 
+  // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
+  // get the region form, though their purchase step is "clear" or "report-only".
+  it.each([
+    [{ country: null, province: null }, false], [{ country: null, province: "other" }, false],
+    [{ country: null, province: "ON" }, true], [{ country: "CA", province: "other" }, true], [{ country: "US", province: "other" }, true],
+  ] as const)("knows the region of child %j (%s) apart from the result", async (region, known) => {
+    for (const [outcome, reportOnly] of [["clear", false], ["placed", true]] as const) {
+      const { store, id, childReader } = await seeded({ reportOnly, outcome, child: { ...region, subdivision: null } });
+      const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      expect(loaded.report.purchase).toEqual({ kind: "none", reason: reportOnly ? "report-only" : "clear" });
+      expect(loaded.report.regionKnown).toBe(known);
+    }
+  });
+
   it("gives a check-in for a child who has a v2 book no purchase step", async () => {
     const { store, id, childReader } = await seeded({ reportOnly: true });
     const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });

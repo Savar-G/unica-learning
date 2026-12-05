@@ -47,6 +47,7 @@ vi.mock("@/lib/parent-maya-notes", async (original) => ({ ...await original<type
 
 const dashboard = vi.hoisted(() => ({ value: null as import("@/lib/parent-dashboard-server").ParentDashboard | null }));
 const overview = vi.hoisted(() => ({ value: null as import("@/lib/parent-view").OverviewView | null, reads: 0 }));
+vi.mock("@/lib/parent-dashboard-access", () => ({ planManagementAccess: async () => false }));
 vi.mock("@/lib/parent-dashboard-server", () => ({
   parentDashboard: async () => dashboard.value,
   dashboardOverview: async () => { overview.reads++; return overview.value; },

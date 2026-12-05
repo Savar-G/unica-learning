@@ -17,7 +17,7 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { attemptPurchase, type V2Purchase } from "./purchase";
+import { attemptPurchase, purchaseCurrency, type V2Purchase } from "./purchase";
 import { childNameOf, v2ReportView, type V2ReportView } from "./view";
 
 /** The child and family facts the report needs, read for this parent only. */
@@ -46,8 +46,12 @@ export interface V2ReportDeps {
   attemptId: string;
 }
 
-/** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null }
+/**
+ * `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step
+ * names. `regionKnown`: the child's country is known (the purchase step's rule, R6); when it is not, the report asks
+ * where the child lives, whatever the purchase step (UNI-346).
+ */
+export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null; regionKnown: boolean }
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -153,7 +157,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     questionLimit: attempt.rules.safetyNetQuestions,
   });
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown: purchaseCurrency(child) !== null } };
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */

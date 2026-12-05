@@ -5,7 +5,8 @@ import { cleanRegion, LEGACY_PROVINCES, type Region } from "@/lib/assessment-v2-
 
 /** What /api/account/children/<id>/region answers. */
 export type ChildRegionError = "bad_json" | "too_large" | "forbidden" | "signed_out" | "invalid" | "not_found" | "unavailable" | "store_failed";
-export type ChildRegionResult = { ok: true } | { ok: false; error: ChildRegionError };
+/** `region`: what the child's row holds after the save. */
+export type ChildRegionResult = { ok: true; region: Region } | { ok: false; error: ChildRegionError };
 
 /** The region columns of a children row. */
 export interface ChildRegionFacts { country: string | null; subdivision: string | null; province: string | null }

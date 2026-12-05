@@ -33,7 +33,7 @@ export function ParentAccountSettings({ card, billing, details, hasCard, region,
         <li><Link href="/account/maya-notice">Maya notice</Link></li>
       </ul>
       {details}
-      <AddChild region={region} />
+      <AddChild region={region} accountTab />
       <p className="small acct-out">Signed in. <SignOut /></p>
       <FamilyDelete />
     </SupportPage>
