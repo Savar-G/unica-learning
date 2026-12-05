@@ -42,7 +42,7 @@ function numberValue(text: string): Fraction | null {
 
 // Precedence climbing produces a tree for generation and worked steps. The print reader uses BigInt arithmetic.
 function parse(expression: string): Term | null {
-  if (expression.length > 72) return null;
+  if (expression.length > 72 || !/ [+-×÷] |\^[23]|\)\(/.test(expression)) return null;
   const tokens = [...expression.matchAll(TOKEN)].map(([text]) => text);
   if (tokens.join("") !== expression || tokens.length > 28) return null;
   let at = 0;
@@ -87,7 +87,7 @@ function parse(expression: string): Term | null {
 const format = ({ top, bottom }: Fraction): string => (top < 0 ? "-" : "") + simplestText({ top: Math.abs(top), bottom });
 const wrapped = (value: Fraction): string => value.top < 0 ? `(${format(value)})` : format(value);
 const line = (text: string): Step => ({ text, marks: [] });
-const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "signed-fraction", value }] });
+const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
 
 function work(term: Term, steps?: Step[]): Fraction {
   if (term.kind === "number") return term.value;
@@ -97,12 +97,19 @@ function work(term: Term, steps?: Step[]): Fraction {
   }
   if (term.kind === "power") {
     const base = work(term.base, steps);
-    const result = fraction(base.top ** term.exponent, base.bottom ** term.exponent);
+    const top = base.top ** term.exponent;
+    const bottom = base.bottom ** term.exponent;
+    if (!Number.isSafeInteger(top) || !Number.isSafeInteger(bottom)) throw new Error("the fraction arithmetic left the safe whole numbers");
+    const result = fraction(top, bottom);
     steps?.push(line(`${Array.from({ length: term.exponent }, () => wrapped(base)).join(" × ")} = ${format(result)}`));
     return result;
   }
   const left = work(term.left, steps);
   const right = work(term.right, steps);
+  if ((term.sign === "+" || term.sign === "-") &&
+      (!Number.isSafeInteger(left.top * right.bottom) || !Number.isSafeInteger(right.top * left.bottom))) {
+    throw new Error("the fraction arithmetic left the safe whole numbers");
+  }
   const result = OPERATORS[term.sign].apply(left, right);
   steps?.push(line(`${wrapped(left)} ${term.sign} ${wrapped(right)} = ${format(result)}`));
   return result;
@@ -110,7 +117,7 @@ function work(term: Term, steps?: Step[]): Fraction {
 
 function evaluated(expression: string, steps?: Step[]): Fraction | null {
   const tree = parse(expression);
-  if (!tree || tree.kind === "number") return null;
+  if (!tree) return null;
   try {
     return work(tree, steps);
   } catch (error) {
@@ -158,7 +165,7 @@ function candidates({ forms, result }: Limits): Item<Question>[] {
 function readForm(raw: unknown): { form: Form; count: number } | string {
   if (!isRecord(raw) || Object.keys(raw).length !== 2) return "each form must have a pattern and ranges";
   const { pattern, ranges } = raw;
-  if (typeof pattern !== "string" || pattern.length > 56 || !/^[a-h0 .\/()+×÷^23-]+$/.test(pattern)) {
+  if (typeof pattern !== "string" || pattern.length > 56 || !/^(?:[a-h0 .\/()+×÷-]|\^[23])+$/.test(pattern)) {
     return "the pattern must be a signed expression using letters a to h for numbers";
   }
   const slots = [...new Set(pattern.match(SLOT))].sort();
@@ -204,7 +211,7 @@ function difficulty({ expression }: Question): number {
 }
 
 export const signedExpression: Shape<Limits, Question> = {
-  id: "int.expression", version: 1, answerKind: "signed-fraction",
+  id: "int.expression", version: 1, answerKind: "fraction",
   readLimits,
   answer: question => item(question).answer,
   generate(limits, seed) {
@@ -228,7 +235,8 @@ export const signedExpression: Shape<Limits, Question> = {
   face: ({ expression }) => expressionFace(expression),
   solveAgain(rows) {
     const expression = expressionOf(rows);
-    if (!expression || expression.length > 72 || !/[+×÷^-]/.test(expression)) return null;
+    // Validate the question's grammar. Its value comes from a separate parser and exact arithmetic.
+    if (!expression || !parse(expression)) return null;
     const value = valueOf(expression, true);
     if (!value || !Number.isSafeInteger(Number(value.top)) || !Number.isSafeInteger(Number(value.bottom))) return null;
     const sign = value.top < BigInt(0) ? "-" : "";

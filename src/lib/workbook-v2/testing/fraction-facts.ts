@@ -89,7 +89,7 @@ export function evaluate(
     return true;
   };
   let wantNumber = true;
-  for (const piece of pieces) {
+  for (const [index, piece] of pieces.entries()) {
     if (wantNumber) {
       if (piece === "(" || piece === "-") { signs.push(piece === "-" ? NEGATE : piece); continue; }
       const value = numberOf(piece);
@@ -97,6 +97,7 @@ export function evaluate(
       values.push(value);
       wantNumber = false;
     } else if (onPower && (piece === "^2" || piece === "^3")) {
+      if (pieces[index - 1] === "^2" || pieces[index - 1] === "^3") return null;
       const base = values.pop();
       if (!base) return null;
       const exponent = piece === "^2" ? 2 : 3;

@@ -11,7 +11,7 @@ const fractions = { pattern: "(-a/c) + b/c", ranges: { a: decimal(1, 3), b: deci
 const product = { pattern: "(a/b - c/b)(-d/e + a/e)", ranges: { a: decimal(1, 2), b: decimal(4), c: decimal(3), d: decimal(2), e: decimal(5) } };
 const one = { pattern: "a - b", ranges: { a: decimal(2), b: decimal(3) } };
 
-const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "signed-fraction", value }] });
+const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
 function text(value: Pair): string {
   const [top, bottom] = lowest(value);
   return (top < BigInt(0) ? "-" : "") + simplest([top < BigInt(0) ? -top : top, bottom]);
@@ -20,7 +20,13 @@ const operand = (value: Pair) => value[0] < BigInt(0) ? `(${text(value)})` : tex
 
 function read(rows: Rows): Printed | null {
   const expression = expressionIn(rows);
-  if (!expression || expression.length > 72 || !/[+×÷^-]/.test(expression)) return null;
+  if (!expression || expression !== expression.trim() || expression.length > 72 || !/ [+-×÷] |\^[23]|\)\(/.test(expression)) return null;
+  const tokens = expression.match(/(?:[1-9]\d? )?[1-9]\d?\/[1-9]\d?|(?:0|[1-9]\d?)(?:\.\d{1,2})?| [-+×÷] |[-()]|\^[23]/g) ?? [];
+  if (tokens.join("") !== expression || tokens.length > 28) return null;
+  for (const token of tokens) {
+    const ratio = /(?:^| )([1-9]\d?)\/([1-9]\d?)$/.exec(token);
+    if (ratio && Number(ratio[1]) >= Number(ratio[2])) return null;
+  }
   const steps: Step[] = [];
   const value = evaluate(expression,
     (a, sign, b, result) => steps.push(said(`${operand(a)} ${sign} ${operand(b)} = ${text(result)}`)),
@@ -71,14 +77,18 @@ const forms = {
   product: [product], one: [one], mixed: [sum, power, fractions],
 };
 const whole = { forms: forms.sum, result: "whole" };
+const variedForms = Array.from({ length: 64 }, (_, i) => [{
+  pattern: "a - b",
+  ranges: { a: decimal(i + 1, i + 2), b: decimal(2, 5) },
+}]);
 const square = line("-(2)^2 + 3");
 const rational = line("(-2/5) + 1/5");
 export const signedExpressionFacts: ShapeRegistration = {
   id: "int.expression",
-  working: "fractions",
+  working: "signed-expressions",
   limits: {
     forms: {
-      values: fc.constantFrom(...Object.values(forms)),
+      values: fc.constantFrom(...Object.values(forms), ...variedForms),
       allows: (expression, forms) => [...expressions(forms)].includes(String(expression)),
       widen: (a, b) => (Array.isArray(a) && Array.isArray(b) ? [...new Set([...a, ...b])] : []),
       bad: [undefined, null, [], [null], [{ pattern: "a + console", ranges: {} }]],

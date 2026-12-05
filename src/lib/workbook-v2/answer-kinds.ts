@@ -83,15 +83,15 @@ function matchSimplest(text: string, part: AnswerPart): Matched | null {
 
 /** A leading sign applies to the entire fraction or mixed number. */
 function matchSignedFraction(text: string, part: AnswerPart): Matched | null {
-  const [, sign, magnitude] = /^([+-]?)\s*(.+)$/.exec(text.trim().replace(/[−–]/g, "-")) ?? [];
+  const normalized = text.trim().replace(/[−–]/g, "-").replace(/^\((.*)\)$/, "$1").trim();
+  const [, sign, magnitude] = /^([+-]?)\s*(.+)$/.exec(normalized) ?? [];
   if (magnitude === undefined) return null;
-  const keyNegative = part.value.startsWith("-");
-  const key = { ...part, value: keyNegative ? part.value.slice(1) : part.value };
+  const key = { ...part, value: part.value.slice(1) };
   const match = matchSimplest(magnitude, key);
   if (!match) return null;
   const negative = sign === "-" && writtenFraction(magnitude)?.value.top !== 0;
   const value = negative ? `-${match.value}` : match.value;
-  return match.right && negative === keyNegative ? { ...match, value } : { value, right: false };
+  return match.right && negative ? { ...match, value } : { value, right: false };
 }
 
 /** An improper fraction: a whole number or a mixed number is the form that the question asked to leave, and is wrong. */
@@ -163,9 +163,10 @@ export const ANSWER_RULES = {
     match: (text, part) => exactly(whole(exactAmount(text, part.unit ?? "")), part),
   },
   fraction: {
-    isValue: isSimplest, name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
+    isValue: value => value.startsWith("-") ? value !== "-0" && isSimplest(value.slice(1)) : isSimplest(value),
+    name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
-    match: matchSimplest,
+    match: (text, part) => part.value.startsWith("-") ? matchSignedFraction(text, part) : matchSimplest(text, part),
   },
   "place-name": {
     name: "decimal place name", unit: false, region: "box", reading: "text",
@@ -180,12 +181,6 @@ export const ANSWER_RULES = {
     isValue: (value) => decimalValue(value) === value && exactNumber(value, false) !== null, name: "exact decimal", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match: (text, part) => exactly(decimalValue(text), part),
-  },
-  "signed-fraction": {
-    isValue: value => value.startsWith("-") ? value !== "-0" && isSimplest(value.slice(1)) : isSimplest(value),
-    name: "signed number or fraction in simplest form", unit: false, region: "box", reading: "text",
-    acceptedForms: part => [part.value],
-    match: matchSignedFraction,
   },
   "improper-fraction": {
     isValue: isImproper, name: "improper fraction in lowest terms", unit: false, region: "box", reading: "text",

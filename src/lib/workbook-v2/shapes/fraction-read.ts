@@ -46,11 +46,21 @@ function tokens(text: string): Token[] | null {
   return found;
 }
 
-function apply(a: Exact, sign: string, b: Exact): Exact | null {
-  if (sign === "+") return exact(a.top * b.bottom + b.top * a.bottom, a.bottom * b.bottom);
-  if (sign === "-") return exact(a.top * b.bottom - b.top * a.bottom, a.bottom * b.bottom);
-  if (sign === "×") return exact(a.top * b.top, a.bottom * b.bottom);
-  return exact(a.top * b.bottom, a.bottom * b.top);
+const safeInteger = (value: bigint): boolean => Number.isSafeInteger(Number(value));
+
+function result(top: bigint, bottom: bigint, bounded: boolean): Exact | null {
+  return bounded && (!safeInteger(top) || !safeInteger(bottom)) ? null : exact(top, bottom);
+}
+
+function apply(a: Exact, sign: string, b: Exact, bounded: boolean): Exact | null {
+  if (sign === "+" || sign === "-") {
+    const left = a.top * b.bottom;
+    const right = b.top * a.bottom;
+    if (bounded && (!safeInteger(left) || !safeInteger(right))) return null;
+    return result(sign === "+" ? left + right : left - right, a.bottom * b.bottom, bounded);
+  }
+  if (sign === "×") return result(a.top * b.top, a.bottom * b.bottom, bounded);
+  return result(a.top * b.bottom, a.bottom * b.top, bounded);
 }
 
 /**
@@ -79,15 +89,14 @@ export function valueOf(text: string, powers = false): Exact | null {
     }
     if (!base || !powers || (next() !== "^2" && next() !== "^3")) return base;
     const exponent = BigInt(list[at++] === "^2" ? 2 : 3);
-    const raised = exact(base.top ** exponent, base.bottom ** exponent);
-    return raised && Number.isSafeInteger(Number(raised.top)) && Number.isSafeInteger(Number(raised.bottom)) ? raised : null;
+    return result(base.top ** exponent, base.bottom ** exponent, true);
   }
   function product(): Exact | null {
     let value = factor();
     while (value && (next() === "×" || next() === "÷")) {
       const sign = list[at++] as string;
       const right = factor();
-      value = right && apply(value, sign, right);
+      value = right && apply(value, sign, right, powers);
     }
     return value;
   }
@@ -96,7 +105,7 @@ export function valueOf(text: string, powers = false): Exact | null {
     while (value && (next() === "+" || next() === "-")) {
       const sign = list[at++] as string;
       const right = product();
-      value = right && apply(value, sign, right);
+      value = right && apply(value, sign, right, powers);
     }
     return value;
   }
