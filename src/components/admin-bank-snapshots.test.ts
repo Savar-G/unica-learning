@@ -51,6 +51,22 @@ describe("AdminBankSnapshots", () => {
     expect(host.querySelector('[aria-label="Compare result"] h3')?.textContent).toBe("Changes from version 3 to version 4");
   });
 
+  it("starts the compare form fresh on another level, and keeps the picks on the same level", async () => {
+    const three = [snap(1), snap(2), snap(3)];
+    const props = (levelId: string) => ({ levelId, snapshots: three, compare: view(2, 3), picked: { from: 2, to: 3, problem: null } });
+    await act(async () => root.render(createElement(AdminBankSnapshots, props("lv-4"))));
+    const from = host.querySelector<HTMLSelectElement>('select[name="from"]')!;
+    await act(async () => {
+      from.value = "1";
+      from.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => root.render(createElement(AdminBankSnapshots, props("lv-4"))));
+    expect(picks()).toEqual(["1", "3"]);
+    await act(async () => root.render(createElement(AdminBankSnapshots, props("lv-3"))));
+    expect(picks()).toEqual(["2", "3"]);
+    expect(host.querySelector<HTMLInputElement>('input[name="level"]')?.value).toBe("lv-3");
+  });
+
   it.each([
     [{ from: 99, to: 1, problem: "Version 99 of this level is not frozen. Pick two frozen versions." }],
     [{ from: null, to: 1, problem: "The address must name each version once, as a version number. Pick two frozen versions to compare." }],

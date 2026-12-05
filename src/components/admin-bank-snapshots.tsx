@@ -1,6 +1,7 @@
 // Workbooks > Bank check (UNI-270): the frozen versions of a level, and what changed between two of them. A plain GET
 // form picks the versions; the page reads both manifests and compareSnapshots lists each item whose hash differs, in the
-// direction picked. A pick that cannot compare (one version twice, say) shows why and keeps the versions selected.
+// direction picked. A pick that cannot compare (one version twice, say) shows why and keeps the versions selected. The
+// form is keyed by the level, so its picks never carry into another level.
 import { CHANGE_TEXT, KIND_TEXT, type CompareView } from "@/lib/admin-bank-check";
 import { when } from "@/lib/admin-view";
 import { AdminBankCompareForm } from "./admin-bank-compare-form";
@@ -40,7 +41,7 @@ export function AdminBankSnapshots({ levelId, snapshots, compare, picked }: { le
       <tbody>{newest.map((s) => <tr key={s.id}><th scope="row">{s.version}</th><td>{s.frozen_by}</td><td>{when(s.frozen_at)}</td><td>{s.item_count}</td></tr>)}</tbody>
     </table>
     {snapshots.length < 2 ? <>{problem}<p className="adm-empty">Compare needs two frozen versions.</p></> : <>
-      <AdminBankCompareForm levelId={levelId} newest={newest} from={picked.from} to={picked.to} />
+      <AdminBankCompareForm key={levelId} levelId={levelId} newest={newest} from={picked.from} to={picked.to} />
       {problem}
       {compare && <Changes view={compare} />}
     </>}
