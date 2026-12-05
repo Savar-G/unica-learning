@@ -108,9 +108,9 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       return parentSheetProgress(admin, parent, child);
     } : undefined,
     async shippedWorkbooks() {
-      const { data, error } = await session.from("workbooks").select("id, child_id, number, shipped_at, generator, levels").eq("status", "shipped");
+      const { data, error } = await session.from("workbooks").select("id, child_id, number, shipped_at, generator, levels, level_name").eq("status", "shipped");
       if (error) throw new Error(`workbooks read: ${error.message}`);
-      return data.map((w) => ({ id: w.id, childId: w.child_id, number: w.number, shippedAt: w.shipped_at, levelData: { generator: w.generator, levels: w.levels } }));
+      return data.map((w) => ({ id: w.id, childId: w.child_id, number: w.number, shippedAt: w.shipped_at, levelData: { generator: w.generator, levels: w.levels, levelName: w.level_name } }));
     },
     async pauseWeeks(child, number) {
       if (!admin) throw new Error("pause read: no secret key");

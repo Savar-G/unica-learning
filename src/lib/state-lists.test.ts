@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity";
 import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
+import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { allowedValues, enumCheck } from "@/lib/database-checks";
 import { DATABASE_CHECKS } from "@/lib/database.checks";
@@ -95,6 +96,9 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "CURRICULUM_SIGNOFF_SCOPES", list: CURRICULUM_SIGNOFF_SCOPES, table: "bank_curriculum_signoffs", column: "scope" },
   { name: "CURRICULUM_FOUNDERS", list: CURRICULUM_FOUNDERS, table: "bank_curriculum_signoffs", column: "founder" },
   { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
+  // UNI-316: the v2 placement test attempt and the child's region (migration 20261204171000_assessment_v2_attempts).
+  { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
+  { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

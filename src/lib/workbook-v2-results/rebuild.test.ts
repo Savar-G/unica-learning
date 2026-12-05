@@ -8,7 +8,7 @@ import { fakeBookSupabase, itemIdOf, memorySeeder, pagesOf, type BookSeeder, typ
 import { childMarksFrom } from "./marks";
 import { memoryBookStore } from "./memory-store";
 import { childPosition } from "./progress";
-import { masteryConfigFor, rebuildSheetResults } from "./rebuild";
+import { bookLevelNames, masteryConfigFor, rebuildSheetResults } from "./rebuild";
 import { supabaseBookStore } from "./supabase-store";
 import type { BookStore, ChildMark, MarkSource } from "./types";
 
@@ -279,6 +279,23 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
     expect((await store.sheetResults(family.childId))[0]).toMatchObject({ sheetId: A, result: "mastered" });
   });
 
+  it.each(["Calc 1", "Calc 2"])("scores %s books at 80% mastery, with the level name their allocation keeps", async (levelName) => {
+    const { store, seeder } = make();
+    const book1 = crypto.randomUUID();
+    const family: SeedFamily = {
+      parentId: crypto.randomUUID(), childId: crypto.randomUUID(),
+      books: [{ workbookId: book1, number: 1, printedRevision: REV, levels: [], levelName, sheets: [{ sheetId: A, attempt: 1, items: ITEMS }, { sheetId: B, attempt: 1, items: ITEMS }] }],
+    };
+    await seeder.seed(family);
+    expect((await store.books(family.childId))[0]).toMatchObject({ levels: [], levelName });
+    const marks = memoryMarks();
+    marks.set(book1, A, 1, tries(8, 2));
+    marks.set(book1, B, 1, tries(7, 3));
+    expect(await rebuildSheetResults({ books: store, marks }, family.childId)).toMatchObject({ status: "written", written: 2, problems: [] });
+    const results = await store.sheetResults(family.childId);
+    expect([A, B].map((id) => results.find((r) => r.sheetId === id)?.result)).toEqual(["mastered", "repeat"]);
+  });
+
   it("keeps the persisted unscanned reason on attempt 2 after a late fail on attempt 1 so no second unscanned repeat is scheduled", async () => {
     const { store, seeder } = make();
     const [book1, book2] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -322,8 +339,14 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
 });
 
 describe("the mastery line of a book", () => {
-  it.each<[number[], number | null]>([[[1], 90], [[3], 90], [[6], 90], [[7], 80], [[12], 80], [[2, 5], 90], [[6, 7], null], [[], null]])("levels %j: %s", (levels, percent) => {
+  it.each<[string[], number | null]>([
+    [["1"], 90], [["3"], 90], [["6"], 90], [["7"], 80], [["12"], 80], [["Calc 1"], 80], [["Calc 2"], 80], [["2", "5"], 90], [["6", "7"], null], [["Calc 3"], null], [[], null],
+  ])("levels %j: %s", (levels, percent) => {
     expect(masteryConfigFor(levels)).toEqual(percent === null ? null : { masteryPercent: percent });
+  });
+
+  it("names a book by its own level name, or by its level numbers", () => {
+    expect([bookLevelNames({ levels: [7] }), bookLevelNames({ levels: [], levelName: "Calc 1" }), bookLevelNames({ levels: [] })]).toEqual([["7"], ["Calc 1"], []]);
   });
 });
 

@@ -1,0 +1,96 @@
+// The handlers behind /api/assessment-v2/attempts/*, with the gate and the deps passed in so they are tested without
+// Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
+import { attemptTokenOf, isAttemptId, parseJsonBody, parseStartBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import type { AssessmentV2Access } from "./access-server";
+import { readResumeAddress } from "./resume-client";
+import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
+import type { ResumeOpening } from "./test-client";
+
+export type V2Gate = () => Promise<AssessmentV2Access>;
+export type V2Deps = () => StartDeps | null;
+
+const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
+const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
+
+async function bodyOf(request: Request) {
+  const raw = await readBody(request);
+  if (raw === null) return { ok: false as const, code: "bad_request" as const, status: 413, message: "The request is too big." };
+  return parseJsonBody(raw);
+}
+
+export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
+  if (!(await gate()).open) return v2Closed();
+  const body = await bodyOf(request);
+  if (!body.ok) return v2Error(body);
+  const start = parseStartBody(body.value);
+  if (!start.ok) return v2Error(start);
+  const d = deps();
+  if (!d) return unavailable();
+  const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });
+  if (!started.ok) return v2Error(started);
+  const { attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question } = started;
+  return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question }, 201);
+}
+
+export async function readAttemptRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
+  const access = await gate();
+  if (!access.open) return v2Closed();
+  if (!isAttemptId(id)) return notFound();
+  const d = deps();
+  if (!d) return unavailable();
+  const read = await readAttempt({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, ...d });
+  return read.ok ? v2Json(read.view) : v2Error(read);
+}
+
+export async function submitAnswerRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
+  const access = await gate();
+  if (!access.open) return v2Closed();
+  if (!isAttemptId(id)) return notFound();
+  const body = await bodyOf(request);
+  if (!body.ok) return v2Error(body);
+  const d = deps();
+  if (!d) return unavailable();
+  const { questionId, boxes, timeMs, awayCount, awayMs } = body.value;
+  const done = await submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d });
+  return done.ok ? v2Json(done.view) : v2Error(done);
+}
+
+/**
+ * What /start/resume shows (D11, S3). A notice ("missing", "expired") carries no attempt field. "tab": the address has an
+ * attempt but no token and no owner session, so the browser opens it with the token this tab keeps (S2), or shows the
+ * missing-link notice when the tab keeps none.
+ */
+export type ResumePage = { kind: "missing" } | { kind: "expired" } | ResumeOpening;
+
+/**
+ * The resume page's attempt, read on the server; null when the gate is closed (the page is not found). A token in the
+ * address must match, also for a signed-in owner (S3). With no token, only the signed-in owner opens it here (a parent's
+ * own attempt has no token in the browser, D11).
+ */
+/**
+ * A page's query as the resume address reads it: an absent key is null, one value is kept, and any other value (a
+ * repeated `token`) is "", which the address refuses. A repeated token never reads as no token (the owner's path).
+ */
+export function queryReader(query: Record<string, string | string[] | undefined>): { get(key: string): string | null } {
+  return { get: (key) => { const value = query[key]; return value === undefined ? null : typeof value === "string" ? value : ""; } };
+}
+
+export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
+  const access = await gate();
+  if (!access.open) return null;
+  const address = readResumeAddress(params);
+  if (address.kind === "bad") return { kind: "missing" };
+  const { attemptId } = address;
+  if (address.kind === "attempt" && !access.parentId) return { kind: "tab", attemptId };
+  const d = deps();
+  if (!d) throw new Error("assessment v2 resume: the secret key is not set");
+  const token = address.kind === "link" ? address.token : null;
+  const read = await readAttempt({ attemptId, token, parentId: token ? null : access.parentId, ...d });
+  if (!read.ok) {
+    if (read.code === "not_found") return token ? { kind: "missing" } : { kind: "tab", attemptId };
+    throw new Error(`assessment v2 resume: ${read.code}`);
+  }
+  if (read.view.status === "expired") return { kind: "expired" };
+  if (read.view.status === "completed") return { kind: "end", attemptId };
+  return { kind: "test", attemptId, token, view: read.view };
+}

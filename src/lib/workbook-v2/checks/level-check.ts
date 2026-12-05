@@ -1,10 +1,10 @@
 // Check 3 of each book, the level (architecture 11.3): every sheet belongs to the child's level (its snapshot); the pages
 // print the planned sheets in their order, front then back, each side in its planned template, and only the first page
 // of a day has a time log; in a whole planned book the sheets are in the order of the snapshot with repeats first, and
-// each day has the pages a day set for this book (product spec 7.2). The order is the place of a sheet in the snapshot:
-// no level is named or compared.
+// each day has the pages a day set for this book (product spec 7.2), except a short last day of a book that ends its
+// level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { volumeSchedule } from "../assemble/physical-schedule";
-import { dayLengths, isWholeDay } from "../assemble/plan-book";
+import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
 import type { PageModel, Side } from "../contract";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
 import { tailOf } from "./blank";
@@ -75,12 +75,13 @@ export function checkLevel(input: LevelInput): BookFinding[] {
       tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
     return found;
   }
+  const ends = endsSnapshot(sheets[sheets.length - 1]?.sheet.id, snapshot);
   let start = 0;
   lengths.forEach((length, d) => {
     const first = start;
     start += length;
     // The rule of a day is the planner's (assemble/plan-book.ts).
-    if (isWholeDay(length, d === lengths.length - 1, sheets.length, pagesPerDay, d)) return;
+    if (isWholeDay(length, d === lengths.length - 1, sheets.length, pagesPerDay, d, ends)) return;
     const front = frontAt(first);
     const log = front ? timeLogOf(front) : undefined;
     tell("pages-a-day", placeAt(first, log ? tailOf(log.id) : "page"), `day ${d + 1} has ${2 * length} pages, and this book has ${pagesPerDay} pages a day`);

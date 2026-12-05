@@ -18,6 +18,11 @@ describe("pace choice for the next book", () => {
     }
   });
 
+  it("starts Calc 1 and Calc 2 in the range of Levels 10 to 12", () => {
+    const rangeOf = (name: string) => PACE_RANGES.find((r) => r.names.includes(name))?.range;
+    expect(["12", "Calc 1", "Calc 2"].map(rangeOf)).toEqual([{ min: 4, max: 6 }, { min: 4, max: 6 }, { min: 4, max: 6 }]);
+  });
+
   it("moves one whole sheet (2 pages a day) in the asked direction", () => {
     expect(pace(8, "more", { min: 6, max: 10 })).toMatchObject({ pagesPerDay: 10, outcome: "more", from: 8 });
     expect(pace(8, "fewer", { min: 6, max: 10 })).toMatchObject({ pagesPerDay: 6, outcome: "fewer" });

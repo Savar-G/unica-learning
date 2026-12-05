@@ -6,16 +6,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // are the system boundaries: a fake Supabase answers the reads and writes, and a stubbed network stands in for Resend.
 vi.mock("server-only", () => ({}));
 let db: SupabaseClient;
-vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db }));
+vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: async () => ({}), parentId: async () => PARENT }));
 /** Work the route schedules with after(); the test runs it when the route has answered. */
 let afterResponse: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 
-const { startCard } = await import("@/lib/next-step-server");
+const { checkReportCard, joinWaitlist, startCard } = await import("@/lib/next-step-server");
+const cardRoute = await import("@/app/api/account/card/route");
+const cardCheckRoute = await import("@/app/api/account/card/check/route");
 
 const PARENT = "5e55-parent";
 const REPORT = "7d9f3c4e-1111-4a2b-9c3d-0000000000aa";
 let familyPostal: string | null;
+/** The v1 report row the fake answers for REPORT; null when the id is a v2 attempt's. */
+let v1Report: Record<string, unknown> | null;
+/** The v2 attempt row and the child row (UNI-324). */
+let attemptRow: Record<string, unknown> | null;
+let childRow: Record<string, unknown> | null;
+/** The card_setups writes, in order. */
+let cardWrites: Record<string, unknown>[];
 
 function fakeSupabase() {
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -26,12 +35,13 @@ function fakeSupabase() {
         const url = new URL(String(input));
         const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
-        if (url.pathname === "/rest/v1/reports") {
-          return json([{ id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } }]);
-        }
-        if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal }]);
+        if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
+        if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
+        if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
+        if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal, time_zone: null }]);
         if (url.pathname === "/rest/v1/card_setups") {
           if ((init?.method ?? "GET") === "GET") return json([]);
+          cardWrites.push(JSON.parse(String(init?.body)));
           const row = { id: "card-1", plan: "one", stripe_customer_id: null, card_saved_at: null };
           return json(single ? row : [row]);
         }
@@ -59,6 +69,10 @@ async function chooseThePlan() {
 beforeEach(() => {
   afterResponse = [];
   familyPostal = "V6B 1A1";
+  v1Report = { id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } };
+  attemptRow = null;
+  childRow = null;
+  cardWrites = [];
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
@@ -128,5 +142,110 @@ describe("the card-link alert to Savar", () => {
     resendAnswers(200, { id: "re_alert" });
     expect(await chooseThePlan()).toEqual({ ok: true, state: "later" });
     expect(resend).toEqual([]);
+  });
+});
+
+// UNI-324: the card step of a v2 report. The id is the attempt's; the step opens in every Canadian province for a child
+// with a start topic, never for a "Clear" child, a check-in, or a US family while no USD price exists (R4).
+describe("the card step of a v2 report", () => {
+  const ATTEMPT = "9a1b2c3d-2222-4b2b-9c3d-0000000000bb";
+  const start = { levelId: "lvl-4", topicId: "4-7" };
+  function v2(status: "placed" | "early-sign" | "clear", region: { country: string | null; subdivision: string | null; province: string | null }, over: Record<string, unknown> = {}) {
+    v1Report = null;
+    attemptRow = {
+      id: ATTEMPT, access_token_hash: "hash", status: "completed", grade: 5, seed: 1, rules_version: "v2", rules: {}, ladder_versions: [],
+      started_at: "2026-12-04T19:00:00Z", last_answer_at: null, resume_until: "2026-12-05T19:00:00Z", completed_at: "2026-12-04T20:00:00Z",
+      result: { status, start: status === "clear" ? null : start, gapTopics: [] }, flags: null, parent_id: PARENT, child_id: "child-9",
+      claimed_at: "2026-12-04T20:05:00Z", report_only: false, ...over,
+    };
+    childRow = { first_name: "Kai", ...region };
+  }
+  const BC = { country: "CA", subdivision: "BC", province: "BC" };
+  const NS = { country: "CA", subdivision: "NS", province: "other" };
+  const OLD_CHILD = { country: null, subdivision: null, province: "ON" };
+  const TX = { country: "US", subdivision: "TX", province: "other" };
+
+  it.each([
+    ["British Columbia", BC, "placed"], ["British Columbia", BC, "early-sign"],
+    ["Nova Scotia", NS, "placed"], ["Nova Scotia", NS, "early-sign"],
+    ["Ontario, a child added before regions", OLD_CHILD, "placed"],
+  ] as const)("records the plan for a child in %s (%s), as no v1 report", async (_place, region, status) => {
+    v2(status, region);
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: true, state: "later" });
+    expect(cardWrites[0]).toMatchObject({ parent_id: PARENT, child_id: "child-9", report_id: null, plan: "one", price: 79.99 });
+  });
+
+  it.each([
+    ["a US state while no USD price exists", TX, "placed", {}],
+    ["a US state while no USD price exists", TX, "early-sign", {}],
+    ["a Clear child", BC, "clear", {}],
+    ["a check-in for a child who has a v2 book", BC, "placed", { report_only: true }],
+  ] as const)("refuses %s (%s) before any card write", async (_case, region, status, over) => {
+    v2(status, region, over);
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(cardWrites).toEqual([]);
+  });
+
+  it.each([
+    ["another family's attempt", { parent_id: "other-parent" }],
+    ["an unclaimed attempt", { parent_id: null, child_id: null }],
+    ["an unfinished attempt", { status: "in_progress", result: null, completed_at: null }],
+  ])("finds no report for %s", async (_case, over) => {
+    v2("placed", BC, over);
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: false, error: "not_found", status: 404 });
+    expect(cardWrites).toEqual([]);
+  });
+
+  /** Both card routes, as the report page calls them: the status and body of each. */
+  async function routes(report: string) {
+    const post = (body: unknown) => new Request("https://unica.test/api/account/card", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const card = await cardRoute.POST(post({ report, plan: "one" }));
+    const check = await cardCheckRoute.POST(post({ report }));
+    return { card: { status: card.status, body: await card.json() }, check: { status: check.status, body: await check.json() } };
+  }
+
+  // R6: every country x v1 province pair through both routes. CAD needs positive evidence; (null, "other") is the
+  // reviewer's case: a US family's child added through Add child must not reach the Canadian card page.
+  const grid = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
+    country, province, country === "CA" || (country === null && province !== null && province !== "other"),
+  ] as const));
+  it.each(grid)("answers the card routes for a child in country %s, province %s (opens: %s)", async (country, province, opens) => {
+    v2("placed", { country, subdivision: null, province });
+    const answered = await routes(ATTEMPT);
+    if (opens) {
+      expect(answered.card).toEqual({ status: 200, body: { ok: true, state: "later" } });
+      expect(answered.check.status).toBe(200);
+      expect(cardWrites).toHaveLength(1);
+      expect(cardWrites[0]).toMatchObject({ child_id: "child-9", report_id: null, plan: "one" });
+    } else {
+      expect(answered.card).toEqual({ status: 409, body: { ok: false, error: "invalid" } });
+      expect(answered.check).toEqual({ status: 409, body: { error: "invalid" } });
+      expect(cardWrites).toEqual([]);
+    }
+  });
+
+  // O3: refuse first. A test the parent may not see is not found (404); an owned test with no card step is refused
+  // (409). Both answer before any card setup, Stripe page or plan write.
+  const NO_REGION = { country: null, subdivision: null, province: "other" };
+  it.each([
+    ["another family's attempt", BC, "placed", { parent_id: "other-parent" }, 404, "not_found"],
+    ["an unclaimed attempt", BC, "placed", { parent_id: null, child_id: null }, 404, "not_found"],
+    ["an unfinished attempt", BC, "placed", { status: "in_progress", result: null, completed_at: null }, 404, "not_found"],
+    ["a US child", TX, "placed", {}, 409, "invalid"],
+    ["a Clear child", BC, "clear", {}, 409, "invalid"],
+    ["a check-in", BC, "placed", { report_only: true }, 409, "invalid"],
+    ["a child with no region", NO_REGION, "early-sign", {}, 409, "invalid"],
+  ] as const)("refuses %s with %s on both routes before any write", async (_case, region, status, over, code, error) => {
+    v2(status, region, over);
+    const answered = await routes(ATTEMPT);
+    expect(answered.card).toEqual({ status: code, body: { ok: false, error } });
+    expect(answered.check).toEqual({ status: code, body: { error } });
+    expect(cardWrites).toEqual([]);
+  });
+
+  it("never offers the waitlist", async () => {
+    v2("placed", TX);
+    expect(await joinWaitlist(PARENT, ATTEMPT, "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
   });
 });

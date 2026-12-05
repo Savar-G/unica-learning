@@ -168,6 +168,8 @@ export interface WorkbookSummary {
   childId: string;
   number: number;
   levels: number[];
+  /** workbooks.level_name: the only name of a v2 book of Calc 1 or Calc 2, whose `levels` are empty. */
+  levelName?: string;
   status: WorkbookStatus;
   pdfPath: string | null;
   profileBuild: string | null;
@@ -176,6 +178,10 @@ export interface WorkbookSummary {
   printedAt: string | null;
   shippedAt: string | null;
 }
+
+/** A book's levels as the admin pages show them: "U3, U4", or the name of a level with no number, such as "Calc 1". */
+export const workbookLevelsText = (w: Pick<WorkbookSummary, "levels" | "levelName">): string =>
+  w.levels.length ? w.levels.map((l) => `U${l}`).join(", ") : w.levelName ?? "";
 
 export interface Workbook extends WorkbookSummary {
   pages: WorkbookPage[];

@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { nextBookKeys } from "./make-book";
-import { fitNotices, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader } from "./make-book-server";
+import { fitNotices, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
 // The Supabase side of the next v2 book (UNI-260): the day-7 claim reader and the team notice, over a small fake of the
 // PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, rpc). Like PostgREST, one answer holds
@@ -104,5 +104,37 @@ describe("the team notice", () => {
     await expect(scanCoverageNotices(fakeDb({})).scanCoverage("w", ["n"])).rejects.toThrow("notice write");
     const refused = fakeDb({}, { rpc: () => ({ data: { status: "refused", reason: "not-v2-book" }, error: null }) });
     await expect(scanCoverageNotices(refused).scanCoverage("w", ["n"])).rejects.toThrow("notice refused");
+  });
+});
+
+describe("the workbook start store", () => {
+  const family = async () => ({ status: "test" as const, parentId: "p1" });
+  const state = { childId: "c1", levelId: "level-3", startSheetId: "times-facts-3", levelTestState: "not-due" as const, pagesRequest: "same" as const };
+
+  it("counts the child's v1 and v2 books and names its start levels", async () => {
+    const db = fakeDb({
+      workbooks: [{ child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v2" }, { child_id: "c2", parent_id: "p1", generator: "v2" }],
+      child_bank_state: [{ child_id: "c1", parent_id: "p1", level_id: "level-4", start_sheet_id: null, level_test_state: "not-due", pages_request: "same" }],
+    });
+    expect(await workbookStartStore(db, family).history("c1", "p1")).toEqual({ v1Books: 2, v2Books: 1, startLevels: ["level-4"] });
+  });
+
+  it("writes the start through the one atomic RPC and passes its answer on", async () => {
+    const sent: [string, Row][] = [];
+    for (const answer of ["written", "exists", "has-start", "has-v2-book", "v1-child"]) {
+      const db = fakeDb({}, { rpc: (name, args) => { sent.push([name, args]); return { data: answer, error: null }; } });
+      expect(await workbookStartStore(db, family).insertStart("p1", state)).toBe(answer);
+    }
+    expect(sent[0]).toEqual(["record_workbook_start", {
+      p_child: "c1", p_parent: "p1", p_level: "level-3", p_start_sheet: "times-facts-3", p_level_test_state: "not-due", p_pages_request: "same",
+    }]);
+  });
+
+  it.each<[string, { data: unknown; error: unknown }]>([
+    ["an error", { data: null, error: { message: "family_unavailable" } }],
+    ["an answer it does not know", { data: "moved", error: null }],
+    ["no answer", { data: null, error: null }],
+  ])("throws on %s from the start write", async (_name, answer) => {
+    await expect(workbookStartStore(fakeDb({}, { rpc: () => answer }), family).insertStart("p1", state)).rejects.toThrow();
   });
 });

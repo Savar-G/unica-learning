@@ -2,7 +2,11 @@ import type { TopicMethodRecord } from "@/lib/reference-method/types";
 import { deepEqualJson, NOT_STATED } from "@/lib/reference-record";
 import { referenceRefOf } from "./ladder";
 import { describeStep, highlightsOf } from "./step-words";
-import { SHEETS_PER_TOPIC, SIDES, type Ladder, type LadderLine, type MissingPage, type MissingReport, type MissingStep, type Side, type TopicMap, type TopicMapEntry } from "./types";
+import {
+  SHEETS_PER_TOPIC, SIDES, type FilledStep, type Ladder, type LadderLine, type MissingPage, type MissingReport, type MissingStep, type Side, type TopicMap,
+  type TopicMapEntry, type WorkedExampleApproval,
+} from "./types";
+import { approvedFor } from "./worked-examples";
 
 const short = (ref: string): string => ref.split(":").at(-1) ?? ref;
 
@@ -47,10 +51,18 @@ function missingPagesOf(map: TopicMap, entry: TopicMapEntry, side: Side, ladderI
 // Every step with no method, every missing opener and every missing front and back side, each with what is needed.
 // reviewTopics: the topics that review an earlier level, which the founders may skip.
 // ladder: optional validated ladder so missing-page actions cite the actual ladder line kind.
-export function buildMissingReport(map: TopicMap, methods: readonly TopicMethodRecord[], reviewTopics: readonly number[], ladder?: Ladder): MissingReport {
+// examples: the level's own worked examples, when it has them; an approved one moves its step from `steps` to `filled`.
+export function buildMissingReport(
+  map: TopicMap,
+  methods: readonly TopicMethodRecord[],
+  reviewTopics: readonly number[],
+  ladder?: Ladder,
+  examples?: readonly WorkedExampleApproval[],
+): MissingReport {
   const ladderIndex = new Map<string, LadderLine>();
   for (const line of ladder?.lines ?? []) ladderIndex.set(`${line.topic}:${line.sheet}${line.side}`, line);
   const steps: MissingStep[] = [];
+  const filled: FilledStep[] = [];
   const aSides: MissingPage[] = [];
   const bSides: MissingPage[] = [];
   for (const entry of map.topics) {
@@ -69,7 +81,9 @@ export function buildMissingReport(map: TopicMap, methods: readonly TopicMethodR
         highlights: known ? highlightsOf(known) : ["step_not_known"],
         priorLevelReview: reviewTopics.includes(entry.topic),
       };
-      steps.push({ ...step, neededToFill: stepAction(step, entry) });
+      const own = gap.kind === "no_method" ? approvedFor(examples ?? [], entry.topic, gap.step) : undefined;
+      if (own) filled.push({ topic: entry.topic, code: entry.code, step: gap.step, words: step.words, pages: gap.pages, example: own.id, approvedOn: own.approvedOn });
+      else steps.push({ ...step, neededToFill: stepAction(step, entry) });
     }
     aSides.push(...missingPagesOf(map, entry, "a", ladderIndex));
     bSides.push(...missingPagesOf(map, entry, "b", ladderIndex));
@@ -82,12 +96,14 @@ export function buildMissingReport(map: TopicMap, methods: readonly TopicMethodR
     unicaLevel: map.unicaLevel,
     reviewTopics: [...reviewTopics],
     steps,
+    ...(examples ? { filled } : {}),
     openers,
     aSides,
     bSides,
     counts: {
       noMethod: steps.filter((s) => s.kind === "no_method").length,
       stepNotKnown: steps.filter((s) => s.kind === "step_not_known").length,
+      ...(examples ? { filled: filled.length } : {}),
       openers: openers.length,
       aSides: aSides.length,
       bSides: bSides.length,
@@ -96,21 +112,29 @@ export function buildMissingReport(map: TopicMap, methods: readonly TopicMethodR
 }
 
 // The rules of every report, also of one that a person edited: each list complete against the topic map and the
-// method records, expected review policy matched when provided, and each entry with an action.
+// method records, expected review policy matched when provided, each entry with an action, and, with the level's worked
+// examples, each step filled exactly when an approved example of it exists.
 export function checkMissingReport(
   report: MissingReport,
   map: TopicMap,
   methods: readonly TopicMethodRecord[],
   expectedReviewTopics?: readonly number[],
+  examples?: readonly WorkedExampleApproval[],
 ): string[] {
   const problems: string[] = [];
   if (expectedReviewTopics !== undefined && !deepEqualJson(report.reviewTopics, expectedReviewTopics)) {
     problems.push(`reviewTopics is [${report.reviewTopics.join(", ")}], expected [${expectedReviewTopics.join(", ")}]`);
   }
   const gaps = methods.flatMap((m) => m.evidence.gaps.map((g) => `${m.topic}|${g.kind}|${g.step}`));
-  const listed = report.steps.map((s) => `${s.topic}|${s.kind}|${s.step}`);
+  const filled = (report.filled ?? []).map((s) => `${s.topic}|no_method|${s.step}`);
+  const listed = [...report.steps.map((s) => `${s.topic}|${s.kind}|${s.step}`), ...filled];
   for (const gap of gaps) if (!listed.includes(gap)) problems.push(`the step ${gap.split("|").slice(1).join(" ")} of topic ${gap.split("|")[0]} is not listed`);
   for (const step of listed) if (!gaps.includes(step)) problems.push(`the listed step ${step} is not a gap of the method records`);
+  if (examples !== undefined && report.filled === undefined) problems.push("the level has worked examples, and the report has no list of filled steps");
+  for (const s of report.filled ?? []) {
+    if (approvedFor(examples ?? [], s.topic, s.step)?.id !== s.example) problems.push(`the filled step ${s.step} of topic ${s.code} names no approved worked example of it`);
+  }
+  for (const s of report.steps) if (s.kind === "no_method" && approvedFor(examples ?? [], s.topic, s.step)) problems.push(`the step ${s.step} of topic ${s.code} has an approved worked example and is still listed`);
   for (const side of SIDES) {
     const list = side === "a" ? report.aSides : report.bSides;
     const want = map.topics.reduce((sum, t) => sum + (side === "a" ? t.unphotographedA : t.unphotographedB), 0);

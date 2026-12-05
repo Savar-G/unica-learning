@@ -64,6 +64,8 @@ const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-m
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
 const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/maya)/;
+// The placement engine and its launch-bar simulation (UNI-311). The CLI is in scripts/, which already runs full.
+const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
 const FULL_HISTORY_PATTERN = /^src\/lib\/(workbook-book1|workbook-plan|workbook-placement|child-profile|workbook-sample-profiles)/;
 
 function fullScope(reason) {
@@ -78,6 +80,7 @@ function fullScope(reason) {
     runMayaBehaviour: true,
     runFamilyZones: true,
     runVoiceWorker: true,
+    runAssessmentBars: true,
     needsFullHistory: true,
   };
 }
@@ -118,7 +121,7 @@ function measureAffectedScope(scope, baseSha) {
  * - PRs touching only non-tested docs/design/skill files run `skip` (even when >40 files).
  * - PRs touching >40 non-skippable files or with an empty/unreadable diff ALWAYS fall back to `full`.
  * - Scoped PRs run `affected`: `engine` when workbook v2 or its scan inputs changed, `pr-unit` (`vitest --changed`, excluding
- *   engine tests) when `src/` changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker`.
+ *   engine tests) when `src/` changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker` / `assessment-bars`.
  */
 export function classifyScope({ eventName, changedFiles }) {
   if (eventName !== "pull_request") {
@@ -149,6 +152,7 @@ export function classifyScope({ eventName, changedFiles }) {
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
   const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f));
+  const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f));
   const hasSrcChanges = files.some((f) => f.startsWith("src/"));
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));
@@ -167,6 +171,7 @@ export function classifyScope({ eventName, changedFiles }) {
       runMayaBehaviour: false,
       runFamilyZones: false,
       runVoiceWorker: false,
+      runAssessmentBars: false,
       needsFullHistory: false,
     };
   }
@@ -199,6 +204,7 @@ export function classifyScope({ eventName, changedFiles }) {
     runMayaBehaviour,
     runFamilyZones,
     runVoiceWorker,
+    runAssessmentBars,
     needsFullHistory,
   };
 }
@@ -237,6 +243,7 @@ function main() {
     `run_maya_behaviour=${result.runMayaBehaviour}`,
     `run_family_zones=${result.runFamilyZones}`,
     `run_voice_worker=${result.runVoiceWorker}`,
+    `run_assessment_bars=${result.runAssessmentBars}`,
     `needs_full_history=${result.needsFullHistory}`,
   ];
   process.stdout.write(lines.join("\n") + "\n");

@@ -5,12 +5,13 @@ import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
-import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
+import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding } from "@/lib/workbook-v2/checks/findings";
 import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
+import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
@@ -76,25 +77,43 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
     return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])
       ? null : "the days do not match this volume of the schedule";
   }
-  const wrong = wrongDay(lengths, pagesPerDay);
-  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${Math.floor((wrong + 1) * pagesPerDay / 2) - Math.floor(wrong * pagesPerDay / 2)} (the last day may have one more, so that the book has an even number of sheets)`;
+  // A book that ends its level may end on a short last day (assemble/plan-book.ts); the level check holds the built book to it too.
+  const wrong = wrongDay(lengths, pagesPerDay, endsLevelOf(r));
+  if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${sheetsOfDay(wrong, pagesPerDay)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
+}
+
+/** Whether a request's last sheet is the last sheet of its snapshot's level: the last sheet of the last topic. */
+function endsLevelOf(r: PublishRequest): boolean {
+  const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
+  const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
+  const last = r.sheets[r.sheets.length - 1]?.sheetId;
+  return typeof last === "string" && ids[ids.length - 1] === last;
 }
 
 /** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
 export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
 
-/** Read the configured item limit for the snapshot, including levels that have no pacing policy yet. */
-export function itemsPerBookFor(level: number): number {
-  return WORKBOOK_1_PACES.find(entry => entry.names.includes(String(level)))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
+/** Read the configured item limit for the snapshot's level name, including levels that have no pacing policy yet. */
+export function itemsPerBookFor(levelName: string): number {
+  return WORKBOOK_1_PACES.find(entry => entry.names.includes(levelName))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
 }
 
 export const reasonsOf = (request: PublishRequest) => request.sheets.map((sheet) => sheet.reason ?? "new");
 
-/** The levels of a snapshot: its level name as a number, U1 to U30. */
+/**
+ * The levels of a snapshot as `workbooks.levels` holds them: a numbered level from 1 to 30 as its number, and Calc 1 or
+ * Calc 2, which have no number, as no number (the book then keeps the name, AllocationRecord.levelName). Null otherwise.
+ */
 function levelsOf(levelName: string): number[] | null {
-  const n = Number(levelName);
-  return Number.isInteger(n) && n >= 1 && n <= 30 ? [n] : null;
+  const n = levelNumber(levelName);
+  if (n !== null) return n <= 30 ? [n] : null;
+  return isLevelName(levelName) ? [] : null;
+}
+
+/** The level name of an allocation: its own name, or the number of its one level (allocations of numbered levels hold no name). */
+export function allocationLevelName(allocation: Pick<AllocationRecord, "levels" | "levelName">): string | null {
+  return bookLevelName(allocation.levels, allocation.levelName);
 }
 
 export interface AllocationSource {
@@ -123,11 +142,12 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const snapshot = request.snapshot as { level: { name: string } };
-  const levels = levelsOf(snapshot.level.name);
-  if (!levels) return { ok: false, problems: ["the level of the snapshot is not U1 to U30"] };
+  const levelName = snapshot.level.name;
+  const levels = levelsOf(levelName);
+  if (!levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
   const pagesPerDay = pagesPerDayOf(request);
-  const maxItems = itemsPerBookFor(levels[0]), itemCount = plan.items.length;
-  if (itemCount > maxItems) return { ok: false, problems: [`Level ${levels[0]} allows ${maxItems} items per book. This book has ${itemCount}.`] };
+  const maxItems = itemsPerBookFor(levelName), itemCount = plan.items.length;
+  if (itemCount > maxItems) return { ok: false, problems: [`${levelLabel(levelName)} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
@@ -135,7 +155,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const input = new TextEncoder().encode(canonicalJson(saved));
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
-    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
+    format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),

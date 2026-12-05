@@ -10,7 +10,7 @@ import type { BookRow, BookStore, MarkSource, SheetResultWrite } from "./types";
 export interface RebuildDeps {
   books: BookStore;
   marks: MarkSource;
-  /** The mastery line of a book; `masteryConfigFor(book.levels)` when not given. Null: the book has no result yet. */
+  /** The mastery line of a book; `masteryConfigFor(bookLevelNames(book))` when not given. Null: the book has no result yet. */
   configFor?: (book: BookRow) => ResultConfig | null;
 }
 
@@ -20,13 +20,17 @@ export type RebuildOutcome =
   | { status: "written"; marksVersion: number; written: number; stale: number; problems: string[] }
   | { status: "refused"; reason: string; problems: string[] };
 
+/** The level names of a book, as the snapshot names them: its own name (Calc 1, Calc 2), or each of its level numbers. */
+export const bookLevelNames = (book: Pick<BookRow, "levels" | "levelName">): string[] =>
+  book.levelName === undefined ? book.levels.map(String) : [book.levelName];
+
 /**
- * The mastery line of a book's levels, from the level mastery table (product spec 7.3: 90% at Levels 1 to 6, 80% from
- * Level 7). This picks a config by its data and decides nothing itself. Null when a level has no config, or when the
- * levels of the book disagree.
+ * The mastery line of a book's level names, from the level mastery table (product spec 7.3: 90% at Levels 1 to 6, 80% from
+ * Level 7, Calc 1 and Calc 2). This picks a config by its data and decides nothing itself. Null when a level has no
+ * config, when the book names no level, or when the levels of the book disagree.
  */
-export function masteryConfigFor(levels: readonly number[]): ResultConfig | null {
-  const percents = new Set(levels.map((n) => LEVEL_MASTERY_PERCENTS.find((p) => p.names.includes(String(n)))?.masteryPercent));
+export function masteryConfigFor(levelNames: readonly string[]): ResultConfig | null {
+  const percents = new Set(levelNames.map((name) => LEVEL_MASTERY_PERCENTS.find((p) => p.names.includes(name))?.masteryPercent));
   const [only] = [...percents];
   return percents.size === 1 && only !== undefined ? { masteryPercent: only } : null;
 }
@@ -45,7 +49,7 @@ export async function rebuildSheetResults(deps: RebuildDeps, childId: string): P
   const scoringBookIds = new Set(books.map((book) => book.workbookId));
   const first = firstIssuedAttempts(issued.filter((row) => scoringBookIds.has(row.workbookId)), books);
   const firstWorkbook = new Map(first.map((row) => [sheetAttemptKey(row), row.workbookId]));
-  const configFor = deps.configFor ?? ((book: BookRow) => masteryConfigFor(book.levels));
+  const configFor = deps.configFor ?? ((book: BookRow) => masteryConfigFor(bookLevelNames(book)));
   const rows: SheetResultWrite[] = [];
   const problems: string[] = [];
   for (const book of books) {
@@ -56,7 +60,7 @@ export async function rebuildSheetResults(deps: RebuildDeps, childId: string): P
     if (own.length === 0) continue;
     const config = configFor(book);
     if (!config) {
-      problems.push(`Book ${book.number}: no mastery line for its levels (${book.levels.join(", ")}).`);
+      problems.push(`Book ${book.number}: no mastery line for its levels (${bookLevelNames(book).join(", ")}).`);
       continue;
     }
     const byItem = new Map(own.map(i => [i.itemId, i]));

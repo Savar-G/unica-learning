@@ -19,6 +19,19 @@ export function synthDraft(tag: string): Rec {
   return draft;
 }
 
+/** The draft as the level `name`: its topic codes and the builds-on links within the level follow the new name. */
+export function named(draft: Rec, name: string): Rec {
+  const copy = structuredClone(draft);
+  const old = String((copy.level as Rec).name);
+  const rename = (code: unknown) => String(code).replace(new RegExp(`^${old}-`), `${name}-`);
+  (copy.level as Rec).name = name;
+  for (const topic of recs(copy.topics)) {
+    topic.code = rename(topic.code);
+    if (Array.isArray(topic.buildsOn)) topic.buildsOn = topic.buildsOn.map(rename);
+  }
+  return copy;
+}
+
 /** The draft with `count` more questions: copies of its first question under new ids. */
 export function withExtraQuestions(draft: Rec, count: number, prefix = "extra"): Rec {
   const copy = structuredClone(draft);

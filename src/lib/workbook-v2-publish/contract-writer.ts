@@ -10,7 +10,6 @@ import {
   PRINT_CONTRACT_VERSION,
   SCAN_MANIFEST_VERSION,
   SCAN_MARKS,
-  SNAPSHOT_DAY,
   pageContentFingerprint,
   printedRevision,
   type PagePrintContract,
@@ -18,7 +17,9 @@ import {
   type ScanManifest,
 } from "@/lib/workbook-print-contract";
 import { printedCapture, printedPixels } from "@/lib/workbook-print-layout";
-import { itemsPerBookFor } from "./input";
+import { snapshotDayOf } from "@/lib/workbook-snapshot-day";
+import { ladderPosition, levelNumber } from "@/lib/workbook-v2-bank/level-names";
+import { allocationLevelName, itemsPerBookFor } from "./input";
 import type { BuiltBook } from "@/lib/workbook-v2/build/build-book";
 import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
 import { acceptedAnswerForms, ANSWER_RULES, storedAnswerValue } from "@/lib/workbook-v2/answer-kinds";
@@ -125,7 +126,10 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   const pdfSha256 = sha256(built.pdf);
   const pdfPath = `${folder}/${pdfSha256}.pdf`;
   const files: V2File[] = [{ path: pdfPath, contentType: "application/pdf", bytes: built.pdf }];
-  const level = allocation.levels[0];
+  // A question package keeps the level's place in the ladder: a numbered level's number, 13 for Calc 1 and 14 for Calc 2.
+  const levelName = allocationLevelName(allocation);
+  const level = levelName === null ? null : ladderPosition(levelName);
+  if (levelName === null || level === null) throw new Error("the allocation names no level");
   const pages: PayloadPage[] = [];
   const questions: PayloadQuestion[] = [];
   const itemAnswers: PayloadItemAnswer[] = [];
@@ -175,9 +179,11 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   });
   if (itemAnswers.length !== built.items.length) throw new Error("a question of the book is on no page");
 
+  const days = [...new Set(allocation.days)];
+  // The next book is planned on Day 7, or on the last day of a book shorter than 7 days (UNI-327).
   const manifest: ScanManifest = {
-    version: SCAN_MANIFEST_VERSION, curriculum: { key: "workbook-v2", version: built.record.snapshot.id }, testWorkbook: false, snapshotDay: SNAPSHOT_DAY,
-    days: [...new Set(allocation.days)].map((day) => ({ day, pages: pages.filter((p) => p.printContract.day === day && questions.some((q) => q.pageNumber === p.number)).map((p) => p.number) })),
+    version: SCAN_MANIFEST_VERSION, curriculum: { key: "workbook-v2", version: built.record.snapshot.id }, testWorkbook: false, snapshotDay: snapshotDayOf(days),
+    days: days.map((day) => ({ day, pages: pages.filter((p) => p.printContract.day === day && questions.some((q) => q.pageNumber === p.number)).map((p) => p.number) })),
     levelTest: null,
   };
   const revisionSource = { id: workbookId, pdfPath, pdfSha256, printManifest: manifest, pages: pages.map((p) => ({ ...p, questions: questions.filter((q) => q.pageNumber === p.number) })) };
@@ -191,7 +197,7 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   const payload: PublishPayload = {
     schemaVersion: QUESTION_PACKAGE_VERSION,
     workbook: {
-      id: workbookId, childId: a.childId, number: a.workbookNumber, levels: allocation.levels, pdfPath, pdfSha256, printManifest: manifest, printedRevision: revision,
+      id: workbookId, childId: a.childId, number: a.workbookNumber, levels: allocation.levels, levelName, pdfPath, pdfSha256, printManifest: manifest, printedRevision: revision,
       bankSnapshotId: built.record.snapshot.id, bankSnapshotHash: built.record.snapshot.hash, engineVersion: built.record.engine,
       rendererVersion: rendererVersion(built.record), fontHashes: fontHashes(built.record), inputHash: a.inputHash, inputPath: a.inputPath, pagesPerDay: allocation.pagesPerDay,
     },
@@ -239,12 +245,20 @@ export function payloadProblem(p: PublishPayload, parentId: string, allocation?:
     || [...firstByDay.values()].some((first) => !first.startsDay || !p.timeLogs.some((t) => t.day === first.day && t.firstSheetId === first.sheetId && t.pageNumber === first.frontPageNumber))) {
     return "the time logs do not match the first sheet of each day";
   }
+  // One level: the number of a numbered level, or no number for Calc 1 and Calc 2. The shared check sees the ladder place
+  // that the question packages carry, which for a numbered level is its number.
+  // A payload saved before level names (a legacy fixture) has only its one number.
+  const levelName = allocationLevelName({ levels: p.workbook.levels, ...(typeof p.workbook.levelName === "string" && { levelName: p.workbook.levelName }) });
+  const place = levelName === null ? null : ladderPosition(levelName);
+  const number = levelName === null ? null : levelNumber(levelName);
+  if (levelName === null || place === null || p.workbook.levels.length !== (number === null ? 0 : 1) || (number !== null && p.workbook.levels[0] !== number)) return "a v2 book needs one level";
+  // Every question package carries the ladder place of the book's level, so Calc 1 questions cannot pass as Calc 2.
+  if (p.questions.some((q) => q.package.level !== place)) return "a question package is not of the book's level";
   const input: WorkbookInput = {
-    id: p.workbook.id, childId: p.workbook.childId, number: p.workbook.number, levels: p.workbook.levels, pdfPath: p.workbook.pdfPath, profileBuild: null,
+    id: p.workbook.id, childId: p.workbook.childId, number: p.workbook.number, levels: [place], pdfPath: p.workbook.pdfPath, profileBuild: null,
     pdfSha256: p.workbook.pdfSha256, printManifest: p.workbook.printManifest, printedRevision: p.workbook.printedRevision,
     pages: p.pages.map((page) => ({ ...page, questions: p.questions.filter((q) => q.pageNumber === page.number).map((q) => ({ number: q.number, box: q.box, package: q.package, regions: q.regions })) })),
   };
-  if (p.workbook.levels.length !== 1) return "a v2 book needs one level";
   if (allocation?.itemCount !== undefined && allocation.itemCount !== p.questions.length) return "the item count does not match the allocation";
-  return workbookProblem(input, { maxQuestions: allocation?.maxItems ?? itemsPerBookFor(p.workbook.levels[0]) });
+  return workbookProblem(input, { maxQuestions: allocation?.maxItems ?? itemsPerBookFor(levelName) });
 }

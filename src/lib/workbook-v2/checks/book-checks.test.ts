@@ -13,6 +13,7 @@ import type { BookHistory } from "../build/book-history";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
+import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
 import { shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -314,6 +315,26 @@ describe("the level check", () => {
     named(checkLevel({ ...weak, sheets: split }), "level", "pages-a-day", { sheet: weak.sheets[1].sheet.id, page: weak.pages[2].page });
     const late = weak.sheets.map((s) => ({ ...s, startsDay: false }));
     named(checkLevel({ ...weak, sheets: late }), "level", "pages-a-day", { sheet: weak.sheets[0].sheet.id, page: weak.pages[0].page });
+  });
+
+  it("passes a short last day only in a book that ends its level, and holds every other book to whole days", () => {
+    // 8 pages a day from topic 19 of the late-start level: 4 days of 4 sheets and a last day of 4, or of 2 when it is short.
+    const planOf = (queue: readonly { sheetId: string }[], lengths: readonly number[]) => {
+      const starts = lengths.flatMap((n) => Array.from({ length: n }, (_, i) => i === 0));
+      const sheets = queue.slice(0, starts.length).map(({ sheetId }, i) => ({ sheetId, attempt: 1, qr: { front: `https://unicalearning.com/tutor/p/f${i}`, back: `https://unicalearning.com/tutor/p/b${i}` }, ...(starts[i] ? { startsDay: true } : {}) }));
+      const plan = planBook({ snapshot: lateStartSnapshot(), book: { bookId: "late-book", childId: "child-1", sheets } });
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return { ...plan.source, pages: plan.pages, items: plan.items };
+    };
+    const short = [4, 4, 4, 4, 2];
+    const toEnd = lateStartQueue(19);
+    expect(checkLevel({ ...planOf(toEnd.slice(2), short), ...wholeBook(8) })).toEqual([]);
+    const notEnd = planOf(toEnd, short);
+    const finding = named(checkLevel({ ...notEnd, ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[16].sheetId, slot: "time-log" });
+    expect(finding.message).toBe("day 5 has 4 pages, and this book has 8 pages a day");
+    // A book that ends its level still has whole days before its last day, and no last day longer than one extra sheet.
+    named(checkLevel({ ...planOf(toEnd.slice(2), [4, 2, 4, 4, 4]), ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[6].sheetId });
+    named(checkLevel({ ...planOf(toEnd.slice(2), [4, 4, 4, 6]), ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[14].sheetId });
   });
 
   it("runs the order and the days only for a whole planned book, and the order of the pages for every book", () => {

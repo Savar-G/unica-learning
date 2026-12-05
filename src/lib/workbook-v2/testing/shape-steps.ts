@@ -40,8 +40,8 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       ? null : "the slope and intercept must give the written equation";
   }
   if (working === "radical-arithmetic") {
-    return steps.length === 2 && steps.every(step => step.marks.length === 0)
-      && steps[1].text === answer.parts[0].value ? null : "show the coefficient or radicand calculation";
+    return steps.length >= 2 && steps.every(step => step.marks.length === 0)
+      && steps.at(-1)?.text === answer.parts[0].value ? null : "show the coefficient or radicand calculation";
   }
   if (working === "intersection") {
     return steps.length >= 2 && steps.every(step => step.marks.length === 0)

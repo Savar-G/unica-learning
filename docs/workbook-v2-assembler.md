@@ -16,12 +16,12 @@ A level config is data. The assembler reads its fields and never asks which leve
 
 | Levels | Pages a day | Minutes a page | Mastery | 10-day book |
 | -- | -- | -- | -- | -- |
-| 2 to 6 | 9 | 2 | 90% | 46 sheets, 96 pages |
+| 1 to 6 | 9 | 2 | 90% | 46 sheets, 96 pages |
 | 7 to 9 | 7 | 3 | 80% | 36 sheets, 76 pages |
 | 10 | 5 | 4 | 80% | 26 sheets, 56 pages |
-| 11 and 12 | 5 | 6 | 80% | 26 sheets, 56 pages |
+| 11, 12, Calc 1 and Calc 2 | 5 | 6 | 80% | 26 sheets, 56 pages |
 
-Level 1 and Calc 1 and 2 have no confirmed pace, so they have no record. `days` defaults to 10 (Monday to Friday, two weeks). `LevelConfig` extends the `ResultConfig` of `results/sheet-results.ts`, so one config also gives the mastery line to `sheetResult`.
+Level 1 shares the pace of Levels 2 to 6, and Calc 1 and Calc 2 share the pace, starting range (4 to 6 pages a day, `PACE_RANGES`) and mastery line of Levels 11 and 12 (Savar, 2026-12-03). Their records name them by their snapshot `level.name`, `"Calc 1"` and `"Calc 2"`, like any other level, so the engine never branches on them. `days` defaults to 10 (Monday to Friday, two weeks). `LevelConfig` extends the `ResultConfig` of `results/sheet-results.ts`, so one config also gives the mastery line to `sheetResult`.
 
 ## Pace of the next book (UNI-225)
 
@@ -35,7 +35,7 @@ The parent's choice is saved on `children.next_pace_choice` with the book it is 
 
 ## Book size
 
-After day *d*, the schedule calls for `floor(d × pagesPerDay / 2)` whole two-page sheets. At 11 pages a day, the first two days have 10 and 12 pages. Ten days call for 55 sheets. Saddle stitching needs an even count, so the last day takes one extra sheet from the queue (112 interior pages and four cover pages). If the extra sheet is unavailable the planner returns a problem.
+After day *d*, the schedule calls for `floor(d × pagesPerDay / 2)` whole two-page sheets. At 11 pages a day, the first two days have 10 and 12 pages. Ten days call for 55 sheets. Saddle stitching needs an even count, so the last day takes one extra sheet from the queue (112 interior pages and four cover pages). If the extra sheet is unavailable the planner returns a problem. A child who starts late in a level has fewer sheets left than a full book: a book that takes the last sheet of the level may end on a short last day (at 8 pages a day, 30 sheets are 7 days of 4 and a last day of 2). Every other book keeps whole days.
 
 Read `planWorkbook(...).books` in order. The top-level request, sheets and cover facts refer to the first book for compatibility. Up to 58 sheets, including exactly 120 pages with covers, make one book. For 60–116 sheets after padding, the first book takes twice the floor of one quarter of the sheet count. The second takes the rest. Each gets four cover pages, a distinct book ID and its own consecutive slice of QR texts. A split can fall inside a practice day. Covers show the original schedule days and restart interior page numbering. Sheet day numbers restart at one for publishing. Pass the explicit daily target and each book's `volume` to the publisher so checks and replay can reconstruct the schedule. Requests above two books' capacity fail.
 

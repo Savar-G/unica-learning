@@ -43,9 +43,10 @@ export async function holdPlanStart(db: SupabaseClient<Database>, parent: string
 type Fns = Database["public"]["Functions"];
 type FnName = keyof Fns;
 /** A function's arguments, as the schema has them: none for a function without arguments. */
-type ArgsOf<N extends FnName> = [Fns[N]["Args"]] extends [never] ? [] : [args: Fns[N]["Args"]];
+type NoArgs<A> = [A] extends [never] ? true : A extends Record<PropertyKey, never> ? true : false;
+type ArgsOf<N extends FnName> = NoArgs<Fns[N]["Args"]> extends true ? [] : [args: Fns[N]["Args"]];
 /** The functions that take the family and the job's token (`p`, `token`). */
-type GuardedName = { [N in FnName]: [Fns[N]["Args"]] extends [never] ? never : Fns[N]["Args"] extends { p: string; token: string } ? N : never }[FnName];
+type GuardedName = { [N in FnName]: NoArgs<Fns[N]["Args"]> extends true ? never : Fns[N]["Args"] extends { p: string; token: string } ? N : never }[FnName];
 
 /**
  * Calls a database function; an error throws. The answer has the schema's type. The generated types never say that a

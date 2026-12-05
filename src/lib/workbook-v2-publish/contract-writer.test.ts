@@ -147,11 +147,42 @@ describe("the contract writer", () => {
     ]);
     expect(payload.timeLogs).toEqual([{ day: 1, firstSheetId: "times-facts", pageNumber: 1 }, { day: 2, firstSheetId: "equal-groups", pageNumber: 5 }]);
     expect(payload.workbook.printManifest.days).toEqual([{ day: 1, pages: [1, 2, 3, 4] }, { day: 2, pages: [5, 6, 7, 8] }]);
+    // A book shorter than 7 days plans the next book on its last day (UNI-327).
+    expect(payload.workbook.printManifest.snapshotDay).toBe(2);
     const revision = printedRevision({ ...payload.workbook, id: WORKBOOK, pages: payload.pages.map((p) => ({ ...p, questions: payload.questions.filter((q) => q.pageNumber === p.number) })) });
     expect(payload.workbook.printedRevision).toBe(revision);
     expect(payloadProblem(payload, PARENT)).toBeNull();
     expect(files.map((f) => f.contentType)).toEqual(["application/pdf", ...Array(8).fill("image/png")]);
-    expect(payload.workbook).toMatchObject({ number: 3, levels: [3], pagesPerDay: 4, engineVersion: built.record.engine, inputHash: allocation.inputHash });
+    expect(payload.workbook).toMatchObject({ number: 3, levels: [3], levelName: "3", pagesPerDay: 4, engineVersion: built.record.engine, inputHash: allocation.inputHash });
+    expect(allocation.allocation).not.toHaveProperty("levelName");
+    expect(new Set(payload.questions.map((q) => q.package.level))).toEqual(new Set([3]));
+    expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, levels: [4], levelName: "4" } }, PARENT)).toBe("a question package is not of the book's level");
+  });
+
+  it("allocates and writes a Calc 1 book: no level number, the name kept, and its ladder place in each question package", async () => {
+    const calc = request();
+    const snapshot = calc.snapshot as { level: { name: string }; topics: { code: string }[] };
+    snapshot.level.name = "Calc 1";
+    for (const topic of snapshot.topics) topic.code = `Calc 1-${topic.code.split("-")[1]}`;
+    const planned = allocationOf(calc, { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    expect(planned.candidate.allocation).toMatchObject({ levels: [], levelName: "Calc 1", maxItems: 2000 });
+    const calcAllocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
+    const result = await buildBook({ snapshot: calc.snapshot, book: calcAllocation.allocation.book }, fakeRenderer(), wholeBook(calcAllocation.allocation.pagesPerDay));
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const { payload } = writeBook(result, calcAllocation);
+    expect(payload.workbook).toMatchObject({ levels: [], levelName: "Calc 1" });
+    expect(new Set(payload.questions.map((q) => q.package.level))).toEqual(new Set([13]));
+    expect(payloadProblem(payload, PARENT)).toBeNull();
+    for (const workbook of [{ levels: [13] }, { levels: [3] }, { levelName: "Calc 3" }]) {
+      expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, ...workbook } }, PARENT), JSON.stringify(workbook)).toBe("a v2 book needs one level");
+    }
+    // Calc 2 is a level, but these question packages carry the place of Calc 1.
+    expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, levelName: "Calc 2" } }, PARENT)).toBe("a question package is not of the book's level");
+    snapshot.level.name = "Calc 3";
+    for (const topic of snapshot.topics) topic.code = `Calc 3-${topic.code.split("-")[1]}`;
+    expect(allocationOf(calc, { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT }))
+      .toEqual({ ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] });
   });
 
   it("sends only calibrated Start and Finish crops after the page already has marks", async () => {

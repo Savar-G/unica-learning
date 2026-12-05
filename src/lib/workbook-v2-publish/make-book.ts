@@ -9,6 +9,7 @@
 // A shipped first volume whose second volume is not published yet keeps its pair's source (bookSource).
 // Only the first try plans: once the keys hold a reservation, a retry publishes that reservation (resumeV2Book) with the
 // snapshot of its saved hash, and new scans, a changed pace request or changed interests cannot change or block the book.
+import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildPosition } from "@/lib/workbook-v2/assemble/position";
@@ -151,7 +152,7 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   const policy = { ...DEFAULT_NEXT_BOOK_POLICY, ...deps.policy };
   const levelName = bank.snapshot.level.name;
   const levelConfig = policy.levelConfig(levelName);
-  if (!levelConfig) return { ok: false, result: refused("no-pace", `Level ${levelName} has no confirmed pace.`) };
+  if (!levelConfig) return { ok: false, result: refused("no-pace", `${levelLabel(levelName)} has no confirmed pace.`) };
   const range = policy.paceRange(levelName);
   const scenario = scenarioFor(bank.snapshot, await deps.source.interests(childId, parentId));
   return {

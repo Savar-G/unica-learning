@@ -4,10 +4,12 @@
 // field for field.
 import type { Json } from "@/lib/database";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { TOPIC_CODE_LENGTH, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
+import { groupsField, ladderOfDraft, linksField } from "./ladder";
+import { ladderPosition, LEVEL_NAME_RULE } from "./level-names";
 import type { BankSheetKind, JsonObject, LevelRow, LevelRows, QuestionRow, RegionPackRow, ScenarioRow, SheetBasis, SheetRow, TopicRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -97,12 +99,11 @@ function columnProblems(draft: Rec): string[] {
   const level = draft.level as Rec;
   checkPattern(level.id, SLUG_ID, "level.id");
   checkLen(level.name, 1, 8, "level.name");
-  const levelPos = Number(level.name);
-  if (!Number.isSafeInteger(levelPos) || levelPos < 0) problems.push(`level.name ${JSON.stringify(level.name)} must be a non-negative integer position.`);
+  if (typeof level.name !== "string" || ladderPosition(level.name) === null) problems.push(`level.name ${JSON.stringify(level.name)} must be ${LEVEL_NAME_RULE}.`);
   if (typeof draft.defaultRegion === "string") checkPattern(draft.defaultRegion, REGION_ID, "defaultRegion");
   recs(draft.topics).forEach((t, i) => {
     checkPattern(t.id, SLUG_ID, `topics[${i}].id`);
-    checkLen(t.code, 1, 8, `topics[${i}].code`);
+    checkLen(t.code, 1, TOPIC_CODE_LENGTH, `topics[${i}].code`);
     checkLen(t.title, 1, 200, `topics[${i}].title`);
   });
   recs(draft.sheets).forEach((s, i) => {
@@ -150,6 +151,10 @@ function orderProblems(draft: Rec): string[] {
   return same ? [] : ["The draft lists its sheets in another order than its topics do: list them topic by topic, in the order of each topic."];
 }
 
+/** A topic's tested flag comes from the freeze (test-topics.ts), which counts the checked questions of its test rows. */
+const testedFlags = (draft: Rec): string[] =>
+  recs(draft.topics).filter((topic) => Object.hasOwn(topic, "tested")).map((topic) => `Topic "${String(topic.id)}": tested is set by the freeze, so a draft leaves it out.`);
+
 const kindOf = (sheet: Rec): BankSheetKind =>
   SIDES.some((side) => isRec(sheet[side]) && recs(sheet[side].rows).some((row) => row.shape === STORY_SHAPE_ID)) ? "word" : "practice";
 
@@ -183,8 +188,8 @@ function rowsOf(draft: Rec): DraftRows {
   const sheetsById = new Map(recs(draft.sheets).map((sheet) => [sheet.id, sheet]));
   return {
     level: {
-      id: levelId, display_name: String(level.name), position: Number(level.name),
-      config: { draft: { id: json(draft.id), format: json(draft.format) } }, basis: noteOf(draft),
+      id: levelId, display_name: String(level.name), position: ladderPosition(String(level.name)) as number,
+      config: { draft: { id: json(draft.id), format: json(draft.format) }, ladder: ladderOfDraft(draft) }, basis: noteOf(draft),
       default_region: typeof draft.defaultRegion === "string" ? draft.defaultRegion : null,
     },
     topics: topics.map((topic, position) => ({
@@ -224,7 +229,7 @@ export function checkDraft(given: unknown): DraftCheck {
   if (misplaced.length > 0) return { ok: false, problems: misplaced };
   const snapshot = validateSnapshot(content);
   if (!snapshot.ok) return snapshot;
-  const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft)];
+  const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft) };
 }
 
@@ -264,8 +269,10 @@ export function draftFromRows(rows: LevelRows): Rec | null {
     }, q.basis)),
   };
   return withNote({
-    format: draft?.format, id: draft?.id, level: { id: level.id, name: level.display_name }, ...stories,
-    topics: topics.map((topic) => withNote({ id: topic.id, code: topic.code, title: topic.title, sheets: sheetsOf(topic.id).map((sheet) => sheet.sheet_id) }, topic.basis)),
+    format: draft?.format, id: draft?.id, level: { id: level.id, name: level.display_name, ...groupsField(level) }, ...stories,
+    topics: topics.map((topic) => withNote({
+      id: topic.id, code: topic.code, title: topic.title, ...linksField(level, topic.id), sheets: sheetsOf(topic.id).map((sheet) => sheet.sheet_id),
+    }, topic.basis)),
     sheets: topics.flatMap((topic) => sheetsOf(topic.id).map(sheetOf)),
   }, level.basis);
 }
