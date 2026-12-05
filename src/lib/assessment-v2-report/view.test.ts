@@ -577,7 +577,7 @@ describe("buildV2ReportFromStore", () => {
       await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
     }
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
-    await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags });
+    await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags }, null);
     const row = store.attempts.get(id)!;
     store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: over.reportOnly ?? true });
     const reads: [string, string][] = [];

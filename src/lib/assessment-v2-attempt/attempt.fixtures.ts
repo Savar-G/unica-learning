@@ -4,6 +4,7 @@
 // 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500, global window 20261204201200), behind a real supabase-js client, plus a
 // client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -68,29 +69,107 @@ export interface FakeAttemptsDb {
   deleteParent(parentId: string): void;
   /** Child deletion: the foreign keys remove the child's attempts and answers. */
   deleteChild(parentId: string, childId: string): void;
+  /** The query of every PATCH sent, in order (filters as PostgREST receives them). */
+  patches: { table: string; params: URLSearchParams }[];
 }
 
 const ATTEMPT_DEFAULTS = {
-  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
+  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
 };
 
-/** Rows matching every `col=eq.value` filter of the query. */
+/** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
+export const JSONB_NULL: Rec = Object.freeze({ jsonbNull: true });
+
+/** A jsonb value stored as this exact text, as Postgres keeps it (a number written `1.0` stays `1.0` in `::text`). */
+export class JsonbText {
+  constructor(readonly text: string) {}
+}
+
+/** A stored jsonb column as JSON. */
+const jsonOf = (value: unknown): unknown => (value === JSONB_NULL ? null : value instanceof JsonbText ? JSON.parse(value.text) : value);
+const isJsonPath = (col: string) => col.includes("->") && !col.includes("->>");
+
+/**
+ * A column, a `column->>key` text field of a JSON column (null when the column or the key is missing), or a
+ * `column->key` jsonb field (undefined when missing).
+ */
+function valueAt(row: Rec, col: string): unknown {
+  if (isJsonPath(col)) {
+    const [column, field] = col.split("->");
+    const json = jsonOf(row[column]);
+    return typeof json === "object" && json !== null && !Array.isArray(json) && field in json ? (json as Rec)[field] : undefined;
+  }
+  const [column, field] = col.split("->>");
+  if (field === undefined) return row[column];
+  if (row[column] instanceof JsonbText) throw new Error(`${col} on a jsonb text value is not modelled`);
+  if (row[column] === JSONB_NULL) return null;
+  const json = row[column];
+  return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
+}
+
+/** A decimal number's text in one form (no sign on 0, no leading zeros, no trailing zeros after the point), or null. */
+function decimalText(text: string): string | null {
+  const found = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(text);
+  if (!found) return null;
+  const whole = found[2].replace(/^0+(?=[0-9])/, "");
+  const fraction = (found[3] ?? "").replace(/0+$/, "");
+  const sign = whole === "0" && fraction === "" ? "" : found[1];
+  return `${sign}${whole}${fraction ? `.${fraction}` : ""}`;
+}
+
+/**
+ * A number field of a jsonb value stored as text, as Postgres compares it: exactly (numeric), never rounded as a
+ * double (`1.00000000000000001` is not 1; `1.0` is). Undefined when the field is not a number in the stored text.
+ */
+function storedNumberEquals(row: Rec, col: string, filter: string): boolean | undefined {
+  const [column, field] = col.split("->");
+  const stored = row[column];
+  if (!(stored instanceof JsonbText)) return undefined;
+  const raw = new RegExp(`"${field}"\\s*:\\s*(-?[0-9][0-9.eE+-]*)`).exec(stored.text)?.[1];
+  if (raw === undefined) return undefined;
+  const want = decimalText(filter);
+  return want !== null && decimalText(raw) === want;
+}
+
+/** Rows matching every `col=eq.value` filter of the query; a `column->key` filter compares jsonb values (1.0 = 1). */
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
+    const value = valueAt(row, col);
+    if (isJsonPath(col)) {
+      if (!filter.startsWith("eq.")) return false;
+      const exact = storedNumberEquals(row, col, filter.slice(3));
+      if (exact !== undefined) {
+        if (!exact) return false;
+        continue;
+      }
+      if (value === undefined || !isDeepStrictEqual(value, JSON.parse(filter.slice(3)))) return false;
+      continue;
+    }
     if (filter === "is.null") {
-      if (row[col] !== null && row[col] !== undefined) return false;
+      if (value !== null && value !== undefined) return false;
       continue;
     }
     if (!filter.startsWith("eq.")) throw new Error(`filter ${col}=${filter} is not modelled`);
-    if (String(row[col]) !== filter.slice(3)) return false;
+    if (String(value) !== filter.slice(3)) return false;
   }
   return true;
 }
 
+/** One selected column: `column`, `alias:column` or `alias:column::text` (a jsonb column as Postgres prints it). */
+function selected(row: Rec, item: string): [string, unknown] {
+  const found = /^(?:(\w+):)?(\w+)(?:::(\w+))?$/.exec(item);
+  if (!found || (found[3] !== undefined && found[3] !== "text")) throw new Error(`select ${item} is not modelled`);
+  const [, alias, column, cast] = found;
+  const value = row[column];
+  if (cast === undefined) return [alias ?? column, jsonOf(value)];
+  const asText = value === JSONB_NULL ? "null" : value instanceof JsonbText ? value.text : value === null || value === undefined ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
+  return [alias ?? column, asText];
+}
+
 function pick(row: Rec, select: string | null): Rec {
-  if (!select || select === "*") return { ...row };
-  return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => [c, row[c]]));
+  if (!select || select === "*") return Object.fromEntries(Object.keys(row).map((c) => selected(row, c)));
+  return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => selected(row, c)));
 }
 
 /** Unclaimed attempts started at or before the cutoff, oldest first (the cleanup functions' rows). */
@@ -102,6 +181,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
   const attempts: Rec[] = [];
   const answers: Rec[] = [];
   const resumeSends: Rec[] = [];
+  const patches: FakeAttemptsDb["patches"] = [];
   let resumeSendId = 0;
   const children: Rec[] = [];
   const workbooks: Rec[] = [];
@@ -259,6 +339,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       return represent ? reply([pick(row, select)]) : json(201, null);
     }
     if (method === "PATCH") {
+      patches.push({ table, params: new URLSearchParams(url.searchParams) });
       const patch = JSON.parse(String(init?.body)) as Rec;
       const hit = rows.filter((row) => matches(row, url.searchParams));
       for (const row of hit) Object.assign(row, JSON.parse(JSON.stringify(patch)));
@@ -288,7 +369,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
     remove(attempts, (a) => a.parent_id === parentId);
   };
   const deleteChild = (parentId: string, childId: string) => dropChildren((c) => c.id === childId && c.parent_id === parentId);
-  return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild };
+  return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild, patches };
 }
 
 /** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */
