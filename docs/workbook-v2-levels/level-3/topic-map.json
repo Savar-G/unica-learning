@@ -37,7 +37,7 @@
       "method": {
         "ref": "kumon:C:topic-1",
         "status": "drafted",
-        "digest": "2510ad570defd234a15998e87507b40052952c3c44882371b617dff0a2c4cc7e"
+        "digest": "76a40b68c23e8139d6708564948cadc07857396f2b4d63fd7dbcb68136f5e276"
       }
     },
     {
@@ -74,7 +74,7 @@
       "method": {
         "ref": "kumon:C:topic-2",
         "status": "drafted",
-        "digest": "bbdee21e6bcece52edea47e3591c41c1baf43cb9268d88a829f80e0fda0340cb"
+        "digest": "e956a3b8d88b242332cb9b82680882b83d741218c4f9e98d46446555f827e032"
       }
     },
     {
@@ -112,7 +112,7 @@
       "method": {
         "ref": "kumon:C:topic-3",
         "status": "drafted",
-        "digest": "56519681291bd13fc67723fe49afebf825a2dd203a8329b399a542e9bd3b1f36"
+        "digest": "c10715c356cbd51c12fe2697891c7cfed2b466d90c6f7ba6e89fc66e66e14f83"
       }
     },
     {
@@ -150,7 +150,7 @@
       "method": {
         "ref": "kumon:C:topic-4",
         "status": "drafted",
-        "digest": "a1893c773df2e97ca9364831fcc09eaafcdfae781eb7b84640a41b316dd812c5"
+        "digest": "cf2fc57f4ab2c1f2adbe59249e9a0403a501a42f374643b15b924b49d9db1996"
       }
     },
     {
@@ -186,7 +186,7 @@
       "method": {
         "ref": "kumon:C:topic-5",
         "status": "drafted",
-        "digest": "28daff7bbe5c66cdf843c708d29be3a6cdca2320a70089a5c70d1cc93b0057a1"
+        "digest": "9999522a0ec595d6736b1eb1455a3755399990ea86a30fef61bbe3a05149095c"
       }
     },
     {
@@ -222,7 +222,7 @@
       "method": {
         "ref": "kumon:C:topic-6",
         "status": "drafted",
-        "digest": "b286f8572608b63c7a6671b08c7eca3ad6a6c41e0da85e6754c267ea830bb3a5"
+        "digest": "a683c5f13c1c7d96b2e2af545883510662abd50f5164fd41c0692c2302a1e4dc"
       }
     },
     {
@@ -258,7 +258,7 @@
       "method": {
         "ref": "kumon:C:topic-7",
         "status": "drafted",
-        "digest": "2e71e65f039623eec7def908fbd6d9c218db0f22fdf3635caaa48271fd680e33"
+        "digest": "520c87aa9c67b2fc38cc9d3d6a0d2dc44c9d62826031e121715161e2552b28d8"
       }
     },
     {
@@ -294,7 +294,7 @@
       "method": {
         "ref": "kumon:C:topic-8",
         "status": "drafted",
-        "digest": "db0fa2d36aec53b88a81743eb2c52b54bdfcc1c73c9e71e23be372fce34d2447"
+        "digest": "6ba02c69263d672628c99d86c65462ba54564c9e87b6fb761a156ccdefea666b"
       }
     },
     {
@@ -331,7 +331,7 @@
       "method": {
         "ref": "kumon:C:topic-9",
         "status": "drafted",
-        "digest": "c43e1bfdefbefb27afc3cefa7af579537efecd998809d6f810500a1a233f4206"
+        "digest": "f1fca07b438f308f6105258bfbd90256583828d3b6ab8deba73e0ed27c669605"
       }
     },
     {
@@ -367,7 +367,7 @@
       "method": {
         "ref": "kumon:C:topic-10",
         "status": "drafted",
-        "digest": "4fba11ea0a2fa4210d7c0a33845ea5e86558fcdbf89553276a3688d99221c539"
+        "digest": "1a634d491f40486d94ed9b872bd67574017857a85aa22abfff569f48c414bb63"
       }
     },
     {
@@ -389,20 +389,23 @@
       ],
       "referenceSheetsFrom": "ten_in_order",
       "photographed": [
+        "kumon:C:101a",
         "kumon:C:105a",
         "kumon:C:110a"
       ],
-      "notVerified": [],
-      "unphotographedA": 8,
+      "notVerified": [
+        "kumon:C:101b"
+      ],
+      "unphotographedA": 7,
       "unphotographedB": 10,
       "gaps": {
-        "noMethod": 6,
+        "noMethod": 7,
         "stepNotKnown": 0
       },
       "method": {
         "ref": "kumon:C:topic-11",
         "status": "drafted",
-        "digest": "7177aee21ded4e4dfe15ddc7a57a624235cd21c2ee9ff4f1c32789f3044e6ba0"
+        "digest": "b7e65fdbcd12e77e2a644f31a215668da6ecee05131659f927a1eb6c30596848"
       }
     },
     {
@@ -439,7 +442,7 @@
       "method": {
         "ref": "kumon:C:topic-12",
         "status": "drafted",
-        "digest": "9332345330c71a516e652b8bb400b0b2fb6e52b0de5d09e610ed91f14c21d722"
+        "digest": "58f3efb45c8dea5f558697f47bc717cbaff5972f740508c572523642a6997d3f"
       }
     },
     {
@@ -464,7 +467,10 @@
         "kumon:C:125a",
         "kumon:C:130a"
       ],
-      "notVerified": [],
+      "notVerified": [
+        "kumon:C:121a",
+        "kumon:C:121b"
+      ],
       "unphotographedA": 8,
       "unphotographedB": 10,
       "gaps": {
@@ -474,7 +480,7 @@
       "method": {
         "ref": "kumon:C:topic-13",
         "status": "drafted",
-        "digest": "29bae721008e2374e482e68d96284172003990ea89fb1b65f3b24b3a930932bf"
+        "digest": "591f9e4abc5b2e1465492f9cabf07f0618059d774f3feec2f7220cddd1edafb6"
       }
     },
     {
@@ -496,20 +502,23 @@
       ],
       "referenceSheetsFrom": "ten_in_order",
       "photographed": [
+        "kumon:C:131a",
         "kumon:C:135a",
         "kumon:C:140a"
       ],
-      "notVerified": [],
-      "unphotographedA": 8,
+      "notVerified": [
+        "kumon:C:131b"
+      ],
+      "unphotographedA": 7,
       "unphotographedB": 10,
       "gaps": {
-        "noMethod": 2,
+        "noMethod": 4,
         "stepNotKnown": 0
       },
       "method": {
         "ref": "kumon:C:topic-14",
         "status": "drafted",
-        "digest": "a721534669dd41c57a20f3ecadf7eccfb892c7c2283fe66c898eb0abcef4581a"
+        "digest": "b279c9bdb6edabdb848abbb422019a602740b46db9a71d7207a87e59d3c1bcdf"
       }
     },
     {
@@ -531,11 +540,14 @@
       ],
       "referenceSheetsFrom": "ten_in_order",
       "photographed": [
+        "kumon:C:141a",
         "kumon:C:145a",
         "kumon:C:150a"
       ],
-      "notVerified": [],
-      "unphotographedA": 8,
+      "notVerified": [
+        "kumon:C:141b"
+      ],
+      "unphotographedA": 7,
       "unphotographedB": 10,
       "gaps": {
         "noMethod": 2,
@@ -544,7 +556,7 @@
       "method": {
         "ref": "kumon:C:topic-15",
         "status": "drafted",
-        "digest": "3fc4b0e9906114c691098cb33beaa3602152d39ca5a6c44e86af2f7251d2c4cc"
+        "digest": "72ea3d2c420cd9fd68e1d5849c6966337ba32ed1a116e38a2d227927fac19985"
       }
     },
     {
@@ -569,7 +581,10 @@
         "kumon:C:155a",
         "kumon:C:160a"
       ],
-      "notVerified": [],
+      "notVerified": [
+        "kumon:C:151a",
+        "kumon:C:151b"
+      ],
       "unphotographedA": 8,
       "unphotographedB": 10,
       "gaps": {
@@ -579,7 +594,7 @@
       "method": {
         "ref": "kumon:C:topic-16",
         "status": "drafted",
-        "digest": "4666aea8f871a6535b39875e8e273a69715b17d7539bd45d24a05cdc2c41acf9"
+        "digest": "895d99d512ce996ea79755ff0407e39aba5067b5b04b393d331a08f43cc61d81"
       }
     },
     {
@@ -604,7 +619,10 @@
         "kumon:C:165a",
         "kumon:C:170a"
       ],
-      "notVerified": [],
+      "notVerified": [
+        "kumon:C:161a",
+        "kumon:C:161b"
+      ],
       "unphotographedA": 8,
       "unphotographedB": 10,
       "gaps": {
@@ -614,7 +632,7 @@
       "method": {
         "ref": "kumon:C:topic-17",
         "status": "drafted",
-        "digest": "6ac930e271bdeaa249c348168eba69b2154c5b57264701372ab0e7934b7a82d5"
+        "digest": "d9593ae39f98099c3eb8a55b39c699bee797b859a8910296cb497554aa7c3f35"
       }
     },
     {
@@ -639,7 +657,10 @@
         "kumon:C:175a",
         "kumon:C:180a"
       ],
-      "notVerified": [],
+      "notVerified": [
+        "kumon:C:171a",
+        "kumon:C:171b"
+      ],
       "unphotographedA": 8,
       "unphotographedB": 10,
       "gaps": {
@@ -649,7 +670,7 @@
       "method": {
         "ref": "kumon:C:topic-18",
         "status": "drafted",
-        "digest": "a94a950e58b0e3ad05838b655cdfba2d0fdf7e613fd82794689daead7bbf5216"
+        "digest": "866774ee4b8cdd2fc1ba4d6690b4d29e1215c2725f36381a765e1636e0cb62f1"
       }
     },
     {
@@ -674,7 +695,10 @@
         "kumon:C:185a",
         "kumon:C:190a"
       ],
-      "notVerified": [],
+      "notVerified": [
+        "kumon:C:181a",
+        "kumon:C:181b"
+      ],
       "unphotographedA": 8,
       "unphotographedB": 10,
       "gaps": {
@@ -684,7 +708,7 @@
       "method": {
         "ref": "kumon:C:topic-19",
         "status": "drafted",
-        "digest": "bcd9859da8a689d46d8d37f24a0e6b35a55e29941f154392e3dff5e81d2bd874"
+        "digest": "a324ef1e561991ddd6ed489db3e3b729e025e8e6a014d15195582661a0027984"
       }
     },
     {
@@ -706,11 +730,14 @@
       ],
       "referenceSheetsFrom": "ten_in_order",
       "photographed": [
+        "kumon:C:191a",
         "kumon:C:195a",
         "kumon:C:200a"
       ],
-      "notVerified": [],
-      "unphotographedA": 8,
+      "notVerified": [
+        "kumon:C:191b"
+      ],
+      "unphotographedA": 7,
       "unphotographedB": 10,
       "gaps": {
         "noMethod": 2,
@@ -719,7 +746,7 @@
       "method": {
         "ref": "kumon:C:topic-20",
         "status": "drafted",
-        "digest": "d486e7192dfbd26f917ff3a4e953c386c2b2e0833ad21982690cb115191aeaad"
+        "digest": "8f890cbfd5ef2ade9981654dd3ddf96f7a733ad89d528135f8c69a2b750241dd"
       }
     }
   ]
