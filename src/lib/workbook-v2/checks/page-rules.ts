@@ -6,6 +6,7 @@ import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-prin
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
+import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -19,7 +20,14 @@ const ONE_LINE_HEIGHT = 24;
 
 /** The last part of the id of a region, as problems show it. */
 export const regionName = (region: Region) => `"${region.id.slice(region.id.lastIndexOf("/") + 1)}"`;
-const textOf = (ink: Ink): string | null => (ink.kind === "text" ? ink.text : ink.kind === "flow" ? ink.tokens.map(tokenText).join(" ") : null);
+const textOf = (ink: Ink): string | null => {
+  switch (ink.kind) {
+    case "text": return ink.text;
+    case "math": return notationText(ink.notation);
+    case "flow": return ink.tokens.map(tokenText).join(" ");
+    default: return null;
+  }
+};
 // Notation is drawn by the math font from checked nodes, so only the plain text around it must be printable by Geist.
 const geistText = (ink: Ink, printed: string): string => (ink.kind === "flow" ? ink.tokens.filter((t) => !t.notation).map(tokenText).join(" ") : printed);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
@@ -70,9 +78,15 @@ function checkInk(page: PageModel, tell: Tell): void {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
     if (region.ink.some((i) => i.color !== "black" && !(region.role === "graph" && i.kind === "fill" && i.color === "graph-grey"))) tell(`${regionName(region)} has ink that is not black`);
     region.ink.forEach((ink, i) => {
+      const notation = ink.kind === "math" ? [ink.notation] : ink.kind === "flow" ? ink.tokens.flatMap((token) => token.notation ?? []) : [];
+      for (const node of notation) {
+        const read = readNotation(node);
+        if (!read.ok) tell(`${regionName(region)} has invalid notation: ${read.problem}`);
+        else if (notationNumbers(read.notation).some((number) => !/^\d+(?:\.\d+)?$/.test(number))) tell(`${regionName(region)} has an unfilled notation number`);
+      }
       const printed = textOf(ink);
       if (printed === null) return;
-      if (!isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
+      if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
       // An outline inks only its border, so a text may stand inside it, as the part of a bar does.
       const isOver = (other: Ink) => (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
       if (region.ink.some((other, j) => j !== i && isOver(other))) tell(`the text "${printed}" of ${regionName(region)} is over other ink`);
@@ -206,9 +220,11 @@ function checkBelow(answer: Region, question: Region, tell: Tell): void {
 }
 
 /** The answer area is in the rectangle of its question, or directly after it in the same line. */
-function checkInLine(answer: Region, question: Region, tell: Tell): void {
+function checkInLine(answer: Region, question: Region, notation: boolean, tell: Tell): void {
   const gap = answer.rect.x - right(question.rect);
-  const sameLine = question.rect.y >= answer.rect.y - EPSILON && bottom(question.rect) <= bottom(answer.rect) + EPSILON;
+  const sameLine = notation
+    ? near(question.rect.y + question.rect.h / 2, answer.rect.y + answer.rect.h / 2)
+    : question.rect.y >= answer.rect.y - EPSILON && bottom(question.rect) <= bottom(answer.rect) + EPSILON;
   if (!inside(answer.rect, question.rect) && !(sameLine && gap >= -EPSILON && gap <= MAX_GAP_BESIDE_ANSWER)) tell(`${regionName(answer)} is not in the line of its question`);
 }
 
@@ -259,7 +275,8 @@ function checkParts(page: PageModel, item: BookItem, question: Region | undefine
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     checkArea(answer, reach, part, isOpenTemplate(page.template), tell);
-    if (question) (item.face.kind === "column" ? checkBelow : checkInLine)(answer, question, tell);
+    if (question && item.face.kind === "column") checkBelow(answer, question, tell);
+    else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !near(answer.rect.y, areas[0].rect.y)) tell(`${regionName(answer)} is not in the line of ${regionName(areas[0])}`);
   }
@@ -329,7 +346,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas)) tell(`question ${item.number}: ${problem}`);
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item))) tell(`question ${item.number} ${problem}`);
+  const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  const align = templateFamily(page.template) === "fractions" ? "right" : "center";
+  if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
+    tell(`question ${item.number} must give its notation the height of its equation row`);
+  }
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, tell);
 }

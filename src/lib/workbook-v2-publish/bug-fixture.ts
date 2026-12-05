@@ -7,6 +7,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { join } from "node:path";
 import { buildBook } from "@/lib/workbook-v2/build/build-book";
 import { tokenText } from "@/lib/workbook-v2/contract";
+import { notationText } from "@/lib/workbook-v2/notation";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { gitRepoOf, resolvedPath } from "@/lib/workbook-v2/testing/git-repo";
@@ -122,10 +123,10 @@ export function syntheticProblems(inputOrFixture: unknown, expected?: ReplayExpe
   return problems;
 }
 
-/** Extracts every printed string on a page, including both single-line `text` ink and word-problem `flow` ink. */
+/** Extracts every printed string on a page, including notation and word-problem flow text. */
 export const pageTexts = (built: Extract<Awaited<ReturnType<typeof buildBook>>, { status: "built" }>, page: number): string =>
   (built.pages[page - 1]?.model.regions ?? [])
-    .flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" ? [ink.text] : ink.kind === "flow" ? [ink.tokens.map(tokenText).join(" ")] : [])))
+    .flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" ? [ink.text] : ink.kind === "math" ? [notationText(ink.notation)] : ink.kind === "flow" ? [ink.tokens.map(tokenText).join(" ")] : [])))
     .join("\n");
 
 /** Runs a fixture: `ok` when what it expects is true (the bug is fixed), with what happened in words. */

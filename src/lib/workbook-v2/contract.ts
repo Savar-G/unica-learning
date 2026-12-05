@@ -121,7 +121,11 @@ export function greatestCommonDivisor(a: number, b: number): number {
 export const FACE_KINDS = ["column", "equation", "sequence", "bracket", "fields", "figure", "story"] as const;
 export interface ColumnFace { kind: "column"; top: string; sign: string; bottom: string }
 /** A printed text, or a blank: the answer area of the part with that name. */
-export type FaceToken = { text: string } | { blank: string };
+export type FaceToken = { text: string } | { notation: Notation } | { blank: string };
+
+/** The text used by answer readers and question copies for a printed token. */
+export const faceTokenText = (token: Exclude<FaceToken, { blank: string }>): string =>
+  "notation" in token ? notationText(token.notation) : token.text;
 /** Tokens on one line, such as 5 × 7 = and a blank. */
 export interface EquationFace { kind: "equation"; tokens: FaceToken[] }
 /** Terms one after the other, down the page. */
@@ -296,6 +300,8 @@ export const PRINT_RULES = {
   /** The place of one digit of a stack or inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
   textHeight: 28,
+  /** Display notation uses its natural Typst height at this size, within the equation's row. */
+  equationNotationSize: 16,
   /** The smallest and the largest size of a text of a question. */
   questionSize: { min: 16, max: 30 },
   /** A line of a question, and its distance to the digits that it belongs to. */
