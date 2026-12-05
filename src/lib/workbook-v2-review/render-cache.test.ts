@@ -1,10 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/lib/database";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
-import { drawReview, IMAGE_URL_SECONDS, memoryRenderCache, supabaseRenderCache, type RenderCache } from "./render-cache";
+import { allPagesShown, drawReview, IMAGE_URL_SECONDS, memoryRenderCache, supabaseRenderCache, type RenderCache } from "./render-cache";
 import { planReview } from "./render-plan";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
@@ -65,14 +66,36 @@ describe("drawReview", () => {
     expect(drawn).toMatchObject({ cache: state, pages: [], problem: `The pages could not be drawn here: render cache ${step}: storage is down` });
   });
 
+  it("offers Approve only when all six pages were drawn and have a link", async () => {
+    const plan = await planOf(SYNTH_SHEETS.columns);
+    const drawn = await drawReview(plan, world.cache, world.renderer, world.now);
+    expect(allPagesShown(drawn)).toBe(true);
+    expect(allPagesShown({ ...drawn, pages: drawn.pages.slice(0, 5) })).toBe(false);
+    expect(allPagesShown({ ...drawn, pages: [], problem: "The pages could not be drawn here: render cache list: storage is down" })).toBe(false);
+    const [one, , three] = plan.seeds;
+    const partial = await drawReview({ ...plan, seeds: [one, { seed: 2, ok: false, problems: ["no room"] }, three], renderKey: plan.renderKey + "x" }, world.cache, world.renderer, world.now);
+    expect(allPagesShown(partial)).toBe(false);
+  });
+
   it("times each step with the clock it is given", async () => {
     const drawn = await drawReview(await planOf(SYNTH_SHEETS.columns), world.cache, world.renderer, world.now);
     expect(drawn.ms).toEqual({ cache: 1, render: 1, store: 1, sign: 1 });
   });
 });
 
+/**
+ * How long a browser or CDN may reuse a response under this Cache-Control without asking again, in seconds (RFC 9111):
+ * none for no-store or no-cache, else the largest max-age or s-maxage, and with neither a heuristic time of no bound.
+ */
+function reuseSeconds(cacheControl: string | null): number {
+  const parts = (cacheControl ?? "").toLowerCase().split(",").map((p) => p.trim());
+  if (parts.includes("no-store") || parts.includes("no-cache")) return 0;
+  const ages = parts.flatMap((p) => { const m = /^(?:max-age|s-maxage)=(\d+)$/.exec(p); return m ? [Number(m[1])] : []; });
+  return ages.length > 0 ? Math.max(...ages) : Number.POSITIVE_INFINITY;
+}
+
 describe("supabaseRenderCache", () => {
-  it("stores each image with a cache lifetime no longer than its signed link", async () => {
+  it("stores each image so that no cached copy outlives its signed link, whenever in the link's life it is fetched", async () => {
     const uploads: { path: string; cacheControl: string | null }[] = [];
     const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const url = new URL(input instanceof Request ? input.url : String(input));
@@ -83,9 +106,8 @@ describe("supabaseRenderCache", () => {
     await supabaseRenderCache(db).put("key", "seed-1-front.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
     expect(uploads).toHaveLength(1);
     expect(uploads[0].path).toBe("/storage/v1/object/bank-sheet-renders/key/seed-1-front.png");
-    const maxAge = Number(/max-age=(\d+)/.exec(uploads[0].cacheControl ?? "")?.[1]);
-    expect(maxAge).toBeGreaterThan(0);
-    expect(maxAge).toBeLessThanOrEqual(IMAGE_URL_SECONDS);
+    const reuse = reuseSeconds(uploads[0].cacheControl);
+    fc.assert(fc.property(fc.integer({ min: 0, max: IMAGE_URL_SECONDS }), (fetchedAt) => fetchedAt + reuse <= IMAGE_URL_SECONDS));
   });
 });
 

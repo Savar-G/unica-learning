@@ -2,13 +2,17 @@
 // the sheet. Pure, so the page and its tests read the same view. A decision belongs to one exact revision of the sheet
 // (bank_reviews); the latest review of the current revision is the sheet's state, and the history lists every review of
 // the sheet, newest first. Comments of every revision stay: open ones first, each with the revision it was written on.
+// An approval made on pages that have changed since (its inputs hash is not the current one) is "stale": the rule of the
+// freeze (isStaleApproval), so the page never shows as approved a sheet that the freeze would refuse.
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import { isStaleApproval } from "@/lib/workbook-v2-bank/reviews";
 import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { displayCode, frontPage } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { LevelRows, ReviewDecision, ReviewRow, SheetRow } from "@/lib/workbook-v2-bank/types";
 import type { SheetComment } from "./comments";
 
-export type SheetState = ReviewDecision | "not-reviewed";
+/** "stale": approved on pages that have changed since, so it needs a new review. */
+export type SheetState = ReviewDecision | "stale" | "not-reviewed";
 
 export interface SheetHeader {
   levelId: string;
@@ -61,9 +65,11 @@ export function sheetHeader(rows: LevelRows, sheetId: string): SheetHeader | nul
 const sheetReviews = (reviews: readonly ReviewRow[], sheetId: string): ReviewRow[] =>
   reviews.filter((r) => r.item_kind === "sheet" && r.item_key === sheetId).sort((a, b) => b.id - a.id);
 
-/** The state of a sheet: the latest review of its current revision. */
-export function sheetState(sheet: Pick<SheetRow, "sheet_id" | "revision">, reviews: readonly ReviewRow[]): SheetState {
-  return sheetReviews(reviews, sheet.sheet_id).find((r) => r.revision === sheet.revision)?.decision ?? "not-reviewed";
+/** The state of a sheet: the latest review of its current revision, checked against the hash of its current inputs. */
+export function sheetState(sheet: Pick<SheetRow, "sheet_id" | "revision">, reviews: readonly ReviewRow[], inputsHash: string | null): SheetState {
+  const latest = sheetReviews(reviews, sheet.sheet_id).find((r) => r.revision === sheet.revision);
+  if (!latest) return "not-reviewed";
+  return isStaleApproval(latest, inputsHash) ? "stale" : latest.decision;
 }
 
 export function sheetReviewView(rows: LevelRows, sheetId: string, reviews: readonly ReviewRow[], comments: readonly SheetComment[]): SheetReviewView | null {
@@ -76,7 +82,7 @@ export function sheetReviewView(rows: LevelRows, sheetId: string, reviews: reado
   // Open first, then resolved; each newest first.
   const ordered = [...entries].sort((a, b) => Number(a.resolved !== null) - Number(b.resolved !== null) || b.id - a.id);
   return {
-    header, state: sheetState({ sheet_id: sheetId, revision: header.revision }, reviews), history, comments: ordered,
+    header, state: sheetState({ sheet_id: sheetId, revision: header.revision }, reviews, header.inputsHash), history, comments: ordered,
     openComments: entries.filter((c) => c.resolved === null).length,
   };
 }
@@ -88,10 +94,11 @@ export interface SheetListEntry { sheetId: string; topicCode: string; topicTitle
 export function sheetList(rows: LevelRows, reviews: readonly ReviewRow[], openCounts: ReadonlyMap<string, number>): SheetListEntry[] {
   if (!rows.level) return [];
   const name = rows.level.display_name;
+  const inputsOf = sheetInputsOf(rows);
   let place = 0;
   return byPosition(live(rows.topics)).flatMap((topic, t) => byPosition(live(rows.sheets).filter((s) => s.topic_id === topic.id)).map((sheet, i) => ({
     sheetId: sheet.sheet_id, topicCode: displayCode(name, t + 1), topicTitle: topic.title, number: i + 1, firstPage: frontPage(place++),
-    revision: sheet.revision, kind: sheet.kind, state: sheetState(sheet, reviews), openComments: openCounts.get(sheet.sheet_id) ?? 0,
+    revision: sheet.revision, kind: sheet.kind, state: sheetState(sheet, reviews, inputsOf(sheet.sheet_id)), openComments: openCounts.get(sheet.sheet_id) ?? 0,
   })));
 }
 

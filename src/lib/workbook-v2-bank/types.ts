@@ -149,8 +149,15 @@ export interface NewReview {
    * (sheet-inputs.ts). An approval with a hash counts only while the inputs still give that hash.
    */
   inputs_hash?: string | null;
+  /**
+   * With `inputs_hash`: the level version that the hash was checked against (reviewItem sets it). The store refuses the
+   * decision when the level has another version at the write, so a decision on an old level state is never stored.
+   */
+  level_version?: string | null;
+  /** With `inputs_hash`: the key of the request. A retry with the same key stores nothing new and answers the stored decision. */
+  request_key?: string | null;
 }
-export interface ReviewRow extends NewReview {
+export interface ReviewRow extends Omit<NewReview, "level_version" | "request_key"> {
   /** Rises with each review: the latest review of a revision has the largest id. */
   id: number;
   created_at: string;

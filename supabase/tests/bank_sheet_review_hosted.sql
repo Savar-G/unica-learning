@@ -15,6 +15,8 @@ declare
   c1 bigint;
   c2 bigint;
   d1 bigint;
+  v_level timestamptz;
+  key1 constant uuid := 'a8f0c3c2-6d4e-4b4f-9a51-2f1e0c9b7d01';
   refused boolean;
   code text;
 begin
@@ -64,27 +66,44 @@ begin
   if not exists (select 1 from public.bank_reviews where item_key = sheet and decision = 'changes_requested') then raise exception 'decision_missing'; end if;
   checks := array_append(checks, 'changes_requested review'::text);
 
-  -- A page decision writes its review in the same statement and keeps its id; one on another revision or with no valid
-  -- hash writes nothing.
-  insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, comment, inputs_hash)
-    values (lvl, sheet, 1, 'Probe', 'approved', 'Seen', hash) returning review_id into d1;
+  -- A page decision writes its review in the same statement and keeps its id; one on another revision, with no valid
+  -- hash, checked against another level version, or with a request key used already writes nothing.
+  execute 'reset role';
+  select updated_at into v_level from public.bank_levels where id = lvl;
+  execute 'set local role service_role';
+  insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, comment, inputs_hash, level_version, request_key)
+    values (lvl, sheet, 1, 'Probe', 'approved', 'Seen', hash, v_level, key1) returning review_id into d1;
   if not exists (select 1 from public.bank_reviews where id = d1 and item_kind = 'sheet' and item_key = sheet and revision = 1 and decision = 'approved' and comment = 'Seen') then
     raise exception 'decision_review_missing';
   end if;
   begin
-    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash) values (lvl, sheet, 2, 'Probe', 'approved', hash);
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash, level_version, request_key)
+      values (lvl, sheet, 2, 'Probe', 'approved', hash, v_level, gen_random_uuid());
     raise exception 'decision_other_revision_written';
   exception when sqlstate 'PT409' then null;
   end;
   begin
-    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash) values (lvl, sheet, 1, 'Probe', 'approved', 'not-a-hash');
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash, level_version, request_key)
+      values (lvl, sheet, 1, 'Probe', 'approved', 'not-a-hash', v_level, gen_random_uuid());
     raise exception 'decision_bad_hash_written';
   exception when check_violation then null;
+  end;
+  begin
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash, level_version, request_key)
+      values (lvl, sheet, 1, 'Probe', 'approved', hash, v_level - interval '1 second', gen_random_uuid());
+    raise exception 'decision_old_level_written';
+  exception when sqlstate 'PT409' then null;
+  end;
+  begin
+    insert into public.bank_sheet_decisions (level_id, sheet_id, revision, reviewer, decision, inputs_hash, level_version, request_key)
+      values (lvl, sheet, 1, 'Probe', 'rejected', hash, v_level, key1);
+    raise exception 'decision_same_request_written';
+  exception when unique_violation then null;
   end;
   if (select count(*) from public.bank_reviews where item_key = sheet) <> 2 or (select count(*) from public.bank_sheet_decisions where sheet_id = sheet) <> 1 then
     raise exception 'refused_decision_left_rows';
   end if;
-  checks := array_append(checks, 'page decision with its review and hash'::text);
+  checks := array_append(checks, 'page decision with its review and hash, on the level version checked, once per request key'::text);
 
   -- Resolve once; a second resolve is 23505.
   insert into public.bank_sheet_comment_resolutions (comment_id, resolved_by) values (c1, 'Probe');

@@ -46,35 +46,57 @@ const reviewOf = (row: ReviewRecord): ReviewRow => ({
 });
 
 const REVIEW_COLUMNS = "id, level_id, item_kind, item_key, revision, reviewer, decision, comment, created_at";
+/** A review with the hash of its page decision, in one query, so a decision is never read without its hash. */
+const REVIEW_WITH_HASH = `${REVIEW_COLUMNS}, bank_sheet_decisions(inputs_hash)`;
+/** A page decision as its review: both rows are written in one statement, so they have the same time (now()). */
+const DECISION_COLUMNS = "review_id, level_id, sheet_id, revision, reviewer, decision, comment, inputs_hash, created_at";
+const UNIQUE = "23505";
+
+/** The hash of an embedded page decision: PostgREST gives a one-to-one embed as an object, or null. */
+function embeddedHash(embed: unknown): string | null {
+  const one: unknown = Array.isArray(embed) ? embed[0] : embed;
+  const hash = typeof one === "object" && one !== null ? (one as { inputs_hash?: unknown }).inputs_hash : null;
+  return typeof hash === "string" ? hash : null;
+}
+
+interface DecisionRecord { review_id: number | null; level_id: string; sheet_id: string; revision: number; reviewer: string; decision: string; comment: string | null; inputs_hash: string; created_at: string }
+function decisionReview(row: DecisionRecord): ReviewRow {
+  if (row.review_id === null) throw new Error("bank sheet decision: no review was written");
+  const { review_id, sheet_id, inputs_hash, ...rest } = row;
+  return { ...reviewOf({ ...rest, id: review_id, item_kind: "sheet", item_key: sheet_id }), inputs_hash };
+}
 
 export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: AllPages): SnapshotMethods {
   return {
     readReviews: async (levelId) => {
-      const [reviews, decisions] = await Promise.all([
-        allPages("reviews", (from, to) => db.from("bank_reviews").select(REVIEW_COLUMNS).eq("level_id", levelId).order("id").range(from, to)),
-        allPages("sheet decisions", (from, to) => db.from("bank_sheet_decisions").select("review_id, inputs_hash").eq("level_id", levelId).order("review_id").range(from, to)),
-      ]);
-      const hashes = new Map(decisions.map((d) => [d.review_id, d.inputs_hash]));
-      return reviews.map((row) => {
-        const hash = hashes.get(row.id);
+      const rows = await allPages("reviews", (from, to) => db.from("bank_reviews").select(REVIEW_WITH_HASH).eq("level_id", levelId).order("id").range(from, to));
+      return rows.map(({ bank_sheet_decisions: decision, ...row }) => {
+        const hash = embeddedHash(decision);
         return hash ? { ...reviewOf(row), inputs_hash: hash } : reviewOf(row);
       });
     },
 
-    addReview: async ({ inputs_hash, ...review }) => {
-      // A page decision goes through bank_sheet_decisions, whose trigger writes the review in the same statement.
+    addReview: async ({ inputs_hash, level_version, request_key, ...review }) => {
+      // A page decision goes through bank_sheet_decisions, whose trigger writes the review in the same statement and
+      // refuses it when the level has another version than the one its hash was checked against. The insert answers the
+      // decision itself, so nothing is read after it.
       if (inputs_hash != null) {
+        if (!level_version || !request_key) return { ok: false, problem: "A page decision names the level version it was checked against and the key of its request." };
         const { data, error } = await db.from("bank_sheet_decisions").insert({
-          level_id: review.level_id, sheet_id: review.item_key, revision: review.revision, reviewer: review.reviewer, decision: review.decision, comment: review.comment, inputs_hash,
-        }).select("review_id").single();
-        if (error) {
-          if (error.code === REFUSED) return { ok: false, problem: error.message };
-          throw new Error(`bank sheet decision: ${error.message}`);
+          level_id: review.level_id, sheet_id: review.item_key, revision: review.revision, reviewer: review.reviewer, decision: review.decision, comment: review.comment,
+          inputs_hash, level_version, request_key,
+        }).select(DECISION_COLUMNS).single();
+        if (!error) return { ok: true, review: decisionReview(data) };
+        if (error.code === REFUSED) return { ok: false, problem: error.message };
+        if (error.code !== UNIQUE) throw new Error(`bank sheet decision: ${error.message}`);
+        // A retry of a request whose decision is stored already (its answer was lost): answer the stored decision.
+        const { data: stored, error: readError } = await db.from("bank_sheet_decisions").select(DECISION_COLUMNS).eq("request_key", request_key).maybeSingle();
+        if (readError) throw new Error(`bank sheet decision retry: ${readError.message}`);
+        if (!stored) throw new Error(`bank sheet decision: ${error.message}`);
+        if (stored.sheet_id !== review.item_key || stored.revision !== review.revision || stored.decision !== review.decision) {
+          return { ok: false, problem: `bank level ${review.level_id}: the request key of this decision was used for another decision` };
         }
-        if (data.review_id === null) throw new Error("bank sheet decision: no review was written");
-        const { data: row, error: readError } = await db.from("bank_reviews").select(REVIEW_COLUMNS).eq("id", data.review_id).single();
-        if (readError) throw new Error(`bank sheet decision review: ${readError.message}`);
-        return { ok: true, review: { ...reviewOf(row), inputs_hash } };
+        return { ok: true, review: decisionReview(stored) };
       }
       const { data, error } = await db.from("bank_reviews").insert(review).select(REVIEW_COLUMNS).single();
       if (error) {

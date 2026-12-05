@@ -13,6 +13,10 @@
 --     its id, so a page decision is never recorded without its hash. The freeze code (approvalProblems) refuses an
 --     approval whose hash is not the hash of the current inputs: a word problem, scenario or region pack that a sheet
 --     draws from can change without a new sheet revision.
+--     level_version is bank_levels.updated_at as the server read it when it checked the hash. The trigger refuses the
+--     decision (PT409) when the level has another version under the share lock of the level row, so a decision checked
+--     against an old level state is never written, also when an edit and a freeze run between the check and the insert.
+--     request_key is unique: a retry of the same decision (its answer was lost) cannot store a second decision.
 --   * Storage bucket bank-sheet-renders: the cached page images of the review, by input hash. Private, PNG only.
 --   * Service-role only, like every bank table: RLS on, no policy, no grant to anon or authenticated, and only select and
 --     insert for service_role (also where the default privileges of the schema grant more).
@@ -53,6 +57,8 @@ create table public.bank_sheet_decisions (
   decision text not null check (decision in ('approved', 'changes_requested', 'rejected')),
   comment text check (char_length(comment) <= 4000),
   inputs_hash text not null check (inputs_hash ~ '^[0-9a-f]{64}$'),
+  level_version timestamptz not null,
+  request_key uuid not null unique,
   created_at timestamptz not null default now()
 );
 create index bank_sheet_decisions_level_idx on public.bank_sheet_decisions (level_id, review_id);
@@ -84,11 +90,24 @@ end $$;
 create trigger bank_sheet_comments_current_revision before insert on public.bank_sheet_comments
   for each row execute function public.bank_sheet_comment_current_revision();
 
--- The review of a page decision, in the same statement. bank_review_current_revision (on bank_reviews) takes the level
--- lock and refuses a sheet that is retired, unknown or at another revision (PT409), so nothing is written then.
+-- The review of a page decision, in the same statement. The level row is locked first (for share, so it waits for an
+-- edit in flight) and must still have the version that the hash was checked against. bank_review_current_revision (on
+-- bank_reviews) then refuses a sheet that is retired, unknown or at another revision (PT409), so nothing is written then.
+-- A second insert with the same request_key is refused first (23505), and the unique index refuses one that runs at the
+-- same time; either way its review is taken back with it.
 create function public.bank_sheet_decision_review()
 returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  v_version timestamptz;
 begin
+  if exists (select 1 from public.bank_sheet_decisions d where d.request_key = new.request_key) then
+    raise exception 'bank sheet decision request % is stored already', new.request_key using errcode = '23505';
+  end if;
+  select updated_at into v_version from public.bank_levels where id = new.level_id for share;
+  if not found or v_version is distinct from new.level_version then
+    raise exception 'bank level % changed after the pages of sheet "%" were checked: reload the sheet and decide again', new.level_id, new.sheet_id
+      using errcode = 'PT409';
+  end if;
   insert into public.bank_reviews (level_id, item_kind, item_key, revision, reviewer, decision, comment)
   values (new.level_id, 'sheet', new.sheet_id, new.revision, new.reviewer, new.decision, new.comment)
   returning id into new.review_id;

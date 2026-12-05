@@ -13,7 +13,9 @@
 // link between this level and another frozen level, either way, does not point down the ladder by position to a tested
 // topic. Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
-// the checks against the other levels.
+// the checks against the other levels. A page decision (20261205200000_bank_sheet_review) is refused when the level has
+// another version than the one its hash was checked against, and a second decision with the same request key answers
+// the stored one and stores nothing.
 import { ladderStoreProblem } from "./ladder";
 import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
@@ -24,6 +26,8 @@ import type { BankStore, LevelRow, LevelRows, NewReview, OtherSnapshot, ReviewKi
 
 export interface MemorySnapshotTables {
   reviews: ReviewRow[];
+  /** The request key of each page decision, to its review id (bank_sheet_decisions.request_key is unique). */
+  decisionKeys: Map<string, number>;
   snapshots: Map<string, SnapshotMeta>;
   snapshotItems: Map<string, readonly SnapshotItemRow[]>;
 }
@@ -151,12 +155,30 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     return { ok: true, snapshotId: id, version: next };
   };
 
-  const addReview = async (review: NewReview): Promise<ReviewResult> => {
+  const addReview = async ({ level_version, request_key, ...review }: NewReview): Promise<ReviewResult> => {
+    if (review.inputs_hash != null) {
+      const stored = request_key ? tables.decisionKeys.get(request_key) : undefined;
+      if (stored !== undefined) return sameDecision(stored, review);
+      if (!request_key) return { ok: false, problem: `bank level ${review.level_id}: a page decision names its request key` };
+      if ((level_version ?? null) !== versionOf(review.level_id)) {
+        return { ok: false, problem: `bank level ${review.level_id} changed after the pages of sheet "${review.item_key}" were checked: reload the sheet and decide again` };
+      }
+    }
     if (liveRevision(review.level_id, review.item_kind, review.item_key) !== review.revision) {
       return { ok: false, problem: `bank level ${review.level_id}: ${review.item_kind} "${review.item_key}" is not a live item at revision ${review.revision}, so the review is refused` };
     }
     const row = frozen({ ...copy(review), id: ++reviews, created_at: new Date(Date.UTC(2026, 10, 27, 0, 0, reviews)).toISOString() });
     tables.reviews.push(row);
+    if (request_key && review.inputs_hash != null) tables.decisionKeys.set(request_key, row.id);
+    return { ok: true, review: copy(row) };
+  };
+
+  /** The stored decision of a request key, when the retry asks for the same decision. */
+  const sameDecision = (id: number, review: Omit<NewReview, "level_version" | "request_key">): ReviewResult => {
+    const row = tables.reviews.find((r) => r.id === id);
+    if (!row || row.item_key !== review.item_key || row.revision !== review.revision || row.decision !== review.decision) {
+      return { ok: false, problem: `bank level ${review.level_id}: the request key of this decision was used for another decision` };
+    }
     return { ok: true, review: copy(row) };
   };
 

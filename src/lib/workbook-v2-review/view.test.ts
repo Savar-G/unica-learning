@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { reviewItem } from "@/lib/workbook-v2-bank/reviews";
 import type { ReviewDecision } from "@/lib/workbook-v2-bank/types";
-import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
+import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
+import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 import { sheetList, sheetReviewView } from "./view";
 
 // What the review page shows: the decision on the current revision, every decision of the sheet, and its comments.
@@ -50,6 +51,21 @@ describe("sheetReviewView", () => {
 
   it("is null for a sheet the level does not have", async () => {
     expect(sheetReviewView(await world.bank.readLevel(SYNTH_LEVEL), "synth-review-missing", [], [])).toBeNull();
+  });
+});
+
+describe("a stale approval", () => {
+  it("shows as needing a new review in the view and the list once a word problem changes, as the freeze counts it", async () => {
+    const stories = SYNTH_SHEETS.stories;
+    const inputs_hash = sheetInputsOf(await world.bank.readLevel(SYNTH_LEVEL))(stories);
+    expect(await reviewItem(world.bank, { level_id: SYNTH_LEVEL, item_kind: "sheet", item_key: stories, revision: 1, reviewer: "Savar", decision: "approved", comment: null, inputs_hash, request_key: "0b6f6a52-1c1e-4c4f-9d43-5a0f2b7e9c11" })).toMatchObject({ ok: true });
+    const states = async () => {
+      const [rows, reviews] = [await world.bank.readLevel(SYNTH_LEVEL), await world.bank.readReviews(SYNTH_LEVEL)];
+      return [sheetReviewView(rows, stories, reviews, [])!.state, sheetList(rows, reviews, new Map()).find((s) => s.sheetId === stories)!.state];
+    };
+    expect(await states()).toEqual(["approved", "approved"]);
+    await editQuestions(world.bank, addToday);
+    expect(await states()).toEqual(["stale", "stale"]);
   });
 });
 

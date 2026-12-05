@@ -5,13 +5,14 @@ import Image from "next/image";
 import { Chip, type Tone } from "@/components/admin";
 import { CommentForm, DecisionForm, ResolveButton } from "@/components/admin-sheet-review-controls";
 import { DECISION_TEXT } from "@/lib/workbook-v2-review/decision-text";
-import type { DrawnReview } from "@/lib/workbook-v2-review/render-cache";
+import { allPagesShown, type DrawnReview } from "@/lib/workbook-v2-review/render-cache";
 import { REVIEW_SEEDS, type SeedPlan } from "@/lib/workbook-v2-review/render-plan";
 import type { SheetReviewView, SheetState } from "@/lib/workbook-v2-review/view";
 import "./admin-sheet-review.css";
 
-const STATE_TONE: Record<SheetState, Tone> = { approved: "ok", changes_requested: "warn", rejected: "bad", "not-reviewed": "muted" };
-export const stateText = (state: SheetState): string => (state === "not-reviewed" ? "Not reviewed" : DECISION_TEXT[state].done);
+const STATE_TONE: Record<SheetState, Tone> = { approved: "ok", changes_requested: "warn", rejected: "bad", stale: "warn", "not-reviewed": "muted" };
+export const stateText = (state: SheetState): string =>
+  state === "not-reviewed" ? "Not reviewed" : state === "stale" ? "Needs a new review" : DECISION_TEXT[state].done;
 export const StateChip = ({ state }: { state: SheetState }) => <Chip tone={STATE_TONE[state]}>{stateText(state)}</Chip>;
 
 const when = (iso: string): string => new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Vancouver" });
@@ -47,13 +48,14 @@ function Pages({ seeds, drawn, firstPage }: { seeds: readonly SeedPlan[]; drawn:
   );
 }
 
-function Decision({ view }: { view: SheetReviewView }) {
+function Decision({ view, drawn }: { view: SheetReviewView; drawn: DrawnReview }) {
   const { header, history } = view;
   return (
     <section className="sr-panel" aria-labelledby="sr-decision">
       <h2 id="sr-decision">Decision on revision {header.revision} <StateChip state={view.state} /></h2>
+      {view.state === "stale" ? <p className="adm-sub">It was approved on pages that have changed since (a word problem it draws, or its level or topic). Look at the pages again and decide.</p> : null}
       {header.retired ? <p className="adm-sub">This sheet is retired: it takes no new decision.</p>
-        : header.inputsHash ? <DecisionForm sheetId={header.sheetId} revision={header.revision} inputs={header.inputsHash} />
+        : header.inputsHash ? <DecisionForm sheetId={header.sheetId} revision={header.revision} inputs={header.inputsHash} canApprove={allPagesShown(drawn)} />
         : <p className="adm-sub">The level&apos;s working copy could not be read as a snapshot, so this sheet takes no decision until it can.</p>}
       <h3>History</h3>
       {history.length === 0 ? <p className="adm-empty">No decision yet.</p> : (
@@ -99,7 +101,7 @@ export function SheetReview({ view, seeds, drawn }: { view: SheetReviewView; see
     <div className="sr">
       <Pages seeds={seeds} drawn={drawn} firstPage={view.header.firstPage} />
       <div className="sr-side">
-        <Decision view={view} />
+        <Decision view={view} drawn={drawn} />
         <Comments view={view} />
       </div>
     </div>

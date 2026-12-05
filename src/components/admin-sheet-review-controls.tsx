@@ -84,22 +84,32 @@ export function ResolveButton({ sheetId, commentId }: { sheetId: string; comment
 
 const DECISIONS: readonly ReviewDecision[] = ["approved", "changes_requested", "rejected"];
 
-/** `inputs` is the hash of the pages shown: the server refuses the decision when the pages have changed since. */
-export function DecisionForm({ sheetId, revision, inputs }: { sheetId: string; revision: number; inputs: string }) {
+/**
+ * `inputs` is the hash of the pages shown: the server refuses the decision when the pages have changed since. Approve
+ * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The request key stays
+ * the same until a decision is saved, so a retry after a lost answer stores one decision.
+ */
+export function DecisionForm({ sheetId, revision, inputs, canApprove }: { sheetId: string; revision: number; inputs: string; canApprove: boolean }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [note, setNote] = useState("");
+  const [request, setRequest] = useState(() => crypto.randomUUID());
   return (
     <div className="sr-form">
       <label className="sr-label" htmlFor="sr-note">Note with the decision (optional)</label>
       <textarea id="sr-note" className="sr-text" rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="sr-form-row">
         {DECISIONS.map((decision) => (
-          <button key={decision} type="button" className={`adm-btn${decision === "approved" ? "" : " is-quiet"}`} disabled={waiting}
-            onClick={async () => { if (await post({ action: "decide", revision, inputs, decision, note: note.trim() === "" ? null : note })) setNote(""); }}>
+          <button key={decision} type="button" className={`adm-btn${decision === "approved" ? "" : " is-quiet"}`} disabled={waiting || (decision === "approved" && !canApprove)}
+            onClick={async () => {
+              if (!(await post({ action: "decide", revision, inputs, decision, note: note.trim() === "" ? null : note, request }))) return;
+              setNote("");
+              setRequest(crypto.randomUUID());
+            }}>
             {DECISION_TEXT[decision].button} revision {revision}
           </button>
         ))}
       </div>
+      {canApprove ? null : <p className="adm-sub">Approve needs all six pages drawn and shown. Reload the page to draw them again; you can still ask for changes or reject.</p>}
       {error ? <p className="sr-error" role="alert">{error}</p> : null}
     </div>
   );

@@ -143,10 +143,10 @@ type PendingTables = {
     ];
   };
   bank_sheet_decisions: {
-    Row: { id: number; review_id: number | null; level_id: string; sheet_id: string; revision: number; reviewer: string; decision: string; comment: string | null; inputs_hash: string; created_at: string };
+    Row: { id: number; review_id: number | null; level_id: string; sheet_id: string; revision: number; reviewer: string; decision: string; comment: string | null; inputs_hash: string; level_version: string; request_key: string; created_at: string };
     ComputedFields: never;
-    Insert: { id?: never; review_id?: number | null; level_id: string; sheet_id: string; revision: number; reviewer: string; decision: string; comment?: string | null; inputs_hash: string; created_at?: string };
-    Update: { id?: never; review_id?: number | null; level_id?: string; sheet_id?: string; revision?: number; reviewer?: string; decision?: string; comment?: string | null; inputs_hash?: string; created_at?: string };
+    Insert: { id?: never; review_id?: number | null; level_id: string; sheet_id: string; revision: number; reviewer: string; decision: string; comment?: string | null; inputs_hash: string; level_version: string; request_key: string; created_at?: string };
+    Update: { id?: never; review_id?: number | null; level_id?: string; sheet_id?: string; revision?: number; reviewer?: string; decision?: string; comment?: string | null; inputs_hash?: string; level_version?: string; request_key?: string; created_at?: string };
     Relationships: [
       { foreignKeyName: "bank_sheet_decisions_review_id_fkey"; columns: ["review_id"]; isOneToOne: true; referencedRelation: "bank_reviews"; referencedColumns: ["id"] },
       { foreignKeyName: "bank_sheet_decisions_level_id_fkey"; columns: ["level_id"]; isOneToOne: false; referencedRelation: "bank_levels"; referencedColumns: ["id"] },

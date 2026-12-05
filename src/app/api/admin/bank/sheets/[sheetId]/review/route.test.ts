@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewWorld } from "@/lib/workbook-v2-review/review.fixtures";
 const fake = vi.hoisted(() => ({ admin: true as boolean, world: null as unknown as ReviewWorld | null }));
@@ -67,15 +68,24 @@ describe("POST /api/admin/bank/sheets/[sheetId]/review", () => {
     expect(commented.status).toBe(200);
     expect(await commented.json()).toEqual({ ok: true, commentId: 1 });
     const inputs = await shown();
-    const decided = await post({ action: "decide", revision: 1, inputs, decision: "rejected", note: "Fix the labels." });
+    const decided = await post({ action: "decide", revision: 1, inputs, decision: "rejected", note: "Fix the labels.", request: randomUUID() });
     expect(await decided.json()).toMatchObject({ ok: true, decision: "rejected" });
     expect(await fake.world!.bank.readReviews(SYNTH_LEVEL)).toEqual([expect.objectContaining({ reviewer: "Savar", decision: "rejected", revision: 1 })]);
-    const stale = await post({ action: "decide", revision: 2, inputs, decision: "approved" });
+    const stale = await post({ action: "decide", revision: 2, inputs, decision: "approved", request: randomUUID() });
     expect(stale.status).toBe(409);
     expect((await stale.json()).error).toContain("is at revision 1, not revision 2");
   });
 
+  it("refuses an approval with 409 until the pages are drawn, then takes it", async () => {
+    const approve = async () => post({ action: "decide", revision: 1, inputs: await shown(), decision: "approved", request: randomUUID() });
+    const refused = await approve();
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toContain("cannot be approved");
+    expect((await get()).status).toBe(200);
+    expect(await (await approve()).json()).toMatchObject({ ok: true, decision: "approved" });
+  });
+
   it("answers 404 for a sheet no level has", async () => {
-    expect((await post({ action: "decide", revision: 1, inputs: "0".repeat(64), decision: "approved" }, { sheetId: "synth-review-missing" })).status).toBe(404);
+    expect((await post({ action: "decide", revision: 1, inputs: "0".repeat(64), decision: "approved", request: randomUUID() }, { sheetId: "synth-review-missing" })).status).toBe(404);
   });
 });

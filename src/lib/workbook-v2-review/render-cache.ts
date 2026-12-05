@@ -6,16 +6,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { Side } from "@/lib/workbook-v2/contract";
 import { RenderError, type Renderer } from "@/lib/workbook-v2/renderer";
-import { planFiles, type ReviewPlan, type ReviewSeed } from "./render-plan";
+import { planFiles, REVIEW_SEEDS, REVIEW_SIDES, type ReviewPlan, type ReviewSeed } from "./render-plan";
 
 export const RENDER_BUCKET = "bank-sheet-renders";
 /** How long a signed link of a page image works: long enough to read a sheet, short enough not to leak. */
 export const IMAGE_URL_SECONDS = 600;
 /**
- * The cache lifetime of a stored image, in seconds: no longer than its signed link, so no browser or CDN keeps an image
- * after its link has stopped working. Storage sends it as "Cache-Control: max-age=600".
+ * The Cache-Control of a stored image: no browser or CDN keeps it, so no copy can outlive its signed link. A lifetime
+ * of any length cannot do this: a browser that fetches at second 590 of a 600-second link would keep the image until
+ * second 1190. The page loads each image once from its link, so nothing is lost.
  */
-export const IMAGE_CACHE_SECONDS = IMAGE_URL_SECONDS;
+export const IMAGE_CACHE_CONTROL = "private, no-store, max-age=0";
 
 export interface CachedFile { name: string; bytes: number }
 
@@ -55,7 +56,8 @@ export function supabaseRenderCache(db: SupabaseClient<Database>): RenderCache {
       return data.filter((f) => f.id !== null).map((f) => ({ name: f.name, bytes: Number((f.metadata as { size?: unknown } | null)?.size ?? 0) }));
     },
     async put(key, name, png) {
-      const { error } = await bucket().upload(`${key}/${name}`, png, { contentType: "image/png", upsert: false, cacheControl: String(IMAGE_CACHE_SECONDS) });
+      // storage-js sends cacheControl as "max-age=<n>"; the header given here replaces it.
+      const { error } = await bucket().upload(`${key}/${name}`, png, { contentType: "image/png", upsert: false, cacheControl: "0", headers: { "cache-control": IMAGE_CACHE_CONTROL } });
       // Another request stored the same bytes first.
       if (error && !/exists|duplicate/i.test(error.message)) throw new Error(`render cache put: ${error.message}`);
     },
@@ -81,6 +83,10 @@ export interface DrawnReview {
   problem: string | null;
   ms: { cache: number; render: number; store: number; sign: number };
 }
+
+/** True when every page of the sheet (both sides of each seed) was drawn and has a link: only then is Approve offered. */
+export const allPagesShown = (drawn: DrawnReview): boolean =>
+  drawn.problem === null && REVIEW_SEEDS.every((seed) => REVIEW_SIDES.every((side) => drawn.pages.some((p) => p.seed === seed && p.side === side && p.url !== "")));
 
 /** The reason a step of the cache or the renderer failed, in plain words. */
 const why = (error: unknown): string => (error instanceof RenderError || error instanceof Error ? error.message : String(error));

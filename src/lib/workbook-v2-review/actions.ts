@@ -3,17 +3,20 @@
 // and the stores refuse another revision (a decision through reviewItem and bank_reviews, a comment through the
 // trigger of bank_sheet_comments). A decision also names the inputs hash of the pages shown (sheet-inputs.ts):
 // reviewItem refuses it when a word problem or another input changed since, and the freeze refuses an approval whose
-// hash is no longer the current one, so nothing is ever recorded for content the reviewer did not see.
-import { reviewItem } from "@/lib/workbook-v2-bank/reviews";
-import { INPUTS_HASH } from "@/lib/workbook-v2-bank/sheet-inputs";
+// hash is no longer the current one, so nothing is ever recorded for content the reviewer did not see. An approval
+// also needs every page of the sheet drawn and stored (approvePagesProblem): the page offers Approve only when it showed
+// all of them, and the server does not trust the form. A decision names the key of its request, so a retry stores one.
+import { REQUEST_KEY, reviewItem } from "@/lib/workbook-v2-bank/reviews";
+import { INPUTS_HASH, sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { REVIEW_DECISIONS, type BankStore, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
 import { COMMENT_MOST_CHARS, COMMENT_SIDES, commentProblem, type CommentSide, type SheetCommentStore } from "./comments";
-import { REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
+import type { RenderCache } from "./render-cache";
+import { planFiles, planReview, REVIEW_SEEDS, REVIEW_SIDES, type ReviewSeed } from "./render-plan";
 
 export type ReviewAction =
   | { action: "comment"; revision: number; body: string; seed: ReviewSeed | null; side: CommentSide | null }
   | { action: "resolve"; commentId: number }
-  | { action: "decide"; revision: number; inputs: string; decision: ReviewDecision; note: string | null };
+  | { action: "decide"; revision: number; inputs: string; decision: ReviewDecision; note: string | null; request: string };
 
 /** The largest body the route reads: a comment of 4,000 characters, each up to 4 bytes, with its fields. */
 export const MOST_ACTION_BYTES = 4 * COMMENT_MOST_CHARS + 1024;
@@ -42,20 +45,45 @@ export function parseReviewAction(body: unknown): Parsed {
     return wholeAtLeast1(body.commentId) ? { ok: true, action: { action: "resolve", commentId: body.commentId } } : bad("The resolve names a comment.");
   }
   if (body.action === "decide") {
-    if (!only(body, ["action", "revision", "inputs", "decision", "note"])) return bad("The decision has unknown fields.");
+    if (!only(body, ["action", "revision", "inputs", "decision", "note", "request"])) return bad("The decision has unknown fields.");
     if (!wholeAtLeast1(body.revision)) return bad("The decision names the revision it is for.");
     if (typeof body.inputs !== "string" || !INPUTS_HASH.test(body.inputs)) return bad("The decision names the pages it is for: reload the sheet.");
     if (!REVIEW_DECISIONS.includes(body.decision as ReviewDecision)) return bad("A decision is approve, ask for changes or reject.");
+    if (typeof body.request !== "string" || !REQUEST_KEY.test(body.request)) return bad("The decision names the key of its request: reload the sheet.");
     const note = body.note ?? null;
     if (note !== null && typeof note !== "string") return bad("A note is text.");
     const trimmed = note === null ? "" : note.trim();
     if ([...trimmed].length > COMMENT_MOST_CHARS) return bad(`A note has ${COMMENT_MOST_CHARS.toLocaleString("en-US")} characters at most.`);
-    return { ok: true, action: { action: "decide", revision: body.revision, inputs: body.inputs, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed } };
+    return { ok: true, action: { action: "decide", revision: body.revision, inputs: body.inputs, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed, request: body.request } };
   }
   return bad("The request is not a review action.");
 }
 
-export interface ReviewActionDeps { bank: BankStore; comments: SheetCommentStore }
+export interface ReviewActionDeps { bank: BankStore; comments: SheetCommentStore; cache: RenderCache }
+
+/** Every page of a review: both sides of each seed. Approve needs all of them. */
+export const REVIEW_PAGE_COUNT = REVIEW_SEEDS.length * REVIEW_SIDES.length;
+
+const NOT_ALL_PAGES = "Not every page of this sheet was drawn and shown, so it cannot be approved. Reload the sheet, or ask for changes or reject it.";
+
+/**
+ * Why an approval of these pages is refused, or null: every seed must plan and every page of the inputs shown must be
+ * stored in the render cache (the page stores each image before it shows it). A storage error refuses too.
+ */
+export async function approvePagesProblem(deps: ReviewActionDeps, levelId: string, sheetId: string, revision: number, inputs: string): Promise<string | null> {
+  const rows = await deps.bank.readLevel(levelId);
+  // Another revision, or pages of other inputs than those shown: reviewItem refuses the decision with its own reason.
+  if (rows.sheets.find((s) => s.sheet_id === sheetId)?.revision !== revision || sheetInputsOf(rows)(sheetId) !== inputs) return null;
+  const plan = planReview(rows, sheetId);
+  const files = plan ? planFiles(plan) : [];
+  if (!plan?.renderKey || files.length !== REVIEW_PAGE_COUNT) return NOT_ALL_PAGES;
+  try {
+    const stored = new Set((await deps.cache.list(plan.renderKey)).map((f) => f.name));
+    return files.every((f) => stored.has(f.name)) ? null : NOT_ALL_PAGES;
+  } catch {
+    return NOT_ALL_PAGES;
+  }
+}
 
 /** What a write answers: done, a refusal to show the reviewer (409), or a sheet that no level has (404). */
 export type ActionResult = { status: "done"; detail: Record<string, unknown> } | { status: "refused"; problem: string } | { status: "unknown-sheet" };
@@ -75,9 +103,13 @@ export async function applyReviewAction(deps: ReviewActionDeps, sheetId: string,
     const resolved = await deps.comments.resolveComment(sheetId, action.commentId, actor);
     return resolved.ok ? { status: "done", detail: { commentId: action.commentId } } : { status: "refused", problem: resolved.problem };
   }
+  if (action.decision === "approved") {
+    const problem = await approvePagesProblem(deps, levelId, sheetId, action.revision, action.inputs);
+    if (problem) return { status: "refused", problem };
+  }
   const review = await reviewItem(deps.bank, {
     level_id: levelId, item_kind: "sheet", item_key: sheetId, revision: action.revision, reviewer: actor, decision: action.decision, comment: action.note,
-    inputs_hash: action.inputs,
+    inputs_hash: action.inputs, request_key: action.request,
   });
   return review.ok ? { status: "done", detail: { reviewId: review.review.id, decision: review.review.decision } } : { status: "refused", problem: review.problem };
 }
