@@ -632,6 +632,29 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     }
   }, 60_000);
 
+  it("R5: after a busy finish, an answer to another question never finishes the test; a retry on a finished test never needs the bank", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+    const racing: AssessmentV2Store = { ...store, completeAttempt: async () => false };
+    expect(await placeToEnd(started.attemptId, started.token, racing)).toMatchObject({ ok: false, code: "busy" });
+    const saved = (await store.readAttempt(started.attemptId))!;
+    const ladder = await pinned(store, started.attemptId);
+    const last = saved.answers.at(-1)!;
+    const unanswered = Object.keys(ladder.answers).find((id) => !saved.answers.some((a) => a.questionId === id))!;
+    // An unrelated question with valid boxes: refused, and the test stays in progress with the same answers.
+    expect(await submitAttemptAnswer({ ...caller, questionId: unanswered, boxes: [...ladder.answers[unanswered].boxes], timeMs: 5000 })).toMatchObject({ ok: false, code: "wrong_question", status: 409 });
+    expect((await store.readAttempt(started.attemptId))!).toMatchObject({ attempt: { status: "in_progress", result: null }, answers: saved.answers });
+    // The exact retry finishes it; then, with the pinned snapshots unreadable, the same retry gives the saved result.
+    const repeat = (bankStore: typeof bank) => submitAttemptAnswer({ ...caller, bankStore, questionId: last.questionId, boxes: [...ladder.answers[last.questionId].boxes], timeMs: 5000 });
+    const finished = await repeat(bank);
+    expect(finished).toMatchObject({ ok: true, view: { status: "completed" } });
+    const down = Object.assign(Object.create(bank) as typeof bank, { readSnapshotMeta: async () => null });
+    expect(await readAttempt({ ...caller, bankStore: down })).toEqual(finished);
+    expect(await repeat(down)).toEqual(finished);
+    expect((await store.readAttempt(started.attemptId))!.answers).toEqual(saved.answers);
+  }, 60_000);
+
   it("F1: a completion that adopts a facts step stored meanwhile takes the server's time again, never before that step's start", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
     if (!started.ok) throw new Error(started.message);
