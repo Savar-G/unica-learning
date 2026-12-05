@@ -33,7 +33,7 @@ The snapshot file holds the content of one level. The book file holds the book i
 | Render | the only module that calls Typst; fonts, pins, install | `render/` |
 | Results | `sheetResult(items, marks, { masteryPercent })`: the result of one attempt of a sheet | `results/` |
 | Assemble | `position(state, issued, receipts, results, snapshot)`: the queue of a child, never stored; `planNextBook(input)`: the request of the next book; `historyFromBooks(books)` | `assemble/` |
-| Build | `buildBook(input, renderer)`: the book with its notices, or a list of problems; `planBook(input)`: the pages and items of the book before the drawing, as `{ ok: true, ... }`, or `{ ok: false, problems }`; `checkBank(snapshot, renderer)`: the problems of a level, with sheet, side and row; `freezeBank(draft, renderer)`: the snapshot of a draft with its capacity, or every problem | `build/` |
+| Build | `buildBook(input, renderer)`: the book with its notices, or a list of problems; `planBook(input)`: the pages and items of the book before the drawing, as `{ ok: true, ... }`, or `{ ok: false, problems }`; `checkBank(snapshot, renderer)`: the problems of a level, with sheet, side and row; `freezeContent(draft, options)`: every check of the freeze that draws nothing; `freezeBank(draft, renderer)`: the snapshot of a draft with its capacity, or every problem | `build/` |
 
 ## Rules
 
@@ -384,7 +384,7 @@ The harness (`testing/shape-harness.ts`, with the step checks in `shape-steps.ts
 
 - **Program:** it must be a regular file with the pinned SHA-256. `npm run typst:stage` puts the verified program (53 MB) in `.workbook-v2/`, which Git ignores. `workbookV2TraceFiles()` lists the files that the bundle of the function must hold.
 - **No permission to run:** the bundle can only be read. When the program in it may not run, each drawing copies the verified bytes into its private temp folder.
-- **Connected:** these functions build v2 books: `/api/workbook-v2-publish` (see "Publishing"), `/api/workbook-v2-book-checks`, and, for the next book of a test family, `/api/admin/children/[id]/workbook-runs` and `/api/next-book-prepare` (see "The next book of a child"). `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment. `next.config.ts` gives `workbookV2TraceFiles()` to these routes only (`WORKBOOK_V2_ROUTES`). The admin route also keeps its Chromium files for the v1 run.
+- **Connected:** these functions build v2 books: `/api/workbook-v2-publish` (see "Publishing"), `/api/workbook-v2-book-checks`, and, for the next book of a test family, `/api/admin/children/[id]/workbook-runs` and `/api/next-book-prepare` (see "The next book of a child"). `/api/admin/bank-check` draws the bank's sheets for the admin check and freeze (`docs/workbook-v2-bank.md`, "The admin tool"). `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment. `next.config.ts` gives `workbookV2TraceFiles()` to these routes only (`WORKBOOK_V2_ROUTES`). The admin route also keeps its Chromium files for the v1 run.
 
 ## Publishing
 

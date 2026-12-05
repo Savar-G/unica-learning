@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { checkChoices, comparePair, parseBankAction, parseBankQuery } from "@/lib/admin-bank-check";
+import { bankCheckView } from "@/lib/admin-bank-check-server";
+import { approveAll, editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
+import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { synthDraft } from "@/lib/workbook-v2-bank/store.fixtures";
+import type { LevelListing, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
+
+const level = (id: string, status: LevelListing["status"] = "draft"): LevelListing => ({ id, display_name: "3", position: 3, status });
+const meta = (version: number): SnapshotMeta => ({
+  id: `snap-${version}`, level_id: "l", version, name: `l-v${version}`, content_hash: "h", manifest_hash: "m", min_engine_version: "1", item_count: 1, frozen_by: "a", frozen_at: "2026-12-01T00:00:00Z",
+});
+
+describe("parseBankAction", () => {
+  it("reads a level step, a run of sheets and a freeze", () => {
+    expect(parseBankAction({ action: "check", levelId: "lv-3", sheets: null })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", sheets: null } });
+    expect(parseBankAction({ action: "check", levelId: "lv-3", sheets: ["s-1", "s-2"] })).toEqual({ ok: true, action: { action: "check", levelId: "lv-3", sheets: ["s-1", "s-2"] } });
+    expect(parseBankAction({ action: "freeze", levelId: "lv-3" })).toEqual({ ok: true, action: { action: "freeze", levelId: "lv-3" } });
+  });
+
+  it.each([
+    null, "x", {}, { action: "check", levelId: "lv 3", sheets: null }, { action: "check", levelId: "lv-3" }, { action: "check", levelId: "lv-3", sheets: [] },
+    { action: "check", levelId: "lv-3", sheets: ["a", "a"] }, { action: "check", levelId: "lv-3", sheets: Array.from({ length: 11 }, (_, i) => `s${i}`) },
+    { action: "check", levelId: "lv-3", sheets: [1] }, { action: "freeze", levelId: "lv-3", extra: 1 }, { action: "delete", levelId: "lv-3" },
+  ])("refuses %j", (body) => {
+    expect(parseBankAction(body).ok).toBe(false);
+  });
+});
+
+describe("the page's choices", () => {
+  it("opens the first level that is not retired unless the address names a level", () => {
+    const levels = [level("old", "retired"), level("lv-3"), level("lv-4")];
+    expect(parseBankQuery({}, levels)).toEqual({ levelId: "lv-3", from: null, to: null });
+    expect(parseBankQuery({ level: "lv-4", from: "2", to: "x" }, levels)).toEqual({ levelId: "lv-4", from: 2, to: null });
+    expect(parseBankQuery({ level: "nope" }, [])).toEqual({ levelId: null, from: null, to: null });
+  });
+
+  it("compares the two versions asked for, older first, or else the latest two", () => {
+    const all = [meta(1), meta(2), meta(3)];
+    expect(comparePair(all, 3, 1)?.map((s) => s.version)).toEqual([1, 3]);
+    expect(comparePair(all, null, null)?.map((s) => s.version)).toEqual([2, 3]);
+    expect(comparePair(all, 2, 2)?.map((s) => s.version)).toEqual([2, 3]);
+    expect(comparePair([meta(1)], 1, 1)).toBeNull();
+  });
+
+  it("offers the whole level, each topic and each sheet", () => {
+    const topics = [{ id: "a", code: "3-1", title: "Adding", sheets: ["a1", "a2"] }];
+    const steps = [{ kind: "level" as const }, { kind: "sheets" as const, topic: "a", sheets: ["a1", "a2"] }];
+    expect(checkChoices(topics, steps)).toEqual([
+      { value: "level", label: "The whole level", steps },
+      { value: "topic:a", label: "Topic 3-1: Adding", steps: [steps[1]] },
+      { value: "sheet:a1", label: "Sheet a1 (topic 3-1)", steps: [{ kind: "sheets", topic: "a", sheets: ["a1"] }] },
+      { value: "sheet:a2", label: "Sheet a2 (topic 3-1)", steps: [{ kind: "sheets", topic: "a", sheets: ["a2"] }] },
+    ]);
+  });
+});
+
+describe("bankCheckView", () => {
+  let store: MemoryBankStore;
+  beforeEach(() => {
+    store = memoryBankStore();
+  });
+
+  it("says when the bank has no level", async () => {
+    expect(await bankCheckView(store, {})).toBe("empty");
+  });
+
+  it("shows the freeze only when every item is approved, and names the level as families see it", async () => {
+    const imported = await importDraft(synthDraft("vw"), store);
+    if (!imported.ok) throw new Error(imported.problems.join("\n"));
+    const before = await bankCheckView(store, {});
+    if (before === "empty") throw new Error("empty");
+    expect(before).toMatchObject({ level: { id: imported.levelId, name: "Level 3" }, topics: 1, snapshots: [], compare: null, nextVersion: 1 });
+    expect(before.ready.ready).toBe(false);
+    expect(before.choices.map((c) => c.value)).toEqual(["level", "topic:topic-20", ...before.choices.slice(2).map((c) => c.value)]);
+    await approveAll(store, imported.levelId);
+    const after = await bankCheckView(store, { level: imported.levelId });
+    expect(after !== "empty" && after.ready.ready).toBe(true);
+    await editSheet(store, imported.levelId, "vw-equal-groups-1", () => {});
+    const edited = await bankCheckView(store, { level: imported.levelId });
+    expect(edited !== "empty" && edited.ready.ready).toBe(false);
+  });
+});
