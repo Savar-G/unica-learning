@@ -4,6 +4,7 @@ import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
 import { rightTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
+import { quadraticFactor } from "./quadratic-factor";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
@@ -11,7 +12,9 @@ import { lineIntersections } from "./line-intersections";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
+import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { lineSlope, lineEquation } from "./line-through-points";
+import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
 import { rationalRoots } from "./rational-roots";
 import { complexProduct } from "./complex";
@@ -37,6 +40,8 @@ import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
+import { polynomialRemainder } from "./polynomial-remainder";
+import { linearRemainder } from "./linear-remainder";
 import { linearEquation } from "./linear-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
@@ -102,7 +107,11 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineGrid,
   lineSlope,
   lineEquation,
+  lineModel,
+  verticalLine,
   parabolaGrid,
+  parabolaVertex,
+  parabolaFeature,
   vertexForm,
   pointSlope,
   lineIntercept,
@@ -117,4 +126,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rightTriangle,
   triangleDistance,
   quadraticFormula,
+  quadraticFactor,
+  polynomialRemainder,
+  linearRemainder,
 ]);

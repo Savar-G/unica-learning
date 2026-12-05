@@ -1,3 +1,4 @@
+import type { Notation } from "../notation";
 // The content of word problems in a snapshot: defined questions, the scenarios that fill them, and the region packs. A
 // person approves all of it at bank time; code only fills it in. Nothing here is AI text at book time.
 import type { Expr } from "./solver";
@@ -43,8 +44,11 @@ export interface RegionPack {
   spelling: Readonly<Record<string, string>>;
 }
 
-/** A token as it is stored: a word or a piece of math, with placeholders in brackets. */
-export interface PhrasingToken { kind: "word" | "math"; text: string }
+/**
+ * A token as it is stored: a word or a piece of math, with placeholders in brackets. Math as typed notation has its nodes
+ * in `notation`, with placeholders in its numbers, and `text` is their plain text.
+ */
+export interface PhrasingToken { kind: "word" | "math"; text: string; notation?: Notation }
 export interface Phrasing { id: string; tokens: readonly PhrasingToken[] }
 
 /**

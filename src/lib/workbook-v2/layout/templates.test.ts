@@ -1,0 +1,191 @@
+// The test of each template (architecture spec 11.1, per template): every place of both sides holds the widest question
+// that the template takes, the page passes the page rules, and Typst draws every rectangle where the model puts it, with
+// the three fit and ink layers of a book (11.4). Every question is made by a registered shape, as a bank row makes it.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { SnapshotSheet } from "../bank/snapshot";
+import { checkLayout } from "../checks/layout-check";
+import { placeProblems } from "../checks/level-check";
+import { checkPage } from "../checks/page-rules";
+import { isExampleTemplate, isOpenTemplate, PAPER, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { lineGraphOf } from "../line-graph";
+import type { Renderer } from "../renderer";
+import { SHAPES } from "../shapes";
+import { formsOf, type Shape } from "../shapes/shape";
+import { inventedBook } from "../testing/sample";
+import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
+import { quickRenderer, skipTypstTests } from "../testing/typst";
+import { buildPages } from "./build-pages";
+import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
+
+const SIDES: readonly Side[] = ["front", "back"];
+
+/** A question that some row of the bank can print: its shape, and the face and answer of its widest form. */
+interface Candidate { shape: string; shapeVersion: number; question: unknown; face: Face; answer: Answer; size: number }
+
+const sizeOf = (face: Face, answer: Answer) => Object.values(needsOf(face, answer)).reduce((sum, n) => sum + n, 0);
+
+/** The widest form of each case of each registered shape, and the word problems of the invented book. Largest first. */
+function candidates(): Candidate[] {
+  const found: Candidate[] = [];
+  for (const { id, cases } of SHAPE_REGISTRATIONS) {
+    const shape = SHAPES.get(id) as Shape | undefined;
+    if (!shape) continue;
+    for (const { limits } of cases) {
+      for (const { question, answer } of formsOf(shape, limits)) {
+        const face = shape.face(question);
+        found.push({ shape: id, shapeVersion: shape.version, question, face, answer, size: sizeOf(face, answer) });
+      }
+    }
+  }
+  for (const item of inventedBook().items.filter((i) => i.face.kind === "story")) {
+    found.push({ shape: item.shape, shapeVersion: item.shapeVersion, question: item.question, face: item.face, answer: item.answer, size: sizeOf(item.face, item.answer) + (item.face.kind === "story" ? item.face.tokens.length : 0) });
+  }
+  return found.sort((a, b) => b.size - a.size);
+}
+
+/** The widest question that one place takes. */
+function widestFor(template: PageTemplate, place: ItemPlace, all: readonly Candidate[]): Candidate | undefined {
+  return all.find((c) => supportsGraphTemplate(template, c.shape) && placeProblem(template, place, c.face, c.answer) === null && (!("graph" in place) || lineGraphOf(c.shape, c.question) !== null));
+}
+
+/**
+ * One sheet of a template with `count` questions on each side, in the places that the planner gives them, each place full
+ * (every place by default). Its first page is the first of a day, with the time log.
+ */
+function fullSheet(template: PageTemplate, index: number, all: readonly Candidate[], count?: number): { pages: PageModel[]; items: BookItem[] } | string {
+  const sheetId = `template-${index + 1}`;
+  const side = () => ({ instruction: "Answer each question.", template, rows: [] });
+  const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side(), back: side() } as unknown as SnapshotSheet;
+  const items: BookItem[] = [];
+  for (const s of SIDES) {
+    // The planner puts the questions of a side in the first places that `placesForPage` gives for their count.
+    const wanted = count ?? template.sides[s].places.length;
+    const places = placesForPage(template, s, wanted).slice(0, wanted);
+    for (const [i, place] of places.entries()) {
+      const widest = widestFor(template, place, all);
+      if (!widest) return `${template.id}, ${s} side, place ${i + 1}: no registered question fits`;
+      const { shape, shapeVersion, question, face, answer } = widest;
+      items.push({ shape, shapeVersion, question, face, answer, id: `${sheetId}/1/${s}/${i + 1}`, sheetId, side: s, rowId: "row", number: i + 1, steps: [], difficulty: 0 });
+    }
+  }
+  const built = buildPages([{ sheet, levelName: "3", attempt: 1, qr: { front: `https://unicalearning.com/tutor/p/${sheetId}-front`, back: `https://unicalearning.com/tutor/p/${sheetId}-back` }, items, startsDay: true }]);
+  return built.ok ? { pages: built.pages, items } : built.problems.join(" ");
+}
+
+const ALL = [...TEMPLATES.values()];
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+const rounded = (r: Rect): Rect => ({ x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) });
+const moved = (r: Rect, dx: number): Rect => rounded({ ...r, x: r.x + dx });
+/** The rectangles of a place, in a fixed order. */
+const rectsOf = (value: unknown): Rect[] => {
+  if (Array.isArray(value)) return value.flatMap(rectsOf);
+  if (!value || typeof value !== "object") return [];
+  if ("x" in value && "y" in value && "w" in value && "h" in value) return [value as Rect];
+  return Object.values(value).flatMap(rectsOf);
+};
+
+describe("every template", () => {
+  it("covers each Level 3 layout and its example sheet, with and without answer boxes", () => {
+    for (const id of LEVEL_3_LAYOUTS) {
+      expect(TEMPLATES.has(id), id).toBe(true);
+      expect(TEMPLATES.get(`${id}-open`)?.open, id).toBe(true);
+    }
+    expect(LEVEL_3_LAYOUTS.filter(isExampleTemplate)).toEqual([
+      "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-sums-1x7", "example-blanks-1x7",
+      "example-sequences-2x1", "example-remainders-1x7", "example-brackets-2x3", "example-brackets-1x3", "example-figures-1x3",
+    ]);
+    // Each example sheet holds the number its name says on each side: the worked example takes the rest (product spec 16.3).
+    for (const id of LEVEL_3_LAYOUTS.filter(isExampleTemplate)) {
+      const [, across, down] = /(\d)x(\d)$/.exec(id) ?? [];
+      for (const s of SIDES) expect(TEMPLATES.get(id)?.sides[s].places.length, `${id} ${s}`).toBe(Number(across) * Number(down));
+    }
+    expect([...LAYOUTS.keys()].every((id) => !isOpenTemplate(id) && !isExampleTemplate(id))).toBe(true);
+    // The page rules know an example sheet from its id alone, so the id and the panel of each side must agree.
+    for (const template of ALL) for (const s of SIDES) expect(template.sides[s].example !== undefined, `${template.id} ${s}`).toBe(isExampleTemplate(template.id));
+  });
+
+  it.each(ALL.map((t) => [t.id, t] as const))("%s holds the same number of questions on both sides, and the back is the front moved by the spine zone", (_id, template) => {
+    const { front, back } = template.sides;
+    expect(back.places.length).toBe(front.places.length);
+    expect(front.places.length).toBeGreaterThan(0);
+    // The spine zone is on the left of a front page and the right of a back page; everything on the page moves with it.
+    const shift = PRINT_RULES.outerMargin - PRINT_RULES.spineZone;
+    expect(rectsOf(back.places).map(rounded)).toEqual(rectsOf(front.places).map((r) => moved(r, shift)));
+    expect(back.example && rounded(back.example)).toEqual(front.example && moved(front.example, shift));
+    // The QR code is in the outer bottom corner of each side, the same size on both.
+    expect(front.frame.qr.x + front.frame.qr.w).toBeGreaterThan(PAPER.w / 2);
+    expect(back.frame.qr.x).toBeLessThan(PAPER.w / 2);
+    expect([back.frame.qr.y, back.frame.qr.w, back.frame.qr.h]).toEqual([front.frame.qr.y, front.frame.qr.w, front.frame.qr.h]);
+  });
+
+  it("is frozen with all its parts, so that a change in place throws and cannot move a page that the checks judge by it", () => {
+    const parts = (value: unknown): object[] => (value && typeof value === "object" ? [value, ...Object.values(value).flatMap(parts)] : []);
+    for (const template of ALL) expect(parts(template).every((part) => Object.isFrozen(part)), template.id).toBe(true);
+    const example = TEMPLATES.get("example-facts-2x7-open")!;
+    expect(() => { example.sides.front.example!.y += 60; }).toThrow(TypeError);
+    expect(() => { TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h = 141; }).toThrow(TypeError);
+    expect(() => { example.sides.back.places.push(example.sides.back.places[0]); }).toThrow(TypeError);
+    expect([example.sides.front.example!.y, TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h, example.sides.back.places.length]).toEqual([82, 140, 14]);
+  });
+
+  it("with no answer boxes has the rectangles of its template, and prints nothing in its answer areas", () => {
+    for (const template of ALL.filter((t) => t.open)) {
+      const boxed = TEMPLATES.get(template.id.replace(/-open$/, ""));
+      expect(boxed && { ...boxed, id: template.id, open: true }, template.id).toEqual(template);
+    }
+  });
+
+  describe("full of its widest questions", () => {
+    const all = candidates();
+    const sheets = ALL.map((template, i) => [template.id, fullSheet(template, i, all)] as const);
+    const made = sheets.flatMap(([, sheet]) => (typeof sheet === "string" ? [] : [sheet]));
+    const pages = made.flatMap((s) => s.pages);
+    const items = made.flatMap((s) => s.items);
+
+    it("can be filled and passes the page rules on both sides", () => {
+      expect(sheets.flatMap(([, sheet]) => (typeof sheet === "string" ? [sheet] : []))).toEqual([]);
+      expect(pages).toHaveLength(2 * ALL.length);
+      expect(pages.flatMap((page) => checkPage(page, items))).toEqual([]);
+      expect(pages.flatMap((page) => placeProblems(page, TEMPLATES.get(page.template)!, items.filter((i) => i.id.startsWith(`${page.id}/`))))).toEqual([]);
+      for (const page of pages) {
+        const answers = page.regions.filter((r) => r.role === "answer");
+        expect(answers.every((a) => a.ink.length === (isOpenTemplate(page.template) ? 0 : 1)), page.template).toBe(true);
+        expect(page.regions.filter((r) => r.role === "example").length, page.template).toBe(isExampleTemplate(page.template) ? 1 : 0);
+      }
+    });
+
+    it("with each count of questions on both sides, has each question in its planned place and passes the page rules", () => {
+      const problems: string[] = [];
+      let checked = 0;
+      ALL.forEach((template, i) => {
+        for (let count = 1; count <= template.sides.front.places.length; count++) {
+          const sheet = fullSheet(template, i, all, count);
+          if (typeof sheet === "string") { problems.push(`${template.id} with ${count}: ${sheet}`); continue; }
+          for (const page of sheet.pages) {
+            checked++;
+            const onPage = sheet.items.filter((item) => item.id.startsWith(`${page.id}/`));
+            expect(onPage, `${template.id} ${page.side} ${count}`).toHaveLength(count);
+            problems.push(...checkPage(page, sheet.items), ...placeProblems(page, template, onPage).map((p) => `${template.id} ${page.side} ${count}: ${p.message}`));
+          }
+        }
+      });
+      expect(problems).toEqual([]);
+      expect(checked).toBe(2 * ALL.reduce((sum, t) => sum + t.sides.front.places.length, 0));
+    });
+
+    const skip = skipTypstTests();
+    let folder = "";
+    let renderer: Promise<Renderer> | undefined;
+    beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-templates-")); });
+    afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+    it.skipIf(skip)("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
+      renderer ??= quickRenderer(folder);
+      const drawn = await (await renderer).render(pages);
+      expect(checkLayout({ pages, items, drawn, wholeBook: false })).toEqual([]);
+    }, 120_000);
+  });
+});

@@ -1,6 +1,6 @@
 // Exact fractions for the shapes that make fraction questions, their answers and their worked steps. The second
 // computation of those shapes reads the printed rows with its own arithmetic (fraction-read.ts), never with this one.
-import { greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
+import { greatestCommonDivisor, type Answer, type AnswerKind, type Face, type Notation } from "../contract";
 
 /** A fraction with a bottom of 1 or more. `fraction` gives it in lowest terms. */
 export interface Fraction { top: number; bottom: number }
@@ -50,9 +50,9 @@ export function smallestCommonPrime(a: number, b: number): number | null {
   return common > 1 ? common : null;
 }
 
-/**
- * A fraction or decimal question on one line, "=" and one answer area: [3/4 + 1 2/3] [=] [answer]. The expression is one
- * text in its inline form. The notation drawer (part 2 of UNI-274) draws it stacked; the printed row it reads stays this text.
- */
-export const expressionFace = (expression: string): Face => ({ kind: "equation", tokens: [{ text: expression }, { text: "=" }, { blank: "answer" }] });
+/** An expression, "=" and one answer area. A shape can supply typed notation for the expression. */
+export const expressionFace = (expression: string | Notation): Face => ({
+  kind: "equation",
+  tokens: [typeof expression === "string" ? { text: expression } : { notation: expression }, { text: "=" }, { blank: "answer" }],
+});
 

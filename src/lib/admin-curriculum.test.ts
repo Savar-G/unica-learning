@@ -17,14 +17,14 @@ const sign = (founder: CurriculumFounder, scope: SignoffRow["scope"], topic = 0,
   ({ level: "3", scope, topic_number: topic, founder, approved, updated_at: AT, updated_by_email: `${founder}@example.invalid` });
 
 describe("Level 3's files", () => {
-  it("has 20 topics on pages 1 to 400, 400 ladder sides, 5 missing openers and 36 missing steps", () => {
+  it("has 20 topics on pages 1 to 400, 400 ladder sides, 5 missing openers and 17 skippable earlier-practice steps", () => {
     expect(L3.topics.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `3-${i + 1}`));
     expect(L3.unicaPages).toEqual([1, 400]);
     expect(L3.ladder).toHaveLength(400);
     for (const t of L3.topics) expect(L3.ladder.filter((l) => l.topic === t.number).map((l) => `${l.sheet}${l.side}`))
       .toEqual(Array.from({ length: 10 }, (_, i) => [`${i + 1}a`, `${i + 1}b`]).flat());
     expect(L3.openers.map((o) => o.sheet)).toEqual(["121a", "151a", "161a", "171a", "181a"]);
-    expect(L3.steps).toHaveLength(36);
+    expect(L3.steps).toHaveLength(17);
     expect(L3.reviewTopics).toEqual([1, 2, 3, 4, 5]);
   });
 
@@ -57,7 +57,7 @@ describe("the founders", () => {
 describe("the view", () => {
   it("starts with every opener needed, every step missing, and nothing signed", () => {
     const v = buildCurriculumView(L3, EMPTY);
-    expect(v.counts).toEqual({ openers: 5, methods: 36, savar: 0, cedric: 0, ready: 0, topics: 20 });
+    expect(v.counts).toEqual({ openers: 5, methods: 17, savar: 0, cedric: 0, ready: 0, topics: 20 });
     expect(v.priorReview).toMatchObject({ topics: "3-1 to 3-5", photosMissing: false });
     expect(v.priorReview?.items).toEqual(L3.steps
       .filter((s) => s.priorLevelReview && L3.reviewTopics.includes(s.topic))
@@ -66,18 +66,18 @@ describe("the view", () => {
     expect(v.topics.every((t) => t.method.status === "missing")).toBe(true);
   });
 
-  it("skips the prior-level review steps only when both founders confirm", () => {
-    const one = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip")] });
-    expect(one.counts.methods).toBe(36);
-    expect(one.priorSkipped).toBe(false);
-    const withdrawn = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip"), sign("cedric", "prior_review_skip", 0, false)] });
-    expect(withdrawn.counts.methods).toBe(36);
-    const both = buildCurriculumView(L3, { ...EMPTY, signoffs: [sign("savar", "prior_review_skip"), sign("cedric", "prior_review_skip")] });
-    expect(both.priorSkipped).toBe(true);
-    expect(both.counts.methods).toBe(19);
-    expect(both.topics.find((t) => t.number === 1)?.gaps).toBe(0);
-    expect(both.topics.slice(5, 12).map((topic) => topic.gaps)).toEqual([0, 0, 0, 0, 0, 1, 0]);
-    expect(both.topics.find((t) => t.number === 1)?.steps.every((s) => s.skipped)).toBe(true);
+  it("clears earlier-practice requests with Cedric’s confirmation and reopens them on withdrawal", () => {
+    const savar = sign("savar", "prior_review_skip");
+    const cedric = sign("cedric", "prior_review_skip");
+    const savarOnly = buildCurriculumView(L3, { ...EMPTY, signoffs: [savar] });
+    expect(savarOnly.counts.methods).toBe(17);
+    const confirmed = buildCurriculumView(L3, { ...EMPTY, signoffs: [cedric] });
+    expect(confirmed.priorSkipped).toBe(true);
+    expect(filterTopics(confirmed.topics, "methods")).toEqual([]);
+    expect(confirmed.counts.methods).toBe(0);
+    expect(confirmed.topics.slice(0, 4).map((topic) => topic.steps.filter((step) => step.skipped).length)).toEqual([7, 4, 5, 1]);
+    const withdrawn = buildCurriculumView(L3, { ...EMPTY, signoffs: [savar, { ...cedric, approved: false }] });
+    expect(withdrawn.counts.methods).toBe(17);
   });
 
   it("counts a topic ready only when both founders signed it, and ignores other levels and withdrawn marks", () => {

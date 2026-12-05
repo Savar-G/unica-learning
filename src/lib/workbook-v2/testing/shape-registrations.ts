@@ -5,6 +5,7 @@ import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
+import { quadraticFactorFacts } from "./registrations/quadratic-factor";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
@@ -13,8 +14,12 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { parabolaVertexFacts } from "./registrations/parabola-vertex";
+import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
+import { lineModelFacts } from "./registrations/line-model";
+import { verticalLineFacts } from "./registrations/line-vertical";
 import { lineGridRegistration } from "./registrations/graph-line-grid";
 import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
@@ -47,6 +52,8 @@ import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
+import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
@@ -106,7 +113,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineGridRegistration,
   lineSlopeRegistration,
   lineEquationRegistration,
+  lineModelFacts,
+  verticalLineFacts,
   parabolaGridRegistration,
+  parabolaVertexFacts,
+  parabolaFeatureFacts,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
@@ -121,4 +132,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rightTriangleFacts,
   triangleDistanceFacts,
   quadraticFormulaFacts,
+  quadraticFactorFacts,
+  polynomialRemainderFacts,
+  linearRemainderFacts,
 ];

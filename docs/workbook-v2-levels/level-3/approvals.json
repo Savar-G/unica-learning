@@ -5,7 +5,7 @@
   "topics": {
     "3-1": {
       "bank": {
-        "status": "approved",
+        "status": "partial",
         "sheets": [
           1,
           2,
@@ -17,6 +17,7 @@
           8,
           9
         ],
+        "pendingSheets": [10],
         "approvedOn": "2026-11-30"
       },
       "title": "Adding and subtracting warm-up",

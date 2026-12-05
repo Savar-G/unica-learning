@@ -3,10 +3,14 @@ import "server-only";
 // npm run reference:prep) are imported here, so the build bundles them with the server code: no file is read at run
 // time. Only Unica's own words come out: sheet codes lose their source prefix. Server only: the files are large.
 import ladders from "../../docs/workbook-v2-levels/level-3/ladders.json";
-import missing from "../../docs/workbook-v2-levels/level-3/missing-pages.json";
+import missingReport from "../../docs/workbook-v2-levels/level-3/missing-pages.json";
 import shapes from "../../docs/workbook-v2-levels/level-3/shape-map.json";
 import topicMap from "../../docs/workbook-v2-levels/level-3/topic-map.json";
 import { sheetCode, type CurriculumLevelData, type LadderKind, type LadderRole, type ShapeGap } from "@/lib/admin-curriculum";
+import type { MissingStep } from "@/lib/reference-level-prep/types";
+
+type ReportStep = Pick<MissingStep, "topic" | "words" | "pages" | "priorLevelReview" | "neededToFill"> & { kind: string };
+const missing: Omit<typeof missingReport, "steps" | "skipped"> & { steps: ReportStep[]; skipped?: ReportStep[] } = missingReport;
 
 /** The level tabs: only a level with prepared files is ready. */
 export const CURRICULUM_LEVELS = [
@@ -42,7 +46,11 @@ function levelThree(): CurriculumLevelData {
       topic: l.topic, sheet: l.sheet, side: l.side === "b" ? "b" : "a", unicaPage: l.unicaPage,
       role: l.role as LadderRole, kind: l.kind as LadderKind, step: l.step,
     })),
-    steps: missing.steps.map((s) => ({ topic: s.topic, words: s.words, pages: s.pages.map(sheetCode), priorLevelReview: s.priorLevelReview, neededToFill: s.neededToFill })),
+    // Keep the skipped steps available if Cedric withdraws his confirmation.
+    steps: [...missing.steps, ...(missing.skipped ?? [])].map((s) => ({
+      topic: s.topic, words: s.words, pages: s.pages.map(sheetCode),
+      priorLevelReview: s.priorLevelReview && s.kind === "no_method", neededToFill: s.neededToFill,
+    })),
     openers: missing.openers.map((o) => ({ topic: o.topic, sheet: sheetCode(o.ref) })),
     shapeGaps,
     reviewTopics: missing.reviewTopics,

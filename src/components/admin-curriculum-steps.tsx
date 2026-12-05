@@ -7,7 +7,7 @@ type ReviewProps = { view: CurriculumBoardView; you: CurriculumFounder | null };
 
 export function ReviewSteps({ view, you }: ReviewProps) {
   const photos = view.counts.openers;
-  const skipDone = !view.priorReview || (you ? view.priorSkip[you] !== null : view.priorSkipped);
+  const skipDone = !view.priorReview || view.priorSkipped;
   const approved = you ? view.counts[you] : view.counts.ready;
   const signed = you ? view.levelSignoff[you] !== null : CURRICULUM_FOUNDERS.every((founder) => view.levelSignoff[founder]);
   const steps = [
@@ -15,7 +15,7 @@ export function ReviewSteps({ view, you }: ReviewProps) {
       id: "cu-photos",
       label: view.priorReview ? "Opening photos and earlier practice" : "Opening photos",
       done: photos === 0 && skipDone,
-      status: photos ? `${photos} ${photos === 1 ? "sheet needs" : "sheets need"} photos` : "Review earlier practice",
+      status: photos ? `${photos} ${photos === 1 ? "sheet needs" : "sheets need"} photos` : "Cedric’s confirmation due",
     },
     {
       id: "cu-topics",
@@ -53,7 +53,7 @@ export function PriorPracticeCard({ view, you }: ReviewProps) {
     <p className="adm-sub">Topics {prior.topics} include practice from earlier levels.{summary} {prior.photosMissing
       ? "Some of these topics still need opening-sheet photos."
       : "We have the opening-sheet photos for these topics."}</p>
-    <p className="adm-sub">When both founders confirm, we can close the photo requests for the items below. The workbook keeps its examples.</p>
+    <p className="adm-sub">Cedric can close the photo requests for the items below. The workbook keeps its examples.</p>
     <details className="adm-tech">
       <summary>See all {prior.items.length} {prior.items.length === 1 ? "item" : "items"}</summary>
       <ul className="adm-cu-list">{prior.items.map((item, index) => <li key={index}>
@@ -62,12 +62,12 @@ export function PriorPracticeCard({ view, you }: ReviewProps) {
         {" "}<span className="adm-cu-meta">({item.pages.join(", ")})</span>
       </li>)}</ul>
     </details>
-    {view.priorSkipped && <p className="adm-sub">Both founders confirmed. These photo requests are closed.</p>}
-    <div className="adm-cu-marks">{CURRICULUM_FOUNDERS.map((founder) => <FounderMark
-      key={founder} founder={founder} you={you} signed={view.priorSkip[founder]} what="closing the listed photo requests"
-      label={`Confirm as ${FOUNDER_NAME[founder]}`} disabled={waiting}
-      onToggle={(approved) => save(`toggle-prior-skip:${founder}`, { action: "toggle-prior-skip", level: view.level, founder, approved, expectedUpdatedAt: view.priorStamps[founder] })}
-    />)}</div>
+    {view.priorSkipped && <p className="adm-sub">These photo requests were skipped by Cedric.</p>}
+    <div className="adm-cu-marks"><FounderMark
+      founder="cedric" you={you} signed={view.priorSkip.cedric} what="closing the listed photo requests"
+      label="Confirm as Cedric" disabled={waiting}
+      onToggle={(approved) => save("toggle-prior-skip:cedric", { action: "toggle-prior-skip", level: view.level, founder: "cedric", approved, expectedUpdatedAt: view.priorStamps.cedric })}
+    /></div>
   </article>;
 }
 
