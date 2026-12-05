@@ -128,9 +128,22 @@ describe("notation as data", () => {
         tie("node").map((body) => ({ kind: "limit", variable: x, to: num("0"), body })),
       ),
     })).node;
+    // The text outside every pair of brackets and bars. A bar opens and closes alike, so it closes the open bar only
+    // after the end of a term (a digit, a letter, a closing bracket or a closing bar): ||2⁄2|| is two bars around 2⁄2.
     const unbracketed = (text: string) => {
-      let out = text;
-      for (let before = ""; before !== out;) [before, out] = [out, out.replace(/\([^()]*\)/g, "").replace(/\|[^|]*\|/g, "")];
+      const open: string[] = [];
+      let [out, prev] = ["", ""];
+      for (const c of text) {
+        if (c === "|" && open.at(-1) === "|" && (prev === "closing bar" || /[\p{L}\p{N})\]]/u.test(prev))) {
+          open.pop();
+          prev = "closing bar";
+          continue;
+        }
+        if (c === "(" || c === "|") open.push(c);
+        else if (c === ")") open.pop();
+        else if (open.length === 0) out += c;
+        prev = c;
+      }
       return out;
     };
     const unitsOf = (n: Notation): Notation[] => {
@@ -151,7 +164,7 @@ describe("notation as data", () => {
       const result = read(raw);
       if (!result.ok) return;
       for (const unit of unitsOf(result.notation)) expect(unbracketed(notationText(unit))).not.toMatch(/[ /⁄^]/);
-    }), { numRuns: 500 });
+    }), { numRuns: 500, examples: [[{ kind: "frac", form: "inline", num: num("2"), den: { kind: "abs", body: { kind: "abs", body: { kind: "frac", form: "stacked", num: num("2"), den: num("2") } } } }]] });
   });
 
   it("fills the placeholders of its numbers, and refuses a number that is not digits once filled", () => {
