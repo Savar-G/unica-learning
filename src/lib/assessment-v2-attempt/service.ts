@@ -9,6 +9,7 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
@@ -34,7 +35,8 @@ const EXPIRED = () => refuse("expired", "This test has expired. Start a new one.
 const iso = (ms: number) => new Date(ms).toISOString();
 const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
-interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number }
+/** `start`: where Workbook 1 starts is decided once an attempt is finished and claimed (UNI-364); without it, never. */
+interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; start?: AttemptStartDeps }
 export interface StartDeps extends Deps { newSeed: () => number; newToken: () => string }
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
 export interface Caller { attemptId: string; token?: string | null; parentId?: string | null }
@@ -92,14 +94,20 @@ async function pinnedLadder(bankStore: BankStore, stored: StoredAttemptV2): Prom
   return read.ok ? read : refuse("bank_unavailable", read.problems.join(" "));
 }
 
-/** Stores the result and the team-only flags of a finished attempt, and gives its view (never the flags). */
-async function finish(store: AssessmentV2Store, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+/**
+ * Stores the result and the team-only flags of a finished attempt, and gives its view (never the flags). A claimed
+ * attempt then decides where Workbook 1 starts, before the view is given.
+ */
+async function finish({ store, start }: Deps, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const placement = result(state);
   const completedAt = iso(nowMs);
-  if (await store.completeAttempt(stored.attempt.id, { completedAt, result: placement, flags: computeAttemptV2Flags(answers) })) {
+  const flags = computeAttemptV2Flags(answers);
+  if (await store.completeAttempt(stored.attempt.id, { completedAt, result: placement, flags })) {
+    await settleAttemptStart(start, { attempt: { ...stored.attempt, status: "completed", completedAt, result: placement, flags }, answers });
     return { ok: true, view: { status: "completed", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, completedAt, result: placement } };
   }
   const again = await store.readAttempt(stored.attempt.id);
+  await settleAttemptStart(start, again);
   const view = again && closedView(again);
   return view ? { ok: true, view } : refuse("not_in_progress", "This test is no longer open.");
 }
@@ -122,11 +130,15 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   const stored = await current(input.store, found, nowMs);
   if (!stored) return NOT_FOUND();
   const closed = closedView(stored);
-  if (closed) return { ok: true, view: closed };
+  if (closed) {
+    // A finished attempt whose start a lost response left undecided decides it now; a decided one is only read.
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   const read = await pinnedLadder(input.bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
-  if (step === "finished") return finish(input.store, stored, state, stored.answers, nowMs);
+  if (step === "finished") return finish(input, stored, state, stored.answers, nowMs);
   return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length, twoBoxAnswered: twoBoxAnsweredOf(read, stored.answers), resumeUntil: stored.attempt.resumeUntil, question: publicQuestion(step, read) } };
 }
 
@@ -175,7 +187,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   const read = await pinnedLadder(bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
-  if (step === "finished") return finish(store, stored, state, stored.answers, nowMs);
+  if (step === "finished") return finish(input, stored, state, stored.answers, nowMs);
   if (step.question.id !== fields.questionId) return refuse("wrong_question", "This is not the question the test is on.");
   const marked = markAnswerV2(fields.boxes, read.answers[step.question.id]);
   if (!marked.ok) return refuse("bad_request", marked.error);
@@ -189,6 +201,6 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   const answers = [...stored.answers, row];
   const after = answer(state, step, marked.right);
   const following = next(after);
-  if (following === "finished") return finish(store, stored, after, answers, nowMs);
+  if (following === "finished") return finish(input, stored, after, answers, nowMs);
   return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, twoBoxAnswered: twoBoxAnsweredOf(read, answers), resumeUntil, question: publicQuestion(following, read) } };
 }

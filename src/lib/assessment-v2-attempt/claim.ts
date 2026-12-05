@@ -8,8 +8,9 @@ import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
+import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { verifyAttemptToken } from "./token";
-import { V2_MAX_GRADE, V2_MIN_GRADE } from "./types";
+import { V2_MAX_GRADE, V2_MIN_GRADE, type AssessmentV2Store } from "./types";
 
 export const CLAIM_FIRST_NAME_MAX = 40;
 
@@ -53,6 +54,9 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   return { child, region, goals };
 }
 
+/** Where Workbook 1 starts is decided when a finished test is claimed (UNI-364), from the whole stored attempt. */
+export type ClaimStartDeps = AttemptStartDeps & { attempts: Pick<AssessmentV2Store, "readAttempt"> };
+
 export interface ClaimV2Input {
   attemptId: string;
   token: string | null;
@@ -62,6 +66,7 @@ export interface ClaimV2Input {
   body: Record<string, unknown>;
   store: ClaimV2Store;
   now: () => number;
+  start?: ClaimStartDeps;
 }
 
 const isError = (value: object): value is ClaimV2Error => (value as { ok?: unknown }).ok === false;
@@ -101,6 +106,8 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   const profile: ClaimChildProfile = { province: legacyProvinceForRegion(body.region), country: body.region.country, subdivision: body.region.subdivision, goals: body.goals };
   const result = await store.claimAttempt({ attemptId: attempt.id, parentId, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
+    // A claim again (a retry) reads the decision the first claim made.
+    if (input.start) await settleAttemptStart(input.start, await input.start.attempts.readAttempt(attempt.id));
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
   return CLAIM_REFUSED[result.status]();

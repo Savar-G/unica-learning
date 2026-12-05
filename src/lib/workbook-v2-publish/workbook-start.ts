@@ -1,102 +1,121 @@
-// Workbook 1 starts at the test's start topic (UNI-325, Assessment v2 spec UNI-305 part 7). A finished placement test
-// gives a start level and topic ("3-7"); the first placement of a child with no workbook writes the child's start sheet,
-// the first sheet of that topic in the live snapshot of its level, as a new child_bank_state row. The start is an input:
-// position() still computes the queue from the start sheet and the marks, and nothing else is stored (ADR 0007).
+// Where Workbook 1 starts, written once per child (UNI-325, UNI-364; Assessment v2 spec UNI-305 part 7, report v2
+// "Start commitment"). A finished placement test gives a start level and topic ("3-7"); the child's start sheet is the
+// first sheet of that topic in the live snapshot of its level, stored as a new child_bank_state row. The start is an
+// input: position() still computes the queue from the start sheet and the marks, and nothing else is stored (ADR 0007).
 //
-// Nothing is written when the result is Clear (no start topic, so no Workbook 1), when the child has a v2 book or already
-// has a start (an earlier placement, or the legacy map of UNI-264 for a child on v1 books), or when the child has v1
-// books: a later test only makes a report and never moves the child. Workbook 1 then comes from makeBook, which plans one
-// level's snapshot from the start sheet on, so it holds sheets of that level only and no sheet of a gap topic below the
-// start. Like makeBook, only test families are written while v2 books are test-only.
-import type { PlacementResult } from "@/lib/assessment-v2";
+// The attempt that finished first writes it, and records whether it did in the same transaction
+// (assessment_v2_commit_start, migration 20261205230338_workbook_start_once): under the attempt's row lock, then the
+// per-child lock (the child's row), it applies startRule, and to write it takes the bank lock of bank_freeze_level and
+// checks that the sheet came from the level's newest live snapshot. A partial unique index keeps one open start row per
+// child, so the first write wins and a later test never moves the start. A retry after a lost response reads the
+// attempt's decision and never decides again. A freeze that would drop an open start sheet is refused.
+import type { PlacementResult, TopicRef } from "@/lib/assessment-v2";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
-import type { ChildBankState } from "@/lib/workbook-v2-results/types";
-import type { LevelSnapshot } from "./make-book";
-import type { FamilyCheck } from "./types";
-
-/** What the child already has: its workbooks of each generator and its rows of child_bank_state (by level). */
-export interface ChildHistory { v1Books: number; v2Books: number; startLevels: readonly string[] }
 
 /**
- * clear: the result has no start topic. has-v2-book / has-start / v1-child: a later test, which only makes a report.
- * no-topic: the start topic has no sheet in the level's snapshot (the result and the snapshot disagree).
+ * What one start decision found. written: this attempt wrote the child's start. clear: the result has no start topic.
+ * not-test-family: outside the v2 test group. has-v2-book, has-start (an earlier test, another writer, or the legacy map
+ * of UNI-264), v1-child (v1 books) and v1-card (a saved card waiting for its first workbook, which stays on v1): a later
+ * test or a v1 family, which only makes a report.
  */
-export type NoStart = "clear" | "has-v2-book" | "has-start" | "v1-child" | "no-topic";
-export type StartDecision = { write: true; state: ChildBankState & { startSheetId: string } } | { write: false; reason: NoStart };
+export const START_OUTCOMES = ["written", "clear", "not-test-family", "has-v2-book", "has-start", "v1-child", "v1-card"] as const;
+export type StartOutcome = (typeof START_OUTCOMES)[number];
+
+/** The attempt's stored start decision. `committed` is true only when this attempt wrote the child's start row. */
+export interface StartDecision { committed: boolean; outcome: StartOutcome }
+
+/** What the child and the family have, read under the per-child lock. */
+export interface StartFacts {
+  clear: boolean;
+  testFamily: boolean;
+  v2Books: number;
+  /** The child's rows of child_bank_state, any level. */
+  startRows: number;
+  /** The child's books of any other generator. */
+  v1Books: number;
+  /** A card_setups row of the child with a saved card (every row is a v1 card until checkout versions exist). */
+  savedCard: boolean;
+}
+
+/** The start rule, in order; null means write. assessment_v2_commit_start applies the same rule in SQL. */
+export function startRule(facts: StartFacts): Exclude<StartOutcome, "written"> | null {
+  if (facts.clear) return "clear";
+  if (!facts.testFamily) return "not-test-family";
+  if (facts.v2Books > 0) return "has-v2-book";
+  if (facts.startRows > 0) return "has-start";
+  if (facts.v1Books > 0) return "v1-child";
+  if (facts.savedCard) return "v1-card";
+  return null;
+}
+
+/** The first sheet of the start topic in level order, or null when the snapshot is of another level or lacks the topic. */
+export function startSheetOf(snapshot: Snapshot, start: TopicRef): string | null {
+  if (snapshot.level.id !== start.levelId) return null;
+  return levelOrder(snapshot).find((sheet) => sheet.topic.code === start.topicId)?.id ?? null;
+}
+
+/** The newest snapshot of a live level and its content hash (bank_snapshots.content_hash), or why there is none. */
+export type LiveSnapshot = { ok: true; snapshot: Record<string, unknown>; hash: string } | { ok: false; problem: string };
+
+/** The sheet a write names, with the hash of the snapshot it was resolved in. */
+export interface StartSheet { startSheetId: string; snapshotHash: string }
 
 /**
- * The start a placement result writes for a child, from what the child already has and the snapshot of the start level.
- * Pure. The level is the level of the final start topic; the start sheet is the first sheet of that topic.
+ * What one commit did. decided: the attempt's decision (`already` when an earlier call made it). not-ready: no such
+ * attempt, or it is not completed or not claimed. no-sheet: the rule says write but no valid sheet was given.
+ * snapshot-changed: the level's newest live snapshot is not the one the sheet came from. Only decided changes anything.
  */
-export function workbookStart(childId: string, result: Pick<PlacementResult, "status" | "start">, history: ChildHistory, snapshot: Snapshot): StartDecision {
-  const skip = noStart(result, history);
-  if (skip !== null || result.start === null) return { write: false, reason: skip ?? "clear" };
-  const { levelId, topicId } = result.start;
-  const first = snapshot.level.id === levelId ? levelOrder(snapshot).find((sheet) => sheet.topic.code === topicId) : undefined;
-  if (!first) return { write: false, reason: "no-topic" };
-  return { write: true, state: { childId, levelId, startSheetId: first.id, levelTestState: "not-due", pagesRequest: "same" } };
-}
-
-/** Why a result writes no start whatever the snapshot holds, or null when it is the child's first placement. */
-function noStart(result: Pick<PlacementResult, "status" | "start">, history: ChildHistory): NoStart | null {
-  if (result.status === "clear" || result.start === null) return "clear";
-  const write = startWrite(history, result.start.levelId);
-  return write === "written" ? null : write === "exists" ? "has-start" : write;
-}
-
-export const START_WRITES = ["written", "exists", "has-start", "has-v2-book", "v1-child"] as const;
-/** What the one write of a start found: it wrote the row, or why it wrote nothing. */
-export type StartWrite = (typeof START_WRITES)[number];
-
-/**
- * The first-start rule. The store applies it again in the same step as its insert, under a lock keyed by the child
- * (record_workbook_start, migration 20261205035842, applies the same rule in SQL), so two first placements of one child
- * cannot both write. A row of the child at the same level is "exists" (a retry), at another level "has-start".
- */
-export function startWrite(history: ChildHistory, levelId: string): StartWrite {
-  if (history.v2Books > 0) return "has-v2-book";
-  if (history.startLevels.includes(levelId)) return "exists";
-  if (history.startLevels.length > 0) return "has-start";
-  if (history.v1Books > 0) return "v1-child";
-  return "written";
-}
+export type StartCommit =
+  | ({ status: "decided"; already: boolean } & StartDecision)
+  | { status: "not-ready" | "no-sheet" | "snapshot-changed" };
 
 /** What recordWorkbookStart reads and writes. The Supabase adapter is workbookStartStore (make-book-server.ts). */
 export interface WorkbookStartStore {
-  family(childId: string): Promise<FamilyCheck>;
-  history(childId: string, parentId: string): Promise<ChildHistory>;
-  /** The newest snapshot of a live level. */
-  snapshot(levelId: string): Promise<LevelSnapshot>;
-  /**
-   * Checks startWrite on what the child has now and inserts the row when it says "written", as one atomic step per child.
-   * Never an update, so a test that finishes twice, or after another, cannot move a start that is written, and two first
-   * placements at different levels cannot give the child two open levels.
-   */
-  insertStart(parentId: string, state: ChildBankState & { startSheetId: string }): Promise<StartWrite>;
+  /** The attempt's stored decision, or null when it has none yet. */
+  decision(attemptId: string): Promise<StartDecision | null>;
+  liveSnapshot(levelId: string): Promise<LiveSnapshot>;
+  /** One transaction under the per-child lock: the rule, the row when it says write, and the attempt's decision. */
+  commit(attemptId: string, sheet: StartSheet | null): Promise<StartCommit>;
 }
 
 export type RecordStartResult =
-  | { status: "written"; levelId: string; startSheetId: string }
-  | { status: "skipped"; reason: NoStart | "exists" | "not-test-family" | "unknown-child" }
+  | ({ status: "decided"; retry: boolean } & StartDecision)
+  | { status: "not-ready" }
   | { status: "refused"; problem: string };
 
-/** Writes the child's start from a finished placement result when it is the child's first placement, else nothing. */
-export async function recordWorkbookStart(store: WorkbookStartStore, childId: string, result: Pick<PlacementResult, "status" | "start">): Promise<RecordStartResult> {
-  if (result.status === "clear" || result.start === null) return { status: "skipped", reason: "clear" };
-  const family = await store.family(childId);
-  if (family.status === "unknown-child") return { status: "skipped", reason: "unknown-child" };
-  if (family.status === "not-test") return { status: "skipped", reason: "not-test-family" };
-  const history = await store.history(childId, family.parentId);
-  const skip = noStart(result, history);
-  if (skip !== null) return { status: "skipped", reason: skip };
-  const read = await store.snapshot(result.start.levelId);
-  if (!read.ok) return { status: "refused", problem: read.problem };
+/** A freeze between the snapshot read and the commit makes the commit read again; this many tries, then it is refused. */
+export const START_TRIES = 3;
+
+/** The start sheet of a result in the level's live snapshot, or why there is none. */
+async function sheetFor(store: WorkbookStartStore, start: TopicRef): Promise<{ sheet: StartSheet } | { problem: string }> {
+  const read = await store.liveSnapshot(start.levelId);
+  if (!read.ok) return { problem: read.problem };
   const bank = validateSnapshot(read.snapshot);
-  if (!bank.ok) return { status: "refused", problem: bank.problems.join(" ") };
-  const decision = workbookStart(childId, result, history, bank.snapshot);
-  if (!decision.write) return { status: "refused", problem: `The live snapshot of the level has no sheet of the start topic ${result.start.topicId}.` };
-  const write = await store.insertStart(family.parentId, decision.state);
-  if (write !== "written") return { status: "skipped", reason: write };
-  return { status: "written", levelId: decision.state.levelId, startSheetId: decision.state.startSheetId };
+  if (!bank.ok) return { problem: bank.problems.join(" ") };
+  const startSheetId = startSheetOf(bank.snapshot, start);
+  if (startSheetId === null) return { problem: `The live snapshot of the level has no sheet of the start topic ${start.topicId}.` };
+  return { sheet: { startSheetId, snapshotHash: read.hash } };
+}
+
+/**
+ * Decides the start of a finished, claimed attempt, once: the stored decision when there is one (a retry), else one
+ * commit. A Clear reads no snapshot. The snapshot is read before the lock and checked again under it; when a freeze came
+ * between, it is read again. When the rule says write but there is no valid sheet, nothing is decided and it is refused.
+ */
+export async function recordWorkbookStart(store: WorkbookStartStore, attempt: { id: string; result: Pick<PlacementResult, "status" | "start"> }): Promise<RecordStartResult> {
+  const known = await store.decision(attempt.id);
+  if (known) return { status: "decided", retry: true, ...known };
+  const start = attempt.result.status === "clear" ? null : attempt.result.start;
+  let problem = "The level kept changing while the start was written.";
+  for (let tries = 0; tries < START_TRIES; tries++) {
+    const found = start === null ? null : await sheetFor(store, start);
+    const sheet = found && "sheet" in found ? found.sheet : null;
+    if (found && "problem" in found) problem = found.problem;
+    const done = await store.commit(attempt.id, sheet);
+    if (done.status === "decided") return { status: "decided", retry: done.already, committed: done.committed, outcome: done.outcome };
+    if (done.status === "not-ready") return { status: "not-ready" };
+    if (done.status === "no-sheet") return { status: "refused", problem: sheet ? "The start sheet is not the first sheet of the start topic." : problem };
+  }
+  return { status: "refused", problem };
 }

@@ -4,16 +4,18 @@ import { randomInt } from "node:crypto";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store } from "./claim-store";
 import type { ParentStartV2Deps } from "./parent-start";
 import { supabaseParentStartV2Store } from "./parent-start-store";
+import type { AttemptStartDeps } from "./start";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string }
+export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; start: AttemptStartDeps }
 
 /** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
@@ -25,6 +27,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     now: Date.now,
     newSeed: () => randomInt(0, 2_147_483_647),
     newToken: generateAttemptToken,
+    start: { store: workbookStartStore(db) },
   };
 }
 
@@ -38,7 +41,9 @@ export function parentStartServerDeps(): ParentStartV2Deps | null {
 /** The claim deps, or null when the secret key is not set. */
 export function claimV2ServerDeps(): ClaimDeps | null {
   const db = adminClient();
-  return db ? { store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)), now: Date.now } : null;
+  if (!db) return null;
+  const attempts = supabaseAssessmentV2Store(db);
+  return { store: supabaseClaimV2Store(db, attempts), now: Date.now, start: { store: workbookStartStore(db), attempts } };
 }
 
 /** The signed-in parent from the verified session (getUser, not the cookie claims), with a parent row, and their email state. */

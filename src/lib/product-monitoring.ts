@@ -33,6 +33,8 @@ export const PRODUCT_EVENTS = {
   "workbook.alert_check_failed": { failure: true, alert: false },
   // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
   "workbook.v2_book_failed": { failure: true, alert: true },
+  // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
+  "workbook.v2_start_failed": { failure: true, alert: true },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }
@@ -44,7 +46,7 @@ const ENUMS: Record<string, readonly string[]> = {
   flag: ["unsafe_request", "safety_concern", "safety_immediate"],
   status: ["pending", "busy", "off", "budget", "price-unverified", "attempts", "unfinished", "terminal", "unavailable"],
   step: ["upload", "send", "check", "marking", "profile", "learning", "note", "history", "safety", "stream", "chat", "voice", "usage", "stack", "schedule", "recovery", "model", "sheet_results", "sheet_results_lookup",
-    "family", "books", "level", "snapshot", "position", "publish", "notice", "claims", "phase"],
+    "family", "books", "level", "snapshot", "position", "publish", "notice", "claims", "phase", "start"],
   product: ["workbook", "parent_dashboard", "marking", "maya", "other"],
 };
 

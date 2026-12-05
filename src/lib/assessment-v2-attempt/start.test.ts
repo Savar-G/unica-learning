@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlacementResult } from "@/lib/assessment-v2";
+import { setProductObserver } from "@/lib/product-monitoring";
+import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { FULL_BOOK_SNAPSHOT } from "@/lib/workbook-v2-publish/full-book";
+import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start-memory";
+import type { WorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start";
+
+vi.mock("server-only", () => ({}));
+
+const { claimAttemptV2 } = await import("./claim");
+const { memoryClaimV2Store } = await import("./claim-store");
+const { memoryAssessmentV2Store } = await import("./memory-store");
+const { readAttempt } = await import("./service");
+const { settleAttemptStart } = await import("./start");
+const { generateAttemptToken, hashAttemptToken } = await import("./token");
+type AttemptV2Row = import("./types").AttemptV2Row;
+type AttemptStartDeps = import("./start").AttemptStartDeps;
+
+// The attempt service decides where Workbook 1 starts once a test is finished and claimed (UNI-364): a parent's own test
+// when it finishes or is next read, a finished test when it is claimed. Rushed attempts (UNI-372) decide nothing here. A
+// failure never changes the test's answer. All data is invented.
+const T0 = Date.parse("2026-12-05T17:00:00.000Z");
+const PARENT = "11111111-1111-4111-8111-111111111111";
+const OTHER_PARENT = "22222222-2222-4222-8222-222222222222";
+const LEVEL = "level-3";
+const PLACED = { status: "placed", start: { levelId: LEVEL, topicId: "3-7" } } as unknown as PlacementResult;
+const CLEAR = { status: "clear", start: null } as unknown as PlacementResult;
+const CLAIM_BODY = { firstName: "Ava", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "okay", help: "parent" } };
+
+let attempts: ReturnType<typeof memoryAssessmentV2Store>;
+let db: MemoryWorkbookStartStore;
+let commits: number;
+let fail: boolean;
+let events: string[];
+
+/** The start store over the attempt store: each commit sees the attempt's row as the database would. */
+const startStore = (): WorkbookStartStore => ({
+  decision: (id) => db.decision(id),
+  liveSnapshot: (levelId) => db.liveSnapshot(levelId),
+  async commit(id, sheet) {
+    commits++;
+    if (fail) throw new Error("the database is unavailable");
+    const row = attempts.attempts.get(id);
+    if (row) db.attempts.set(id, { completed: row.status === "completed", childId: row.childId, parentId: row.parentId, result: row.result, decision: db.attempts.get(id)?.decision ?? null });
+    return db.commit(id, sheet);
+  },
+});
+
+function seed(result: PlacementResult, owner: { parentId: string; childId: string } | null = null): { id: string; token: string } {
+  const id = crypto.randomUUID(), token = generateAttemptToken();
+  const row: AttemptV2Row = {
+    id, accessTokenHash: hashAttemptToken(token), grade: 4, seed: 7, rulesVersion: "r1", rules: { version: "r1" } as unknown as AttemptV2Row["rules"],
+    ladderVersions: [], startedAt: new Date(T0 - 3_600_000).toISOString(), resumeUntil: new Date(T0 + 3_600_000).toISOString(), status: "completed",
+    lastAnswerAt: null, completedAt: new Date(T0).toISOString(), result, flags: { answerCount: 1 } as unknown as AttemptV2Row["flags"],
+    parentId: owner?.parentId ?? null, childId: owner?.childId ?? null, claimedAt: owner ? new Date(T0).toISOString() : null, reportOnly: false,
+  };
+  attempts.attempts.set(id, row);
+  attempts.answers.set(id, []);
+  return { id, token };
+}
+
+beforeEach(() => {
+  attempts = memoryAssessmentV2Store();
+  db = memoryWorkbookStartStore();
+  db.testFamilies.add(PARENT);
+  db.snapshots.set(LEVEL, [structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>]);
+  db.live.add(LEVEL);
+  commits = 0;
+  fail = false;
+  events = [];
+  setProductObserver((event) => { events.push(`${event.code} ${String(event.attributes.step)}`); });
+});
+afterEach(() => setProductObserver(null));
+
+const read = (id: string, caller: { token?: string; parentId?: string }, start: AttemptStartDeps = { store: startStore() }) =>
+  readAttempt({ attemptId: id, ...caller, store: attempts, bankStore: memoryBankStore(), now: () => T0, start });
+
+describe("a parent's own finished test", () => {
+  it("decides its start when it is next read after a lost response, and only reads the decision after that", async () => {
+    const childId = crypto.randomUUID();
+    const { id } = seed(PLACED, { parentId: PARENT, childId });
+    expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(db.rows).toEqual([{ childId, levelId: LEVEL, startSheetId: "times-facts-3", levelTestState: "not-due", pagesRequest: "same" }]);
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+    await read(id, { parentId: PARENT });
+    expect(commits).toBe(1);
+  });
+
+  it("never fails the test's answer when the start write fails, and reports the step only", async () => {
+    fail = true;
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(events).toEqual(["workbook.v2_start_failed start"]);
+    expect(await db.decision(id)).toBeNull();
+    // The next read tries again.
+    fail = false;
+    await read(id, { parentId: PARENT });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+  });
+
+  it("reports a refused start (no live snapshot) and decides nothing", async () => {
+    db.live.delete(LEVEL);
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(events).toEqual(["workbook.v2_start_failed snapshot"]);
+    expect(await db.decision(id)).toBeNull();
+  });
+});
+
+describe("a finished test that is claimed", () => {
+  const claim = (attempt: { id: string; token: string }, parentId = PARENT, start: AttemptStartDeps = { store: startStore() }) => {
+    const store = memoryClaimV2Store(attempts);
+    return claimAttemptV2({
+      attemptId: attempt.id, token: attempt.token, parentId, emailVerified: true, body: CLAIM_BODY, store, now: () => T0,
+      start: { ...start, attempts },
+    });
+  };
+
+  it("decides nothing before the claim, then writes the start once when it is claimed; a claim again reads it", async () => {
+    const attempt = seed(PLACED);
+    await read(attempt.id, { token: attempt.token });
+    expect(commits).toBe(0);
+    const claimed = await claim(attempt);
+    expect(claimed).toMatchObject({ ok: true, alreadyClaimed: false });
+    expect(db.rows.map((r) => [r.childId, r.startSheetId])).toEqual([[claimed.ok && claimed.childId, "times-facts-3"]]);
+    expect(await db.decision(attempt.id)).toEqual({ committed: true, outcome: "written" });
+    expect(await claim(attempt)).toMatchObject({ ok: true, alreadyClaimed: true });
+    expect(commits).toBe(1);
+  });
+
+  it("writes nothing for a Clear or a family outside the v2 test group, and records it", async () => {
+    const clear = seed(CLEAR);
+    await claim(clear);
+    expect(await db.decision(clear.id)).toEqual({ committed: false, outcome: "clear" });
+    const outside = seed(PLACED);
+    await claim(outside, OTHER_PARENT);
+    expect(await db.decision(outside.id)).toEqual({ committed: false, outcome: "not-test-family" });
+    expect(db.rows).toEqual([]);
+  });
+
+  it("decides nothing for a rushed test (UNI-372 writes its start on a finished retake or an accepted checkout)", async () => {
+    const attempt = seed(PLACED);
+    expect(await claim(attempt, PARENT, { store: startStore(), isRushed: () => true })).toMatchObject({ ok: true });
+    expect(commits).toBe(0);
+    expect(await db.decision(attempt.id)).toBeNull();
+    expect(db.rows).toEqual([]);
+  });
+});
+
+describe("settleAttemptStart", () => {
+  it("does nothing without the start deps, or for an attempt that is not finished and claimed", async () => {
+    const owned = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    const stored = (await attempts.readAttempt(owned.id))!;
+    expect(await settleAttemptStart(undefined, stored)).toBeNull();
+    expect(await settleAttemptStart({ store: startStore() }, null)).toBeNull();
+    expect(await settleAttemptStart({ store: startStore() }, { ...stored, attempt: { ...stored.attempt, status: "in_progress" } })).toBeNull();
+    expect(await settleAttemptStart({ store: startStore() }, { ...stored, attempt: { ...stored.attempt, childId: null, parentId: null } })).toBeNull();
+    expect(commits).toBe(0);
+    expect(await settleAttemptStart({ store: startStore() }, stored)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+  });
+});

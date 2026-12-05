@@ -13,8 +13,7 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesReque
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { serverDeps } from "./server";
-import type { FamilyCheck } from "./types";
-import { START_WRITES, type StartWrite, type WorkbookStartStore } from "./workbook-start";
+import { START_OUTCOMES, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
 /** The most test families one read takes. More is a fault, never a silent cut. */
 const TEST_FAMILIES_MAX = 200;
@@ -53,6 +52,20 @@ const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "sh
 function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
   if (!(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
   return value as T;
+}
+
+/** The newest snapshot of a live level with its content hash, the snapshot makeBook plans a new book from. */
+async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string): Promise<LiveSnapshot> {
+  const bank = supabaseBankStore(db);
+  const [level, metas] = await Promise.all([
+    db.from("bank_levels").select("status").eq("id", levelId).maybeSingle(),
+    bank.readSnapshots(levelId),
+  ]);
+  if (level.error) throw new Error("next v2 book: level status read");
+  const meta = level.data?.status === "live" ? metas.at(-1) : undefined;
+  if (!meta) return { ok: false, problem: "The child's level has no live snapshot." };
+  const read = await readSnapshot(bank, meta.id);
+  return read.ok ? { ok: true, snapshot: read.snapshot, hash: read.hash } : { ok: false, problem: read.problem };
 }
 
 export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
@@ -95,15 +108,8 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
     async snapshot(levelId, contentHash) {
       if (contentHash !== undefined) return reservedSnapshot(contentHash);
       if (levelId === null) throw new Error("next v2 book: no level to read");
-      const [level, metas] = await Promise.all([
-        db.from("bank_levels").select("status").eq("id", levelId).maybeSingle(),
-        bank.readSnapshots(levelId),
-      ]);
-      if (level.error) throw new Error("next v2 book: level status read");
-      const meta = level.data?.status === "live" ? metas.at(-1) : undefined;
-      if (!meta) return { ok: false, problem: "The child's level has no live snapshot." };
-      const read = await readSnapshot(bank, meta.id);
-      return read.ok ? { ok: true, snapshot: read.snapshot } : { ok: false, problem: read.problem };
+      const read = await liveLevelSnapshot(db, levelId);
+      return read.ok ? { ok: true, snapshot: read.snapshot } : read;
     },
     results: supabaseBookStore(db),
     async resultsCurrent(childId, parentId) {
@@ -175,32 +181,43 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
   };
 }
 
+const START_ANSWERS = { not_ready: "not-ready", no_sheet: "no-sheet", snapshot_changed: "snapshot-changed" } as const;
+const isRow = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The stored start decision of an attempt row; a half-written or unknown one is a broken contract and throws. */
+function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
+  if (committed === null && outcome === null) return null;
+  if (typeof committed !== "boolean") throw new Error("workbook start: the stored decision is malformed");
+  return { committed, outcome: oneOf<StartOutcome>(START_OUTCOMES, String(outcome), "start outcome") };
+}
+
 /**
- * What recordWorkbookStart (UNI-325) reads and its one write. `family` is the publish store's test-family check, so only a
- * test family is written. The write is record_workbook_start: under a lock keyed by the child it checks the first-start
- * rule again and inserts the row in one transaction, so a row that is there already stays as it is.
+ * What recordWorkbookStart (UNI-325, UNI-364) reads and its one write. The write is assessment_v2_commit_start (migration
+ * 20261205230338_workbook_start_once): under the attempt's and the child's row locks it applies the start rule, takes the
+ * bank lock to check the sheet against the live snapshot, inserts the row and records the attempt's decision, in one
+ * transaction.
  */
-export function workbookStartStore(db: SupabaseClient<Database>, family: (childId: string) => Promise<FamilyCheck>): WorkbookStartStore {
-  const source = nextBookSource(db);
+export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {
-    family,
-    async history(childId, parentId) {
-      const [books, levels] = await Promise.all([
-        db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).limit(1000),
-        source.levels(childId, parentId),
-      ]);
-      if (books.error || !books.data) throw new Error("workbook start: workbooks read");
-      const v2Books = books.data.filter((b) => b.generator === "v2").length;
-      return { v1Books: books.data.length - v2Books, v2Books, startLevels: levels.map((level) => level.levelId) };
+    async decision(attemptId) {
+      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome").eq("id", attemptId).maybeSingle();
+      if (error) throw new Error("workbook start: decision read");
+      return data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
     },
-    snapshot: (levelId) => source.snapshot(levelId),
-    async insertStart(parentId, state) {
-      const { data, error } = await db.rpc("record_workbook_start", {
-        p_child: state.childId, p_parent: parentId, p_level: state.levelId, p_start_sheet: state.startSheetId,
-        p_level_test_state: state.levelTestState, p_pages_request: state.pagesRequest,
+    liveSnapshot: (levelId) => liveLevelSnapshot(db, levelId),
+    async commit(attemptId, sheet) {
+      const { data, error } = await db.rpc("assessment_v2_commit_start", {
+        p_attempt_id: attemptId, p_start_sheet: sheet?.startSheetId ?? null, p_snapshot_hash: sheet?.snapshotHash ?? null,
       });
-      if (error || typeof data !== "string") throw new Error("workbook start: start write");
-      return oneOf<StartWrite>(START_WRITES, data, "start write");
+      if (error || !isRow(data)) throw new Error("workbook start: start write");
+      if (data.status === "decided") {
+        const decision = startDecisionOf(data.committed, data.outcome);
+        if (!decision || typeof data.already !== "boolean") throw new Error("workbook start: start write answered no decision");
+        return { status: "decided", already: data.already, ...decision };
+      }
+      const status = Object.hasOwn(START_ANSWERS, String(data.status)) ? START_ANSWERS[String(data.status) as keyof typeof START_ANSWERS] : null;
+      if (!status) throw new Error("workbook start: start write gave an unknown answer");
+      return { status };
     },
   };
 }
