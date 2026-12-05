@@ -1,8 +1,10 @@
 // The parent's report of a v2 placement test (UNI-323), in the same report card as the v1 report (report.css): the
 // header table, the grainy band with the starting point, then rows with the title on the left. A server component.
-// Its words come from src/lib/assessment-v2-report/view.ts; it never shows the team-only flags.
+// Its words come from src/lib/assessment-v2-report/view.ts; it never shows the team-only flags. `next` is the purchase
+// step (UNI-324), which the page passes only when the report offers Workbook 1: never for a "Clear" child.
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
 import { BRAND } from "@/lib/site";
 import "./report.css";
 
@@ -29,7 +31,7 @@ function Row({ id, title, note, children }: { id: string; title: string; note?: 
   );
 }
 
-export function V2ReportCard({ view }: { view: V2ReportView }) {
+export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactNode }) {
   return (
     <article className="rpt" aria-labelledby="rpt-title">
       <header className="rpt-head">
@@ -89,6 +91,7 @@ export function V2ReportCard({ view }: { view: V2ReportView }) {
           ))}
         </ul>
       </Row>
+      {next && <Row id={NEXT_STEP_ANCHOR} title="Next step">{next}</Row>}
       <p className="rpt-meta">{view.factsLine} · {view.dateLabel}</p>
     </article>
   );

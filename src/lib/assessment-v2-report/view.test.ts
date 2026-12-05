@@ -12,6 +12,7 @@ const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
 const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
+const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
 const { frozenBank } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
@@ -436,6 +437,73 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
   return { outcome: placementResult(state), asked };
 }
 
+/** R6 and R4: every country x v1 province pair, with the purchase step the report and the card routes must agree on. */
+const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
+const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
+  country, province,
+  country === "US" ? { kind: "none", reason: "no-price" } as const
+    : country === "CA" || (province !== null && province !== "other") ? CAD_STEP : { kind: "none", reason: "no-region" } as const,
+] as const));
+
+describe("v2Purchase", () => {
+  const CAD_ONLY = PLAN_PRICES;
+  const WITH_USD = { CAD: 79.99, USD: 59 };
+  const regions = [
+    ["British Columbia", { country: "CA", province: "BC" }],
+    ["another province", { country: "CA", province: "other" }],
+    ["a US state", { country: "US", province: "other" }],
+  ] as const;
+
+  it("has no USD price: US price and shipping wait for a founder (R4)", () => {
+    expect(PLAN_PRICES.USD).toBeNull();
+    expect(PLAN_PRICES.CAD).toBe(79.99);
+  });
+
+  // R1: 3 regions x 2 outcomes. With a USD price every region reaches the step, so the region never closes it; with the
+  // real prices only the missing USD price stops a US family.
+  it.each(regions.flatMap(([place, region]) => (["placed", "early-sign"] as const).map((status) => [place, status, region] as const)))("opens the step in %s for a %s child", (_place, status, region) => {
+    const currency = region.country === "US" ? "USD" : "CAD";
+    expect(v2Purchase({ status, reportOnly: false, ...region }, WITH_USD)).toEqual({ kind: "purchase", currency, monthly: WITH_USD[currency] });
+    expect(v2Purchase({ status, reportOnly: false, ...region }, CAD_ONLY)).toEqual(currency === "USD" ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly: 79.99 });
+  });
+
+  it("opens the card page for a CAD purchase only", () => {
+    expect(opensCardPage({ kind: "purchase", currency: "CAD", monthly: 79.99 })).toBe(true);
+    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 59 })).toBe(false);
+    expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
+  });
+
+  // R2: a Clear child never gets the step, in any region, whatever the prices and the other inputs.
+  it("never opens the step for a Clear child", () => {
+    fc.assert(fc.property(
+      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
+      (country, province, reportOnly, usd) => {
+        expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
+      },
+    ));
+  });
+
+  it("reads a result with no start topic as Clear, as the report does", () => {
+    const child = { country: "CA", province: "BC" };
+    expect(attemptPurchase({ result: { status: "placed", start: null }, reportOnly: false }, child)).toEqual({ kind: "none", reason: "clear" });
+    expect(attemptPurchase({ result: { status: "early-sign", start: ref("4", 7) }, reportOnly: false }, child)).toEqual({ kind: "purchase", currency: "CAD", monthly: 79.99 });
+  });
+
+  it.each([
+    [{ country: "CA", province: null }, "CAD"], [{ country: null, province: "ON" }, "CAD"], [{ country: "US", province: "other" }, "USD"],
+    [{ country: null, province: "other" }, null], [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
+  ] as const)("names the currency of %j: %s", (child, currency) => {
+    expect(purchaseCurrency(child)).toBe(currency);
+    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
+  });
+
+  // R6: CAD needs positive evidence. The Add child form saves a v1 province and no country, so (null, "other") may be a
+  // US family: no region, no step. The reviewer's case is the row (null, "other").
+  it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
+    for (const status of ["placed", "early-sign"] as const) expect(v2Purchase({ status, reportOnly: false, country, province })).toEqual(purchase);
+  });
+});
+
 describe("the report of a real engine run", () => {
   it("calls a level mastered after a 4-of-5 check 'passed the checks', never 'all right'", () => {
     // Knows up to Level 7, but misses the first question of each Level 7 topic: the probe fails, then every key topic
@@ -489,7 +557,7 @@ describe("buildV2ReportFromStore", () => {
   const PARENT = "parent-1";
   const CHILD: V2ReportChild = { firstName: "Leah", province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null };
 
-  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; child?: V2ReportChild } = {}) {
+  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild> } = {}) {
     const ladder = await readLadder(bank);
     if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
     const store = memoryAssessmentV2Store();
@@ -499,8 +567,9 @@ describe("buildV2ReportFromStore", () => {
     });
     const [low, high] = ladder.versions;
     const topicOf = (levelId: string, n: number) => ({ levelId, topicId: `${ladder.versions.find((v) => v.levelId === levelId)!.levelName}-${n}` });
+    const outcome = over.outcome ?? "placed";
     const placement: PlacementResult = {
-      rulesVersion: "v2-test", status: "placed", start: topicOf(high.levelId, 8), cutStep: null, rootCauseStatus: "checked",
+      rulesVersion: "v2-test", status: outcome, start: outcome === "clear" ? null : topicOf(high.levelId, 8), cutStep: null, rootCauseStatus: "checked",
       gapTopics: [{ ...topicOf(low.levelId, 7), source: "builds-on", explains: topicOf(high.levelId, 8) }],
       levelEvidence: [{ levelId: low.levelId, state: "not-assessed" }, { levelId: high.levelId, state: "not-passed" }], topicStates: [], levels: [], answers: [],
     };
@@ -510,11 +579,11 @@ describe("buildV2ReportFromStore", () => {
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
     await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags });
     const row = store.attempts.get(id)!;
-    store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: true });
+    store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: over.reportOnly ?? true });
     const reads: [string, string][] = [];
     const childReader = async (parentId: string, childId: string) => {
       reads.push([parentId, childId]);
-      return parentId === PARENT && childId === "child-1" ? over.child ?? CHILD : null;
+      return parentId === PARENT && childId === "child-1" ? { ...CHILD, ...over.child } : null;
     };
     return { store, id, childReader, reads, low, high };
   }
@@ -538,6 +607,39 @@ describe("buildV2ReportFromStore", () => {
     expect(view.factsLine).toBe("2 questions answered · about 2 min");
     expect(view.reportOnlyNote).not.toBeNull();
     expect(JSON.stringify(view)).not.toMatch(/tooFast|away/i);
+  });
+
+  // UNI-324 R1, R2, R4: the purchase step of each region and outcome, as the report page and the card routes read it.
+  it.each([
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "none", reason: "no-price" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "none", reason: "no-price" }],
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "clear", { kind: "none", reason: "clear" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "clear", { kind: "none", reason: "clear" }],
+  ] as const)("gives a child in %s (%s) the purchase step %j", async (_place, child, outcome, purchase) => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, outcome, child });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual(purchase);
+    expect(loaded.report.view.status).toBe(outcome);
+  });
+
+  it.each(REGION_GRID)("loads the report of a child in country %s, province %s with the step %j (R6)", async (country, province, purchase) => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, child: { country, province, subdivision: null } });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual(purchase);
+    expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
+  });
+
+  it("gives a check-in for a child who has a v2 book no purchase step", async () => {
+    const { store, id, childReader } = await seeded({ reportOnly: true });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual({ kind: "none", reason: "report-only" });
   });
 
   it.each([
