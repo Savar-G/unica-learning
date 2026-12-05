@@ -3,7 +3,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
-import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 
@@ -91,10 +91,11 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
   return { ink, areas };
 }
 
-function tokenRegions(make: MakeRegion, place: TokenPlace, { face }: LaidOut): Region[] {
+function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
   // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
-  const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? place.slot : undefined;
+  const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y } : place.slot;
+  const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
   const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, place.textSize, mathRoom);
   const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
   return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];

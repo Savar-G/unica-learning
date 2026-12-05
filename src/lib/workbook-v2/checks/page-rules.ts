@@ -6,7 +6,7 @@ import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-prin
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
-import { notationText } from "../notation";
+import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 
@@ -78,6 +78,12 @@ function checkInk(page: PageModel, tell: Tell): void {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
     if (region.ink.some((i) => i.color !== "black" && !(region.role === "graph" && i.kind === "fill" && i.color === "graph-grey"))) tell(`${regionName(region)} has ink that is not black`);
     region.ink.forEach((ink, i) => {
+      const notation = ink.kind === "math" ? [ink.notation] : ink.kind === "flow" ? ink.tokens.flatMap((token) => token.notation ?? []) : [];
+      for (const node of notation) {
+        const read = readNotation(node);
+        if (!read.ok) tell(`${regionName(region)} has invalid notation: ${read.problem}`);
+        else if (notationNumbers(read.notation).some((number) => !/^\d+(?:\.\d+)?$/.test(number))) tell(`${regionName(region)} has an unfilled notation number`);
+      }
       const printed = textOf(ink);
       if (printed === null) return;
       if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
@@ -340,7 +346,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas)) tell(`question ${item.number}: ${problem}`);
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item))) tell(`question ${item.number} ${problem}`);
+  const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  const align = templateFamily(page.template) === "fractions" ? "right" : "center";
+  if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
+    tell(`question ${item.number} must give its notation the height of its equation row`);
+  }
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, tell);
 }

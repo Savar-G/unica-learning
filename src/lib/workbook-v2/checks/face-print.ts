@@ -29,6 +29,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. */
 interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation; size?: number }
 export interface Area { answer: Rect; reach: Rect }
+export interface EquationRoom { height: number; align: "center" | "right" }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, rect: { x, y, w, h }, align });
@@ -73,7 +74,7 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
  * The tokens stand side by side, an area with its reach, and the texts before the first area may stand a little before it.
  * Every second token is a sign and the others are numbers: the signs have one width, and so do the numbers.
  */
-function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region): Print[] {
+function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region, room: EquationRoom): Print[] {
   const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
   const isText = tokens.map((t) => !("blank" in t));
   const widths = [0, 1].map((odd) => Math.max(...tokens.flatMap((_, i) => (isText[i] && i % 2 === odd ? [printed[isText.slice(0, i).filter(Boolean).length]?.rect.w ?? 0] : [0]))));
@@ -91,8 +92,8 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
     if ("blank" in t) return [];
     const print = tokenBeside(t, leftOf(i), widths[i % 2], anchor.answer);
     if (!("notation" in t)) return [print];
-    const { h } = question.rect;
-    return [{ ...print, rect: { ...print.rect, y: middle(anchor.answer) - h / 2, h }, size: PRINT_RULES.equationNotationSize }];
+    const { height: h, align } = room;
+    return [{ ...print, rect: { ...print.rect, y: middle(anchor.answer) - h / 2, h }, align, size: PRINT_RULES.equationNotationSize }];
   });
 }
 
@@ -163,13 +164,13 @@ function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<strin
   ];
 }
 
-function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean): Print[] {
+function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean, room: EquationRoom): Print[] {
   if (face.kind === "story") return storyPrint(face, areas, question.rect);
   if (face.kind === "column") return columnPrint(face, question.rect);
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
-  return face.kind === "equation" ? equationPrint(face.tokens, areas, question) : sequencePrint(face.tokens, areas, question.rect, isBelow);
+  return face.kind === "equation" ? equationPrint(face.tokens, areas, question, room) : sequencePrint(face.tokens, areas, question.rect, isBelow);
 }
 
 const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => JSON.stringify(a.map((t) => [t.kind, t.pieces])) === JSON.stringify(b.map((t) => [t.kind, t.pieces]));
@@ -189,9 +190,9 @@ const isPrint = ({ text: wanted, rect, align, outline, flow, notation, size }: P
 const round = (n: number) => Math.round(n * 100) / 100;
 
 /** What a question does not print of its face, and what it prints more. `areas` are its answer areas by their parts. */
-export function printProblems(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean): string[] {
+export function printProblems(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean, room: EquationRoom): string[] {
   const left = [...question.ink];
-  const missing = facePrint(face, question, areas, isBelow).flatMap((wanted) => {
+  const missing = facePrint(face, question, areas, isBelow, room).flatMap((wanted) => {
     const found = left.findIndex((ink) => isPrint(wanted, ink));
     if (found >= 0) left.splice(found, 1);
     const { x, y, w, h } = wanted.rect;

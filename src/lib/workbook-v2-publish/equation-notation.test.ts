@@ -6,12 +6,12 @@ import { runScanCrops } from "../scan-crops";
 import { memoryScanCropStore } from "../scan-crops-memory";
 import { regionsProblem } from "../workbook-print-contract";
 import { printedPixels } from "../workbook-print-layout";
-import { planBook } from "../workbook-v2/build/build-book";
-import { checkLayout } from "../workbook-v2/checks/layout-check";
+import { buildBook, wholeBook } from "../workbook-v2/build/build-book";
 import { checkPage } from "../workbook-v2/checks/page-rules";
 import { printedAnswerProblem, questionRows, regionsByItem } from "../workbook-v2/checks/printed-answers";
-import { ENGINE_VERSION, PRINT_RULES, type BookItem, type Notation } from "../workbook-v2/contract";
+import { PRINT_RULES, type Notation } from "../workbook-v2/contract";
 import type { MathInk } from "../workbook-v2/checks/texts";
+import type { Renderer, Rendering } from "../workbook-v2/renderer";
 import { itemRegions } from "../workbook-v2/layout/build-pages";
 import { TEMPLATES } from "../workbook-v2/layout/templates";
 import { SHAPES } from "../workbook-v2/shapes";
@@ -43,7 +43,7 @@ const mixedSubtraction: Notation = {
     { kind: "sign", sign: "−" }, stacked("1", "4"),
   ],
 };
-const EXPRESSION_TEMPLATE = "expressions-1x10";
+const INTEGRAL_FIXTURE = "3/2 + 1/2";
 const variable = { kind: "var", name: "x" } as const;
 const integral: Notation = { kind: "integral", lower: number("0"), upper: number("2"), body: variable, variable };
 
@@ -59,15 +59,28 @@ it.each([
   });
 });
 
+it("fits notation in the prompt band above a coordinate grid", () => {
+  const place = TEMPLATES.get("line-graphs-1x3")?.sides.front.places[0];
+  if (!place || !("graph" in place)) throw new Error("Missing the graph template");
+  const regions = itemRegions(place, {
+    id: "graph-notation", number: 1, shape: "graph.line-grid", question: { rising: 1, falling: 3 },
+    face: expressionFace(stacked("7", "2")), answer: { parts: [{ name: "answer", kind: "solution-pair", value: "(1, 2)" }] },
+  }, (name) => name);
+  const question = regions.find((region) => region.role === "question");
+  expect(question?.ink[0]).toMatchObject({ kind: "math", rect: { y: place.slot.y, h: place.graph.y - place.slot.y } });
+  expect(question && question.rect.y + question.rect.h).toBeCloseTo(place.graph.y);
+  expect(regions.find((region) => region.role === "graph")).toBeDefined();
+});
+
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("typed notation on an equation face", () => {
-  it("prints grouped fractions and a bounded integral with the same answer areas as the scan contract", async () => {
+  it.each([["expressions-1x10", "center"], ["fractions-1x8", "right"]] as const)("prints and scans equations in %s", async (template, align) => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
       sheets: CONFORMANCE_SNAPSHOT.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
         ...sheet, front: {
-          instruction: "Find the value.", template: EXPRESSION_TEMPLATE,
+          instruction: "Find the value.", template,
           rows: [
-            { id: "integral-slot", shape: fractionExpression.id, items: 1, limits: { expressions: ["3/2 + 1/2"] } },
+            { id: "integral-slot", shape: fractionExpression.id, items: 1, limits: { expressions: [INTEGRAL_FIXTURE] } },
             { id: "mixed-subtraction", shape: fractionExpression.id, items: 1, limits: { expressions: [SUBTRACTION] } },
             { id: "grouped-fraction", shape: fractionExpression.id, items: 1, limits: { expressions: [EXPRESSION] } },
           ],
@@ -81,7 +94,14 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 1 };
     const shapes = new Map(SHAPES).set(fractionExpression.id, {
       ...fractionExpression,
+      solveAgain(rows: Parameters<typeof fractionExpression.solveAgain>[0]) {
+        // The integral shape is a fixture. Its fixed answer is 2.
+        return rows.length === 1 && rows[0] === "∫[0,2] x dx=□"
+          ? fractionExpression.solveAgain([`${INTEGRAL_FIXTURE}=□`])
+          : fractionExpression.solveAgain(rows);
+      },
       face(question: Parameters<typeof fractionExpression.face>[0]) {
+        if (question.expression === INTEGRAL_FIXTURE) return expressionFace(integral);
         if (question.expression === EXPRESSION) return expressionFace(grouped);
         if (question.expression === SUBTRACTION) return expressionFace(mixedSubtraction);
         return fractionExpression.face(question);
@@ -90,31 +110,24 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const folder = mkdtempSync(join(tmpdir(), "workbook-v2-equation-notation-"));
     try {
       const renderer = await quickRenderer(folder);
-      const book = planBook({ snapshot, book: allocation.allocation.book }, shapes);
-      if (!book.ok) throw new Error(book.problems.join("\n"));
-      const item = book.items.find((i) => i.rowId === "grouped-fraction");
-      const mixed = book.items.find((i) => i.rowId === "mixed-subtraction");
-      const integralSlot = book.items.find((i) => i.rowId === "integral-slot");
-      const template = TEMPLATES.get(EXPRESSION_TEMPLATE);
-      if (!item || !mixed || !integralSlot || !template) throw new Error("Fixture is missing an equation slot");
-      // The integral generator is still being built. Use a fixture with a known answer.
-      const integralItem: BookItem = { ...integralSlot,
-        shape: "integral.definite", shapeVersion: 1, question: { lower: 0, upper: 2, integrand: "x" },
-        face: expressionFace(integral), answer: { parts: [{ name: "answer", kind: "fraction", value: "2" }] },
-        steps: [{ text: "2", marks: [] }],
+      const renders: Rendering[] = [];
+      const recorded: Renderer = {
+        ...renderer,
+        async render(pages) {
+          const drawing = await renderer.render(pages);
+          renders.push(drawing);
+          return drawing;
+        },
       };
-      const items = book.items.map((one) => one === integralSlot ? integralItem : one);
-      const pages = book.pages.map((page) => ({
-        ...page, regions: [
-          ...page.regions.filter((region) => region.item !== integralItem.id),
-          ...(page === book.pages[0] ? itemRegions(
-            template.sides[page.side].places[integralItem.number - 1], integralItem, (name) => `${page.id}/${name}`,
-          ) : []),
-        ],
-      }));
-      const printed = await renderer.render(pages);
-      expect(pages.flatMap((page) => checkPage(page, items))).toEqual([]);
-      expect(checkLayout({ pages, items, drawn: printed, wholeBook: true })).toEqual([]);
+      const built = await buildBook({ snapshot, book: allocation.allocation.book }, recorded, wholeBook(allocation.allocation.pagesPerDay), shapes);
+      if (built.status !== "built") throw new Error(JSON.stringify(built));
+      const { items } = built;
+      const item = items.find((i) => i.rowId === "grouped-fraction");
+      const mixed = items.find((i) => i.rowId === "mixed-subtraction");
+      const integralItem = items.find((i) => i.rowId === "integral-slot");
+      const [printed] = renders;
+      if (!item || !mixed || !integralItem || !printed) throw new Error("Fixture is missing an equation slot or render");
+      const pages = built.pages.map(({ model }) => model);
       const regions = regionsByItem(pages);
       const own = regions.get(item.id) ?? [];
       const question = own.find((region) => region.role === "question");
@@ -122,6 +135,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       const [math, equals] = question?.ink ?? [];
       if (math?.kind !== "math" || !slot || !question) throw new Error("Missing the equation's notation cell");
       expect(math.notation).toEqual(grouped);
+      expect(math.align).toBe(align);
       expect(math.rect).toMatchObject({ y: slot.rect.y, h: slot.rect.h });
       expect(equals?.rect.h).toBe(PRINT_RULES.textHeight);
       const measured = printed.texts.filter((text) => text.flow === null && text.notation !== undefined);
@@ -140,18 +154,20 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       expect(printedAnswerProblem(mixed, regions.get(mixed.id) ?? [], shapes)).toBeNull();
       const wrong = stacked("2", "5");
       const tamper = (changes: Partial<MathInk>) => ({ ...question, ink: [{ ...math, ...changes }, ...question.ink.slice(1)] });
-      for (const changes of [{ notation: wrong }, { align: "right" }, { size: math.size + 1 }] satisfies Partial<MathInk>[]) {
+      const otherAlign = align === "center" ? "right" : "center";
+      for (const changes of [{ notation: wrong }, { align: otherAlign }, { size: math.size + 1 }] satisfies Partial<MathInk>[]) {
         const page = { ...pages[0], regions: pages[0].regions.map((region) => region === question ? tamper(changes) : region) };
         expect(checkPage(page, items)).toEqual(expect.arrayContaining([expect.stringContaining('must print "(2⁄5 + 1⁄10) × 3"')]));
       }
       expect(printedAnswerProblem(item, own.map((region) => region === question ? tamper({ notation: wrong }) : region), shapes))
         .toEqual({ rows: ["2⁄5=□"], problem: "the printed question cannot be read as frac.expression" });
-      const { payload } = writeBook({
-        status: "built",
-        record: { ...renderer.identity, engine: ENGINE_VERSION, bookId: book.bookId, snapshot: book.snapshot, inputHash: book.inputHash },
-        pdf: printed.pdf, pages: pages.map((model, index) => ({ model, image: printed.images[index] })),
-        positions: printed.positions, items, notices: book.notices,
-      }, allocation);
+      const changedQuestion = (changed: typeof question) => ({ ...pages[0], regions: pages[0].regions.map((region) => region === question ? changed : region) });
+      expect(checkPage(changedQuestion(tamper({ notation: number("[a]") })), items))
+        .toEqual(expect.arrayContaining([expect.stringContaining("has an unfilled notation number")]));
+      const short = { y: math.rect.y + (math.rect.h - PRINT_RULES.textHeight) / 2, h: PRINT_RULES.textHeight };
+      expect(checkPage(changedQuestion({ ...tamper({ rect: { ...math.rect, ...short } }), rect: { ...question.rect, ...short } }), items))
+        .toEqual(expect.arrayContaining([expect.stringContaining("must give its notation the height of its equation row")]));
+      const { payload } = writeBook(built, allocation);
       const model = pages[0];
       const image = payload.pages[0].image;
       for (const [equation, prompt, answerValue] of [

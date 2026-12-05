@@ -5,6 +5,7 @@ import type { Answer, Face, Ink, Side } from "../contract";
 import { itemRegions } from "../layout/build-pages";
 import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
 import type { MathInk, TextInk } from "../checks/texts";
+import { fillNotation } from "../notation";
 import { formsOf } from "../shapes/shape";
 
 /** A text in the place of one rectangle, as a problem names it. */
@@ -72,7 +73,12 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
       template.sides[side].places.forEach((place, at) => {
         printed(place, group, at + 1).forEach(({ name, ink }, i) => {
           if (ink.kind === "math") {
-            texts.push({ side, name, ink });
+            if (row.shape.list) texts.push({ side, name, ink });
+            else for (const digit of DIGITS) {
+              const notation = fillNotation(ink.notation, (text) => text.replace(/\d/g, digit));
+              if (typeof notation === "string") problems.push(notation);
+              else texts.push({ side, name, ink: { ...ink, notation } });
+            }
             return;
           }
           // The list has the texts themselves. A text that stands for others leaves room for what their digits add.
