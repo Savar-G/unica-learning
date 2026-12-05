@@ -5,6 +5,7 @@ import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
+import { quadraticFactorFacts } from "./registrations/quadratic-factor";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
@@ -121,4 +122,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rightTriangleFacts,
   triangleDistanceFacts,
   quadraticFormulaFacts,
+  quadraticFactorFacts,
 ];
