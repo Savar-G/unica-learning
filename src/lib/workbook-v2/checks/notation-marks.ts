@@ -25,7 +25,8 @@ const AXIS = 0.258;
  * The line by which the PDF check finds a text of the math font in the box of its notation: its baseline, or the axis for a
  * sign. The box is round the ink, so it can end above the baseline of a − under a fraction bar.
  */
-export const inkLine = ({ text, y, size }: { text: string; y: number; size: number }): number => ([...text].every((c) => SIGN_MARKS.has(c)) ? y - AXIS * size : y);
+export const inkLine = ({ text, y, size }: { text: string; y: number; size: number }): number => (isSign(text) ? y - AXIS * size : y);
+const isSign = (text: string) => [...text].every((c) => SIGN_MARKS.has(c));
 
 /**
  * The italic letters that the math font draws for the letters of notation: Latin (U+1D434 to U+1D467, with U+210E for h)
@@ -172,10 +173,18 @@ const BAR_WEIGHT = 0.034;
 const BAR_HEAVY = 0.136;
 /**
  * How far below the paint of its bar the baseline of each character under a fraction bar or a root stands at the least, as
- * a part of the size of that character. Over the drawings it stood at least 0.44 of that size below it (a − alone on the
- * top of a fraction under the bar; a digit 0.73), so a bar whose paint reaches down over the characters under it is refused.
+ * a part of the size of that character, when it is not a sign (SIGN_CLEAR). Over the drawings a digit stood at least 0.73
+ * of its size below it, so a bar whose paint reaches down over the characters under it is refused.
  */
 const UNDER_BAR = 0.3;
+/**
+ * How far from the paint of a bar the axis of a sign stands at the least, on its side, as a part of the size of the sign:
+ * above a bar and below it. Typst sets the parts of a fraction and what is under a root by the box round their ink, and
+ * the axis is in the middle of the ink of a sign, so a sign is placed against a bar by its axis, not its baseline. Over the
+ * drawings the axis of a sign stood at least 0.226 of its size from the paint (a − under a root; above a bar 0.245, below
+ * one 0.261): the baseline of a − in the top of a fraction above another bar can be below the paint of that bar.
+ */
+const SIGN_CLEAR = 0.1;
 /**
  * Where the index of a root stands, as parts of the size of its sign: its right side left of the right side of the sign
  * (where the sign goes up to the bar) by 0.2 at the least, and its baseline above the lowest baseline under the root by
@@ -185,12 +194,13 @@ const INDEX_LEFT = 0.2;
 const INDEX_RISE = 0.15;
 
 /**
- * The lines that letters stand on, the left and right ends, the size of the letters and the width of the strokes, of the
- * inks of one mark. A stroke stands where it is drawn, and has no size.
+ * The lines that letters stand on, the lines by which they stand against a bar (`inkLine`: the axis for a sign), the left
+ * and right ends, the size of the letters and the width of the strokes, of the inks of one mark, and whether all its texts
+ * are signs. A stroke stands where it is drawn, and has no size.
  */
-function placeOf(inks: readonly PdfInk[]): { ys: number[]; xs: number[]; size: number; width: number } {
-  const each = inks.map((ink) => (ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0, width: ink.width } : ink.kind === "text" ? { ys: [ink.y], xs: [ink.x, ink.x + ink.w], size: ink.size, width: Infinity } : { ys: [], xs: [], size: 0, width: Infinity }));
-  return { ys: each.flatMap((p) => p.ys), xs: each.flatMap((p) => p.xs), size: Math.max(0, ...each.map((p) => p.size)), width: Math.min(...each.map((p) => p.width)) };
+function placeOf(inks: readonly PdfInk[]): { ys: number[]; lines: number[]; xs: number[]; size: number; width: number; sign: boolean } {
+  const each = inks.map((ink) => (ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], lines: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0, width: ink.width, sign: false } : ink.kind === "text" ? { ys: [ink.y], lines: [inkLine(ink)], xs: [ink.x, ink.x + ink.w], size: ink.size, width: Infinity, sign: isSign(ink.text) } : { ys: [], lines: [], xs: [], size: 0, width: Infinity, sign: false }));
+  return { ys: each.flatMap((p) => p.ys), lines: each.flatMap((p) => p.lines), xs: each.flatMap((p) => p.xs), size: Math.max(0, ...each.map((p) => p.size)), width: Math.min(...each.map((p) => p.width)), sign: each.length > 0 && each.every((p) => p.sign) };
 }
 
 type Placed = ReturnType<typeof placeOf>;
@@ -202,9 +212,17 @@ type Parted = ({ name: string; part: Part["part"]; line?: number } & Placed)[];
 const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
 const rightOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.xs));
 const sizeOf = (marks: readonly Placed[]) => Math.max(0, ...marks.map((m) => m.size));
-/** The highest and the lowest line of a mark: of a stroke, the edges of its paint. */
-const highOf = (m: Placed) => Math.min(...m.ys) - (m.width === Infinity ? 0 : m.width / 2);
-const lowOf = (m: Placed) => Math.max(...m.ys) + (m.width === Infinity ? 0 : m.width / 2);
+/**
+ * The highest and the lowest line by which a mark stands against a bar: of a stroke, the edges of its paint; of a text,
+ * its `inkLine`, so the axis of a sign.
+ */
+const highOf = (m: Placed) => Math.min(...m.lines) - (m.width === Infinity ? 0 : m.width / 2);
+const lowOf = (m: Placed) => Math.max(...m.lines) + (m.width === Infinity ? 0 : m.width / 2);
+/**
+ * How far from the paint of a bar a mark must stand on its side: a sign SIGN_CLEAR of its size above or below it; another
+ * character on the top with its baseline above it, and under the bar UNDER_BAR of its size below it; a stroke clear of it.
+ */
+const clearOf = (m: Placed, under: boolean) => (m.width !== Infinity ? 0 : m.sign ? SIGN_CLEAR * m.size : under ? UNDER_BAR * m.size : 0);
 
 /**
  * What is wrong with the bar of a fraction or a root and the marks above and below it. The bar is level, not too thin and
@@ -223,8 +241,7 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
   const [above, below, left, right] = [highOf(bar), lowOf(bar), leftOf([bar]), rightOf([bar])];
   const parts = marks.filter((m) => m.part === "top" || m.part === "bottom" || m.part === "under");
   for (const m of parts) {
-    const clear = m.width === Infinity ? UNDER_BAR * m.size : 0;
-    if (m.part === "top" ? lowOf(m) >= above : highOf(m) <= below + clear) return `with ${m.name} of ${node} on the wrong side of its bar`;
+    if (m.part === "top" ? lowOf(m) + clearOf(m, false) >= above : highOf(m) - clearOf(m, true) <= below) return `with ${m.name} of ${node} on the wrong side of its bar`;
     if (!m.xs.every((x) => x >= left - ROOM && x <= right + ROOM)) return `with the bar of ${node} too short to reach across ${m.name}`;
   }
   const sign = marks.filter((m) => m.part === "sign");

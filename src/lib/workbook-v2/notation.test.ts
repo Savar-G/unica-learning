@@ -268,9 +268,9 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
       "a limit of a tall group": { kind: "limit", variable: v("n"), to: num("100"), body: { kind: "group", body: stacked(row(num("1"), s("+"), v("n")), v("n")) } },
     };
   };
-  const pagesOf = (notations: readonly Notation[]): PageModel[] => {
+  const pagesOf = (notations: readonly Notation[], size?: number): PageModel[] => {
     const frame = framePage();
-    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n)] }));
+    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, size)] }));
   };
 
   it("draws every sign, letter and function, tall brackets and nested nodes with the characters of their nodes in the PDF", async () => {
@@ -377,12 +377,13 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(changed(3, (ink) => (ink === bar(3) && ink.kind === "line" ? { ...ink, width: 0.001 } : ink))).toEqual(['Page 381: the PDF draws the notation "12⁄34" with the bar of the fraction "12⁄34" too thin.']);
   });
 
-  it("finds every sign alone above and below a fraction bar inside the box round its ink", async () => {
-    // The ink of −, ⋅ and = starts above their baseline, so the box of 1⁄− ends 4 points above the baseline of the −.
+  it.each([6.6, 12, 18])("finds every sign inside the box round its ink and on its side of each bar at %s points", async (size) => {
+    // The ink of −, ⋅ and = starts above their baseline, so the box of 1⁄− ends 4 points above the baseline of the −, and
+    // the baseline of the − of 1⁄− above another bar is below the paint of that bar: (1⁄−)⁄1.
     const sign = (s: (typeof SIGNS)[number]): Notation => ({ kind: "sign", sign: s });
-    const notations = SIGNS.flatMap((s) => [stacked(num("1"), sign(s)), stacked(sign(s), num("1")), stacked(num("1"), stacked(num("1"), sign(s))), stacked(stacked(sign(s), num("1")), num("1"))]);
+    const notations = SIGNS.flatMap((s) => [stacked(num("1"), sign(s)), stacked(sign(s), num("1")), ...[stacked(num("1"), sign(s)), stacked(sign(s), num("1"))].flatMap((inner): Notation[] => [stacked(inner, num("1")), stacked(num("1"), inner), { kind: "root", radicand: inner, index: null }, { kind: "root", radicand: inner, index: num("3") }])]);
     expect(notations.filter((n) => !read(n).ok)).toEqual([]);
-    const pages = pagesOf(notations);
+    const pages = pagesOf(notations, size);
     const { pdf, texts } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);
     expect([...placed.problems, ...checkFit(placed)]).toEqual([]);

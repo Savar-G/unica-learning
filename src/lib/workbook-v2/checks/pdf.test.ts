@@ -342,6 +342,21 @@ describe("the stacked fractions of notation in the PDF", () => {
     expect(drawn(fraction, [101, 108], [101, 116], bar)).toEqual(refused(fraction, 'with "4" of the fraction "3⁄4" on the wrong side of its bar'));
   });
 
+  it("places a sign against the bar by its axis, 0.1 of its size from the paint, not by its baseline", () => {
+    // At 12 points the axis of − is 3.096 points above its baseline and 0.1 of the size is 1.2 points. Above the paint
+    // (111.5) the axis ends at 110.3, so the baseline at 113.396, below the paint; below the paint (112.5) the axis starts at
+    // 113.7, so the baseline at 116.796, where a digit may stand at 116.1.
+    const minus: Notation = { kind: "sign", sign: "−" };
+    const over: Notation = { kind: "frac", form: "stacked", num: minus, den: num("4") };
+    const under: Notation = { kind: "frac", form: "stacked", num: num("3"), den: minus };
+    const minusOver = (y: number) => notationPage(over, box).check(glyph("−", 101, y), glyph("4", 101, 126), strokeOf(...bar));
+    const minusUnder = (y: number) => notationPage(under, box).check(glyph("3", 101, 108), glyph("−", 101, y), strokeOf(...bar));
+    expect(minusOver(113.3)).toEqual([]);
+    expect(minusOver(113.5)).toEqual(refused(over, `with "−" of the fraction "${notationText(over)}" on the wrong side of its bar`));
+    expect(minusUnder(116.9)).toEqual([]);
+    expect(minusUnder(116.7)).toEqual(refused(under, `with "−" of the fraction "${notationText(under)}" on the wrong side of its bar`));
+  });
+
   it("refuses digits of a fraction that stand in the reverse order, drawn in the order of the notation", () => {
     const fraction: Notation = { kind: "frac", form: "stacked", num: num("12"), den: num("34") };
     const drawn = (one: number, two: number) => notationPage(fraction, box).check(glyph("1", one, 108), glyph("2", two, 108), glyph("3", 101, 126), glyph("4", 109, 126), strokeOf([101, 112], [117, 112]));
