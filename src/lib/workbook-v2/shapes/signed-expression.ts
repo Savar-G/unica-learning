@@ -42,7 +42,7 @@ function numberValue(text: string): Fraction | null {
 
 // Precedence climbing produces a tree for generation and worked steps. The print reader uses BigInt arithmetic.
 function parse(expression: string): Term | null {
-  if (expression.length > 72 || !/ [+-×÷] |\^[23]|\)\(/.test(expression)) return null;
+  if (expression.length > 72 || !/ [-+×÷] |\^[23]|\)\(/.test(expression)) return null;
   const tokens = [...expression.matchAll(TOKEN)].map(([text]) => text);
   if (tokens.join("") !== expression || tokens.length > 28) return null;
   let at = 0;
@@ -72,7 +72,7 @@ function parse(expression: string): Term | null {
     let left = atom();
     while (left && at < tokens.length) {
       const adjacent = tokens[at - 1] === ")" && tokens[at] === "(";
-      const sign = adjacent ? "×" : operation(tokens[at].trim());
+      const sign = adjacent ? "×" : tokens[at].startsWith(" ") ? operation(tokens[at].trim()) : null;
       if (!sign || OPERATORS[sign].precedence < precedence) break;
       if (!adjacent) at++;
       const right = term(OPERATORS[sign].precedence + 1);
@@ -211,7 +211,7 @@ function difficulty({ expression }: Question): number {
 }
 
 export const signedExpression: Shape<Limits, Question> = {
-  id: "int.expression", version: 1, answerKind: "fraction",
+  id: "int.expression", version: 2, answerKind: "fraction",
   readLimits,
   answer: question => item(question).answer,
   generate(limits, seed) {

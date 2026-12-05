@@ -20,9 +20,11 @@ const operand = (value: Pair) => value[0] < BigInt(0) ? `(${text(value)})` : tex
 
 function read(rows: Rows): Printed | null {
   const expression = expressionIn(rows);
-  if (!expression || expression !== expression.trim() || expression.length > 72 || !/ [+-×÷] |\^[23]|\)\(/.test(expression)) return null;
+  if (!expression || expression !== expression.trim() || expression.length > 72 || !/ [-+×÷] |\^[23]|\)\(/.test(expression)) return null;
   const tokens = expression.match(/(?:[1-9]\d? )?[1-9]\d?\/[1-9]\d?|(?:0|[1-9]\d?)(?:\.\d{1,2})?| [-+×÷] |[-()]|\^[23]/g) ?? [];
   if (tokens.join("") !== expression || tokens.length > 28) return null;
+  if (tokens.some((token, index) => /^\d/.test(token) && /^\d/.test(tokens[index - 1] ?? ""))) return null;
+  if (tokens.some((token, index) => token === "-" && /[\d)]$/.test(tokens[index - 1] ?? ""))) return null;
   for (const token of tokens) {
     const ratio = /(?:^| )([1-9]\d?)\/([1-9]\d?)$/.exec(token);
     if (ratio && Number(ratio[1]) >= Number(ratio[2])) return null;

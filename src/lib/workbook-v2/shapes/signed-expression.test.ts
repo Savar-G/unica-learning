@@ -26,7 +26,7 @@ describe("signed expression", () => {
     });
   });
 
-  it.each(["3/2 + 1/2", "2+3", "2^2^3", "-2", "(66/67 + 1/68 + 1/69)^3"])("refuses %s", expression => {
+  it.each(["3/2 + 1/2", "2+3", "2-3 + 1", "100 - 1", "2^2^3", "-2", "(66/67 + 1/68 + 1/69)^3"])("refuses %s", expression => {
     expect(signedExpression.solveAgain([`${expression}=□`])).toBeNull();
   });
 
