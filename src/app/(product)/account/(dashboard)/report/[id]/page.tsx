@@ -16,6 +16,7 @@ import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { V2ReportCard } from "@/components/report-v2";
+import { ChildRegionForm } from "@/components/account-child-region";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import type { ReportSrc } from "@/lib/next-step";
@@ -104,6 +105,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
+ * UNI-346: a child with no region (no country and province "other", from Add child before it asked) gets the region form
+ * as its next step; a saved Canadian region reloads the report with the card step.
  */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   const v2 = await loadV2ReportView(adminClient(), parent, id);
@@ -120,6 +123,10 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 
 /** The card step of a v2 report, or nothing when the report offers no Workbook 1 (or no card page for its currency). */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+  if (report.purchase.kind === "none" && report.purchase.reason === "no-region") {
+    const name = report.view.childName ?? "your child";
+    return <ChildRegionForm childId={report.childId} region={null} hint={`Choose where ${name} lives to see the next step.`} />;
+  }
   if (!opensCardPage(report.purchase)) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does

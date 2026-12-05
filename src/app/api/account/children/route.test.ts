@@ -1,11 +1,12 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHILDREN } from "@/lib/account";
 import { POST } from "./route";
 
 vi.mock("server-only", () => ({}));
 
 const creationId = "00000000-0000-4000-8000-000000000266";
-const rows = new Map<string, { id: string; parent_id: string; interests?: string[] }>();
+type Row = { id: string; parent_id: string; province: string; country: string | null; subdivision: string | null; interests?: string[] };
+const rows = new Map<string, Row>();
 let count = 0;
 let parent = creationId;
 
@@ -21,18 +22,21 @@ vi.mock("@/lib/supabase-auth", () => ({
           }),
         }),
       }),
-      insert: async (row: { id: string; parent_id: string; interests?: string[] }) => {
+      // The columns the insert leaves out are null, as in the table.
+      insert: async (row: Omit<Row, "country" | "subdivision"> & Partial<Row>) => {
         if (rows.has(row.id)) return { error: { code: "23505" } };
-        rows.set(row.id, row);
+        rows.set(row.id, { country: null, subdivision: null, ...row });
         return { error: null };
       },
     }),
   }),
 }));
 
-const create = (interests: string[]) => POST(new Request("https://example.invalid/api/account/children", {
-  method: "POST", body: JSON.stringify({ creationId, grade: 4, province: "BC", firstName: "Sample", interests }),
+const add = (body: Record<string, unknown>) => POST(new Request("https://example.invalid/api/account/children", {
+  method: "POST", body: JSON.stringify({ creationId, grade: 4, firstName: "Sample", ...body }),
 }));
+const create = (interests: string[]) => add({ province: "BC", interests });
+const stored = () => [...rows.values()][0];
 
 beforeEach(() => { rows.clear(); count = 0; parent = creationId; });
 
@@ -57,4 +61,36 @@ it("scopes a creation key to the signed-in parent", async () => {
   parent = "00000000-0000-4000-8000-000000000267";
   expect((await create([])).status).toBe(200);
   expect(rows.size).toBe(2);
+});
+
+describe("the child's region", () => {
+  it.each([
+    ["a named Canadian province keeps its v1 code", { country: "CA", subdivision: "ON" }, { province: "ON", country: "CA", subdivision: "ON" }],
+    ["another Canadian province is v1 other", { country: "ca", subdivision: "ns" }, { province: "other", country: "CA", subdivision: "NS" }],
+    ["a US state is v1 other", { country: "US", subdivision: "CA" }, { province: "other", country: "US", subdivision: "CA" }],
+  ])("stores the country and subdivision: %s", async (_name, region, saved) => {
+    // The region decides the v1 province, whatever province the body sends.
+    expect((await add({ province: "BC", region })).status).toBe(200);
+    expect(stored()).toMatchObject(saved);
+  });
+
+  it("keeps a body with no region (a page opened before) as v1 alone, with no country", async () => {
+    expect((await add({ province: "other" })).status).toBe(200);
+    expect(stored()).toMatchObject({ province: "other", country: null, subdivision: null });
+  });
+
+  it("refuses a region that is not on the list before creating a child", async () => {
+    for (const region of [{ country: "MX", subdivision: "JA" }, { country: "CA", subdivision: "CA" }, { country: "US" }, "CA"]) {
+      expect((await add({ province: "BC", region })).status).toBe(400);
+    }
+    expect(rows.size).toBe(0);
+  });
+
+  it("answers a retry with the same region as done, and one with another region as a conflict", async () => {
+    expect((await add({ region: { country: "US", subdivision: "WA" } })).status).toBe(200);
+    expect((await add({ region: { country: "US", subdivision: "WA" } })).status).toBe(200);
+    expect((await add({ region: { country: "US", subdivision: "OR" } })).status).toBe(409);
+    expect(rows.size).toBe(1);
+    expect(stored()).toMatchObject({ country: "US", subdivision: "WA" });
+  });
 });

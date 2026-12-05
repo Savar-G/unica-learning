@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MAX_CHILDREN, cleanChild, fail, type AccountResult } from "@/lib/account";
+import { MAX_CHILDREN, cleanAddedChild, fail, type AccountResult } from "@/lib/account";
 import { isUuid } from "@/lib/assessment-store";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
@@ -13,7 +13,8 @@ function childCreationId(parent: string, key: string): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
-// Adds a child to the signed-in parent. The parent comes from the session cookie, never from the request body.
+// Adds a child to the signed-in parent. The parent comes from the session cookie, never from the request body. The form
+// sends the region (UNI-346): country and subdivision go on the child, and province keeps the v1 value of that region.
 export async function POST(request: Request) {
   const id = await parentId(await sessionClient());
   if (!id) return fail("signed_out", 401);
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   let creationId: string | undefined;
   try {
     const raw = await request.json();
-    child = cleanChild(raw);
+    child = cleanAddedChild(raw);
     if (raw?.creationId !== undefined && !isUuid(raw.creationId)) return fail("invalid", 400);
     creationId = raw?.creationId && childCreationId(id, raw.creationId);
   } catch {
@@ -34,11 +35,12 @@ export async function POST(request: Request) {
   if (!admin) return fail("store_failed", 503);
   const existingResponse = async () => {
     if (!creationId) return null;
-    const { data, error } = await admin.from("children").select("first_name,grade,province,interests").eq("parent_id", id).eq("id", creationId).maybeSingle();
+    const { data, error } = await admin.from("children").select("first_name,grade,province,country,subdivision,interests").eq("parent_id", id).eq("id", creationId).maybeSingle();
     if (error) return fail("store_failed", 502);
     if (!data) return null;
     const picks = child.interests ?? [];
     const same = data.first_name === child.firstName && data.grade === child.grade && data.province === child.province
+      && data.country === (child.region?.country ?? null) && data.subdivision === (child.region?.subdivision ?? null)
       && (data.interests?.length ?? 0) === picks.length && picks.every(pick => data.interests?.includes(pick));
     return same ? success() : fail("invalid", 409);
   };
@@ -51,7 +53,7 @@ export async function POST(request: Request) {
   }
   if ((count ?? 0) >= MAX_CHILDREN) return await existingResponse() ?? fail("too_many", 409);
 
-  const { error } = await admin.from("children").insert({ ...(creationId && { id: creationId }), parent_id: id, first_name: child.firstName, grade: child.grade, province: child.province, ...(child.interests && { interests: child.interests }) });
+  const { error } = await admin.from("children").insert({ ...(creationId && { id: creationId }), parent_id: id, first_name: child.firstName, grade: child.grade, province: child.province, ...(child.region && { country: child.region.country, subdivision: child.region.subdivision }), ...(child.interests && { interests: child.interests }) });
   if (error) {
     if (error.code === "23505") return await existingResponse() ?? fail("invalid", 409);
     console.error("[account] add child failed", error.message);

@@ -1,7 +1,8 @@
 // The parent's report of a v2 placement test (UNI-323), in the same report card as the v1 report (report.css): the
 // header table, the grainy band with the starting point, then rows with the title on the left. A server component.
 // Its words come from src/lib/assessment-v2-report/view.ts; it never shows the team-only flags. `next` is the purchase
-// step (UNI-324), which the page passes only when the report offers Workbook 1: never for a "Clear" child.
+// step (UNI-324), which the page passes only when the report offers Workbook 1: never for a "Clear" child. A child with no
+// region gets the region form there instead (UNI-346).
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";

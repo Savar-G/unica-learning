@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { v2Purchase } from "@/lib/assessment-v2-report/purchase";
+
+// A parent sets where one child lives (UNI-346). The fake secret-key client keeps the rows as the database does: the
+// update is filtered on the child and the parent, and the family write fence refuses a family being deleted.
+vi.mock("server-only", () => ({}));
+
+type Row = Record<string, unknown>;
+const store = vi.hoisted(() => ({
+  parent: "parent-1" as string | null,
+  noKey: false,
+  failed: false,
+  fenced: new Set<string>(),
+  children: [] as Record<string, unknown>[],
+}));
+
+function admin() {
+  return {
+    from: () => {
+      const filters: [string, unknown][] = [];
+      let change: Row = {};
+      const run = () => {
+        if (store.failed) return { data: null, error: { code: "08006", message: "connection failed" } };
+        const found = store.children.filter((row) => filters.every(([k, v]) => row[k] === v));
+        if (found.some((row) => store.fenced.has(row.parent_id as string))) return { data: null, error: { code: "55000", message: "family_unavailable" } };
+        for (const row of found) Object.assign(row, change);
+        return { data: found.map((r) => ({ id: r.id })), error: null };
+      };
+      const query = {
+        update: (row: Row) => { change = row; return query; },
+        eq: (k: string, v: unknown) => { filters.push([k, v]); return query; },
+        select: () => query,
+        then: (resolve: (r: ReturnType<typeof run>) => unknown) => resolve(run()),
+      };
+      return query;
+    },
+  };
+}
+
+vi.mock("@/lib/supabase-auth", () => ({
+  sessionClient: async () => ({}),
+  parentId: async () => store.parent,
+  adminClient: () => (store.noKey ? null : admin()),
+}));
+
+import { POST } from "./route";
+
+const MINE = "7f1c2a4e-1b2c-4d3e-8f90-123456789abc";
+const THEIRS = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const send = (id: string, body: unknown, headers: Record<string, string> = {}) => POST(new Request(`https://unica.test/api/account/children/${id}/region`, {
+  method: "POST",
+  headers: { origin: "https://unica.test", "content-type": "application/json", ...headers },
+  body: typeof body === "string" ? body : JSON.stringify(body),
+}), { params: Promise.resolve({ id }) });
+const child = (id: string) => store.children.find((c) => c.id === id)!;
+
+beforeEach(() => {
+  store.parent = "parent-1";
+  store.noKey = false;
+  store.failed = false;
+  store.fenced = new Set();
+  // A legacy child: added before Add child asked for the country, so it has none and province "other".
+  store.children = [
+    { id: MINE, parent_id: "parent-1", province: "other", country: null, subdivision: null },
+    { id: THEIRS, parent_id: "parent-2", province: "BC", country: null, subdivision: null },
+  ];
+});
+
+describe("setting a child's region", () => {
+  it("gives a legacy 'other' child a Canadian region, so its report reaches the purchase step", async () => {
+    const before = v2Purchase({ status: "placed", reportOnly: false, country: null, province: "other" });
+    expect(before).toEqual({ kind: "none", reason: "no-region" });
+    const res = await send(MINE, { country: "ca", subdivision: "nl" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    // Only the region changes: province keeps its v1 value.
+    expect(child(MINE)).toMatchObject({ province: "other", country: "CA", subdivision: "NL" });
+    const after = v2Purchase({ status: "placed", reportOnly: false, country: child(MINE).country as string, province: "other" });
+    expect(after).toMatchObject({ kind: "purchase", currency: "CAD" });
+  });
+
+  it("stores a US state; a US child still has no purchase step", async () => {
+    expect((await send(MINE, { country: "US", subdivision: "TX" })).status).toBe(200);
+    expect(child(MINE)).toMatchObject({ country: "US", subdivision: "TX" });
+    expect(v2Purchase({ status: "placed", reportOnly: false, country: "US", province: "other" })).toEqual({ kind: "none", reason: "no-price" });
+  });
+
+  it("answers not found for another family's child, and changes nothing", async () => {
+    const res = await send(THEIRS, { country: "CA", subdivision: "ON" });
+    expect(res.status).toBe(404);
+    expect(child(THEIRS)).toMatchObject({ country: null, subdivision: null });
+  });
+
+  it.each([
+    ["a country not on the list", { country: "MX", subdivision: "JA" }],
+    ["a subdivision of the other country", { country: "CA", subdivision: "TX" }],
+    ["no subdivision", { country: "CA" }],
+    ["no body object", "\"CA\""],
+  ])("refuses %s", async (_name, body) => {
+    expect((await send(MINE, body)).status).toBe(400);
+    expect(child(MINE)).toMatchObject({ country: null, subdivision: null });
+  });
+
+  it("refuses another site, a form post, a signed-out parent, a bad id, bad JSON and a body that is too large", async () => {
+    const good = { country: "CA", subdivision: "BC" };
+    expect((await send(MINE, good, { origin: "https://evil.test" })).status).toBe(403);
+    expect((await send(MINE, good, { "content-type": "application/x-www-form-urlencoded" })).status).toBe(415);
+    expect((await send(MINE, { ...good, pad: "x".repeat(600) })).status).toBe(413);
+    expect((await send("not-a-uuid", good)).status).toBe(404);
+    expect((await send(MINE, "{")).status).toBe(400);
+    store.parent = null;
+    expect((await send(MINE, good)).status).toBe(401);
+    expect(child(MINE)).toMatchObject({ country: null, subdivision: null });
+  });
+
+  it("answers unavailable for a family being deleted, and a failed write as store_failed", async () => {
+    store.fenced.add("parent-1");
+    expect(await (await send(MINE, { country: "CA", subdivision: "BC" })).json()).toEqual({ ok: false, error: "unavailable" });
+    store.fenced.clear();
+    store.failed = true;
+    expect((await send(MINE, { country: "CA", subdivision: "BC" })).status).toBe(502);
+    store.failed = false;
+    store.noKey = true;
+    expect((await send(MINE, { country: "CA", subdivision: "BC" })).status).toBe(503);
+    expect(child(MINE)).toMatchObject({ country: null, subdivision: null });
+  });
+});

@@ -1,0 +1,48 @@
+import { isUuid } from "@/lib/assessment-store";
+import { cleanRegion } from "@/lib/assessment-v2-attempt/regions";
+import type { ChildRegionError, ChildRegionResult } from "@/lib/child-region";
+import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
+
+/** A country and a subdivision code: this leaves room for the JSON around them, and no more. */
+const BODY_MAX = 512;
+
+const reply = (status: number, body: ChildRegionResult) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const fail = (error: ChildRegionError, status: number) => reply(status, { ok: false, error });
+
+// A parent sets where one child lives (UNI-346): the country and the province, territory or state, from the regions list
+// (src/lib/assessment-v2-attempt/regions.ts). A child added before Add child asked for it has no country, so its v2
+// report has no purchase step until this is set. JSON and the site's origin only; the desk lock (423) is in src/proxy.ts.
+// The parent comes from the session; the body gives only the region. The server's key writes children.country and
+// children.subdivision, filtered on this parent, so another family's child is not found. children.province keeps its v1
+// value: v1 reports and workbooks read it. The family write fence on public.children refuses a family being deleted.
+export async function POST(request: Request, { params }: RouteContext<"/api/account/children/[id]/region">) {
+  if (request.headers.get("origin") !== new URL(request.url).origin) return fail("forbidden", 403);
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);
+  if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) return fail("too_large", 413);
+  const parent = await parentId(await sessionClient());
+  if (!parent) return fail("signed_out", 401);
+
+  const { id } = await params;
+  if (!isUuid(id)) return fail("not_found", 404);
+  const raw = await request.text();
+  if (raw.length > BODY_MAX) return fail("too_large", 413);
+  let region;
+  try {
+    region = cleanRegion(JSON.parse(raw));
+  } catch {
+    return fail("bad_json", 400);
+  }
+  if (!region) return fail("invalid", 400);
+
+  const admin = adminClient();
+  if (!admin) return fail("store_failed", 503);
+  const { data, error } = await admin.from("children").update({ country: region.country, subdivision: region.subdivision })
+    .eq("id", id.toLowerCase()).eq("parent_id", parent).select("id");
+  if (error) {
+    if (error.code === "55000") return fail("unavailable", 409);
+    console.error("[account] region change failed", error.code);
+    return fail("store_failed", 502);
+  }
+  if (!data?.length) return fail("not_found", 404);
+  return reply(200, { ok: true });
+}

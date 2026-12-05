@@ -2,6 +2,7 @@
 import { parseInterests, type Interest } from "@/lib/learning-style";
 import { PUBLIC_GRADES } from "@/lib/assessment/grades";
 import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
+import { cleanRegion, legacyProvinceForRegion, type Region } from "@/lib/assessment-v2-attempt/regions";
 
 export const PASSWORD_MIN = 8;
 /** Stops a script from adding children without end. No family needs more. */
@@ -91,6 +92,25 @@ export function cleanChild(raw: unknown): ChildInput | null {
   const interests = parseInterests(c.interests);
   if (!interests) return null;
   return { firstName, grade, province, ...(interests.length > 0 && { interests }) };
+}
+
+/** What Add child stores: the v1 child and, from a body with a region, its country and subdivision (UNI-346). */
+export type AddedChild = ChildInput & { region: Region | null };
+
+/**
+ * Add child's body, or null. A body with `region` (country and subdivision from the regions list) gets the v1 province
+ * of that region (legacyProvinceForRegion), whatever `province` it sends; a region that is not on the list is invalid. A
+ * body with no region (a page opened before UNI-346) keeps its v1 province and stores no country.
+ */
+export function cleanAddedChild(raw: unknown): AddedChild | null {
+  const body = (raw ?? {}) as { region?: unknown };
+  if (body.region === undefined) {
+    const child = cleanChild(raw);
+    return child && { ...child, region: null };
+  }
+  const region = cleanRegion(body.region);
+  const child = region && cleanChild({ ...body, province: legacyProvinceForRegion(region) });
+  return child && { ...child, region };
 }
 
 /** Name and source, cleaned, or null when the name is not valid. Google gives the email, so this is all a Google parent sends. */
