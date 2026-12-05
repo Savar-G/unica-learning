@@ -1,5 +1,9 @@
 // What the harness (testing/shape-harness.ts) does not say of the three division shapes: every dividend of 2 and 3 digits
 // against plain division, which question a seed picks, how hard whole kinds of questions are, and the form of a row.
+import { SHAPES, shapeLibrary } from "./index";
+import { checkShapes } from "../testing/shape-harness";
+import { readShapeFingerprints } from "../testing/shape-fingerprints";
+import { divTwoDigitRegistration } from "../testing/registrations/div-two-digit-bracket";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
@@ -251,4 +255,27 @@ describe("long division answer keys for a two-digit divisor", () => {
   it.each([["1000000÷20=□"], ["100000÷100=□"], ["100000÷0=□"], ["□R□", "09)100000"]])(
     "rejects malformed or oversized division rows (%s)", (...rows) => expect(solveDivision(rows, () => true)).toBeNull(),
   );
+});
+
+describe("div.two-digit-bracket", () => {
+  it("passes the independent shape checks, including counts, limits, steps and the fingerprint", () => {
+    const shape = SHAPES.get(divTwoDigitRegistration.id);
+    if (!shape) throw new Error("two-digit division is missing from the shape registry");
+    const { problems, reports } = checkShapes(shapeLibrary([shape]), [divTwoDigitRegistration], { fingerprints: readShapeFingerprints() });
+    expect(problems).toEqual([]);
+    expect(reports[0].failures.map(({ message }) => message)).toEqual([]);
+    expect(reports[0].evidence.seeds).toBeGreaterThanOrEqual(1000);
+    expect(reports[0].evidence.spaces).toBeGreaterThanOrEqual(60);
+  });
+
+  it("preserves both remainder digits and the bring-down in their places", () => {
+    const shape = SHAPES.get(divTwoDigitRegistration.id);
+    const solved = shape?.solveAgain(["□R□", "53)993"]);
+    expect(solved?.answer.parts.map(({ value }) => value)).toEqual(["18", "39"]);
+    expect(solved && shape?.steps(solved.question)[2].marks).toEqual([
+      { mark: "rest", row: 2, place: 2, digit: "4" },
+      { mark: "rest", row: 2, place: 1, digit: "6" },
+      { mark: "bring-down", row: 2, place: 0, digit: "3" },
+    ]);
+  });
 });

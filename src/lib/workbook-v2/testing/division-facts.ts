@@ -65,7 +65,8 @@ export function divisionLines(numbers: PrintedDivision, quotient: number, left: 
   const { dividend, divisor } = numbers;
   const prefixes = prefixesOf(dividend, divisor);
   const text = String(dividend);
-  const lines: Step[] = prefixes.length < text.length && prefixes.length > 1 ? [step(`${text[0]} is less than ${divisor}, use ${text.slice(0, 2)}`)] : [];
+  const first = text.length - prefixes.length;
+  const lines = text.length <= 2 ? [] : span(1, first).map((end) => step(`${text.slice(0, end)} is less than ${divisor}, use ${text.slice(0, end + 1)}`));
   let row = 0;
   prefixes.forEach(({ part, digit, left: rest, next }, i) => {
     const place = prefixes.length - 1 - i;
@@ -74,7 +75,9 @@ export function divisionLines(numbers: PrintedDivision, quotient: number, left: 
     if (digit === 0) return void lines.push(step(`${part} is less than ${divisor}, write 0${down}`, `q0@${place}${downMark(row)}`));
     const product = String(part - rest);
     lines.push(step(`${divisor} × ${digit} = ${product}, ${divisor} × ${digit + 1} = ${part - rest + divisor} is too much, write ${digit}`, `q${digit}@${place} ${[...product].map((d, at) => `p${d}@${place + product.length - 1 - at}#${row + 1}`).join(" ")}`));
-    lines.push(step(`${part} - ${product} = ${rest}${down}`, `r${rest}@${place}#${row + 2}${downMark(row + 2)}`));
+    const left = [...String(rest)];
+    const restMarks = left.map((d, at) => `r${d}@${place + left.length - 1 - at}#${row + 2}`).join(" ");
+    lines.push(step(`${part} - ${product} = ${rest}${down}`, restMarks + downMark(row + 2)));
     row += 2;
   });
   return [...lines, endOf(numbers, quotient, left)];

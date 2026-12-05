@@ -8,16 +8,16 @@
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
-import { isV2Grade, prepareAttempt, readAttempt, refuse } from "./service";
+import { isV2Grade, prepareAttempt, readAttempt, refuse, type ReportDamagedFacts } from "./service";
 import { V2_MAX_GRADE, V2_MIN_GRADE, type AttemptV2Outcome, type AttemptV2View } from "./types";
 
-export interface ParentStartV2Deps { store: ParentStartV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; start?: AttemptStartDeps }
+export interface ParentStartV2Deps { store: ParentStartV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts?: ReportDamagedFacts; start?: AttemptStartDeps }
 
 /** The attempt's view, with whether it was resumed, the child, and whether it is report-only. Never a token or flags. */
 export type ParentStartedV2 = AttemptV2View & { resumed: boolean; childId: string; reportOnly: boolean };
 
 export async function startParentAttemptV2(input: { parentId: string; childId: string } & ParentStartV2Deps): Promise<AttemptV2Outcome<ParentStartedV2>> {
-  const { parentId, childId, store, bankStore, now, start } = input;
+  const { parentId, childId, store, bankStore, now, reportDamagedFacts, start } = input;
   const child = await store.child(parentId, childId);
   if (!child) return refuse("not_found", "No child was found.");
   if (!isV2Grade(child.grade)) return refuse("bad_request", `This test is for children in Grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
@@ -25,7 +25,7 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
   // The open attempt's view on its own pinned ladder; one whose engine already finished is completed here, and one past
   // its window is expired (conditionally) so a new attempt starts below.
   for (const open of await store.openAttempts(parentId, childId)) {
-    const read = await readAttempt({ attemptId: open.id, parentId, store, bankStore, now, start });
+    const read = await readAttempt({ attemptId: open.id, parentId, store, bankStore, now, reportDamagedFacts, start });
     if (!read.ok) {
       if (read.code === "not_found") continue;
       return read;
@@ -45,7 +45,7 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
     };
   }
   // A start that raced this one created the attempt meanwhile.
-  const read = await readAttempt({ attemptId: started.attemptId, parentId, store, bankStore, now, start });
+  const read = await readAttempt({ attemptId: started.attemptId, parentId, store, bankStore, now, reportDamagedFacts, start });
   if (!read.ok) return read;
   return { ok: true, ...read.view, resumed: true, childId, reportOnly: started.reportOnly };
 }
