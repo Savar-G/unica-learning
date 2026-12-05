@@ -22,7 +22,7 @@ export function parabolaRegistration(id: string, kind: AnswerKind, facts: (x: nu
   const modes = Object.keys(facts(0, 0));
   const limits = { mode: "any", x: coords, y: coords };
   function entry(mode: string, x: number, y: number, [text, work, value]: Length) {
-    const answer: Answer = { parts: [{ name: "answer", kind, value }] };
+    const answer: Answer = { parts: [{ name: mode === "axis" ? "x" : "answer", kind, value }] };
     return { text, answer, features: { mode, x, y }, widths: { characters: text.length }, steps: [...work, value].map(said) };
   }
   const entries = [];

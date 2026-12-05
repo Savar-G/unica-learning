@@ -76,7 +76,7 @@ interface Form {
   text(q: Question): string;
   value(q: Question): string;
   steps(q: Question): string[];
-  read(text: string): { question: Question; value: string } | null;
+  read(text: string): { question: Question; answer: Answer } | null;
 }
 
 const pair = (x: number, y: number) => `(${x}, ${y})`;
@@ -93,7 +93,7 @@ const vertexForm: Form = {
     if (!result || result.a2 === 2) return null;
     const { x, y, a2 } = result;
     const mode = a2 === 4 ? "scaled" : a2 === -2 ? "downward" : "half";
-    return { question: { mode, x, y }, value: pair(x, y) };
+    return { question: { mode, x, y }, answer: { parts: [{ name: "answer", kind: "solution-pair", value: `(${x}, ${y})` }] } };
   },
 };
 const featureForm: Form = {
@@ -109,22 +109,21 @@ const featureForm: Form = {
     const axis = /^Axis of y=3(?:x|\(x([+-][1-4])\))\^2([+-][1-4])?, x$/.exec(text);
     if (axis) {
       const x = -Number(axis[1] ?? 0) || 0;
-      return { question: { mode: "axis", x, y: Number(axis[2] ?? 0) }, value: String(x) };
+      return { question: { mode: "axis", x, y: Number(axis[2] ?? 0) }, answer: { parts: [{ name: "x", kind: "signed-number", value: String(x) }] } };
     }
     const target = /^(Min|Max) of y=(.+)$/.exec(text);
     if (!target) return null;
     const result = vertexOf(target[2]);
     if (!result) return null;
     const { x, y, a2 } = result;
-    if (a2 !== (target[1] === "Min" ? 2 : -2) || a2 !== twiceExtremeA(y)) return null;
-    return { question: { mode: "extreme", x, y }, value: String(y) };
+    if (a2 !== (target[1] === "Min" ? 2 : -2) || a2 !== (y % 2 === 0 ? 2 : -2)) return null;
+    return { question: { mode: "extreme", x, y }, answer: { parts: [{ name: "answer", kind: "signed-number", value: String(y) }] } };
   },
 };
 
 function parabola(form: Form): Shape<Limits, Question> {
   const { id, modes, kind, text, value } = form;
-  const key = (value: string): Answer => ({ parts: [{ name: "answer", kind, value }] });
-  const answer = (q: Question) => key(value(q));
+  const answer = (q: Question): Answer => ({ parts: [{ name: q.mode === "axis" ? "x" : "answer", kind, value: value(q) }] });
   function list(limits: Limits): Question[] {
     const questions: Question[] = [];
     for (const mode of modes) {
@@ -137,7 +136,7 @@ function parabola(form: Form): Shape<Limits, Question> {
   }
   return {
     id,
-    version: 1,
+    version: id === "parabola.feature" ? 2 : 1,
     answerKind: kind,
     readLimits: (raw) => readLimitsThat<Limits>(
       readLimitFields(raw, { x: coordinates, y: coordinates }, { mode: [...modes, "any"] }),
@@ -149,14 +148,15 @@ function parabola(form: Form): Shape<Limits, Question> {
       difficulty: (q) => 10 * modes.indexOf(q.mode) + Math.abs(q.x) + Math.abs(q.y),
       width: (q) => text(q).length,
     }),
-    face: (q) => expressionFace(text(q)),
+    face: (q) => q.mode === "axis"
+      ? { kind: "equation", tokens: [{ text: text(q) }, { text: "=" }, { blank: "x" }] }
+      : expressionFace(text(q)),
     answer,
     steps: (q) => [...form.steps(q), value(q)].map((text) => ({ text, marks: [] })),
     solveAgain(rows) {
       const line = expressionOf(rows);
       if (!line) return null;
-      const read = form.read(line);
-      return read ? { question: read.question, answer: key(read.value) } : null;
+      return form.read(line);
     },
   };
 }
