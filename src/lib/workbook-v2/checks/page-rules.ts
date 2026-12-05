@@ -18,7 +18,8 @@ const ONE_LINE_HEIGHT = 24;
 
 /** The last part of the id of a region, as problems show it. */
 export const regionName = (region: Region) => `"${region.id.slice(region.id.lastIndexOf("/") + 1)}"`;
-const textOf = (ink: Ink): string | null => (ink.kind === "text" ? ink.text : ink.kind === "flow" ? ink.tokens.map(tokenText).join(" ") : null);
+// Notation is drawn by the math font from checked nodes, so only the plain text around it must be printable by Geist.
+const textOf = (ink: Ink): string | null => (ink.kind === "text" ? ink.text : ink.kind === "flow" ? ink.tokens.filter((t) => !t.notation).map(tokenText).join(" ") : null);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
 const size = (n: number) => Math.round(n * 100) / 100;
 

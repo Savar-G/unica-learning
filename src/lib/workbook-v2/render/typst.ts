@@ -5,7 +5,8 @@ import { execFile } from "node:child_process";
 import { access, chmod, constants, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { IMAGE_PIXELS_PER_INCH, type PageModel } from "../contract";
+import { IMAGE_PIXELS_PER_INCH, type DrawnText, type PageModel } from "../contract";
+import { notationText, readNotation } from "../notation";
 import { sha256 } from "../hash";
 import { INK_GREYS } from "../line-graph";
 import { RenderError, type Renderer, type Rendering, type Report } from "../renderer";
@@ -148,12 +149,19 @@ function readReport(json: string): Report {
   const [starts, ends] = [list("starts"), list("ends")];
   return {
     positions: list("positions").map((p) => ({ id: String(p.id), sheet: number(p.sheet), rect: { x: number(p.x), y: number(p.y), w: number(p.w), h: number(p.h) } })),
-    texts: list("texts").map((t, i) => ({
-      sheet: number(t.sheet), x: number(t.x), y: number(t.y), text: String(t.text),
-      size: number(t.size), weight: number(WEIGHTS[String(t.weight)]), start: point(starts[i]), end: point(ends[i]),
-      natural: { w: number(t.width), capitals: number(t.capitals), above: number(t.above), below: number(t.below) },
-      flow: isRecord(t.flow) ? { space: number(t.flow.space), rise: number(t.flow.rise), fall: number(t.flow.fall) } : null,
-    })),
+    texts: list("texts").map((t, i): DrawnText => {
+      const [start, end] = [point(starts[i]), point(ends[i])];
+      const base = {
+        sheet: number(t.sheet), x: number(t.x), y: number(t.y), size: number(t.size), weight: number(WEIGHTS[String(t.weight)]), start, end,
+        flow: isRecord(t.flow) ? { space: number(t.flow.space), rise: number(t.flow.rise), fall: number(t.flow.fall) } : null,
+      };
+      if (!("notation" in t)) return { ...base, text: String(t.text), natural: { w: number(t.width), capitals: number(t.capitals), above: number(t.above), below: number(t.below) } };
+      // Notation reports the top of its box and its height; the line it stands on is where it starts.
+      const read = readNotation(t.notation);
+      if (!read.ok) throw new RenderError(`Typst reported notation that cannot be read: ${read.problem}`);
+      const above = start.y - number(t.y);
+      return { ...base, text: notationText(read.notation), notation: read.notation, natural: { w: number(t.width), capitals: 0, above, below: number(t.height) - above } };
+    }),
   };
 }
 
