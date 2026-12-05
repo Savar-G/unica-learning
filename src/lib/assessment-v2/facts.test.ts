@@ -339,6 +339,7 @@ describe("F8: the rules a step can run on match the generator", () => {
     ["an answer of four digits", rules({ tables: { min: 2, max: 40 } }), false],
     ["no answers allowed", rules({ maxAnswers: 0 }), false],
     ["no version", rules({ version: "" }), false],
+    ["a time limit past safe milliseconds", rules({ seconds: Number.MAX_SAFE_INTEGER }), false],
   ] as const)("%s", (_, candidate, valid) => {
     expect(factsRulesProblem(candidate) === null).toBe(valid);
     if (valid) expect(() => drawFacts(4, 1, 50, candidate)).not.toThrow();
@@ -418,6 +419,8 @@ describe("F9: a stored session is checked in full", () => {
     ["a full session with no stop", { ...session, rules: { ...session.rules, maxAnswers: 1 } }, false],
     ["a stop before its last answer", { ...session, endedMs: SECOND - 1 }, false],
     ["a stop at 0 after an answer", { ...session, endedMs: 0 }, false],
+    ["an answer at 120100 ms with no stop (the writer stores the stop with it)", { ...session, answers: [{ response: "", atMs: LIMIT + 100, browserMs: null }], endedMs: null }, false],
+    ["a browser time of 100.5 ms on an answer received at 100 ms", { ...session, answers: [{ response: "", atMs: 100, browserMs: 100.5 }] }, false],
   ])("%s", (_, value, valid) => {
     const parsed = parseFactsSession(value);
     expect(parsed !== null).toBe(valid);
@@ -434,5 +437,70 @@ describe("F9: a stored session is checked in full", () => {
     expect(late.answers.at(-1)!.atMs).toBe(LIMIT + 2 * SECOND);
     expect([full.endedMs, early.endedMs, late.endedMs]).toEqual([SECOND, SECOND, LIMIT]);
     for (const stored of [full, early, late]) expect(parseFactsSession(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+  });
+
+  // The class: the decoder takes exactly the sessions the writer (startFacts, submitFact, endFacts) can make.
+  type WriterOp = { kind: "answer"; how: "right" | "wrong" | "skip"; atMs: number; browserMs: number | null } | { kind: "end"; atMs: number };
+  const late = DEFAULT_FACTS_RULES.lateMs;
+  const anyTime = fc.oneof(fc.integer({ min: -2 * SECOND, max: LIMIT + 5 * SECOND }), fc.constantFrom(0, 1, LIMIT - 1, LIMIT, LIMIT + 1, LIMIT + late, LIMIT + late + 1));
+  const writerOp: fc.Arbitrary<WriterOp> = fc.oneof(
+    { weight: 6, arbitrary: fc.record({ kind: fc.constant("answer" as const), how: fc.constantFrom("right" as const, "wrong" as const, "skip" as const), atMs: anyTime, browserMs: fc.option(fc.oneof(fc.nat({ max: 200_000 }), fc.double({ min: 0, max: 1e12, noNaN: true })), { nil: null }) }) },
+    { weight: 1, arbitrary: fc.record({ kind: fc.constant("end" as const), atMs: anyTime }) },
+  );
+  /** The session the writer leaves after `ops` (a refused answer stores nothing), on rules holding at most `maxAnswers`. */
+  const writtenSession = fc.tuple(fc.constantFrom(3, 4, 12), fc.integer(), fc.integer({ min: 1, max: 6 }), fc.array(writerOp, { maxLength: 10 })).map(([grade, seed, maxAnswers, ops]) => {
+    let written = startFacts({ grade, seed, rules: { ...DEFAULT_FACTS_RULES, maxAnswers } });
+    for (const op of ops) {
+      if (op.kind === "end") {
+        written = endFacts(written, op.atMs);
+        continue;
+      }
+      const fact = drawFacts(grade, seed, written.answers.length + 1, written.rules).at(-1)!;
+      const response = op.how === "right" ? String(fact.answer) : op.how === "wrong" ? "999" : "";
+      const done = submitFact(written, { factId: fact.id, response, atMs: op.atMs, browserMs: op.browserMs });
+      if (done.ok) written = done.session;
+    }
+    return written;
+  });
+  const throughJson = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+  it("takes every session the writer makes, as it was stored", () => {
+    fc.assert(fc.property(writtenSession, (written) => {
+      expect(parseFactsSession(throughJson(written))).toEqual(written);
+    }), { numRuns: 300 });
+  });
+
+  it("takes only whole server times: a fractional time is refused by the writer, never stored", () => {
+    const [f0] = drawFacts(4, 6, 1);
+    expect(submitFact(startFacts({ grade: 4, seed: 6 }), { factId: f0.id, response: "1", atMs: 100.5 })).toEqual({ ok: false, reason: "bad-time" });
+    expect(() => endFacts(startFacts({ grade: 4, seed: 6 }), 100.5)).toThrow(/whole/);
+  });
+
+  const lastIndex = (s: FactsSession) => s.answers.length - 1;
+  const withAnswer = (s: FactsSession, i: number, over: Record<string, unknown>) => ({ ...s, answers: s.answers.map((a, j) => (j === i ? { ...a, ...over } : a)) });
+  const firstTimed = (s: FactsSession) => s.answers.findIndex((a) => a.atMs >= 1);
+  /** Each rule of the writer, broken on a session that can break it: [rule, can break it, broken copy]. */
+  const BROKEN: [string, (s: FactsSession) => boolean, (s: FactsSession) => unknown][] = [
+    ["an answer time is whole", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { atMs: s.answers[0].atMs + 0.5 })],
+    ["an answer time is 0 or more", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { atMs: -1 })],
+    ["an answer time never goes back", (s) => s.answers.length >= 2 && s.answers[lastIndex(s) - 1].atMs >= 1, (s) => withAnswer(s, lastIndex(s), { atMs: s.answers[lastIndex(s) - 1].atMs - 1 })],
+    ["an answer comes inside the late margin", (s) => s.answers.length > 0, (s) => withAnswer(s, lastIndex(s), { atMs: LIMIT + late + 1 })],
+    ["a browser time is whole", (s) => firstTimed(s) >= 0, (s) => withAnswer(s, firstTimed(s), { browserMs: 0.5 })],
+    ["a browser time is never more than the answer's time", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { browserMs: s.answers[0].atMs + 1 })],
+    ["a browser time is 0 or more", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { browserMs: -1 })],
+    ["an answer at or after the limit stores the stop", (s) => s.answers.length > 0 && s.answers[lastIndex(s)].atMs >= LIMIT, (s) => ({ ...s, endedMs: null })],
+    ["the answer that fills the step stores the stop", (s) => s.answers.length === s.rules.maxAnswers, (s) => ({ ...s, endedMs: null })],
+    ["a stop is whole", (s) => s.endedMs !== null, (s) => ({ ...s, endedMs: s.endedMs === LIMIT ? LIMIT - 0.5 : s.endedMs! + 0.5 })],
+    ["a stop is never before the last answer or the limit", (s) => s.answers.length > 0 && s.answers[lastIndex(s)].atMs >= 1, (s) => ({ ...s, endedMs: Math.min(s.answers[lastIndex(s)].atMs, LIMIT) - 1 })],
+    ["a stop is never past the limit", () => true, (s) => ({ ...s, endedMs: LIMIT + 1 })],
+    ["a step holds at most maxAnswers answers", () => true, (s) => ({ ...s, answers: Array.from({ length: s.rules.maxAnswers + 1 }, () => ({ response: "", atMs: 0, browserMs: null })) })],
+    ["the seed is a safe whole number", () => true, (s) => ({ ...s, seed: 2 ** 53 })],
+  ];
+
+  it.each(BROKEN)("refuses a session that breaks the rule: %s", (_, canBreak, broken) => {
+    fc.assert(fc.property(writtenSession, (written) => {
+      fc.pre(canBreak(written));
+      expect(parseFactsSession(throughJson(broken(written)))).toBeNull();
+    }), { numRuns: 150 });
   });
 });

@@ -119,6 +119,19 @@ function reportSafely(report: ReportDamagedFacts | undefined, attemptId: string)
   }
 }
 
+/**
+ * The earliest time a completion may carry: never before the attempt started, its last placement answer, or the latest
+ * time its facts step stored (the last fact answer, or the stop, whichever is later; a late answer comes after a stop at
+ * the limit). Another server's clock may be behind the one that stored them.
+ */
+function completionFloorMs(attempt: AttemptV2Row, answers: AttemptV2AnswerRow[]): number {
+  const placed = Math.max(Date.parse(attempt.startedAt), ...answers.map((a) => Date.parse(a.answeredAt)));
+  const { facts } = attempt;
+  if (facts === null || isFactsDamaged(facts)) return placed;
+  const { answers: factAnswers, endedMs } = facts.session;
+  return Math.max(placed, Date.parse(facts.startedAt) + Math.max(factAnswers.at(-1)?.atMs ?? 0, endedMs ?? 0));
+}
+
 /** The facts result of a finishing attempt from the facts column it read: none for no step or a damaged one. */
 const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
   facts === null || isFactsDamaged(facts) ? null : factsResult(facts.session, factsAtMs(facts, nowMs));
@@ -128,9 +141,11 @@ const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
  * result goes beside the placement, which never reads it: the facts step never moves the level or adds a gap topic.
  * The completion is guarded on the facts column it read, so the result always holds the newest facts step: when a
  * facts write came first, the attempt is read again and the facts result made again (WRITE_TRIES times, then busy).
- * A retry takes the server's time again, never before the start of the facts step it read, so the completion never
- * comes before a step a facts write stored meanwhile; a stop already stored stays where it is.
- * A damaged facts column never stops the placement: the result holds no facts and the team is told once (a failing
+ * Each write, the first and every retry, takes the server's time (again on a retry), never before the attempt's latest
+ * stored time (completionFloorMs), so the completion never comes before a facts answer or stop it holds, even one a
+ * server with a later clock stored; a stop already stored stays where it is.
+ * A damaged facts column never stops the placement: the result holds no facts, and the completion whose write is
+ * stored tells the team (only that one: two completions that read the same damaged row never both tell; a failing
  * report never stops it either).
  */
 async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
@@ -139,15 +154,12 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, 
   const flags = computeAttemptV2Flags(answers);
   let attempt: AttemptV2Row = stored.attempt;
   let nowMs = firstMs;
-  let reported = false;
   for (let tries = 0; tries < WRITE_TRIES; tries++) {
-    if (isFactsDamaged(attempt.facts) && !reported) {
-      reportSafely(deps.reportDamagedFacts, attempt.id);
-      reported = true;
-    }
+    nowMs = Math.max(nowMs, completionFloorMs(attempt, answers));
     const completedAt = iso(nowMs);
     const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
     if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
+      if (isFactsDamaged(attempt.facts)) reportSafely(deps.reportDamagedFacts, attempt.id);
       return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
     }
     const again = await store.readAttempt(attempt.id);
@@ -156,8 +168,7 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, 
     if (view) return { ok: true, view };
     if (again.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is no longer open.");
     attempt = again.attempt;
-    const { facts } = attempt;
-    nowMs = Math.max(nowMs, deps.now(), facts && !isFactsDamaged(facts) ? Date.parse(facts.startedAt) : nowMs);
+    nowMs = Math.max(nowMs, deps.now());
   }
   return BUSY();
 }

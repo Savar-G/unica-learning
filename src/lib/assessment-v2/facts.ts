@@ -150,6 +150,8 @@ export type PublicFactsResultV2 = Pick<FactsResultV2, "seconds" | "elapsedMs" | 
 const isWhole = (n: unknown, least: number, most = Number.MAX_SAFE_INTEGER): n is number => typeof n === "number" && Number.isInteger(n) && n >= least && n <= most;
 const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isTime = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+/** A stored time: whole milliseconds from 0 to `most` (every time the writer stores is one). */
+const isMs = (n: unknown, most: number): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= most;
 
 /** The largest answer a child can type: three digits. */
 const MAX_TYPED = 999;
@@ -174,6 +176,7 @@ export function factsRulesProblem(rules: FactsRules): string | null {
   if (![rules.seconds, rules.ahead, rules.minAnswers, rules.tablesFromGrade, rules.noRepeatWithin].every((n) => isWhole(n, 1))) return "a count is not a whole number of 1 or more";
   if (!isWhole(rules.maxAnswers, 1, MAX_ANSWERS)) return `maxAnswers is not from 1 to ${MAX_ANSWERS}`;
   if (![rules.lateMs, rules.quickMs].every((n) => isWhole(n, 0))) return "a time is not a whole number of 0 or more";
+  if (!isWhole(rules.seconds * 1000 + rules.lateMs, 0)) return "the time limit and its late margin are not a safe number of milliseconds";
   if (!isRec(rules.addends) || !isWhole(rules.addends.min, 0) || !isWhole(rules.addends.max, rules.addends.min)) return "the addends are not a range from 0";
   if (!isRec(rules.tables) || !isWhole(rules.tables.min, 1) || !isWhole(rules.tables.max, rules.tables.min)) return "the tables are not a range from 1";
   if (rules.addends.max * 2 > MAX_TYPED || rules.tables.max ** 2 > MAX_TYPED) return "an answer would need more than three digits";
@@ -285,7 +288,7 @@ export function factsClock(session: FactsSession, atMs: number): FactsClock {
 export interface FactSubmissionV2 {
   factId: string;
   response: string;
-  /** Milliseconds from the start of the step to when the server received the answer. */
+  /** Milliseconds from the start of the step to when the server received the answer: whole, as the server's clock gives them. */
   atMs: number;
   browserMs?: number | null;
 }
@@ -307,7 +310,7 @@ function browserTime(ms: number | null | undefined, atMs: number): number | null
  * answer's time, so the answers stay in order. The answer that fills the step ends it.
  */
 export function submitFact(session: FactsSession, submission: FactSubmissionV2): { ok: true; session: FactsSession } | { ok: false; reason: FactRefusal } {
-  if (!Number.isFinite(submission.atMs)) return { ok: false, reason: "bad-time" };
+  if (!Number.isSafeInteger(submission.atMs)) return { ok: false, reason: "bad-time" };
   if (!parseFactResponse(submission.response)) return { ok: false, reason: "bad-answer" };
   const { rules } = session;
   const limit = limitMs(rules);
@@ -329,7 +332,7 @@ export function submitFact(session: FactsSession, submission: FactSubmissionV2):
  * so the stop is stored and never reopens. A step whose stop is stored stays as it was.
  */
 export function endFacts(session: FactsSession, atMs: number): FactsSession {
-  if (!Number.isFinite(atMs)) throw new Error("atMs must be a time.");
+  if (!Number.isSafeInteger(atMs)) throw new Error("atMs must be whole milliseconds.");
   if (session.endedMs !== null) return session;
   return { ...session, endedMs: factsClock(session, atMs).elapsedMs };
 }
@@ -421,22 +424,28 @@ function rulesOf(value: unknown): FactsRules | null {
 }
 
 /**
- * A stored session, checked in full (rules, every answer, the stop); null when any part is damaged. A full session must
- * hold its stop (the answer that fills the step stores it), and a stop is never before the last answer or the time
- * limit, whichever is first: a late answer inside the margin comes after a stop at the limit.
+ * A stored session, checked in full by the writer's rules (startFacts, submitFact, endFacts); null for any session the
+ * writer cannot make. Every time is whole milliseconds. Each answer: the grammar of parseFactResponse, a time from 0
+ * that never goes back and stays inside the late margin, and a browser time that is null or from 0 to the answer's
+ * time. The stop is from 0 to the time limit. A step with no stop holds fewer than maxAnswers answers, all before the
+ * limit (the answer that fills the step, or that comes at or after the limit, stores the stop). A stop is never before
+ * the last answer or the time limit, whichever is first: a late answer inside the margin comes after a stop at the limit.
  */
 export function parseFactsSession(value: unknown): FactsSession | null {
-  if (!isRec(value) || !Number.isInteger(value.grade) || !Number.isInteger(value.seed) || !Array.isArray(value.answers)) return null;
+  if (!isRec(value) || !Number.isSafeInteger(value.grade) || !Number.isSafeInteger(value.seed) || !Array.isArray(value.answers)) return null;
   const rules = rulesOf(value.rules);
   const { endedMs } = value;
-  if (!rules || value.answers.length > rules.maxAnswers || !(endedMs === null || (isTime(endedMs) && endedMs <= limitMs(rules)))) return null;
+  if (!rules || value.answers.length > rules.maxAnswers) return null;
+  const limit = limitMs(rules);
+  if (!(endedMs === null || isMs(endedMs, limit))) return null;
   const answers: FactEntryV2[] = [];
   for (const entry of value.answers as unknown[]) {
-    if (!isRec(entry) || !parseFactResponse(entry.response) || !isTime(entry.atMs) || entry.atMs < lastAtMsOf(answers) || entry.atMs > limitMs(rules) + rules.lateMs) return null;
-    if (!(entry.browserMs === null || isTime(entry.browserMs))) return null;
+    if (!isRec(entry) || !parseFactResponse(entry.response) || !isMs(entry.atMs, limit + rules.lateMs) || entry.atMs < lastAtMsOf(answers)) return null;
+    if (!(entry.browserMs === null || isMs(entry.browserMs, entry.atMs))) return null;
     answers.push({ response: entry.response as string, atMs: entry.atMs, browserMs: entry.browserMs });
   }
-  if (endedMs === null ? answers.length >= rules.maxAnswers : endedMs < Math.min(lastAtMsOf(answers), limitMs(rules))) return null;
+  const last = lastAtMsOf(answers);
+  if (endedMs === null ? answers.length >= rules.maxAnswers || last >= limit : endedMs < Math.min(last, limit)) return null;
   return { grade: value.grade as number, seed: value.seed as number, rules, answers, endedMs };
 }
 

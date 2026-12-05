@@ -45,9 +45,9 @@ const NOT_STARTED = () => refuse("bad_request", "The facts step has not started.
 const DAMAGED = () => refuse("facts_damaged", "The facts step cannot be read.");
 const NOT_STARTED_VIEW: FactsStepV2View = { status: "not_started", seconds: DEFAULT_FACTS_RULES.seconds };
 /**
- * A finished test whose result holds no facts (the step never started, or its column was damaged): the step reads as
- * ended before it ran, with nothing answered and its clock at 0. It never reads as not started (a start is refused once
- * the test is finished) and never as damaged (the placement finished without the step).
+ * A finished or expired test with no facts step to show (the step never started, or its column was damaged): the step
+ * reads as ended before it ran, with nothing answered and its clock at 0. It never reads as not started (a start is
+ * refused once the test is finished or expired) and never as damaged (the test closed without the step).
  */
 const NO_STEP_VIEW: FactsStepV2View = { status: "ended", seconds: DEFAULT_FACTS_RULES.seconds, elapsedMs: 0, answered: 0, endedBy: "early" };
 
@@ -95,9 +95,11 @@ export async function startFactsStep(input: Caller & FactsDeps): Promise<FactsSt
 }
 
 /**
- * The facts step as it stands, with its clock at the server's time. A finished attempt gives the frozen view of its
- * result (NO_STEP_VIEW when it holds none); an expired one the step stopped where its stop was stored or where the
- * attempt timed out. Neither ever runs.
+ * The facts step as it stands, with its clock at the server's time. The attempt's status comes first, so a view never
+ * contradicts the next call (a closed attempt refuses every facts write): a finished attempt gives the frozen view of
+ * its result, an expired one the step stopped where its stop was stored or where the attempt timed out, and either
+ * gives NO_STEP_VIEW when it has no readable step. Neither ever runs. Only an open attempt reads as not started or
+ * damaged.
  */
 export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsStepOutcome> {
   const nowMs = input.now();
@@ -106,16 +108,17 @@ export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsSte
   const stored = await current(input.store, found, nowMs);
   if (!stored) return NOT_FOUND();
   const { attempt } = stored;
-  if (attempt.status === "completed") {
-    const final = attempt.result?.facts;
+  const { facts } = attempt;
+  if (attempt.status !== "in_progress") {
+    const final = attempt.status === "completed" ? attempt.result?.facts : null;
     if (final) return ok(factsResultView(final));
-    if (attempt.facts === null || isFactsDamaged(attempt.facts)) return ok(NO_STEP_VIEW);
-    return ok(frozenAt(attempt.facts, Date.parse(attempt.completedAt ?? attempt.resumeUntil)));
+    if (facts === null || isFactsDamaged(facts)) return ok(NO_STEP_VIEW);
+    const closedAt = attempt.status === "completed" ? attempt.completedAt ?? attempt.resumeUntil : attempt.resumeUntil;
+    return ok(frozenAt(facts, Date.parse(closedAt)));
   }
-  if (attempt.facts === null) return ok(NOT_STARTED_VIEW);
-  if (isFactsDamaged(attempt.facts)) return DAMAGED();
-  if (attempt.status === "expired") return ok(frozenAt(attempt.facts, Date.parse(attempt.resumeUntil)));
-  return ok(viewOf(attempt.facts, nowMs));
+  if (facts === null) return ok(NOT_STARTED_VIEW);
+  if (isFactsDamaged(facts)) return DAMAGED();
+  return ok(viewOf(facts, nowMs));
 }
 
 export interface FactAnswerInputV2 { factId: unknown; response: unknown; browserMs?: unknown }

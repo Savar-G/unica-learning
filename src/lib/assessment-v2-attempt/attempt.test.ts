@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -13,6 +14,7 @@ const { queryReader, readAttemptRoute, resumePageState, startAttemptRoute, submi
 const { isTwoBox } = await import("./test-screen");
 const { publicResult, readAttempt, startAnonymousAttempt, submitAttemptAnswer, WRITE_TRIES } = await import("./service");
 const { endFactsStep, readFactsStep, startFactsStep, submitFactAnswer } = await import("./facts-step");
+const { decodeFactsColumn } = await import("./facts-record");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { assessmentV2Mode, assessmentV2Open } = await import("./switch");
 const { generateAttemptToken, hashAttemptToken, verifyAttemptToken } = await import("./token");
@@ -21,7 +23,7 @@ type AttemptV2View = import("./types").AttemptV2View;
 type AttemptV2Result = import("./types").AttemptV2Result;
 type FactsStepRecord = import("./types").FactsStepRecord;
 type PublicFactV2 = import("@/lib/assessment-v2").PublicFactV2;
-const { DEFAULT_PLACEMENT_RULES, drawFacts, factsResultView, parseFactResponse, startFacts } = await import("@/lib/assessment-v2");
+const { DEFAULT_FACTS_RULES, DEFAULT_PLACEMENT_RULES, drawFacts, endFacts, factsResultView, parseFactResponse, startFacts, submitFact } = await import("@/lib/assessment-v2");
 
 const HOUR = 3_600_000;
 const FACTS_MS = 120_000;
@@ -877,6 +879,115 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
   }, 60_000);
 
+  it("F1: a completion is never dated before a facts answer or stop it holds, stored by a server with a later clock, on its first write or a retry", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    // Facts calls whose server time is 10 minutes ahead of the completion's: [call, ms after that time]. latestMs is
+    // the step's latest stored time (its last answer or its stop, whichever is later).
+    const rows = {
+      "an answer": { calls: [["start", 0], ["answer", 60_000]], latestMs: 60_000 },
+      "an early end after an answer": { calls: [["start", 0], ["answer", 30_000], ["end", 60_000]], latestMs: 60_000 },
+      "a late answer after a stored time out": { calls: [["start", 0], ["end", FACTS_MS + 500], ["answer", FACTS_MS + 2000]], latestMs: FACTS_MS + 2000 },
+    } as const;
+    for (const [name, { calls, latestMs }] of Object.entries(rows)) {
+      for (const path of ["first write", "retry"] as const) {
+        const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+        if (!started.ok) throw new Error(started.message);
+        const aheadMs = state.clock + 10 * 60_000;
+        const runFacts = async () => {
+          for (const [call, ms] of calls) {
+            const caller = { attemptId: started.attemptId, token: started.token, store, now: () => aheadMs + ms };
+            const outcome = call === "start" ? await startFactsStep(caller) : call === "end" ? await endFactsStep(caller) : await submitFactAnswer({ ...caller, factId: f0.id, response: String(f0.answer) });
+            expect(outcome, `${name} / ${path} / ${call}`).toMatchObject({ ok: true });
+          }
+        };
+        let raced = false;
+        const racing: AssessmentV2Store = { ...store, completeAttempt: async (...args) => {
+          if (!raced) {
+            raced = true;
+            await runFacts();
+          }
+          return store.completeAttempt(...args);
+        } };
+        if (path === "first write") await runFacts();
+        const finished = await placeToEnd(started.attemptId, started.token, path === "retry" ? racing : store);
+        const row = (await store.readAttempt(started.attemptId))!.attempt;
+        const label = `${name} / ${path}`;
+        expect(state.clock, label).toBeLessThan(aheadMs);
+        expect(finished, label).toMatchObject({ ok: true, view: { status: "completed", completedAt: iso(aheadMs + latestMs) } });
+        expect(row.completedAt, label).toBe(iso(aheadMs + latestMs));
+        const { session } = row.facts as FactsStepRecord;
+        expect(Math.max(session.answers.at(-1)!.atMs, session.endedMs ?? 0), label).toBe(latestMs);
+        expect(row.result!.facts!.answers, label).toHaveLength(1);
+      }
+    }
+  }, 120_000);
+
+  it("F4: the attempt's status comes before its facts column, so a facts view never conflicts with the next call", async () => {
+    const [f0] = drawFacts(4, 7, 1);
+    const noStep = { status: "ended", seconds: 120, elapsedMs: 0, answered: 0, endedBy: "early" };
+    const columns = { none: null, valid: { startedAt: iso(T0), revision: 0, session: startFacts({ grade: 4, seed: 7 }) }, damaged: 42 };
+    type Want = { read: string | Record<string, unknown>; start: string; submit: string; end: string };
+    const closed = (read: Want["read"], code: string): Want => ({ read, start: code, submit: code, end: code });
+    // Every call at 3000 ms; an expired attempt was due at 2000 ms, a completed one finished at 500 ms.
+    const want: Record<"in_progress" | "expired" | "completed", Record<keyof typeof columns, Want>> = {
+      in_progress: {
+        none: { read: { status: "not_started", seconds: 120 }, start: "ok", submit: "bad_request", end: "bad_request" },
+        valid: { read: { status: "running", elapsedMs: 3000 }, start: "ok", submit: "ok", end: "ok" },
+        damaged: closed("facts_damaged", "facts_damaged"),
+      },
+      expired: {
+        none: closed(noStep, "attempt_expired"),
+        valid: closed({ ...noStep, elapsedMs: 2000 }, "attempt_expired"),
+        damaged: closed(noStep, "attempt_expired"),
+      },
+      completed: {
+        none: closed(noStep, "attempt_finished"),
+        valid: closed({ ...noStep, elapsedMs: 500 }, "attempt_finished"),
+        damaged: closed(noStep, "attempt_finished"),
+      },
+    };
+    type FactsCaller = Parameters<typeof readFactsStep>[0];
+    const calls: Record<keyof Want, (caller: FactsCaller) => ReturnType<typeof readFactsStep>> = {
+      read: readFactsStep, start: startFactsStep, end: endFactsStep,
+      submit: (caller) => submitFactAnswer({ ...caller, factId: f0.id, response: String(f0.answer) }),
+    };
+    for (const [status, byColumn] of Object.entries(want)) {
+      for (const [column, expected] of Object.entries(byColumn) as [keyof typeof columns, Want][]) {
+        for (const [call, run] of Object.entries(calls) as [keyof Want, (typeof calls)[keyof Want]][]) {
+          const attempt = await bare({ dueMs: status === "expired" ? 2000 : undefined });
+          setFacts(attempt.attemptId, structuredClone(columns[column]));
+          if (status === "completed") expect(await store.completeAttempt(attempt.attemptId, done(500), "any")).toBe(true);
+          const outcome = await run(at(attempt, 3000));
+          const label = `${status} / ${column} / ${call}`;
+          const got = expected[call];
+          if (call !== "read") expect(outcome.ok ? "ok" : outcome.code, label).toBe(got);
+          else expect(outcome, label).toMatchObject(typeof got === "string" ? { ok: false, code: got } : { ok: true, facts: got });
+        }
+      }
+    }
+  });
+
+  it("F9: only the completion whose write is stored reports a damaged facts column; a busy one never does", async () => {
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    setFacts(started.attemptId, 42);
+    const reports: string[] = [];
+    const reportDamagedFacts = (id: string) => void reports.push(id);
+    const refusing: AssessmentV2Store = { ...store, completeAttempt: async () => false };
+    expect(await placeToEnd(started.attemptId, started.token, refusing, { reportDamagedFacts })).toMatchObject({ ok: false, code: "busy" });
+    expect(reports).toEqual([]);
+    // Two reads finish from the same damaged row: the first waits at its write while the second's is stored.
+    const caller = { attemptId: started.attemptId, token: started.token, ...deps(), reportDamagedFacts };
+    const hold = held(store, "completeAttempt");
+    const first = readAttempt({ ...caller, store: hold.store });
+    await hold.entered;
+    const second = await readAttempt(caller);
+    hold.release();
+    expect(second).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
+    expect(await first).toEqual(second);
+    expect(reports).toEqual([started.attemptId]);
+  }, 60_000);
+
   it("F10: the service takes exactly the answers the pure grammar takes", async () => {
     const [f0] = drawFacts(4, 7, 1);
     for (const response of ["7", "07", "007", "", " 7", "7 ", " ", "+7", "-7", "7.0", "1000", "7\n", "1".repeat(4096)]) {
@@ -966,6 +1077,55 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await page("absent", OWNER)).toEqual({ kind: "expired" });
     expect(await page("absent", OTHER)).toEqual({ kind: "tab", attemptId });
   }, 60_000);
+});
+
+describe("facts column revision", () => {
+  type Op = { kind: "answer"; atMs: number } | { kind: "end"; atMs: number };
+  const anyTime = fc.oneof(fc.integer({ min: -1000, max: FACTS_MS + 5000 }), fc.constantFrom(FACTS_MS, FACTS_MS + 1, FACTS_MS + DEFAULT_FACTS_RULES.lateMs));
+  const op: fc.Arbitrary<Op> = fc.record({ kind: fc.constantFrom("answer" as const, "answer" as const, "end" as const), atMs: anyTime });
+  /** A facts column as facts-step.ts stores it: revision 0 at the start, one more for each answer and for the end. */
+  const writtenRecord = fc.tuple(fc.integer({ min: 1, max: 5 }), fc.array(op, { maxLength: 10 })).map(([maxAnswers, ops]) => {
+    let session = startFacts({ grade: 4, seed: 7, rules: { ...DEFAULT_FACTS_RULES, maxAnswers } });
+    let revision = 0;
+    for (const { kind, atMs } of ops) {
+      const before = session;
+      if (kind === "end") session = endFacts(session, atMs);
+      else {
+        const fact = drawFacts(4, 7, session.answers.length + 1, session.rules).at(-1)!;
+        const done = submitFact(session, { factId: fact.id, response: "", atMs });
+        if (done.ok) session = done.session;
+      }
+      if (session !== before) revision += 1;
+    }
+    return { startedAt: iso(T0), revision, session };
+  });
+  const throughJson = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+  it("decodes every facts column the writer stores", () => {
+    fc.assert(fc.property(writtenRecord, (record) => {
+      expect(decodeFactsColumn(throughJson(record))).toEqual(record);
+    }), { numRuns: 300 });
+  });
+
+  // 2^53 + 1 is 2^53: two writes guarded on that revision would both pass, and one answer would be lost.
+  it.each([
+    ["2^53", () => 2 ** 53],
+    ["a fraction", (r: FactsStepRecord) => r.revision + 0.5],
+    ["text", (r: FactsStepRecord) => String(r.revision)],
+    ["one below the answers", (r: FactsStepRecord) => r.session.answers.length - 1],
+    ["two above the answers", (r: FactsStepRecord) => r.session.answers.length + 2],
+  ] as const)("treats a revision the writer cannot store as damaged: %s", (_, revision) => {
+    fc.assert(fc.property(writtenRecord, (record) => {
+      expect(decodeFactsColumn(throughJson({ ...record, revision: revision(record) }))).toEqual({ damaged: true });
+    }), { numRuns: 100 });
+  });
+
+  it("treats one above the answers as damaged unless an end stored the stop", () => {
+    fc.assert(fc.property(writtenRecord, (record) => {
+      const decoded = decodeFactsColumn(throughJson({ ...record, revision: record.session.answers.length + 1 }));
+      expect("damaged" in (decoded ?? {})).toBe(record.session.endedMs === null);
+    }), { numRuns: 200 });
+  });
 });
 
 describe("request body limit", () => {
