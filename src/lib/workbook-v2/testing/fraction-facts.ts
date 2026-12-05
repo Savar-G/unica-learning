@@ -45,7 +45,7 @@ export function numberOf(text: string): Pair | null {
 /** The pieces of an expression: numbers (a mixed number keeps its one space), signs and brackets, with spaces between them. */
 function piecesOf(text: string): string[] | null {
   const line = text.replaceAll("⁄", "/").replaceAll("−", "-").replaceAll("–", "-");
-  const piece = / *([1-9]\d* (?:0|[1-9]\d*)\/[1-9]\d*|[0-9][0-9./]*|[-+×÷()])/y;
+  const piece = / *([1-9]\d* (?:0|[1-9]\d*)\/[1-9]\d*|[0-9][0-9./]*|(?:[-+×÷()]|\^[23]))/y;
   const pieces: string[] = [];
   for (let at = 0; at < line.length; at = piece.lastIndex) {
     piece.lastIndex = at;
@@ -64,8 +64,12 @@ const rankOf = (sign: string): number => (sign === NEGATE ? 3 : OPERATIONS[sign]
  * The exact value of a printed expression, or null. Brackets and a minus sign in front of a number or a bracket first,
  * then × and ÷, then + and -, each from the left.
  */
-export function evaluate(text: string, onOperation?: (left: Pair, sign: string, right: Pair, result: Pair) => void): Pair | null {
-  const pieces = piecesOf(text.trim());
+export function evaluate(
+  text: string,
+  onOperation?: (left: Pair, sign: string, right: Pair, result: Pair) => void,
+  onPower?: (base: Pair, exponent: number, result: Pair) => void,
+): Pair | null {
+  const pieces = piecesOf(onPower ? text.trim().replace(/\) *\(/g, ") × (") : text.trim());
   if (!pieces || pieces.length === 0) return null;
   const values: Pair[] = [];
   const signs: string[] = [];
@@ -92,6 +96,13 @@ export function evaluate(text: string, onOperation?: (left: Pair, sign: string, 
       if (!value) return null;
       values.push(value);
       wantNumber = false;
+    } else if (onPower && (piece === "^2" || piece === "^3")) {
+      const base = values.pop();
+      if (!base) return null;
+      const exponent = piece === "^2" ? 2 : 3;
+      const result: Pair = [base[0] ** big(exponent), base[1] ** big(exponent)];
+      onPower(base, exponent, result);
+      values.push(result);
     } else if (piece === ")") {
       while (signs.length > 0 && signs.at(-1) !== "(") if (!reduce()) return null;
       if (signs.pop() !== "(") return null;
@@ -128,10 +139,10 @@ export const said = (text: string): Step => ({ text, marks: [] });
  * Whether a worked step is one true chain of equal values: two or more expressions with " = " between them, each of
  * which this file can read, all of one value. Null when it is; else what is wrong.
  */
-export function fractionStepProblem(text: string): { unread: string } | { wrong: string } | null {
+export function fractionStepProblem(text: string, powers = false): { unread: string } | { wrong: string } | null {
   const sides = text.split(" = ");
   if (sides.length < 2) return { unread: text };
-  const values = sides.map((side) => evaluate(side));
+  const values = sides.map((side) => evaluate(side, undefined, powers ? () => {} : undefined));
   const unread = sides.find((_, i) => values[i] === null);
   if (unread !== undefined) return { unread };
   const first = values[0]!;

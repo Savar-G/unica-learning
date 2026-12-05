@@ -124,7 +124,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
-        : question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text);
+        : question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text, answerKind === "signed-fraction");
       if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
       else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
     }

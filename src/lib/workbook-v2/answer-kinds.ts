@@ -81,6 +81,19 @@ function matchSimplest(text: string, part: AnswerPart): Matched | null {
   return { value: written.text, right: true, note };
 }
 
+/** A leading sign applies to the entire fraction or mixed number. */
+function matchSignedFraction(text: string, part: AnswerPart): Matched | null {
+  const [, sign, magnitude] = /^([+-]?)\s*(.+)$/.exec(text.trim().replace(/[−–]/g, "-")) ?? [];
+  if (magnitude === undefined) return null;
+  const keyNegative = part.value.startsWith("-");
+  const key = { ...part, value: keyNegative ? part.value.slice(1) : part.value };
+  const match = matchSimplest(magnitude, key);
+  if (!match) return null;
+  const negative = sign === "-" && writtenFraction(magnitude)?.value.top !== 0;
+  const value = negative ? `-${match.value}` : match.value;
+  return match.right && negative === keyNegative ? { ...match, value } : { value, right: false };
+}
+
 /** An improper fraction: a whole number or a mixed number is the form that the question asked to leave, and is wrong. */
 function matchImproper(text: string, part: AnswerPart): Matched | null {
   const written = writtenFraction(text), key = writtenFraction(part.value);
@@ -167,6 +180,12 @@ export const ANSWER_RULES = {
     isValue: (value) => decimalValue(value) === value && exactNumber(value, false) !== null, name: "exact decimal", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match: (text, part) => exactly(decimalValue(text), part),
+  },
+  "signed-fraction": {
+    isValue: value => value.startsWith("-") ? value !== "-0" && isSimplest(value.slice(1)) : isSimplest(value),
+    name: "signed number or fraction in simplest form", unit: false, region: "box", reading: "text",
+    acceptedForms: part => [part.value],
+    match: matchSignedFraction,
   },
   "improper-fraction": {
     isValue: isImproper, name: "improper fraction in lowest terms", unit: false, region: "box", reading: "text",

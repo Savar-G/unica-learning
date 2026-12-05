@@ -1,3 +1,4 @@
+import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
@@ -127,4 +128,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quadraticFormula,
   quadraticFactor,
   polynomialRemainder,
+  signedExpression,
 ]);

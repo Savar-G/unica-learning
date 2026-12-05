@@ -1,3 +1,4 @@
+import { signedExpressionFacts } from "./registrations/signed-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
@@ -133,4 +134,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticFormulaFacts,
   quadraticFactorFacts,
   polynomialRemainderFacts,
+  signedExpressionFacts,
 ];

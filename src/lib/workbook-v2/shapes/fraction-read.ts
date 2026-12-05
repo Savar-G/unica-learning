@@ -22,7 +22,7 @@ function exact(top: bigint, bottom: bigint): Exact | null {
  * One printed number: a mixed number (2 3/4, one space), a fraction (3/4), a decimal (0.75) or a whole number, with no
  * zero in front. The fraction slash of print and the minus sign of print read as / and -.
  */
-const TOKEN = /\s*(?:([1-9]\d*) (0|[1-9]\d*)\/([1-9]\d*)|(0|[1-9]\d*)\/([1-9]\d*)|((?:0|[1-9]\d*)(?:\.\d+)?)|([-+×÷()]))/y;
+const TOKEN = /\s*(?:([1-9]\d*) (0|[1-9]\d*)\/([1-9]\d*)|(0|[1-9]\d*)\/([1-9]\d*)|((?:0|[1-9]\d*)(?:\.\d+)?)|((?:[-+×÷()]|\^[23])))/y;
 
 type Token = Exact | string;
 
@@ -57,8 +57,8 @@ function apply(a: Exact, sign: string, b: Exact): Exact | null {
  * The exact value of a printed expression of numbers, + - × ÷ and round brackets: first what is in brackets and the minus
  * sign in front of a number or a bracket, then × and ÷, then + and -, each from the left. Null for anything else, a sign with nothing on one side, or a division by 0.
  */
-export function valueOf(text: string): Exact | null {
-  const found = tokens(text);
+export function valueOf(text: string, powers = false): Exact | null {
+  const found = tokens(powers ? text.replace(/\) *\(/g, ") × (") : text);
   if (!found || found.length === 0) return null;
   const list: Token[] = found;
   let at = 0;
@@ -70,11 +70,17 @@ export function valueOf(text: string): Exact | null {
       const inside = factor();
       return inside && exact(-inside.top, inside.bottom);
     }
+    let base: Exact | null;
     if (token === "(") {
-      const inside = sum();
-      return inside && list[at++] === ")" ? inside : null;
+      base = sum();
+      if (list[at++] !== ")") return null;
+    } else {
+      base = typeof token === "object" ? token : null;
     }
-    return typeof token === "object" ? token : null;
+    if (!base || !powers || (next() !== "^2" && next() !== "^3")) return base;
+    const exponent = BigInt(list[at++] === "^2" ? 2 : 3);
+    const raised = exact(base.top ** exponent, base.bottom ** exponent);
+    return raised && Number.isSafeInteger(Number(raised.top)) && Number.isSafeInteger(Number(raised.bottom)) ? raised : null;
   }
   function product(): Exact | null {
     let value = factor();
