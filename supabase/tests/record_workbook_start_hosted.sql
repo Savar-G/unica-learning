@@ -1,4 +1,4 @@
--- Hosted assertions for UNI-325 (migration 20261205030927_record_workbook_start). Every synthetic family, child and book
+-- Hosted assertions for UNI-325 (migration 20261205035842_record_workbook_start). Every synthetic family, child and book
 -- rolls back. Run it through the Management API query endpoint; it answers one row of named checks or an error.
 -- One session cannot run two calls at the same moment, so the probe checks that the call holds the child's transaction
 -- lock until the transaction ends, and that every later call sees the first row (the rule the lock makes atomic).

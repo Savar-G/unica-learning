@@ -51,7 +51,7 @@ export type StartWrite = (typeof START_WRITES)[number];
 
 /**
  * The first-start rule. The store applies it again in the same step as its insert, under a lock keyed by the child
- * (record_workbook_start, migration 20261205030927, applies the same rule in SQL), so two first placements of one child
+ * (record_workbook_start, migration 20261205035842, applies the same rule in SQL), so two first placements of one child
  * cannot both write. A row of the child at the same level is "exists" (a retry), at another level "has-start".
  */
 export function startWrite(history: ChildHistory, levelId: string): StartWrite {
