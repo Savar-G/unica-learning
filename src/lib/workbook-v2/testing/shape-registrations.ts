@@ -41,6 +41,7 @@ import { missingAddendRegistration } from "./registrations/missing-addend";
 import { divFactRegistration } from "./registrations/div-fact";
 import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
+import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
 import { toMixedRegistration } from "./registrations/frac-to-mixed";
@@ -83,6 +84,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   divFactRegistration,
   divRemainderRegistration,
   divLongRegistration,
+  divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
   toMixedRegistration,
