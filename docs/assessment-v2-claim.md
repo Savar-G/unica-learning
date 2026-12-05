@@ -1,9 +1,14 @@
 # Assessment v2: report email and email-link claim (UNI-345)
 
 Status: phase 1 (design and migration) on branch `site/uni-345-parent-screens`. The migration
-`supabase/migrations/20261205200000_assessment_v2_report_claim.sql` is written, not applied (the Mac applies it).
-No app code uses it yet; phase 2 builds the code listed at the end. Privacy decision: D-349 (draft), which changes D-348
-for this case.
+`supabase/migrations/20261205204308_assessment_v2_report_claim.sql` is applied in Production (2026-12-05, hosted probe
+`PROBE_OK`). No app code uses it yet; phase 2 builds the code listed at the end. Privacy decision: D-349 (approved by
+Savar 2026-12-05), which changes D-348 for this case.
+
+Savar's decisions (2026-12-05): a new account made by the link asks only for the parent's first name (no phone); a known
+account with exactly one child of the typed first name reuses that child, otherwise a new child is added; the link works
+7 days (until the unclaimed test is deleted); a signed-in parent gets the report at the account's email, shown read-only
+instead of the email field; the email holds a short report summary with the child's first name and the link.
 
 ## The two paths
 
