@@ -22,13 +22,13 @@ The day is claimed in `public.team_digest_days` (migration `team_digest_days`; o
 
 ### The Clear queue (UNI-324 R7)
 
-The Clear section is a queue, not the day's window, because each Clear test must reach the team. After a digest's result is "sent", the run sets `assessment_v2_attempts.team_notified_at` for exactly the Clear tests that digest listed (in chunks of 200, only where it is still null). Nothing else marks them:
+The Clear section is a queue, not the day's window, because each Clear test must reach the team. After a digest's result is "sent", the run sets `assessment_v2_attempts.team_notified_at` for every Clear test that run read before the send (in chunks of 200, only where it is still null). Nothing else marks them:
 
 - switch off, a run that fails, or a refused or unknown send: nothing is marked, so the tests come in a later digest (refused: the next run; unknown: the next day).
 - a failed mark: logged, and the tests come again the next day. A repeat is acceptable; a lost notice is not.
 - a long queue: one digest lists at most 1,000 (`CLEAR_QUEUE_MAX`), oldest first, and names the read limit; the rest drain over the next digests.
 
-Test and admin families' Clear tests are never listed and never marked.
+Test and admin families' Clear tests are read but never listed. They are marked with the listed ones after a sent digest, so they never fill the 1,000 read. A test with no child is not read. A test that finishes during the send was not read, so it stays queued.
 
 ## What it covers
 

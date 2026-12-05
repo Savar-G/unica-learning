@@ -1,7 +1,7 @@
 import "server-only";
 import { sendEmailOnceInTime, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { resendTransport, TIME_LIMIT_MS } from "@/lib/email-resend";
-import { buildTeamDigest, clearQueue, digestDay, digestPeriod, readFrom, teamDigestEmail, type TeamDigestRows } from "@/lib/team-digest";
+import { buildTeamDigest, digestDay, digestPeriod, readFrom, teamDigestEmail, type TeamDigestRows } from "@/lib/team-digest";
 
 // Sends the team's daily digest (docs/team-digest.md). The reminders run calls `runTeamDigest` on every pass (every 15 minutes).
 // From 7 a.m. Pacific, once per Pacific day, one email goes to SIGNUP_NOTIFY_EMAIL. The day is claimed in public.team_digest_days
@@ -96,10 +96,13 @@ export async function runTeamDigest(
     const timer = time ? setTimeout(() => controller.abort(), Math.max(0, time.endAt - time.now() - DATABASE_MS)) : undefined;
     try {
       const bounded: MailTransport = { send: (m, options) => transport.send(m, { ...options, signal: controller.signal }) };
+      // Every Clear test this run read, taken before the send: the listed real families' tests, and the test and admin
+      // families' tests that are never listed. All are marked after a sent digest, so test families never fill the queue.
+      const readClear = rows.clearTests.map((c) => c.attemptId);
       const outcome = await sendEmailOnceInTime(dayLedger(store, weekly, time), day, message, { transport: bounded, inTime: mayStart });
       if (outcome.status === "busy") return { status: "already_sent" };
       if (outcome.status === "not_sent") return { status: "out_of_time", weekly };
-      if (outcome.status === "sent") await markClearTold(store, clearQueue(rows).map((c) => c.attemptId), time);
+      if (outcome.status === "sent") await markClearTold(store, readClear, time);
       return { status: outcome.status, weekly };
     } finally { clearTimeout(timer); }
   } catch (e) {

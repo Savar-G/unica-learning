@@ -391,7 +391,18 @@ describe("Clear v2 results", () => {
     expect(db.marks).toEqual([ids.slice(0, 2), ids.slice(2, 4), [ids[4]]]);
   });
 
-  it("never lists or marks a test or admin family's Clear test, and marks only the listed ids", async () => {
+  it("drains a read filled by test families' Clear tests, so a real family's test is listed by the next digest", async () => {
+    const tests = [0, 1, 2].map((n) => queued(n, { parentId: n === 2 ? ADMIN : TEST }));
+    const real = queued(5);
+    const { db, run, last } = setup(rows({ clearTests: [real, ...tests] }), { clearLimit: 2 });
+    expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([]);
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual([short(real.attemptId)]);
+    expect(db.marks).toEqual([[tests[0].attemptId, tests[1].attemptId], [tests[2].attemptId, real.attemptId]]);
+  });
+
+  it("never lists a test or admin family's Clear test but marks it with the listed ones, and marks only the ids read before the send", async () => {
     const real = queued(1), testFamily = queued(2, { parentId: TEST }), admin = queued(3, { parentId: ADMIN });
     const data = rows({ clearTests: [real, testFamily, admin] });
     const late = queued(9);
@@ -402,11 +413,10 @@ describe("Clear v2 results", () => {
     expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
     mail.transport.send = send;
     expect(last()).toEqual([short(real.attemptId)]);
-    expect(db.marks).toEqual([[real.attemptId]]);
+    expect(db.marks).toEqual([[real.attemptId, testFamily.attemptId, admin.attemptId]]);
     expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
     expect(last()).toEqual([short(late.attemptId)]);
-    expect(db.marks).toEqual([[real.attemptId], [late.attemptId]]);
-    expect(db.told.has(testFamily.attemptId) || db.told.has(admin.attemptId)).toBe(false);
+    expect(db.marks).toEqual([[real.attemptId, testFamily.attemptId, admin.attemptId], [late.attemptId]]);
   });
 
   it("still answers sent when marking fails, and lists the tests again the next day", async () => {

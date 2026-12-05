@@ -117,14 +117,15 @@ it("reads every Clear v2 test not told yet, whatever its day, oldest first, with
     attempt("e-placed", { result: { status: "placed", gapTopics: [] } }),
     attempt("f-unclaimed", { parent_id: null, child_id: null, claimed_at: null }),
     attempt("g-in-progress", { status: "in_progress" }),
+    attempt("h-no-child", { child_id: null }),
   ] });
   const rows = await fixture.read();
   expect(rows.clearTests.map((c) => [c.attemptId, c.at])).toEqual([["b-long-ago-never-told", longAgo], ["a-inside", inside], ["c-claimed-after-the-period", inside]]);
   expect(rows.clearTests[1]).toMatchObject({ childId: child, parentId: parent, gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "5-1" }] });
   const query = fixture.requests.find((u) => u.pathname.endsWith("/assessment_v2_attempts"))!.searchParams;
   // The partial index's predicate, and its order.
-  expect(Object.fromEntries([...query].filter(([k]) => ["status", "team_notified_at", "parent_id", "result->>status", "order"].includes(k)))).toEqual({
-    status: "eq.completed", team_notified_at: "is.null", parent_id: "not.is.null", "result->>status": "eq.clear", order: "completed_at.asc,id.asc",
+  expect(Object.fromEntries([...query].filter(([k]) => ["status", "team_notified_at", "parent_id", "child_id", "result->>status", "order"].includes(k)))).toEqual({
+    status: "eq.completed", team_notified_at: "is.null", parent_id: "not.is.null", child_id: "not.is.null", "result->>status": "eq.clear", order: "completed_at.asc,id.asc",
   });
 });
 

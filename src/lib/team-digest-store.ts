@@ -84,9 +84,10 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         all("ad steps", () => db.from("ad_visit_steps").select("visit_id, step, stepped_at").gte("stepped_at", from).lt("stepped_at", to).order("visit_id").order("step")),
         all("AI usage", () => db.from("ai_usage_events").select("id, feature, provider, cost_usd, calls, created_at").gte("created_at", from).lt("created_at", to).order("id")),
         // R7: the Clear queue, with no time window: finished, claimed and not told yet, oldest first (the partial index
-        // assessment_v2_attempts_clear_unnotified_idx). Test families' rows are read too; the builder leaves them out.
+        // assessment_v2_attempts_clear_unnotified_idx). Test families' rows are read too; the builder leaves them out of the
+        // email and the run marks them told, so they never fill the read. A row with no child is not read: nothing to list.
         all("Clear tests", () => db.from("assessment_v2_attempts").select("id, parent_id, child_id, completed_at, gaps:result->gapTopics")
-          .eq("status", "completed").is("team_notified_at", null).not("parent_id", "is", null).eq("result->>status", "clear")
+          .eq("status", "completed").is("team_notified_at", null).not("parent_id", "is", null).not("child_id", "is", null).eq("result->>status", "clear")
           .order("completed_at").order("id"), CLEAR_QUEUE_MAX),
         db.rpc("scan_team_waiting_count").abortSignal(signal),
       ]);

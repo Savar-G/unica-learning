@@ -163,7 +163,8 @@ function realOnly<T extends { parentId: string | null }>(rows: T[], test: Set<st
 
 /**
  * R7: the Clear tests a digest lists, oldest first: every queued test of a real family, whatever its day. After a sent
- * digest the run marks exactly these as told (`team_notified_at`); test and admin families are never listed or marked.
+ * digest the run marks every Clear test it read as told (`team_notified_at`): these, and the test and admin families'
+ * tests, which are never listed but are marked so they never fill the queue.
  */
 export function clearQueue(rows: Pick<TeamDigestRows, "clearTests" | "testFamilies">): TeamDigestRows["clearTests"] {
   return realOnly(rows.clearTests, new Set(rows.testFamilies)).sort((a, b) => ms(a.at) - ms(b.at) || a.attemptId.localeCompare(b.attemptId));
