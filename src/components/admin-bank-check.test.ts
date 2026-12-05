@@ -36,6 +36,33 @@ describe("AdminBankCheck", () => {
     }
   });
 
+  it("sends no more steps after the form closes, and keeps running across a rerender", async () => {
+    const TWO: CheckChoice = { value: "level", label: "The whole level", steps: [{ kind: "level" }, { kind: "sheets", topic: "t1", sheets: ["s1"] }, { kind: "sheets", topic: "t2", sheets: ["s2"] }] };
+    let answer: (r: Response) => void = () => {};
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+      answer = resolve;
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-a", choices: [TWO] })));
+      await act(async () => host.querySelector("button")!.click());
+      await act(async () => root.render(createElement(AdminBankCheck, { levelId: "lv-3", copyVersion: "copy-a", choices: [TWO] })));
+      await act(async () => answer(Response.json({ ok: true, problems: [], capacity: [], drawnSheets: 0 })));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await act(async () => root.render(createElement("p", null, "another level")));
+      await act(async () => answer(Response.json({ ok: true, problems: [], capacity: [], drawnSheets: 1 })));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
   it("says what a clean check did: every seed planned the sheets, and sample questions were drawn", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ ok: true, problems: [], capacity: [], drawnSheets: 1 }))));
     const host = document.createElement("div");
