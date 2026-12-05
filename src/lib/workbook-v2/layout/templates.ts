@@ -2,6 +2,7 @@
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
 import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import type { Item, Shape } from "../shapes/shape";
 import { deepFrozen } from "./copies";
 import { openVariant, withExample } from "./variants";
 
@@ -78,8 +79,6 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   faces: readonly Face["kind"][];
   /** The largest question that each place holds, under the names that `needsOf` uses. */
   holds: Needs;
-  /** When the answer box holds fewer characters than the expression cell. */
-  answerCharacters?: number;
   sides: Record<Side, TemplateSide<P>>;
   /**
    * The answer areas print with no box: the same rectangles, reaches and marking, with nothing drawn. Only the variants of
@@ -320,13 +319,12 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters, fract
     ];
     return { slot: rect(x, y, LIVE, pitch), label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
   };
-  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(rows, place) };
+  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters }, sides: bothSides(rows, place) };
 }
 
 /** A single column for fractions and mixed numbers. Each density fills the same printable band. */
 function fractionResponses(rows: number): PageTemplate<TokenPlace> {
-  const template = expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows);
-  return { ...template, holds: { "places in its line": 3, "characters in a number": 20 }, answerCharacters: EXPRESSION.characters };
+  return expressions(`fractions-1x${rows}`, EXPRESSION.characters, rows);
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {
@@ -520,10 +518,11 @@ export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) 
  */
 export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
+const answerSize = (parts: Answer["parts"]): number => parts.reduce((most, part) => Math.max(most, part.value.length), 0);
 
 /** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
-export function needsOf(face: Face, { parts }: Answer): Needs {
-  const answer = parts.reduce((most, p) => Math.max(most, p.value.length), 0);
+export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
+  const answer = answerSize(parts);
   if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
   if (face.kind === "bracket") return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": answer, "lines of work": face.workLines };
   // A figure asks only for its bars, so that the question with the most bars is the largest one: each bar holds any number
@@ -532,11 +531,30 @@ export function needsOf(face: Face, { parts }: Answer): Needs {
   // The flow text and the unit are measured by the typesetter (checks/fit.ts) and by the bank check, word by word.
   if (face.kind === "story") return { "characters in an answer": answer };
   if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
-  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), answer);
+  // Older token layouts share a character limit between their numbers and blanks.
+  const separateAnswer = face.kind === "equation" && holds?.["characters in an answer"] !== undefined;
+  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), separateAnswer ? 0 : answer);
   if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
   const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
   // A row of place names needs room for every place it can ask for in that row.
-  return parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
+  const withPlaceName = parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
+  return separateAnswer ? { ...withPlaceName, "characters in an answer": answer } : withPlaceName;
+}
+
+/** For a listed equation row the prompt and answer may reach their limits on different questions. */
+export function oversizedEquationAnswer(template: PageTemplate, shape: Shape, limits: unknown): Item<unknown> | null {
+  const capacity = template.holds["characters in an answer"];
+  if (capacity === undefined || !template.faces.includes("equation")) return null;
+  let widest: Item<unknown> | null = null;
+  let width = capacity;
+  for (const question of shape.list?.(limits) ?? []) {
+    const answer = shape.answer(question);
+    const size = answerSize(answer.parts);
+    if (size <= width) continue;
+    width = size;
+    widest = { question, answer };
+  }
+  return widest;
 }
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
@@ -586,13 +604,8 @@ function needsProblem(template: PageTemplate, needs: Needs): string | null {
 /** Why a question does not fit one place of a template, or null. */
 export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer));
+  const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
-  const answerCharacters = template.answerCharacters;
-  if (answerCharacters !== undefined) {
-    const tooLong = answer.parts.find(part => part.value.length > answerCharacters);
-    if (tooLong) return `needs ${tooLong.value.length} characters in an answer and the template "${template.id}" has ${answerCharacters}`;
-  }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }

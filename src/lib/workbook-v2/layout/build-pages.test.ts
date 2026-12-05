@@ -545,13 +545,21 @@ describe("the template of word problems", () => {
 });
 
 describe("fraction responses", () => {
-  it("fits a longer expression while checking the answer against its own box", () => {
-    const template = TEMPLATES.get("fractions-1x6");
+  it.each(["fractions-1x4", "fractions-1x6", "fractions-1x8", "expressions-1x10", "expressions-wide-1x10"])("checks prompt and answer lengths separately in %s", (id) => {
+    const template = TEMPLATES.get(id);
     if (!template) throw new Error("Missing fraction template");
-    const face: Face = { kind: "equation", tokens: [{ text: "2 3/7 × 4 5/9" }, { text: "=" }, { blank: "answer" }] };
-    const part = { name: "answer", kind: "fraction" } as const;
-    expect(fitProblem(template, face, { parts: [{ ...part, value: "11 4/63" }] })).toBeNull();
-    expect(fitProblem(template, face, { parts: [{ ...part, value: "12 125/127" }] })).toContain("needs 10 characters in an answer");
+    const equation = (text: string): Face => ({ kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] });
+    const answer = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
+    const capacity = id === "expressions-wide-1x10" ? 11 : 9;
+    const expression = equation("(2/3 + 1/2) × (1/4 + 1/6)");
+    expect(fitProblem(template, expression, answer("35/72"))).toBeNull();
+    expect(fitProblem(template, expression, answer("1".repeat(capacity)))).toBeNull();
+    expect(fitProblem(template, expression, answer("1".repeat(capacity + 1)))).toContain(`needs ${capacity + 1} characters in an answer`);
+    expect(fitProblem(template, equation("7/5"), answer("1".repeat(21)))).toContain("needs 21 characters in an answer");
+    expect(fitProblem(template, equation("1".repeat(41)), answer("1"))).toContain("needs 41 characters in a number");
+    const placeName: Answer = { parts: [{ name: "answer", kind: "place-name", value: "thousandths" }] };
+    const placeProblem = fitProblem(template, equation("Place of last digit in 1.125"), placeName);
+    expect(placeProblem).toBe(capacity === 11 ? null : `needs 11 characters in a place name and the template "${id}" has 9`);
   });
 
   it.each([4, 6, 8])("lays out %i fraction conversions in the printable band on both sides", (items) => {
@@ -575,10 +583,12 @@ describe("fraction responses", () => {
         },
       }],
     };
-    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: "fraction-conversions" }] };
+    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: "fraction-conversions", startsDay: true }] };
     const plan = planBook({ snapshot, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front, back] = plan.pages;
+    expect(front.captures.map(capture => capture.kind)).toEqual(["time-log"]);
+    expect(back.captures).toEqual([]);
     const answers = (page: PageModel) => regions(page, "answer").map(({ rect }) => rect);
     expect(answers(back)).toEqual(answers(front).map(({ x, ...rest }) => ({ x: x - 54, ...rest })));
     for (const page of plan.pages) {
