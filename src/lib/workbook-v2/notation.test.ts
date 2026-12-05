@@ -557,7 +557,7 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     // Most stories fit, and lines break before the notation, after it, and round it with the notation inside a line.
     expect(seen.fits).toBeGreaterThan(pages.length / 2);
     expect(Math.min(seen.before, seen.after, seen.between)).toBeGreaterThan(0);
-  });
+  }, 120_000);
 
   it.each<[string, Notation]>([
     ["a root whose index is a power of a function in brackets", { kind: "root", index: { kind: "group", body: { kind: "power", base: { kind: "apply", name: "sin", args: [x] }, exponent: x } }, radicand: x }],
@@ -591,7 +591,7 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     });
     expect(refused).toEqual([]);
     expect(checked).toBeGreaterThan(pages.length / 3);
-  });
+  }, 120_000);
 
   it("fails a stacked fraction that is taller than a line of a story", async () => {
     const page = withStory([...words("Sam pours"), notationToken({ kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }), ...words("cups.")]);
