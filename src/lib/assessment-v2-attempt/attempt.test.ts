@@ -1102,9 +1102,15 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const hold = held(store, "saveFacts");
     const first = submitFactAnswerAs({ ...at(attempt, 1000), store: hold.store, factId: f0.id, response: String(f0.answer), answerToken: firstToken });
     await hold.entered;
+    // The second request starts while the first save is still held, and waits at its own read.
+    const readHold = held(store, "readAttempt");
+    const overlapping = submitFactAnswerAs({ ...at(attempt, 1001), store: readHold.store, factId: f1.id, response: String(f1.answer), answerToken: firstToken });
+    await readHold.entered;
     hold.release();
     const saved = await first;
     if (!saved.ok || saved.facts.status !== "running") throw new Error("the first answer was not saved");
+    readHold.release();
+    expect(await overlapping).toMatchObject({ ok: false, code: "not_current_fact", status: 409 });
     expect(await submitFactAnswerAs({ ...at(attempt, 1001), factId: f1.id, response: String(f1.answer), answerToken: firstToken })).toMatchObject({ ok: false, code: "not_current_fact", status: 409 });
     expect(await submitFactAnswerAs({ ...at(attempt, 1001), factId: f1.id, response: String(f1.answer), answerToken: "" })).toMatchObject({ ok: false, code: "bad_request" });
     expect(await factsOf(attempt.attemptId)).toMatchObject({ revision: 1, session: { answers: [{ atMs: 1000 }] } });
@@ -1588,7 +1594,9 @@ describe("stored facts values bounded at read time", () => {
     fc.assert(fc.property(values, fc.integer({ min: 0, max: 3000 }), (value, extra) => {
       const changed = JSON.parse(JSON.stringify(full)) as Rec;
       set(changed, value);
-      // Extra answers too, so a bound that let them through would show as work.
+      // First on the 600 answers the writer allows, so only the changed field can make the column damaged.
+      expect(decodeFactsColumn(JSON.parse(JSON.stringify(changed)), OWNER)).toEqual({ damaged: true });
+      // Then with extra answers too, so a bound that let them through would show as work.
       answersOf(changed).push(...Array.from({ length: extra }, () => ({ response: "", atMs: FACTS_MS, browserMs: null })));
       const { record, reads } = counting(changed);
       expect(() => decodeFactsColumn(record, OWNER)).not.toThrow();
@@ -1606,6 +1614,17 @@ describe("stored facts values bounded at read time", () => {
     const { record, reads } = counting(changed);
     expect(decodeFactsColumn(record, OWNER)).toEqual({ damaged: true });
     expect(reads()).toBe(0);
+  });
+
+  it("refuses more answers than valid rules allow before replaying any", () => {
+    fc.assert(fc.property(fc.integer({ min: 1, max: 9400 }), (extra) => {
+      const changed = JSON.parse(JSON.stringify(full)) as Rec;
+      answersOf(changed).push(...Array.from({ length: extra }, () => ({ response: "", atMs: FACTS_MS, browserMs: null })));
+      const { record, reads } = counting(changed);
+      expect(decodeFactsColumn(record, OWNER)).toEqual({ damaged: true });
+      expect(reads()).toBe(0);
+    }), { numRuns: 30 });
+    expect(decodeFactsColumn(JSON.parse(JSON.stringify(full)), OWNER)).toEqual(full);
   });
 
   it("R3-4: reads a start whose step would end past the Date range as damaged, even on a resume_until edited that far", () => {
