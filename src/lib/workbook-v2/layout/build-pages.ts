@@ -72,7 +72,7 @@ function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: L
 }
 
 /** The texts of tokens, and the areas of their blanks. */
-function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonly FaceToken[], size: number): { ink: Ink[]; areas: Region[] } {
+function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonly FaceToken[], size: number, mathRoom?: Rect): { ink: Ink[]; areas: Region[] } {
   const ink: Ink[] = [];
   const areas: Region[] = [];
   tokens.forEach((token, i) => {
@@ -81,7 +81,10 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
       if (area) areas.push(...areaRegions(make, area, token.blank));
     } else if (rect) {
       ink.push("notation" in token
-        ? { kind: "math", rect, color: BLACK, notation: token.notation, size, align: "center" }
+        ? {
+          kind: "math", rect: mathRoom ? { ...rect, y: mathRoom.y, h: mathRoom.h } : rect,
+          color: BLACK, notation: token.notation, size: mathRoom ? PRINT_RULES.equationNotationSize : size, align,
+        }
         : text(rect, token.text, size, REGULAR, align));
     }
   });
@@ -90,8 +93,11 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
 
 function tokenRegions(make: MakeRegion, place: TokenPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
-  const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, place.textSize);
-  return [make("question", place.question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
+  // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
+  const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? place.slot : undefined;
+  const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, place.textSize, mathRoom);
+  const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
+  return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
 }
 
 /** The texts above, then the bracket, so that the ink is in the order of the face. */

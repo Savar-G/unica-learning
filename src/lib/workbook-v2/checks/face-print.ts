@@ -27,7 +27,7 @@ export function faceText(face: Face): string {
 export const faceBlanks = (face: Face): string[] | null => (face.kind === "column" ? null : faceTokens(face).flatMap((t) => ("blank" in t ? [t.blank] : [])));
 
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. */
-interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
+interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation; size?: number }
 export interface Area { answer: Rect; reach: Rect }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
@@ -73,8 +73,8 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
  * The tokens stand side by side, an area with its reach, and the texts before the first area may stand a little before it.
  * Every second token is a sign and the others are numbers: the signs have one width, and so do the numbers.
  */
-function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, ink: readonly Ink[]): Print[] {
-  const printed = ink.filter((i) => i.kind === "text" || i.kind === "math");
+function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region): Print[] {
+  const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
   const isText = tokens.map((t) => !("blank" in t));
   const widths = [0, 1].map((odd) => Math.max(...tokens.flatMap((_, i) => (isText[i] && i % 2 === odd ? [printed[isText.slice(0, i).filter(Boolean).length]?.rect.w ?? 0] : [0]))));
   const areaOf = (t: FaceToken) => ("blank" in t ? areas.get(t.blank) : undefined);
@@ -87,7 +87,13 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   const gap = space >= 0 && space <= PRINT_RULES.equationGap + EPSILON ? space : 0;
   const widthFrom = (from: number, to: number) => tokens.slice(from, to).reduce((sum, t, i) => sum + widthOf(t, from + i), 0);
   const leftOf = (i: number) => (i < at ? anchor.reach.x - gap - widthFrom(i, at) : anchor.reach.x + widthFrom(at, i));
-  return tokens.flatMap((t, i): Print[] => ("blank" in t ? [] : [tokenBeside(t, leftOf(i), widths[i % 2], anchor.answer)]));
+  return tokens.flatMap((t, i): Print[] => {
+    if ("blank" in t) return [];
+    const print = tokenBeside(t, leftOf(i), widths[i % 2], anchor.answer);
+    if (!("notation" in t)) return [print];
+    const { h } = question.rect;
+    return [{ ...print, rect: { ...print.rect, y: middle(anchor.answer) - h / 2, h }, size: PRINT_RULES.equationNotationSize }];
+  });
 }
 
 /** The terms go down the page in the places of areas. A sequence below another one has a line at its top. */
@@ -163,18 +169,18 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
-  return face.kind === "equation" ? equationPrint(face.tokens, areas, question.ink) : sequencePrint(face.tokens, areas, question.rect, isBelow);
+  return face.kind === "equation" ? equationPrint(face.tokens, areas, question) : sequencePrint(face.tokens, areas, question.rect, isBelow);
 }
 
 const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => JSON.stringify(a.map((t) => [t.kind, t.pieces])) === JSON.stringify(b.map((t) => [t.kind, t.pieces]));
 const isFlow = (wanted: readonly FlowToken[], ink: Ink): boolean =>
   ink.kind === "flow" && ink.size === STORY.flow.size && ink.weight === STORY.flow.weight && ink.leading === STORY.flow.leading && sameTokens(wanted, ink.tokens);
 
-const isPrint = ({ text: wanted, rect, align, outline, flow, notation }: Print, ink: Ink): boolean => {
+const isPrint = ({ text: wanted, rect, align, outline, flow, notation, size }: Print, ink: Ink): boolean => {
   if (!(near(ink.rect.x, rect.x) && near(ink.rect.y, rect.y) && near(ink.rect.w, rect.w) && near(ink.rect.h, rect.h))) return false;
   if (flow) return isFlow(flow, ink);
   if (notation) {
-    return ink.kind === "math" && ink.size >= SIZE.min && ink.size <= SIZE.max && ink.align === align
+    return ink.kind === "math" && (size === undefined ? ink.size >= SIZE.min && ink.size <= SIZE.max : ink.size === size) && ink.align === align
       && canonicalJson(ink.notation) === canonicalJson(notation);
   }
   const isLine = outline === undefined ? ink.kind === "fill" : ink.kind === "outline" && near(ink.width, outline);

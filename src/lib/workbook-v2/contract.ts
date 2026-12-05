@@ -300,6 +300,8 @@ export const PRINT_RULES = {
   /** The place of one digit of a stack or inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
   textHeight: 28,
+  /** Display notation uses its natural Typst height at this size, within the equation's row. */
+  equationNotationSize: 16,
   /** The smallest and the largest size of a text of a question. */
   questionSize: { min: 16, max: 30 },
   /** A line of a question, and its distance to the digits that it belongs to. */

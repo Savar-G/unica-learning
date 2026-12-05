@@ -214,9 +214,11 @@ function checkBelow(answer: Region, question: Region, tell: Tell): void {
 }
 
 /** The answer area is in the rectangle of its question, or directly after it in the same line. */
-function checkInLine(answer: Region, question: Region, tell: Tell): void {
+function checkInLine(answer: Region, question: Region, notation: boolean, tell: Tell): void {
   const gap = answer.rect.x - right(question.rect);
-  const sameLine = question.rect.y >= answer.rect.y - EPSILON && bottom(question.rect) <= bottom(answer.rect) + EPSILON;
+  const sameLine = notation
+    ? near(question.rect.y + question.rect.h / 2, answer.rect.y + answer.rect.h / 2)
+    : question.rect.y >= answer.rect.y - EPSILON && bottom(question.rect) <= bottom(answer.rect) + EPSILON;
   if (!inside(answer.rect, question.rect) && !(sameLine && gap >= -EPSILON && gap <= MAX_GAP_BESIDE_ANSWER)) tell(`${regionName(answer)} is not in the line of its question`);
 }
 
@@ -267,7 +269,8 @@ function checkParts(page: PageModel, item: BookItem, question: Region | undefine
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     checkArea(answer, reach, part, isOpenTemplate(page.template), tell);
-    if (question) (item.face.kind === "column" ? checkBelow : checkInLine)(answer, question, tell);
+    if (question && item.face.kind === "column") checkBelow(answer, question, tell);
+    else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !near(answer.rect.y, areas[0].rect.y)) tell(`${regionName(answer)} is not in the line of ${regionName(areas[0])}`);
   }
