@@ -323,13 +323,23 @@ describe("the stacked fractions of notation in the PDF", () => {
     expect(drawn(notation, top, bottom, line, before)).toEqual([`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`]);
   });
 
-  it("refuses a bar that goes past the top and the bottom, or that is too thin", () => {
+  it("refuses a bar that goes past the top and the bottom, or that is too thin or too thick", () => {
     // Typst draws the bar 0.068 of the size of the digits wide: 0.82 points at 12 points. The check wants half of that.
     expect(drawn(fraction, [110, 108], [110, 126], [[101, 112], [118, 112]])).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too long'));
     expect(drawn(fraction, [101, 108], [101, 126], [[101, 112], [140, 112]])).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too long'));
     const thin = (width: number) => notationPage(fraction, box).check(glyph("3", 101, 108), glyph("4", 101, 126), strokeOf([101, 112], [109, 112], width));
     expect(thin(0.41)).toEqual([]);
     for (const width of [0.4, 0.001]) expect(thin(width)).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too thin'));
+    // And at most twice as wide as Typst draws it: 1.632 points.
+    expect(thin(1.63)).toEqual([]);
+    for (const width of [1.64, 15]) expect(thin(width)).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too thick'));
+  });
+
+  it("refuses a bar whose paint touches the line of the top, or is less than 0.3 of the size above the line of the bottom", () => {
+    // The bar is 1 point wide on the line y = 112, so its paint is from 111.5 to 112.5; 0.3 of the size is 3.6 points.
+    expect(drawn(fraction, [101, 111.4], [101, 116.2], bar)).toEqual([]);
+    expect(drawn(fraction, [101, 111.6], [101, 126], bar)).toEqual(refused(fraction, 'with "3" of the fraction "3⁄4" on the wrong side of its bar'));
+    expect(drawn(fraction, [101, 108], [101, 116], bar)).toEqual(refused(fraction, 'with "4" of the fraction "3⁄4" on the wrong side of its bar'));
   });
 
   it("refuses digits of a fraction that stand in the reverse order, drawn in the order of the notation", () => {
@@ -340,12 +350,12 @@ describe("the stacked fractions of notation in the PDF", () => {
   });
 
   it("places each piece of a tall sign, not only the first, on its side of the bar", () => {
-    // 1 over |7|, whose tall bars each have a second piece 12 points above the first one, below the bar, or 22 points
-    // above it, past the bar.
+    // 1 over |7|, whose tall bars each have a second piece 9 points above the first one, 4.5 points below the paint of
+    // the bar, or 22 points above it, past the bar.
     const tall: Notation = { kind: "frac", form: "stacked", num: num("1"), den: { kind: "abs", body: num("7") } };
     const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
     const at = (above: number) => notationPage(tall, box).check(glyph("1", 110, 108), glyph("|", 101, 126), unnamed(101, 126 - above), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 126 - above), strokeOf([101, 112], [127, 112]));
-    expect(at(12)).toEqual([]);
+    expect(at(9)).toEqual([]);
     expect(at(22)).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
   });
 });

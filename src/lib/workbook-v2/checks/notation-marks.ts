@@ -4,13 +4,28 @@
 // under it; an attachment draws its base, then what is above it, then what is below it.
 import { UNNAMED, type PdfInk } from "./pdf-file";
 import { EPSILON } from "./rects";
-import { notationText, type Notation, type Sign } from "../notation";
+import { notationText, SIGNS, type Notation, type Sign } from "../notation";
 
 /** The mark of a stroke: the bar of a fraction or the top of a root. Every other mark is one character. */
 export const BAR = "bar";
 
 /** The signs that the math font draws with another character than the one of the node. */
 const DRAWN_SIGN: Partial<Record<Sign, string>> = { "·": "⋅" };
+
+/** The characters that the math font draws for the signs of notation. */
+const SIGN_MARKS: ReadonlySet<string> = new Set(SIGNS.map((sign) => DRAWN_SIGN[sign] ?? sign));
+/**
+ * The math axis of the math font, as a part of the size: Typst sets each sign in the middle of it. The ink of −, ⋅ and =
+ * starts above the baseline (0.103 to 0.228 of the size, measured at 6.6 to 18 points), and the axis is inside the ink of
+ * every sign at those sizes, at least 0.03 of the size from its top and its bottom.
+ */
+const AXIS = 0.258;
+
+/**
+ * The line by which the PDF check finds a text of the math font in the box of its notation: its baseline, or the axis for a
+ * sign. The box is round the ink, so it can end above the baseline of a − under a fraction bar.
+ */
+export const inkLine = ({ text, y, size }: { text: string; y: number; size: number }): number => ([...text].every((c) => SIGN_MARKS.has(c)) ? y - AXIS * size : y);
 
 /**
  * The italic letters that the math font draws for the letters of notation: Latin (U+1D434 to U+1D467, with U+210E for h)
@@ -149,6 +164,25 @@ const BAR_REACH = 0.3;
  * of a fraction and of a root 0.068 of its size wide, and so 0.068 of the size of that mark at the least: half of that.
  */
 const BAR_WEIGHT = 0.034;
+/**
+ * The width of a bar at the most, as a part of the size of the largest mark of its fraction or root: twice the width that
+ * Typst draws. A bar is 0.068 of the size of its own fraction, whose marks are at least 0.55 of that size (two steps
+ * smaller), so it is 0.124 of their size at the most; the widest bar of the drawings was that.
+ */
+const BAR_HEAVY = 0.136;
+/**
+ * How far below the paint of its bar the baseline of each character under a fraction bar or a root stands at the least, as
+ * a part of the size of that character. Over the drawings it stood at least 0.44 of that size below it (a − alone on the
+ * top of a fraction under the bar; a digit 0.73), so a bar whose paint reaches down over the characters under it is refused.
+ */
+const UNDER_BAR = 0.3;
+/**
+ * Where the index of a root stands, as parts of the size of its sign: its right side left of the right side of the sign
+ * (where the sign goes up to the bar) by 0.2 at the least, and its baseline above the lowest baseline under the root by
+ * 0.15 at the least. Over the drawings Typst put it 0.46 and 0.27 of that size from those lines at the least.
+ */
+const INDEX_LEFT = 0.2;
+const INDEX_RISE = 0.15;
 
 /**
  * The lines that letters stand on, the left and right ends, the size of the letters and the width of the strokes, of the
@@ -160,16 +194,23 @@ function placeOf(inks: readonly PdfInk[]): { ys: number[]; xs: number[]; size: n
 }
 
 type Placed = ReturnType<typeof placeOf>;
-/** The marks of one node in their parts, with their places. */
-type Parted = ({ name: string; part: Part["part"] } & Placed)[];
+/**
+ * The marks of one node in their parts, with their places, and with a line when the mark is one glyph on a line that is in
+ * no smaller node of the part.
+ */
+type Parted = ({ name: string; part: Part["part"]; line?: number } & Placed)[];
 const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
 const rightOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.xs));
 const sizeOf = (marks: readonly Placed[]) => Math.max(0, ...marks.map((m) => m.size));
+/** The highest and the lowest line of a mark: of a stroke, the edges of its paint. */
+const highOf = (m: Placed) => Math.min(...m.ys) - (m.width === Infinity ? 0 : m.width / 2);
+const lowOf = (m: Placed) => Math.max(...m.ys) + (m.width === Infinity ? 0 : m.width / 2);
 
 /**
- * What is wrong with the bar of a fraction or a root and the marks above and below it. The bar is level and not too thin;
- * it reaches across every mark of the top and the bottom of a fraction, or under a root, and not further than the widest of
- * them, so that it covers no mark beside them; and the bar of a root starts at its sign.
+ * What is wrong with the bar of a fraction or a root and the marks above and below it. The bar is level, not too thin and
+ * not too thick; its paint is below every mark of the top of a fraction and above every mark of its bottom or under a root;
+ * it reaches across all of them, and not further than the widest of them, so that it covers no mark beside them; the bar of
+ * a root starts at its sign, and the index of a root stands above the left of its sign.
  */
 function barProblem(kind: "fraction" | "root", text: string, marks: Parted): string | null {
   const bar = marks.find((m) => m.part === "bar");
@@ -178,15 +219,19 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
   if (Math.abs(bar.ys[0] - bar.ys[1]) > ROOM) return `with the bar of ${node} not level`;
   const size = sizeOf(marks);
   if (bar.width < BAR_WEIGHT * size) return `with the bar of ${node} too thin`;
-  const [line, left, right] = [bar.ys[0], leftOf([bar]), rightOf([bar])];
+  if (bar.width > BAR_HEAVY * size) return `with the bar of ${node} too thick`;
+  const [above, below, left, right] = [highOf(bar), lowOf(bar), leftOf([bar]), rightOf([bar])];
   const parts = marks.filter((m) => m.part === "top" || m.part === "bottom" || m.part === "under");
-  for (const { name, part, ys, xs } of parts) {
-    if (!ys.every((y) => (part === "top" ? y < line : y > line))) return `with ${name} of ${node} on the wrong side of its bar`;
-    if (!xs.every((x) => x >= left - ROOM && x <= right + ROOM)) return `with the bar of ${node} too short to reach across ${name}`;
+  for (const m of parts) {
+    const clear = m.width === Infinity ? UNDER_BAR * m.size : 0;
+    if (m.part === "top" ? lowOf(m) >= above : highOf(m) <= below + clear) return `with ${m.name} of ${node} on the wrong side of its bar`;
+    if (!m.xs.every((x) => x >= left - ROOM && x <= right + ROOM)) return `with the bar of ${node} too short to reach across ${m.name}`;
   }
   const sign = marks.filter((m) => m.part === "sign");
   if (kind === "root" && Math.abs(left - rightOf(sign)) > ROOM) return `with the bar of ${node} not starting at its sign`;
   if (right > rightOf(parts) + BAR_REACH * size || (kind === "fraction" && left < leftOf(parts) - BAR_REACH * size)) return `with the bar of ${node} too long`;
+  const index = marks.filter((m) => m.part === "index");
+  if (index.length > 0 && (rightOf(index) > rightOf(sign) - INDEX_LEFT * sizeOf(sign) || Math.max(...index.flatMap((m) => m.ys)) > Math.max(...parts.flatMap((m) => m.ys)) - INDEX_RISE * sizeOf(sign))) return `with the index of ${node} not above the left of its sign`;
   return null;
 }
 
@@ -199,15 +244,24 @@ function powerProblem(text: string, marks: Parted): string | null {
   return leftOf(exponents) < rightOf(bases) - ROOM ? `with the exponent of the power "${text}" not to the right of its base` : null;
 }
 
-/** One thing on a line in a part: a mark, the marks of one text of the PDF, or a node whose parts the check places. */
-type Item = { name: string } & Placed;
+/**
+ * One thing on a line in a part: a mark, the marks of one text of the PDF, or a node whose parts the check places (with its
+ * number). A text of glyphs on a line has that line.
+ */
+type Item = { name: string; node?: number; line?: number } & Placed;
+/**
+ * The line and the size of the glyphs of the base of a power that are in no smaller node, which the texts beside the power
+ * stand on: over the drawings, on that line and in that size, with no difference.
+ */
+type BaseLine = { line: number; size: number };
 
 /**
  * The first two things of one part that do not stand from left to right in the order of the notation: in the whole
  * notation, the top or the bottom of a fraction, the index of a root or what is under it, and the base or the exponent of
  * a power. Each thing ends at the right side of its last mark, and the next one starts at the left side of its first mark.
+ * A text beside a power stands on the line of its base, in its size, so that it does not read as a part of the exponent.
  */
-function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
+function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[], bases: ReadonlyMap<number, BaseLine>): string | null {
   const runs = new Map<string, { where: string; items: Map<string, Item> }>();
   const texts = new Map<PdfInk, number>();
   asked.forEach((mark, i) => {
@@ -223,7 +277,8 @@ function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
       const [id, name] = child ? [`node ${child.node}`, child.text] : [`text ${texts.get(ink)}`, mark.mark];
       // The marks of one node or of one text of the PDF are one thing.
       const item = run.items.get(id);
-      run.items.set(id, { ...place, name: item && !child ? item.name + name : name, xs: [...(item?.xs ?? []), ...place.xs], size: Math.max(item?.size ?? 0, place.size) });
+      const line = child || !onLine(mark.mark, drawn[i].inks) ? undefined : place.ys[0];
+      run.items.set(id, { ...place, name: item && !child ? item.name + name : name, node: child?.node, line: item && item.line !== line ? undefined : line, xs: [...(item?.xs ?? []), ...place.xs], size: Math.max(item?.size ?? 0, place.size) });
     });
   });
   for (const { where, items } of runs.values()) {
@@ -232,31 +287,43 @@ function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
       const [before, after] = [all[k - 1], all[k]];
       if (leftOf([after]) < rightOf([before]) - ROOM) return `with "${after.name}" not to the right of "${before.name}"${where}`;
     }
+    for (let k = 0; k < all.length; k++) {
+      const base = bases.get(all[k].node ?? -1);
+      const beside = base && [all[k - 1], all[k + 1]].find((b) => b?.line !== undefined && (Math.abs(b.line - base.line) > ROOM || Math.abs(b.size - base.size) > ROOM));
+      if (beside) return `with "${beside.name}" not on the line of the power "${all[k].name}"${where}`;
+    }
   }
   return null;
 }
 
+/** Whether a mark is one glyph on a line: not a stroke, and not a sign that Typst can make tall from pieces. */
+const onLine = (mark: string, inks: readonly PdfInk[]) => mark !== BAR && !PIECES.has(mark) && inks.length === 1;
+
 /**
  * The first node whose parts are not where a reader finds them: the top of each stacked fraction above its bar and the
- * bottom below it, the marks under the bar of a root below it, each bar level, thick enough and reaching across all of
- * them and no further, the exponent of each power above its base and right of it, and the things of each part from left
- * to right. The drawn marks are the same as the notation's.
+ * bottom below it, the marks under the bar of a root below it, each bar level, of a width that Typst draws and reaching
+ * across all of them and no further, the index of each root above the left of its sign, the exponent of each power above
+ * its base and right of it, and the things of each part from left to right. The drawn marks are the same as the notation's.
  */
 function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
   const nodes = new Map<number, { kind: Place["kind"]; text: string; marks: Parted }>();
   asked.forEach((mark, i) => {
     const place = placeOf(drawn[i].inks);
-    for (const part of mark.in) {
+    mark.in.forEach((part, k) => {
       const node = nodes.get(part.node) ?? { kind: part.kind, text: part.text, marks: [] };
-      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, ...place });
+      const line = k === mark.in.length - 1 && onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined;
+      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, ...place });
       nodes.set(part.node, node);
-    }
+    });
   });
-  for (const { kind, text, marks } of nodes.values()) {
+  const bases = new Map<number, BaseLine>();
+  for (const [number, { kind, text, marks }] of nodes) {
     const problem = kind === "power" ? powerProblem(text, marks) : kind === "fraction" || kind === "root" ? barProblem(kind, text, marks) : null;
     if (problem) return problem;
+    const base = marks.find((m) => m.part === "base" && m.line !== undefined);
+    if (kind === "power" && base?.line !== undefined) bases.set(number, { line: base.line, size: base.size });
   }
-  return orderProblem(asked, drawn);
+  return orderProblem(asked, drawn, bases);
 }
 
 /**

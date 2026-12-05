@@ -377,6 +377,50 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(changed(3, (ink) => (ink === bar(3) && ink.kind === "line" ? { ...ink, width: 0.001 } : ink))).toEqual(['Page 381: the PDF draws the notation "12⁄34" with the bar of the fraction "12⁄34" too thin.']);
   });
 
+  it("finds every sign alone above and below a fraction bar inside the box round its ink", async () => {
+    // The ink of −, ⋅ and = starts above their baseline, so the box of 1⁄− ends 4 points above the baseline of the −.
+    const sign = (s: (typeof SIGNS)[number]): Notation => ({ kind: "sign", sign: s });
+    const notations = SIGNS.flatMap((s) => [stacked(num("1"), sign(s)), stacked(sign(s), num("1")), stacked(num("1"), stacked(num("1"), sign(s))), stacked(stacked(sign(s), num("1")), num("1"))]);
+    expect(notations.filter((n) => !read(n).ok)).toEqual([]);
+    const pages = pagesOf(notations);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    expect([...placed.problems, ...checkFit(placed)]).toEqual([]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([]);
+  });
+
+  it("refuses a PDF whose bar is too thick or touches its marks, whose root index stands low, or whose text beside a power stands in its exponent", async () => {
+    const fraction = stacked(num("12"), num("34"));
+    const root: Notation = { kind: "root", radicand: num("8"), index: num("3") };
+    const sum: Notation = { kind: "row", items: [{ kind: "power", base: x, exponent: num("2") }, { kind: "sign", sign: "+" }, num("3")] };
+    const pages = pagesOf([fraction, root, sum]);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect(checkPdfPages(pages, placed, read)).toEqual([]);
+    const changed = (page: number, change: (ink: PdfInk) => PdfInk) => checkPdfPages([pages[page]], placed, [{ ...read[page], ink: read[page].ink.map(change) }]);
+    const math = (page: number, text: string) => read[page].ink.filter((ink): ink is PdfInk & { kind: "text" } => ink.kind === "text" && ink.font.startsWith("STIXTwoMath") && ink.text === text);
+    const bar = read[0].ink.find((ink): ink is PdfInk & { kind: "line" } => ink.kind === "line");
+    const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+    // The bar of 12⁄34 15 points wide where Typst draws it 1.224 points wide, so that its paint covers the 1 and the 2.
+    expect(changed(0, (ink) => (ink === bar ? { ...ink, width: 15 } : ink))).toEqual(refused(fraction, 'with the bar of the fraction "12⁄34" too thick'));
+    // The bar moved up so that its paint crosses the line of the 1, or down to 0.3 of the size above the line of the 3.
+    const [[one], [three]] = [math(0, "1"), math(0, "3")];
+    const moved = (y: number) => changed(0, (ink) => (ink === bar ? { ...ink, from: { ...ink.from, y }, to: { ...ink.to, y } } : ink));
+    expect(moved(one.y + 0.3)).toEqual(refused(fraction, 'with "1" of the fraction "12⁄34" on the wrong side of its bar'));
+    expect(moved(three.y - 0.3 * three.size)).toEqual(refused(fraction, 'with "3" of the fraction "12⁄34" on the wrong side of its bar'));
+    // The 3 of the cube root of 8 moved down onto the line of the 8, or right to the right side of the root sign.
+    const [[index], [eight], [sign]] = [math(1, "3"), math(1, "8"), math(1, "√")];
+    const problem = `with the index of the root "${notationText(root)}" not above the left of its sign`;
+    expect(changed(1, (ink) => (ink === index ? { ...ink, y: eight.y } : ink))).toEqual(refused(root, problem));
+    expect(changed(1, (ink) => (ink === index ? { ...ink, x: sign.x + sign.w - index.w } : ink))).toEqual(refused(root, problem));
+    // The + 3 of x^2 + 3 moved to the line and the size of the 2, so that it reads x^(2 + 3), or only to its line.
+    const [[two], [plus], [last]] = [math(2, "2"), math(2, "+"), math(2, "3")];
+    const lifted = (size: boolean) => changed(2, (ink) => (ink === plus || ink === last ? { ...ink, y: two.y, size: size ? two.size : ink.size } : ink));
+    for (const size of [true, false]) expect(lifted(size)).toEqual(refused(sum, 'with "+" not on the line of the power "x^2"'));
+  });
+
   it("wants the characters of the nodes of the model, not of the report, when two notations have one text", async () => {
     // x^(2 + 3) with a group in its power, and with a bare sum: one text, and Typst draws brackets only for the group.
     const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };

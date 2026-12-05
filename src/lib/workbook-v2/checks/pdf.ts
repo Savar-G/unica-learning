@@ -1,7 +1,7 @@
 // The printer gets the PDF, and the page images come from another run of the typesetter. So the PDF is read back too: each
 // page must draw the inks of the model, at their places and in their order, and nothing else.
 import type { DrawnText, Ink, Notation, PageModel, Rect } from "../contract";
-import { notationProblem } from "./notation-marks";
+import { inkLine, notationProblem } from "./notation-marks";
 import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
 import { EPSILON, near } from "./rects";
 import { INK_GREYS } from "../line-graph";
@@ -56,7 +56,10 @@ function inMath(ink: PdfInk, box: Rect): boolean {
   const inside = ({ x, y }: Point) => x >= box.x - EPSILON && x <= box.x + box.w + EPSILON && y >= box.y - EPSILON && y <= box.y + box.h + EPSILON;
   // All the paint of a stroke is inside the box, not only the line along its middle.
   if (ink.kind === "line") return strokeCorners(ink).every(inside);
-  return ink.kind === "text" && ink.font.startsWith(MATH_FONT) && inside(ink) && inside({ x: ink.x + ink.w, y: ink.y });
+  // A letter or digit by its baseline, a sign by the axis in the middle of its ink.
+  if (ink.kind !== "text" || !ink.font.startsWith(MATH_FONT)) return false;
+  const y = inkLine(ink);
+  return inside({ x: ink.x, y }) && inside({ x: ink.x + ink.w, y });
 }
 
 function name(ink: Shown | undefined): string {
