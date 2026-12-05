@@ -1,7 +1,7 @@
 // The printer gets the PDF, and the page images come from another run of the typesetter. So the PDF is read back too: each
 // page must draw the inks of the model, at their places and in their order, and nothing else.
 import type { DrawnText, Ink, Notation, PageModel, Rect } from "../contract";
-import { drawnMarks, notationMarks, showMarks } from "./notation-marks";
+import { notationProblem } from "./notation-marks";
 import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
 import { EPSILON, near } from "./rects";
 import { INK_GREYS } from "../line-graph";
@@ -84,9 +84,10 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
       const first = i;
       for (; i < inks.length && inMath(inks[i], box); i++) if (Math.abs(inks[i].grey) > 1e-6) return `the PDF draws the notation "${model.drawn.text}" in the grey ${inks[i].grey}, which the model does not use`;
       if (i === first) return `the PDF draws ${inkName(inks[i])} and the model has the notation "${model.drawn.text}" ${at(box)}`;
-      // And they are the characters and strokes of its nodes, in the order that Typst draws them.
-      const [drawn, asked] = [drawnMarks(inks.slice(first, i)), notationMarks(model.notation)];
-      if (drawn.join("\n") !== asked.join("\n")) return `the PDF draws the notation "${model.drawn.text}" as ${showMarks(drawn)} and it must draw ${showMarks(asked)}`;
+      // And they are the characters and strokes of the nodes of the model, in the order that Typst draws them, with the parts
+      // of each stacked fraction on their sides of its bar.
+      const problem = notationProblem(model.notation, inks.slice(first, i));
+      if (problem) return `the PDF draws the notation "${model.drawn.text}" ${problem}`;
       continue;
     }
     const ink = inks[i++];
@@ -101,14 +102,16 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
 
 const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a line" : name(ink && shownInk(ink)));
 
-/** What each page must draw. A text that was not reported is a problem of `checkTexts`, and here it is not drawn. */
+/**
+ * What each page must draw. A text that was not reported is a problem of `checkTexts`, and here it is not drawn. Notation
+ * comes from the nodes of the model (its math ink or its flow token), never from the report: two notations can have one text.
+ */
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
-  const reported = new Map<Ink, readonly DrawnText[]>();
-  for (const { ink, drawn: one } of texts) reported.set(ink, [one]);
-  for (const { ink, pieces } of flows) reported.set(ink, pieces.map((p) => p.drawn));
-  for (const { ink, drawn: one } of maths) reported.set(ink, [one]);
-  const wanted = (one: DrawnText): Wanted => (one.notation ? { kind: "math", drawn: one, notation: one.notation } : { kind: "text", drawn: one });
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : (reported.get(ink) ?? []).map(wanted))));
+  const reported = new Map<Ink, Wanted[]>();
+  for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn }]);
+  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation } : { kind: "text", drawn })));
+  for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation }]);
+  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : reported.get(ink) ?? [])));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */

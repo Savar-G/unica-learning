@@ -198,6 +198,13 @@ describe("the marks of notation that the PDF check compares", () => {
       expect(drawnMarks(inks.filter((_, i) => i !== n % inks.length))).not.toEqual(marks);
     }));
   });
+
+  it("reads only the italic letters of the math font as plain letters, and every other character as itself", () => {
+    const text = (t: string): PdfInk => ({ kind: "text", x: 0, y: 0, w: 8, glyphs: 1, text: t, size: 12, font: "STIXTwoMath-Regular", grey: 0 });
+    expect(drawnMarks(["𝑥", "ℎ", "𝐴", "𝜃", "𝜋"].map(text))).toEqual(["x", "h", "A", "θ", "π"]);
+    // A small digit above or below the line, a wide, bold or double digit, a bold or upright letter and a prime are not plain.
+    for (const other of ["₂", "²", "２", "𝟐", "𝟚", "𝐱", "′", "ﬁ"]) expect(drawnMarks([text(`1${other}3`)])).toEqual(["1", other, "3"]);
+  });
 });
 
 /** The sheet with one slot changed, and what layer 1 says of it. */
@@ -285,6 +292,22 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     // √(144) + √(9⁄16) draws √, its bar, 1, 4, 4, +, √, its bar, 9, 1, 6 and the bar of the fraction.
     expect(changed(1, (ink, i) => (i === 1 ? null : ink))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the notation "√\(144\) \+ √\(9⁄16\)" as "√", a bar, "4", "4", "\+"/)]);
     expect(changed(1, (ink) => (ink.text === "√" ? null : ink))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the notation "√\(144\) \+ √\(9⁄16\)" as a bar, "1", "4", "4", "\+", a bar, "9"/)]);
+    // The 3 and the 4 in each other's places, drawn in the same order; and the bar of 3⁄4 cut to 0.01 points.
+    const [three, four] = read[0].ink.filter((ink) => ink.kind === "text" && ink.font.startsWith("STIXTwoMath")) as (PdfInk & { kind: "text" })[];
+    const swapped = read[0].ink.map((ink) => (ink === three ? { ...ink, y: four.y } : ink === four ? { ...ink, y: three.y } : ink));
+    expect(checkPdfPages([pages[0]], placed, [{ ...read[0], ink: swapped }])).toEqual(['Page 381: the PDF draws the notation "3⁄4 + 5⁄8 =" with "3" of the fraction "3⁄4" on the wrong side of its bar.']);
+    const bar = read[0].ink.find((ink) => ink.kind === "line");
+    const short = read[0].ink.map((ink) => (ink === bar && ink.kind === "line" ? { ...ink, to: { ...ink.to, x: ink.from.x + 0.01 } } : ink));
+    expect(checkPdfPages([pages[0]], placed, [{ ...read[0], ink: short }])).toEqual(['Page 381: the PDF draws the notation "3⁄4 + 5⁄8 =" with the bar of the fraction "3⁄4" too short to reach across "3".']);
+  });
+
+  it("wants the characters of the nodes of the model, not of the report, when two notations have one text", async () => {
+    // x^(2 + 3) with a group in its power, and with a bare sum: one text, and Typst draws brackets only for the group.
+    const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };
+    const [grouped, bare] = pagesOf([{ kind: "power", base: x, exponent: { kind: "group", body: sum } }, { kind: "power", base: x, exponent: sum }]);
+    const drawn = await renderer.render([bare]);
+    expect(checkPdf([bare], placeTexts([bare], drawn.texts), drawn.pdf)).toEqual([]);
+    expect(checkPdf([grouped], placeTexts([grouped], drawn.texts), drawn.pdf)).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
   });
 
   it("draws each notation alone with no ink outside its slot (layer 2)", async () => {

@@ -36,8 +36,8 @@ export const pdfPageOf = (page: PageModel): FakePage =>
   ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
 
 const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n5 beginbfchar\n${["2013", "2018", "2019", "201c", "201d"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
-/** The math font also names the root sign. */
-const MATH_CMAP = `${CMAP}\n1 beginbfchar\n<221a> <221a>\nendbfchar`;
+/** The math font also names the root sign, and a small digit 2 below the line and a wide one, which are not the digit 2. */
+const MATH_CMAP = `${CMAP}\n3 beginbfchar\n<221a> <221a>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
 
 export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "", packed = false, widthError = 0 } = {}): Uint8Array {
   const stream = (body: string, filter = "") => `<</Length ${body.length}${filter}>>\nstream\n${body}\nendstream`;

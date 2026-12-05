@@ -161,11 +161,14 @@ describe("the PDF of a book", () => {
   });
 });
 
-/** A page with one notation, whose box Typst reports at `box`: its line is 4 points above the bottom of the box. */
-function notationPage(notation: Notation, box: Rect) {
+/**
+ * A page with one notation, whose box Typst reports at `box`: its line is 4 points above the bottom of the box. The report
+ * names the notation `reported`, which is the one of the model unless a test gives another one with the same text.
+ */
+function notationPage(notation: Notation, box: Rect, reported = notation) {
   const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, color: "black", notation, size: 12, align: "left" }] }] };
   const line = box.y + box.h - 4;
-  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(notation), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation }];
+  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
   /** What the PDF check says when the page draws these commands for the notation. */
   const check = (...commands: string[]) => {
     const page = pdfPageOf(model);
@@ -179,14 +182,14 @@ const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS 0
 const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792);
 
 describe("the strokes of notation in the PDF", () => {
-  // A fraction whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,
-  // after its two digits.
-  const notation: Notation = { kind: "frac", form: "stacked", num: { kind: "num", text: "1" }, den: { kind: "num", text: "2" } };
+  // A root whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,
+  // between its sign and its digit. A root does not say where its bar is, so any stroke inside the box is its bar.
+  const notation: Notation = { kind: "root", radicand: { kind: "num", text: "2" }, index: null };
   const box: Rect = { x: 100, y: 100, w: 20, h: 20 };
   const { check } = notationPage(notation, box);
-  const stroked = (from: End, to: End, width: number) => check(glyph("1", 102, 108), glyph("2", 102, 118), strokeOf(from, to, width));
+  const stroked = (from: End, to: End, width: number) => check(glyph("√", 102, 118), strokeOf(from, to, width), glyph("2", 110, 118));
   // A stroke outside the box is not a part of the notation, which then has no bar.
-  const outside = /^Page 381: the PDF draws the notation "1⁄2" as "1" and "2" and it must draw "1", "2" and a bar\.$/;
+  const outside = /^Page 381: the PDF draws the notation "√\(2\)" as "√" and it must draw "√", a bar and "2"\.$/;
 
   it.each<[string, End, End, number, boolean]>([
     ["a bar in the middle", [102, 110], [118, 110], 1, true],
@@ -227,11 +230,8 @@ describe("the characters of notation in the PDF", () => {
   const stacked = (n: string, d: string): Notation => ({ kind: "frac", form: "stacked", num: num(n), den: num(d) });
   const root: Notation = { kind: "root", radicand: num("2"), index: null };
 
-  it.each<[string, Notation, string[]]>([
-    ["a stacked fraction", stacked("3", "4"), ["3", "4", "bar"]],
-    ["a root", root, ["√", "bar", "2"]],
-  ])("passes %s that draws its characters and strokes in the order of Typst", (_name, notation, drawn) => {
-    expect(notationPage(notation, box).check(...marks(...drawn))).toEqual([]);
+  it("passes a root that draws its characters and strokes in the order of Typst", () => {
+    expect(notationPage(root, box).check(...marks("√", "bar", "2"))).toEqual([]);
   });
 
   it.each<[string, Notation, string[], string]>([
@@ -242,6 +242,8 @@ describe("the characters of notation in the PDF", () => {
     ["a fraction with no bar", stacked("3", "4"), ["3", "4"], 'the PDF draws the notation "3⁄4" as "3" and "4" and it must draw "3", "4" and a bar'],
     ["a fraction with a bar more", stacked("3", "4"), ["3", "4", "bar", "bar"], 'the PDF draws the notation "3⁄4" as "3", "4", a bar and a bar and it must draw "3", "4" and a bar'],
     ["a root with no root sign", root, ["bar", "2"], 'the PDF draws the notation "√(2)" as a bar and "2" and it must draw "√", a bar and "2"'],
+    ["a small digit 2 below the line for the digit 2", num("123"), ["1", "₂", "3"], 'the PDF draws the notation "123" as "1", "₂" and "3" and it must draw "1", "2" and "3"'],
+    ["a wide digit 2 for the digit 2", num("123"), ["1", "２", "3"], 'the PDF draws the notation "123" as "1", "２" and "3" and it must draw "1", "2" and "3"'],
   ])("refuses %s", (_name, notation, drawn, problem) => {
     expect(notationPage(notation, box).check(...marks(...drawn))).toEqual([`Page 381: ${problem}.`]);
   });
@@ -251,5 +253,42 @@ describe("the characters of notation in the PDF", () => {
     const bar = (x: number, y: number) => glyph("|", x, y);
     expect(check(bar(101, 114), bar(101, 126), glyph("7", 110, 126), bar(119, 114), bar(119, 126))).toEqual([]);
     expect(check(bar(101, 126), bar(105, 126), glyph("7", 110, 126), bar(119, 126))).toEqual(['Page 381: the PDF draws the notation "|7|" as "|", "|", "7" and "|" and it must draw "|", "7" and "|".']);
+  });
+
+  it("wants the characters of the notation of the model, not of the report, when both have one text", () => {
+    // x^(2 + 3) with its brackets, and the same text for a bare sum in the power: the PDF draws the bare one.
+    const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };
+    const x: Notation = { kind: "var", name: "x" };
+    const grouped: Notation = { kind: "power", base: x, exponent: { kind: "group", body: sum } };
+    const bare: Notation = { kind: "power", base: x, exponent: sum };
+    expect(notationText(grouped)).toBe(notationText(bare));
+    expect(notationPage(grouped, box, bare).check(...marks("x", "2", "+", "3"))).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
+    expect(notationPage(bare, box).check(...marks("x", "2", "+", "3"))).toEqual([]);
+  });
+});
+
+describe("the stacked fractions of notation in the PDF", () => {
+  // 3⁄4 in a box at (100, 100, 80 by 30): each digit is 8 points wide, and the bar is a stroke on the line y = 112.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const fraction: Notation = { kind: "frac", form: "stacked", num: num("3"), den: num("4") };
+  const mixed: Notation = { kind: "mixed", whole: { kind: "num", text: "1" }, num: { kind: "num", text: "3" }, den: { kind: "num", text: "4" } };
+  type At = readonly [number, number];
+  const drawn = (notation: Notation, top: At, bottom: At, bar: readonly [End, End], before: string[] = []) => notationPage(notation, box).check(...before, glyph("3", ...top), glyph("4", ...bottom), strokeOf(...bar));
+  const bar: [End, End] = [[101, 112], [109, 112]];
+
+  it("passes a fraction whose top is above its bar, whose bottom is below it, and whose bar reaches across both", () => {
+    expect(drawn(fraction, [101, 108], [101, 126], bar)).toEqual([]);
+    expect(drawn(mixed, [110, 108], [110, 126], [[110, 112], [118, 112]], [glyph("1", 101, 120)])).toEqual([]);
+  });
+
+  it.each<[string, Notation, At, At, readonly [End, End], string[], string]>([
+    ["the top and the bottom in each other's places, drawn in the same order", fraction, [101, 126], [101, 108], bar, [], 'with "3" of the fraction "3⁄4" on the wrong side of its bar'],
+    ["the bottom on the line of the bar", fraction, [101, 108], [101, 112], bar, [], 'with "4" of the fraction "3⁄4" on the wrong side of its bar'],
+    ["a bar 0.01 points long", fraction, [101, 108], [101, 126], [[101, 112], [101.01, 112]], [], 'with the bar of the fraction "3⁄4" too short to reach across "3"'],
+    ["a bar that does not reach across the bottom", fraction, [101, 108], [104, 126], bar, [], 'with the bar of the fraction "3⁄4" too short to reach across "4"'],
+    ["a mixed number whose fraction is upside down", mixed, [110, 126], [110, 108], [[110, 112], [118, 112]], [glyph("1", 101, 120)], 'with "3" of the fraction "1 3⁄4" on the wrong side of its bar'],
+  ])("refuses %s", (_name, notation, top, bottom, line, before, problem) => {
+    expect(drawn(notation, top, bottom, line, before)).toEqual([`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`]);
   });
 });

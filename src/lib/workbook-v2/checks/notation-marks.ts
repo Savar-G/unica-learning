@@ -4,7 +4,7 @@
 // under it; an attachment draws its base, then what is above it, then what is below it.
 import type { PdfInk } from "./pdf-file";
 import { EPSILON } from "./rects";
-import type { Notation, Sign } from "../notation";
+import { notationText, type Notation, type Sign } from "../notation";
 
 /** The mark of a stroke: the bar of a fraction or the top of a root. Every other mark is one character. */
 export const BAR = "bar";
@@ -13,24 +13,42 @@ export const BAR = "bar";
 const DRAWN_SIGN: Partial<Record<Sign, string>> = { "·": "⋅" };
 
 /**
- * One character as plain text. The math font draws letters as their italic forms (U+1D400 and on, and U+210E for h), which
- * the compatibility form of Unicode gives back as the plain letters.
+ * The italic letters that the math font draws for the letters of notation: Latin (U+1D434 to U+1D467, with U+210E for h)
+ * and Greek (U+1D6E2 to U+1D71B). Only these read as their plain letters; every other character stays itself, so a small
+ * digit below or above the line (₂, ²) or a bold digit is never a plain digit.
  */
-const plain = (text: string): string[] => [...text.normalize("NFKC")].filter((c) => c.trim() !== "");
+const ITALIC = /^[\u{1D434}-\u{1D467}\u{1D6E2}-\u{1D71B}\u{210E}]$/u;
 
-/** The marks that the notation must draw, in their order. */
-export function notationMarks(n: Notation): string[] {
-  const all = (...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? (p === BAR ? [BAR] : plain(p)) : notationMarks(p)));
+/** The characters of a text that draw ink, each as plain text. */
+const plain = (text: string): string[] => [...text].filter((c) => c.trim() !== "").map((c) => (ITALIC.test(c) ? c.normalize("NFKC") : c));
+
+/**
+ * Where a mark stands in each stacked fraction around it: in its top, in its bottom, or as its bar. Each fraction has its
+ * own number, also when one node object is in two places of the notation.
+ */
+interface Part { fraction: number; text: string; part: "top" | "bottom" | "bar" }
+interface Mark { mark: string; in: readonly Part[] }
+
+/** The marks that the notation must draw, in their order, each with the stacked fractions that it is a part of. */
+function marksOf(n: Notation, around: readonly Part[], count = { fractions: 0 }): Mark[] {
+  const all = (...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: around })) : marksOf(p, around, count)));
+  /** A stacked fraction: its top, its bottom and its bar, each marked as that part of it. */
+  const stacked = (top: Notation, bottom: Notation): Mark[] => {
+    const of = (part: Part["part"]): Part[] => [...around, { fraction: count.fractions, text: notationText(n), part }];
+    count.fractions++;
+    const [atTop, atBottom, atBar] = [of("top"), of("bottom"), of("bar")];
+    return [...marksOf(top, atTop, count), ...marksOf(bottom, atBottom, count), { mark: BAR, in: atBar }];
+  };
   switch (n.kind) {
-    case "num": return plain(n.text);
-    case "var": return plain(n.name);
-    case "sign": return plain(DRAWN_SIGN[n.sign] ?? n.sign);
+    case "num": return all(n.text);
+    case "var": return all(n.name);
+    case "sign": return all(DRAWN_SIGN[n.sign] ?? n.sign);
     case "row": return all(...n.items);
     case "group": return all("(", n.body, ")");
-    case "frac": return n.form === "inline" ? all(n.num, "/", n.den) : all(n.num, n.den, BAR);
-    case "mixed": return all(n.whole, n.num, n.den, BAR);
+    case "frac": return n.form === "inline" ? all(n.num, "/", n.den) : stacked(n.num, n.den);
+    case "mixed": return [...all(n.whole), ...stacked(n.num, n.den)];
     case "power": return all(n.base, n.exponent);
-    case "root": return all(n.index, "√", BAR, n.radicand);
+    case "root": return [...all(n.index, "√"), { mark: BAR, in: around }, ...all(n.radicand)];
     case "abs": return all("|", n.body, "|");
     case "apply": return all(n.name, "(", ...n.args.flatMap((arg, i) => (i === 0 ? [arg] : [",", arg])), ")");
     case "limit": return all("lim", n.variable, "→", n.to, n.body);
@@ -38,27 +56,77 @@ export function notationMarks(n: Notation): string[] {
   }
 }
 
+/** The marks that the notation must draw, in their order. */
+export const notationMarks = (n: Notation): string[] => marksOf(n, []).map((m) => m.mark);
+
 /** Signs that Typst makes taller by drawing pieces of them, one above the other, at one place on the line. */
 const PIECES = new Set(["|", "(", ")"]);
 
-/** The marks that a group of the PDF draws, in their order. The pieces of one tall sign are one mark. */
-export function drawnMarks(inks: readonly PdfInk[]): string[] {
-  const marks: string[] = [];
+/** The marks that a group of the PDF draws, in their order, each with its ink. The pieces of one tall sign are one mark. */
+function drawnOf(inks: readonly PdfInk[]): { mark: string; ink: PdfInk }[] {
+  const marks: { mark: string; ink: PdfInk }[] = [];
   let before: PdfInk | null = null;
   for (const ink of inks) {
-    if (ink.kind === "line") marks.push(BAR);
+    if (ink.kind === "line") marks.push({ mark: BAR, ink });
     else if (ink.kind === "text") {
       const piece = before?.kind === "text" && PIECES.has(ink.text) && before.text === ink.text && Math.abs(before.x - ink.x) <= EPSILON && before.size === ink.size && before.y !== ink.y;
-      if (!piece) marks.push(...plain(ink.text));
+      if (!piece) marks.push(...plain(ink.text).map((mark) => ({ mark, ink })));
     }
     before = ink;
   }
   return marks;
 }
 
+export const drawnMarks = (inks: readonly PdfInk[]): string[] => drawnOf(inks).map((m) => m.mark);
+
 /** The marks for a message, in their order: each character in quotes, and each stroke as "a bar". */
 export function showMarks(marks: readonly string[]): string {
   const parts = marks.map((m) => (m === BAR ? "a bar" : `"${m}"`));
   if (parts.length === 0) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * How far a mark of a fraction may stand past an end of its bar, in points. Typst ends the bar where its widest part ends,
+ * and the numbers of the PDF put that part less than 0.0001 points past it (measured over some 1,900 drawings).
+ */
+const BAR_ROOM = 0.01;
+
+/** The line that letters stand on, and the left and right ends, of the ink of one mark. A stroke stands where it is drawn. */
+function placeOf(ink: PdfInk): { ys: number[]; xs: number[] } {
+  if (ink.kind === "line") return { ys: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x] };
+  return ink.kind === "text" ? { ys: [ink.y], xs: [ink.x, ink.x + ink.w] } : { ys: [], xs: [] };
+}
+
+/**
+ * The first stacked fraction whose parts are not where a reader finds them: each mark of its top stands above the line of
+ * its bar, each mark of its bottom below it, and the bar reaches across both. The marks are the same as the notation's.
+ */
+function fractionProblem(asked: readonly Mark[], drawn: readonly { mark: string; ink: PdfInk }[]): string | null {
+  for (const [i, { in: parts }] of asked.entries()) {
+    const bar = parts[parts.length - 1];
+    if (bar?.part !== "bar") continue;
+    const { ys, xs } = placeOf(drawn[i].ink);
+    const [line, left, right] = [(ys[0] + ys[1]) / 2, Math.min(...xs), Math.max(...xs)];
+    const fraction = `the fraction "${bar.text}"`;
+    for (const [k, mark] of asked.entries()) {
+      const part = mark.in.find((p) => p.fraction === bar.fraction && p.part !== "bar")?.part;
+      if (!part) continue;
+      const place = placeOf(drawn[k].ink);
+      const name = mark.mark === BAR ? "a bar" : `"${mark.mark}"`;
+      if (!place.ys.every((y) => (part === "top" ? y < line : y > line))) return `with ${name} of ${fraction} on the wrong side of its bar`;
+      if (!place.xs.every((x) => x >= left - BAR_ROOM && x <= right + BAR_ROOM)) return `with the bar of ${fraction} too short to reach across ${name}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * What is wrong with a group of the PDF for its notation, as the end of a sentence that starts with the notation: other
+ * marks, or a stacked fraction whose parts are not in their places. Null when nothing is wrong.
+ */
+export function notationProblem(notation: Notation, inks: readonly PdfInk[]): string | null {
+  const [asked, drawn] = [marksOf(notation, []), drawnOf(inks)];
+  if (drawn.map((m) => m.mark).join("\n") !== asked.map((m) => m.mark).join("\n")) return `as ${showMarks(drawn.map((m) => m.mark))} and it must draw ${showMarks(asked.map((m) => m.mark))}`;
+  return fractionProblem(asked, drawn);
 }
