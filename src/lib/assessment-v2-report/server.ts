@@ -17,6 +17,8 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } from "./planning";
+import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, type V2Purchase } from "./purchase";
 import { childNameOf, v2ReportView, type V2ReportView } from "./view";
 
@@ -44,10 +46,11 @@ export interface V2ReportDeps {
   childReader: V2ChildReader;
   parentId: string;
   attemptId: string;
+  planningStore?: ReportPlanningStore;
 }
 
 /** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null }
+export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null; planning?: ReportPlanning }
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -123,7 +126,7 @@ export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTi
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -132,6 +135,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
+  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins));
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -144,11 +148,15 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     reportOnly: attempt.reportOnly,
     result: attempt.result,
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
-    topicTitles: await readTopicTitles(titledSnapshotIds(attempt.result, pins)),
+    topicTitles,
     questionLimit: attempt.rules.safetyNetQuestions,
   });
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province } };
+  const planning = planningStore && await buildReportPlanning(planningStore, {
+    attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
+    schoolGrade: attempt.grade, postal: child.postal,
+  });
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning } };
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */
@@ -174,9 +182,11 @@ export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2Child
 export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string): Promise<V2ReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
+    const bankStore = supabaseBankStore(admin);
     return await buildV2ReportFromStore({
       attemptStore: supabaseAssessmentV2Store(admin),
-      bankStore: supabaseBankStore(admin),
+      bankStore,
+      planningStore: supabaseReportPlanningStore(admin, bankStore),
       readTopicTitles: supabaseTopicTitles(admin),
       childReader: supabaseV2ChildReader(admin),
       parentId,

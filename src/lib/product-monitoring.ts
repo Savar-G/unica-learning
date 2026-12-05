@@ -33,6 +33,8 @@ export const PRODUCT_EVENTS = {
   "workbook.alert_check_failed": { failure: true, alert: false },
   // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
   "workbook.v2_book_failed": { failure: true, alert: true },
+  "report_plan_failed": { failure: true, alert: false },
+  "report_start_mismatch": { failure: true, alert: false },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }

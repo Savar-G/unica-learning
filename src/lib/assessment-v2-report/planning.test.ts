@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from "vitest";
+import { dayLengths } from "@/lib/workbook-v2/assemble/plan-book";
+import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { buildBook, planBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
+import rawStory from "@/lib/workbook-v2/fixtures/snapshot-invented-topic.json";
+import rawFacts from "@/lib/workbook-v2/fixtures/snapshot-facts.json";
+import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
+import { V2_QR_TOKEN } from "@/lib/workbook-v2-publish/input";
+import { reportPath } from "./path";
+import { buildReportPlanning, type ReportPlanningInput, type ReportPlanningStore } from "./planning";
+import { planWorkbook1, previewBookId, previewQrText, type ReportStart, type Workbook1Plan } from "./workbook-plan";
+
+const CHILD = "30000000-0000-4000-8000-000000000001";
+const TOPICS = Array.from({ length: 20 }, (_, i) => i + 1);
+const topicRef = (level: string, topic: number) => ({ levelId: `level-${level}`, topicId: `${level}-${topic}` });
+const topicsOf = (level: string) => TOPICS.map((n) => ({
+  id: `topic-${n}`, code: `${level}-${n}`, title: `Topic ${n}`,
+  sheets: Array.from({ length: 10 }, (_, i) => `topic-${n}-sheet-${i + 1}`),
+}));
+const live = (levelName: string) => ({
+  levelName, levelId: `level-${levelName}`, snapshotId: `snapshot-${levelName}`, hash: `hash-${levelName}`, topics: topicsOf(levelName),
+});
+const level2 = live("2");
+const raw = {
+  ...rawFacts, topics: level2.topics,
+  sheets: level2.topics.flatMap((topic) => topic.sheets).map((id, i) => ({ ...rawFacts.sheets[0], id, firstPage: 2 * i + 1 })),
+};
+
+const levels = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "Calc 1", "Calc 2"];
+const input: ReportPlanningInput = {
+  attemptId: "test-attempt", parentId: "test-parent", childId: CHILD, postal: "V6B 2W9", schoolGrade: 3,
+  result: { status: "placed", workingLevel: "level-2", start: topicRef("2", 20) },
+  pins: levels.map((levelName) => ({ levelName, levelId: `level-${levelName}` })),
+  topicTitles: { "2-20": "Pinned last topic" },
+};
+
+function store() {
+  let plan: Workbook1Plan | null = null;
+  const deps = {
+    state: vi.fn<ReportPlanningStore["state"]>(async () => ({ alreadyEnrolled: false, committed: null })),
+    planOnce: vi.fn<ReportPlanningStore["planOnce"]>(async (_input, build) => {
+      plan ??= await build();
+      return plan ? { status: "ready", plan } : { status: "failed" };
+    }),
+    liveLevels: vi.fn(async () => levels.map(live)),
+    snapshot: vi.fn<ReportPlanningStore["snapshot"]>(async () => raw),
+    interests: vi.fn(async () => []),
+    report: vi.fn(),
+  } satisfies ReportPlanningStore;
+  return deps;
+}
+
+describe("Workbook 1 plan for a finished report", () => {
+  it("plans 4, 5 and 1 sheets on Level 2's last topic and passes the whole-book checks", async () => {
+    const read = validateSnapshot(raw);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    const plan = planWorkbook1({ childId: CHILD, ...read, snapshotHash: read.hash, start: topicRef("2", 20), postal: null, interests: [] });
+    if (!plan) throw new Error("Expected a plan");
+    expect(plan.start).toMatchObject({ code: "2-20", index: 20, total: 20 });
+    expect(plan.topics.map(({ code }) => code)).toEqual(["2-20"]);
+    expect(plan.books).toHaveLength(1);
+    const sheets = plan.books[0].sheets.map((sheet, i) => ({
+      ...sheet, qr: { front: previewQrText(2 * i), back: previewQrText(2 * i + 1) },
+    }));
+    expect(dayLengths(sheets.map(({ startsDay }) => startsDay === true))).toEqual([4, 5, 1]);
+    const qrTexts = sheets.flatMap(({ qr }) => [qr.front, qr.back]);
+    expect(new Set(qrTexts).size).toBe(20);
+    expect(qrTexts.some((qr) => V2_QR_TOKEN.test(qr))).toBe(false);
+    const built = await buildBook({ snapshot: raw, book: { childId: CHILD, bookId: previewBookId(1), sheets } }, fakeRenderer(), wholeBook(9));
+    if (built.status !== "built") throw new Error(built.problems.join("\n"));
+    expect(built.pages).toHaveLength(20);
+    const publisher = planBook({
+      snapshot: raw, book: { childId: CHILD, bookId: "issued-book", sheets: sheets.map((sheet, i) => ({
+        ...sheet, qr: { front: `issued-page/${2 * i}`, back: `issued-page/${2 * i + 1}` },
+      })) },
+    });
+    if (!publisher.ok) throw new Error(publisher.problems.join("\n"));
+    expect(built.items.map(({ question }) => question)).toEqual(publisher.items.map(({ question }) => question));
+  });
+
+  it.each([["V6B 2W9", "CA"], ["H2X 1Y4", "CA"], ["02108", "US"]])(
+    "stores the publisher's region and first supported interest for %s", (postal, region) => {
+      const last = rawStory.sheets.at(-1);
+      if (!last) throw new Error("Expected a story sheet");
+      const extra = { ...last, id: "story-problems-2", firstPage: last.firstPage + 2 };
+      const read = validateSnapshot({
+        ...rawStory, sheets: [...rawStory.sheets, extra],
+        topics: rawStory.topics.map((topic) => ({ ...topic, sheets: [...topic.sheets, extra.id] })),
+      });
+      if (!read.ok) throw new Error(read.problems.join("\n"));
+      expect(planWorkbook1({
+        childId: CHILD, snapshot: read.snapshot, snapshotHash: read.hash, start: topicRef("3", 20),
+        postal, interests: ["unsupported", "space"],
+      })).toMatchObject({ region, scenario: "space" });
+    },
+  );
+
+  it("uses the committed sheet, keeps the saved plan after a freeze, and logs a changed start", async () => {
+    const deps = store();
+    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
+    const first = await buildReportPlanning(deps, input);
+    expect(first.plan?.books[0].sheets[0].sheetId).toBe("topic-19-sheet-1");
+    expect(first.workbook1).toMatchObject({ code: "2-19", index: 19, total: 20, stillStarts: true });
+    expect(first.liveSnapshotMatches).toBe(true);
+    expect(deps.report).not.toHaveBeenCalled();
+
+    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-20-sheet-1", fromAttempt: true } });
+    deps.liveLevels.mockResolvedValue([{ ...level2, hash: "new-hash" }]);
+    const second = await buildReportPlanning(deps, input);
+    expect(second.plan).toBe(first.plan);
+    expect(deps.snapshot).toHaveBeenCalledTimes(1);
+    expect(second.liveSnapshotMatches).toBe(false);
+    expect(second.workbook1).toMatchObject({ code: "2-19", stillStarts: false });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_start_mismatch");
+  });
+
+  it("falls back to the committed topic after a planner failure, keeping the goal and hiding projections", async () => {
+    const deps = store();
+    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
+    deps.snapshot.mockResolvedValue({ invalid: true });
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({
+      plan: null, workbook1: { code: "2-19", stillStarts: true },
+      path: { goal: { label: "Grade 3" }, months: null, steps: [], stretchTopics: null },
+    });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
+  it("uses the pinned attempt topic when no commitment or live snapshot exists", async () => {
+    const deps = store();
+    deps.liveLevels.mockResolvedValue([]);
+    const report = await buildReportPlanning(deps, input);
+    expect(report.workbook1).toMatchObject({ code: "2-20", title: "Pinned last topic", stillStarts: false });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
+  it("reports a missing start as a planning failure, and gives Clear no plan or goal", async () => {
+    const deps = store();
+    const missing = await buildReportPlanning(deps, { ...input, result: { ...input.result, start: null } });
+    expect(missing).toMatchObject({ workbook1: null, plan: null, path: { steps: [], months: null } });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+    deps.report.mockClear();
+    deps.state.mockClear();
+    const clear = await buildReportPlanning(deps, { ...input, result: { status: "clear", start: null, workingLevel: null } });
+    expect(clear).toMatchObject({ workbook1: null, plan: null, path: { goal: null, steps: [], afterGoal: [] } });
+    expect(deps.state).not.toHaveBeenCalled();
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  it("keeps the goal and path for an enrolled child without generating or showing Workbook 1", async () => {
+    const deps = store();
+    deps.state.mockResolvedValue({ alreadyEnrolled: true, committed: null });
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ workbook1: null, plan: null, path: { goal: { label: "Grade 3" }, months: 1 } });
+    expect(deps.planOnce).not.toHaveBeenCalled();
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  it("does not infer W for an old result", async () => {
+    const report = await buildReportPlanning(store(), { ...input, result: { status: "placed", start: input.result.start } });
+    expect(report).toMatchObject({ workbook1: { code: "2-20" }, path: { goal: null, months: null, steps: [] } });
+  });
+});
+
+describe("report goal and path", () => {
+  const topicsByLevel = new Map(levels.map((level) => [level, topicsOf(level)]));
+  const start = (level: string, index: number): ReportStart => ({
+    levelId: `level-${level}`, levelName: level, ...topicsOf(level)[index - 1], index, total: 20,
+  });
+  const path = (level: string, grade: number, from = start(level, 8)) =>
+    reportPath({ workingLevelName: level, schoolGrade: grade, start: from, showProjection: true, topicsByLevel });
+
+  it.each([[8, "Grade 8"], [6, "Grade 7"], [4, "Grade 7"]])("sets the Grade 6 goal for school grade %i", (grade, label) => {
+    expect(path("6", grade).goal?.label).toBe(label);
+  });
+
+  it("rounds up with a one-month minimum and keeps topic order in up to three steps", () => {
+    const track = path("6", 8);
+    expect(track.months).toBe(2);
+    expect(track.steps).toHaveLength(3);
+    expect(track.steps.flatMap((step) => step.topics.map(({ code }) => code))).toEqual(topicsOf("6").slice(7).map(({ code }) => code));
+    expect(track.towardGoal.map(({ levelName }) => levelName)).toEqual(["6", "7"]);
+    expect(path("6", 6, start("6", 20)).steps).toHaveLength(1);
+    expect(path("6", 6, start("6", 20)).months).toBe(1);
+    expect(path("1", 3, start("1", 1)).months).toBe(3);
+    expect(path("11", 11, start("11", 1)).months).toBe(4);
+    // A lower start makes the estimate use Workbook 1's pace while counting all of W.
+    expect(path("12", 12, start("11", 20)).months).toBe(4);
+  });
+
+  it("omits the estimate when the remaining work takes more than six months", () => {
+    const longLevel = new Map(topicsByLevel);
+    longLevel.set("12", [...topicsOf("12"), ...topicsOf("12").map((topic, i) => ({ ...topic, code: `12-${i + 21}` }))]);
+    const result = reportPath({
+      workingLevelName: "12", schoolGrade: 12, start: start("12", 1), showProjection: true, topicsByLevel: longLevel,
+    });
+    expect(result.months).toBeNull();
+    expect(result.steps).toHaveLength(3);
+  });
+
+  it("continues through Calc 1 and Calc 2, and stops at the first unavailable live level", () => {
+    expect(path("12", 12).goal?.label).toBe("Calc 1");
+    expect(path("12", 12).afterGoal.map(({ label }) => label)).toEqual(["Calc 1", "Calc 2"]);
+    expect(path("Calc 2", 12, start("Calc 2", 20)).stretchTopics).toBe(1);
+    const byLevel = new Map(topicsByLevel);
+    byLevel.delete("Calc 1");
+    expect(reportPath({
+      workingLevelName: "12", schoolGrade: 12, start: start("12", 20), showProjection: true, topicsByLevel: byLevel,
+    })).toMatchObject({ afterGoal: [], stopsAt: "Calc 1", stretchTopics: 1 });
+  });
+});
