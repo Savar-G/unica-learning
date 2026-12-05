@@ -210,6 +210,8 @@ describe("the strokes of notation in the PDF", () => {
   it("passes a straight stroke exactly when the rectangle it paints is inside the box", () => {
     const at = fc.integer({ min: 9000, max: 13000 }).map((n) => n / 100);
     fc.assert(fc.property(at, at, at, fc.integer({ min: 1, max: 300 }).map((n) => n / 100), fc.boolean(), (along1, along2, across, width, flat) => {
+      // A stroke of no length paints nothing: a PDF of a book sets no line caps.
+      fc.pre(along1 !== along2);
       const [low, high] = [Math.min(along1, along2), Math.max(along1, along2)];
       const painted: Rect = flat ? { x: low, y: across - width / 2, w: high - low, h: width } : { x: across - width / 2, y: low, w: width, h: high - low };
       // Away from the edge of what is allowed, so that the rounding of the reader cannot decide it.
