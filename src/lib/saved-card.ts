@@ -43,9 +43,9 @@ export interface CardKey {
   childId: string;
 }
 
-/** A plan chosen on a report. */
+/** A plan chosen on a report. `reportId`: the v1 report (card_setups.report_id), null for a v2 report (UNI-324). */
 export interface CardChoice {
-  reportId: string;
+  reportId: string | null;
   plan: PlanId;
   price: number;
 }

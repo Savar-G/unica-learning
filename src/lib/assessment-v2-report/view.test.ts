@@ -2,16 +2,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, ServedQuestion } from "@/lib/assessment-v2";
+import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
 
 vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
-const { LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
+const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
+const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
 const { frozenBank } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
@@ -38,6 +39,13 @@ function result(status: PlacementStatus, over: Partial<PlacementResult> = {}): P
   };
 }
 
+/** Stored answers: for each level name, `correct` right answers then wrong ones up to `asked`. */
+function answersIn(levels: Record<string, readonly [correct: number, asked: number]>): RecordedAnswer[] {
+  return Object.entries(levels).flatMap(([name, [correct, asked]]) =>
+    Array.from({ length: asked }, (_, i) => ({ levelId: `lvl-${name}`, topicId: `${name}-1`, questionId: `${name}-q${i}`, right: i < correct })),
+  );
+}
+
 function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
   return {
     attemptId: "attempt-1", childName: "Kai", grade: 5, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z",
@@ -52,7 +60,7 @@ const textsOf = (view: V2ReportView): string[] => [
   view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel,
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
-  ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text]),
+  ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
 ];
 const visibleText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
@@ -78,7 +86,7 @@ describe("v2ReportView", () => {
     const view = v2ReportView(input({ grade, result: result("placed", { start }) }));
     const topic = TITLES[start.topicId];
     const level = start.levelId === "lvl-Calc 1" ? "Calc 1" : "Level 4";
-    expect(view.headline).toBe(`Kai is ready to start at ${level} — ${topic}.`);
+    expect(view.headline).toBe(`${level} looks like the right place for Kai to start.`);
     expect(view.subline).toContain(line);
     expect(view.verdict).toBe(verdict);
     expect(view.workingLevelLabel).toBe(level);
@@ -97,7 +105,7 @@ describe("v2ReportView", () => {
   it("gives an early sign a safe start and says why it will refine, with the test's own question limit", () => {
     const view = v2ReportView(input({ result: result("early-sign"), questionLimit: 40 }));
     expect(view.status).toBe("early-sign");
-    expect(view.headline).toBe("Kai is ready to start at Level 4 — Adding fractions.");
+    expect(view.headline).toBe("Level 4 looks like the right place for Kai to start.");
     expect(view.earlySignNote).toBe("The test reached its 40-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
     expect(v2ReportView(input({ result: result("early-sign"), questionLimit: 30 })).earlySignNote).toContain("30-question limit");
     expectPlain(textsOf(view));
@@ -140,7 +148,7 @@ describe("v2ReportView", () => {
 
   it("falls back to a plain topic name when a snapshot gave no title", () => {
     const view = v2ReportView(input({ topicTitles: {}, result: result("placed", { gapTopics: [{ ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] }) }));
-    expect(view.headline).toBe("Kai is ready to start at Level 4 — Level 4, topic 7.");
+    expect(view.startTopicLabel).toBe("Level 4, topic 7");
     expect(view.gaps[0]).toEqual({ title: "Level 3, topic 12", levelLabel: "Level 3", reason: "An earlier skill that helps with Level 4, topic 7." });
   });
 
@@ -154,13 +162,13 @@ describe("v2ReportView", () => {
     expect(view.levelFacts.map(({ label, badge }) => [label, badge])).toEqual([
       ["Level 3 to Level 4", "Skipped"],
       ["Level 5", "Spot-checked"],
-      ["Level 6", "Needs practice"],
-      ["Level 7", "Strong"],
+      ["Level 6", "Not passed"],
+      ["Level 7", "Checked"],
       ["Level 8", "Mastered"],
       ["Level 9", "Started (early sign)"],
       ["Level 10 to Calc 2", "Not tested"],
     ]);
-    expect(Object.values(LEVEL_STATE_WORDS).map((w) => w.badge)).toEqual(["Mastered", "Strong", "Needs practice", "Started (early sign)", "Skipped", "Spot-checked", "Not tested"]);
+    expect(Object.values(LEVEL_STATE_WORDS).map((w) => w.badge)).toEqual(["Mastered", "Checked", "Not passed", "Started (early sign)", "Skipped", "Spot-checked", "Not tested"]);
     expectPlain(textsOf(view));
     expectPlain(Object.values(LEVEL_STATE_WORDS).flatMap((w) => [w.badge, w.text]));
   });
@@ -185,6 +193,161 @@ describe("v2ReportView", () => {
       expect(facts).toHaveLength(runs);
       expectPlain(facts.flatMap((f) => [f.label, f.badge, f.text]));
     }));
+  });
+});
+
+describe("the overall sentence (P7)", () => {
+  it.each([
+    { childName: "Kai", start: ref("4", 7), headline: "Level 4 looks like the right place for Kai to start." },
+    { childName: "", start: ref("4", 7), headline: "Level 4 looks like the right place for your child to start." },
+    { childName: "  ", start: ref("Calc 1", 2), headline: "Calc 1 looks like the right place for your child to start." },
+  ])("says '$headline'", ({ childName, start, headline }) => {
+    for (const status of ["placed", "early-sign"] as const) {
+      const view = v2ReportView(input({ childName, result: result(status, { start }) }));
+      expect(view.headline).toBe(headline);
+      expect(textsOf(view).join(" ")).not.toMatch(/Start at Level|ready to start at/);
+      expectPlain(textsOf(view));
+    }
+  });
+
+  it("names 'your child' in every line when there is no first name", () => {
+    const view = v2ReportView(input({ childName: "", reportOnly: true, result: result("early-sign") }));
+    expect(view.subline).toBe("Level 4 is below your child's school grade (Grade 5). Starting here lets your child build up earlier skills first.");
+    expect(view.whereText).toMatch(/^Your child starts at Level 4 with Adding fractions\./);
+    expect(view.earlySignNote).toContain("as your child works through the first pages");
+    expect(view.reportOnlyNote).toContain("your child's current workbook plan");
+    expect(v2ReportView(input({ childName: "", result: result("clear") })).headline).toBe("Your child cleared the top of this math test.");
+  });
+
+  it.each([
+    { label: "a real name", childName: "Kai" as string | null, name: "Kai" as string | null },
+    { label: "a padded name", childName: "  Kai ", name: "Kai" },
+    { label: "an empty name", childName: "", name: null },
+    { label: "a whitespace-only name", childName: " ", name: null },
+    { label: "no name", childName: null, name: null },
+  ])("uses one name rule for $label in the header, the title, the headline and every sentence (P7a)", ({ childName, name }) => {
+    const who = name ?? "your child";
+    const Who = name ?? "Your child";
+    for (const status of ["placed", "early-sign", "clear"] as const) {
+      const view = v2ReportView(input({ childName, reportOnly: true, result: result(status) }));
+      expect(view.childName).toBe(name);
+      expect(view.headline).toBe(status === "clear" ? `${Who} cleared the top of this math test.` : `Level 4 looks like the right place for ${who} to start.`);
+      expect(view.whereText.startsWith(`${Who} `)).toBe(true);
+      expect(view.reportOnlyNote).toBe(`This check-in is for your records and does not change ${who}'s current workbook plan.`);
+      if (status === "early-sign") expect(view.earlySignNote).toContain(`as ${who} works through the first pages`);
+      if (status !== "clear") expect(view.subline).toContain(`${who}'s school grade`);
+      expectPlain(textsOf(view));
+      for (const text of textsOf(view)) expect(text).not.toMatch(/ {2}|for \.| 's\b|^\s|\s$/);
+      const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+      const title = html.match(/<h1 id="rpt-title">(.*?)<\/h1>/)?.[1];
+      expect(title && visibleText(title).replace(/\s+/g, " ").trim()).toBe(name ? `Math placement report for ${name}` : "Math placement report");
+      if (name) expect(html).toContain(`<div><dt>Child</dt><dd>${name}</dd></div>`);
+      else expect(html).not.toContain("<dt>Child</dt>");
+      expect(html).not.toMatch(/<dd>\s*<\/dd>|for\s*<\/span>/);
+    }
+  });
+
+  it("keeps a Clear's own outcome text, with no start level", () => {
+    const view = v2ReportView(input({ grade: 12, result: result("clear", { levelEvidence: evidence({}, "mastered") }) }));
+    expect(view.headline).toBe("Kai cleared the top of this math test.");
+    expect(view.headline).not.toMatch(/looks like the right place|Level \d/);
+  });
+
+  it("shows the sentence as the heading, before the comparison and the detail rows", () => {
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view: v2ReportView(input()) }));
+    const heading = '<h2 id="rpt-level">Level 4 looks like the right place for Kai to start.</h2>';
+    expect(html).toContain(heading);
+    const at = html.indexOf(heading);
+    for (const later of ["rpt-verdict", "Where to start", "Level 4: Adding fractions", "What the test checked"]) expect(html.indexOf(later)).toBeGreaterThan(at);
+    expect(visibleText(html)).not.toMatch(/Start at Level|ready to start at/);
+  });
+});
+
+describe("the level bars (P8, P9)", () => {
+  const evidenceOf = { "3": "mastered", "4": "checked", "5": "checked", "6": "not-passed", "7": "not-passed", "8": "not-assessed", "9": "not-finished" } as const;
+
+  it("gives each checked level, in level order, its tag, a bar of N of M and its colour, and no bar where nothing was asked", () => {
+    const view = v2ReportView(input({
+      result: result("placed", {
+        start: ref("6", 1),
+        levelEvidence: evidence(evidenceOf),
+        // Level 5 was passed by a jump: no answers, so no bar.
+        answers: answersIn({ "3": [5, 5], "4": [4, 5], "6": [2, 5], "7": [0, 3], "8": [1, 1], "9": [1, 2] }),
+      }),
+    }));
+    expect(view.levelFacts.map(({ label, badge, bar }) => [label, badge, bar && bar.caption, bar && bar.percent, bar && bar.tone])).toEqual([
+      ["Level 3", "Mastered", "5 of 5 correct", 100, "passed"],
+      ["Level 4", "Checked", "4 of 5 correct", 80, "passed"],
+      ["Level 5", "Checked", null, null, null],
+      ["Level 6", "Not passed", "2 of 5 correct", 40, "not-passed"],
+      ["Level 7", "Not passed", "0 of 3 correct", 0, "not-passed"],
+      ["Level 8", "Spot-checked", "1 of 1 correct", 100, "neutral"],
+      ["Level 9", "Started (early sign)", "1 of 2 correct", 50, "neutral"],
+      ["Level 10 to Calc 2", "Not tested", null, null, null],
+    ]);
+    expectPlain(textsOf(view));
+  });
+
+  it("renders a full-width decorative bar with its words beside it, and none for a level with no questions", () => {
+    const view = v2ReportView(input({ result: result("placed", { levelEvidence: evidence(evidenceOf), answers: answersIn({ "3": [5, 5], "6": [2, 5] }) }) }));
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+    expect(html).toContain('<span class="rpt-v2-bar is-passed" aria-hidden="true"><i style="width:100%"></i></span><p class="rpt-v2-count">5 of 5 correct</p>');
+    expect(html).toContain('<span class="rpt-v2-bar is-not-passed" aria-hidden="true"><i style="width:40%"></i></span><p class="rpt-v2-count">2 of 5 correct</p>');
+    expect(html.match(/rpt-v2-bar/g)).toHaveLength(2);
+    expect(html).toContain('<span class="rpt-chip is-secure">Checked</span>');
+  });
+
+  it("fills a bar by N of M, never past M, and never for M = 0", () => {
+    fc.assert(fc.property(fc.integer({ min: -5, max: 60 }), fc.integer({ min: -5, max: 60 }), (correct, asked) => {
+      const percent = barPercent({ correct, asked });
+      if (asked <= 0) {
+        expect(percent).toBeNull();
+        return;
+      }
+      expect(percent).toBeGreaterThanOrEqual(0);
+      expect(percent).toBeLessThanOrEqual(100);
+      if (correct >= 0 && correct <= asked) expect(percent).toBeCloseTo((correct / asked) * 100, 10);
+    }));
+    expect(barPercent({ correct: 0, asked: 4 })).toBe(0);
+    expect(barPercent({ correct: 4, asked: 4 })).toBe(100);
+    expect(barPercent({ correct: 0, asked: 0 })).toBeNull();
+  });
+
+  it("shows every bar of any stored answers within 0 to 100% and true to its counts", () => {
+    const state = fc.constantFrom<LevelEvidenceState>("not-asked", "not-assessed", "checked", "mastered", "not-passed", "not-finished", "not-reached");
+    const answer = fc.record({ level: fc.integer({ min: 0, max: LEVELS.length - 1 }), right: fc.boolean() });
+    fc.assert(fc.property(fc.array(state, { minLength: LEVELS.length, maxLength: LEVELS.length }), fc.array(answer, { maxLength: 60 }), (states, given) => {
+      const levelEvidence = LEVELS.map(({ levelId }, i) => ({ levelId, state: states[i] }));
+      const answers = given.map(({ level, right }, i) => ({ levelId: LEVELS[level].levelId, topicId: "x", questionId: `q${i}`, right }));
+      for (const fact of v2ReportView(input({ result: result("placed", { levelEvidence, answers }) })).levelFacts) {
+        if (!fact.bar) continue;
+        const mine = given.filter(({ level }) => LEVELS[level].levelId === `lvl-${fact.label.replace(/^Level /, "")}`);
+        expect(fact.bar.percent).toBeGreaterThanOrEqual(0);
+        expect(fact.bar.percent).toBeLessThanOrEqual(100);
+        expect(fact.bar.asked).toBe(mine.length);
+        expect(fact.bar.correct).toBe(mine.filter((a) => a.right).length);
+        expect(fact.bar.caption).toBe(`${fact.bar.correct} of ${fact.bar.asked} correct`);
+      }
+    }));
+  });
+
+  const VALID = { levelId: "lvl-3", topicId: "3-1", questionId: "3-q0", right: true };
+  it.each([
+    ["no answer list", undefined],
+    ["a damaged answer list", [{ levelId: "lvl-3" }]],
+    ["an answer missing both ids beside a valid one", [VALID, { levelId: "lvl-4", right: true }]],
+    ["the same answer twice", [VALID, VALID]],
+    ["an unknown level beside a valid answer", [VALID, { ...VALID, questionId: "x-q1", levelId: "wrong" }]],
+    ["a right/wrong that is not true or false beside a valid answer", [VALID, { ...VALID, questionId: "4-q1", levelId: "lvl-4", right: "yes" }]],
+    ["an entry that is not an object beside a valid answer", [VALID, "lvl-4"]],
+  ])("shows a result with %s by its tags only, with no bar for any level and no crash (P9b)", (_, answers) => {
+    const old = { ...result("placed", { levelEvidence: evidence(evidenceOf) }), answers } as unknown as PlacementResult;
+    const view = v2ReportView(input({ result: old }));
+    expect(view.levelFacts.map((f) => f.badge)).toEqual(["Mastered", "Checked", "Checked", "Not passed", "Not passed", "Spot-checked", "Started (early sign)", "Not tested"]);
+    expect(view.levelFacts.every((f) => f.bar === null)).toBe(true);
+    const html = renderToStaticMarkup(createElement(V2ReportCard, { view }));
+    expect(html).not.toMatch(/rpt-v2-bar|correct/);
+    expect(html).toContain("Not passed");
   });
 });
 
@@ -256,6 +419,10 @@ function engineLadder(): Ladder {
   }));
 }
 const rungOf = (levelId: string) => LEVELS.findIndex((l) => l.levelId === levelId);
+const levelLabelOf = (levelId: string) => {
+  const name = LEVELS[rungOf(levelId)].levelName;
+  return name.startsWith("Calc") ? name : `Level ${name}`;
+};
 
 /** Runs the real engine with a scripted child; the result and every answer. */
 function engineRun(grade: number, child: (question: ServedQuestion, index: number) => boolean) {
@@ -269,6 +436,73 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
   }
   return { outcome: placementResult(state), asked };
 }
+
+/** R6 and R4: every country x v1 province pair, with the purchase step the report and the card routes must agree on. */
+const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
+const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
+  country, province,
+  country === "US" ? { kind: "none", reason: "no-price" } as const
+    : country === "CA" || (province !== null && province !== "other") ? CAD_STEP : { kind: "none", reason: "no-region" } as const,
+] as const));
+
+describe("v2Purchase", () => {
+  const CAD_ONLY = PLAN_PRICES;
+  const WITH_USD = { CAD: 79.99, USD: 59 };
+  const regions = [
+    ["British Columbia", { country: "CA", province: "BC" }],
+    ["another province", { country: "CA", province: "other" }],
+    ["a US state", { country: "US", province: "other" }],
+  ] as const;
+
+  it("has no USD price: US price and shipping wait for a founder (R4)", () => {
+    expect(PLAN_PRICES.USD).toBeNull();
+    expect(PLAN_PRICES.CAD).toBe(79.99);
+  });
+
+  // R1: 3 regions x 2 outcomes. With a USD price every region reaches the step, so the region never closes it; with the
+  // real prices only the missing USD price stops a US family.
+  it.each(regions.flatMap(([place, region]) => (["placed", "early-sign"] as const).map((status) => [place, status, region] as const)))("opens the step in %s for a %s child", (_place, status, region) => {
+    const currency = region.country === "US" ? "USD" : "CAD";
+    expect(v2Purchase({ status, reportOnly: false, ...region }, WITH_USD)).toEqual({ kind: "purchase", currency, monthly: WITH_USD[currency] });
+    expect(v2Purchase({ status, reportOnly: false, ...region }, CAD_ONLY)).toEqual(currency === "USD" ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly: 79.99 });
+  });
+
+  it("opens the card page for a CAD purchase only", () => {
+    expect(opensCardPage({ kind: "purchase", currency: "CAD", monthly: 79.99 })).toBe(true);
+    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 59 })).toBe(false);
+    expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
+  });
+
+  // R2: a Clear child never gets the step, in any region, whatever the prices and the other inputs.
+  it("never opens the step for a Clear child", () => {
+    fc.assert(fc.property(
+      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
+      (country, province, reportOnly, usd) => {
+        expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
+      },
+    ));
+  });
+
+  it("reads a result with no start topic as Clear, as the report does", () => {
+    const child = { country: "CA", province: "BC" };
+    expect(attemptPurchase({ result: { status: "placed", start: null }, reportOnly: false }, child)).toEqual({ kind: "none", reason: "clear" });
+    expect(attemptPurchase({ result: { status: "early-sign", start: ref("4", 7) }, reportOnly: false }, child)).toEqual({ kind: "purchase", currency: "CAD", monthly: 79.99 });
+  });
+
+  it.each([
+    [{ country: "CA", province: null }, "CAD"], [{ country: null, province: "ON" }, "CAD"], [{ country: "US", province: "other" }, "USD"],
+    [{ country: null, province: "other" }, null], [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
+  ] as const)("names the currency of %j: %s", (child, currency) => {
+    expect(purchaseCurrency(child)).toBe(currency);
+    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
+  });
+
+  // R6: CAD needs positive evidence. The Add child form saves a v1 province and no country, so (null, "other") may be a
+  // US family: no region, no step. The reviewer's case is the row (null, "other").
+  it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
+    for (const status of ["placed", "early-sign"] as const) expect(v2Purchase({ status, reportOnly: false, country, province })).toEqual(purchase);
+  });
+});
 
 describe("the report of a real engine run", () => {
   it("calls a level mastered after a 4-of-5 check 'passed the checks', never 'all right'", () => {
@@ -285,7 +519,16 @@ describe("the report of a real engine run", () => {
     expect(sixes.filter(Boolean)).toHaveLength(4);
     expect(sixes.filter((r) => !r)).toHaveLength(1);
     const view = v2ReportView(input({ result: outcome, answeredCount: asked.length }));
-    expect(view.levelFacts.find((f) => f.label === "Level 7")).toEqual({ label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics." });
+    const sevens = asked.filter((a) => a.question.levelId === "lvl-7");
+    expect(view.levelFacts.find((f) => f.label === "Level 7")).toEqual({
+      label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics.",
+      bar: { correct: sevens.filter((a) => a.right).length, asked: sevens.length, percent: (sevens.filter((a) => a.right).length / sevens.length) * 100, tone: "passed", caption: `${sevens.filter((a) => a.right).length} of ${sevens.length} correct` },
+    });
+    // Every bar matches the answers the run gave in its level.
+    for (const fact of view.levelFacts.filter((f) => f.bar)) {
+      const mine = asked.filter((a) => levelLabelOf(a.question.levelId) === fact.label);
+      expect([fact.bar!.correct, fact.bar!.asked]).toEqual([mine.filter((a) => a.right).length, mine.length]);
+    }
     expect(textsOf(view).join(" ")).not.toMatch(/all key topics right|every key topic right/i);
     expectPlain(textsOf(view));
   });
@@ -314,7 +557,7 @@ describe("buildV2ReportFromStore", () => {
   const PARENT = "parent-1";
   const CHILD: V2ReportChild = { firstName: "Leah", province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null };
 
-  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null } = {}) {
+  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild> } = {}) {
     const ladder = await readLadder(bank);
     if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
     const store = memoryAssessmentV2Store();
@@ -324,8 +567,9 @@ describe("buildV2ReportFromStore", () => {
     });
     const [low, high] = ladder.versions;
     const topicOf = (levelId: string, n: number) => ({ levelId, topicId: `${ladder.versions.find((v) => v.levelId === levelId)!.levelName}-${n}` });
+    const outcome = over.outcome ?? "placed";
     const placement: PlacementResult = {
-      rulesVersion: "v2-test", status: "placed", start: topicOf(high.levelId, 8), cutStep: null, rootCauseStatus: "checked",
+      rulesVersion: "v2-test", status: outcome, start: outcome === "clear" ? null : topicOf(high.levelId, 8), cutStep: null, rootCauseStatus: "checked",
       gapTopics: [{ ...topicOf(low.levelId, 7), source: "builds-on", explains: topicOf(high.levelId, 8) }],
       levelEvidence: [{ levelId: low.levelId, state: "not-assessed" }, { levelId: high.levelId, state: "not-passed" }], topicStates: [], levels: [], answers: [],
     };
@@ -335,11 +579,11 @@ describe("buildV2ReportFromStore", () => {
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
     await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags });
     const row = store.attempts.get(id)!;
-    store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: true });
+    store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: over.reportOnly ?? true });
     const reads: [string, string][] = [];
     const childReader = async (parentId: string, childId: string) => {
       reads.push([parentId, childId]);
-      return parentId === PARENT && childId === "child-1" ? CHILD : null;
+      return parentId === PARENT && childId === "child-1" ? { ...CHILD, ...over.child } : null;
     };
     return { store, id, childReader, reads, low, high };
   }
@@ -356,12 +600,46 @@ describe("buildV2ReportFromStore", () => {
     expect(view.childName).toBe("Leah");
     expect(view.regionLabel).toBe("British Columbia");
     expect([titleOf("3-8"), titleOf("2-7")]).not.toContain("undefined");
-    expect(view.headline).toBe(`Leah is ready to start at Level 3 — ${titleOf("3-8")}.`);
+    expect(view.headline).toBe("Level 3 looks like the right place for Leah to start.");
+    expect(view.startTopicLabel).toBe(titleOf("3-8"));
     expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: `An earlier skill that helps with ${titleOf("3-8")}.` }]);
     expect(view.levelFacts.map((f) => f.label)).toEqual(["Level 2", "Level 3"]);
     expect(view.factsLine).toBe("2 questions answered · about 2 min");
     expect(view.reportOnlyNote).not.toBeNull();
     expect(JSON.stringify(view)).not.toMatch(/tooFast|away/i);
+  });
+
+  // UNI-324 R1, R2, R4: the purchase step of each region and outcome, as the report page and the card routes read it.
+  it.each([
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "none", reason: "no-price" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "none", reason: "no-price" }],
+    ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "clear", { kind: "none", reason: "clear" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "clear", { kind: "none", reason: "clear" }],
+  ] as const)("gives a child in %s (%s) the purchase step %j", async (_place, child, outcome, purchase) => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, outcome, child });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual(purchase);
+    expect(loaded.report.view.status).toBe(outcome);
+  });
+
+  it.each(REGION_GRID)("loads the report of a child in country %s, province %s with the step %j (R6)", async (country, province, purchase) => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, child: { country, province, subdivision: null } });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual(purchase);
+    expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
+  });
+
+  it("gives a check-in for a child who has a v2 book no purchase step", async () => {
+    const { store, id, childReader } = await seeded({ reportOnly: true });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.purchase).toEqual({ kind: "none", reason: "report-only" });
   });
 
   it.each([
@@ -373,6 +651,18 @@ describe("buildV2ReportFromStore", () => {
     const { store, id, childReader, reads } = await seeded(over);
     expect(await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id })).toEqual({ status: "not_found" });
     expect(reads).toEqual([]);
+  });
+
+  it.each([
+    { firstName: "Leah", name: "Leah", title: "Level 3 looks like the right place for Leah to start." },
+    { firstName: null, name: null, title: "Level 3 looks like the right place for your child to start." },
+  ])("loads the report whatever the child's name ($firstName), with one name in every line (P7a)", async ({ firstName, name, title }) => {
+    const { store, id, childReader } = await seeded({ child: { ...CHILD, firstName } });
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.view.childName).toBe(name);
+    expect(loaded.report.view.headline).toBe(title);
+    expect(loaded.report.view.reportOnlyNote).toContain(`${name ?? "your child"}'s current workbook plan`);
   });
 
   it("refuses an id with no attempt, and a child that is not this parent's", async () => {
@@ -426,6 +716,30 @@ describe("supabaseTopicTitles", () => {
   it("throws on a database error and on a snapshot with no topic rows, never giving titles quietly missing", async () => {
     await expect(reader(() => Response.json({ code: "57014", message: "timeout" }, { status: 500 }))(["s1"])).rejects.toThrow(/timeout/);
     await expect(reader(() => Response.json([{ snapshot_id: "s1", code: "3-8", title: "Area" }]))(["s1", "s2"])).rejects.toThrow(/pinned snapshot s2/);
+  });
+});
+
+describe("supabaseV2ChildReader", () => {
+  /** A secret-key client: the children read gets `child` (an empty list for none), the parents read one family row. */
+  const clientWith = (child: Record<string, unknown> | null) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", {
+    auth: { persistSession: false },
+    global: { fetch: async (url) => Response.json(String(url).includes("/children") ? (child ? [child] : []) : [{ postal: "V5K 0A1", time_zone: null }]) },
+  });
+  const row = (first_name: unknown) => ({ first_name, province: "BC", country: "CA", subdivision: null });
+
+  it.each([
+    ["a real name", "Kai", "Kai"],
+    ["a padded name", " Kai ", "Kai"],
+    ["an empty name", "", null],
+    ["a whitespace-only name", " ", null],
+    ["no name", null, null],
+  ])("reads the child with %s, with the name trimmed or absent, never refused (P7a)", async (_, stored, firstName) => {
+    const child = await supabaseV2ChildReader(clientWith(row(stored)))("parent-1", "child-1");
+    expect(child).toEqual({ firstName, province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null });
+  });
+
+  it("finds no child when this parent has none with that id", async () => {
+    expect(await supabaseV2ChildReader(clientWith(null))("parent-1", "child-9")).toBeNull();
   });
 });
 

@@ -98,3 +98,42 @@ function topicStates(
   }
   return out;
 }
+
+/** The answers the test asked in one level, and how many of them were right. */
+export interface LevelAnswerCount {
+  correct: number;
+  asked: number;
+}
+
+type Stored = Record<string, unknown>;
+const isStored = (value: unknown): value is Stored => typeof value === "object" && value !== null && !Array.isArray(value);
+const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+/**
+ * Level id to its correct and asked counts, from the answers the result stored (root-cause answers included). A level
+ * with no answer has no entry. The whole list is checked first: null when it is missing or any entry is damaged (not
+ * an object, a missing question or topic id, a level that is not one of the result's levels, a right/wrong that is not
+ * true or false, or a question id seen twice), so a caller never shows numbers made from a damaged record.
+ */
+export function levelAnswerCounts(result: Pick<PlacementResult, "answers" | "levelEvidence">): ReadonlyMap<string, LevelAnswerCount> | null {
+  const stored: unknown = result.answers;
+  const evidence: unknown = result.levelEvidence;
+  if (!Array.isArray(stored) || !Array.isArray(evidence)) return null;
+  const levelIds = new Set((evidence as readonly unknown[]).flatMap((level) => (isStored(level) && isId(level.levelId) ? [level.levelId] : [])));
+  const questionIds = new Set<string>();
+  const valid: { levelId: string; right: boolean }[] = [];
+  for (const answer of stored as readonly unknown[]) {
+    if (!isStored(answer)) return null;
+    const { questionId, topicId, levelId, right } = answer;
+    if (!isId(questionId) || !isId(topicId) || !isId(levelId) || !levelIds.has(levelId) || typeof right !== "boolean") return null;
+    if (questionIds.has(questionId)) return null;
+    questionIds.add(questionId);
+    valid.push({ levelId, right });
+  }
+  const counts = new Map<string, LevelAnswerCount>();
+  for (const { levelId, right } of valid) {
+    const count = counts.get(levelId) ?? { correct: 0, asked: 0 };
+    counts.set(levelId, { correct: count.correct + (right ? 1 : 0), asked: count.asked + 1 });
+  }
+  return counts;
+}

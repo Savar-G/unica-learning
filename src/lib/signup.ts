@@ -36,6 +36,9 @@ export const CURRICULA = {
 
 export type CurriculumId = keyof typeof CURRICULA;
 
+/** A stored children.province as a curriculum id: "other" for anything the code does not know. */
+export const curriculumOf = (value: string | null): CurriculumId => (value !== null && Object.hasOwn(CURRICULA, value) ? (value as CurriculumId) : "other");
+
 /** Curricula we make books for today. Every other curriculum joins the waitlist (D-053). */
 export const OPEN_CURRICULA: readonly CurriculumId[] = ["BC"];
 export const statusFor = (c: CurriculumId): SignupStatus => (OPEN_CURRICULA.includes(c) ? "reserved" : "waitlist");

@@ -122,7 +122,8 @@ describe("Stripe as the card provider", () => {
     expect(stripe.update).toHaveBeenCalledTimes(1);
     expect(stripe.update.mock.calls[0]).toEqual(["cus_1", {
       description: expect.stringMatching(/^Math, grade 4, /),
-      metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t" },
+      // R8 (UNI-324): a v1 setup's record, and no stale v2 attempt ("" removes the key in Stripe).
+      metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t", v2_attempt_id: "" },
     }]);
   });
 });

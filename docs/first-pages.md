@@ -2,6 +2,8 @@
 
 After a BC parent without a saved card finishes the report, the site can make four real pages of the child's Workbook 1 and show them on the report: the cover with the child's name, the first lesson page with its worked example, and the two practice pages that follow it on the same topic. When all four pages pass every check, one sample email can go to the parent with the four-page PDF and the action "Start your plan today". Both switches have been `on` in Vercel Production since 2026-11-11 (the day PR #845 merged). On 2026-11-14 Savar reviewed the test example (a test child in Grade 3, 4 pages, 0 AI calls, made in 6 min 39 s by the Mac worker), the cost (measured USD 0; estimate USD 0 to 0.45 per test on the paid API, at most USD 1.35) and the stored email, and approved keeping both on.
 
+The sample is for v1 tests only. The v2 report (UNI-324) does not show it: a v2 test makes no `reports` row, so nothing queues its pages, and the v2 report page never reads them. It stays off for v2 until it can be built from the v2 Workbook 1.
+
 ## Promises
 
 - The four pages are exact pages of the child's Workbook 1. The later Workbook 1 run reuses them (questions, answer keys, page content and QR codes) and writes only the missing pages.
