@@ -119,8 +119,12 @@ describe("POST /api/admin/curriculum", () => {
   });
 
   it("keeps a founder's note on a single sign-off", async () => {
-    expect((await POST(post({ action: "toggle-prior-skip", level: "3", approved: true, note: "Topics 1 to 5 are review.", expectedUpdatedAt: null }))).status).toBe(200);
-    expect(fake.state.signoffs).toEqual([expect.objectContaining({ scope: "prior_review_skip", note: "Topics 1 to 5 are review." })]);
+    const action = { action: "toggle-prior-skip", level: "3", approved: true, note: "Topics 1 to 5 are review.", expectedUpdatedAt: null };
+    expect((await POST(post(action))).status).toBe(403);
+    expect(fake.state.signoffs).toEqual([]);
+    fake.userId = "u-cedric";
+    expect((await POST(post(action))).status).toBe(200);
+    expect(fake.state.signoffs).toEqual([expect.objectContaining({ founder: "cedric", scope: "prior_review_skip", note: action.note })]);
   });
 
   it("answers 503 without the service key or when the save fails", async () => {

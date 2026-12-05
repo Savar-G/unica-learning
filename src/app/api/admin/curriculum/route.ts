@@ -35,6 +35,9 @@ export async function POST(request: Request) {
     if (!founder || (action.founder && action.founder !== founder)) {
       return Response.json({ ok: false, error: "Only Savar or Cedric can record founder approval." }, { status: 403 });
     }
+    if (action.action === "toggle-prior-skip" && founder !== "cedric") {
+      return Response.json({ ok: false, error: "Only Cedric can confirm skipping earlier practice." }, { status: 403 });
+    }
     const save = signoffSave(action, founder, data);
     const result = await store.saveSignoffs(action.level, save, actor, at);
     if (result.status === "stale") return Response.json({ ok: false, reason: STALE_REASON, error: STALE_REASON }, { status: 409 });

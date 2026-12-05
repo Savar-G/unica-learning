@@ -1,13 +1,20 @@
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import type { LevelInputs } from "./level";
-import type { WorkedExampleApproval } from "./types";
+import type { PriorReviewSkip, WorkedExampleApproval, WorkedExampleDecisions } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isConfirmationDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(`${value}T`);
+}
 
 export function checkWorkedExamples(
   value: unknown,
   { key, methods }: LevelInputs,
-): { ok: true; examples: WorkedExampleApproval[] } | { ok: false; problems: string[] } {
+  reviewTopics: readonly number[],
+): { ok: true; decisions: WorkedExampleDecisions } | { ok: false; problems: string[] } {
   if (!isPlainObject(value) || value.kind !== "level_worked_examples" || !Array.isArray(value.examples)) {
     return { ok: false, problems: ['expected kind "level_worked_examples" and a list of approved examples'] };
   }
@@ -37,7 +44,38 @@ export function checkWorkedExamples(
       examples.push({ id, topic, step, approvedOn });
     }
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, examples };
+  const skip: unknown = value.priorReviewSkip;
+  let priorReviewSkip: PriorReviewSkip | undefined;
+  if (skip !== undefined) {
+    if (!isPlainObject(skip) || !isConfirmationDate(skip.confirmedOn) ||
+      !Array.isArray(skip.steps) || skip.steps.length === 0) {
+      problems.push("priorReviewSkip: expected a confirmation date (YYYY-MM-DD) and a non-empty list of steps");
+    } else {
+      priorReviewSkip = { confirmedOn: skip.confirmedOn, steps: [] };
+      const steps: unknown[] = skip.steps;
+      for (const [index, entry] of steps.entries()) {
+        const at = `priorReviewSkip.steps[${index}]`;
+        if (!isPlainObject(entry) || typeof entry.topic !== "number" || typeof entry.step !== "string") {
+          problems.push(`${at}: expected a topic and step`);
+          continue;
+        }
+        const { topic, step } = entry;
+        const method = methods.find((record) => record.topic === topic);
+        if (!reviewTopics.includes(topic) || !method?.evidence.gaps.some((candidate) => candidate.step === step && candidate.kind === "no_method")) {
+          problems.push(`${at}: expected a worked-example gap in a prior-level review topic`);
+        } else if (approvedFor(examples, topic, step)) {
+          problems.push(`${at}: this step already has an approved worked example`);
+        } else if (priorReviewSkip.steps.some((candidate) => candidate.topic === topic && candidate.step === step)) {
+          problems.push(`${at}: duplicate topic and step`);
+        } else {
+          priorReviewSkip.steps.push({ topic, step });
+        }
+      }
+    }
+  }
+  return problems.length > 0
+    ? { ok: false, problems }
+    : { ok: true, decisions: { examples, ...(priorReviewSkip ? { priorReviewSkip } : {}) } };
 }
 
 export function approvedFor(
