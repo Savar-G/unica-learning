@@ -1,6 +1,8 @@
 // The typed slots of the report wording table (UNI-365). Each [slot] in a template has one type here, and the fill
 // function checks every value against it before it writes a sentence: a missing or malformed value hides the sentence.
 // Numbers are counts, never shares, so no slot can print a percentage. The only date slot is the test date.
+// Grades come in three types: the grade of the work ("Grade 6", "Calc 1"; Level N is Grade N in every region), the
+// child's school grade in the region's words ("Grade 7", "Secondary 3"; never Calc), and the goal, which is either.
 import type { TopicName } from "./topic-names";
 
 /** What each slot holds, and how the review page explains it. */
@@ -8,15 +10,15 @@ export const SLOT_TYPES = {
   child: { type: "name", about: "The child's first name." },
   parent: { type: "name", about: "The parent's first name (email greeting)." },
   region: { type: "text", about: "The child's province, state or region, as a parent says it." },
-  testDate: { type: "date", about: "The day the test finished, in the family's time zone. The only date on the report." },
+  testDate: { type: "date", about: "The day the test finished, in the family's time zone, as \"December 5, 2026\". The only date on the report." },
   year: { type: "year", about: "The year of the copyright notice." },
   level: { type: "level", about: "The Unica level: \"Level 6\", or \"Calc 1\"." },
-  W: { type: "grade", about: "The grade of the working level's work: \"Grade 6\", or \"Calc 1\"." },
-  S: { type: "grade", about: "The child's school grade in the region's words: \"Grade 7\", or \"Secondary 3\"." },
-  G: { type: "grade", about: "The goal grade: the school grade when behind, else the next grade." },
-  next: { type: "grade", about: "The grade after the working level: \"Grade 7\", or \"Calc 1\" after Level 12." },
-  afterS: { type: "grade", about: "The grade after the child's school grade." },
-  L: { type: "grade", about: "The grade of the start topic's level, when it is below the working level." },
+  W: { type: "workGrade", about: "The grade of the working level's work: \"Grade 6\", or \"Calc 1\"." },
+  S: { type: "schoolGrade", about: "The child's school grade in the region's words: \"Grade 7\", or \"Secondary 3\". Never Calc." },
+  G: { type: "goalGrade", about: "The goal grade: the school grade when behind, else the next grade." },
+  next: { type: "workGrade", about: "The grade after the working level: \"Grade 7\", or \"Calc 1\" after Level 12." },
+  afterS: { type: "schoolGrade", about: "The grade after the child's school grade, in the region's words." },
+  L: { type: "workGrade", about: "The grade of the start topic's level, when it is below the working level." },
   months: { type: "months", about: "Months to the goal at the Workbook 1 pace, 1 to 6: \"1 month\", \"3 months\"." },
   steps: { type: "steps", about: "Steps on the track, 1 to 3: \"1 step\", \"3 steps\"." },
   topics: { type: "topicCount", about: "A number of topics: \"1 topic\", \"7 topics\"." },
@@ -46,7 +48,9 @@ interface SlotValueByType {
   date: string;
   year: number;
   level: string;
-  grade: string;
+  workGrade: string;
+  schoolGrade: string;
+  goalGrade: string;
   months: number;
   steps: number;
   topicCount: number;
@@ -68,9 +72,22 @@ const isCount = (v: unknown): v is number => typeof v === "number" && Number.isI
 const isLine = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.trim().length <= max && !/[\n\r]/.test(v);
 const isTopic = (v: unknown): v is TopicName => typeof v === "object" && v !== null && (v as TopicName).kind === "topic-name" && isLine((v as TopicName).label, 120);
 
-const GRADE = /^(Kindergarten|Grade (?:[1-9]|1[0-2])|Secondary [1-5]|Calc [12])$/;
+const WORK_GRADE = /^(Grade (?:[1-9]|1[0-2])|Calc [12])$/;
+const SCHOOL_GRADE = /^(Kindergarten|Grade (?:[1-9]|1[0-2])|Secondary [1-5])$/;
 const LEVEL = /^(Level (?:[1-9]|1[0-2])|Calc [12])$/;
 const LINK = /^(https:\/\/[^\s]+|unicalearning\.com\/[^\s]*)$/;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const TEST_DATE = new RegExp(`^(${MONTHS.join("|")}) ([1-9]|[12]\\d|3[01]), (20\\d\\d)$`);
+
+/** A real calendar day written as the report writes it ("December 5, 2026"): never "Invalid Date" or "February 30". */
+function isTestDate(value: unknown): value is string {
+  const m = typeof value === "string" ? TEST_DATE.exec(value) : null;
+  if (!m) return false;
+  const [month, day, year] = [MONTHS.indexOf(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month, day));
+  return date.getUTCMonth() === month && date.getUTCDate() === day;
+}
 
 /** A topic name in the middle of a sentence: "Adding three fractions" reads "adding three fractions". A name that
  * starts with an acronym ("BEDMAS"), and a placeholder, stay as they are. */
@@ -88,12 +105,14 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
   switch (type) {
     case "name": return isLine(value, 60) ? value.trim() : null;
     case "text": return isLine(value, 80) ? value.trim() : null;
-    case "date": return isLine(value, 40) ? value.trim() : null;
+    case "date": return isTestDate(value) ? value : null;
     case "year": return isCount(value) && value >= 2000 && value <= 2999 ? String(value) : null;
     case "level": return typeof value === "string" && LEVEL.test(value) ? value : null;
-    case "grade": return typeof value === "string" && GRADE.test(value) ? value : null;
+    case "workGrade": return typeof value === "string" && WORK_GRADE.test(value) ? value : null;
+    case "schoolGrade": return typeof value === "string" && SCHOOL_GRADE.test(value) ? value : null;
+    case "goalGrade": return typeof value === "string" && (WORK_GRADE.test(value) || SCHOOL_GRADE.test(value)) ? value : null;
     case "months": return isCount(value) && value >= 1 && value <= 6 ? plural(value, "month", "months") : null;
-    case "steps": return isCount(value) && value >= 1 && value <= 9 ? plural(value, "step", "steps") : null;
+    case "steps": return isCount(value) && value >= 1 && value <= 3 ? plural(value, "step", "steps") : null;
     case "topicCount": return isCount(value) && value >= 1 ? plural(value, "topic", "topics") : null;
     case "count": return isCount(value) ? String(value) : null;
     case "byList": return Array.isArray(value) && value.length >= 1 && value.length <= 12 && value.every((n) => isCount(n) && n >= 1 && n <= 12) && new Set(value).size === value.length ? byWords(value) : null;
@@ -105,6 +124,26 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
     }
     case "link": return typeof value === "string" && LINK.test(value) ? value : null;
   }
+}
+
+/**
+ * The copy rules a slot's words are exempt from (./copy-rules.ts); every other slot keeps them all. The test date and
+ * the copyright year are the only dates allowed. A name may read like a month or be "Maya" ("June", "April"). A link
+ * is an address, not words.
+ */
+export const COPY_RULE_EXEMPTIONS: Readonly<Partial<Record<SlotName, readonly string[] | "all">>> = {
+  testDate: ["no-dates"],
+  year: ["no-dates"],
+  child: ["no-dates", "maya-named"],
+  parent: ["no-dates", "maya-named"],
+  planLink: "all",
+  callLink: "all",
+};
+
+/** Whether a slot's words are exempt from the copy rule `ruleId`. */
+export function exemptFromRule(name: SlotName, ruleId: string): boolean {
+  const exempt = COPY_RULE_EXEMPTIONS[name];
+  return exempt === "all" || (exempt?.includes(ruleId) ?? false);
 }
 
 /** Whether a slot value is a placeholder topic name (only test data ever has one). */

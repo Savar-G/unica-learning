@@ -6,6 +6,8 @@
 // A topic with no title gets no name: the sentence that needs it is hidden and `report_text_missing` is logged. Only on
 // test data, and never on the production deployment, does it get a clearly marked placeholder instead
 // ("[Placeholder topic name: Level 6, topic 4]"), so a test report can be read before the bank names every topic.
+// Whether this is the production deployment is read here from Vercel's own setting, never taken from the caller, and
+// `fillWording` checks it again before it writes a placeholder.
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { WORDING } from "./table";
 
@@ -18,10 +20,8 @@ export interface TopicName {
 }
 
 export interface TopicNameOptions {
-  /** The report is built from test data (a test family or a fixture). */
+  /** The report is built from test data (a test family or a fixture). Ignored on the production deployment. */
   testData: boolean;
-  /** The production deployment. Placeholders are never made there, test data or not. */
-  production: boolean;
 }
 
 /** The generator's topic titles by topic code ("6-4"), for the given pinned snapshots. */
@@ -38,9 +38,12 @@ const MAX_LABEL = 120;
 
 const named = (label: string, placeholder = false): TopicName => ({ kind: "topic-name", label, placeholder });
 
-/** Whether this runtime is the production deployment (Vercel's own setting). */
-export function isProductionRuntime(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return env.VERCEL_ENV === "production";
+/**
+ * Whether this runtime is the production deployment, from Vercel's own setting: `VERCEL_ENV` on the server, and
+ * `NEXT_PUBLIC_VERCEL_ENV`, which Next.js writes into a browser bundle (so each is read by its full name).
+ */
+export function isProductionRuntime(): boolean {
+  return process.env.VERCEL_ENV === "production" || process.env.NEXT_PUBLIC_VERCEL_ENV === "production";
 }
 
 function placeholderFor(code: string): TopicName {
@@ -51,12 +54,11 @@ function placeholderFor(code: string): TopicName {
 
 /** Topic names from titles already read. */
 export function topicNames(titles: Readonly<Record<string, string>>, options: TopicNameOptions): TopicNames {
-  const placeholders = options.testData && !options.production;
   return {
     name(code) {
       const title = Object.hasOwn(titles, code) && typeof titles[code] === "string" ? titles[code].trim() : "";
       if (title !== "" && title.length <= MAX_LABEL && !/[\n\r]/.test(title) && !title.startsWith(PLACEHOLDER_PREFIX)) return named(title);
-      return placeholders ? placeholderFor(code) : null;
+      return options.testData && !isProductionRuntime() ? placeholderFor(code) : null;
     },
   };
 }
