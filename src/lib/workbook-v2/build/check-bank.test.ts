@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type PageModel, type Rect } from "../contract";
+import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type Notation, type PageModel, type Rect } from "../contract";
 import { notationNumbers, notationText } from "../notation";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
@@ -13,6 +13,8 @@ import rawSnapshot from "../fixtures/snapshot.json";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
+import { fractionExpression } from "../shapes/expression-shapes";
+import { expressionFace } from "../shapes/fraction";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, toColourPng, toPng } from "../testing/raster";
 import { stackOf } from "../testing/sample";
@@ -537,6 +539,40 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(problems).toContain('Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is 23.08 points wide and its place is 20.');
     expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", back side, row "${BACK_ROW}": Page 381: the text "${"W".repeat(58)}" of "instruction" is \\d+\\.\\d+ points wide and its place is 486\\.$`, "m"));
     expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", front side, row "facts": Page 382: the text "3-20 · ${"W".repeat(44)}" of "heading" is \\d+\\.\\d+ points wide and its place is 443\\.$`, "m"));
+  });
+
+  const nestedRoot = Array.from({ length: 4 }).reduce<Notation>((inner) => ({
+    kind: "root", index: null,
+    radicand: { kind: "frac", form: "stacked", num: { kind: "num", text: "1" }, den: inner },
+  }), { kind: "num", text: "2" });
+
+  it.each([
+    ["listed", nestedRoot, "high", 0],
+    ["seeded", { kind: "row", items: Array.from({ length: 60 }, (): Notation => ({ kind: "num", text: "9" })) }, "wide", 1],
+  ] satisfies [string, Notation, string, number][])("measures %s notation beyond the representative", async (_source, notation, dimension, seeds) => {
+    const regular = { expression: "1/2 + 1/2" };
+    const overflow = { expression: "1/4 + 1/4" };
+    const answer = fractionExpression.answer(overflow);
+    const shapes = new Map(SHAPES).set(fractionExpression.id, {
+      ...fractionExpression,
+      list: seeds ? undefined : fractionExpression.list,
+      worstCase: () => ({ question: regular, answer: fractionExpression.answer(regular) }),
+      generate: () => ({ question: overflow, answer }),
+      face: (question: typeof regular) => question.expression === overflow.expression ? expressionFace(notation) : fractionExpression.face(question),
+      solveAgain: (rows: readonly string[]) => rows.length === 1 && rows[0] === `${notationText(notation)}=□`
+        ? { question: overflow, answer }
+        : fractionExpression.solveAgain(rows),
+    });
+    const snapshot = snapshotWith((s) => {
+      Object.assign(s.sheets[0].front, { template: "expressions-1x10", rows: [
+        { id: "typed-expression", shape: fractionExpression.id, items: 1, limits: { expressions: [regular.expression, overflow.expression] } },
+      ] });
+    });
+    const { problems } = await checkBank(snapshot, await typst(), { ...FEW, seeds, shapes });
+    expect(problems).toEqual([
+      expect.stringContaining('front side, row "typed-expression": the notation'),
+    ]);
+    expect(problems[0]).toContain(`points ${dimension} and its place is`);
   });
 
   it("draws every combination of a word problem with the half as one piece, and passes every check", async () => {

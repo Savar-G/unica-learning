@@ -1,6 +1,6 @@
 // The page templates: rectangles in points. A template writes both sides out from the same numbers: the
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
-import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
+import { answerLine, BRACKET_SIGN, faceTokenText, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
 import { needsOf, type Needs } from "./template-needs";
@@ -526,7 +526,7 @@ export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken
   return null;
 }
 
-const isAt = (cell: TokenCell, token: FaceToken): boolean => ("text" in token ? cell.text : cell.area) !== null;
+const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ? cell.area : cell.text) !== null;
 
 /** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
 export function tokensOf(face: Face): readonly FaceToken[] {
@@ -551,7 +551,7 @@ function hasCells(place: ItemPlace, face: Face): boolean {
 export function questionText(face: Face, answer: Answer): string {
   if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom} = ${answerLine(answer)}`;
   const value = (blank: string) => answer.parts.find((p) => p.name === blank)?.value ?? "?";
-  const tokens = tokensOf(face).map((t) => ("text" in t ? t.text : `[${value(t.blank)}]`)).join(" ");
+  const tokens = tokensOf(face).map((t) => ("blank" in t ? `[${value(t.blank)}]` : faceTokenText(t))).join(" ");
   return face.kind === "bracket" ? `${face.outside}${BRACKET_SIGN}${face.inside} = ${tokens}` : tokens;
 }
 
