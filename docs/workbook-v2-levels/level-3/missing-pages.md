@@ -1,6 +1,6 @@
 # Level 3 missing pages and methods (kumon C)
 
-Steps with no method: 69. Steps that code cannot tell: 0. Missing openers: 9. Fronts with no verified photo: 142. Backs with no verified photo: 200.
+Steps with no method: 36. Steps filled by approved Unica worked examples: 36. Steps that code cannot tell: 0. Missing openers: 5. Fronts with no verified photo: 138. Backs with no verified photo: 200.
 
 Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prior-level review if both founders confirm.
 
@@ -25,72 +25,76 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-3 | addition of five one-digit numbers on one line, with a carry into the tens | carrying | 24a, 29a | may skip | Photograph a page of topic 3-3 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead. |
 | 3-3 | addition of a one-digit number and a one-digit number on one line, with a carry into the tens | carrying | 29a | may skip | Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead. |
 | 3-4 | a number chain that counts on by six, on one line | chain | 33a | may skip | Photograph a page of topic 3-4 with a worked example of a number chain that counts on by six, on one line, or write and approve a Unica worked example for it (questions on 33a). Look first at 33a sections[0].scaffolds[1] (number_strip); 33a sections[0].scaffolds[2] (number_strip); 33a sections[0].scaffolds[3] (number_strip): a hint is not a method. Topic 3-4 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead. |
-| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | carrying | 55a | no | Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 55a). |
-| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | carrying | 55a, 60a | no | Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 55a, 60a). |
-| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 55a, 60a | no | Photograph a page of topic 3-6 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 55a, 60a). |
-| 3-7 | multiplication of a two-digit number and a one-digit number in columns | - | 61a, 65a | no | Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 61a, 65a). |
-| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | carrying | 61a, 70a | no | Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 61a, 70a). |
-| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 61a, 65a, 70a | no | Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 61a, 65a, 70a). |
-| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | carrying | 65a | no | Photograph a page of topic 3-7 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 65a). |
-| 3-8 | multiplication of a two-digit number and a one-digit number in columns | - | 71a | no | Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 71a). |
-| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | carrying | 71a, 75a | no | Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 71a, 75a). |
-| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 71a, 75a, 80a | no | Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 71a, 75a, 80a). |
-| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | carrying | 80a | no | Photograph a page of topic 3-8 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 80a). |
-| 3-9 | multiplication of a two-digit number and a one-digit number in columns | - | 81a | no | Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 81a). |
-| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | carrying | 81a | no | Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 81a). |
-| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | carrying | 85a | no | Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 85a). |
-| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 85a, 90a | no | Photograph a page of topic 3-9 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 85a, 90a). |
-| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds | carrying, word_problem | 89a | no | Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption); 89a sections[0].scaffolds[1] (equation_frame): a hint is not a method. |
-| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens | carrying, word_problem | 89a | no | Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption): a hint is not a method. |
-| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds | carrying, word_problem | 89a | no | Photograph a page of topic 3-9 with a worked example of a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 89a). Look first at 89a sections[0].scaffolds[0] (caption): a hint is not a method. |
-| 3-10 | multiplication of a two-digit number and a one-digit number in columns | - | 91a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 91a). |
-| 3-10 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 91a, 95a, 100a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 91a, 95a, 100a). |
-| 3-10 | multiplication of a two-digit number and a one-digit number on one line | - | 91a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 91a). |
-| 3-10 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | carrying | 91a, 95a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 91a, 95a). |
-| 3-10 | multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds | carrying | 91a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds, or write and approve a Unica worked example for it (questions on 91a). |
-| 3-10 | multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds | carrying | 95a | no | Photograph a page of topic 3-10 with a worked example of multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 95a). |
-| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens | carrying | 105a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 105a). |
-| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 105a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 105a). |
-| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds | carrying | 105a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 105a). |
-| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | carrying | 110a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a). |
-| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds | carrying | 110a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a). |
-| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry out of the highest place, into the thousands, into the tens and into the hundreds | carrying | 110a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a four-digit number and a one-digit number in columns, with a carry out of the highest place, into the thousands, into the tens and into the hundreds, or write and approve a Unica worked example for it (questions on 110a). |
-| 3-12 | multiplication of a one-digit number and a missing number on one line (the printed result has one digit) | missing_number | 111a | no | Photograph a page of topic 3-12 with a worked example of multiplication of a one-digit number and a missing number on one line (the printed result has one digit), or write and approve a Unica worked example for it (questions on 111a). |
-| 3-12 | multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens | carrying, missing_number | 111a | no | Photograph a page of topic 3-12 with a worked example of multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, or write and approve a Unica worked example for it (questions on 111a). |
-| 3-12 | a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has one digit), then division of a one-digit number and a one-digit number on one line, with no remainder | missing_number, linked_pair | 112a | no | Photograph a page of topic 3-12 with a worked example of a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has one digit), then division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 112a). Look first at 112a sections[0].scaffolds[1] (worked_item); 112a sections[0].scaffolds[2] (arrow); 112a sections[0].scaffolds[3] (caption): a hint is not a method. |
-| 3-12 | a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, then division of a two-digit number and a one-digit number on one line, with no remainder | carrying, missing_number, linked_pair | 112a | no | Photograph a page of topic 3-12 with a worked example of a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, then division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 112a). |
-| 3-12 | division of a one-digit number and a one-digit number on one line, with no remainder | - | 115a | no | Photograph a page of topic 3-12 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 115a). |
-| 3-12 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 115a, 120a | no | Photograph a page of topic 3-12 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 115a, 120a). |
+| 3-11 | multiplication of a three-digit number and a one-digit number in columns | - | 101a | no | Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 101a). Look first at 101a sections[0].scaffolds (not_stated): a hint is not a method. |
 | 3-13 | division of a one-digit number and a one-digit number on one line, with no remainder | - | 125a, 130a | no | Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a). |
 | 3-13 | division of a one-digit number and a one-digit number on one line, with a remainder | remainder | 125a, 130a | no | Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a). |
 | 3-13 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 125a, 130a | no | Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a). |
 | 3-13 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 125a, 130a | no | Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a). |
-| 3-14 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 135a, 140a | no | Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 135a, 140a). |
-| 3-14 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 135a, 140a | no | Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 135a, 140a). |
-| 3-15 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 145a, 150a | no | Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 145a, 150a). |
-| 3-15 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 150a | no | Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 150a). |
+| 3-14 | division of a one-digit number and a one-digit number on one line, with no remainder | - | 131a | no | Photograph a page of topic 3-14 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 131a). |
+| 3-14 | division of a one-digit number and a one-digit number on one line, with a remainder | remainder | 131a | no | Photograph a page of topic 3-14 with a worked example of division of a one-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 131a). |
+| 3-14 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 131a, 135a, 140a | no | Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 131a, 135a, 140a). |
+| 3-14 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 131a, 135a, 140a | no | Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 131a, 135a, 140a). |
+| 3-15 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 141a, 150a | no | Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 141a, 150a). |
+| 3-15 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 141a, 145a, 150a | no | Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 141a, 145a, 150a). |
 | 3-16 | division of a two-digit number and a one-digit number on one line, with a remainder | remainder | 155a, 160a | no | Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 155a, 160a). |
 | 3-16 | division of a two-digit number and a one-digit number on one line, with no remainder | - | 155a, 160a | no | Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 155a, 160a). |
 | 3-17 | division of a two-digit number and a one-digit number in a division bracket, with no remainder | long_division | 165a, 170a | no | Photograph a page of topic 3-17 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 165a, 170a). |
 | 3-18 | division of a two-digit number and a one-digit number in a division bracket, with no remainder | long_division | 175a, 180a | no | Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 175a, 180a). |
 | 3-18 | division of a two-digit number and a one-digit number in a division bracket, with a remainder | remainder, long_division | 175a, 180a | no | Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 175a, 180a). |
 | 3-19 | division of a three-digit number and a one-digit number in a division bracket, with no remainder | long_division | 185a, 190a | no | Photograph a page of topic 3-19 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 185a, 190a). |
-| 3-20 | division of a three-digit number and a one-digit number in a division bracket, with no remainder | long_division | 195a, 200a | no | Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 195a, 200a). |
+| 3-20 | division of a three-digit number and a one-digit number in a division bracket, with no remainder | long_division | 191a, 195a, 200a | no | Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 191a, 195a, 200a). |
 | 3-20 | division of a three-digit number and a one-digit number in a division bracket, with a remainder | remainder, long_division | 200a | no | Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 200a). |
+
+## Steps filled by approved Unica worked examples
+
+| Topic | Step | Pages | Worked example | Approved on |
+| --- | --- | --- | --- | --- |
+| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | 55a | 3-6.1 | 2026-11-30 |
+| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | 55a, 60a | 3-6.2 | 2026-11-30 |
+| 3-6 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 55a, 60a | 3-6.3 | 2026-11-30 |
+| 3-7 | multiplication of a two-digit number and a one-digit number in columns | 61a, 65a | 3-7.1 | 2026-11-30 |
+| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | 61a, 70a | 3-7.2 | 2026-11-30 |
+| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 61a, 65a, 70a | 3-7.3 | 2026-11-30 |
+| 3-7 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | 65a | 3-7.4 | 2026-11-30 |
+| 3-8 | multiplication of a two-digit number and a one-digit number in columns | 71a | 3-8.1 | 2026-11-30 |
+| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | 71a, 75a | 3-8.2 | 2026-11-30 |
+| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 71a, 75a, 80a | 3-8.3 | 2026-11-30 |
+| 3-8 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | 80a | 3-8.4 | 2026-11-30 |
+| 3-9 | multiplication of a two-digit number and a one-digit number in columns | 81a | 3-9.1 | 2026-11-30 |
+| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | 81a | 3-9.2 | 2026-11-30 |
+| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens | 85a | 3-9.3 | 2026-11-30 |
+| 3-9 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 85a, 90a | 3-9.4 | 2026-11-30 |
+| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds | 89a | 3-9.5 | 2026-11-30 |
+| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens | 89a | 3-9.6 | 2026-11-30 |
+| 3-9 | a word problem: multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds | 89a | 3-9.7 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number in columns | 91a | 3-10.1 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 91a, 95a, 100a | 3-10.2 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number on one line | 91a | 3-10.3 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number in columns, with a carry into the hundreds | 91a, 95a | 3-10.4 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number on one line, with a carry into the hundreds | 91a | 3-10.5 | 2026-11-30 |
+| 3-10 | multiplication of a two-digit number and a one-digit number on one line, with a carry into the tens and into the hundreds | 95a | 3-10.6 | 2026-11-30 |
+| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens | 105a | 3-11.1 | 2026-11-30 |
+| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 105a | 3-11.2 | 2026-11-30 |
+| 3-11 | multiplication of a three-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds | 105a | 3-11.3 | 2026-11-30 |
+| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry into the tens and into the hundreds | 110a | 3-11.4 | 2026-11-30 |
+| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry into the thousands, into the tens and into the hundreds | 110a | 3-11.5 | 2026-11-30 |
+| 3-11 | multiplication of a four-digit number and a one-digit number in columns, with a carry out of the highest place, into the thousands, into the tens and into the hundreds | 110a | 3-11.6 | 2026-11-30 |
+| 3-12 | multiplication of a one-digit number and a missing number on one line (the printed result has one digit) | 111a | 3-12.1 | 2026-11-30 |
+| 3-12 | multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens | 111a | 3-12.2 | 2026-11-30 |
+| 3-12 | a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has one digit), then division of a one-digit number and a one-digit number on one line, with no remainder | 112a | 3-12.3 | 2026-11-30 |
+| 3-12 | a linked pair: multiplication of a one-digit number and a missing number on one line (the printed result has two digits), with a carry into the tens, then division of a two-digit number and a one-digit number on one line, with no remainder | 112a | 3-12.4 | 2026-11-30 |
+| 3-12 | division of a one-digit number and a one-digit number on one line, with no remainder | 115a | 3-12.5 | 2026-11-30 |
+| 3-12 | division of a two-digit number and a one-digit number on one line, with no remainder | 115a, 120a | 3-12.6 | 2026-11-30 |
 
 ## Missing openers (sheet 1, front)
 
 | Topic | Page | State | Needed to fill |
 | --- | --- | --- | --- |
-| 3-11 | 101a | no photo | Photograph 101a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-13 | 121a | no photo | Photograph 121a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-14 | 131a | no photo | Photograph 131a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-15 | 141a | no photo | Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-16 | 151a | no photo | Photograph 151a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-17 | 161a | no photo | Photograph 161a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-18 | 171a | no photo | Photograph 171a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-19 | 181a | no photo | Photograph 181a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
-| 3-20 | 191a | no photo | Photograph 191a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-13 | 121a | not verified | Check the record of 121a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
+| 3-16 | 151a | not verified | Check the record of 151a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
+| 3-17 | 161a | not verified | Check the record of 161a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
+| 3-18 | 171a | not verified | Check the record of 171a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
+| 3-19 | 181a | not verified | Check the record of 181a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 
 ## Fronts with no verified photo
 
@@ -160,7 +164,6 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-10 | 97a | no photo | Photograph 97a if the book is available. Sheet 7a in the ladder is own. |
 | 3-10 | 98a | no photo | Photograph 98a if the book is available. Sheet 8a in the ladder is own. |
 | 3-10 | 99a | no photo | Photograph 99a if the book is available. Sheet 9a in the ladder is own. |
-| 3-11 | 101a | no photo | Photograph 101a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
 | 3-11 | 102a | no photo | Photograph 102a if the book is available. Sheet 2a in the ladder is own. |
 | 3-11 | 103a | no photo | Photograph 103a if the book is available. Sheet 3a in the ladder is own. |
 | 3-11 | 104a | no photo | Photograph 104a if the book is available. Sheet 4a in the ladder is observed (cites 105a). |
@@ -174,7 +177,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-12 | 117a | no photo | Photograph 117a if the book is available. Sheet 7a in the ladder is observed (cites 120a). |
 | 3-12 | 118a | no photo | Photograph 118a if the book is available. Sheet 8a in the ladder is own. |
 | 3-12 | 119a | no photo | Photograph 119a if the book is available. Sheet 9a in the ladder is own. |
-| 3-13 | 121a | no photo | Photograph 121a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-13 | 121a | not verified | Check the record of 121a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-13 | 122a | no photo | Photograph 122a if the book is available. Sheet 2a in the ladder is own. |
 | 3-13 | 123a | no photo | Photograph 123a if the book is available. Sheet 3a in the ladder is interpolated (cites 125a). |
 | 3-13 | 124a | no photo | Photograph 124a if the book is available. Sheet 4a in the ladder is interpolated (cites 125a). |
@@ -182,7 +185,6 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-13 | 127a | no photo | Photograph 127a if the book is available. Sheet 7a in the ladder is observed (cites 130a). |
 | 3-13 | 128a | no photo | Photograph 128a if the book is available. Sheet 8a in the ladder is own. |
 | 3-13 | 129a | no photo | Photograph 129a if the book is available. Sheet 9a in the ladder is own. |
-| 3-14 | 131a | no photo | Photograph 131a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
 | 3-14 | 132a | no photo | Photograph 132a if the book is available. Sheet 2a in the ladder is own. |
 | 3-14 | 133a | no photo | Photograph 133a if the book is available. Sheet 3a in the ladder is interpolated (cites 135a). |
 | 3-14 | 134a | no photo | Photograph 134a if the book is available. Sheet 4a in the ladder is interpolated (cites 135a). |
@@ -190,7 +192,6 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-14 | 137a | no photo | Photograph 137a if the book is available. Sheet 7a in the ladder is interpolated (cites 135a, 140a). |
 | 3-14 | 138a | no photo | Photograph 138a if the book is available. Sheet 8a in the ladder is observed (cites 140a). |
 | 3-14 | 139a | no photo | Photograph 139a if the book is available. Sheet 9a in the ladder is own. |
-| 3-15 | 141a | no photo | Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
 | 3-15 | 142a | no photo | Photograph 142a if the book is available. Sheet 2a in the ladder is own. |
 | 3-15 | 143a | no photo | Photograph 143a if the book is available. Sheet 3a in the ladder is interpolated (cites 145a). |
 | 3-15 | 144a | no photo | Photograph 144a if the book is available. Sheet 4a in the ladder is interpolated (cites 145a). |
@@ -198,7 +199,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-15 | 147a | no photo | Photograph 147a if the book is available. Sheet 7a in the ladder is interpolated (cites 145a, 150a). |
 | 3-15 | 148a | no photo | Photograph 148a if the book is available. Sheet 8a in the ladder is observed (cites 150a). |
 | 3-15 | 149a | no photo | Photograph 149a if the book is available. Sheet 9a in the ladder is own. |
-| 3-16 | 151a | no photo | Photograph 151a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-16 | 151a | not verified | Check the record of 151a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-16 | 152a | no photo | Photograph 152a if the book is available. Sheet 2a in the ladder is own. |
 | 3-16 | 153a | no photo | Photograph 153a if the book is available. Sheet 3a in the ladder is interpolated (cites 155a). |
 | 3-16 | 154a | no photo | Photograph 154a if the book is available. Sheet 4a in the ladder is interpolated (cites 155a). |
@@ -206,7 +207,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-16 | 157a | no photo | Photograph 157a if the book is available. Sheet 7a in the ladder is interpolated (cites 155a, 160a). |
 | 3-16 | 158a | no photo | Photograph 158a if the book is available. Sheet 8a in the ladder is observed (cites 160a). |
 | 3-16 | 159a | no photo | Photograph 159a if the book is available. Sheet 9a in the ladder is own. |
-| 3-17 | 161a | no photo | Photograph 161a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-17 | 161a | not verified | Check the record of 161a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-17 | 162a | no photo | Photograph 162a if the book is available. Sheet 2a in the ladder is own. |
 | 3-17 | 163a | no photo | Photograph 163a if the book is available. Sheet 3a in the ladder is interpolated (cites 165a). |
 | 3-17 | 164a | no photo | Photograph 164a if the book is available. Sheet 4a in the ladder is interpolated (cites 165a). |
@@ -214,7 +215,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-17 | 167a | no photo | Photograph 167a if the book is available. Sheet 7a in the ladder is interpolated (cites 165a, 170a). |
 | 3-17 | 168a | no photo | Photograph 168a if the book is available. Sheet 8a in the ladder is observed (cites 170a). |
 | 3-17 | 169a | no photo | Photograph 169a if the book is available. Sheet 9a in the ladder is own. |
-| 3-18 | 171a | no photo | Photograph 171a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-18 | 171a | not verified | Check the record of 171a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-18 | 172a | no photo | Photograph 172a if the book is available. Sheet 2a in the ladder is own. |
 | 3-18 | 173a | no photo | Photograph 173a if the book is available. Sheet 3a in the ladder is interpolated (cites 175a). |
 | 3-18 | 174a | no photo | Photograph 174a if the book is available. Sheet 4a in the ladder is interpolated (cites 175a). |
@@ -222,7 +223,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-18 | 177a | no photo | Photograph 177a if the book is available. Sheet 7a in the ladder is interpolated (cites 175a, 180a). |
 | 3-18 | 178a | no photo | Photograph 178a if the book is available. Sheet 8a in the ladder is observed (cites 180a). |
 | 3-18 | 179a | no photo | Photograph 179a if the book is available. Sheet 9a in the ladder is own. |
-| 3-19 | 181a | no photo | Photograph 181a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
+| 3-19 | 181a | not verified | Check the record of 181a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-19 | 182a | no photo | Photograph 182a if the book is available. Sheet 2a in the ladder is own. |
 | 3-19 | 183a | no photo | Photograph 183a if the book is available. Sheet 3a in the ladder is interpolated (cites 185a). |
 | 3-19 | 184a | no photo | Photograph 184a if the book is available. Sheet 4a in the ladder is interpolated (cites 185a). |
@@ -230,7 +231,6 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-19 | 187a | no photo | Photograph 187a if the book is available. Sheet 7a in the ladder is interpolated (cites 185a, 190a). |
 | 3-19 | 188a | no photo | Photograph 188a if the book is available. Sheet 8a in the ladder is observed (cites 190a). |
 | 3-19 | 189a | no photo | Photograph 189a if the book is available. Sheet 9a in the ladder is own. |
-| 3-20 | 191a | no photo | Photograph 191a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own). |
 | 3-20 | 192a | no photo | Photograph 192a if the book is available. Sheet 2a in the ladder is own. |
 | 3-20 | 193a | no photo | Photograph 193a if the book is available. Sheet 3a in the ladder is interpolated (cites 195a). |
 | 3-20 | 194a | no photo | Photograph 194a if the book is available. Sheet 4a in the ladder is interpolated (cites 195a). |
@@ -343,7 +343,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-10 | 98b | no photo | Photograph 98b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-10 | 99b | no photo | Photograph 99b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-10 | 100b | no photo | Photograph 100b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-11 | 101b | no photo | Photograph 101b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-11 | 101b | not verified | Check the record of 101b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-11 | 102b | no photo | Photograph 102b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-11 | 103b | no photo | Photograph 103b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-11 | 104b | no photo | Photograph 104b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -363,7 +363,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-12 | 118b | no photo | Photograph 118b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-12 | 119b | no photo | Photograph 119b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-12 | 120b | no photo | Photograph 120b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-13 | 121b | no photo | Photograph 121b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-13 | 121b | not verified | Check the record of 121b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-13 | 122b | no photo | Photograph 122b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-13 | 123b | no photo | Photograph 123b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-13 | 124b | no photo | Photograph 124b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -373,7 +373,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-13 | 128b | no photo | Photograph 128b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-13 | 129b | no photo | Photograph 129b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-13 | 130b | no photo | Photograph 130b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-14 | 131b | no photo | Photograph 131b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-14 | 131b | not verified | Check the record of 131b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-14 | 132b | no photo | Photograph 132b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-14 | 133b | no photo | Photograph 133b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-14 | 134b | no photo | Photograph 134b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -383,7 +383,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-14 | 138b | no photo | Photograph 138b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-14 | 139b | no photo | Photograph 139b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-14 | 140b | no photo | Photograph 140b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-15 | 141b | no photo | Photograph 141b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-15 | 141b | not verified | Check the record of 141b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-15 | 142b | no photo | Photograph 142b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-15 | 143b | no photo | Photograph 143b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-15 | 144b | no photo | Photograph 144b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -393,7 +393,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-15 | 148b | no photo | Photograph 148b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-15 | 149b | no photo | Photograph 149b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-15 | 150b | no photo | Photograph 150b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-16 | 151b | no photo | Photograph 151b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-16 | 151b | not verified | Check the record of 151b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-16 | 152b | no photo | Photograph 152b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-16 | 153b | no photo | Photograph 153b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-16 | 154b | no photo | Photograph 154b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -403,7 +403,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-16 | 158b | no photo | Photograph 158b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-16 | 159b | no photo | Photograph 159b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-16 | 160b | no photo | Photograph 160b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-17 | 161b | no photo | Photograph 161b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-17 | 161b | not verified | Check the record of 161b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-17 | 162b | no photo | Photograph 162b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-17 | 163b | no photo | Photograph 163b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-17 | 164b | no photo | Photograph 164b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -413,7 +413,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-17 | 168b | no photo | Photograph 168b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-17 | 169b | no photo | Photograph 169b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-17 | 170b | no photo | Photograph 170b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-18 | 171b | no photo | Photograph 171b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-18 | 171b | not verified | Check the record of 171b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-18 | 172b | no photo | Photograph 172b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-18 | 173b | no photo | Photograph 173b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-18 | 174b | no photo | Photograph 174b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -423,7 +423,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-18 | 178b | no photo | Photograph 178b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-18 | 179b | no photo | Photograph 179b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-18 | 180b | no photo | Photograph 180b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-19 | 181b | no photo | Photograph 181b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-19 | 181b | not verified | Check the record of 181b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-19 | 182b | no photo | Photograph 182b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-19 | 183b | no photo | Photograph 183b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-19 | 184b | no photo | Photograph 184b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
@@ -433,7 +433,7 @@ Topics 1, 2, 3, 4, 5 review an earlier level. Their steps may be skipped as prio
 | 3-19 | 188b | no photo | Photograph 188b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-19 | 189b | no photo | Photograph 189b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-19 | 190b | no photo | Photograph 190b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
-| 3-20 | 191b | no photo | Photograph 191b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
+| 3-20 | 191b | not verified | Check the record of 191b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used. |
 | 3-20 | 192b | no photo | Photograph 192b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-20 | 193b | no photo | Photograph 193b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page. |
 | 3-20 | 194b | no photo | Photograph 194b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page. |

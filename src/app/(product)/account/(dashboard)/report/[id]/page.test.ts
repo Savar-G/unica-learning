@@ -36,6 +36,8 @@ vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffe
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
+const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
+vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
@@ -65,6 +67,8 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
+  loadV2.mockReset();
+  loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
   firstPages.mockReset();
   firstPages.mockResolvedValue(null);
@@ -338,4 +342,101 @@ it.each([false, true])("renders current late sibling terms with saved card=%s", 
   expect(out).toContain("A child who starts after that window is charged when their plan starts.");
   expect(out).not.toContain("79.99");
   expect(out).not.toContain("Your first month is free");
+});
+
+describe("a v2 attempt id", () => {
+  it("shows the v2 report only when no v1 report has the id, for this parent", async () => {
+    const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
+    const view = v2ReportView({
+      attemptId: ID, childName: "Kai", grade: 4, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
+      levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
+    });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC" } });
+    expect(await open()).not.toContain("looks like the right place for Kai to start");
+    expect(loadV2).not.toHaveBeenCalled();
+    state.report = null;
+    const out = await open();
+    expect(loadV2).toHaveBeenCalledWith(null, "p1", ID);
+    expect(out).toContain("Level 4 looks like the right place for Kai to start.");
+    expect(out).toContain("Level 4: Rounding");
+    expect(out).toContain("← Your account");
+    loadV2.mockResolvedValue({ status: "not_found" });
+    await expect(open()).rejects.toThrow("NOT FOUND");
+  });
+
+  it("tells the parent to try again, never a 404, when the v2 report could not be read", async () => {
+    state.report = null;
+    loadV2.mockResolvedValue({ status: "unavailable" });
+    const out = await open();
+    expect(out).toContain("We could not load this report right now. Please try again in a moment.");
+    expect(out).toContain("← Your account");
+    expect(out).not.toContain("Math placement report");
+  });
+
+  // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
+  // card routes use (attemptPurchase).
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string, childName: string | null = "Kai") {
+    const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
+    const { attemptPurchase } = await import("@/lib/assessment-v2-report/purchase");
+    const result = {
+      rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
+      gapTopics: [{ levelId: "l4", topicId: "4-1", source: "hole" as const }], levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [], levels: [], answers: [],
+    };
+    const view = v2ReportView({
+      attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
+    });
+    state.report = null;
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly: false }, region), province: region.province } });
+    return open();
+  }
+
+  it("names a child with no first name \"your child\" on the card step", async () => {
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", null);
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Start your child&#x27;s plan");
+  });
+
+  it.each([
+    ["British Columbia", { country: "CA", province: "BC" }, "placed"], ["British Columbia", { country: "CA", province: "BC" }, "early-sign"],
+    ["Manitoba", { country: "CA", province: "MB" }, "placed"], ["Manitoba", { country: "CA", province: "MB" }, "early-sign"],
+    ["Nova Scotia", { country: "CA", province: "other" }, "placed"], ["Nova Scotia", { country: "CA", province: "other" }, "early-sign"],
+  ] as const)("gives a child in %s (%s) the card step, and no sample pages", async (place, region, status) => {
+    const out = await v2Report(status, region, place);
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Start Kai&#x27;s plan");
+    expect(out).toContain("CAD 79.99 a month.");
+    expect(out).not.toContain("Join the waitlist");
+    expect(out).not.toContain("rpt-first-pages");
+    expect(planOffer).toHaveBeenCalledWith("p1", CHILD);
+    expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("shows a saved card on a v2 report, never a second card step", async () => {
+    state.saved = true;
+    const out = await v2Report("placed", { country: "CA", province: "other" }, "Yukon");
+    expect(out).toContain("Card saved");
+    expect(out).not.toContain("Checking your card");
+  });
+
+  it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
+    const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
+    expect(out).toContain("Level 4 looks like the right place for Kai to start.");
+    expect(out).not.toContain('id="rpt-next"');
+    expect(out).not.toMatch(/CAD|Start Kai|rpt-first-pages|Join the waitlist/);
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["British Columbia", { country: "CA", province: "BC" }], ["Ontario", { country: "CA", province: "ON" }], ["Texas", { country: "US", province: "other" }],
+  ] as const)("gives a Clear child in %s no purchase step and no sample pages", async (place, region) => {
+    const out = await v2Report("clear", region, place);
+    expect(out).toContain("Kai cleared the top of this math test.");
+    expect(out).not.toContain('id="rpt-next"');
+    expect(out).not.toMatch(/CAD|Start Kai|plan|rpt-first-pages|Join the waitlist/i);
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+  });
 });

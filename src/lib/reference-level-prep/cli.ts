@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { messageOf, stopped, type CommandResult } from "@/lib/reference-method/files";
+import { messageOf, stopped, symlinkIn, type CommandResult } from "@/lib/reference-method/files";
 import { deepEqualJson } from "@/lib/reference-record";
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import { checkPrivate } from "./check-private";
@@ -14,7 +14,8 @@ import { buildMissingReport, checkMissingReport } from "./missing-report";
 import { compareToReviewed } from "./reviewed";
 import { buildShapeMap, checkShapeMap } from "./shape-map";
 import { buildTopicMap, checkTopicMap } from "./topic-map";
-import { TOPICS_PER_LEVEL, type Ladder, type MissingReport, type ShapeMap, type TopicMap } from "./types";
+import { TOPICS_PER_LEVEL, type Ladder, type MissingReport, type ShapeMap, type TopicMap, type WorkedExampleApproval } from "./types";
+import { checkWorkedExamples } from "./worked-examples";
 
 export const USAGE = `Usage: npm run reference:prep -- <build-reports|validate|check-private> [options]
 
@@ -24,7 +25,9 @@ folder ${CHECKOUT_LEVELS_DIR}/level-<unica level> of this checkout (no symlink o
 
 build-reports  Build the topic map, the list of missing pages and methods, and the map of question forms against the
                B2 shapes, from the page records and the method records. Writes JSON and Markdown into --out. When the
-               ladder file is there and valid, also writes its Markdown.
+               ladder file is there and valid, also writes its Markdown. When --out holds worked-examples.json, each
+               step that an approved Unica worked example of it fills moves from the steps with no method to the
+               filled steps.
   --records <folder>        final page records with status.json and the contents record
   --methods <folder>        the method records of every topic (reference:method draft)
   --out <folder>            folder of the reports (private, or ${CHECKOUT_LEVELS_DIR}/level-<unica level>)
@@ -54,6 +57,7 @@ export const FILES = {
   ladders: "ladders.json",
   missing: "missing-pages.json",
   shapes: "shape-map.json",
+  examples: "worked-examples.json",
 } as const;
 const md = (json: string): string => json.replace(/\.json$/, ".md");
 
@@ -91,12 +95,12 @@ function readTopicList(raw: string | undefined, option: string): number[] | stri
 
 interface Reports { map: TopicMap; missing: MissingReport; shapes: ShapeMap }
 
-function buildReports(level: LevelInputs, reviewTopics: number[], ladder?: Ladder): { ok: true; reports: Reports } | { ok: false; problems: string[] } {
+function buildReports(level: LevelInputs, reviewTopics: number[], ladder?: Ladder, examples?: WorkedExampleApproval[]): { ok: true; reports: Reports } | { ok: false; problems: string[] } {
   const built = buildTopicMap(level.key, level.methods);
   if (!built.ok) return built;
-  const missing = buildMissingReport(built.map, level.methods, reviewTopics, ladder);
+  const missing = buildMissingReport(built.map, level.methods, reviewTopics, ladder, examples);
   const shapes = buildShapeMap(level.key, level.pages);
-  const problems = [...checkMissingReport(missing, built.map, level.methods, reviewTopics), ...checkShapeMap(shapes)];
+  const problems = [...checkMissingReport(missing, built.map, level.methods, reviewTopics, examples), ...checkShapeMap(shapes)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, reports: { map: built.map, missing, shapes } };
 }
 
@@ -122,6 +126,16 @@ async function readLadder(path: string, map: TopicMap): Promise<{ ok: true; ladd
   return checkLadder(read.value, map);
 }
 
+// The level's own worked examples, when --out holds the file.
+async function readExamples(out: string, level: LevelInputs): Promise<{ ok: true; examples?: WorkedExampleApproval[] } | { ok: false; problems: string[] }> {
+  const path = join(out, FILES.examples);
+  if (!existsSync(path) && !symlinkIn(path)) return { ok: true };
+  const read = await readJsonFile(path, FILES.examples);
+  if (!read.ok) return read;
+  const checked = checkWorkedExamples(read.value, level);
+  return checked.ok ? { ok: true, examples: checked.examples } : { ok: false, problems: checked.problems.map((p) => `${FILES.examples}: ${p}`) };
+}
+
 async function buildCommand(values: Values, deps: PrepCommandDeps): Promise<CommandResult> {
   const reviewTopics = readTopicList(values["review-topics"], "--review-topics");
   if (typeof reviewTopics === "string") return stopped(reviewTopics);
@@ -138,7 +152,10 @@ async function buildCommand(values: Values, deps: PrepCommandDeps): Promise<Comm
     validLadder = ladder.ladder;
   }
 
-  const built = buildReports(opened.level, reviewTopics, validLadder);
+  const examples = await readExamples(opened.out, opened.level);
+  if (!examples.ok) return stopped(...examples.problems, "Nothing was written. Correct the worked examples first");
+
+  const built = buildReports(opened.level, reviewTopics, validLadder, examples.examples);
   if (!built.ok) return stopped(...built.problems);
   const { map, missing, shapes } = built.reports;
   const files: Array<[string, string]> = [
@@ -158,7 +175,7 @@ async function buildCommand(values: Values, deps: PrepCommandDeps): Promise<Comm
     ok: true,
     lines: [
       ...written.map((path) => `Wrote ${path}`),
-      `${map.topics.length} topics; ${counts.noMethod} steps with no method, ${counts.openers} missing openers, ${counts.aSides} fronts and ${counts.bSides} backs with no verified photo; ${shapes.mappedItems} of ${shapes.totalItems} items print with a B2 shape`,
+      `${map.topics.length} topics; ${counts.noMethod} steps with no method${counts.filled === undefined ? "" : ` (${counts.filled} more filled by Unica worked examples)`}, ${counts.openers} missing openers, ${counts.aSides} fronts and ${counts.bSides} backs with no verified photo; ${shapes.mappedItems} of ${shapes.totalItems} items print with a B2 shape`,
     ],
     problems: [],
   };
@@ -204,7 +221,9 @@ async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<C
     problems.push(...(reviewed.ok ? compareToReviewed(ladder.ladder, reviewed.value, expected) : reviewed.problems).map((p) => `reviewed: ${p}`));
   }
 
-  const built = buildReports(opened.level, reviewTopics, ladder.ok ? ladder.ladder : undefined);
+  const examples = await readExamples(opened.out, opened.level);
+  if (!examples.ok) return stopped(...problems, ...examples.problems);
+  const built = buildReports(opened.level, reviewTopics, ladder.ok ? ladder.ladder : undefined, examples.examples);
   if (!built.ok) return stopped(...problems, ...built.problems);
   const { map, missing, shapes } = built.reports;
   const same = (name: string, value: Record<string, unknown>, want: unknown, rules: string[]): void => {
@@ -212,7 +231,7 @@ async function validateCommand(values: Values, deps: PrepCommandDeps): Promise<C
     if (!deepEqualJson(value, want)) problems.push(`${name} is not what code builds from the records of now. Run build-reports`);
   };
   if (storedMap.ok) same(FILES.topicMap, storedMap.value, map, checkTopicMap(storedMap.value as unknown as TopicMap));
-  if (storedMissing.ok) same(FILES.missing, storedMissing.value, missing, checkMissingReport(storedMissing.value as unknown as MissingReport, map, opened.level.methods, reviewTopics));
+  if (storedMissing.ok) same(FILES.missing, storedMissing.value, missing, checkMissingReport(storedMissing.value as unknown as MissingReport, map, opened.level.methods, reviewTopics, examples.examples));
   if (storedShapes.ok) same(FILES.shapes, storedShapes.value, shapes, checkShapeMap(storedShapes.value as unknown as ShapeMap));
   const pages: Array<[string, string]> = [
     [md(FILES.topicMap), topicMapMarkdown(map)], [md(FILES.missing), missingReportMarkdown(missing)], [md(FILES.shapes), shapeMapMarkdown(shapes)],

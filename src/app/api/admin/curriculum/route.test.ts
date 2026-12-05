@@ -40,7 +40,7 @@ describe("POST /api/admin/curriculum", () => {
     "not json", { action: "toggle-topic", level: "4", topic: 1, approved: true }, { action: "toggle-topic", level: "3", topic: 0, approved: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "102a", sent: true }, { action: "toggle-level", level: "3" }, "x".repeat(3000),
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, approved: false }, { action: "approve-all-topics", level: "3" },
-    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: { x: 1 } }, { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, note: "n" },
+    { action: "toggle-topic", level: "3", topic: 1, approved: true, note: { x: 1 } }, { action: "toggle-missing-sheet", level: "3", sheetCode: "151a", sent: true, note: "n" },
   ])("answers 400 to %j", async (body) => {
     const r = await POST(post(body));
     expect(r.status).toBe(400);
@@ -79,9 +79,9 @@ describe("POST /api/admin/curriculum", () => {
 
   it("lets any admin mark a missing opening sheet sent, and back", async () => {
     fake.userId = "u-luis";
-    expect(await (await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true }))).json()).toEqual({ ok: true, sheetCode: "101a", status: "sent" });
-    expect((await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: false }))).status).toBe(200);
-    expect(fake.state.sheets).toEqual([expect.objectContaining({ level: "3", sheet_code: "101a", status: "needed", updated_by_email: "u-luis@example.invalid" })]);
+    expect(await (await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "151a", sent: true }))).json()).toEqual({ ok: true, sheetCode: "151a", status: "sent" });
+    expect((await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "151a", sent: false }))).status).toBe(200);
+    expect(fake.state.sheets).toEqual([expect.objectContaining({ level: "3", sheet_code: "151a", status: "needed", updated_by_email: "u-luis@example.invalid" })]);
   });
 
   it("answers 409 to Approve all from a tab that has not seen a later withdrawal, and writes nothing", async () => {
@@ -128,7 +128,7 @@ describe("POST /api/admin/curriculum", () => {
     expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: null }))).status).toBe(503);
     fake.service = true;
     fake.fail = true;
-    expect((await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true }))).status).toBe(503);
+    expect((await POST(post({ action: "toggle-missing-sheet", level: "3", sheetCode: "151a", sent: true }))).status).toBe(503);
     expect((await POST(post({ action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: null }))).status).toBe(503);
   });
 });

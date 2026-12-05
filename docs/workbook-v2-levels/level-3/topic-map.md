@@ -12,13 +12,13 @@
 | 3-8 | Multiplication: 2 Digits × 1 Digit 3 | 141-160 | 2-4 | 71-80 (ten in order) | 71a, 75a, 80a | 7 | 10 | 4 | 0 |
 | 3-9 | Multiplication: 2 Digits × 1 Digit 4 | 161-180 | 2-4 | 81-90 (ten in order) | 81a, 85a, 89a, 90a | 6 | 10 | 7 | 0 |
 | 3-10 | Multiplication: 2 Digits × 1 Digit 5 | 181-200 | 2-4 | 91-100 (ten in order) | 91a, 95a, 100a | 7 | 10 | 6 | 0 |
-| 3-11 | Multiplication: 3 or 4 Digits × 1 Digit | 201-220 | 3-5 | 101-110 (ten in order) | 105a, 110a | 8 | 10 | 6 | 0 |
+| 3-11 | Multiplication: 3 or 4 Digits × 1 Digit | 201-220 | 3-5 | 101-110 (ten in order) | 101a, 105a, 110a | 7 | 10 | 7 | 0 |
 | 3-12 | Introduction to Division | 221-240 | 2-3 | 111-120 (ten in order) | 111a, 112a, 115a, 120a | 6 | 10 | 6 | 0 |
 | 3-13 | Division with Remainders 1 | 241-260 | 2-3 | 121-130 (ten in order) | 125a, 130a | 8 | 10 | 4 | 0 |
-| 3-14 | Division with Remainders 2 | 261-280 | 2-3 | 131-140 (ten in order) | 135a, 140a | 8 | 10 | 2 | 0 |
-| 3-15 | Division with Remainders 3 | 281-300 | 2-3 | 141-150 (ten in order) | 145a, 150a | 8 | 10 | 2 | 0 |
+| 3-14 | Division with Remainders 2 | 261-280 | 2-3 | 131-140 (ten in order) | 131a, 135a, 140a | 7 | 10 | 4 | 0 |
+| 3-15 | Division with Remainders 3 | 281-300 | 2-3 | 141-150 (ten in order) | 141a, 145a, 150a | 7 | 10 | 2 | 0 |
 | 3-16 | Division with Remainders 4 | 301-320 | 2-3 | 151-160 (ten in order) | 155a, 160a | 8 | 10 | 2 | 0 |
 | 3-17 | Division: 2 Digits ÷ 1 Digit 1 | 321-340 | 2-3 | 161-170 (ten in order) | 165a, 170a | 8 | 10 | 1 | 0 |
 | 3-18 | Division: 2 Digits ÷ 1 Digit 2 | 341-360 | 2-3 | 171-180 (ten in order) | 175a, 180a | 8 | 10 | 2 | 0 |
 | 3-19 | Division: 3 Digits ÷ 1 Digit 1 | 361-380 | 3-4 | 181-190 (ten in order) | 185a, 190a | 8 | 10 | 1 | 0 |
-| 3-20 | Division: 3 Digits ÷ 1 Digit 2 | 381-400 | 3-5 | 191-200 (ten in order) | 195a, 200a | 8 | 10 | 2 | 0 |
+| 3-20 | Division: 3 Digits ÷ 1 Digit 2 | 381-400 | 3-5 | 191-200 (ten in order) | 191a, 195a, 200a | 7 | 10 | 2 | 0 |

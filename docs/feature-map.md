@@ -46,7 +46,7 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | --- | --- | --- |
 | Assessment Start Screen | `/account/start/[child]` | `src/lib/assessment/attempt.ts` (`AS2`) |
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
-| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`) |
+| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 
@@ -147,4 +147,5 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Async Recovery Endpoints | `/api/first-pages/[id]/run`, `/api/report-jobs/[id]/retry`, `/api/workbook-runs/[id]/resume`, `/api/workbook-render-check` | Worker & job recovery |
 | Next v2 Book (test families) | `/api/admin/children/[id]/workbook-runs`, `/api/next-book-prepare` | `makeBook`: the next v2 book of a test-family child from the admin button or the day-7 trigger (`WORKBOOK_V2_NEXT_BOOK=test-only`; `docs/workbook-v2-engine.md`, "The next book of a child") |
 | Workbook v2 Publish Check | `/api/workbook-v2-publish` | Builds and publishes the full-size invented v2 book for a test family (CRON_SECRET; off in production unless `WORKBOOK_V2_TEST_PUBLISH=on`; `docs/workbook-v2-engine.md`) |
+| Assessment v2 Attempts | `/api/assessment-v2/attempts`, `/api/assessment-v2/attempts/[id]`, `/api/assessment-v2/attempts/[id]/answers`, `/api/assessment-v2/attempts/[id]/resume-link`, `/api/assessment-v2/attempts/[id]/claim`, `/api/assessment-v2/cleanup`, `/api/account/assessment-v2/start` | v2 placement test attempts (anonymous token start/read/answer/resume-link/claim, 7-day unclaimed cleanup, signed-in parent start; `src/lib/assessment-v2-attempt/`; `ASSESSMENT_V2_ENABLED`, test families and admins only unless `on`; no name or email before claim, D-348) |
 | Marketing / Tracking | `/api/contact`, `/api/visit`, `/api/visit/step`, `/api/hit`, `/api/unsubscribe` | `docs/ad-tracking.md`, `docs/web-analytics.md` |
