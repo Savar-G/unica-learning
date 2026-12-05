@@ -251,8 +251,30 @@ describe("the characters of notation in the PDF", () => {
   it("takes the pieces of a tall sign, one above the other at one place, as one sign, and two signs side by side as two", () => {
     const { check } = notationPage({ kind: "abs", body: num("7") }, box);
     const bar = (x: number, y: number) => glyph("|", x, y);
-    expect(check(bar(101, 114), bar(101, 126), glyph("7", 110, 126), bar(119, 114), bar(119, 126))).toEqual([]);
+    // Typst draws the pieces from the bottom up.
+    expect(check(bar(101, 126), bar(101, 114), glyph("7", 110, 126), bar(119, 126), bar(119, 114))).toEqual([]);
     expect(check(bar(101, 126), bar(105, 126), glyph("7", 110, 126), bar(119, 126))).toEqual(['Page 381: the PDF draws the notation "|7|" as "|", "|", "7" and "|" and it must draw "|", "7" and "|".']);
+  });
+
+  // A glyph of the math font that its font does not name: Typst leaves the later pieces of a tall sign so.
+  const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
+  const absolute: Notation = { kind: "abs", body: num("7") };
+
+  it("takes pieces with no name above the first piece of a tall sign as that sign", () => {
+    expect(notationPage(absolute, box).check(glyph("|", 101, 126), unnamed(101, 114), unnamed(101, 103), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 114))).toEqual([]);
+    expect(notationPage(root, box).check(glyph("√", 101, 126), unnamed(101, 114), strokeOf([110, 102], [118, 102]), glyph("2", 110, 126))).toEqual([]);
+  });
+
+  it.each<[string, Notation, string[]]>([
+    ["in the place of a digit", num("123"), [glyph("1", 101, 126), unnamed(110, 126), glyph("3", 119, 126)]],
+    ["above a digit, in its column", num("1"), [glyph("1", 101, 126), unnamed(101, 114)]],
+    ["with no named piece below it", absolute, [unnamed(101, 126), glyph("|", 101, 114), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["below the first piece of a tall sign", absolute, [glyph("|", 101, 114), unnamed(101, 126), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["in the column of a tall sign after another mark", absolute, [glyph("|", 101, 126), glyph("7", 110, 126), unnamed(101, 114), glyph("|", 119, 126)]],
+    ["more than twice its size above the piece before it", absolute, [glyph("|", 101, 126), unnamed(101, 101), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["in another column than the tall sign", absolute, [glyph("|", 101, 126), unnamed(104, 114), glyph("7", 110, 126), glyph("|", 119, 126)]],
+  ])("refuses a glyph with no name %s", (_name, notation, commands) => {
+    expect(notationPage(notation, box).check(...commands)).toEqual([expect.stringMatching(new RegExp(`^Page 381: the PDF draws the notation "${notationText(notation).replace(/\|/g, "\\|")}" as .*"\uFFFD"`))]);
   });
 
   it("wants the characters of the notation of the model, not of the report, when both have one text", () => {

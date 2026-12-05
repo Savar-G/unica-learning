@@ -331,6 +331,18 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
   const words = (text: string) => text.split(" ").map(wordToken);
   const stacked = (n: Notation, d: Notation): Notation => ({ kind: "frac", form: "stacked", num: n, den: d });
   const nestedRoot = (depth: number): Notation => Array.from({ length: depth }).reduce<Notation>((inner) => ({ kind: "root", radicand: stacked(num("1"), inner), index: null }), num("2"));
+  // Typst builds a tall bracket or root sign from pieces, and names only the first piece in the PDF.
+  const tallFraction = Array.from({ length: 6 }).reduce<Notation>((inner) => stacked(num("1"), inner), num("2"));
+  it.each<[string, Notation]>([
+    ["assembled brackets", { kind: "group", body: tallFraction }],
+    ["assembled radical", { kind: "root", index: num("3"), radicand: tallFraction }],
+    ["an assembled square root", { kind: "root", index: null, radicand: tallFraction }],
+    ["assembled absolute value bars", { kind: "abs", body: tallFraction }],
+  ])("reads %s from the PDF", async (_name, notation) => {
+    const pages = [withSlot(notation, 300, 150)];
+    const { pdf, texts } = await renderer.render(pages);
+    expect(checkPdf(pages, placeTexts(pages, texts), pdf)).toEqual([]);
+  });
 
   it.each<[string, () => PageModel, RegExp]>([
     ["a wide fraction", () => withSlot(stacked({ kind: "row", items: [num("123456789"), { kind: "sign", sign: "+" }, num("987654321")] }, num("7")), 160, 60), /^Page 381: the notation "\(123456789 \+ 987654321\)⁄7" of "slot-7" is [\d.]+ points wide and its place is 148\.$/],

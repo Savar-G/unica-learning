@@ -2,7 +2,7 @@
 // pinned Typst draws them. `page.typ` draws each kind of node with one fixed function, so the order follows from the nodes:
 // a stacked fraction draws its top, its bottom and then its bar; a root draws its index, its sign, its bar and then what is
 // under it; an attachment draws its base, then what is above it, then what is below it.
-import type { PdfInk } from "./pdf-file";
+import { UNNAMED, type PdfInk } from "./pdf-file";
 import { EPSILON } from "./rects";
 import { notationText, type Notation, type Sign } from "../notation";
 
@@ -60,19 +60,34 @@ function marksOf(n: Notation, around: readonly Part[], count = { fractions: 0 })
 export const notationMarks = (n: Notation): string[] => marksOf(n, []).map((m) => m.mark);
 
 /** Signs that Typst makes taller by drawing pieces of them, one above the other, at one place on the line. */
-const PIECES = new Set(["|", "(", ")"]);
+const PIECES = new Set(["|", "(", ")", "√"]);
+type TextInk = Extract<PdfInk, { kind: "text" }>;
+
+/**
+ * Whether a text is the next piece of the tall sign whose last piece is `before`. Typst draws the pieces from the bottom
+ * up, one glyph each, in one column of the math font: the same place on the line, size and width, each above the one
+ * before it and less than twice the size higher. The first piece names the sign. A later piece names it too, or has no
+ * name (`UNNAMED`); an unnamed glyph anywhere else stays a mark of its own, which no notation has.
+ */
+function isPiece(sign: TextInk, before: TextInk, ink: TextInk): boolean {
+  const column = ink.glyphs === 1 && Math.abs(ink.x - sign.x) <= EPSILON && ink.size === sign.size && Math.abs(ink.w - sign.w) <= EPSILON && ink.font === sign.font;
+  const above = before.y - ink.y > 0 && before.y - ink.y < 2 * ink.size;
+  return column && above && (ink.text === sign.text || ink.text === UNNAMED);
+}
 
 /** The marks that a group of the PDF draws, in their order, each with its ink. The pieces of one tall sign are one mark. */
 function drawnOf(inks: readonly PdfInk[]): { mark: string; ink: PdfInk }[] {
   const marks: { mark: string; ink: PdfInk }[] = [];
-  let before: PdfInk | null = null;
+  // The first and the last piece of the tall sign that the next text may go on.
+  let sign: { first: TextInk; last: TextInk } | null = null;
   for (const ink of inks) {
-    if (ink.kind === "line") marks.push({ mark: BAR, ink });
-    else if (ink.kind === "text") {
-      const piece = before?.kind === "text" && PIECES.has(ink.text) && before.text === ink.text && Math.abs(before.x - ink.x) <= EPSILON && before.size === ink.size && before.y !== ink.y;
-      if (!piece) marks.push(...plain(ink.text).map((mark) => ({ mark, ink })));
+    if (ink.kind === "text" && sign && isPiece(sign.first, sign.last, ink)) {
+      sign.last = ink;
+      continue;
     }
-    before = ink;
+    if (ink.kind === "line") marks.push({ mark: BAR, ink });
+    else if (ink.kind === "text") marks.push(...plain(ink.text).map((mark) => ({ mark, ink })));
+    sign = ink.kind === "text" && ink.glyphs === 1 && PIECES.has(ink.text) ? { first: ink, last: ink } : null;
   }
   return marks;
 }

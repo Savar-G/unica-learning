@@ -4,6 +4,15 @@
 import { inflateSync } from "node:zlib";
 import type { Rect } from "../contract";
 
+/** The font that draws notation. */
+export const MATH_FONT = "STIXTwoMath";
+/**
+ * What the text of the math font holds for a glyph that its font does not name. Typst names the first piece of a sign that
+ * it builds from pieces (a tall bracket, bar or root sign), and may leave the other pieces with no name. The notation check
+ * takes such a glyph only as a piece of the sign beside it, so it can never stand for a digit or a letter.
+ */
+export const UNNAMED = "\uFFFD";
+
 export type PdfInk =
   | { kind: "fill"; rect: Rect; grey: number }
   | { kind: "outline"; rect: Rect; grey: number; width: number }
@@ -270,7 +279,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       glyphs += part.text.length / 2;
       for (let i = 0; i < part.text.length; i += 2) {
         const code = part.text.charCodeAt(i) * 256 + part.text.charCodeAt(i + 1);
-        written += font.textOf.get(code) ?? refuse("has a character that it does not name");
+        written += font.textOf.get(code) ?? (font.name.startsWith(MATH_FONT) ? UNNAMED : refuse("has a character that it does not name"));
         width += font.widthOf(code);
       }
     }
