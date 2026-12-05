@@ -110,6 +110,22 @@ describe("decimal conversion", () => {
   });
 });
 
+describe("linear polynomial remainders", () => {
+  it.each([
+    { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
+    { slope: -2, constant: 0, printed: "(x-1)(x-2);R(1)=-2,R(2)=-4=□" },
+  ])("round-trips a remainder with slope $slope and constant $constant", ({ slope, constant, printed }) => {
+    const shape = SHAPES.get("poly.remainder-linear")!;
+    const generated = shape.generate({
+      roots: { min: 1, max: 2 },
+      slope: { min: slope, max: slope },
+      constant: { min: constant, max: constant },
+      remainderMagnitude: { min: 1, max: 20 },
+    }, "remainder");
+    expect(shape.solveAgain([printed])).toStrictEqual(generated);
+  });
+});
+
 describe("place.value", () => {
   const r = (min: number, max: number) => ({ min, max });
   const WIDE: PlaceValueLimits = { digits: r(2, 4), number: r(10, 9999), zeros: r(0, 3), zeroInOnes: "allowed", zeroInTens: "allowed", zeroInHundreds: "allowed" };

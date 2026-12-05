@@ -85,16 +85,36 @@ export const linearRemainderFacts: ShapeRegistration = {
     { limit: "remainderMagnitude", limits: { ...all, remainderMagnitude: { min: 2, max: 2 } }, inside: flat, outside: tilted },
   ],
   harder: [{ name: "subtract signed remainders and use a signed slope", easier: flat, harder: negativeSlope }],
-  examples: [{
-    name: "negative slope and positive constant",
-    rows: negativeSlope,
-    answer: key("-2x+1"),
-    steps: ["((-3) - (7)) ÷ ((2) - (-3)) = -2", "(7) - (-2) × (-3) = 1", "-2x+1"].map(said),
-  }],
+  examples: [
+    {
+      name: "negative slope and positive constant",
+      rows: negativeSlope,
+      answer: key("-2x+1"),
+      steps: ["((-3) - (7)) ÷ ((2) - (-3)) = -2", "(7) - (-2) × (-3) = 1", "-2x+1"].map(said),
+    },
+    {
+      name: "constant remainder",
+      rows: flat,
+      answer: key("2"),
+      steps: ["((2) - (2)) ÷ ((1) - (-1)) = 0", "(2) - (0) × (-1) = 2", "2"].map(said),
+    },
+    {
+      name: "zero constant term",
+      rows: rows(-1, 1, -1, 1),
+      answer: key("x"),
+      steps: ["((1) - (-1)) ÷ ((1) - (-1)) = 1", "(-1) - (1) × (-1) = 0", "x"].map(said),
+    },
+  ],
   refusedLimits: [{ name: "only one root", raw: { ...all, roots: { min: 0, max: 0 } }, problem: "no question meets these limits" }],
   refusedRows: [
-    { name: "same root twice", rows: rows(-1, -1, 1, 3) },
+    { name: "same root with different values", rows: rows(-1, -1, 1, 3) },
+    { name: "same root with matching values", rows: rows(-1, -1, 2, 2) },
+    { name: "roots in descending order", rows: rows(1, -1, 3, 1) },
+    { name: "zero remainder value", rows: rows(-1, 1, 0, 2) },
     { name: "slope is fractional", rows: rows(-1, 1, 2, 3) },
+    { name: "slope is out of bounds", rows: rows(0, 1, -5, 5) },
+    { name: "constant is out of bounds", rows: rows(-1, 1, 10, 10) },
+    { name: "noncanonical zero factor", rows: line("(x+0)(x-1);R(0)=2,R(1)=3") },
     { name: "brackets do not match the values", rows: line("(x+2)(x-1);R(-1)=1,R(1)=3") },
   ],
 };
