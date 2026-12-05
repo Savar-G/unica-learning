@@ -74,10 +74,14 @@ const ATTEMPT_DEFAULTS = {
   status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
 };
 
+/** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
+export const JSONB_NULL: Rec = Object.freeze({ jsonbNull: true });
+
 /** A column, or a `column->>key` text field of a JSON column (null when the column or the key is missing). */
 function valueAt(row: Rec, col: string): unknown {
   const [column, field] = col.split("->>");
   if (field === undefined) return row[column];
+  if (row[column] === JSONB_NULL) return null;
   const json = row[column];
   return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
 }
@@ -97,9 +101,20 @@ function matches(row: Rec, params: URLSearchParams): boolean {
   return true;
 }
 
+/** One selected column: `column`, `alias:column` or `alias:column::text` (a jsonb column as Postgres prints it). */
+function selected(row: Rec, item: string): [string, unknown] {
+  const found = /^(?:(\w+):)?(\w+)(?:::(\w+))?$/.exec(item);
+  if (!found || (found[3] !== undefined && found[3] !== "text")) throw new Error(`select ${item} is not modelled`);
+  const [, alias, column, cast] = found;
+  const value = row[column];
+  if (cast === undefined) return [alias ?? column, value === JSONB_NULL ? null : value];
+  const asText = value === JSONB_NULL ? "null" : value === null || value === undefined ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
+  return [alias ?? column, asText];
+}
+
 function pick(row: Rec, select: string | null): Rec {
-  if (!select || select === "*") return { ...row };
-  return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => [c, row[c]]));
+  if (!select || select === "*") return Object.fromEntries(Object.keys(row).map((c) => selected(row, c)));
+  return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => selected(row, c)));
 }
 
 /** Unclaimed attempts started at or before the cutoff, oldest first (the cleanup functions' rows). */

@@ -415,9 +415,24 @@ describe("F9: a stored session is checked in full", () => {
     ["rules dividing by 0", { ...session, rules: { ...session.rules, tables: { min: 0, max: 9 } } }, false],
     ["a stop past the limit", { ...session, endedMs: LIMIT + 1 }, false],
     ["more answers than maxAnswers", { ...session, rules: { ...session.rules, maxAnswers: 1 }, answers: [...session.answers, ...session.answers] }, false],
+    ["a full session with no stop", { ...session, rules: { ...session.rules, maxAnswers: 1 } }, false],
+    ["a stop before its last answer", { ...session, endedMs: SECOND - 1 }, false],
+    ["a stop at 0 after an answer", { ...session, endedMs: 0 }, false],
   ])("%s", (_, value, valid) => {
     const parsed = parseFactsSession(value);
     expect(parsed !== null).toBe(valid);
     if (valid) expect(parsed).toEqual(session);
+  });
+
+  it("takes every stop the writer stores: a full step's, an early end at the last answer, and a time out before a late answer", () => {
+    const full = answerAt(startFacts({ grade: 4, seed: 6, rules: { ...DEFAULT_FACTS_RULES, maxAnswers: 1 } }), SECOND);
+    const early = endFacts(session, SECOND);
+    const second = drawFacts(4, 6, 2)[1];
+    const lateDone = submitFact(answerAt(startFacts({ grade: 4, seed: 6 }), LIMIT - SECOND), { factId: second.id, response: String(second.answer), atMs: LIMIT + 2 * SECOND });
+    if (!lateDone.ok) throw new Error(lateDone.reason);
+    const late = lateDone.session;
+    expect(late.answers.at(-1)!.atMs).toBe(LIMIT + 2 * SECOND);
+    expect([full.endedMs, early.endedMs, late.endedMs]).toEqual([SECOND, SECOND, LIMIT]);
+    for (const stored of [full, early, late]) expect(parseFactsSession(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
   });
 });

@@ -18,6 +18,22 @@ export function decodeFactsColumn(value: unknown): FactsColumn {
   return parsed ? { startedAt, revision, session: parsed } : FACTS_DAMAGED;
 }
 
+/**
+ * The facts column read as Postgres text (`facts::text`), which keeps the two nulls apart: SQL null is "no step"; a
+ * JSON null, or text that is not JSON, is damaged.
+ */
+export function decodeFactsText(value: unknown): FactsColumn {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return FACTS_DAMAGED;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return FACTS_DAMAGED;
+  }
+  return parsed === null ? FACTS_DAMAGED : decodeFactsColumn(parsed);
+}
+
 /** The completion's condition on the facts column it read. */
 export const factsGuardOf = (facts: FactsColumn): FactsGuard => (facts === null ? null : isFactsDamaged(facts) ? "any" : facts.revision);
 

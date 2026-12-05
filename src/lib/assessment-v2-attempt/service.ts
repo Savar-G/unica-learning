@@ -41,7 +41,7 @@ export const iso = (ms: number) => new Date(ms).toISOString();
 const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
 /** Tells the team that an attempt's facts column is damaged: the attempt id only, never its data. */
-export type ReportDamagedFacts = (attemptId: string) => void;
+export type ReportDamagedFacts = (attemptId: string) => void | Promise<void>;
 interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts }
 export interface StartDeps extends Deps { newSeed: () => number; newToken: () => string }
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
@@ -109,6 +109,16 @@ async function pinnedLadder(bankStore: BankStore, stored: StoredAttemptV2): Prom
 /** The facts step's time: milliseconds since it started. */
 export const factsAtMs = (facts: FactsStepRecord, nowMs: number) => nowMs - Date.parse(facts.startedAt);
 
+/** Tells the team, never stopping the placement: a reporter that throws or rejects is ignored. */
+function reportSafely(report: ReportDamagedFacts | undefined, attemptId: string): void {
+  if (!report) return;
+  try {
+    void Promise.resolve(report(attemptId)).catch(() => undefined);
+  } catch {
+    // The report is telemetry: the completion goes on without it.
+  }
+}
+
 /** The facts result of a finishing attempt from the facts column it read: none for no step or a damaged one. */
 const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
   facts === null || isFactsDamaged(facts) ? null : factsResult(facts.session, factsAtMs(facts, nowMs));
@@ -118,20 +128,24 @@ const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
  * result goes beside the placement, which never reads it: the facts step never moves the level or adds a gap topic.
  * The completion is guarded on the facts column it read, so the result always holds the newest facts step: when a
  * facts write came first, the attempt is read again and the facts result made again (WRITE_TRIES times, then busy).
- * A damaged facts column never stops the placement: the result holds no facts and the team is told once.
+ * A retry takes the server's time again, never before the start of the facts step it read, so the completion never
+ * comes before a step a facts write stored meanwhile; a stop already stored stays where it is.
+ * A damaged facts column never stops the placement: the result holds no facts and the team is told once (a failing
+ * report never stops it either).
  */
-async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const { store } = deps;
   const placement = result(state);
   const flags = computeAttemptV2Flags(answers);
-  const completedAt = iso(nowMs);
   let attempt: AttemptV2Row = stored.attempt;
+  let nowMs = firstMs;
   let reported = false;
   for (let tries = 0; tries < WRITE_TRIES; tries++) {
     if (isFactsDamaged(attempt.facts) && !reported) {
-      deps.reportDamagedFacts?.(attempt.id);
+      reportSafely(deps.reportDamagedFacts, attempt.id);
       reported = true;
     }
+    const completedAt = iso(nowMs);
     const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
     if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
       return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
@@ -142,6 +156,8 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts">, stored: 
     if (view) return { ok: true, view };
     if (again.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is no longer open.");
     attempt = again.attempt;
+    const { facts } = attempt;
+    nowMs = Math.max(nowMs, deps.now(), facts && !isFactsDamaged(facts) ? Date.parse(facts.startedAt) : nowMs);
   }
   return BUSY();
 }
@@ -149,11 +165,13 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts">, stored: 
 /**
  * The attempt as it stands at `nowMs`. An open attempt past its window is expired, but only while the database still
  * sees it past its window (assessment_v2_expire_if_due): when the expiry is refused (an answer moved the window, or the
- * attempt finished meanwhile) the row is read again, never reported as expired. Null when the row is gone.
+ * attempt finished meanwhile) the row is read again, never reported as expired. When the expiry is stored the row is
+ * read again too, so a facts write stored just before it is never missing from the expired view (the expiry keeps
+ * resume_until, where that view freezes). Null when the row is gone.
  */
 export async function current(store: AssessmentV2Store, stored: StoredAttemptV2, nowMs: number): Promise<StoredAttemptV2 | null> {
   if (stored.attempt.status !== "in_progress" || nowMs <= Date.parse(stored.attempt.resumeUntil)) return stored;
-  if (await store.expireAttempt(stored.attempt.id, iso(nowMs))) return { ...stored, attempt: { ...stored.attempt, status: "expired" } };
+  await store.expireAttempt(stored.attempt.id, iso(nowMs));
   return store.readAttempt(stored.attempt.id);
 }
 
@@ -201,6 +219,23 @@ function answerFields(input: AnswerInputV2): { questionId: string; boxes: string
   return { questionId, boxes: boxes as string[], timeMs, awayCount, awayMs };
 }
 
+/**
+ * An answer to a question already answered: already_answered, unless it repeats the saved last answer that ended the
+ * test. A finish refused as busy after that answer was saved is then made again (or the finished test is given as it
+ * stands), and no answer is stored again.
+ */
+async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, questionId: string, nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+  const alreadyAnswered = () => refuse("already_answered", "This question is already answered.");
+  if (stored.answers.at(-1)?.questionId !== questionId) return alreadyAnswered();
+  const closed = closedView(stored);
+  if (closed) return { ok: true, view: closed };
+  if (stored.attempt.status !== "in_progress") return alreadyAnswered();
+  const read = await pinnedLadder(input.bankStore, stored);
+  if (isError(read)) return read;
+  const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
+  return step === "finished" ? finish(input, stored, state, stored.answers, nowMs) : alreadyAnswered();
+}
+
 export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const { store, bankStore } = input;
   const found = await authorized(store, input);
@@ -212,7 +247,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   if (!stored) return NOT_FOUND();
   const answeredBefore = stored.answers.some((a) => a.questionId === fields.questionId);
   if (stored.attempt.status === "expired") return EXPIRED();
-  if (answeredBefore) return refuse("already_answered", "This question is already answered.");
+  if (answeredBefore) return repeatedAnswer(input, stored, fields.questionId, nowMs);
   if (stored.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is finished.");
   const read = await pinnedLadder(bankStore, stored);
   if (isError(read)) return read;

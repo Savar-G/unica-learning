@@ -3,14 +3,15 @@
 // `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
 // the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
 // and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500, global window 20261204201200).
-// The facts step is the facts column (20261205020002_assessment_v2_facts.sql), decoded in full (decodeFactsColumn) and
-// written only over the revision it was read at; the completion is guarded on the same revision.
+// The facts step is the facts column (20261205020002_assessment_v2_facts.sql), read as text so a JSON null stays apart
+// from SQL null, decoded in full (decodeFactsText) and written only over the revision it was read at; the completion is
+// guarded on the same revision.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementRules } from "@/lib/assessment-v2";
 import type { Database } from "@/lib/database";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
-import { decodeFactsColumn } from "./facts-record";
+import { decodeFactsText } from "./facts-record";
 import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type ResumeEmailClaim, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Flags, type AttemptV2Result, type AttemptV2Row, type AttemptV2Status, type FactsGuard } from "./types";
 
 /** The two methods of a Supabase client the stores use: `from` reads rows as unknown, `rpc` calls the typed SQL functions. */
@@ -19,7 +20,7 @@ export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<
 export const ANSWER_PAGE_ROWS = 1000;
 const ATTEMPTS = "assessment_v2_attempts";
 const ANSWERS = "assessment_v2_answers";
-const ATTEMPT_COLUMNS = "id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, last_answer_at, resume_until, completed_at, result, flags, parent_id, child_id, claimed_at, report_only, facts";
+const ATTEMPT_COLUMNS = "id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, last_answer_at, resume_until, completed_at, result, flags, parent_id, child_id, claimed_at, report_only, facts_text:facts::text";
 const ANSWER_COLUMNS = "position, level_id, topic_id, question_id, boxes, right, time_ms, away_count, away_ms, answered_at";
 
 type Rec = Record<string, unknown>;
@@ -45,7 +46,7 @@ function attemptOf(row: unknown): AttemptV2Row {
     startedAt: text(row, "started_at"), lastAnswerAt: textOrNull(row, "last_answer_at"), resumeUntil: text(row, "resume_until"),
     completedAt: textOrNull(row, "completed_at"), result: isRec(row.result) ? (row.result as unknown as AttemptV2Result) : null,
     flags: isRec(row.flags) ? (row.flags as unknown as AttemptV2Flags) : null, parentId: textOrNull(row, "parent_id"), childId: textOrNull(row, "child_id"),
-    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: decodeFactsColumn(row.facts),
+    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts: decodeFactsText(row.facts_text),
   };
 }
 

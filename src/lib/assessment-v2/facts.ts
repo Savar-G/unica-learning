@@ -420,7 +420,11 @@ function rulesOf(value: unknown): FactsRules | null {
   return factsRulesProblem(rules) === null ? rules : null;
 }
 
-/** A stored session, checked in full (rules, every answer, the stop); null when any part is damaged. */
+/**
+ * A stored session, checked in full (rules, every answer, the stop); null when any part is damaged. A full session must
+ * hold its stop (the answer that fills the step stores it), and a stop is never before the last answer or the time
+ * limit, whichever is first: a late answer inside the margin comes after a stop at the limit.
+ */
 export function parseFactsSession(value: unknown): FactsSession | null {
   if (!isRec(value) || !Number.isInteger(value.grade) || !Number.isInteger(value.seed) || !Array.isArray(value.answers)) return null;
   const rules = rulesOf(value.rules);
@@ -432,6 +436,7 @@ export function parseFactsSession(value: unknown): FactsSession | null {
     if (!(entry.browserMs === null || isTime(entry.browserMs))) return null;
     answers.push({ response: entry.response as string, atMs: entry.atMs, browserMs: entry.browserMs });
   }
+  if (endedMs === null ? answers.length >= rules.maxAnswers : endedMs < Math.min(lastAtMsOf(answers), limitMs(rules))) return null;
   return { grade: value.grade as number, seed: value.seed as number, rules, answers, endedMs };
 }
 

@@ -5,7 +5,7 @@ import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
-const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, markedDb, reorderedLastTopic } = await import("./attempt.fixtures");
+const { fakeAttemptsDb, frozenBank, importAndFreeze, JSONB_NULL, levelIdOf, markedDb, reorderedLastTopic } = await import("./attempt.fixtures");
 const { computeAttemptV2Flags } = await import("./flags");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
@@ -537,14 +537,51 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     }, 120_000);
   }
 
-  it("F1: a completion refused WRITE_TRIES times by facts writes is refused as busy, never stored wrong", async () => {
+  it("F1: a completion refused WRITE_TRIES times is busy, never stored wrong; a GET or a repeat of the saved last answer then finishes it", async () => {
+    for (const retry of ["GET", "repeat"] as const) {
+      const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+      if (!started.ok) throw new Error(started.message);
+      const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+      let tries = 0;
+      const racing: AssessmentV2Store = { ...store, completeAttempt: async () => { tries += 1; return false; } };
+      expect(await placeToEnd(started.attemptId, started.token, racing)).toMatchObject({ ok: false, code: "busy", status: 503 });
+      expect(tries).toBe(WRITE_TRIES);
+      const saved = (await store.readAttempt(started.attemptId))!;
+      expect(saved.attempt, retry).toMatchObject({ status: "in_progress", result: null });
+      // The final answer is saved: its POST stored it before the busy refusal.
+      const last = saved.answers.at(-1)!;
+      expect(last.answeredAt, retry).toBe(iso(state.clock));
+      const ladder = await pinned(store, started.attemptId);
+      const answerAgain = (answer: typeof last) => submitAttemptAnswer({ ...caller, questionId: answer.questionId, boxes: [...ladder.answers[answer.questionId].boxes], timeMs: 5000 });
+      const finished = retry === "GET" ? await readAttempt(caller) : await answerAgain(last);
+      expect(finished, retry).toMatchObject({ ok: true, view: { status: "completed", answeredCount: saved.answers.length } });
+      expect((await store.readAttempt(started.attemptId))!.answers, retry).toEqual(saved.answers);
+      // Once finished, a repeat of the last answer gives the test as it stands; any other repeat is already answered.
+      expect(await answerAgain(last), retry).toEqual(finished);
+      expect(await answerAgain(saved.answers[0]), retry).toMatchObject({ ok: false, code: "already_answered", status: 409 });
+      expect((await store.readAttempt(started.attemptId))!.answers, retry).toEqual(saved.answers);
+    }
+  }, 60_000);
+
+  it("F1: a completion that adopts a facts step stored meanwhile takes the server's time again, never before that step's start", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
     if (!started.ok) throw new Error(started.message);
-    let tries = 0;
-    const racing: AssessmentV2Store = { ...store, completeAttempt: async () => { tries += 1; return false; } };
-    expect(await placeToEnd(started.attemptId, started.token, racing)).toMatchObject({ ok: false, code: "busy", status: 503 });
-    expect(tries).toBe(WRITE_TRIES);
-    expect((await store.readAttempt(started.attemptId))!.attempt).toMatchObject({ status: "in_progress", result: null });
+    const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+    let raced = false;
+    const racing: AssessmentV2Store = { ...store, completeAttempt: async (...args) => {
+      if (!raced) {
+        raced = true;
+        state.clock += 5000;
+        expect(await startFactsStep(caller)).toMatchObject({ ok: true });
+      }
+      return store.completeAttempt(...args);
+    } };
+    const finished = await placeToEnd(started.attemptId, started.token, racing);
+    expect(finished).toMatchObject({ ok: true, view: { status: "completed", completedAt: iso(state.clock) } });
+    const row = (await store.readAttempt(started.attemptId))!.attempt;
+    expect(row.facts).toMatchObject({ startedAt: iso(state.clock), revision: 0 });
+    expect(row.completedAt).toBe(iso(state.clock));
+    expect(row.result!.facts).toMatchObject({ elapsedMs: 0, endedBy: "early" });
   }, 60_000);
 
   it("F3: an early end and an answer race in all three orders; the step stops, its answers before the stop", async () => {
@@ -670,6 +707,20 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await readFactsStep(at(late, FACTS_MS - 20_000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time" } });
   }, 60_000);
 
+  it("F4: an expired read holds a fact answer stored just before the expiry, frozen where the attempt timed out", async () => {
+    const [f0, f1] = drawFacts(4, 7, 2);
+    const attempt = await bare({ dueMs: 2000 });
+    await startFactsStep(at(attempt, 0));
+    expect(await submitFactAnswer({ ...at(attempt, 500), factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
+    const racing: AssessmentV2Store = { ...store, expireAttempt: async (id, now) => {
+      expect(await submitFactAnswer({ ...at(attempt, 1500), factId: f1.id, response: String(f1.answer) })).toMatchObject({ ok: true });
+      return store.expireAttempt(id, now);
+    } };
+    const first = await readFactsStep({ ...at(attempt, 2001), store: racing });
+    expect(first).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 2, endedBy: "early" } });
+    expect(await readFactsStep(at(attempt, 60_000))).toEqual(first);
+  });
+
   it("F5: refuses another attempt's fact id at the same position for all 4 operations", async () => {
     const theirs = drawFacts(4, 7, 4);
     const seed = Array.from({ length: 200 }, (_, i) => i + 8).find((s) => drawFacts(4, s, 4).every((f, i) => f.id !== theirs[i].id))!;
@@ -781,6 +832,42 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(finished).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
     expect((await store.readAttempt(started.attemptId))!.attempt.result!.facts).toBeNull();
     expect(reports).toEqual([[started.attemptId]]);
+  }, 60_000);
+
+  it("F9: a finished test whose result holds no facts reads as a step that ended before it ran; a failing report never stops it", async () => {
+    let handled = false;
+    const reporters = {
+      "no step": undefined,
+      "damaged, the report throws": () => { throw new Error("report down"); },
+      "damaged, the report rejects": () => {
+        const sent = Promise.reject(new Error("report down"));
+        const then = sent.then.bind(sent);
+        sent.then = ((...args: Parameters<typeof then>) => { handled = true; return then(...args); }) as typeof sent.then;
+        return sent;
+      },
+    };
+    for (const [name, report] of Object.entries(reporters)) {
+      const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+      if (!started.ok) throw new Error(started.message);
+      if (report) setFacts(started.attemptId, 42);
+      const finished = await placeToEnd(started.attemptId, started.token, store, { reportDamagedFacts: report as (id: string) => void });
+      expect(finished, name).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
+      const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
+      expect(await readFactsStep(caller), name).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 0, answered: 0, endedBy: "early" } });
+      expect(await startFactsStep(caller), name).toMatchObject({ ok: false, code: "attempt_finished" });
+    }
+    expect(handled).toBe(true);
+  }, 60_000);
+
+  it.runIf(storeCase.name.startsWith("supabase"))("F9: a JSON null in the facts column is damaged, never no step, and the placement still finishes", async () => {
+    const attempt = await bare();
+    setFacts(attempt.attemptId, JSONB_NULL);
+    expect((await store.readAttempt(attempt.attemptId))!.attempt.facts).toEqual({ damaged: true });
+    expect(await readFactsStep(at(attempt, 1000))).toMatchObject({ ok: false, code: "facts_damaged" });
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
+    setFacts(started.attemptId, JSONB_NULL);
+    expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
   }, 60_000);
 
   it("F10: the service takes exactly the answers the pure grammar takes", async () => {
