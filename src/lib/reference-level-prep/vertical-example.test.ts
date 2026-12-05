@@ -57,10 +57,14 @@ describe("vertical worked examples", () => {
 
   it.each([
     { a: 12.5 },
+    { a: -5 },
+    { a: "-5" as const },
     { b: 3.75 },
+    { b: NaN },
     { answer: 16.25 },
+    { answer: Infinity },
     { partialProducts: [1.5] },
-  ])("rejects non-whole column values %j", (overrides) => {
+  ])("rejects non-whole column values %o", (overrides) => {
     expect(() => renderColumnExample({ a: 12, b: 4, sign: "+", answer: 16, ...overrides }))
       .toThrow(/whole number/);
   });
@@ -70,12 +74,13 @@ describe("vertical worked examples", () => {
     { b: 2.5 },
     { answer: 2.4 },
     { remainder: 0.5 },
+    { remainder: -1 },
   ])("rejects non-whole division values %j", (overrides) => {
     expect(() => renderDivisionExample({ a: 12, b: 5, answer: 2, ...overrides }))
       .toThrow(/whole number/);
   });
 
-  it.each(["12.5", "<b>12</b>"])("rejects non-digit operand strings at runtime (%j)", (a) => {
+  it.each(["12.5", "", "<b>12</b>"])("rejects non-digit operand strings at runtime (%j)", (a) => {
     const input = { a, b: 4, sign: "+", answer: 16, topMarks: { 1: 1 } };
     expect(() => Reflect.apply(renderColumnExample, undefined, [input])).toThrow(/whole number/);
   });
