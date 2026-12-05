@@ -214,6 +214,11 @@ type Functions = {
       : Fns[F]
 } & {
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
+  // UNI-325 (migration 20261205030927): the shape npm run db:types gives this function once the migration is applied.
+  record_workbook_start: {
+    Args: { p_child: string; p_parent: string; p_level: string; p_start_sheet: string; p_level_test_state: string; p_pages_request: string };
+    Returns: string;
+  };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
     Returns: string;

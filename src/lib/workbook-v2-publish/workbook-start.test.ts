@@ -6,7 +6,7 @@ import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import type { ChildBankState } from "@/lib/workbook-v2-results/types";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { CHILD, PARENT, REAL_CHILD } from "./publish.fixtures";
-import { recordWorkbookStart, workbookStart, type ChildHistory, type WorkbookStartStore } from "./workbook-start";
+import { recordWorkbookStart, startWrite, workbookStart, type ChildHistory, type WorkbookStartStore } from "./workbook-start";
 
 // Workbook 1 starts at the test's start topic (UNI-325): the first placement of a child with no workbook writes the first
 // sheet of the start topic; a later test, a child on v1 books and a Clear write nothing. All data is invented.
@@ -60,12 +60,22 @@ describe("recordWorkbookStart", () => {
   let books: Map<string, { v1: number; v2: number }>;
   let liveSnapshot: Record<string, unknown> | null;
   let calls: string[];
+  // How many placements read the child's history at the same time: each read waits until all of them have read.
+  let together: number;
+  let arrived: (() => void)[];
   beforeEach(() => {
     rows = new Map();
     books = new Map();
     liveSnapshot = structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>;
     calls = [];
+    together = 1;
+    arrived = [];
   });
+
+  const historyOf = (childId: string): ChildHistory => {
+    const own = books.get(childId) ?? { v1: 0, v2: 0 };
+    return { v1Books: own.v1, v2Books: own.v2, startLevels: [...rows.values()].filter((r) => r.childId === childId).map((r) => r.levelId) };
+  };
 
   const store = (): WorkbookStartStore => ({
     async family(childId) {
@@ -75,20 +85,68 @@ describe("recordWorkbookStart", () => {
     },
     async history(childId) {
       calls.push("history");
-      const own = books.get(childId) ?? { v1: 0, v2: 0 };
-      return { v1Books: own.v1, v2Books: own.v2, startLevels: [...rows.values()].filter((r) => r.childId === childId).map((r) => r.levelId) };
+      const seen = historyOf(childId);
+      await new Promise<void>((go) => {
+        arrived.push(go);
+        if (arrived.length >= together) for (const next of arrived.splice(0)) next();
+      });
+      return seen;
     },
-    async snapshot() {
+    // The live snapshot of any level: the invented Level 3 bank under that level's id.
+    async snapshot(levelId) {
       calls.push("snapshot");
-      return liveSnapshot ? { ok: true, snapshot: structuredClone(liveSnapshot) } : { ok: false, problem: "The child's level has no live snapshot." };
+      if (!liveSnapshot) return { ok: false, problem: "The child's level has no live snapshot." };
+      const snapshot = structuredClone(liveSnapshot);
+      return { ok: true, snapshot: { ...snapshot, level: { ...(snapshot.level as Record<string, unknown>), id: levelId } } };
     },
+    // One step with no await, like record_workbook_start under its child lock: the rule on what the child has now, then the row.
     async insertStart(_parentId, state) {
       calls.push("insert");
-      const key = `${state.childId} ${state.levelId}`;
-      if (rows.has(key)) return "exists";
-      rows.set(key, state);
-      return "written";
+      const write = startWrite(historyOf(state.childId), state.levelId);
+      if (write === "written") rows.set(`${state.childId} ${state.levelId}`, state);
+      return write;
     },
+  });
+
+  const at = (levelId: string) => ({ status: "placed" as const, start: { levelId, topicId: "3-7" } });
+  const startRow = (levelId: string): ChildBankState => ({ childId: CHILD, levelId, startSheetId: "times-facts", levelTestState: "not-due", pagesRequest: "same" });
+  const outcome = (r: Awaited<ReturnType<typeof recordWorkbookStart>>) => (r.status === "written" ? `written ${r.levelId}` : r.status === "skipped" ? r.reason : r.problem);
+
+  // The first start is one atomic step per child. "Meanwhile" happens after every placement read an empty history and
+  // before any of them writes; "at once" placements all read the history before any of them writes.
+  it.each<[string, (() => void) | null, string[], string[], string[]]>([
+    ["empty history", null, [LEVEL], [`written ${LEVEL}`], [`${LEVEL} times-facts-3`]],
+    ["a start at the same level written meanwhile (a retry)", () => rows.set(`${CHILD} ${LEVEL}`, startRow(LEVEL)), [LEVEL], ["exists"], [`${LEVEL} times-facts`]],
+    ["a start at another level written meanwhile", () => rows.set(`${CHILD} level-4`, startRow("level-4")), [LEVEL], ["has-start"], ["level-4 times-facts"]],
+    ["a v2 book made meanwhile", () => books.set(CHILD, { v1: 0, v2: 1 }), [LEVEL], ["has-v2-book"], []],
+    ["a v1 book made meanwhile", () => books.set(CHILD, { v1: 1, v2: 0 }), [LEVEL], ["v1-child"], []],
+    ["two first placements at different levels at once", null, [LEVEL, "level-4"], [`written ${LEVEL}`, "has-start"], [`${LEVEL} times-facts-3`]],
+    ["the same placement twice at once (a retry)", null, [LEVEL, LEVEL], [`written ${LEVEL}`, "exists"], [`${LEVEL} times-facts-3`]],
+  ])("writes at most one first start: %s", async (_name, meanwhile, levels, outcomes, stored) => {
+    together = levels.length;
+    const s = store();
+    const read = s.history;
+    s.history = async (childId, parentId) => {
+      const seen = await read(childId, parentId);
+      if (meanwhile) meanwhile();
+      return seen;
+    };
+    const results = await Promise.all(levels.map((levelId) => recordWorkbookStart(s, CHILD, at(levelId))));
+    expect(results.map(outcome)).toEqual(outcomes);
+    expect([...rows.values()].map((r) => `${r.levelId} ${r.startSheetId}`)).toEqual(stored);
+    expect(calls.filter((c) => c === "history")).toHaveLength(levels.length);
+  });
+
+  it("never gives a child two open levels, however many first placements run at once", async () => {
+    await fc.assert(fc.asyncProperty(fc.array(fc.constantFrom(LEVEL, "level-4", "level-5"), { minLength: 1, maxLength: 5 }), async (levels) => {
+      rows.clear();
+      together = levels.length;
+      const results = await Promise.all(levels.map((levelId) => recordWorkbookStart(store(), CHILD, at(levelId))));
+      const written = results.filter((r) => r.status === "written");
+      expect(written).toHaveLength(1);
+      expect([...rows.values()].map((r) => r.levelId)).toEqual(written.map((r) => r.levelId));
+      expect(results.every((r) => r.status === "written" || (r.status === "skipped" && ["exists", "has-start"].includes(r.reason)))).toBe(true);
+    }), { numRuns: 25 });
   });
 
   it("writes the first placement of a new test child", async () => {
@@ -102,14 +160,6 @@ describe("recordWorkbookStart", () => {
     books.set(CHILD, { v1: 0, v2: 1 });
     expect(await recordWorkbookStart(store(), CHILD, placed("3-14"))).toEqual({ status: "skipped", reason: "has-v2-book" });
     expect([...rows.values()].map((r) => r.startSheetId)).toEqual(["times-facts-3"]);
-  });
-
-  it("leaves a start written meanwhile as it is", async () => {
-    const racing = store();
-    racing.history = async () => NEW_CHILD;
-    rows.set(`${CHILD} ${LEVEL}`, { childId: CHILD, levelId: LEVEL, startSheetId: "times-facts", levelTestState: "not-due", pagesRequest: "same" });
-    expect(await recordWorkbookStart(racing, CHILD, placed("3-7"))).toEqual({ status: "skipped", reason: "exists" });
-    expect(rows.get(`${CHILD} ${LEVEL}`)?.startSheetId).toBe("times-facts");
   });
 
   it("never replaces the legacy start of a child on v1 books, and gives none to a v1 child with no start yet", async () => {

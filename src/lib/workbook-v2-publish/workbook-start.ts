@@ -41,10 +41,25 @@ export function workbookStart(childId: string, result: Pick<PlacementResult, "st
 /** Why a result writes no start whatever the snapshot holds, or null when it is the child's first placement. */
 function noStart(result: Pick<PlacementResult, "status" | "start">, history: ChildHistory): NoStart | null {
   if (result.status === "clear" || result.start === null) return "clear";
+  const write = startWrite(history, result.start.levelId);
+  return write === "written" ? null : write === "exists" ? "has-start" : write;
+}
+
+export const START_WRITES = ["written", "exists", "has-start", "has-v2-book", "v1-child"] as const;
+/** What the one write of a start found: it wrote the row, or why it wrote nothing. */
+export type StartWrite = (typeof START_WRITES)[number];
+
+/**
+ * The first-start rule. The store applies it again in the same step as its insert, under a lock keyed by the child
+ * (record_workbook_start, migration 20261205030927, applies the same rule in SQL), so two first placements of one child
+ * cannot both write. A row of the child at the same level is "exists" (a retry), at another level "has-start".
+ */
+export function startWrite(history: ChildHistory, levelId: string): StartWrite {
   if (history.v2Books > 0) return "has-v2-book";
+  if (history.startLevels.includes(levelId)) return "exists";
   if (history.startLevels.length > 0) return "has-start";
   if (history.v1Books > 0) return "v1-child";
-  return null;
+  return "written";
 }
 
 /** What recordWorkbookStart reads and writes. The Supabase adapter is workbookStartStore (make-book-server.ts). */
@@ -54,10 +69,11 @@ export interface WorkbookStartStore {
   /** The newest snapshot of a live level. */
   snapshot(levelId: string): Promise<LevelSnapshot>;
   /**
-   * Inserts the row unless the child already has one for its level: never an update, so a test that finishes twice, or
-   * after another, cannot move a start that is written.
+   * Checks startWrite on what the child has now and inserts the row when it says "written", as one atomic step per child.
+   * Never an update, so a test that finishes twice, or after another, cannot move a start that is written, and two first
+   * placements at different levels cannot give the child two open levels.
    */
-  insertStart(parentId: string, state: ChildBankState): Promise<"written" | "exists">;
+  insertStart(parentId: string, state: ChildBankState & { startSheetId: string }): Promise<StartWrite>;
 }
 
 export type RecordStartResult =
@@ -80,6 +96,7 @@ export async function recordWorkbookStart(store: WorkbookStartStore, childId: st
   if (!bank.ok) return { status: "refused", problem: bank.problems.join(" ") };
   const decision = workbookStart(childId, result, history, bank.snapshot);
   if (!decision.write) return { status: "refused", problem: `The live snapshot of the level has no sheet of the start topic ${result.start.topicId}.` };
-  if (await store.insertStart(family.parentId, decision.state) === "exists") return { status: "skipped", reason: "exists" };
+  const write = await store.insertStart(family.parentId, decision.state);
+  if (write !== "written") return { status: "skipped", reason: write };
   return { status: "written", levelId: decision.state.levelId, startSheetId: decision.state.startSheetId };
 }

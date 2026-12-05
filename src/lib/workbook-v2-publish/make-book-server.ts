@@ -14,7 +14,7 @@ import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type Mak
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { serverDeps } from "./server";
 import type { FamilyCheck } from "./types";
-import type { WorkbookStartStore } from "./workbook-start";
+import { START_WRITES, type StartWrite, type WorkbookStartStore } from "./workbook-start";
 
 /** The most test families one read takes. More is a fault, never a silent cut. */
 const TEST_FAMILIES_MAX = 200;
@@ -177,7 +177,8 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
 
 /**
  * What recordWorkbookStart (UNI-325) reads and its one write. `family` is the publish store's test-family check, so only a
- * test family is written. The start row is inserted with ON CONFLICT DO NOTHING: a row that is there already stays as it is.
+ * test family is written. The write is record_workbook_start: under a lock keyed by the child it checks the first-start
+ * rule again and inserts the row in one transaction, so a row that is there already stays as it is.
  */
 export function workbookStartStore(db: SupabaseClient<Database>, family: (childId: string) => Promise<FamilyCheck>): WorkbookStartStore {
   const source = nextBookSource(db);
@@ -194,12 +195,12 @@ export function workbookStartStore(db: SupabaseClient<Database>, family: (childI
     },
     snapshot: (levelId) => source.snapshot(levelId),
     async insertStart(parentId, state) {
-      const { data, error } = await db.from("child_bank_state").upsert({
-        child_id: state.childId, parent_id: parentId, level_id: state.levelId, start_sheet_id: state.startSheetId,
-        level_test_state: state.levelTestState, pages_request: state.pagesRequest,
-      }, { onConflict: "child_id,level_id", ignoreDuplicates: true }).select("child_id");
-      if (error || !data) throw new Error("workbook start: start write");
-      return data.length > 0 ? "written" : "exists";
+      const { data, error } = await db.rpc("record_workbook_start", {
+        p_child: state.childId, p_parent: parentId, p_level: state.levelId, p_start_sheet: state.startSheetId,
+        p_level_test_state: state.levelTestState, p_pages_request: state.pagesRequest,
+      });
+      if (error || typeof data !== "string") throw new Error("workbook start: start write");
+      return oneOf<StartWrite>(START_WRITES, data, "start write");
     },
   };
 }

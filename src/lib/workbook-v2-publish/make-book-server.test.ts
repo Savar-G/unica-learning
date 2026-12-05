@@ -16,15 +16,6 @@ function fakeDb(tables: Record<string, Row[]>, o: { capCount?: string; rpc?: (na
     let limit = Infinity;
     const query = {
       select: () => query,
-      // ON CONFLICT DO NOTHING: the answer holds the row only when it was inserted.
-      upsert: (row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
-        const keys = opts.onConflict.split(",");
-        const own = (tables[table] ??= []);
-        const taken = own.some((r) => keys.every((k) => r[k] === row[k]));
-        if (!taken) own.push(row);
-        rows = taken ? [] : [row];
-        return query;
-      },
       eq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] === v); return query; },
       in: (col: string, vs: unknown[]) => { rows = rows.filter((r) => vs.includes(r[col])); return query; },
       gt: (col: string, v: unknown) => { rows = rows.filter((r) => String(r[col]) > String(v)); return query; },
@@ -128,11 +119,22 @@ describe("the workbook start store", () => {
     expect(await workbookStartStore(db, family).history("c1", "p1")).toEqual({ v1Books: 2, v2Books: 1, startLevels: ["level-4"] });
   });
 
-  it("inserts a start once and never changes a row that is there", async () => {
-    const tables: Record<string, Row[]> = {};
-    const store = workbookStartStore(fakeDb(tables), family);
-    expect(await store.insertStart("p1", state)).toBe("written");
-    expect(await store.insertStart("p1", { ...state, startSheetId: "times-facts" })).toBe("exists");
-    expect(tables.child_bank_state).toEqual([{ child_id: "c1", parent_id: "p1", level_id: "level-3", start_sheet_id: "times-facts-3", level_test_state: "not-due", pages_request: "same" }]);
+  it("writes the start through the one atomic RPC and passes its answer on", async () => {
+    const sent: [string, Row][] = [];
+    for (const answer of ["written", "exists", "has-start", "has-v2-book", "v1-child"]) {
+      const db = fakeDb({}, { rpc: (name, args) => { sent.push([name, args]); return { data: answer, error: null }; } });
+      expect(await workbookStartStore(db, family).insertStart("p1", state)).toBe(answer);
+    }
+    expect(sent[0]).toEqual(["record_workbook_start", {
+      p_child: "c1", p_parent: "p1", p_level: "level-3", p_start_sheet: "times-facts-3", p_level_test_state: "not-due", p_pages_request: "same",
+    }]);
+  });
+
+  it.each<[string, { data: unknown; error: unknown }]>([
+    ["an error", { data: null, error: { message: "family_unavailable" } }],
+    ["an answer it does not know", { data: "moved", error: null }],
+    ["no answer", { data: null, error: null }],
+  ])("throws on %s from the start write", async (_name, answer) => {
+    await expect(workbookStartStore(fakeDb({}, { rpc: () => answer }), family).insertStart("p1", state)).rejects.toThrow();
   });
 });
