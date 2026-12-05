@@ -20,6 +20,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
   "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",
   "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
+  "div.two-digit-bracket": "a dividend divided by a two-digit divisor in a bracket, with room to work and an optional remainder box",
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
@@ -42,12 +43,19 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "complex.product": "multiply a complex number by i",
   "graph.line-slope": "draw a line through two points and find its slope",
   "line.equation": "write the equation through two points",
+  "line.model": "write a line from fractional slope or parallelism",
+  "line.vertical": "find the constant abscissa of a vertical line",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
+  "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
+  "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
   "graph.vertex-form": "read the vertex of a scaled and translated parabola",
   "line.point-slope": "write a line from its slope and one point",
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
+  "poly.remainder": "find the integer remainder of a cubic divided by a linear polynomial",
+  "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
+  "quadratic.factor": "solve a quadratic equation by factoring",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
   "geometry.right-triangle": "find a missing leg or hypotenuse using right or similar triangles",
   "geometry.triangle-distance": "find a distance using perpendicular lengths, coordinates or a line intersection",
@@ -110,7 +118,7 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     if (nums.length !== 2) return [];
     const blanks = parts === 2 ? "□R□" : "□";
     const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
-    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder"] : ["div.fact", "div.remainder", "div.long"];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
   const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];

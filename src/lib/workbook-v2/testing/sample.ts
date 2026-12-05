@@ -40,6 +40,20 @@ function plannedBook(input: BuildInput): GoodBook {
 
 /** The example book of facts, equations with a blank inside and sequences. */
 export const factsBook = (): GoodBook => plannedBook({ snapshot: factsSnapshot, book: factsRequest });
+/** The input of the first sheet of the example book of facts with `count` mixed facts on each side, in `template`. */
+export function shortFactsInput(template: string, count = 2): BuildInput {
+  const snapshot = structuredClone(factsSnapshot);
+  const [sheet] = snapshot.sheets;
+  for (const side of [sheet.front, sheet.back]) {
+    side.template = template;
+    side.rows.shift();
+    side.rows.length = 1;
+    side.rows[0].items = count;
+  }
+  return { snapshot, book: { ...factsRequest, sheets: [factsRequest.sheets[0]] } };
+}
+/** The first sheet of the example book of facts with `count` mixed facts on each side, in `template`: a short page. */
+export const shortFactsBook = (template: string, count = 2): GoodBook => plannedBook(shortFactsInput(template, count));
 /** The example book of divisions, in lines and in brackets. */
 export const divisionBook = (): GoodBook => plannedBook({ snapshot: divisionSnapshot, book: divisionRequest });
 /** The example book of place value, with both templates of fields. */
@@ -60,6 +74,17 @@ export function inventedTopicSnapshot(): Snapshot {
 export const inventedDraft = (): Record<string, unknown> => structuredClone(inventedDraftFile);
 
 export const goodBook = (): GoodBook => bookOf();
+
+/** The input of the example book with an example sheet on its first page: the worked example on top, then 6 stacks. */
+export function exampleSheetInput(template = "example-columns-2x3"): BuildInput {
+  const snapshot = structuredClone(rawSnapshot);
+  const [sheet] = snapshot.sheets;
+  sheet.front.template = template;
+  sheet.front.rows[1].items = 2;
+  return { snapshot, book: rawBook };
+}
+/** The example book with an example sheet on its first page: the worked example on top, then 6 stacks (product spec 16.3). */
+export const exampleSheetBook = (template = "example-columns-2x3"): GoodBook => plannedBook(exampleSheetInput(template));
 export const goodPages = (): PageModel[] => goodBook().pages;
 
 /** The stack of a question, for tests of a book that prints nothing else. */

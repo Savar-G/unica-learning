@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mathToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
-import { divisionBook, factsBook, goodBook, inventedBook, placesBook, type GoodBook } from "../testing/sample";
+import { mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
+import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
 
 const find = (page: PageModel, role: RegionRole, index = 0): Region => {
@@ -30,6 +30,18 @@ it("rejects a facts page that leaves the other half unused", () => {
   expect(checkPage(page, items.filter((item) => firstColumn.has(item.id)))).toEqual([
     `Page ${page.page}: the facts leave a large unused side margin.`,
   ]);
+});
+
+const FACT_GRIDS = ["facts-2x10", "facts-2x10-open", "example-facts-2x7", "example-facts-2x7-open"];
+
+it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (template) => {
+  const { pages: [page], items } = shortFactsBook(template);
+  expect(checkPage(page, items)).toEqual([]);
+  // The second fact goes from the top of the right column to the row below the first one.
+  const [first, second] = page.regions.filter((r) => r.role === "slot");
+  const [dx, dy] = [first.rect.x - second.rect.x, first.rect.y + first.rect.h - second.rect.y];
+  for (const region of page.regions.filter((r) => r.item === second.item)) move(region, dx, dy);
+  expect(checkPage(page, items)).toEqual([`Page ${page.page}: the facts leave a large unused side margin.`]);
 });
 
 describe("a page that breaks a rule", () => {
@@ -231,6 +243,12 @@ describe("flow text on a page", () => {
   ])("%s is a problem", (_name, tokens, problem) => expect(problemsWith(tokens)).toMatch(problem));
 
   it("over other ink is a problem", () => expect(problemsWith([wordToken("Mia")], true)).toMatch(/the text "Mia" of "question-1" is over other ink/));
+
+  it("compares notation with the text of the question, and wants only the words round it in the text fonts", () => {
+    const told = problemsWith([wordToken("Mia"), notationToken({ kind: "frac", form: "stacked", num: { kind: "num", text: "1" }, den: { kind: "num", text: "2" } })]);
+    expect(told).toMatch(/question 1 prints "Mia 1⁄2" and must print/);
+    expect(told).not.toMatch(/cannot print/);
+  });
 });
 
 describe("a question in a bracket", () => {
@@ -664,4 +682,63 @@ describe("the work area of a stack", () => {
     change(find(book.pages[0], "work"));
     expect(problemsOf(book).join()).toMatch(/"work-1" is [\d.]+ by [\d.]+ points and needs 38 by 140/);
   });
+});
+
+describe("the answer-box test and the worked example", () => {
+  const openPage = (strip: boolean) => {
+    const book = goodBook();
+    const page = { ...book.pages[0], template: `${book.pages[0].template}-open` };
+    if (strip) page.regions = page.regions.map((r) => (r.role === "answer" ? { ...r, ink: [] } : r));
+    return { page, items: book.items };
+  };
+
+  it("a page with no answer boxes prints nothing in its answer areas, and breaks no other rule", () => {
+    const { page, items } = openPage(true);
+    expect(checkPage(page, items)).toEqual([]);
+    expect(checkPage(openPage(false).page, items).join("\n")).toMatch(/"answer-1" is on a page with no answer boxes and must print nothing/);
+  });
+
+  it("a page with answer boxes needs the box of each area", () => {
+    const book = goodBook();
+    const page = { ...book.pages[0], regions: book.pages[0].regions.map((r) => (r.role === "answer" ? { ...r, ink: [] } : r)) };
+    expect(checkPage(page, book.items).join("\n")).toMatch(/"answer-1" must have one outline, which is its rectangle/);
+  });
+
+  /** The problems of the first page of an example sheet after a change to it or to its panel. */
+  const examplePage = (change: (panel: Region, page: PageModel) => PageModel | void = () => undefined) => {
+    const book = exampleSheetBook();
+    const page = book.pages[0];
+    return checkPage(change(find(page, "example"), page) ?? page, book.items).join("\n");
+  };
+  const resize = (panel: Region, size: Partial<Region["rect"]>) => {
+    panel.rect = { ...panel.rect, ...size };
+    panel.ink = panel.ink.map((i): Ink => (i.kind === "outline" ? { ...i, rect: panel.rect } : i));
+  };
+  const relabel = (panel: Region, change: Partial<Extract<Ink, { kind: "text" }>>) => {
+    panel.ink = panel.ink.map((i): Ink => (i.kind === "text" ? { ...i, ...change } : i));
+  };
+
+  it("an example sheet has its panel and breaks no rule, with and without answer boxes", () => {
+    expect(examplePage()).toEqual("");
+    const open = exampleSheetBook("example-columns-2x3-open");
+    expect(open.pages.flatMap((p) => checkPage(p, open.items))).toEqual([]);
+  });
+
+  const LABEL = /"example" at .* must print its border and the label "Solution" \(12 points, weight 600, left, 6 points inside its top left corner\) only/;
+  it.each<[string, (panel: Region, page: PageModel) => PageModel | void, RegExp]>([
+    ["is missing on an example sheet", (panel, page) => ({ ...page, regions: page.regions.filter((r) => r !== panel) }), /a page of the template "example-columns-2x3" must have one example, not 0/],
+    ["stands on a sheet with no example", (_panel, page) => ({ ...page, template: "columns-2x4" }), /a page of the template "columns-2x4" must have no example, not 1/],
+    ["is there twice", (panel, page) => ({ ...page, regions: [...page.regions, panel] }), /a page of the template "example-columns-2x3" must have one example, not 2/],
+    ["is 40 points high", (panel) => resize(panel, { h: 40 }), /"example" at \(90.75, 92, 484.5 by 40\) must be 484.5 by 140 points from 90.75/],
+    ["is narrower than the live width", (panel) => resize(panel, { w: 400 }), /"example" at \(90.75, 92, 400 by 140\) must be 484.5 by 140 points from 90.75/],
+    ["stands in the spine zone", (panel) => move(panel, -10, 0), /"example" at \(80.75, 92, 484.5 by 140\) must be 484.5 by 140 points from 90.75/],
+    ["stands over the first questions", (panel) => move(panel, 0, 150), /"example" at \(90.75, 242, 484.5 by 140\) must be at least 8 points above the questions/],
+    ["stands over the instruction", (panel) => move(panel, 0, -20), /"example" at \(90.75, 72, 484.5 by 140\) must be below the instruction/],
+    ["has a label of 6 points on the right", (panel) => relabel(panel, { size: 6, align: "right" }), LABEL],
+    ["has a label of weight 400", (panel) => relabel(panel, { weight: 400 }), LABEL],
+    ["has its label lower in the panel", (panel) => { const label = panel.ink[1]; relabel(panel, { rect: { ...label.rect, y: label.rect.y + 10 } }); }, LABEL],
+    ["has another label", (panel) => sayInstead(panel, "[Sol]"), LABEL],
+    ["has no border", (panel) => { panel.ink = panel.ink.slice(1); }, LABEL],
+    ["prints more than its border and label", (panel) => { panel.ink = [...panel.ink, panel.ink[1]]; }, LABEL],
+  ])("a worked example that %s is a problem", (_name, change, wanted) => expect(examplePage(change)).toMatch(wanted));
 });

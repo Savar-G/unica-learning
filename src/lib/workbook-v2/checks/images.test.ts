@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import type { PageModel, RegionRole } from "../contract";
+import { PRINT_RULES, type PageModel, type RegionRole } from "../contract";
 import { qrSquares } from "../layout/qr";
 import { blankPage, drawPage, paint, paintInk, pagePng, pngFile, toPng, type Canvas } from "../testing/raster";
 import { goodPages } from "../testing/sample";
@@ -152,6 +152,20 @@ describe("ink that the model has and the image does not", () => {
     const outlines = (image: Uint8Array) => checkImages([bare], [image]).filter((p) => p.includes("outline"));
     expect(outlines(pagePng(front))).toEqual([]);
     expect(outlines(pagePng(bare))).toEqual(front.regions.filter((r) => r.role === "answer").map((_, i) => `Page 381: the image has no outline of "answer-${i + 1}".`));
+  });
+
+  it("a page with no answer boxes needs no outline, and its answer areas stay blank", () => {
+    const open: PageModel = { ...front, template: `${front.template}-open`, regions: front.regions.map((r) => (r.role === "answer" ? { ...r, ink: [] } : r)) };
+    const { rect } = part(open, "answer");
+    const drawn = (change: (canvas: Canvas) => unknown) => {
+      const canvas = drawPage(open);
+      change(canvas);
+      return checkImages([open], [toPng(canvas)]).join("\n");
+    };
+    const STRAY = /^Page 381: the image has ink that the model does not have, at \(\d+, \d+\) in "answer-1"\.$/m;
+    expect(drawn(() => undefined)).toEqual("");
+    expect(drawn((c) => paint(c, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: 3, h: 3 }))).toMatch(STRAY);
+    expect(drawn((c) => paintInk(c, { kind: "outline", rect, color: "black", width: PRINT_RULES.answer.outline }))).toMatch(STRAY);
   });
 
   it("a text of spaces has no ink", () => {

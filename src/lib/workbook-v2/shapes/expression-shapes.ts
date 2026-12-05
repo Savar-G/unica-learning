@@ -105,7 +105,8 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
     solveAgain(rows) {
       const row = expressionOf(rows);
       if (!row || !row.startsWith(prefix)) return null;
-      const expression = row.slice(prefix.length);
+      // The fraction slash and math minus have the same values as their inline counterparts.
+      const expression = row.slice(prefix.length).replaceAll("⁄", "/").replaceAll("−", "-");
       if (!printedExpressionFits(family, expression)) return null;
       if (family === "place-name") {
         const name = expression.at(-2) === "." ? "tenths" : expression.at(-3) === "." ? "hundredths" : "thousandths";

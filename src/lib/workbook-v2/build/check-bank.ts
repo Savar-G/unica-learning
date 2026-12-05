@@ -3,11 +3,11 @@
 // sheet that passes makes no book that cannot be printed.
 import { ShapeFault, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
 import { checkDrawing } from "../checks/drawn";
-import { flowProblems, textProblem } from "../checks/fit";
+import { flowProblems, mathProblem, textProblem } from "../checks/fit";
 import { checkItemImage } from "../checks/images";
 import { regionName } from "../checks/page-rules";
 import { checkImageFiles, checkReport } from "../checks/rendering";
-import { placeTexts } from "../checks/texts";
+import { placeTexts, type FlowInk, type MathInk, type TextInk } from "../checks/texts";
 import { IMAGE_PIXELS_PER_INCH, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
 import { TEMPLATES } from "../layout/templates";
@@ -24,6 +24,7 @@ import type { StoryBank } from "../themes/types";
 import { sheetItems } from "./items";
 import { rowTexts } from "./row-texts";
 import { eachDigit, storyCombos } from "./story-combos";
+import { notationText } from "../notation";
 
 /** How many children a level is made for before it is frozen. */
 export const BANK_SEEDS = 200;
@@ -53,7 +54,7 @@ interface Group extends Planned { owner: string }
 /** A question that is drawn alone on a small page. */
 interface Alone { owner: string; page: PageModel; slot: Region; number: number; side: Side }
 /** A text, and where each row prints it first. */
-interface Measured { ink: Ink; owners: Map<string, { name: string; side: Side }> }
+interface Measured { ink: TextInk | FlowInk | MathInk; owners: Map<string, { name: string; side: Side }> }
 
 const rowPlace = (sheet: SnapshotSheet, side: Side, rows: readonly { id: string }[]): string => `Sheet "${sheet.id}", ${side} side, row${rows.length === 1 ? "" : "s"} ${rows.map((r) => `"${r.id}"`).join(", ")}`;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -129,7 +130,7 @@ class BankCheck {
 
   /** A text to measure, one time for each size of its place. */
   private measure(owner: string, ink: Ink, name: string, side: Side): void {
-    if (ink.kind !== "text" && ink.kind !== "flow") return;
+    if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return;
     const { w, h } = ink.rect;
     const key = ink.kind === "text" ? `${ink.text}|${ink.size}|${ink.weight}|${ink.align}|${w}|${h}` : JSON.stringify({ ...ink, rect: { w, h } });
     const known = this.texts.get(key);
@@ -288,6 +289,10 @@ class BankCheck {
       for (const problem of problems) told.push([text, problem]);
     };
     for (const one of placed.texts) tell(one.region, [textProblem(one) ?? []].flat());
+    for (const one of placed.maths) {
+      const problem = mathProblem(one);
+      tell(one.region, problem ? [problem] : []);
+    }
     // A measured text stands on a page of its own: the problem names its place on the sheet, not there.
     for (const flow of placed.flows) tell(flow.region, flowProblems(flow, false));
     return { told: [...told, ...batch.flatMap((text): [Measured, string][] => (found.has(text) ? [] : [[text, "was not drawn as the model says it"]]))] };
@@ -316,7 +321,11 @@ class BankCheck {
 
   private async measureAll(all: readonly Measured[]): Promise<void> {
     const tellOne = ({ ink, owners }: Measured, problems: string[]) => {
-      for (const [owner, { name, side }] of owners) this.tell(owner, problems.map((problem) => (ink.kind === "text" ? `the text "${ink.text}" of "${name}" of the ${side} side ${problem.replace(/\.$/, "")}.` : `the flow text of "${name}" of the ${side} side: ${problem.replace(/\.$/, "")}.`)));
+      const what = ink.kind === "text" ? `the text "${ink.text}"` : ink.kind === "math" ? `the notation "${notationText(ink.notation)}"` : "the flow text";
+      for (const [owner, { name, side }] of owners) {
+        const join = ink.kind === "flow" ? ": " : " ";
+        this.tell(owner, problems.map((problem) => `${what} of "${name}" of the ${side} side${join}${problem.replace(/\.$/, "")}.`));
+      }
     };
     await this.drawBatches(all, () => 1 / TEXTS_OF_A_PAGE, async (batch) => {
       const result = await this.textProblems(batch);

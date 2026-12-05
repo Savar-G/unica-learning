@@ -10,616 +10,7 @@
     4,
     5
   ],
-  "steps": [
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith add 1x1 horizontal",
-      "kind": "no_method",
-      "words": "addition of a one-digit number and a one-digit number on one line",
-      "pages": [
-        "kumon:C:1a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith add 1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:1a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith add 2x1 vertical",
-      "kind": "no_method",
-      "words": "addition of a two-digit number and a one-digit number in columns",
-      "pages": [
-        "kumon:C:6a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith add 2x1 vertical carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of a two-digit number and a one-digit number in columns, with a carry into the tens",
-      "pages": [
-        "kumon:C:6a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith sub 3x2 vertical",
-      "kind": "no_method",
-      "words": "subtraction of a three-digit number and a two-digit number in columns",
-      "pages": [
-        "kumon:C:10a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens",
-      "kind": "no_method",
-      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds",
-      "pages": [
-        "kumon:C:10a"
-      ],
-      "hints": [],
-      "highlights": [
-        "borrowing"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 1,
-      "code": "3-1",
-      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
-      "kind": "no_method",
-      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens",
-      "pages": [
-        "kumon:C:10a"
-      ],
-      "hints": [],
-      "highlights": [
-        "borrowing"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 2,
-      "code": "3-2",
-      "step": "arith add 1x1x1 horizontal",
-      "kind": "no_method",
-      "words": "addition of three one-digit numbers on one line",
-      "pages": [
-        "kumon:C:11a",
-        "kumon:C:15a"
-      ],
-      "hints": [
-        {
-          "page": "kumon:C:11a",
-          "at": "sections[0].scaffolds[0]",
-          "kind": "number_strip"
-        }
-      ],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of three one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[0] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 2,
-      "code": "3-2",
-      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:11a",
-        "kumon:C:15a"
-      ],
-      "hints": [
-        {
-          "page": "kumon:C:11a",
-          "at": "sections[0].scaffolds[2]",
-          "kind": "number_strip"
-        }
-      ],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[2] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 2,
-      "code": "3-2",
-      "step": "arith add 1x1 horizontal",
-      "kind": "no_method",
-      "words": "addition of a one-digit number and a one-digit number on one line",
-      "pages": [
-        "kumon:C:15a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 2,
-      "code": "3-2",
-      "step": "arith add 1x1x1x1 horizontal",
-      "kind": "no_method",
-      "words": "addition of four one-digit numbers on one line",
-      "pages": [
-        "kumon:C:15a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of four one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 3,
-      "code": "3-3",
-      "step": "arith add 1x1 horizontal",
-      "kind": "no_method",
-      "words": "addition of a one-digit number and a one-digit number on one line",
-      "pages": [
-        "kumon:C:24a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 24a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 3,
-      "code": "3-3",
-      "step": "arith add 1x1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of three one-digit numbers on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:24a",
-        "kumon:C:29a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of three one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 3,
-      "code": "3-3",
-      "step": "arith add 1x1x1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of four one-digit numbers on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:24a",
-        "kumon:C:29a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of four one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 3,
-      "code": "3-3",
-      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:24a",
-        "kumon:C:29a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 3,
-      "code": "3-3",
-      "step": "arith add 1x1 horizontal carries=ones_to_tens",
-      "kind": "no_method",
-      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
-      "pages": [
-        "kumon:C:29a"
-      ],
-      "hints": [],
-      "highlights": [
-        "carrying"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 29a). Topic 3-3 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 4,
-      "code": "3-4",
-      "step": "chain step 6 horizontal",
-      "kind": "no_method",
-      "words": "a number chain that counts on by six, on one line",
-      "pages": [
-        "kumon:C:33a"
-      ],
-      "hints": [
-        {
-          "page": "kumon:C:33a",
-          "at": "sections[0].scaffolds[1]",
-          "kind": "number_strip"
-        },
-        {
-          "page": "kumon:C:33a",
-          "at": "sections[0].scaffolds[2]",
-          "kind": "number_strip"
-        },
-        {
-          "page": "kumon:C:33a",
-          "at": "sections[0].scaffolds[3]",
-          "kind": "number_strip"
-        }
-      ],
-      "highlights": [
-        "chain"
-      ],
-      "priorLevelReview": true,
-      "neededToFill": "Photograph a page of topic 3-4 with a worked example of a number chain that counts on by six, on one line, or write and approve a Unica worked example for it (questions on 33a). Look first at 33a sections[0].scaffolds[1] (number_strip); 33a sections[0].scaffolds[2] (number_strip); 33a sections[0].scaffolds[3] (number_strip): a hint is not a method. Topic 3-4 reviews an earlier level: if both founders confirm, skip this step as prior-level review instead."
-    },
-    {
-      "topic": 11,
-      "code": "3-11",
-      "step": "arith mul 3x1 vertical",
-      "kind": "no_method",
-      "words": "multiplication of a three-digit number and a one-digit number in columns",
-      "pages": [
-        "kumon:C:101a"
-      ],
-      "hints": [
-        {
-          "page": "kumon:C:101a",
-          "at": "sections[0].scaffolds",
-          "kind": "not_stated"
-        }
-      ],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-11 with a worked example of multiplication of a three-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 101a). Look first at 101a sections[0].scaffolds (not_stated): a hint is not a method."
-    },
-    {
-      "topic": 13,
-      "code": "3-13",
-      "step": "arith div 1x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:125a",
-        "kumon:C:130a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
-    },
-    {
-      "topic": 13,
-      "code": "3-13",
-      "step": "arith div 1x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a one-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:125a",
-        "kumon:C:130a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a one-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
-    },
-    {
-      "topic": 13,
-      "code": "3-13",
-      "step": "arith div 2x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:125a",
-        "kumon:C:130a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
-    },
-    {
-      "topic": 13,
-      "code": "3-13",
-      "step": "arith div 2x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:125a",
-        "kumon:C:130a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-13 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 125a, 130a)."
-    },
-    {
-      "topic": 14,
-      "code": "3-14",
-      "step": "arith div 1x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:131a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a one-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 131a)."
-    },
-    {
-      "topic": 14,
-      "code": "3-14",
-      "step": "arith div 1x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a one-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:131a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a one-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 131a)."
-    },
-    {
-      "topic": 14,
-      "code": "3-14",
-      "step": "arith div 2x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:131a",
-        "kumon:C:135a",
-        "kumon:C:140a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 131a, 135a, 140a)."
-    },
-    {
-      "topic": 14,
-      "code": "3-14",
-      "step": "arith div 2x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:131a",
-        "kumon:C:135a",
-        "kumon:C:140a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-14 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 131a, 135a, 140a)."
-    },
-    {
-      "topic": 15,
-      "code": "3-15",
-      "step": "arith div 2x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:141a",
-        "kumon:C:150a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 141a, 150a)."
-    },
-    {
-      "topic": 15,
-      "code": "3-15",
-      "step": "arith div 2x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:141a",
-        "kumon:C:145a",
-        "kumon:C:150a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-15 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 141a, 145a, 150a)."
-    },
-    {
-      "topic": 16,
-      "code": "3-16",
-      "step": "arith div 2x1 horizontal remainder=yes",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
-      "pages": [
-        "kumon:C:155a",
-        "kumon:C:160a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with a remainder, or write and approve a Unica worked example for it (questions on 155a, 160a)."
-    },
-    {
-      "topic": 16,
-      "code": "3-16",
-      "step": "arith div 2x1 horizontal remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
-      "pages": [
-        "kumon:C:155a",
-        "kumon:C:160a"
-      ],
-      "hints": [],
-      "highlights": [],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-16 with a worked example of division of a two-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 155a, 160a)."
-    },
-    {
-      "topic": 17,
-      "code": "3-17",
-      "step": "arith div 2x1 bracket remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
-      "pages": [
-        "kumon:C:165a",
-        "kumon:C:170a"
-      ],
-      "hints": [],
-      "highlights": [
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-17 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 165a, 170a)."
-    },
-    {
-      "topic": 18,
-      "code": "3-18",
-      "step": "arith div 2x1 bracket remainder=no",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
-      "pages": [
-        "kumon:C:175a",
-        "kumon:C:180a"
-      ],
-      "hints": [],
-      "highlights": [
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 175a, 180a)."
-    },
-    {
-      "topic": 18,
-      "code": "3-18",
-      "step": "arith div 2x1 bracket remainder=yes",
-      "kind": "no_method",
-      "words": "division of a two-digit number and a one-digit number in a division bracket, with a remainder",
-      "pages": [
-        "kumon:C:175a",
-        "kumon:C:180a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder",
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-18 with a worked example of division of a two-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 175a, 180a)."
-    },
-    {
-      "topic": 19,
-      "code": "3-19",
-      "step": "arith div 3x1 bracket remainder=no",
-      "kind": "no_method",
-      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
-      "pages": [
-        "kumon:C:185a",
-        "kumon:C:190a"
-      ],
-      "hints": [],
-      "highlights": [
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-19 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 185a, 190a)."
-    },
-    {
-      "topic": 20,
-      "code": "3-20",
-      "step": "arith div 3x1 bracket remainder=no",
-      "kind": "no_method",
-      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
-      "pages": [
-        "kumon:C:191a",
-        "kumon:C:195a",
-        "kumon:C:200a"
-      ],
-      "hints": [],
-      "highlights": [
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with no remainder, or write and approve a Unica worked example for it (questions on 191a, 195a, 200a)."
-    },
-    {
-      "topic": 20,
-      "code": "3-20",
-      "step": "arith div 3x1 bracket remainder=yes",
-      "kind": "no_method",
-      "words": "division of a three-digit number and a one-digit number in a division bracket, with a remainder",
-      "pages": [
-        "kumon:C:200a"
-      ],
-      "hints": [],
-      "highlights": [
-        "remainder",
-        "long_division"
-      ],
-      "priorLevelReview": false,
-      "neededToFill": "Photograph a page of topic 3-20 with a worked example of division of a three-digit number and a one-digit number in a division bracket, with a remainder, or write and approve a Unica worked example for it (questions on 200a)."
-    }
-  ],
+  "steps": [],
   "filled": [
     {
       "topic": 6,
@@ -901,6 +292,17 @@
     {
       "topic": 11,
       "code": "3-11",
+      "step": "arith mul 3x1 vertical",
+      "words": "multiplication of a three-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:101a"
+      ],
+      "example": "3-11.7",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 11,
+      "code": "3-11",
       "step": "arith mul 3x1 vertical carries=ones_to_tens",
       "words": "multiplication of a three-digit number and a one-digit number in columns, with a carry into the tens",
       "pages": [
@@ -1030,6 +432,533 @@
       ],
       "example": "3-12.6",
       "approvedOn": "2026-11-30"
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "example": "3-13.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "words": "division of a one-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "example": "3-13.2",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "example": "3-13.3",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 13,
+      "code": "3-13",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:125a",
+        "kumon:C:130a"
+      ],
+      "example": "3-13.4",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "words": "division of a one-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:131a"
+      ],
+      "example": "3-14.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "words": "division of a one-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:131a"
+      ],
+      "example": "3-14.2",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:131a",
+        "kumon:C:135a",
+        "kumon:C:140a"
+      ],
+      "example": "3-14.3",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 14,
+      "code": "3-14",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:131a",
+        "kumon:C:135a",
+        "kumon:C:140a"
+      ],
+      "example": "3-14.4",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:141a",
+        "kumon:C:150a"
+      ],
+      "example": "3-15.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 15,
+      "code": "3-15",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:141a",
+        "kumon:C:145a",
+        "kumon:C:150a"
+      ],
+      "example": "3-15.2",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "words": "division of a two-digit number and a one-digit number on one line, with a remainder",
+      "pages": [
+        "kumon:C:155a",
+        "kumon:C:160a"
+      ],
+      "example": "3-16.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 16,
+      "code": "3-16",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "words": "division of a two-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:C:155a",
+        "kumon:C:160a"
+      ],
+      "example": "3-16.2",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 17,
+      "code": "3-17",
+      "step": "arith div 2x1 bracket remainder=no",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:165a",
+        "kumon:C:170a"
+      ],
+      "example": "3-17.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "step": "arith div 2x1 bracket remainder=no",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:175a",
+        "kumon:C:180a"
+      ],
+      "example": "3-18.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 18,
+      "code": "3-18",
+      "step": "arith div 2x1 bracket remainder=yes",
+      "words": "division of a two-digit number and a one-digit number in a division bracket, with a remainder",
+      "pages": [
+        "kumon:C:175a",
+        "kumon:C:180a"
+      ],
+      "example": "3-18.2",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 19,
+      "code": "3-19",
+      "step": "arith div 3x1 bracket remainder=no",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:185a",
+        "kumon:C:190a"
+      ],
+      "example": "3-19.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "step": "arith div 3x1 bracket remainder=no",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with no remainder",
+      "pages": [
+        "kumon:C:191a",
+        "kumon:C:195a",
+        "kumon:C:200a"
+      ],
+      "example": "3-20.1",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "topic": 20,
+      "code": "3-20",
+      "step": "arith div 3x1 bracket remainder=yes",
+      "words": "division of a three-digit number and a one-digit number in a division bracket, with a remainder",
+      "pages": [
+        "kumon:C:200a"
+      ],
+      "example": "3-20.2",
+      "approvedOn": "2026-12-05"
+    }
+  ],
+  "skipped": [
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:1a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:1a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 1a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 2x1 vertical",
+      "kind": "no_method",
+      "words": "addition of a two-digit number and a one-digit number in columns",
+      "pages": [
+        "kumon:C:6a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith add 2x1 vertical carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a two-digit number and a one-digit number in columns, with a carry into the tens",
+      "pages": [
+        "kumon:C:6a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of addition of a two-digit number and a one-digit number in columns, with a carry into the tens, or write and approve a Unica worked example for it (questions on 6a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [
+        "borrowing"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 1,
+      "code": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "kind": "no_method",
+      "words": "subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens",
+      "pages": [
+        "kumon:C:10a"
+      ],
+      "hints": [],
+      "highlights": [
+        "borrowing"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-1 with a worked example of subtraction of a three-digit number and a two-digit number in columns, with a borrow from the hundreds and from the tens, or write and approve a Unica worked example for it (questions on 10a). Topic 3-1 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of three one-digit numbers on one line",
+      "pages": [
+        "kumon:C:11a",
+        "kumon:C:15a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:11a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of three one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[0] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:11a",
+        "kumon:C:15a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:11a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 11a, 15a). Look first at 11a sections[0].scaffolds[2] (number_strip): a hint is not a method. Topic 3-2 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:15a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 2,
+      "code": "3-2",
+      "step": "arith add 1x1x1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of four one-digit numbers on one line",
+      "pages": [
+        "kumon:C:15a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-2 with a worked example of addition of four one-digit numbers on one line, or write and approve a Unica worked example for it (questions on 15a). Topic 3-2 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1 horizontal",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line",
+      "pages": [
+        "kumon:C:24a"
+      ],
+      "hints": [],
+      "highlights": [],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, or write and approve a Unica worked example for it (questions on 24a). Topic 3-3 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of three one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of three one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of four one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of four one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of five one-digit numbers on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:24a",
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of five one-digit numbers on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 24a, 29a). Topic 3-3 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 3,
+      "code": "3-3",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "kind": "no_method",
+      "words": "addition of a one-digit number and a one-digit number on one line, with a carry into the tens",
+      "pages": [
+        "kumon:C:29a"
+      ],
+      "hints": [],
+      "highlights": [
+        "carrying"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-3 with a worked example of addition of a one-digit number and a one-digit number on one line, with a carry into the tens, or write and approve a Unica worked example for it (questions on 29a). Topic 3-3 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
+    },
+    {
+      "topic": 4,
+      "code": "3-4",
+      "step": "chain step 6 horizontal",
+      "kind": "no_method",
+      "words": "a number chain that counts on by six, on one line",
+      "pages": [
+        "kumon:C:33a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "number_strip"
+        },
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "number_strip"
+        },
+        {
+          "page": "kumon:C:33a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "number_strip"
+        }
+      ],
+      "highlights": [
+        "chain"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Photograph a page of topic 3-4 with a worked example of a number chain that counts on by six, on one line, or write and approve a Unica worked example for it (questions on 33a). Look first at 33a sections[0].scaffolds[1] (number_strip); 33a sections[0].scaffolds[2] (number_strip); 33a sections[0].scaffolds[3] (number_strip): a hint is not a method. Topic 3-4 reviews an earlier level: Cedric can confirm skipping this step.",
+      "confirmedOn": "2026-11-30"
     }
   ],
   "openers": [
@@ -3440,9 +3369,10 @@
     }
   ],
   "counts": {
-    "noMethod": 36,
+    "noMethod": 0,
     "stepNotKnown": 0,
-    "filled": 36,
+    "filled": 55,
+    "skipped": 17,
     "openers": 5,
     "aSides": 138,
     "bSides": 200
