@@ -18,6 +18,8 @@ import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
+import { lineModelFacts } from "./registrations/line-model";
+import { verticalLineFacts } from "./registrations/line-vertical";
 import { lineGridRegistration } from "./registrations/graph-line-grid";
 import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
@@ -109,6 +111,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineGridRegistration,
   lineSlopeRegistration,
   lineEquationRegistration,
+  lineModelFacts,
+  verticalLineFacts,
   parabolaGridRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
