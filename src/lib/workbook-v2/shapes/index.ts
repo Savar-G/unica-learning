@@ -40,6 +40,7 @@ import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
+import { polynomialRemainder } from "./polynomial-remainder";
 import { linearEquation } from "./linear-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
@@ -125,4 +126,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   triangleDistance,
   quadraticFormula,
   quadraticFactor,
+  polynomialRemainder,
 ]);

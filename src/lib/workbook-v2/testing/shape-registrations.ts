@@ -52,6 +52,7 @@ import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
+import { polynomialRemainderFacts } from "./registrations/poly-remainder";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
@@ -131,4 +132,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   triangleDistanceFacts,
   quadraticFormulaFacts,
   quadraticFactorFacts,
+  polynomialRemainderFacts,
 ];
