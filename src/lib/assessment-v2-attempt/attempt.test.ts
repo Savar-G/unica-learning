@@ -9,7 +9,8 @@ const { fakeAttemptsDb, frozenBank, importAndFreeze, levelIdOf, markedDb, reorde
 const { computeAttemptV2Flags } = await import("./flags");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
-const { readAttemptRoute, startAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
+const { DEFAULT_PLACEMENT_RULES } = await import("@/lib/assessment-v2");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { assessmentV2Mode, assessmentV2Open } = await import("./switch");
@@ -265,7 +266,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const response = await startAttemptRoute(post({ grade: 5 }), open, deps);
     expect(response.status).toBe(201);
     const body = await response.json();
-    expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token"]);
+    expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "questionsLeft", "resumeUntil", "status", "token"]);
     const row = attemptRow(body.attemptId);
     // A column named for a name or an email may hold only a number (resume_email_count), never text.
     expect(Object.entries(row).filter(([key, value]) => /name|email/i.test(key) && typeof value !== "number")).toEqual([]);
@@ -296,6 +297,25 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(text).not.toMatch(/flags|"boxes"/);
     if (next.status === "in_progress") expect(JSON.stringify(next)).not.toContain(JSON.stringify(ladder.answers[next.question.question.id].boxes));
     expect((await submitAnswerRoute(post({ questionId, boxes: ["1"], timeMs: 4000 }, { "x-attempt-token": started.token }), id, open, deps)).status).toBe(409);
+  });
+
+  it("opens a resume link's attempt on the server only through the gate, with about how many questions are left", async () => {
+    const closed = async () => ({ open: false, parentId: null });
+    const open = async () => ({ open: true, parentId: null });
+    const linkDeps = () => ({ ...deps(), newToken: generateAttemptToken });
+    const started = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
+    if (!started.ok) throw new Error(started.message);
+    const net = DEFAULT_PLACEMENT_RULES.safetyNetQuestions;
+    expect(started.questionsLeft).toBe(net);
+    const link = new URLSearchParams({ attempt: started.attemptId, token: started.token });
+    expect(await resumePageState(link, closed, linkDeps)).toBeNull();
+    expect(await resumePageState(link, open, linkDeps)).toEqual({ kind: "test", attemptId: started.attemptId, token: started.token, view: expect.objectContaining({ status: "in_progress", answeredCount: 0, questionsLeft: net }) });
+    const ladder = await pinned(store, started.attemptId);
+    const questionId = started.question.question.id;
+    const next = await submitAttemptAnswer({ attemptId: started.attemptId, token: started.token, questionId, boxes: boxesFor(ladder, questionId, () => true), timeMs: 5000, ...linkDeps() });
+    expect(next.ok && next.view).toMatchObject({ status: "in_progress", answeredCount: 1, questionsLeft: net - 1 });
+    expect(await resumePageState(new URLSearchParams({ attempt: started.attemptId, token: generateAttemptToken() }), open, linkDeps)).toEqual({ kind: "missing" });
+    expect(await resumePageState(new URLSearchParams({ attempt: started.attemptId }), open, linkDeps)).toEqual({ kind: "missing" });
   });
 });
 

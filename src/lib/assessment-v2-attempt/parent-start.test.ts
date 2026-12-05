@@ -108,7 +108,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
       const started = await start(childId);
       if (!started.ok) throw new Error(started.message);
       expect(started).toMatchObject({ resumed: false, childId, grade, status: "in_progress", answeredCount: 0, reportOnly: false, resumeUntil: new Date(T0 + 24 * HOUR).toISOString() });
-      expect(Object.keys(started).sort()).toEqual(["answeredCount", "attemptId", "childId", "grade", "ok", "question", "reportOnly", "resumeUntil", "resumed", "status"]);
+      expect(Object.keys(started).sort()).toEqual(["answeredCount", "attemptId", "childId", "grade", "ok", "question", "questionsLeft", "reportOnly", "resumeUntil", "resumed", "status"]);
       const row = (await store.readAttempt(started.attemptId))!.attempt;
       expect(row).toMatchObject({ parentId: parent, childId, claimedAt: row.startedAt, reportOnly: false, status: "in_progress", grade });
       expect(row.accessTokenHash).toMatch(/^[0-9a-f]{64}$/);

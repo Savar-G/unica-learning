@@ -1,5 +1,5 @@
 // Rebuilds an attempt's engine state from its pinned ladder, its pinned rules and its stored answers, in order.
-import { answer, next, start, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
+import { answer, next, start, type PlacementRules, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import type { LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { AttemptV2AnswerRow, AttemptV2Row, PublicQuestionV2 } from "./types";
 
@@ -31,3 +31,9 @@ export function publicQuestion(step: ServedQuestion, read: LadderInput): PublicQ
     lowestTerms: key.lowestTerms,
   };
 }
+
+/**
+ * About how many questions are left, for the child's progress bar: the questions before the safety net of the pinned
+ * rules, and at least 1 while the test is open. The engine can stop sooner (most tests do), never much later.
+ */
+export const questionsLeftOf = (rules: PlacementRules, answeredCount: number): number => Math.max(1, rules.safetyNetQuestions - answeredCount);

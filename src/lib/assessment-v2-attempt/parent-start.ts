@@ -7,6 +7,7 @@
 // it never changes where Workbook 1 starts.
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ParentStartV2Store } from "./parent-start-store";
+import { questionsLeftOf } from "./replay";
 import { isV2Grade, prepareAttempt, readAttempt, refuse } from "./service";
 import { V2_MAX_GRADE, V2_MIN_GRADE, type AttemptV2Outcome, type AttemptV2View } from "./types";
 
@@ -39,7 +40,7 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
   if (started.status === "not_found") return refuse("not_found", "No child was found.");
   if (started.status === "created") {
     return {
-      ok: true, status: "in_progress", attemptId: started.attemptId, grade: child.grade, answeredCount: 0, resumeUntil: attempt.resumeUntil, question,
+      ok: true, status: "in_progress", attemptId: started.attemptId, grade: child.grade, answeredCount: 0, questionsLeft: questionsLeftOf(attempt.rules, 0), resumeUntil: attempt.resumeUntil, question,
       resumed: false, childId, reportOnly: started.reportOnly,
     };
   }

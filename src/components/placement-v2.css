@@ -1,0 +1,313 @@
+/* The child's v2 placement test (UNI-321), rebuilt from the approved UNI-320 design "r4-final".
+   White Desk (Start, Rules, End): white page, content centred on both axes. Spotlight (questions): open white stage,
+   one-row answer pad. Every selector starts with .pv2-. Tokens come from [data-look="warm"] (src/ds/styles/warm.css).
+   Phone: under 700px wide. Hover styles only for a fine pointer; reduced motion keeps fades and drops movement (D10). */
+
+.pv2-root {
+  --pv2-btn: #2b2622;
+  --pv2-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --pv2-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: #ffffff;
+  color: var(--ink);
+  font: 400 17px/1.55 var(--sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+.pv2-root *, .pv2-root *::before, .pv2-root *::after { box-sizing: border-box; }
+.pv2-root :where(h1, p, ol, fieldset) { margin: 0; }
+.pv2-root :where(button, input) { font-family: inherit; }
+.pv2-root :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+.pv2-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- shared ---------- */
+.pv2-mark { display: inline-flex; align-items: center; gap: 8px; font: 500 18px/1 var(--sans); letter-spacing: -0.03em; white-space: nowrap; }
+.pv2-mark b { width: 9px; height: 9px; background: var(--accent); flex: none; }
+.pv2-eyebrow { display: inline-flex; align-items: center; gap: 9px; font: 500 12px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.pv2-eyebrow::before { content: ""; width: 9px; height: 9px; background: var(--accent); flex: none; }
+.pv2-num { font: 500 12.5px/1.8 var(--mono); color: var(--ink-3); }
+.pv2-error { color: var(--warn-text, #b8410f); font-size: 15px; line-height: 1.4; }
+
+.pv2-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 13px 22px;
+  border: 1px solid var(--pv2-btn); border-radius: 10px; background: var(--pv2-btn); color: #ffffff; cursor: pointer;
+  font: 500 16px/1.1 var(--sans); text-decoration: none;
+  transition: background 140ms var(--pv2-ease), border-color 140ms var(--pv2-ease), transform 160ms var(--pv2-ease), opacity 150ms var(--pv2-ease);
+}
+.pv2-btn:active:not(:disabled) { transform: scale(0.97); }
+.pv2-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pv2-btn-full { width: 100%; }
+.pv2-btn-sm { min-height: 48px; padding: 0 18px; font-size: 15px; border-radius: 8px; }
+.pv2-quiet {
+  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: 400 13.5px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap;
+}
+.pv2-input {
+  width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid #d4d4d8; border-radius: 8px; background: #ffffff;
+  font: 400 16px/1.3 var(--sans); color: var(--ink);
+}
+.pv2-input::placeholder { color: var(--ink-3); }
+.pv2-input-sm { min-height: 48px; }
+.pv2-grain {
+  background:
+    var(--noise),
+    radial-gradient(50% 62% at 16% 24%, var(--g1), transparent 72%),
+    radial-gradient(48% 58% at 86% 20%, var(--g2), transparent 72%),
+    radial-gradient(52% 62% at 72% 88%, var(--g3), transparent 74%),
+    radial-gradient(42% 52% at 14% 90%, var(--g4), transparent 74%),
+    var(--base);
+  background-blend-mode: overlay, normal, normal, normal, normal, normal;
+  background-size: 220px, 125% 125%, 125% 125%, 125% 125%, 125% 125%, auto;
+}
+
+/* ---------- White Desk: Start, Rules, End ---------- */
+.pv2-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  height: 60px; padding: 0 28px; flex: none; border-bottom: 1px solid var(--line);
+}
+.pv2-top-left { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
+.pv2-top-meta { font: 400 14px/1.2 var(--sans); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv2-desk-main {
+  flex: 1 1 auto; width: 100%; margin: 0 auto; display: grid; align-items: center; align-content: center;
+  padding: clamp(24px, 3.6vw, 44px) 28px clamp(48px, 6vw, 88px); gap: clamp(28px, 4vw, 56px);
+}
+.pv2-h1 { font: 300 clamp(34px, 3.8vw, 52px)/1.05 var(--sans); letter-spacing: -0.035em; }
+.pv2-hl { position: relative; display: inline-block; z-index: 0; }
+.pv2-hl::before {
+  content: ""; position: absolute; left: -3px; right: -3px; bottom: 0.08em; height: 0.34em; border-radius: 2px; z-index: -1;
+  background: var(--noise), var(--sun); background-blend-mode: overlay, normal; background-size: 220px, auto;
+}
+.pv2-lead { font: 400 17px/1.5 var(--sans); color: var(--ink-2); max-width: 38ch; }
+.pv2-field { display: flex; flex-direction: column; gap: 8px; }
+.pv2-label { font: 500 13.5px/1.2 var(--sans); }
+
+.pv2-start { max-width: 1140px; grid-template-columns: 1.12fr 0.88fr; }
+.pv2-solo { max-width: 560px; grid-template-columns: minmax(0, 1fr); }
+.pv2-start-form { display: flex; flex-direction: column; gap: 20px; max-width: 500px; }
+.pv2-grades { border: 0; padding: 0; min-width: 0; }
+.pv2-grades legend { padding: 0; margin-bottom: 8px; }
+.pv2-grade-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.pv2-grade {
+  min-height: 48px; border: 1px solid #d4d4d8; border-radius: 10px; background: #ffffff; color: var(--ink); cursor: pointer;
+  font: 500 16px/1 var(--sans); font-variant-numeric: tabular-nums;
+  transition: background 120ms var(--pv2-ease), border-color 120ms var(--pv2-ease), transform 160ms var(--pv2-ease);
+}
+.pv2-grade:active { transform: scale(0.97); }
+.pv2-grade[aria-checked="true"] { background: var(--pv2-btn); border-color: var(--pv2-btn); color: #ffffff; }
+.pv2-start-actions { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.pv2-device-note { display: inline-flex; align-items: center; gap: 8px; font: 400 14px/1.4 var(--sans); color: var(--ink-2); }
+.pv2-expect { border-radius: 16px; padding: 26px; }
+.pv2-expect-sheet {
+  display: flex; flex-direction: column; gap: 20px; padding: 24px; border: 1px solid rgba(12, 12, 14, 0.08); border-radius: 12px;
+  background: #ffffff; box-shadow: 0 18px 38px -26px rgba(12, 12, 14, 0.45);
+}
+.pv2-expect-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.pv2-expect-grade { font: 400 14px/1.2 var(--sans); color: var(--ink-3); }
+.pv2-expect-eq {
+  display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; border: 1px solid var(--line-soft); border-radius: 10px;
+  font: 300 32px/1 var(--sans); font-variant-numeric: tabular-nums;
+}
+.pv2-expect-eq > span:not(.pv2-sample-frac):not(.pv2-expect-box) { color: var(--ink-3); }
+.pv2-sample-frac { display: inline-grid; justify-items: center; gap: 6px; font-size: 0.7em; }
+.pv2-sample-frac i { display: block; width: 100%; min-width: 1.1em; height: 3px; border-radius: 2px; background: var(--ink); }
+.pv2-expect-box {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 2px solid var(--sky); border-radius: 8px;
+  background: rgba(91, 141, 239, 0.06); color: var(--sky); font: 400 18px/1 var(--mono);
+}
+.pv2-steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.pv2-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: baseline; }
+.pv2-steps strong { display: block; font: 500 15px/1.3 var(--sans); }
+.pv2-steps span:not(.pv2-num) { display: block; font: 400 13.5px/1.4 var(--sans); color: var(--ink-2); }
+
+.pv2-rules { max-width: 1080px; grid-template-columns: 0.85fr 1.15fr; gap: clamp(28px, 4.5vw, 64px); }
+.pv2-rules-intro { display: flex; flex-direction: column; gap: 16px; }
+.pv2-rules-card {
+  display: flex; flex-direction: column; gap: 22px; padding: 28px 30px; border: 1px solid var(--line); border-radius: 16px;
+  background: #ffffff; box-shadow: 0 2px 6px rgba(43, 38, 34, 0.03);
+}
+.pv2-rules-list { list-style: none; padding: 0; display: flex; flex-direction: column; }
+.pv2-rules-row { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: start; padding: 18px 0; }
+.pv2-rules-row:first-child { padding-top: 2px; }
+.pv2-rules-row + .pv2-rules-row { border-top: 1px solid var(--line-soft); }
+.pv2-rules-row p { font: 400 18px/1.55 var(--sans); }
+
+.pv2-end { max-width: 640px; grid-template-columns: minmax(0, 1fr); }
+.pv2-end-card {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 18px;
+  min-height: 360px; padding: clamp(28px, 3.4vw, 40px); border-radius: 20px;
+}
+.pv2-check {
+  display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 50%;
+  background: #ffffff; color: var(--leaf); box-shadow: 0 10px 24px -12px rgba(12, 12, 14, 0.35);
+}
+.pv2-end-title { font: 300 clamp(38px, 3.8vw, 52px)/1.05 var(--sans); letter-spacing: -0.035em; }
+.pv2-end-copy { font: 400 17px/1.5 var(--sans); max-width: 30ch; }
+
+/* ---------- Spotlight: a question ---------- */
+.pv2-spot, .pv2-keys { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.pv2-spot-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; height: 68px; padding: 0 36px; flex: none; }
+.pv2-spot-center { display: flex; justify-content: center; }
+.pv2-stage {
+  flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 20px; min-width: 0; padding: 12px 24px 24px; text-align: center;
+}
+.pv2-question {
+  max-width: 22ch; font: 300 clamp(40px, 5vw, 72px)/1.15 var(--sans); letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere;
+}
+.pv2-question-note { font-size: 18px; line-height: 1.4; color: var(--ink-2); }
+.pv2-answer { display: flex; justify-content: center; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
+.pv2-frac { display: inline-grid; justify-items: center; align-items: center; gap: 10px; }
+.pv2-bar { display: block; width: calc(100% + 16px); height: 3px; border-radius: 2px; background: var(--ink); }
+.pv2-rem { display: inline-flex; align-items: center; gap: 14px; }
+.pv2-rem-r { font: 400 0.5em/1 var(--sans); color: var(--ink-2); letter-spacing: 0.02em; }
+.pv2-box {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 120px; height: 96px; padding: 0 16px;
+  border: 2px solid var(--line); border-radius: 18px; background: #ffffff; color: var(--ink); cursor: pointer;
+  font: 400 56px/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  transition: border-color 120ms, box-shadow 180ms var(--pv2-ease);
+}
+.pv2-frac .pv2-box { min-width: 112px; height: 84px; font-size: 48px; }
+.pv2-box.is-on { border: 3px solid var(--sky); box-shadow: 0 0 0 5px rgba(91, 141, 239, 0.14); }
+.pv2-box:focus-visible { outline-offset: 5px; }
+.pv2-caret { display: inline-block; width: 2px; height: 0.82em; margin-left: 3px; background: var(--sky); animation: pv2-blink 1.05s steps(1) infinite; }
+@keyframes pv2-blink { 50% { opacity: 0; } }
+.pv2-hint { display: inline-flex; align-items: center; gap: 8px; font: 400 13px/1.3 var(--mono); color: var(--ink-2); }
+.pv2-hint i { width: 8px; height: 8px; border-radius: 50%; background: var(--sky); flex: none; }
+.pv2-hint b { font-weight: 500; color: var(--ink); }
+
+/* Progress look "c": 12 dots and "N questions left", dots and words in one colour (D8). */
+.pv2-progress { display: inline-flex; align-items: center; gap: 12px; color: var(--ink-2); }
+.pv2-dots { display: flex; align-items: center; gap: 7px; }
+.pv2-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: background 200ms; }
+.pv2-dots i.is-done { background: currentColor; }
+.pv2-dots i.is-current { width: 11px; height: 11px; background: #ffffff; box-shadow: 0 0 0 2.5px currentColor; }
+.pv2-left { font: 400 13px/1 var(--mono); white-space: nowrap; }
+
+/* The answer pad: one row on a wide screen. */
+.pv2-pad {
+  display: grid; gap: 8px; align-self: center; width: min(1092px, calc(100% - 32px)); margin: 0 auto 8px; padding: 12px;
+  grid-template-columns: repeat(10, minmax(0, 1fr)) 10px repeat(3, minmax(0, 1fr)) minmax(150px, 2.6fr);
+  grid-template-areas: "k1 k2 k3 k4 k5 k6 k7 k8 k9 k0 . kneg kdot kdel ksub";
+  border: 1px solid var(--line); border-radius: 22px; background: #ffffff;
+  box-shadow: 0 28px 48px -30px rgba(12, 12, 14, 0.38), 0 1px 2px rgba(12, 12, 14, 0.04);
+}
+.pv2-k1 { grid-area: k1; } .pv2-k2 { grid-area: k2; } .pv2-k3 { grid-area: k3; } .pv2-k4 { grid-area: k4; } .pv2-k5 { grid-area: k5; }
+.pv2-k6 { grid-area: k6; } .pv2-k7 { grid-area: k7; } .pv2-k8 { grid-area: k8; } .pv2-k9 { grid-area: k9; } .pv2-k0 { grid-area: k0; }
+.pv2-kdot { grid-area: kdot; } .pv2-kneg { grid-area: kneg; } .pv2-kdel { grid-area: kdel; } .pv2-submit { grid-area: ksub; }
+.pv2-key {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 60px;
+  border: 1px solid transparent; border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer;
+  font: 400 26px/1 var(--sans); font-variant-numeric: tabular-nums; touch-action: manipulation; user-select: none;
+  transition: background 100ms, transform 160ms var(--pv2-ease);
+}
+.pv2-key:active { transform: scale(0.97); background: var(--line-soft); }
+.pv2-kdot, .pv2-kneg, .pv2-kdel { color: var(--ink-2); }
+.pv2-kdel { font-size: 22px; }
+.pv2-kneg { position: relative; }
+.pv2-kneg::before { content: ""; position: absolute; left: -14px; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
+.pv2-submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border: 0; border-radius: 14px;
+  background: var(--pv2-btn); color: #ffffff; cursor: pointer; font: 500 18px/1 var(--sans);
+  transition: background 150ms, transform 160ms var(--pv2-ease), opacity 150ms;
+}
+.pv2-submit:active:not(:disabled) { transform: scale(0.97); }
+.pv2-submit:disabled { opacity: 0.36; cursor: not-allowed; }
+.pv2-under { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
+
+/* Finish later */
+.pv2-later { position: relative; display: inline-flex; }
+.pv2-link {
+  min-height: 44px; padding: 0 2px; border: 0; background: none; cursor: pointer; font: 400 13.5px/1.3 var(--mono); color: var(--ink-2);
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 5px;
+}
+.pv2-link[aria-expanded="true"] { color: var(--ink); text-decoration-color: var(--ink-3); }
+.pv2-pop {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 16px;
+  transform: translateX(-50%); border: 1px solid var(--line); border-radius: 12px; background: #ffffff; text-align: left;
+  box-shadow: 0 24px 48px -24px rgba(12, 12, 14, 0.35), 0 2px 6px rgba(12, 12, 14, 0.06);
+  animation: pv2-fade 200ms var(--pv2-ease) both;
+}
+.pv2-pop form { display: grid; gap: 10px; }
+.pv2-pop-label { font-size: 14.5px; line-height: 1.4; color: var(--ink-2); }
+.pv2-pop-row { display: flex; gap: 8px; }
+.pv2-pop-row .pv2-input { flex: 1 1 auto; min-width: 0; }
+.pv2-pop-sent { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; line-height: 1.45; }
+.pv2-pop-sent i { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--leaf); flex: none; }
+
+/* ---------- hover: only for a fine pointer, never on touch (D10) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .pv2-btn:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); transform: translateY(-1px); }
+  .pv2-quiet:hover { color: var(--ink); background: var(--soft); }
+  .pv2-input:hover { border-color: var(--ink-3); }
+  .pv2-grade:hover:not([aria-checked="true"]) { border-color: var(--ink); background: var(--soft); }
+  .pv2-box:hover:not(.is-on) { border-color: var(--ink-3); }
+  .pv2-key:hover { background: var(--line-soft); }
+  .pv2-submit:hover:not(:disabled) { background: var(--ink); }
+  .pv2-link:hover { color: var(--ink); text-decoration-color: var(--ink-3); }
+}
+
+/* ---------- motion (D10): enter 250 ms, question change 180 ms, press 0.97 over 160 ms ---------- */
+@keyframes pv2-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes pv2-q { from { opacity: 0; transform: translateY(4px); } }
+@keyframes pv2-pop-in { from { opacity: 0; transform: scale(0.8); } }
+@keyframes pv2-fade { from { opacity: 0; } }
+.pv2-enter { animation: pv2-in 250ms var(--pv2-ease) both; }
+.pv2-q-in { animation: pv2-q 180ms var(--pv2-ease) both; }
+.pv2-end-card { animation: pv2-in 250ms var(--pv2-ease) both; }
+.pv2-end-card .pv2-check { animation: pv2-pop-in 400ms var(--pv2-spring) 60ms both; }
+.pv2-end-title, .pv2-end-copy { animation: pv2-in 250ms var(--pv2-ease) 120ms both; }
+@media (prefers-reduced-motion: reduce) {
+  .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy { animation: pv2-fade 150ms linear both; }
+  .pv2-q-in { animation: pv2-fade 120ms linear both; }
+  .pv2-btn:active, .pv2-grade:active, .pv2-key:active, .pv2-submit:active { transform: none; }
+  .pv2-btn:hover:not(:disabled) { transform: none; }
+}
+
+/* ---------- phone (under 700px) ---------- */
+@media (max-width: 700px) {
+  .pv2-desk-only, .pv2-rules-kbd { display: none; }
+  .pv2-top { height: auto; min-height: 50px; padding: 8px 16px; }
+  .pv2-mark { font-size: 16px; }
+  .pv2-start, .pv2-rules, .pv2-end, .pv2-solo { grid-template-columns: minmax(0, 1fr); padding: 18px 16px 28px; gap: 18px; }
+  .pv2-h1 { font-size: 34px; }
+  .pv2-rules-card { padding: 22px 20px; }
+  .pv2-rules-row p { font-size: 16.5px; }
+  .pv2-end-card { min-height: 0; }
+  .pv2-end-title { font-size: 34px; }
+
+  /* The progress row sits under the logo so "18 questions left" fits (D8). */
+  .pv2-spot-top { grid-template-columns: minmax(0, 1fr); height: auto; padding: 12px 16px 6px; gap: 10px; }
+  .pv2-spot-center { justify-content: flex-start; }
+  .pv2-spot-top > span:last-child { display: none; }
+  .pv2-progress { gap: 8px; }
+  .pv2-dots { gap: 5px; }
+  .pv2-dots i { width: 7px; height: 7px; }
+  .pv2-dots i.is-current { width: 9px; height: 9px; }
+  .pv2-left { font-size: 11px; }
+
+  .pv2-stage { gap: 12px; padding: 8px 16px 12px; }
+  .pv2-question { font-size: 34px; }
+  .pv2-question-note { font-size: 16px; }
+  .pv2-answer { font-size: 44px; }
+  .pv2-box { min-width: 72px; height: 62px; font-size: 34px; border-radius: 12px; padding: 0 12px; }
+  .pv2-frac .pv2-box { min-width: 66px; height: 54px; font-size: 30px; }
+  .pv2-box.is-on { box-shadow: 0 0 0 3px rgba(91, 141, 239, 0.14); }
+  .pv2-rem { gap: 10px; }
+
+  .pv2-pad {
+    width: 100%; margin: 0; padding: 12px 16px 4px; gap: 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+    box-shadow: 0 -12px 24px -20px rgba(12, 12, 14, 0.25);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-areas: "k1 k2 k3 k4 k5" "k6 k7 k8 k9 k0" "kneg kdot kdel ksub ksub";
+  }
+  .pv2-kneg::before { display: none; }
+  .pv2-key, .pv2-submit { min-height: 52px; font-size: 24px; border-radius: 12px; }
+  .pv2-submit { font-size: 17px; }
+  .pv2-under { min-height: 48px; padding: 0 16px 8px; }
+}

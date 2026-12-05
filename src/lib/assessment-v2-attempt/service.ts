@@ -8,7 +8,7 @@ import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbo
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
-import { publicQuestion, replayAttempt } from "./replay";
+import { publicQuestion, questionsLeftOf, replayAttempt } from "./replay";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
@@ -39,7 +39,7 @@ export interface StartDeps extends Deps { newSeed: () => number; newToken: () =>
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
 export interface Caller { attemptId: string; token?: string | null; parentId?: string | null }
 
-export interface StartedV2 { attemptId: string; token: string; grade: number; status: "in_progress"; resumeUntil: string; answeredCount: 0; question: PublicQuestionV2 }
+export interface StartedV2 { attemptId: string; token: string; grade: number; status: "in_progress"; resumeUntil: string; answeredCount: 0; questionsLeft: number; question: PublicQuestionV2 }
 
 export const isV2Grade = (grade: unknown): grade is number => typeof grade === "number" && Number.isInteger(grade) && grade >= V2_MIN_GRADE && grade <= V2_MAX_GRADE;
 
@@ -67,7 +67,7 @@ export async function startAnonymousAttempt(input: { grade: unknown } & StartDep
   if (!prepared.ok) return prepared;
   const { attempt, token, question } = prepared;
   const attemptId = await store.insertAttempt(attempt);
-  return { ok: true, attemptId, token, grade, status: "in_progress", resumeUntil: attempt.resumeUntil, answeredCount: 0, question };
+  return { ok: true, attemptId, token, grade, status: "in_progress", resumeUntil: attempt.resumeUntil, answeredCount: 0, questionsLeft: questionsLeftOf(attempt.rules, 0), question };
 }
 
 /** The stored attempt when the caller may see it: the right token, or the owning parent. */
@@ -127,7 +127,7 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
   if (step === "finished") return finish(input.store, stored, state, stored.answers, nowMs);
-  return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length, resumeUntil: stored.attempt.resumeUntil, question: publicQuestion(step, read) } };
+  return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: stored.answers.length, questionsLeft: questionsLeftOf(stored.attempt.rules, stored.answers.length), resumeUntil: stored.attempt.resumeUntil, question: publicQuestion(step, read) } };
 }
 
 /** The answer to each refusal of the atomic answer insert. */
@@ -190,5 +190,5 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   const after = answer(state, step, marked.right);
   const following = next(after);
   if (following === "finished") return finish(store, stored, after, answers, nowMs);
-  return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, resumeUntil, question: publicQuestion(following, read) } };
+  return { ok: true, view: { status: "in_progress", attemptId: stored.attempt.id, grade: stored.attempt.grade, answeredCount: answers.length, questionsLeft: questionsLeftOf(stored.attempt.rules, answers.length), resumeUntil, question: publicQuestion(following, read) } };
 }

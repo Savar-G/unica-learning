@@ -2,7 +2,9 @@
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
 import { attemptTokenOf, isAttemptId, parseJsonBody, parseStartBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
+import { parseResumeParams } from "./resume-client";
 import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
+import type { AttemptV2View } from "./types";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
 export type V2Deps = () => StartDeps | null;
@@ -26,8 +28,8 @@ export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2
   if (!d) return unavailable();
   const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });
   if (!started.ok) return v2Error(started);
-  const { attemptId, token, grade, status, resumeUntil, answeredCount, question } = started;
-  return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, question }, 201);
+  const { attemptId, token, grade, status, resumeUntil, answeredCount, questionsLeft, question } = started;
+  return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, questionsLeft, question }, 201);
 }
 
 export async function readAttemptRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
@@ -51,4 +53,21 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   const { questionId, boxes, timeMs, awayCount, awayMs } = body.value;
   const done = await submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d });
   return done.ok ? v2Json(done.view) : v2Error(done);
+}
+
+/** What /start/resume shows: the attempt of a resume link (or of a reload of the test), or "missing" when it opens none. */
+export type ResumePage = { kind: "missing" } | { kind: "test"; attemptId: string; token: string; view: AttemptV2View };
+
+/** The resume page's attempt, read on the server by the link's token; null when the gate is closed (the page is not found). */
+export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
+  const access = await gate();
+  if (!access.open) return null;
+  const link = parseResumeParams(params);
+  if (!link) return { kind: "missing" };
+  const d = deps();
+  if (!d) throw new Error("assessment v2 resume: the secret key is not set");
+  const read = await readAttempt({ ...link, parentId: access.parentId, ...d });
+  if (read.ok) return { kind: "test", ...link, view: read.view };
+  if (read.code === "not_found") return { kind: "missing" };
+  throw new Error(`assessment v2 resume: ${read.code}`);
 }
