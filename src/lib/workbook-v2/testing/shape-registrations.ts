@@ -1,6 +1,13 @@
 import { specialProductFacts } from "./registrations/poly-special-product";
+import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
+import { monomialPowerFacts } from "./registrations/alg-power-monomials";
+import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
+import { literalEquationFacts } from "./registrations/eq-literal";
+import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordExpressionFacts } from "./registrations/word-expression";
 
+import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
+import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -51,6 +58,7 @@ import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
+import { parabolaVertexFormValuesRegistration } from "./registrations/parabola-vertex-form-values";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
 import { lineModelFacts } from "./registrations/line-model";
@@ -103,8 +111,11 @@ import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
+import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
+import { bracketEquationFacts } from "./registrations/eq-brackets";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
@@ -122,6 +133,7 @@ import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { factorMonicFacts } from "./registrations/poly-factor-monic";
 import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
 import { fracDivRegistration } from "./registrations/frac-div";
 import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-review";
@@ -185,6 +197,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   parabolaVertexFacts,
   parabolaFeatureFacts,
   parabolaCoefficientRegistration,
+  parabolaVertexFormValuesRegistration,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
@@ -224,6 +237,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   twoVariableSystemFacts,
   factorSubstitutionFacts,
   factorQuadraticFacts,
+  factorMonicFacts,
   fracAddSubReviewRegistration,
   fracMulDivReviewRegistration,
   fracMixedAlternationRegistration,
@@ -255,5 +269,15 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticSolveFacts,
   wordExpressionFacts,
   monicSurdFormulaFacts,
+  monomialProductFacts,
+  monomialPowerFacts,
+  distributeMonomialFacts,
+  monomialDivisionFacts,
+  literalEquationFacts,
+  commonPolynomialFactorFacts,
+  intersectionDistanceFacts,
+  intersectionAreaFacts,
+  bracketEquationFacts,
+  completeSquareSurdsFacts,
   specialProductFacts,
 ];
