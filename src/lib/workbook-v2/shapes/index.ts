@@ -2,6 +2,7 @@ import { lcmThree } from "./lcm-three";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
+import { signedFractionNumerator } from "./signed-fraction-numerator";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -141,4 +142,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   collectTerms,
   exactLinearEquation,
   exactSubstitution,
+  signedFractionNumerator,
 ]);
