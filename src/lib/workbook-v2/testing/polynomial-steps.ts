@@ -40,3 +40,26 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** Equality of two polynomials of degree at most eight at nine points. */
+export function monomialFactorStepProblem(text: string) {
+  const [left, right, ...more] = text.split(" = ");
+  const term = String.raw`(?:\d*x(?:\^[2-8])?|\d+)`;
+  const sum = String.raw`-?${term}(?:[+-]${term}){1,2}`;
+  if (more.length || !new RegExp(`^${sum}$`).test(left) || !new RegExp(`^${term}\\(${sum}\\)$`).test(right)) {
+    return { unread: text };
+  }
+  const degree = (side: string) => Math.max(...[...side.matchAll(/x(?:\^([2-8]))?/g)].map(([, p]) => Number(p ?? 1)), 0);
+  const [factor, inside] = right.split("(");
+  if (degree(factor) + degree(inside) > 8) return { unread: text };
+  const at = (side: string, x: number) => evaluate(
+    side.replace(/x\^([2-8])/g, (_, p) => "(" + Array<string>(Number(p)).fill("x").join("×") + ")")
+      .replace(/([0-9x)])(?=[x(])/g, "$1×").replaceAll("x", `(${x})`),
+  );
+  for (const x of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) {
+    const lhs = at(left, x), rhs = at(right, x);
+    if (!lhs || !rhs) return { unread: text };
+    if (!same(lhs, rhs)) return { wrong: text };
+  }
+  return null;
+}

@@ -5,9 +5,11 @@ import { greatestCommonDivisor } from "./contract";
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
 const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-function readPolynomial(written: string): Polynomial | null {
-  const raw = written.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
+const normalizedPowers = (written: string) =>
+  written.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
     letter + "^" + [...digits].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""));
+function readPolynomial(written: string): Polynomial | null {
+  const raw = normalizedPowers(written);
   if (raw.length > 256) return null;
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/²/g, "^2").replace(/³/g, "^3");
   // Spaces can surround operations. A space must never join two digits into a number.
@@ -60,17 +62,22 @@ export function matchPolynomial(text: string, expected: string) {
   return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
 }
 
-// A greatest common integer factor times a collected primitive polynomial.
+// A greatest common monomial factor times a collected primitive polynomial.
 // The same two factors can be written in either order.
+const outerFactor = String.raw`([+-]?(?:\d+(?:x(?:\^[2-9])?)?|x(?:\^[2-9])?))`;
+const leftFactor = new RegExp(String.raw`^${outerFactor}\s*[×·*]?\s*\(([^()]+)\)$`);
+const rightFactor = new RegExp(String.raw`^\(([^()]+)\)\s*[×·*]?\s*${outerFactor}$`);
+const canonicalFactor = new RegExp(String.raw`^${outerFactor}(\([^()]+\))$`);
+
 function factorization(text: string) {
-  const raw = text.trim().replace(/[−–]/g, "-");
+  const raw = normalizedPowers(text.trim()).replace(/[−–]/g, "-");
   if (raw.length > 256) return null;
-  const left = /^([+-]?(?:\d+x?|x))\s*[×·*]?\s*\(([^()]+)\)$/.exec(raw);
-  const right = /^\(([^()]+)\)\s*[×·*]?\s*([+-]?(?:\d+x?|x))$/.exec(raw);
+  const left = leftFactor.exec(raw);
+  const right = rightFactor.exec(raw);
   if (!left && !right) return null;
   const outside = left ? left[1] : right![2];
-  const variable = outside.endsWith("x");
-  const digits = variable ? outside.slice(0, -1) : outside;
+  const [digits, power = ""] = outside.split("x");
+  const variable = outside.includes("x");
   const factor = digits === "-" ? -1 : Number(digits === "+" || !digits ? 1 : digits);
   const polynomial = readPolynomial(left ? left[2] : right![1]);
   if (!polynomial || !Number.isSafeInteger(factor) || !factor || (!variable && Math.abs(factor) < 2)) return null;
@@ -82,7 +89,7 @@ function factorization(text: string) {
     gcd = greatestCommonDivisor(gcd, top);
     // Keep the external power separate. A leftover common x in the bracket
     // makes the factorization incomplete even when the product is equal.
-    terms.set((variable ? "x:" : ":") + monomial, BigInt(factor) * BigInt(top));
+    terms.set((variable ? `x${power}:` : ":") + monomial, BigInt(factor) * BigInt(top));
   }
   return { terms, reduce: polynomial.reduce, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
 }
@@ -155,7 +162,7 @@ export function matchExpression(text: string, expected: string) {
 
 /** Representative alternatives for the stored key. The reader checks all term and factor orders. */
 export function expressionForms(value: string): string[] {
-  const factored = /^([+-]?(?:\d+x?|x))(\([^()]+\))$/.exec(value);
+  const factored = canonicalFactor.exec(value);
   if (factored) return [value, `${factored[2]} × ${factored[1]}`];
   const product = factoredProduct(value);
   if (product && product.factors.length > 1) {
