@@ -64,6 +64,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.combine": "combine products and sums of square roots",
   "quadratic.square-term": "find the constant that completes a perfect square",
   "quadratic.complete-square": "find both roots by completing the square",
+  "poly.factor-substitution": "factor a quadratic in a repeated linear bracket and put the bracket back in each factor",
   "root.rationalize": "write a radical quotient with a rational denominator",
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
