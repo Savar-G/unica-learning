@@ -35,6 +35,7 @@ import { divTwoDigit } from "./div-two-digit";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
+import { fractionMulDivReview } from "./fraction-mul-div-review";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { quadratic } from "./quadratic-solutions";
@@ -85,6 +86,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   figureBar,
   toMixed,
   toImproper,
+  fractionMulDivReview,
   reduce,
   reduceOnce,
   decimalPlaceName,

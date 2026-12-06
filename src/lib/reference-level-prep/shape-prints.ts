@@ -31,6 +31,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
+  "frac.mul-div-review": "multiplication or division of two stacked proper fractions, answered in simplest form",
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
