@@ -1,4 +1,5 @@
 import { fractionAdd } from "./fraction-add";
+import { addLargestDenominatorLast } from "./add-largest-denominator-last";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { fractionSubtract } from "./fraction-subtract";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
@@ -147,6 +148,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   signedExpression,
   linearRemainder,
   fractionAdd,
+  addLargestDenominatorLast,
   mulColumnTwoDigit,
   fractionSubtract,
   reduceSelected,
