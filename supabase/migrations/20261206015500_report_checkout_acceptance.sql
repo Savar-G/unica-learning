@@ -3,7 +3,7 @@
 set local lock_timeout = '3s';
 
 alter table public.card_setups add column checkout_version text;
--- Only the new completion transaction sets the version. Existing rows are v1.
+-- The new completion transaction sets the version. Older saves can be v1 or v2.
 
 create table public.report_checkout_sessions (
   session_id text primary key,
@@ -47,6 +47,7 @@ returns boolean language sql set search_path = '' as $$
     select 1 from public.children c join public.parents p on p.id = c.parent_id
     where c.id = p_child and p.deletion_requested_at is null
       and (c.country = 'CA' or (c.country is null and c.province in ('BC','AB','SK','MB','ON')))
+      -- Pre-launch limit. Lift this with the R2 start write and publish_v2_workbook.
       and exists (select 1 from public.test_accounts t where t.parent_id = p.id)
   )
   and not exists (select 1 from public.child_deletions where child_id = p_child)
@@ -336,7 +337,14 @@ for each row execute function public.finalize_report_checkout_with_book();
 
 create function public.report_checkout_billing(p_card uuid)
 returns jsonb language sql security definer set search_path = '' as $$
-  select case when c.checkout_version is distinct from 'v2' then jsonb_build_object('status', 'legacy')
+  select case
+    -- A registered v2 session is enough to require acceptance for an unversioned row.
+    -- The admin route checks Stripe for older saves with no registered session.
+    when c.checkout_version is distinct from 'v2' and not (
+      c.checkout_version is null and exists (
+        select 1 from public.report_checkout_sessions s where s.card_setup_id = c.id and s.version = 'v2'
+      )
+    ) then jsonb_build_object('status', 'legacy')
     when a.id is null then jsonb_build_object('status', 'refused')
     else jsonb_build_object('status', 'final', 'id', a.id, 'paymentMethod', a.payment_method_id) end
   from public.card_setups c

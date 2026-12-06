@@ -125,7 +125,7 @@ export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
       if (data.status === "ignored") return { state: "rejected", reportId: null };
       if (data.status === "rejected") return { state: "rejected", reportId: typeof data.reportId === "string" ? data.reportId : null };
       if (data.status === "saved" && (data.plan === "one" || data.plan === "both") && typeof data.recorded === "boolean") {
-        return { state: "saved", plan: "one", recorded: data.recorded };
+        return { state: "saved", plan: data.plan, recorded: data.recorded };
       }
       throw new Error("Invalid card completion");
     },

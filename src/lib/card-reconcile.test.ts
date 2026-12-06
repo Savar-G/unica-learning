@@ -970,10 +970,14 @@ describe("initial billing for an accepted report", () => {
     expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
   });
 
-  it("keeps a generation open on an inconclusive provider rejection", async () => {
-    const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" }) });
-    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toEqual({ ok: false, error: "unconfirmed" });
-    expect(record(f)).toMatchObject({ state: "open", generation: 1 });
+  it("closes the generation when Stripe rejects the accepted card request with a 400", async () => {
+    let refused = true;
+    const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" && refused }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    await expect(start()).rejects.toThrow("Synthetic refusal");
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    refused = false;
+    expect(await start()).toMatchObject({ ok: true, generation: 2 });
   });
 
   it("uses a signed-in card update and a new generation after a card decline", async () => {

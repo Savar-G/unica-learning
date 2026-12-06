@@ -334,7 +334,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
       metadata: { card_setup: p.cardSetup, start_key: held.key, ...(acceptance ? { report_checkout_acceptance: acceptance.id } : {}), price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },
     }, { ...CARD_WRITE, idempotencyKey: held.key });
   } catch (e) {
-    if (acceptance ? e instanceof Stripe.errors.StripeCardError && refusedByStripe(e) : refusedByStripe(e)) {
+    if (refusedByStripe(e)) {
       if (referral && referrals) await referrals.refused(referral);
       // Nothing started, and Stripe answers this key the same way for 24 hours, so the next press opens a new generation.
       await closeRecord(rows, p.cardSetup, held.generation, { state: "refused" });

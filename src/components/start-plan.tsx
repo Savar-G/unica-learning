@@ -11,7 +11,7 @@ import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 const ERRORS: Record<StartPlanError, string> = {
   family_plan_upgrade_required: w.siblingStop,
   already: "This child already has a plan in Stripe. Open it in Stripe to check.",
-  report_acceptance_required: "This card needs a confirmed report checkout and a completed first workbook.",
+  report_acceptance_required: "Saved from a v2 report before final acceptance. The parent must confirm again.",
   no_card: "No saved card was found for this child.",
   not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the free month.",
   delivery_receipt_required: DELIVERY_RECEIPT_TEXT,

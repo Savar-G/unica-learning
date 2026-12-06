@@ -215,8 +215,8 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
       : Fns[F]
 } & {
-  // UNI-367 is stacked on an unapplied migration. These signatures move to the
-  // generated schema when the migration is applied and db:types is run.
+  // TODO(UNI-367): Remove these checkout RPC signatures after the R2 and R7
+  // migrations are applied and npm run db:types regenerates them.
   report_checkout_status: { Args: { p_parent: string; p_attempt: string }; Returns: Json };
   register_report_checkout: {
     Args: { p_card: string; p_customer: string; p_session: string; p_version: string; p_report: string };

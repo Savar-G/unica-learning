@@ -6,7 +6,7 @@ import { memorySavedCards } from "@/lib/saved-card-memory";
 // The Stripe side of the saved-card module (#66): which Checkout Session proves a saved card, and how the provider
 // reads a customer's sessions. Stripe is the system boundary: a fake client answers the list and update calls.
 vi.mock("server-only", () => ({}));
-const { checkoutEvidence, stripeCardProvider } = await import("@/lib/saved-card-server");
+const { checkoutEvidence, stripeCardProvider, supabaseCardStore } = await import("@/lib/saved-card-server");
 
 const CREATED = 1792087200; // 2026-10-15T18:00:00Z
 const ROW = { id: "card-a", stripe_customer_id: "cus_1" };
@@ -140,4 +140,12 @@ it("recovers a later eligible session when the database rejects the older report
   expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(client) })).toEqual({ state: "saved", plan: "one" });
   expect(record.mock.calls.map(([evidence]) => evidence.sessionId)).toEqual(["cs_old", "cs_current"]);
   expect(update).toHaveBeenCalledOnce();
+});
+
+it("returns the saved row's plan when it differs from the Checkout choice", async () => {
+  const rpc = vi.fn().mockResolvedValue({ data: { status: "saved", plan: "both", recorded: false }, error: null });
+  const store = supabaseCardStore({ rpc } as unknown as Parameters<typeof supabaseCardStore>[0]);
+  const evidence = checkoutEvidence(session())!;
+  expect(evidence.savedFor?.plan).toBe("one");
+  expect(await store.record(evidence)).toEqual({ state: "saved", plan: "both", recorded: false });
 });

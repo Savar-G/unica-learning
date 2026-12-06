@@ -55,6 +55,8 @@ Stripe tries a failed event again for up to three days in live mode. A customer 
 
 ## Report checkout (UNI-367)
 
+**Launch step.** Before real families can buy from v2, apply a migration that lifts the test-family limit in `report_checkout_eligible`, R2's start write and `publish_v2_workbook` together.
+
 For the report checkout rollout, add `checkout.session.completed` to the existing snapshot destination after deploying the handler. This adds one event to the current set. The handler retrieves the finished setup session with its SetupIntent, then sends the same evidence to the database as the return page, the report's card check and the `/api/workbook-emails` sweep. A transient failure returns 500 so Stripe retries. Refused and repeated sessions are acknowledged.
 
 Apply the R2 start migrations before the report checkout migration, then regenerate the database types before deploying. New setup sessions carry the checkout version and the report key. The v2 key is the attempt ID. The database binds the session before the URL is returned and rechecks ownership, the newest result, eligibility and the start when accepting the card. A stale return opens the current report. A failed or abandoned setup session starts no subscription.

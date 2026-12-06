@@ -22,7 +22,7 @@ async function clickStart() { const b = container.querySelector("button"); if (!
 const messages = {
   family_plan_upgrade_required: "This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.",
   already: "This child already has a plan in Stripe. Open it in Stripe to check.",
-  report_acceptance_required: "This card needs a confirmed report checkout and a completed first workbook.",
+  report_acceptance_required: "Saved from a v2 report before final acceptance. The parent must confirm again.",
   no_card: "No saved card was found for this child.",
   not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the free month.",
   delivery_receipt_required: "Open this child's workbook 1 and confirm its delivery. Then return here to start the plan.",

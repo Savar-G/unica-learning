@@ -67,18 +67,17 @@ async function run() {
   assert(attemptTable);
   await db.query(attemptTable);
   await db.query(migration("20261205230338_workbook_start_once.sql"));
-  await db.query(migration("20261206015500_report_checkout_acceptance.sql"));
   const read = async (sql, args, client = db) => (await client.query(sql, args)).rows[0]?.value;
   const completeAttempt = ({ parent, child }, status, client = db) => read(`
     insert into assessment_v2_attempts(access_token_hash,status,grade,seed,rules_version,rules,ladder_versions,
       resume_until,completed_at,result,parent_id,child_id,claimed_at)
     values($1,'completed',4,7,'probe','{}','[]',now()+interval '1 day',clock_timestamp(),$2,$3,$4,now()) returning id as value`,
   [randomUUID().replaceAll("-", "").repeat(2), { status, start: status === "clear" ? null : { levelId: "level1", topicId: "topic1" } }, parent, child], client);
-  const family = async () => {
+  const family = async ({ test = true } = {}) => {
     const parent = randomUUID(), child = randomUUID(), card = randomUUID(), customer = `cus_${card}`;
     await db.query("insert into parents values ($1)", [parent]);
     await db.query("insert into children values ($1,$2,'ON','CA')", [child, parent]);
-    await db.query("insert into test_accounts values ($1)", [parent]);
+    if (test) await db.query("insert into test_accounts values ($1)", [parent]);
     await db.query("insert into card_setups(id,parent_id,child_id,stripe_customer_id) values ($1,$2,$3,$4)", [card, parent, child, customer]);
     const attempt = await completeAttempt({ parent, child }, "placed");
     return { parent, child, card, customer, attempt };
@@ -93,6 +92,24 @@ async function run() {
   const billing = (f) => read("select report_checkout_billing($1) as value", [f.card]);
   const book = (f, generator = "v2") => db.query("insert into workbooks (parent_id,child_id,generator,number) values ($1,$2,$3,1)",
     [f.parent, f.child, generator]);
+
+  const historical = await family();
+  await db.query("update card_setups set card_saved_at = now() where id = $1", [historical.card]);
+  await db.query(migration("20261206015500_report_checkout_acceptance.sql"));
+  assert.deepEqual(await billing(historical), { status: "legacy" });
+  // Stripe metadata is the only evidence for an unregistered old checkout.
+  // A known v2 session must block billing in SQL even if the card has no version.
+  await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('historical-v2',$1,'v2',$2)",
+    [historical.card, historical.attempt]);
+  assert.deepEqual(await billing(historical), { status: "refused" });
+  await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_old','old-start')", [historical.card]),
+    /report_checkout_acceptance_required/);
+  console.log("PASS historical saved card without a version cannot start once SQL has v2 session evidence");
+
+  const real = await family({ test: false });
+  assert.deepEqual(await status(real), { status: "redirect", reportId: real.attempt });
+  assert.deepEqual(await register(real, "prelaunch"), { status: "redirect", reportId: real.attempt });
+  console.log("PASS v2 checkout remains limited to test families before launch");
 
   const f = await family();
   assert.deepEqual(await status(f), { status: "eligible" });
@@ -157,6 +174,7 @@ async function run() {
       await record(mixed, `mixed-${first}-${version}`, "pm_mixed", db, version, version === "v1" ? report : mixed.attempt);
     }
     assert.equal(await read("select checkout_version as value from card_setups where id=$1", [mixed.card]), first);
+    assert.deepEqual(await billing(mixed), { status: first === "v1" ? "legacy" : "refused" });
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
 }
