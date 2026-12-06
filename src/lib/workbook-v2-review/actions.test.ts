@@ -7,7 +7,8 @@ import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { fakeBankSupabase } from "@/lib/workbook-v2-bank/store.fixtures";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { applyReviewAction, parseReviewAction } from "./actions";
+import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+import { applyReviewAction, ENGINE_CHANGED, parseReviewAction } from "./actions";
 import { memoryKeyStore, requestKeyFor } from "./decision-text";
 import { loadSheetReview } from "./load";
 import { allPagesShown } from "./render-cache";
@@ -27,7 +28,7 @@ const shown = async (sheetId: string = SYNTH_SHEETS.columns, bank: BankStore = w
 const HASH = "a".repeat(64);
 const KEY = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 /** A decision as the page sends it, with a new request key. */
-const decide = (fields: Record<string, unknown>) => ({ action: "decide", request: randomUUID(), ...fields });
+const decide = (fields: Record<string, unknown>) => ({ action: "decide", request: randomUUID(), engine: ENGINE_VERSION, ...fields });
 /** Opens the sheet as the page does: every page is drawn and stored, so it may be approved. */
 const draw = async (sheetId: string = SYNTH_SHEETS.columns, bank: BankStore = world.bank) => {
   const loaded = await loadSheetReview({ ...world, bank }, sheetId);
@@ -54,14 +55,17 @@ describe("parseReviewAction", () => {
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", note: "x".repeat(4001), request: KEY }, "A note has 4,000 characters at most."],
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected" }, "The decision names the key of its request: reload the sheet."],
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", request: "KEY" }, "The decision names the key of its request: reload the sheet."],
+    [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", request: KEY }, "The decision names the engine that drew the pages: reload the sheet."],
+    // 2,001 emoji are 4,002 UTF-16 units: the count of reviewItem, so the note is refused here, not after the parse.
+    [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", note: "\u{1F600}".repeat(2001), request: KEY, engine: ENGINE_VERSION }, "A note has 4,000 characters at most."],
   ])("refuses %j", (body, error) => {
     expect(parseReviewAction(body)).toEqual({ ok: false, error });
   });
 
   it("reads a comment with no seed or side, and a decision with a blank note as no note", () => {
     expect(parseReviewAction({ action: "comment", revision: 2, body: "Tight." })).toEqual({ ok: true, action: { action: "comment", revision: 2, body: "Tight.", seed: null, side: null } });
-    expect(parseReviewAction({ action: "decide", revision: 2, inputs: HASH, decision: "changes_requested", note: "  ", request: KEY }))
-      .toEqual({ ok: true, action: { action: "decide", revision: 2, inputs: HASH, decision: "changes_requested", note: null, request: KEY } });
+    expect(parseReviewAction({ action: "decide", revision: 2, inputs: HASH, decision: "changes_requested", note: "  ", request: KEY, engine: ENGINE_VERSION }))
+      .toEqual({ ok: true, action: { action: "decide", revision: 2, inputs: HASH, decision: "changes_requested", note: null, request: KEY, engine: ENGINE_VERSION } });
   });
 });
 
@@ -85,6 +89,16 @@ describe("applyReviewAction", () => {
   it("refuses a blank comment and answers unknown-sheet for a sheet no level has", async () => {
     expect(await apply({ action: "comment", revision: 1, body: "   " })).toEqual({ status: "refused", problem: "Write the comment first." });
     expect(await apply(decide({ revision: 1, inputs: HASH, decision: "approved" }), "synth-review-missing")).toEqual({ status: "unknown-sheet" });
+  });
+
+  it("refuses a decision on pages that another engine drew, even when every page of this engine is stored", async () => {
+    const inputs = await shown();
+    await draw();
+    for (const decision of ["approved", "rejected"]) {
+      expect(await apply(decide({ revision: 1, inputs, decision, engine: `${ENGINE_VERSION}-old` }))).toEqual({ status: "refused", problem: ENGINE_CHANGED });
+    }
+    expect(await world.bank.readReviews(SYNTH_LEVEL)).toEqual([]);
+    expect(await apply(decide({ revision: 1, inputs, decision: "approved" }))).toMatchObject({ status: "done", detail: { decision: "approved" } });
   });
 
   it("refuses an approval until every page is drawn and stored, and takes a request for changes or a rejection at once", async () => {

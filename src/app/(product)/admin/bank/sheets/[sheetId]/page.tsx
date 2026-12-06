@@ -22,7 +22,7 @@ export default async function SheetReviewPage({ params }: PageProps<"/admin/bank
   const loaded = deps ? await loadSheetReview(deps, sheetId) : null;
   if (loaded?.status === "not-found") notFound();
   const header = loaded?.status === "ok" ? loaded.view.header : null;
-  const title = header ? `${levelTitle(header.levelName)}, topic ${header.topicCode}, sheet ${header.number}` : "Sheet review";
+  const title = header ? `${levelTitle(header.levelName)}, topic ${header.topicCode}, ${header.retired ? `retired sheet ${header.sheetId}` : `sheet ${header.number}`}` : "Sheet review";
   const lead = header
     ? <>{header.topicTitle}. Pages {header.firstPage} and {header.firstPage + 1}, revision {header.revision}. <Link href={sheetListPath(header.levelId)}>All sheets of the level</Link></>
     : undefined;

@@ -6,9 +6,12 @@
 // hash is no longer the current one, so nothing is ever recorded for content the reviewer did not see. An approval
 // also needs every page of the sheet stored and signed (approvePagesProblem): the page offers Approve only when it showed
 // all of them, and the server checks the same rule (allPagesShown) and does not trust the form. A decision names the key
-// of its request, so a retry stores one, and a key used for another decision is refused.
+// of its request, so a retry stores one, and a key used for another decision is refused. A decision also names the
+// engine version that drew the pages shown: after a deploy of another engine the pages can look different, so the
+// decision is refused and the reviewer reloads.
 import { REQUEST_KEY, reviewItem, rowsProblem } from "@/lib/workbook-v2-bank/reviews";
 import { INPUTS_HASH } from "@/lib/workbook-v2-bank/sheet-inputs";
+import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { REVIEW_DECISIONS, type BankStore, type LevelRows, type ReviewDecision } from "@/lib/workbook-v2-bank/types";
 import { COMMENT_MOST_CHARS, COMMENT_SIDES, commentProblem, type CommentSide, type SheetCommentStore } from "./comments";
 import { allPagesShown, drawReview, type RenderCache } from "./render-cache";
@@ -17,7 +20,7 @@ import { planReview, REVIEW_SEEDS, type ReviewSeed } from "./render-plan";
 export type ReviewAction =
   | { action: "comment"; revision: number; body: string; seed: ReviewSeed | null; side: CommentSide | null }
   | { action: "resolve"; commentId: number }
-  | { action: "decide"; revision: number; inputs: string; decision: ReviewDecision; note: string | null; request: string };
+  | { action: "decide"; revision: number; inputs: string; decision: ReviewDecision; note: string | null; request: string; engine: string };
 
 /** The largest body the route reads: a comment of 4,000 characters, each up to 4 bytes, with its fields. */
 export const MOST_ACTION_BYTES = 4 * COMMENT_MOST_CHARS + 1024;
@@ -46,7 +49,7 @@ export function parseReviewAction(body: unknown): Parsed {
     return wholeAtLeast1(body.commentId) ? { ok: true, action: { action: "resolve", commentId: body.commentId } } : bad("The resolve names a comment.");
   }
   if (body.action === "decide") {
-    if (!only(body, ["action", "revision", "inputs", "decision", "note", "request"])) return bad("The decision has unknown fields.");
+    if (!only(body, ["action", "revision", "inputs", "decision", "note", "request", "engine"])) return bad("The decision has unknown fields.");
     if (!wholeAtLeast1(body.revision)) return bad("The decision names the revision it is for.");
     if (typeof body.inputs !== "string" || !INPUTS_HASH.test(body.inputs)) return bad("The decision names the pages it is for: reload the sheet.");
     if (!REVIEW_DECISIONS.includes(body.decision as ReviewDecision)) return bad("A decision is approve, ask for changes or reject.");
@@ -54,14 +57,17 @@ export function parseReviewAction(body: unknown): Parsed {
     const note = body.note ?? null;
     if (note !== null && typeof note !== "string") return bad("A note is text.");
     const trimmed = note === null ? "" : note.trim();
-    if ([...trimmed].length > COMMENT_MOST_CHARS) return bad(`A note has ${COMMENT_MOST_CHARS.toLocaleString("en-US")} characters at most.`);
-    return { ok: true, action: { action: "decide", revision: body.revision, inputs: body.inputs, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed, request: body.request } };
+    // The same count as reviewItem (UTF-16 units), so a note that passes here is never refused there.
+    if (trimmed.length > COMMENT_MOST_CHARS) return bad(`A note has ${COMMENT_MOST_CHARS.toLocaleString("en-US")} characters at most.`);
+    if (typeof body.engine !== "string" || body.engine === "") return bad("The decision names the engine that drew the pages: reload the sheet.");
+    return { ok: true, action: { action: "decide", revision: body.revision, inputs: body.inputs, decision: body.decision as ReviewDecision, note: trimmed === "" ? null : trimmed, request: body.request, engine: body.engine } };
   }
   return bad("The request is not a review action.");
 }
 
 export interface ReviewActionDeps { bank: BankStore; comments: SheetCommentStore; cache: RenderCache }
 
+export const ENGINE_CHANGED = "The workbook engine changed since this sheet was drawn, so its pages may look different now. Reload the sheet and decide again.";
 const NOT_ALL_PAGES = "Not every page of this sheet was drawn and shown, so it cannot be approved. Reload the sheet, or ask for changes or reject it.";
 
 /** The server never draws for an approval: a page that is not in the cache is a page that was not shown. */
@@ -100,6 +106,7 @@ export async function applyReviewAction(deps: ReviewActionDeps, sheetId: string,
     const resolved = await deps.comments.resolveComment(sheetId, action.commentId, actor);
     return resolved.ok ? { status: "done", detail: { commentId: action.commentId } } : { status: "refused", problem: resolved.problem };
   }
+  if (action.engine !== ENGINE_VERSION) return { status: "refused", problem: ENGINE_CHANGED };
   // An approval reads the level once: its pages are checked, and the decision is checked and written, on those rows.
   let rows: LevelRows | undefined;
   if (action.decision === "approved") {

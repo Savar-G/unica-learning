@@ -111,7 +111,8 @@ describe("supabaseRenderCache", () => {
   });
 });
 
-describe.skipIf(skipTypstTests())("drawReview with the pinned Typst", () => {
+// The unit shards have no Typst: this block runs in the engine job, which installs it and sets WORKBOOK_V2_REQUIRE_TYPST.
+describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("drawReview with the pinned Typst", () => {
   it("draws the pages of each synthetic sheet as PNG images", async () => {
     for (const sheetId of Object.values(SYNTH_SHEETS)) {
       const cache = memoryRenderCache();

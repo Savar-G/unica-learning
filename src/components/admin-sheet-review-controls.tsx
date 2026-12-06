@@ -56,7 +56,9 @@ export function CommentForm({ sheetId, revision }: { sheetId: string; revision: 
   return (
     <form className="sr-form" onSubmit={async (e) => {
       e.preventDefault();
-      if (await post({ action: "comment", revision, body, ...placeOf(place) })) setBody("");
+      const sent = body;
+      // Text typed while the save runs stays: only the text that was saved is cleared.
+      if (await post({ action: "comment", revision, body: sent, ...placeOf(place) })) setBody((now) => (now === sent ? "" : now));
     }}>
       <label className="sr-label" htmlFor="sr-comment">Comment on revision {revision}</label>
       <textarea id="sr-comment" className="sr-text" rows={3} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What should change, and where?" />
@@ -96,12 +98,12 @@ function sessionKeys(fallback: KeyStore): KeyStore {
 }
 
 /**
- * `inputs` is the hash of the pages shown: the server refuses the decision when the pages have changed since. Approve
+ * `inputs` is the hash of the pages shown and `engine` the engine version that drew them: the server refuses the decision when the pages have changed since. Approve
  * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The same decision
  * sent again before it is saved keeps its request key, also after a reload (requestKeyFor), so a retry after a lost
  * answer stores one decision.
  */
-export function DecisionForm({ sheetId, revision, inputs, canApprove }: { sheetId: string; revision: number; inputs: string; canApprove: boolean }) {
+export function DecisionForm({ sheetId, revision, inputs, engine, canApprove }: { sheetId: string; revision: number; inputs: string; engine: string; canApprove: boolean }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [note, setNote] = useState("");
   const [memory] = useState(() => memoryKeyStore());
@@ -113,11 +115,12 @@ export function DecisionForm({ sheetId, revision, inputs, canApprove }: { sheetI
         {DECISIONS.map((decision) => (
           <button key={decision} type="button" className={`adm-btn${decision === "approved" ? "" : " is-quiet"}`} disabled={waiting || (decision === "approved" && !canApprove)}
             onClick={async () => {
-              const ask = { revision, inputs, decision, note: note.trim() === "" ? null : note.trim() };
+              const sent = note;
+              const ask = { revision, inputs, engine, decision, note: sent.trim() === "" ? null : sent.trim() };
               const keys = sessionKeys(memory);
               if (!(await post({ action: "decide", ...ask, request: requestKeyFor(keys, sheetId, ask, () => crypto.randomUUID()) }))) return;
               try { keys.removeItem(requestKeyName(sheetId)); } catch { /* nothing kept */ }
-              setNote("");
+              setNote((now) => (now === sent ? "" : now));
             }}>
             {DECISION_TEXT[decision].button} revision {revision}
           </button>
