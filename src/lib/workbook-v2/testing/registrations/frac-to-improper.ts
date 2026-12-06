@@ -1,17 +1,19 @@
-import { evaluate, expressionIn, fractionAnswer, line, lowest, said } from "../fraction-facts";
+import { evaluate, expressionIn, fractionAnswer, line as slashLine, lowest, said } from "../fraction-facts";
 import { rangeLimit, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
-const WIDE: Limits = { bottom: { min: 2, max: 16 }, whole: { min: 1, max: 12 } };
+const line = (expression: string) => slashLine(expression.replaceAll("/", "⁄"));
+
+const WIDE: Limits = { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 } };
 const each = (texts: string): Rows[] => texts.split(", ").map(line);
 const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 const isLowest = (top: number, bottom: number) => lowest([BigInt(top), BigInt(bottom)])[1] === BigInt(bottom);
 
 function read(rows: Rows): Printed | null {
-  const expression = expressionIn(rows) ?? "";
+  const expression = expressionIn(rows)?.replaceAll("⁄", "/") ?? "";
   const found = /^([1-9]\d*) ([1-9]\d*)\/([1-9]\d*)$/.exec(expression);
   if (!found) return null;
   const [whole, top, bottom] = found.slice(1).map(Number);
-  if (bottom < 2 || bottom > 16 || whole > 12 || top >= bottom || !isLowest(top, bottom)) return null;
+  if (bottom < 2 || bottom > 20 || whole > 12 || top >= bottom || !isLowest(top, bottom)) return null;
   const [t, b] = lowest(evaluate(expression)!);
   const answer = `${t}/${b}`, parts = `${whole * bottom}/${bottom} + ${top}/${bottom}`;
   return {
@@ -23,9 +25,9 @@ function read(rows: Rows): Printed | null {
 export const toImproperRegistration: ShapeRegistration = {
   id: "frac.to-improper",
   working: "fractions",
-  limits: { bottom: rangeLimit(2, 16), whole: rangeLimit(1, 12) },
+  limits: { bottom: rangeLimit(2, 20), whole: rangeLimit(1, 12) },
   read,
-  space: span(2, 16).flatMap((bottom) => span(1, 12).flatMap((whole) => span(1, bottom - 1).filter((top) => isLowest(top, bottom)).map((top) => line(`${whole} ${top}/${bottom}`)))),
+  space: span(2, 20).flatMap((bottom) => span(1, 12).flatMap((whole) => span(1, bottom - 1).filter((top) => isLowest(top, bottom)).map((top) => line(`${whole} ${top}/${bottom}`)))),
   cases: [
     { name: "every question", limits: WIDE },
     { name: "small bottoms and whole numbers", limits: { bottom: { min: 2, max: 10 }, whole: { min: 1, max: 5 } } },
@@ -47,14 +49,14 @@ export const toImproperRegistration: ShapeRegistration = {
   ],
   examples: [
     { name: "a mixed number", rows: line("2 3/4"), answer: fractionAnswer("improper-fraction", "11/4"), steps: ["2 3/4 = 8/4 + 3/4", "8/4 + 3/4 = 11/4", "11/4"].map(said) },
-    { name: "the largest question", rows: line("12 15/16"), answer: fractionAnswer("improper-fraction", "207/16"), steps: ["12 15/16 = 192/16 + 15/16", "192/16 + 15/16 = 207/16", "207/16"].map(said) },
+    { name: "a two-digit whole number and denominator", rows: line("12 15/16"), answer: fractionAnswer("improper-fraction", "207/16"), steps: ["12 15/16 = 192/16 + 15/16", "192/16 + 15/16 = 207/16", "207/16"].map(said) },
   ],
   refusedLimits: [
     { name: "not an object", raw: [], problem: "the limits must be an object" },
-    { name: "a bottom of 17", raw: { ...WIDE, bottom: { min: 2, max: 17 } }, problem: "bottom must be from 2 to 16" },
+    { name: "a bottom of 21", raw: { ...WIDE, bottom: { min: 2, max: 21 } }, problem: "bottom must be from 2 to 20" },
     { name: "a whole number of 0", raw: { ...WIDE, whole: { min: 0, max: 4 } }, problem: "whole must be from 1 to 12" },
     { name: "a limit of another shape", raw: { ...WIDE, reduces: "never" }, problem: 'unknown limit "reduces"' },
   ],
-  refusedRows: ([["nothing", []], ["a fraction", ["11/4=□"]], ["a fraction not in lowest terms", ["2 2/4=□"]], ["an improper fraction", ["2 5/4=□"]], ["a bottom of 17", ["2 1/17=□"]],
+  refusedRows: ([["nothing", []], ["a fraction", ["11/4=□"]], ["a fraction not in lowest terms", ["2 2/4=□"]], ["an improper fraction", ["2 5/4=□"]], ["a bottom of 21", ["2 1/21=□"]], ["a bottom of 21 with the printed slash", ["2 1⁄21=□"]],
     ["a whole number of 13", ["13 1/2=□"]], ["no answer area", ["2 3/4="]], ["two spaces", ["2  3/4=□"]], ["two rows", ["2 3/4", "=□"]], ["a whole number alone", ["3=□"]]] as const).map(([name, rows]) => ({ name, rows })),
 };

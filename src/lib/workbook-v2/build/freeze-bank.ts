@@ -2,7 +2,7 @@
 // topic, a sheet, a side and a row may also hold `basis`, a note about where the content came from. The freeze copies the
 // content only, runs every check of a level, and gives the snapshot with its capacity, or every problem and no snapshot.
 import { plainCopy } from "../bank/plain";
-import { validateSnapshot, type SnapshotRow, type SnapshotSheet } from "../bank/snapshot";
+import { validateSnapshot, type Snapshot, type SnapshotRow, type SnapshotSheet } from "../bank/snapshot";
 import { registeredAnswerKind } from "../answer-kinds";
 import type { Side } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
@@ -384,27 +384,37 @@ export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: 
   });
 }
 
-/** The frozen snapshot of a draft, or every problem of it. It changes nothing, and the same draft gives the same result. */
-export async function freezeBank(draft: unknown, renderer: Renderer, options: FreezeOptions = {}): Promise<FreezeResult> {
+/**
+ * What the freeze finds before the drawings, in plain words. `bank` is the checked snapshot once its content is valid, so
+ * a caller can still read the capacity of its sheets when a later rule (a full level, say) refuses it.
+ */
+export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null }
+
+/** Every check of `freezeBank` that draws nothing. It changes nothing, and the same draft gives the same result. */
+export function freezeContent(draft: unknown, options: FreezeOptions = {}): ContentCheck {
   const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES } = options;
-  if (!isRecord(draft)) return { ok: false, problems: ["The draft must be an object."] };
+  if (!isRecord(draft)) return { problems: ["The draft must be an object."], content: null, bank: null };
   const plain = plainCopy("The draft", draft);
-  if (!plain.ok) return plain;
+  if (!plain.ok) return { problems: plain.problems, content: null, bank: null };
   const copied = plain.value as Record<string, unknown>;
   const content = contentOf(copied);
   const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
-  if (left.length > 0) return { ok: false, problems: left };
-  const bank = validateSnapshot(content, shapes, templates);
-  if (!bank.ok) return bank;
+  if (left.length > 0) return { problems: left, content: null, bank: null };
+  const valid = validateSnapshot(content, shapes, templates);
+  if (!valid.ok) return { problems: valid.problems, content, bank: null };
+  const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
-  // The drawings take most of the time of a freeze, so they wait until the content is whole.
   const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
-  if (problems.length > 0) return { ok: false, problems };
-  if (requireFullLevel) {
-    const missing = launchPackProblems(stories, copied.regionPacks);
-    if (missing.length > 0) return { ok: false, problems: missing };
-  }
+  if (problems.length > 0) return { problems, content, bank };
+  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank };
+}
+
+/** The frozen snapshot of a draft, or every problem of it. It changes nothing, and the same draft gives the same result. */
+export async function freezeBank(draft: unknown, renderer: Renderer, options: FreezeOptions = {}): Promise<FreezeResult> {
+  // The drawings take most of the time of a freeze, so they wait until the content is whole.
+  const { problems, content, bank } = freezeContent(draft, options);
+  if (problems.length > 0 || !content || !bank) return { ok: false, problems };
   const report = await checkBank(content, renderer, options);
   if (report.problems.length > 0) return { ok: false, problems: report.problems };
-  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(sheets, bank.snapshot.stories), checked: report.checked };
+  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked };
 }

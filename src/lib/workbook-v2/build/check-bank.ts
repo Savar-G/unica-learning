@@ -23,8 +23,9 @@ import { bindSheet } from "../themes/sheets";
 import type { StoryBank } from "../themes/types";
 import { sheetItems } from "./items";
 import { rowTexts } from "./row-texts";
-import { eachDigit, storyCombos } from "./story-combos";
 import { notationText } from "../notation";
+import { pageCoverageProblems } from "../checks/page-coverage";
+import { eachDigit, storyCombos } from "./story-combos";
 
 /** How many children a level is made for before it is frozen. */
 export const BANK_SEEDS = 200;
@@ -41,12 +42,14 @@ const QR: Record<Side, string> = { front: "bank-check-front", back: "bank-check-
 export interface BankReport {
   /** Each names the sheet, the side and the row. */
   problems: string[];
+  /** Full-page findings are also counted on legacy layouts that can still print an approved bank. */
+  coverageFindings: string[];
   /** `samples` are the questions of sampled seeds that are drawn as the widest ones are. */
   checked: { sheets: number; rows: number; seeds: number; questions: number; pages: number; alone: number; texts: number; samples: number };
 }
 
 /** `figureSamples` is how many seeds of each row with a figure are drawn: `FIGURE_SAMPLE_SEEDS` for a freeze. */
-export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrary; seeds?: number; figureSamples?: number }
+export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrary; seeds?: number; figureSamples?: number; requireFullPage?: boolean }
 
 interface Planned { pages: PageModel[]; items: BookItem[] }
 /** Pages that are drawn and checked together, for one row. */
@@ -85,6 +88,7 @@ const planned = (sheet: SnapshotSheet, levelName: string, items: BookItem[], run
 
 class BankCheck {
   readonly problems: string[] = [];
+  readonly coverageFindings = new Map<string, string>();
   readonly checked: BankReport["checked"];
   private readonly groups: Group[] = [];
   private readonly alone: Alone[] = [];
@@ -92,7 +96,7 @@ class BankCheck {
   private readonly texts = new Map<string, Measured>();
   private runs = 0;
 
-  constructor(private readonly levelName: string, private readonly shapes: ShapeLibrary, seeds: number, private readonly renderer: Renderer, private readonly figureSamples: number, private readonly stories: StoryBank | null) {
+  constructor(private readonly levelName: string, private readonly shapes: ShapeLibrary, seeds: number, private readonly renderer: Renderer, private readonly figureSamples: number, private readonly stories: StoryBank | null, private readonly requireFullPage: boolean) {
     this.checked = { sheets: 0, rows: 0, seeds, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 };
   }
 
@@ -143,14 +147,25 @@ class BankCheck {
    * here: only word problems print it, and `storyRow` measures every text that their numbers can make.
    */
   seeds(sheet: SnapshotSheet, label = ""): void {
-    for (let seed = 1; seed <= this.checked.seeds; seed++) {
+    const coverageOnly = this.checked.seeds === 0;
+    const seedCount = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
+    for (let seed = 1; seed <= seedCount; seed++) {
       const plan = this.plan(sheet, seed, SIDES);
       if (!plan.ok) return this.tellSeed(sheet, seed, plan.problems, label);
       const { pages, items } = plan.value;
-      this.checked.questions += items.length;
-      const ownerOf = new Map<string | null, string>(items.map((i) => [i.id, rowPlace(sheet, i.side, [{ id: i.rowId }])]));
+      const ownerOf = new Map<string | null, string>();
+      if (!coverageOnly) {
+        this.checked.questions += items.length;
+        for (const item of items) ownerOf.set(item.id, rowPlace(sheet, item.side, [{ id: item.rowId }]));
+      }
       for (const page of pages) {
         const whole = rowPlace(sheet, page.side, sheet[page.side].rows);
+        const owner = `${whole}, template "${page.template}"`;
+        for (const problem of pageCoverageProblems(page)) {
+          const key = `${owner}: ${problem}`;
+          if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
+        }
+        if (coverageOnly) continue;
         for (const region of page.regions) for (const ink of region.ink) if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
       }
     }
@@ -421,10 +436,10 @@ function readBank(snapshot: unknown, shapes: ShapeLibrary, templates: TemplateLi
 }
 
 /** Every problem of a snapshot, with its sheet, side and row. It changes nothing, and the same snapshot gives the same report. */
-export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes = SHAPES, templates = TEMPLATES, seeds = BANK_SEEDS, figureSamples = FIGURE_SAMPLE_SEEDS }: BankOptions = {}): Promise<BankReport> {
+export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes = SHAPES, templates = TEMPLATES, seeds = BANK_SEEDS, figureSamples = FIGURE_SAMPLE_SEEDS, requireFullPage = false }: BankOptions = {}): Promise<BankReport> {
   const bank = readBank(snapshot, shapes, templates);
-  if (!bank.ok) return { problems: bank.problems, checked: { sheets: 0, rows: 0, seeds: 0, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 } };
-  const check = new BankCheck(bank.snapshot.level.name, shapes, seeds, renderer, figureSamples, bank.snapshot.stories);
+  if (!bank.ok) return { problems: bank.problems, coverageFindings: [], checked: { sheets: 0, rows: 0, seeds: 0, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 } };
+  const check = new BankCheck(bank.snapshot.level.name, shapes, seeds, renderer, figureSamples, bank.snapshot.stories, requireFullPage);
   for (const sheet of bank.snapshot.sheets.values()) {
     check.checked.sheets++;
     check.sheetSeeds(sheet);
@@ -432,5 +447,7 @@ export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes 
     await check.draw(false);
   }
   await check.draw(true);
-  return { problems: check.problems, checked: check.checked };
+  const coverageFindings = [...check.coverageFindings.values()];
+  const problems = requireFullPage ? [...check.problems, ...coverageFindings] : check.problems;
+  return { problems, coverageFindings, checked: check.checked };
 }
