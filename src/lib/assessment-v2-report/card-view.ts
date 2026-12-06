@@ -1,5 +1,5 @@
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
-import { fillWording as fill, fixedWording as word, topicNames, type TopicName } from "@/lib/report-wording";
+import { fillWording as fill, fixedWording as word, topicNames, type ReportState, type TopicName } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
@@ -106,7 +106,22 @@ export function reportCardView(input: ReportCardInput) {
   const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
   const { callHref } = input;
 
+  const state: ReportState = {
+    status: clear ? "clear" : result.status === "early-sign" ? "early" : "placed",
+    fit: clear ? null : difference < 0 ? "behind" : difference > 0 ? "ahead" : "at",
+    start: enrolled ? "hasPlan" : start?.stillStarts ? "written" : "new",
+    rush: "none",
+  };
+  const clearLine = clear ? fill("where.clearLine", { child, W }, { onMissing: onMissingTopic }) : null;
+  const emailComparison = clear ? clearLine
+    : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
+    : difference < 0 ? fill("where.behind", { child, level, W, S })
+    : difference === 0 ? fill("where.at", { child, level, W, S })
+    : difference === 1 ? fill("where.ahead", { child, level, W, S })
+    : fill("where.aheadMore", { child, level, W, S, k: difference });
+
   return {
+    state, emailComparison,
     title: fill("header.title", { child }),
     topTitle: fill("header.topReport", { child }),
     help: word("header.topHelp"),
@@ -117,7 +132,7 @@ export function reportCardView(input: ReportCardInput) {
       label: clear ? word("where.label") : word("where.startLabel"),
       level: clear ? word("where.clearLevel") : fill("where.level", { level }),
       subline,
-      clearLine: clear ? fill("where.clearLine", { child, W }, { onMissing: onMissingTopic }) : null,
+      clearLine,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,

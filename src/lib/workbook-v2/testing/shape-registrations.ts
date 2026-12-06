@@ -41,12 +41,15 @@ import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
 import { lineIntersectionFacts } from "./registrations/line-intersections";
+import { xInterceptRegistration } from "./registrations/line-x-intercept";
+import { lineTriangleAreaRegistration } from "./registrations/line-triangle-area";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
+import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
 import { lineModelFacts } from "./registrations/line-model";
@@ -180,10 +183,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   parabolaGridRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
+  parabolaCoefficientRegistration,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
   lineIntersectionFacts,
+  xInterceptRegistration,
+  lineTriangleAreaRegistration,
   rationalizeFacts,
   completeSquareFacts,
   squareTermFacts,

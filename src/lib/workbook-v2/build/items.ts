@@ -3,7 +3,7 @@
 // last attempt prints in its swapped form when its limits allow it, and a side does not print in the order of last time.
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
@@ -248,10 +248,10 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
 /**
  * Easy to hard down the side: the difficulty decides the order and questions of two rows may mix. Questions of equal
  * difficulty keep the row order of the bank (the sort is stable). Scores compare only inside one shape, so only rows of
- * one shape in sequence mix. A row in order is a run of its own: it is not sorted and mixes with no other row. Each item
- * names its row.
+ * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
+ * A row in order keeps its own sequence in either mode. Each item names its row.
  */
-function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null): RowItem[] {
+function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null, rowOrder: SnapshotSide["rowOrder"]): RowItem[] {
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
   for (const { row, items: questions } of rows) {
     const { shape } = row;
@@ -261,7 +261,7 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
       face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question),
     }));
     const run = runs.at(-1);
-    if (run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
+    if (!rowOrder && run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
     else runs.push({ items, ordered });
   }
   const sorted = runs.map(({ items, ordered }) => ({ ordered, items: ordered ? items : items.sort((a, b) => a.difficulty - b.difficulty) }));
@@ -304,7 +304,7 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side)).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
 }
 
 /** The rows of a sheet with a question that the row, an earlier row of the side or the front side has too. A book with them is built. */

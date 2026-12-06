@@ -1,43 +1,129 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
+import type { ClaimV2Store } from "@/lib/assessment-v2-attempt/claim-store";
 
-const { prior, queue, scheduled } = vi.hoisted(() => ({ prior: vi.fn(), queue: vi.fn(), scheduled: [] as (() => unknown)[] }));
-
-vi.mock("next/server", () => ({ after: (task: () => unknown) => { scheduled.push(task); } }));
-vi.mock("@/lib/assessment-v2-report/preview-server", () => ({ queueWorkbookPreview: queue }));
-vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: () => null }));
-vi.mock("@/lib/assessment-v2-attempt/server", () => ({
-  claimV2Session: () => null,
-  claimV2ServerDeps: () => ({ store: {}, now: () => 0, onClaim: prior }),
+const { state, scheduled, email, preview } = vi.hoisted(() => ({
+  state: { verified: true, store: null as ClaimV2Store | null },
+  scheduled: [] as (() => Promise<void>)[],
+  email: vi.fn<() => Promise<void>>(),
+  preview: vi.fn<() => Promise<void>>(),
 }));
-vi.mock("@/lib/assessment-v2-attempt/claim-route", () => ({
-  claimAttemptRoute: async (_request: Request, _id: string, _access: unknown, _session: unknown, deps: () => { onClaim: (...args: unknown[]) => void } | null) => {
-    deps()?.onClaim("parent-1", "attempt-1");
-    return new Response(null, { status: 204 });
-  },
+const parentId = "11111111-1111-4111-8111-111111111111";
+const childId = "22222222-2222-4222-8222-222222222222";
+const attemptId = "33333333-3333-4333-8333-333333333333";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { scheduled.push(task); } }));
+vi.mock("@sentry/nextjs", () => ({}));
+vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({ sendV2ResultsEmail: email }));
+vi.mock("@/lib/assessment-v2-report/preview-server", () => ({ queueWorkbookPreview: preview }));
+vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: () => ({ open: true }) }));
+vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({ supabaseAssessmentV2Store: () => ({ readAttempt: async () => null }) }));
+vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ workbookStartStore: () => ({}) }));
+vi.mock("@/lib/assessment-v2-attempt/claim-store", async (original) => ({
+  ...await original<typeof import("@/lib/assessment-v2-attempt/claim-store")>(),
+  supabaseClaimV2Store: () => state.store,
+}));
+vi.mock("@/lib/supabase-admin", () => ({
+  adminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: parentId }, error: null }) }) }) }) }),
+}));
+vi.mock("@/lib/supabase-auth", () => ({
+  sessionClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: {
+      id: parentId, email: "fixture@example.test", email_confirmed_at: state.verified ? "2026-12-05" : null,
+    } } }) },
+  }),
 }));
 
+import { memoryClaimV2Store } from "@/lib/assessment-v2-attempt/claim-store";
+import { memoryAssessmentV2Store } from "@/lib/assessment-v2-attempt/memory-store";
+import { generateAttemptToken, hashAttemptToken } from "@/lib/assessment-v2-attempt/token";
 import { POST } from "./route";
 
-describe("claim route", () => {
-  beforeEach(() => { scheduled.length = 0; vi.stubEnv("REPORT_V2_ENABLED", "on"); });
-  afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
-
-  async function claim() {
-    await POST(new Request("https://unica.test/api/assessment-v2/attempts/attempt-1/claim", { method: "POST" }), { params: Promise.resolve({ id: "attempt-1" }) } as never);
+function fixture(reportOnly = false) {
+  const token = generateAttemptToken();
+  const now = "2026-12-05T20:00:00.000Z";
+  const attempts = memoryAssessmentV2Store();
+  attempts.attempts.set(attemptId, {
+    id: attemptId, accessTokenHash: hashAttemptToken(token), grade: 4, seed: 7, rulesVersion: "fixture",
+    rules: DEFAULT_PLACEMENT_RULES, ladderVersions: [],
+    startedAt: now, resumeUntil: now, status: "completed", lastAnswerAt: null, completedAt: now,
+    result: {
+      status: "placed", rulesVersion: "fixture", start: { levelId: "level-4", topicId: "4-1" }, workingLevel: "level-4",
+      cutStep: null, rootCauseStatus: "not-checked", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [],
+    },
+    flags: null, facts: null, parentId: null, childId: null, claimedAt: null, reportOnly: false,
+  });
+  const store = memoryClaimV2Store(attempts);
+  state.store = store;
+  if (reportOnly) {
+    store.children.set(childId, { id: childId, parent_id: parentId, first_name: "Sam", grade: 4, province: "BC",
+      country: "CA", subdivision: "BC", learning_goal: null, math_feeling: null, math_help: null });
+    store.v2Books.add(childId);
   }
+  return () => POST(new Request(`https://fixture.invalid/api/assessment-v2/attempts/${attemptId}/claim`, {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      ...(reportOnly ? { existingChildId: childId } : { firstName: "Sam" }), region: { country: "CA", subdivision: "BC" },
+      goals: { goal: "catch_up", feeling: "okay", help: "parent" },
+    }),
+  }), { params: Promise.resolve({ id: attemptId }) });
+}
 
-  it("keeps the handler the claim already had and queues the preview after it", async () => {
-    await claim();
-    expect(prior).toHaveBeenCalledWith("parent-1", "attempt-1");
+describe("verified report claim hooks", () => {
+  beforeEach(() => {
+    scheduled.length = 0;
+    email.mockReset().mockResolvedValue(undefined);
+    preview.mockReset().mockResolvedValue(undefined);
+    state.verified = true;
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("schedules both hooks with the same verified owner and lets retries recover through the durable admissions", async () => {
+    const claim = fixture();
+    const first = await claim();
+    const saved = await first.json();
+    expect(first.status).toBe(200);
+    expect(saved).toMatchObject({ alreadyClaimed: false, reportOnly: false });
     expect(scheduled).toHaveLength(1);
+    expect(email).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
     await scheduled[0]();
-    expect(queue).toHaveBeenCalledWith("parent-1", "attempt-1");
+    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId });
+    expect(preview).toHaveBeenCalledExactlyOnceWith(parentId, attemptId);
+    expect(email.mock.invocationCallOrder[0]).toBeLessThan(preview.mock.invocationCallOrder[0]);
+
+    const retry = await claim();
+    expect(await retry.json()).toMatchObject({ alreadyClaimed: true, childId: saved.childId });
+    expect(scheduled).toHaveLength(2);
+    await scheduled[1]();
+    expect(email).toHaveBeenCalledTimes(2);
+    expect(preview).toHaveBeenCalledTimes(2);
   });
 
-  it("queues no preview while the report redesign is off, and still runs the earlier handler", async () => {
-    vi.stubEnv("REPORT_V2_ENABLED", "off");
-    await claim();
-    expect(prior).toHaveBeenCalledTimes(1);
+  it("keeps the email for a report-only claim and skips its workbook preview", async () => {
+    const response = await fixture(true)();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ reportOnly: true, childId });
+    await scheduled[0]();
+    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId, attemptId });
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it("runs the preview if the results handler throws", async () => {
+    const claim = fixture();
+    email.mockRejectedValueOnce(new Error("fixture results failure"));
+    expect((await claim()).status).toBe(200);
+    await expect(scheduled[0]()).rejects.toThrow("fixture results failure");
+    expect(preview).toHaveBeenCalledExactlyOnceWith(parentId, attemptId);
+  });
+
+  it.each(["unverified", "disabled"] as const)("queues neither hook with an %s claim", async (gate) => {
+    const claim = fixture();
+    if (gate === "unverified") state.verified = false;
+    else vi.stubEnv("REPORT_V2_ENABLED", "off");
+    expect((await claim()).status).toBe(gate === "unverified" ? 403 : 200);
     expect(scheduled).toEqual([]);
   });
 });

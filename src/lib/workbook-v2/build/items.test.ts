@@ -122,6 +122,27 @@ describe("the printed order of a side", () => {
     expect(order(sheet, "child-a")).toEqual(["second ×2", "first ×3", "third ×3"]);
   });
 
+  it("keeps harder review in the first slots when the snapshot asks for authored row order", () => {
+    const raw = structuredClone(rawSnapshot);
+    const front = raw.sheets[0].front;
+    front.rows.reverse();
+    expect(validateSnapshot(raw)).toMatchObject({ ok: false, problems: [expect.stringContaining("easier than the row above it")] });
+    Object.assign(front, { rowOrder: "authored" });
+    const decoded = validateSnapshot(raw);
+    if (!decoded.ok) throw new Error(decoded.problems.join("\n"));
+    const sheet = decoded.snapshot.sheets.get(SHEET.id);
+    if (!sheet) throw new Error("no sheet");
+
+    for (const attempt of [1, 2]) {
+      const items = sheetItems(sheet, "child-a", attempt);
+      const frontItems = items.filter((item) => item.side === "front");
+      expect(frontItems.map((item) => item.rowId)).toEqual(front.rows.flatMap((row) => Array<string>(row.items).fill(row.id)));
+      expect(items.filter((item) => item.side === "back")).toEqual(
+        sheetItems(SHEET, "child-a", attempt).filter((item) => item.side === "back"),
+      );
+    }
+  });
+
   it("keeps the row order of the bank for equal difficulty, for every child", () => {
     const sheet = sheetOf(["z-row", "m-row", "a-row"].map((id) => ({ id, items: 2, limits: limits([11, 13], [2, 3]) })));
     fc.assert(fc.property(fc.uuid(), (child) => {
