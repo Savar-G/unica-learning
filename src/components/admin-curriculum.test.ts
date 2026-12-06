@@ -35,8 +35,8 @@ const IDLE: CurriculumSave = { save: () => {}, busy: null, waiting: false, error
 const render = (el: ReactElement, state: CurriculumSave = IDLE) => renderToStaticMarkup(createElement(CurriculumSaveContext, { value: state }, el));
 /** The opening tags of the links whose tag has every one of `parts`, in any attribute order. */
 const links = (html: string, ...parts: string[]) => (html.match(/<a [^>]*>/g) ?? []).filter((t) => parts.every((p) => t.includes(p)));
-const detailOf = (n: number, you: CurriculumFounder | null) => createElement(TopicDetail, {
-  topic: view.topics.find((t) => t.number === n)!, level: "3", you, navigation: curriculumTopicNav(view.topics, n, you),
+const detailOf = (n: number, you: CurriculumFounder | null, data = view) => createElement(TopicDetail, {
+  topic: data.topics.find((t) => t.number === n)!, level: "3", you, navigation: curriculumTopicNav(data.topics, n, you),
 });
 const board = (you: CurriculumFounder | null, state?: CurriculumSave, open: { stage?: CurriculumStage; topic?: number } = {}) =>
   render(createElement(CurriculumBoard, { view: cards, you, stage: open.stage, openTopic: open.topic ?? null, detail: open.topic ? detailOf(open.topic, you) : null }), state);
@@ -126,8 +126,8 @@ describe("one save at a time in a tab", () => {
     expect(head({ you: "savar", signedByYou: 1 }, busy)).toMatch(/<button[^>]*disabled=""[^>]*>Approve all as Savar</);
     const html = board("savar", busy);
     const own = html.match(/<button[^>]*aria-label="((?:Savar|Confirm as Savar|Sign off as Savar): not approved[^"]*|Sheet [^"]*)"[^>]*>/g) ?? [];
-    // 6 topic marks, 2 founder-card marks and 5 sheets.
-    expect(own).toHaveLength(13);
+    // 6 topic marks, 1 level sign-off and 5 sheets.
+    expect(own).toHaveLength(12);
     for (const b of own) expect(b).toContain('disabled=""');
     expect(board("savar").match(/<button[^>]*aria-label="Savar[^"]*: not approved[^"]*"[^>]*disabled=""/g)).toBeNull();
     // The stage filters only show topics: they stay usable during a save.
@@ -162,21 +162,30 @@ describe("the open topic in the address", () => {
     expect(links(html, 'href="/admin/curriculum?topic=6"', 'aria-expanded="false"')).toHaveLength(1);
     expect(html).toContain(">Inspect</a>");
     const methods = board("savar", IDLE, { stage: "methods" });
-    expect(links(methods, 'href="/admin/curriculum?stage=methods&amp;topic=11"')).toHaveLength(1);
+    expect(links(methods, 'href="/admin/curriculum?stage=methods&amp;topic=1"')).toHaveLength(1);
     // With no topic open, the stage links are the plain addresses.
     expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-label="Worked examples to check')).toHaveLength(1);
   });
 
+  it("labels the closed photo requests as skipped by Cedric", () => {
+    const confirmed = buildCurriculumView(L3, {
+      ...ROWS, signoffs: [...ROWS.signoffs, { ...ROWS.signoffs[0], scope: "prior_review_skip", topic_number: 0 }],
+    });
+    const html = render(detailOf(1, "cedric", confirmed));
+    expect(html).toContain("7 skipped by Cedric");
+    expect(html).not.toContain("Worked examples that need binder photos");
+  });
+
   it("keeps the open topic when the stage changes, in the stage links and in Show all", () => {
-    const html = board("savar", IDLE, { stage: "methods", topic: 11 });
-    // Methods is on: pressing it again shows all stages, topic 11 still open.
-    expect(links(html, 'href="/admin/curriculum?topic=11"', 'aria-current="true"', 'aria-label="Worked examples to check')).toHaveLength(1);
-    expect(links(html, 'href="/admin/curriculum?stage=openers&amp;topic=11"', 'aria-label="Opening photos due')).toHaveLength(1);
-    expect(links(html, 'href="/admin/curriculum?stage=ready&amp;topic=11"', 'aria-label="Both approved')).toHaveLength(1);
-    expect(html).toMatch(/<a class="adm-cu-clear"[^>]*href="\/admin\/curriculum\?topic=11"[^>]*>Show all<\/a>/);
+    const html = board("savar", IDLE, { stage: "methods", topic: 1 });
+    // Methods is on: pressing it again shows all stages, topic 1 still open.
+    expect(links(html, 'href="/admin/curriculum?topic=1"', 'aria-current="true"', 'aria-label="Worked examples to check')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=openers&amp;topic=1"', 'aria-label="Opening photos due')).toHaveLength(1);
+    expect(links(html, 'href="/admin/curriculum?stage=ready&amp;topic=1"', 'aria-label="Both approved')).toHaveLength(1);
+    expect(html).toMatch(/<a class="adm-cu-clear"[^>]*href="\/admin\/curriculum\?topic=1"[^>]*>Show all<\/a>/);
     // The open card's Close keeps the stage and drops only the topic.
     expect(links(html, 'href="/admin/curriculum?stage=methods"', 'aria-expanded="true"')).toHaveLength(1);
-    expect(board("savar", IDLE, { stage: "ready", topic: 11 })).toMatch(/<a class="adm-cu-link"[^>]*href="\/admin\/curriculum\?topic=11"[^>]*>Show all<\/a>/);
+    expect(board("savar", IDLE, { stage: "ready", topic: 1 })).toMatch(/<a class="adm-cu-link"[^>]*href="\/admin\/curriculum\?topic=1"[^>]*>Show all<\/a>/);
   });
 
   it("renders the open topic's detail right under its card, and Close takes the topic out of the address", () => {
@@ -223,7 +232,7 @@ describe("a topic's detail", () => {
     expect(html.match(/<tr><td class="adm-mono adm-num">/g)).toHaveLength(8);
     expect(html).toContain("Show all 20 sides");
     expect(html).not.toContain("Worked examples that need binder photos");
-    expect(render(detailOf(11, "savar"))).toContain("Worked examples that need binder photos (1)");
+    expect(render(detailOf(1, "savar"))).toContain("Worked examples that need binder photos (7)");
     expect(html).toContain("Print-layout gaps for engineering");
   });
 

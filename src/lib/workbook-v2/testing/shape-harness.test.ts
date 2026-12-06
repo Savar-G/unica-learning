@@ -8,6 +8,7 @@ import { readLimitFields } from "../shapes/shape";
 import * as example from "./example-shapes";
 import { addItem, addQuestions, addRegistration, addShape, lessRegistration, lessShape, BY_HAND, type AddLimits, type AddQuestion, type LessLimits, type LessQuestion } from "./example-shapes";
 import { sampleBook } from "./shape-book";
+import { FitChecks, formed } from "./shape-fit";
 import { shapeFingerprint } from "./shape-fingerprints";
 import { CHECKS, checkShape, checkShapes, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
 import { neverLimit, onlyLimit, rangeLimit, registryProblems, step, wholeAnswer, type LargeSpace, type Limits, type Rows, type ShapeRegistration } from "./shape-registration";
@@ -20,6 +21,7 @@ import { mulColumn } from "../shapes/mul-column";
 import { placeValue } from "../shapes/place-value";
 import { subColumn } from "../shapes/sub-column";
 import { divFact } from "../shapes/div-fact";
+import { decimalToFraction } from "../shapes/expression-shapes";
 import { factMul, type FactLimits, type FactQuestion } from "../shapes/facts";
 import { missingFactor, type MissingLimits, type MissingQuestion } from "../shapes/missing";
 import { skipCount, type SkipCountLimits, type SkipCountQuestion } from "../shapes/skip-count";
@@ -551,6 +553,24 @@ describe("the number of seeds", () => {
   });
 });
 
+it("caches equation fit separately for the prompt and the answer", () => {
+  const template = TEMPLATES.get("fractions-1x6");
+  if (!template) throw new Error("Missing fraction template");
+  const forExpression = (expression: string) => {
+    const question = { expression };
+    return formed(decimalToFraction.face(question), decimalToFraction.answer(question));
+  };
+  const fits = forExpression("0.125 + 12");
+  const overflows = forExpression("302.009");
+  const lookup = () => new FitChecks(decimalToFraction, () => null);
+  const fitsFirst = lookup();
+  expect(fitsFirst.fits(template, fits)).toBe(true);
+  expect(fitsFirst.fits(template, overflows)).toBe(false);
+  const overflowsFirst = lookup();
+  expect(overflowsFirst.fits(template, overflows)).toBe(false);
+  expect(overflowsFirst.fits(template, fits)).toBe(true);
+});
+
 describe("the book of a shape", () => {
   const fitting = [first, { ...first, id: "second" }];
   type Side = { template: string; rows: { limits: unknown; items: number }[] };
@@ -899,6 +919,26 @@ describe("the paper of an addition or a multiplication in columns", () => {
       expect(marksProblem(addColumn.steps({ a, b }), answer, [String(a), `+${b}`])).toBeNull();
       expect(marksProblem(addColumn.steps({ a, b }), answer, [String(x), `+${y}`])).not.toBeNull();
     }));
+  });
+});
+
+describe("partial products in columns", () => {
+  const rows = ["47", "×86"];
+  const ones = step("47 × 6 = 282");
+  const tens = step("47 × 80 = 3760");
+  const sum = step("282 + 3760 = 4042", "w2@0 w4@1 w0@2 w4@3");
+  const answer = step("4042");
+
+  it("uses the printed ones and tens and writes the sum", () => {
+    expect(marksProblem([ones, tens, sum, answer], "4042", rows)).toBeNull();
+    expect(marksProblem([tens, ones, sum, answer], "4042", rows)).toMatch(/first product.*ones/);
+    expect(marksProblem([ones, step("47 × 8 = 376"), sum, answer], "4042", rows)).toMatch(/second product.*tens/);
+  });
+
+  it("writes answer digits only after adding the partial products", () => {
+    const [first, ...rest] = sum.marks;
+    expect(marksProblem([{ ...ones, marks: [first] }, tens, { ...sum, marks: rest }, answer], "4042", rows))
+      .toMatch(/only the sum writes digits/);
   });
 });
 

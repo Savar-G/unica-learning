@@ -57,6 +57,8 @@ export class Search {
   private readonly verdicts = new Map<string, boolean>();
   /** Topic id to the first answer ever given on it. */
   private readonly firsts = new Map<string, boolean>();
+  /** Topics with at least one wrong answer, in any step. */
+  private readonly missed = new Set<string>();
   readonly outcomes: LevelOutcome[] = [];
   readonly asked: AskedQuestion[] = [];
   /** Rungs whose probe the safety net stopped, and topics whose check it stopped. */
@@ -93,6 +95,11 @@ export class Search {
     return this.firsts.get(topicId);
   }
 
+  /** True when any answer given on the topic, in any step, was wrong. */
+  missedOn(topicId: string): boolean {
+    return this.missed.has(topicId);
+  }
+
   /**
    * The safety net: once `safetyNetQuestions` questions are asked, no new probe, check or extra question starts (one
    * already open finishes). Going down in step 2 is exempt. Notes the step it first stopped.
@@ -108,6 +115,7 @@ export class Search {
     const right = yield topicId;
     this.asked.push({ topicId, step: this.step, inProbe: this.probing });
     if (!this.firsts.has(topicId)) this.firsts.set(topicId, right);
+    if (!right) this.missed.add(topicId);
     const answers = this.counted.get(topicId) ?? [];
     answers.push(right);
     this.counted.set(topicId, answers);

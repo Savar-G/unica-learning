@@ -79,7 +79,7 @@ export interface CurriculumLevelData {
   steps: readonly MissingStep[];
   openers: readonly MissingOpener[];
   shapeGaps: readonly ShapeGap[];
-  /** The topics that review an earlier level: both founders may skip their missing steps. */
+  /** The topics that review an earlier level: Cedric may skip their missing steps. */
   reviewTopics: readonly number[];
 }
 
@@ -135,7 +135,7 @@ export interface MethodSentence {
 }
 
 export interface TopicStep extends MissingStep {
-  /** Prior-level review that both founders agreed to skip. */
+  /** Prior-level review that Cedric confirmed skipping. */
   skipped: boolean;
 }
 
@@ -169,7 +169,7 @@ export interface OpenerView {
 export interface CurriculumCounts {
   /** Opening sheets not yet sent. */
   openers: number;
-  /** Missing worked steps, less the prior-level review both founders skip. */
+  /** Missing worked steps, less the prior-level review Cedric skips. */
   methods: number;
   savar: number;
   cedric: number;
@@ -188,7 +188,7 @@ export interface CurriculumView {
   priorStamps: FounderStamps;
   /** The latest of each founder's topic rows: what "Approve all" sends back. */
   topicStamps: FounderStamps;
-  /** True when both founders confirmed the skip. */
+  /** True when Cedric confirmed the skip. */
   priorSkipped: boolean;
   priorReview: { topics: string; photosMissing: boolean; items: Pick<MissingStep, "topic" | "words" | "pages">[] } | null;
   openers: OpenerView[];
@@ -236,7 +236,7 @@ export function buildCurriculumView(data: CurriculumLevelData, rows: CurriculumR
   const sheets = new Map(rows.sheets.filter((r) => r.level === data.level).map((r) => [r.sheet_code, r]));
   const methods = new Map(rows.methods.map((m) => [m.topic_number, m]));
   const priorSkip = marks(signoffs, "prior_review_skip", 0);
-  const priorSkipped = both(priorSkip);
+  const priorSkipped = priorSkip.cedric !== null;
   const review = new Set(data.reviewTopics);
   const openerOf = new Map(data.openers.map((o) => [o.topic, o]));
 

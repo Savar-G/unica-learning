@@ -1,8 +1,12 @@
 // The contract of the workbook engine: types and print facts only. The engine fills it, and later the scan code reads
-// it, so it imports nothing. All lengths are points (72 to the inch) from the top left corner of the page.
+// it, so it imports only the notation types, which import nothing. All lengths are points (72 to the inch) from the top
+// left corner of the page.
+import { notationText, type Notation } from "./notation";
+
+export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s15";
+export const ENGINE_VERSION = "2.0.0-s21";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -12,7 +16,7 @@ export type Side = "front" | "back";
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
  * one place of a number. A "quantity" is a whole number with the unit that prints below its answer area (24 muffins).
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
- * fraction is proper and in lowest terms (3, 3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
+ * fraction is proper and in lowest terms (3, -3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
  * may be below 0, stored with a hyphen-minus and no plus sign (-7, 0, 7).
  */
@@ -117,7 +121,11 @@ export function greatestCommonDivisor(a: number, b: number): number {
 export const FACE_KINDS = ["column", "equation", "sequence", "bracket", "fields", "figure", "story"] as const;
 export interface ColumnFace { kind: "column"; top: string; sign: string; bottom: string }
 /** A printed text, or a blank: the answer area of the part with that name. */
-export type FaceToken = { text: string } | { blank: string };
+export type FaceToken = { text: string } | { notation: Notation } | { blank: string };
+
+/** The text used by answer readers and question copies for a printed token. */
+export const faceTokenText = (token: Exclude<FaceToken, { blank: string }>): string =>
+  "notation" in token ? notationText(token.notation) : token.text;
 /** Tokens on one line, such as 5 × 7 = and a blank. */
 export interface EquationFace { kind: "equation"; tokens: FaceToken[] }
 /** Terms one after the other, down the page. */
@@ -175,15 +183,23 @@ export interface BookItem {
   difficulty: number;
 }
 
-/** Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers. */
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph"] as const;
+/**
+ * Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers.
+ * `example` is the panel of the worked example on the first page of a topic: it belongs to no question and is never marked.
+ */
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-/** A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one piece. */
-export interface FlowToken { kind: "word" | "math"; pieces: string[] }
+/**
+ * A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one
+ * piece. Math with `notation` is drawn as notation from those nodes, and its piece is their text; math without it prints its
+ * piece as plain text.
+ */
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation }
 /** A word may be split after each hyphen. */
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
+export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
 export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 
 /** What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top. Each rectangle is on the page, not inside its region. */
@@ -191,7 +207,9 @@ export type Ink =
   | { kind: "fill"; rect: Rect; color: string }
   | { kind: "outline"; rect: Rect; color: string; width: number }
   | { kind: "text"; rect: Rect; color: string; text: string; size: number; weight: number; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number };
+  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number }
+  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle. */
+  | { kind: "math"; rect: Rect; color: string; notation: Notation; size: number; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -254,6 +272,8 @@ export interface DrawnText {
   natural: { w: number; capitals: number; above: number; below: number };
   /** For a piece of a flow: the width of a space, and the parts of a line above and below the line that its letters stand on. */
   flow: { space: number; rise: number; fall: number } | null;
+  /** For notation: what was drawn. Its `natural` size is its whole box, and its height of a capital is 0. */
+  notation?: Notation;
 }
 
 /** How fine a page image is. A page image is the paper at this size, so a point of the model has one place in it. */
@@ -280,6 +300,8 @@ export const PRINT_RULES = {
   /** The place of one digit of a stack or inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
   textHeight: 28,
+  /** Display notation uses its natural Typst height at this size, within the equation's row. */
+  equationNotationSize: 16,
   /** The smallest and the largest size of a text of a question. */
   questionSize: { min: 16, max: 30 },
   /** A line of a question, and its distance to the digits that it belongs to. */
@@ -314,10 +336,30 @@ export const PRINT_RULES = {
    */
   story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, answerOffset: 267.2, unit: { top: 146, size: 16, weight: 400 }, gap: 6 },
   timeLog: { top: 700, h: 36, label: { w: 40, size: 11, weight: 600 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
+  /**
+   * The panel of a worked example: as high as a row of stacks, across the live width, above the questions of its side. Its
+   * label stands `inset` inside its top left corner. The look is a stand-in until the page design is chosen.
+   */
+  example: { h: 140, inset: 6, label: { text: "Solution", h: 18, size: 12, weight: 600 }, outline: 0.75 },
   maxAnswerColumns: 2,
   maxInstructionCharacters: 60,
   maxTitleCharacters: 44,
 } as const;
+
+/** A template whose answer areas print with no box ends in this, so that the page rules know it from the page model alone. */
+export const OPEN_TEMPLATE_SUFFIX = "-open";
+export const isOpenTemplate = (id: string): boolean => id.endsWith(OPEN_TEMPLATE_SUFFIX);
+/** A template with the panel of a worked example starts with this, so that the page rules know it from the page model alone. */
+export const EXAMPLE_TEMPLATE_PREFIX = "example-";
+export const isExampleTemplate = (id: string): boolean => id.startsWith(EXAMPLE_TEMPLATE_PREFIX);
+/**
+ * The way of laying out questions that a template belongs to: its id with no example prefix, no open suffix and no grid
+ * size. So "facts-2x10", "facts-2x10-open", "example-facts-2x7" and "example-facts-2x7-open" are all "facts".
+ */
+export function templateFamily(id: string): string {
+  const boxed = isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id;
+  return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+/, "");
+}
 
 export const V2_SCAN_LAYOUT_VERSION = 2;
 export const SCAN_QR_QUIET_MODULES = 4;

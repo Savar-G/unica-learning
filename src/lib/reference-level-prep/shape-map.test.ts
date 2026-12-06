@@ -27,13 +27,19 @@ describe("buildShapeMap", () => {
     ["column subtraction", arith("sub", 134, 13), "vertical", "mapped", "sub.column"],
     ["a times fact", arith("mul", 5, 7), "horizontal", "mapped", "fact.mul"],
     ["two digits by one in columns", arith("mul", 43, 2), "vertical", "mapped", "mul.column"],
+    ["two digits by two in columns", arith("mul", 47, 86), "vertical", "mapped", "mul.column-two-digit"],
+    ["three digits by two in columns", arith("mul", 302, 20), "vertical", "mapped", "mul.column-two-digit"],
+    ["four digits by two in columns", arith("mul", 1000, 20), "vertical", "capability_gap", null],
     ["four digits by one in columns", arith("mul", 2465, 5), "vertical", "mapped", "mul.column"],
-    ["two digits by one on one line", arith("mul", 41, 2), "horizontal", "capability_gap", null],
+    ["two digits by one on one line", arith("mul", 41, 2), "horizontal", "mapped", "mul.line"],
+    ["three digits by a whole tens factor", arith("mul", 345, 20), "horizontal", "mapped", "mul.line"],
+    ["three digits by a two-digit factor with ones", arith("mul", 345, 21), "horizontal", "capability_gap", null],
     ["five digits by one in columns", arith("mul", 12345, 2), "vertical", "capability_gap", null],
     ["a multiplier of one in columns", arith("mul", 43, 1), "vertical", "capability_gap", null],
     ["a division fact", arith("div", 35, 5), "horizontal", "mapped", "div.fact"],
     ["a quotient of two digits on one line", arith("div", 96, 4), "horizontal", "mapped", "div.long"],
-    ["a mental-steps bracket division (no work area)", arith("div", 76, 4), "bracket", "capability_gap", null],
+    ["a mental-steps bracket division (no work area)", arith("div", 76, 4), "bracket", "mapped", "div.mental-bracket"],
+    ["a mental-steps bracket division with a remainder", arith("div", 77, 4), "bracket", "mapped", "div.mental-bracket"],
     [
       "a bracket division with written work area",
       arith("div", 76, 4),
@@ -42,6 +48,17 @@ describe("buildShapeMap", () => {
       "div.long",
       [
         { position: "above_bracket", cue: null, answer: "19", answer_source: "computed" },
+        { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
+      ],
+    ],
+    [
+      "bracket division by two digits with written work",
+      arith("div", 240, 20),
+      "bracket",
+      "mapped",
+      "div.two-digit-bracket",
+      [
+        { position: "above_bracket", cue: null, answer: "12", answer_source: "computed" },
         { position: "work_area", cue: null, answer: null, answer_source: "unchecked" },
       ],
     ],
@@ -101,8 +118,8 @@ describe("buildShapeMap", () => {
   });
 
   it("reports face mismatches and why each shape refused", () => {
-    expect(one(arith("mul", 41, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
-    expect(one(arith("div", 76, 4), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
+    expect(one(arith("mul", 1001, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
+    expect(one(arith("div", 240, 20), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
     expect(one({ kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal").reason).toMatch(/sequence face prints vertically down the page/);
     expect(one(arith("mul", 12345, 2), "vertical").reason).toMatch(/mul\.column prints a first number of 2 to 4 digits times 2 to 9/);
     expect(one(arith("mul", 12345, 2), "vertical").tried).toEqual([{ shape: "mul.column", result: "refuses" }, { shape: "fact.mul", result: "refuses" }]);
@@ -193,7 +210,7 @@ describe("checkShapeMap", () => {
     ["a gap that names a shape", (m: ShapeMap) => void (gap(m).shape = "fact.mul"), /a form that is not mapped names no shape/],
     ["an empty reason", (m: ShapeMap) => void (gap(m).reason = ""), /the reason is empty/],
   ])("finds %s", (_name, edit, problem) => {
-    const map = mapOf([makeItem(1, arith("mul", 5, 7)), makeItem(2, arith("mul", 41, 2))]);
+    const map = mapOf([makeItem(1, arith("mul", 5, 7)), makeItem(2, arith("mul", 1001, 2))]);
     expect(checkShapeMap(map)).toEqual([]);
     edit(map);
     expect(checkShapeMap(map).join("\n")).toMatch(problem);

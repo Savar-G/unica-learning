@@ -1,6 +1,7 @@
 // Exact fractions for the shapes that make fraction questions, their answers and their worked steps. The second
 // computation of those shapes reads the printed rows with its own arithmetic (fraction-read.ts), never with this one.
-import { greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
+import { greatestCommonDivisor, type Answer, type AnswerKind, type Face, type Notation } from "../contract";
+import type { NumberNode } from "../notation";
 
 /** A fraction with a bottom of 1 or more. `fraction` gives it in lowest terms. */
 export interface Fraction { top: number; bottom: number }
@@ -31,6 +32,12 @@ export const fractionText = (top: number, bottom: number): string => `${top}/${b
 /** A whole number and a fraction: 2 3/4. */
 export const mixedText = (whole: number, top: number, bottom: number): string => `${whole} ${fractionText(top, bottom)}`;
 
+const numberNode = (value: number): NumberNode => ({ kind: "num", text: String(value) });
+export const stackedFraction = (top: number, bottom: number): Notation =>
+  ({ kind: "frac", form: "stacked", num: numberNode(top), den: numberNode(bottom) });
+export const stackedMixedNumber = (whole: number, top: number, bottom: number): Notation =>
+  ({ kind: "mixed", whole: numberNode(whole), num: numberNode(top), den: numberNode(bottom) });
+
 /** The simplest form of a value of 0 or more: a whole number, a proper fraction or a mixed number, all in lowest terms. */
 export function simplestText(value: Fraction): string {
   const { top, bottom } = fraction(value.top, value.bottom);
@@ -50,9 +57,9 @@ export function smallestCommonPrime(a: number, b: number): number | null {
   return common > 1 ? common : null;
 }
 
-/**
- * A fraction or decimal question on one line, "=" and one answer area: [3/4 + 1 2/3] [=] [answer]. The expression is one
- * text in its inline form. The notation drawer (part 2 of UNI-274) draws it stacked; the printed row it reads stays this text.
- */
-export const expressionFace = (expression: string): Face => ({ kind: "equation", tokens: [{ text: expression }, { text: "=" }, { blank: "answer" }] });
+/** An expression, "=" and one answer area. A shape can supply typed notation for the expression. */
+export const expressionFace = (expression: string | Notation): Face => ({
+  kind: "equation",
+  tokens: [typeof expression === "string" ? { text: expression } : { notation: expression }, { text: "=" }, { blank: "answer" }],
+});
 

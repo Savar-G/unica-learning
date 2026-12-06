@@ -16,6 +16,8 @@ import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
+import { ChildRegionForm } from "@/components/account-child-region";
+import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import type { ReportSrc } from "@/lib/next-step";
@@ -106,6 +108,9 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * shows the v1 first pages.
  * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report. It
  * never says a copy is in the inbox: the address is not a server fact about the email (review finding 12).
+ * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
+ * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
+ * card step when the report offers Workbook 1 in Canada.
  */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean }) {
   const v2 = await loadV2ReportView(adminClient(), parent, id);
@@ -121,8 +126,16 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   );
 }
 
-/** The card step of a v2 report, or nothing when the report offers no Workbook 1 (or no card page for its currency). */
+/**
+ * The next step of a v2 report: the region form while the child's region is not known (apart from the purchase step,
+ * which stays as it is); else the card step, or nothing when the report offers no Workbook 1 (or no card page for its
+ * currency).
+ */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+  if (!report.regionKnown) {
+    const name = report.view.childName ?? "your child";
+    return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
+  }
   if (!opensCardPage(report.purchase)) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does

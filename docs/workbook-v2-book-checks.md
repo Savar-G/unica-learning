@@ -44,6 +44,7 @@ Layout check, sheet "times-facts", page 121, slot "answer-3": the image has ink 
 | Layout | `page-count` | A whole book whose pages and 4 cover pages are not a multiple of 4, or more than 120 (`MAX_TOTAL_PAGES`) |
 | Level | `in-level` | A sheet, page or question of a sheet that is not in the snapshot of the child's level |
 | Level | `page-order` | Pages that do not print the planned sheets in their order, front then back (every book) |
+| Level | `page-template` | A page whose template id is not the template that the plan gives its side, for every template; a question whose slot, answer areas or reaches are not, within 0.01 point, the rectangles of the place that the planner gives it (`placesForPage` of the planned template for that count and side, in order, from the template library that the planner read); an example panel that is not the planned side's `example` rectangle within 0.01 point, with its border and label in place, or a panel on a side that has none, or no panel on a side that has one (slot `example`) (every book) |
 | Level | `day-start` | A first page of a day with no time log, or another page with one, read in the order of the pages (every book; `planBook` checks it before drawing too) |
 | Level | `repeats-first`, `order` | In a whole book: a repeat after a new sheet, or repeats or new sheets out of snapshot order |
 | Level | `pages-a-day` | In a whole book: a day whose sheet count differs from the [rounded schedule for that physical book](workbook-v2-assembler.md#book-size), or a first sheet that does not start a day. A book that ends its level (its last sheet is the last sheet of the snapshot, `endsSnapshot`) may end on a short last day. `planNextBook` refuses a book that breaks this rule (`wrongDay` in `assemble/plan-book.ts`), for example a short queue that leaves 2 sheets at 6 pages a day when more of the level is left |
@@ -68,7 +69,11 @@ When a check of the pages stops a book before drawing (answer forms, page layout
 
 ### Replay across engine versions
 
-Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `9b733ea0cbcf50ca9895a0d229bc49472aebcd2b`.
+Engine `2.0.0-s17` sets each text of notation in a context in both runs of Typst, so the report measures the notation that the PDF draws. Some notation prints a little differently from `2.0.0-s16` (the bracket of a root index, the height of an exponent in it). For `2.0.0-s16`, use the parent of the commit that `git log --first-parent origin/main -S'"2.0.0-s17"' --format=%H -- src/lib/workbook-v2/contract.ts | tail -1` names (the oldest match: a later engine also removes the string), after this engine is on `main`.
+
+Engine `2.0.0-s16` draws typed math notation (fractions, powers, roots and the rest) in STIX Two Math and reads it back from the PDF as one group. Replay a book of an older engine with the last commit of `main` that has that engine: the parent of the commit that brings the next engine to `main`, which takes each pull request as one commit. New shapes come to `main` with no new engine, so an earlier commit with the same engine can refuse the replay: `f822cb41` has engine `2.0.0-s15` and no `geometry.right-triangle`. For `2.0.0-s15`, use the parent of the commit that `git log --first-parent origin/main -S'"2.0.0-s16"' --format=%H -- src/lib/workbook-v2/contract.ts | tail -1` names (the oldest match: a later engine also removes the string), after this engine is on `main`.
+
+Engine `2.0.0-s15` adds the `line-graphs-1x3` template, which prints a coordinate grid for drawn lines, and reads the graph grey from the page model. Replay `2.0.0-s14` with commit `b1152839b20e6626aafc3c1466feeeddf61120ea`.
 
 Engine `2.0.0-s14` prints word-problem units beneath the answer box. Replay `2.0.0-s13` with commit `1ceaf7b3ed7e2e5cdcbf11f06922ef348a874cbe`. For `2.0.0-s12`, use commit `ed42c34c14ded6a623d4c3ffdef28479130612af` with its pinned Typst and fonts.
 

@@ -68,6 +68,76 @@
   end-of(<end>)
 }
 
+// Notation: each kind of node has one fixed drawing, and nothing in the model is read as markup.
+#let math-font = "STIX Two Math"
+#let signs = (
+  "+": sym.plus, "−": sym.minus, "×": sym.times, "÷": sym.div, "·": sym.dot.op, "±": sym.plus.minus,
+  "=": sym.eq, "≠": sym.eq.not, "<": sym.lt, ">": sym.gt, "≤": sym.lt.eq, "≥": sym.gt.eq,
+)
+#let named-functions = ("sin", "cos", "tan", "log", "ln", "exp")
+#let bracketed(body) = math.lr([#sym.paren.l] + body + [#sym.paren.r])
+#let note(n) = {
+  let k = n.kind
+  if k == "num" { math.upright(n.text) }
+  else if k == "var" { math.italic(n.name) }
+  else if k == "sign" { [#signs.at(n.sign)] }
+  else if k == "row" { n.items.map(note).join() }
+  else if k == "group" { bracketed(note(n.body)) }
+  else if k == "frac" { math.frac(note(n.num), note(n.den), style: if n.form == "inline" { "horizontal" } else { "vertical" }) }
+  else if k == "mixed" { note(n.whole) + math.frac(note(n.num), note(n.den)) }
+  else if k == "power" { math.attach(note(n.base), t: note(n.exponent)) }
+  else if k == "root" { if n.index == none { math.sqrt(note(n.radicand)) } else { math.root(note(n.index), note(n.radicand)) } }
+  else if k == "abs" { math.abs(note(n.body)) }
+  else if k == "apply" {
+    let name = if n.name in named-functions { math.op(n.name) } else { math.italic(n.name) }
+    name + bracketed(n.args.map(note).join([#sym.comma]))
+  }
+  else if k == "limit" { math.attach(math.op("lim", limits: true), b: note(n.variable) + [#sym.arrow.r] + note(n.to)) + note(n.body) }
+  else if k == "integral" {
+    let sign = if n.lower == none { [#sym.integral] } else { math.attach([#sym.integral], b: note(n.lower), t: note(n.upper)) }
+    sign + note(n.body) + math.thin + math.upright("d") + note(n.variable)
+  }
+  else { panic("the notation has no kind " + k) }
+}
+#let equation(n, display) = math.equation(block: false, if display { math.display(note(n)) } else { math.inline(note(n)) })
+
+// The height of a line of text: a box of no width that goes as far above and below the line as the text of a flow. With
+// it, a line of a flow that holds only notation is as high as a line of its text, as the fit check measures it.
+#let strut = context {
+  let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height
+  box(width: 0pt, height: line("ascender", "descender"), baseline: line("ascender", "descender") - line("ascender", "baseline"))
+}
+
+// Draws notation in one box on the line. For the report it says which notation came out, where its box starts, how large
+// it is, and for a piece of a flow the line that it stands in, measured with the text of the flow.
+#let drawn-math(n, display, in-flow) = {
+  // The box of notation is the ink it draws, so that nothing of it is outside the size that the checks measure.
+  let eq = { set text(top-edge: "bounds", bottom-edge: "bounds"); equation(n, display) }
+  // In a flow, the box of notation is inside a box with the strut, so that the box itself still starts at the top of the ink.
+  let line-of(body) = if in-flow { box(strut + body) } else { body }
+  if not reports { return line-of(box(eq)) }
+  // The marks of the start and the end are in the box with the notation, so a line never breaks between them and it.
+  box(end-of(<start>) + line-of(box(context {
+    let at = here().position()
+    let size = measure(eq)
+    let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height / 1pt
+    [#metadata((
+      notation: n,
+      sheet: at.page,
+      x: at.x / 1pt,
+      y: at.y / 1pt,
+      size: text.size / 1pt,
+      weight: text.weight,
+      width: size.width / 1pt,
+      height: size.height / 1pt,
+      flow: if in-flow {
+        let rise = line("ascender", "baseline")
+        (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise, fall: line("ascender", "descender") - rise)
+      },
+    )) <drawn>]
+  } + eq)) + end-of(<end>))
+}
+
 #let drawers = (
   fill: ink => rect(width: points(ink.rect.w), height: points(ink.rect.h), fill: colors.at(ink.color), stroke: none),
   outline: ink => rect(
@@ -86,14 +156,23 @@
     set text(size: points(ink.size), weight: ink.weight, fill: colors.at(ink.color), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
     for (i, token) in ink.tokens.enumerate() {
       if i > 0 [ ]
-      for piece in token.pieces { box(piece) }
+      if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
+      else { for piece in token.pieces { box(piece) } }
     }
   },
+  math: ink => align(sides.at(ink.align) + horizon, {
+    set text(size: points(ink.size), fill: colors.at(ink.color))
+    drawn-math(ink.notation, true, false)
+  }),
 )
 
 #set document(date: none)
 #set text(font: "Geist", fallback: false, lang: "en", overhang: false, top-edge: "cap-height", bottom-edge: "baseline")
-#show text: it => if reports { report-text(it) } else { it }
+#show math.equation: set text(font: math-font)
+// Notation reports itself as a whole, so the letters inside it are not texts of their own. Each text is in a context in
+// both runs: in notation a context changes how Typst sets a text (the size of a bracket, the height of an exponent), so the
+// run that reports must set notation as the run that prints does.
+#show text: it => context if text.font == lower(math-font) { it } else if reports { report-text(it) } else { it }
 
 #for (i, sheet) in model.pages.enumerate() {
   set page(width: points(sheet.size.w), height: points(sheet.size.h), margin: 0pt, fill: white)

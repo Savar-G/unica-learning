@@ -58,7 +58,7 @@ function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
 const JARGON = /not-assessed|not-asked|not-reached|not-finished|not-passed|passed-test-questions|builds-on|cutStep|rootCause|\bhole\b|lvl-|v2-test|Pagewise|undefined|null|NaN/;
 /** Every string a parent can read in the view. */
 const textsOf = (view: V2ReportView): string[] => [
-  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel,
+  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel ?? "",
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
   ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
@@ -391,7 +391,11 @@ describe("regionLabelOf", () => {
     [{ province: "other", country: "US", subdivision: "NS" }, "United States"],
     [{ province: "BC", country: "CA", subdivision: "TX" }, "British Columbia"],
     [{ province: "other", country: "US", subdivision: null }, "United States"],
-    [{ province: "other", country: null, subdivision: null }, "Canada"],
+    [{ province: "other", country: "CA", subdivision: null }, "Canada"],
+    // No country and no named province: the country is not known, so no region is named (the report asks for it).
+    [{ province: "other", country: null, subdivision: null }, null],
+    [{ province: null, country: null, subdivision: null }, null],
+    [{ province: "other", country: null, subdivision: "BC" }, null],
   ])("names %o as %s", (child, label) => {
     expect(regionLabelOf(child)).toBe(label);
   });
@@ -578,7 +582,7 @@ describe("buildV2ReportFromStore", () => {
       await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
     }
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
-    await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags });
+    await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags }, null);
     const row = store.attempts.get(id)!;
     store.attempts.set(id, { ...row, status: over.status ?? "completed", parentId: over.parentId === undefined ? PARENT : over.parentId, childId: over.childId === undefined ? "child-1" : over.childId, reportOnly: over.reportOnly ?? true });
     const reads: [string, string][] = [];
@@ -634,6 +638,21 @@ describe("buildV2ReportFromStore", () => {
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
     expect(loaded.report.purchase).toEqual(purchase);
     expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
+  });
+
+  // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
+  // get the region form, though their purchase step is "clear" or "report-only".
+  it.each([
+    [{ country: null, province: null }, false], [{ country: null, province: "other" }, false],
+    [{ country: null, province: "ON" }, true], [{ country: "CA", province: "other" }, true], [{ country: "US", province: "other" }, true],
+  ] as const)("knows the region of child %j (%s) apart from the result", async (region, known) => {
+    for (const [outcome, reportOnly] of [["clear", false], ["placed", true]] as const) {
+      const { store, id, childReader } = await seeded({ reportOnly, outcome, child: { ...region, subdivision: null } });
+      const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      expect(loaded.report.purchase).toEqual({ kind: "none", reason: reportOnly ? "report-only" : "clear" });
+      expect(loaded.report.regionKnown).toBe(known);
+    }
   });
 
   it("gives a check-in for a child who has a v2 book no purchase step", async () => {

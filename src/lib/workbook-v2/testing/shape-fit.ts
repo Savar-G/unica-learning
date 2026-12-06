@@ -1,6 +1,7 @@
 // The fit checks of the harness: the form of each question, and the templates that hold it. They use the function of the bank.
 import type { Answer, Face } from "../contract";
-import { fitProblem, needsOf, supportsGraphTemplate, tokensOf, type Needs, type PageTemplate } from "../layout/templates";
+import { needsOf, oversizedEquationAnswer, type Needs } from "../layout/template-needs";
+import { fitProblem, supportsGraphTemplate, tokensOf, type PageTemplate } from "../layout/templates";
 import type { Shape } from "../shapes";
 import { formsOf } from "../shapes/shape";
 import type { Limits, Rows } from "./shape-registration";
@@ -17,16 +18,31 @@ interface Space { limits: Limits; json: string }
 export class FitChecks {
   private readonly known = new Map<string, boolean>();
   private readonly knownForms = new Map<string, ReadonlyMap<string, Formed>>();
+  private readonly knownAnswerFit = new Map<string, boolean>();
 
   constructor(private readonly shape: Shape, private readonly tell: (detail: string) => null) {}
 
   /** The fit check of the bank, for all questions of one form and size. */
   fits(template: PageTemplate, { face, answer, form, needs }: Formed): boolean {
-    const key = `${template.id} ${form} ${Object.values(needs).join()}`;
+    const measured = template.holds["characters in an answer"] === undefined ? needs : needsOf(face, answer, template.holds);
+    const key = `${template.id} ${form} ${Object.values(measured).join()}`;
     const known = this.known.get(key);
     if (known !== undefined) return known;
     const fits = supportsGraphTemplate(template, this.shape.id) && fitProblem(template, face, answer) === null;
     this.known.set(key, fits);
+    return fits;
+  }
+
+  fitsRow(template: PageTemplate, space: Space): boolean {
+    const forms = [...this.forms(space).values()];
+    if (!forms.every(one => this.fits(template, one))) return false;
+    const capacity = template.holds["characters in an answer"];
+    if (capacity === undefined || !template.faces.includes("equation")) return true;
+    const key = `${capacity} ${space.json}`;
+    const known = this.knownAnswerFit.get(key);
+    if (known !== undefined) return known;
+    const fits = !oversizedEquationAnswer(template, this.shape, space.limits);
+    this.knownAnswerFit.set(key, fits);
     return fits;
   }
 

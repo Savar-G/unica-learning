@@ -62,7 +62,7 @@ export function memoryParentStartV2Store(options: { uuid?: () => string } = {}):
       const reportOnly = workbooks.some((w) => owns(parentId, childId)(w) && w.generator === "v2") || bankStates.some(owns(parentId, childId));
       const id = (options.uuid ?? randomUUID)();
       base.attempts.set(id, {
-        ...structuredClone(attempt), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null,
+        ...structuredClone(attempt), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null, facts: null,
         parentId, childId, claimedAt: start.startedAt, reportOnly,
       });
       base.answers.set(id, []);

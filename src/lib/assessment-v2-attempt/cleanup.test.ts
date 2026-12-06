@@ -34,7 +34,7 @@ const CASES: { name: string; make(): Env }[] = [
           const id = crypto.randomUUID();
           attempts.attempts.set(id, {
             id, accessTokenHash: "0".repeat(64), grade: 4, seed: 1, rulesVersion: "r1", rules: {} as never, ladderVersions: [], startedAt: new Date(T0 - ageMs).toISOString(),
-            resumeUntil: new Date(T0).toISOString(), status: "completed", lastAnswerAt: null, completedAt: null, result: null, flags: null,
+            resumeUntil: new Date(T0).toISOString(), status: "completed", lastAnswerAt: null, completedAt: null, result: null, flags: null, facts: null,
             parentId: parentId ?? null, childId: parentId ? CHILD : null, claimedAt: null, reportOnly: false,
           });
           attempts.answers.set(id, [0, 1].map((position) => ({ position, levelId: "2", topicId: "2-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs: 1, awayCount: 0, awayMs: 0, answeredAt: "" })));

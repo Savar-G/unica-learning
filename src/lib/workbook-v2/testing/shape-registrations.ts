@@ -1,3 +1,17 @@
+import { lcmThreeFacts } from "./registrations/lcm-three";
+import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
+import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
+import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
+import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
+import { numberLineMoveFacts } from "./registrations/int-number-line-move";
+import { fracAddRegistration } from "./registrations/frac-add";
+import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
+import { fracSubRegistration } from "./registrations/frac-sub";
+import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
+import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
+import { fracMulRegistration } from "./registrations/frac-mul";
+import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
@@ -5,6 +19,7 @@ import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
+import { quadraticFactorFacts } from "./registrations/quadratic-factor";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
@@ -13,8 +28,12 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { parabolaVertexFacts } from "./registrations/parabola-vertex";
+import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
+import { lineModelFacts } from "./registrations/line-model";
+import { verticalLineFacts } from "./registrations/line-vertical";
 import { lineGridRegistration } from "./registrations/graph-line-grid";
 import { rationalRootsRegistration } from "./registrations/eq-rational-roots";
 import { complexRegistration } from "./registrations/complex-product";
@@ -25,17 +44,21 @@ import { productRootRegistration } from "./registrations/root-product";
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
+import { mulLineRegistration } from "./registrations/mul-line";
 import { subColumnRegistration } from "./registrations/sub-column";
 import { factAddRegistration } from "./registrations/fact-add";
 import { factSubRegistration } from "./registrations/fact-sub";
 import { factMulRegistration } from "./registrations/fact-mul";
 import { repeatedAddRegistration } from "./registrations/add-repeated";
 import { skipCountRegistration } from "./registrations/count-skip";
+import { lcmPairRegistration } from "./registrations/lcm-pair";
 import { missingFactorRegistration } from "./registrations/missing-factor";
 import { missingAddendRegistration } from "./registrations/missing-addend";
 import { divFactRegistration } from "./registrations/div-fact";
 import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
+import { divMentalBracketRegistration } from "./registrations/div-mental-bracket";
+import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
 import { toMixedRegistration } from "./registrations/frac-to-mixed";
@@ -47,6 +70,8 @@ import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
+import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
@@ -59,6 +84,7 @@ import { decimalColumnRegistration } from "./registrations/decimal-column";
 import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
 
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
+import { fracDivRegistration } from "./registrations/frac-div";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -66,17 +92,21 @@ import { fractionExpressionRegistration } from "./registrations/frac-expression"
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
+  mulLineRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,
   factMulRegistration,
   repeatedAddRegistration,
   skipCountRegistration,
+  lcmPairRegistration,
   missingFactorRegistration,
   missingAddendRegistration,
   divFactRegistration,
   divRemainderRegistration,
   divLongRegistration,
+  divMentalBracketRegistration,
+  divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
   toMixedRegistration,
@@ -90,6 +120,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fromFractionRegistration,
   decimalPlaceNameRegistration,
   fractionExpressionRegistration,
+  fracDivRegistration,
   signedRegistration,
   substituteRegistration,
   linearRegistration,
@@ -106,7 +137,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineGridRegistration,
   lineSlopeRegistration,
   lineEquationRegistration,
+  lineModelFacts,
+  verticalLineFacts,
   parabolaGridRegistration,
+  parabolaVertexFacts,
+  parabolaFeatureFacts,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
@@ -121,4 +156,21 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rightTriangleFacts,
   triangleDistanceFacts,
   quadraticFormulaFacts,
+  quadraticFactorFacts,
+  polynomialRemainderFacts,
+  signedExpressionFacts,
+  linearRemainderFacts,
+  lcmThreeFacts,
+  collectTermsFacts,
+  exactLinearEquationFacts,
+  exactSubstitutionFacts,
+  signedFractionNumeratorFacts,
+  signedRewriteFacts,
+  numberLineMoveFacts,
+  fracAddRegistration,
+  mulColumnTwoDigitRegistration,
+  fracSubRegistration,
+  reduceSelectedRegistration,
+  reduceSelectedOnceRegistration,
+  fracMulRegistration,
 ];

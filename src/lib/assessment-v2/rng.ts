@@ -21,6 +21,12 @@ function generator(state: number): () => number {
   };
 }
 
+/** Whole numbers from min to max (both included), in a sequence fixed by (seed, label). */
+export function seededInts(seed: number, label: string): (min: number, max: number) => number {
+  const random = generator(hash(`${seed}:${label}`));
+  return (min, max) => min + Math.floor(random() * (max - min + 1));
+}
+
 /** A copy of `items` in an order fixed by (seed, label). */
 export function seededShuffle<T>(items: readonly T[], seed: number, label: string): T[] {
   const random = generator(hash(`${seed}:${label}`));

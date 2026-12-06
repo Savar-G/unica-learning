@@ -1,12 +1,12 @@
 // Changing the form of a fraction: an improper fraction to a mixed or a whole number (11/4 = 2 3/4, 12/4 = 3), and a
 // mixed number to an improper fraction (2 3/4 = 11/4). `bottom` is the bottom number and `whole` the whole number.
 import type { Step } from "../contract";
-import { expressionFace, fractionAnswer, fractionText, gcd, mixedText, simplestText } from "./fraction";
+import { expressionFace, fractionAnswer, fractionText, gcd, mixedText, simplestText, stackedFraction, stackedMixedNumber } from "./fraction";
 import { expressionOf, improperOf, simplestOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, within, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const BOTTOM: Range = { min: 2, max: 16 };
+const BOTTOM: Range = { min: 2, max: 20 };
 const WHOLE: Range = { min: 1, max: 12 };
 const ONLY = ["never", "allowed", "only"] as const;
 type Only = (typeof ONLY)[number];
@@ -36,7 +36,7 @@ function toMixedList({ bottom, whole, wholeAnswer, reduces }: ToMixedLimits): To
 
 export const toMixed: Shape<ToMixedLimits, ToMixedQuestion> = {
   id: "frac.to-mixed",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits: (raw) => readLimitsThat<ToMixedLimits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE }, { wholeAnswer: ONLY, reduces: ONLY }), (l) => toMixedList(l).length),
   ...smallSpace({
@@ -49,7 +49,7 @@ export const toMixed: Shape<ToMixedLimits, ToMixedQuestion> = {
   answer: toMixedAnswer,
   /** Reads the printed fraction and works out its value with its own arithmetic. */
   solveAgain(rows) {
-    const found = /^([1-9]\d*)\/([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
+    const found = /^([1-9]\d*)[\/⁄]([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
     const [top, bottom] = found ? [Number(found[1]), Number(found[2])] : [0, 0];
     if (!found || !within(bottom, BOTTOM) || top < bottom || !within(Math.floor(top / bottom), WHOLE)) return null;
     const value = valueOf(found[0]), text = value && simplestOf(value);
@@ -63,7 +63,7 @@ export const toMixed: Shape<ToMixedLimits, ToMixedQuestion> = {
     const mixed = mixedText(whole, rest, bottom), answer = simplestText({ top, bottom });
     return [line(`${printed} = ${parts}`), line(`${parts} = ${mixed}`), ...(mixed === answer ? [] : [line(`${mixed} = ${answer}`)]), line(answer)];
   },
-  face: ({ top, bottom }) => expressionFace(fractionText(top, bottom)),
+  face: ({ top, bottom }) => expressionFace(stackedFraction(top, bottom)),
 };
 
 export interface ToImproperLimits { bottom: Range; whole: Range }
@@ -82,7 +82,7 @@ function toImproperList({ bottom, whole }: ToImproperLimits): ToImproperQuestion
 
 export const toImproper: Shape<ToImproperLimits, ToImproperQuestion> = {
   id: "frac.to-improper",
-  version: 1,
+  version: 2,
   answerKind: "improper-fraction",
   readLimits: (raw) => readLimitsThat<ToImproperLimits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE }, {}), (l) => toImproperList(l).length),
   ...smallSpace({
@@ -93,7 +93,7 @@ export const toImproper: Shape<ToImproperLimits, ToImproperQuestion> = {
   }),
   answer: toImproperAnswer,
   solveAgain(rows) {
-    const found = /^([1-9]\d*) ([1-9]\d*)\/([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
+    const found = /^([1-9]\d*) ([1-9]\d*)[\/⁄]([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
     const [whole, top, bottom] = found ? [Number(found[1]), Number(found[2]), Number(found[3])] : [0, 0, 0];
     if (!found || !within(bottom, BOTTOM) || !within(whole, WHOLE) || top >= bottom) return null;
     const value = valueOf(found[0]);
@@ -105,5 +105,5 @@ export const toImproper: Shape<ToImproperLimits, ToImproperQuestion> = {
     const answer = fractionText(whole * bottom + top, bottom);
     return [line(`${mixedText(whole, top, bottom)} = ${parts}`), line(`${parts} = ${answer}`), line(answer)];
   },
-  face: ({ whole, top, bottom }) => expressionFace(mixedText(whole, top, bottom)),
+  face: ({ whole, top, bottom }) => expressionFace(stackedMixedNumber(whole, top, bottom)),
 };

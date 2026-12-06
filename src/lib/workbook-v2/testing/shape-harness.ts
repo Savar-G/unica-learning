@@ -10,7 +10,7 @@ import { questionRows, regionsByItem } from "../checks/printed-answers";
 import type { Answer, BookItem, Face, Side } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { itemRegions } from "../layout/build-pages";
-import { TEMPLATES, type Needs, type PageTemplate } from "../layout/templates";
+import { LAYOUTS, type Needs, type PageTemplate } from "../layout/templates";
 import { shapeLibrary, type Item, type Shape, type ShapeLibrary } from "../shapes";
 import { questionKey } from "../shapes/shape";
 import { sampleBook, unfilledSides } from "./shape-book";
@@ -122,7 +122,7 @@ class Harness {
     this.watched = Object.assign(Object.create(this.shape) as Shape, { generate: (limits: unknown, seed: string) => this.generate(limits as Limits, seed) });
   }
 
-  get templates(): PageTemplate[] { return [...(this.options.templates ?? TEMPLATES).values()]; }
+  get templates(): PageTemplate[] { return [...(this.options.templates ?? LAYOUTS).values()]; }
 
   /** The first failure of each check is kept. */
   tell(check: Check, detail: string): null {
@@ -490,10 +490,7 @@ class Harness {
     // A test of the harness itself uses few seeds, and then its book holds only the largest spaces.
     const used = this.wantedSeeds < SEEDS ? largest.slice(0, 2 * Math.max(1, Math.ceil(this.wantedSeeds / 16))) : largest;
     // The templates of some limits are found one time, for the book and for the check that it fills them.
-    const fitting = new Map(largest.map((space) => {
-      const forms = [...this.fit.forms(space).values()];
-      return [space, this.templates.filter((t) => forms.every((one) => this.fit.fits(t, one)))] as const;
-    }));
+    const fitting = new Map(largest.map((space) => [space, this.templates.filter((t) => this.fit.fitsRow(t, space))] as const));
     const withTemplates = (space: Space) => ({ limits: space.limits, count: space.count, fitting: fitting.get(space) ?? [] });
     const { input, limitsOf } = sampleBook(this.shape.id, used.map(withTemplates), this.wantedSeeds);
     const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates);

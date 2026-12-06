@@ -286,6 +286,17 @@ describe("the questions of a side fit its template", () => {
     const result = validateSnapshot(copy(), shapeLibrary([wide]));
     expect(result).toMatchObject({ ok: false, problems: expect.arrayContaining([`${ROW}: the widest question, 617 × 2 = 1234, needs 4 digit places and the template "columns-2x4" has 3.`]) });
   });
+
+  it("checks answer width on a shorter prompt in a listed row", () => {
+    const snapshot = copy();
+    put(front(snapshot), "template", "fractions-1x4");
+    put(front(snapshot), "rows", [{ id: "convert", shape: "decimal.to-fraction", items: 1, limits: { expressions: ["0.125 + 999", "302.009"] } }]);
+    const result = validateSnapshot(snapshot);
+    expect(result).toMatchObject({
+      ok: false,
+      problems: expect.arrayContaining([expect.stringContaining("302 9/1000], needs 10 characters in an answer")]),
+    });
+  });
 });
 
 describe("the word problems of a snapshot", () => {
@@ -314,6 +325,38 @@ describe("the word problems of a snapshot", () => {
     expect(bank?.questions.get("half-of-them")?.phrasings[0].tokens.find((t) => t.kind === "math")).toEqual({ kind: "math", text: "½" });
     const plain = validateSnapshot(copy());
     expect(plain.ok && plain.snapshot.stories).toBeNull();
+  });
+
+  it("reads math as typed notation, and refuses notation that is markup", () => {
+    const s = stories();
+    (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "abs", body: { kind: "var", name: "n" } } });
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const notation = { kind: "abs", body: { kind: "var", name: "n" } };
+    expect(result.snapshot.stories?.questions.get("muffin-boxes")?.phrasings[0].tokens.at(-1)).toEqual({ kind: "math", text: "|n|", notation });
+    expect(storyProblems((t) => { (question(t, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "latex", source: "\\frac{1}{2}" } }); })).toMatch(/token \d+: notation: "latex" is not a kind of notation\./);
+  });
+
+  // The plain text of notation has brackets of its own (∫[[a],[b]] x dx): its placeholders and digits are read from its numbers.
+  const integral = (lower: string, upper: string) => ({ math: { kind: "integral", lower: { kind: "num", text: lower }, upper: { kind: "num", text: upper }, body: { kind: "var", name: "x" }, variable: { kind: "var", name: "x" } } });
+  const slotsAsBounds = (lower: string, upper: string, ...drop: string[]) => (s: Stories) => {
+    const tokens = question(s, "muffin-boxes").phrasings[0].tokens as Record<string, unknown>[];
+    tokens.splice(0, tokens.length, ...tokens.filter((t) => !drop.includes(String(t.word))), integral(lower, upper));
+  };
+  it.each<[string, (s: Stories) => unknown, RegExp | null]>([
+    ["slots as the bounds of an integral", slotsAsBounds("[groups]", "[each]", "[groups]", "[each]"), null],
+    ["slots in a stacked fraction, whose bar the text fonts cannot print", (s) => {
+      slotsAsBounds("[groups]", "[each]", "[groups]", "[each]")(s);
+      (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).splice(-1, 1, { math: { kind: "frac", form: "stacked", num: { kind: "num", text: "[groups]" }, den: { kind: "num", text: "[each]" } } });
+    }, null],
+    ["digits as the bounds of an integral", slotsAsBounds("0", "1"), /^Question "muffin-boxes", phrasing "packs": the token "∫\[0,1\] x dx" has a digit, and only a slot prints a number\.$/],
+    ["a placeholder that is no slot as a bound", slotsAsBounds("[groups]", "[nope]", "[groups]"), /^Question "muffin-boxes", phrasing "packs": the placeholder \[nope\] is not known\.$/],
+    ["a slot as a bound and as a word", slotsAsBounds("[groups]", "[each]", "[each]"), /^Question "muffin-boxes", phrasing "packs": the slot "groups" must be printed one time and it is printed 2 times\.$/],
+    ["a bracket in a word", (s) => { (question(s, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ word: "x]" }); }, /^Question "muffin-boxes", phrasing "packs": the token "x\]" has a bracket that is not a placeholder\.$/],
+  ])("reads the placeholders of %s", (_name, change, problem) => {
+    const found = storyProblems(change);
+    if (problem === null) expect(found).toBe("");
+    else expect(found.split("\n")).toEqual([expect.stringMatching(problem)]);
   });
 
   it.each<[string, (s: Stories) => unknown, RegExp]>([

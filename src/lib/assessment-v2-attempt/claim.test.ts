@@ -53,7 +53,7 @@ function attemptRow(id: string, token: string, seed: Seed): AttemptV2Row {
     id, accessTokenHash: hashAttemptToken(token), grade: seed.grade ?? 4, seed: 7, rulesVersion: "r1", rules: { version: "r1" } as unknown as AttemptV2Row["rules"],
     ladderVersions: [], startedAt, resumeUntil: seed.resumeUntil ?? new Date(T0 + 23 * HOUR).toISOString(), status, lastAnswerAt: null,
     completedAt: status === "completed" ? new Date(T0).toISOString() : null, result: status === "completed" ? RESULT : null,
-    flags: status === "completed" ? { answerCount: 1 } as unknown as AttemptV2Row["flags"] : null,
+    flags: status === "completed" ? { answerCount: 1 } as unknown as AttemptV2Row["flags"] : null, facts: null,
     parentId: seed.parentId ?? null, childId: seed.childId ?? null, claimedAt: seed.parentId ? new Date(T0).toISOString() : null, reportOnly: false,
   };
 }

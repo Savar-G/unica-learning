@@ -58,6 +58,8 @@
     "inequality.linear",
     "inequality.intersection",
     "geometry.solid-distance",
+    "geometry.right-triangle",
+    "geometry.triangle-distance",
     "quadratic.formula",
     "story"
   ],

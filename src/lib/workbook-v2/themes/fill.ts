@@ -1,7 +1,8 @@
 // Fills a defined question: its numbers, the words of a scenario and those of a region pack go into the placeholders of one
 // approved phrasing. Every printed word comes from approved text; code adds none. A placeholder that does not resolve, or a
 // bracket that is left, stops the fill, so it never prints.
-import { mathToken, wordToken, type FlowToken } from "../contract";
+import { mathToken, notationToken, wordToken, type FlowToken } from "../contract";
+import { fillNotation } from "../notation";
 import { pick } from "../hash";
 import type { DefinedQuestion, RegionPack, Scenario, WordForms } from "./types";
 
@@ -120,8 +121,24 @@ export function fill(question: DefinedQuestion, params: Readonly<Record<string, 
   const tokens: FlowToken[] = [];
   // The last word as it prints, so that an article that a placeholder fills is checked too.
   let previous = "";
-  for (const { kind, text } of phrasing.tokens) {
+  for (const { kind, text, notation } of phrasing.tokens) {
     let problem: string | null = null;
+    if (notation) {
+      const filled = fillNotation(notation, (number) => {
+        const out = number.replace(PLACEHOLDER, (_all, name: string) => {
+          const value = resolve(name, question, params, scenario, pack);
+          if (typeof value === "string") return value;
+          problem ??= value.problem;
+          return "";
+        });
+        return problem === null ? out : null;
+      });
+      if (problem !== null) return stop(`phrasing "${phrasing.id}": ${problem}`);
+      if (typeof filled === "string") return stop(`phrasing "${phrasing.id}": ${filled}`);
+      tokens.push(notationToken(filled));
+      previous = "";
+      continue;
+    }
     const filled = text.replace(PLACEHOLDER, (_all, name: string) => {
       const value = resolve(name, question, params, scenario, pack);
       if (typeof value === "string") return value;

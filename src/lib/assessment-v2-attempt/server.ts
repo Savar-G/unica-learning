@@ -2,6 +2,7 @@
 import "server-only";
 import { after } from "next/server";
 import { randomInt } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
@@ -18,9 +19,15 @@ import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
+import type { ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string }
+export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts }
+
+/** One Sentry message with the attempt id only: the facts data never leaves the database. */
+const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
+  Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
+};
 
 /** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
@@ -32,6 +39,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     now: Date.now,
     newSeed: () => randomInt(0, 2_147_483_647),
     newToken: generateAttemptToken,
+    reportDamagedFacts,
   };
 }
 

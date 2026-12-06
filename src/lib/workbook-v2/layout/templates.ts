@@ -1,7 +1,13 @@
 // The page templates: rectangles in points. A template writes both sides out from the same numbers: the
 // spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
-import { answerLine, BRACKET_SIGN, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
+import { answerLine, BRACKET_SIGN, faceTokenText, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { deepFrozen } from "./copies";
+import { fractionPlaces } from "./fraction-places";
+import { needsOf, type Needs } from "./template-needs";
+import { openVariant, withExample } from "./variants";
+
+export { needsOf, type Needs } from "./template-needs";
 
 export interface PageFrame {
   heading: Rect;
@@ -27,15 +33,15 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 }
 
 /** A place for one token: what can stand there is not null. */
-export interface TokenCell { text: Rect | null; area: AnswerArea | null }
+export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 /**
  * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
  * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
  * that all answer areas are in one column.
- * A `rule` is a line above a question that stands below another one.
+ * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null; longPrompt?: TokenPlace }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -65,17 +71,24 @@ export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: R
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
 
-/** How large a question is, in each way that a template cares about. */
-export type Needs = Readonly<Record<string, number>>;
+/** One side of a template. `example` is the panel of a worked example above the questions, on a template that has one. */
+export interface TemplateSide<P extends ItemPlace = ItemPlace> { frame: PageFrame; places: P[]; example?: Rect }
 
 export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   id: string;
   faces: readonly Face["kind"][];
   /** The largest question that each place holds, under the names that `needsOf` uses. */
   holds: Needs;
-  sides: Record<Side, { frame: PageFrame; places: P[] }>;
+  sides: Record<Side, TemplateSide<P>>;
+  /**
+   * The answer areas print with no box: the same rectangles, reaches and marking, with nothing drawn. Only the variants of
+   * the answer-box test have it (product spec 8.4; UNI-145 decides, and then the other variant goes).
+   */
+  open?: true;
   /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
   endBlankLayout?: EndBlankLayout;
+  /** Partial fraction sides keep both columns spread over the available rows. */
+  fractionLayout?: true;
 }
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -214,19 +227,25 @@ function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: num
 
 export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
+  if (template.fractionLayout && count > 0 && count < places.length) {
+    return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
+  }
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
-  // A reader finishes the left column before starting the right, as on a full facts page.
+  // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
+  // rows of the side: all of them, or on an example sheet the rows below the worked example.
   const leftCount = Math.ceil(count / layout.columns);
   const left = liveLeft(side);
+  const top = Math.min(...places.map((p) => p.slot.y));
+  const sideRows = places.length / layout.columns;
   return Array.from({ length: count }, (_, index) => {
     const onRight = index >= leftCount;
     const rows = onRight ? count - leftCount : leftCount;
-    const pitch = LINE.pitch * LINE.rows / rows;
+    const pitch = LINE.pitch * sideRows / rows;
     const row = onRight ? index - leftCount : index;
     const x = count === 1 ? left + (LIVE - layout.width) / 2 : left + (onRight ? TWO.pitch : 0);
     // Center the question crop in its row without enlarging the scan region.
-    return endBlankPlace(layout, x, LINE.top + row * pitch + (pitch - LINE.pitch) / 2);
+    return endBlankPlace(layout, x, top + row * pitch + (pitch - LINE.pitch) / 2);
   });
 }
 
@@ -289,21 +308,37 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
 const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
-function expressions(id: string, answerCharacters = EXPRESSION.characters): PageTemplate<TokenPlace> {
+function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
   const { answer, reach } = PRINT_RULES;
+  const { x, y, w, h } = slot;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
-  const textWidth = LIVE - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
-  const place = (s: Side, i: number): TokenPlace => {
-    const [x, y] = [liveLeft(s), rowTop(i)];
-    const [left, textTop] = [x + LABEL, y + (LINE.pitch - TEXT_HEIGHT) / 2];
-    const form: TokenCell[] = [
-      { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null },
-      { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-      { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (LINE.pitch - AREA.h) / 2, areaWidth, AREA.h)) },
-    ];
-    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
-  };
-  return { id, faces: ["equation"], holds: { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters }, sides: bothSides(LINE.rows, place) };
+  const textWidth = w - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const [left, textTop] = [x + LABEL, y + (h - TEXT_HEIGHT) / 2];
+  const form: TokenCell[] = [
+    { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
+    { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
+    { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
+  ];
+  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+}
+
+function expressionHolds(answerCharacters: number): Needs {
+  return { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
+}
+
+function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows): PageTemplate<TokenPlace> {
+  const pitch = LINE.pitch * LINE.rows / rows;
+  return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
+}
+
+function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
+  return fractionPlaces(rect(liveLeft(side), top, LIVE, bottom - top), count, (slot, align) => expressionPlace(slot, EXPRESSION.characters, align));
+}
+
+/** Use the existing template IDs so saved draft rows pick up the updated geometry. */
+function fractionResponses(rows: number): PageTemplate<TokenPlace> {
+  const side = (s: Side) => ({ frame: frame(s), places: fractionSidePlaces(s, rows) });
+  return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
 }
 
 function graphTemplate(): PageTemplate<GraphPlace> {
@@ -437,7 +472,8 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
   return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };
 }
 
-const ALL: readonly PageTemplate[] = [
+/** Every template of the bank before the example sheets, in the order the shape harness tries them. */
+const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, WIDE_FACT.gap, TWO.w, 3, 18),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2, 16),
@@ -447,6 +483,7 @@ const ALL: readonly PageTemplate[] = [
   twoBlanks("remainders-1x10"),
   expressions("expressions-1x10"),
   expressions("expressions-wide-1x10", "thousandths".length),
+  fractionResponses(4), fractionResponses(6), fractionResponses(8),
   graphTemplate(),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
@@ -454,26 +491,47 @@ const ALL: readonly PageTemplate[] = [
   figuresTemplate("figures-1x4", 4),
   storiesTemplate("stories-1x3", 3),
 ];
-export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, t]));
-export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
+const baseTemplate = (id: string): PageTemplate => {
+  const found = BASE.find((t) => t.id === id);
+  if (!found) throw new Error(`there is no template "${id}"`);
+  return found;
+};
 
-/** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
-export function needsOf(face: Face, { parts }: Answer): Needs {
-  const answer = parts.reduce((most, p) => Math.max(most, p.value.length), 0);
-  if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
-  if (face.kind === "bracket") return { "characters outside": face.outside.length, "characters inside": face.inside.length, "characters in an answer": answer, "lines of work": face.workLines };
-  // A figure asks only for its bars, so that the question with the most bars is the largest one: each bar holds any number
-  // that a shape prints there, and the bank check measures each one. The page rules check the width of the answer area.
-  if (face.kind === "figure") return { bars: face.figure.parts.length };
-  // The flow text and the unit are measured by the typesetter (checks/fit.ts) and by the bank check, word by word.
-  if (face.kind === "story") return { "characters in an answer": answer };
-  if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
-  const characters = face.tokens.reduce((most, t) => ("text" in t ? Math.max(most, t.text.length) : most), answer);
-  if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
-  const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
-  // A row of place names needs room for every place it can ask for in that row.
-  return parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
-}
+/**
+ * The example sheet of each Level 3 layout that opens a topic: the worked example on top, then the questions (product spec
+ * 16.3: a worked example in columns and 6 stacks).
+ */
+const LEVEL_3_EXAMPLES: readonly PageTemplate[] = ([
+  ["columns-2x4", "example-columns-2x3"], ["columns-2x4-wide", "example-columns-wide-2x3"], ["facts-2x10", "example-facts-2x7"],
+  ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
+  ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
+  ["figures-1x4", "example-figures-1x3"],
+] as const).map(([base, id]) => withExample(baseTemplate(base), id));
+
+/**
+ * The layouts of Level 3 (UNI-249): the fact grid, column arithmetic, chains, missing numbers, division on a line and in a
+ * bracket, bar figures, word problems with a work box and a unit, and the example sheets. Each has a variant with no answer
+ * boxes until the answer-box test decides.
+ */
+export const LEVEL_3_LAYOUTS: readonly string[] = [
+  "columns-2x4", "columns-2x4-wide", "facts-2x10", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
+  "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3", "figures-1x4", "stories-1x3",
+  ...LEVEL_3_EXAMPLES.map((t) => t.id),
+];
+
+const WITH_EXAMPLES = [...BASE, ...LEVEL_3_EXAMPLES];
+const ALL: readonly PageTemplate[] = [
+  ...WITH_EXAMPLES,
+  ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
+];
+/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
+export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
+/**
+ * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
+ * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).
+ */
+export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
+export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
 export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
@@ -484,7 +542,7 @@ export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken
   return null;
 }
 
-const isAt = (cell: TokenCell, token: FaceToken): boolean => ("text" in token ? cell.text : cell.area) !== null;
+const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ? cell.area : cell.text) !== null;
 
 /** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
 export function tokensOf(face: Face): readonly FaceToken[] {
@@ -509,7 +567,7 @@ function hasCells(place: ItemPlace, face: Face): boolean {
 export function questionText(face: Face, answer: Answer): string {
   if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom} = ${answerLine(answer)}`;
   const value = (blank: string) => answer.parts.find((p) => p.name === blank)?.value ?? "?";
-  const tokens = tokensOf(face).map((t) => ("text" in t ? t.text : `[${value(t.blank)}]`)).join(" ");
+  const tokens = tokensOf(face).map((t) => ("blank" in t ? `[${value(t.blank)}]` : faceTokenText(t))).join(" ");
   return face.kind === "bracket" ? `${face.outside}${BRACKET_SIGN}${face.inside} = ${tokens}` : tokens;
 }
 
@@ -522,7 +580,7 @@ function needsProblem(template: PageTemplate, needs: Needs): string | null {
 /** Why a question does not fit one place of a template, or null. */
 export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer));
+  const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;

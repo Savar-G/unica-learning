@@ -97,7 +97,8 @@ class Paper {
     if (clauses.some((c) => !["equation", "bring-down", "now"].includes(c.kind))) return "must say only what is left";
     this.product = null;
     this.row += 1;
-    return this.goOn(clauses, marks, [atRow("rest", this.row, this.place, rest)], rest);
+    const digits = [...String(rest)];
+    return this.goOn(clauses, marks, digits.map((digit, at) => atRow("rest", this.row, this.place + digits.length - 1 - at, digit)), rest);
   }
 
   /** After a digit of the quotient is worked: the next digit of the dividend comes down, or the division ends. */
