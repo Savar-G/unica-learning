@@ -103,18 +103,22 @@ const has = (state: ReportState) => state.start === "hasPlan";
 const comparisonLines = (state: ReportState): WordingKey[] =>
   state.fit === "behind" ? ["where.behind"] : state.fit === "at" ? ["where.at"] : state.fit === "ahead" ? ["where.ahead", "where.aheadMore", "where.aheadCalc"] : [];
 const COMPARISONS: readonly WordingKey[] = ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc"];
+const PLACEMENT_SUBLINES: readonly WordingKey[] = ["where.startAt", "where.startDifferent", "where.startCalc"];
+const placementSublines = (state: ReportState): WordingKey[] =>
+  state.fit === "at" ? ["where.startAt"] : state.fit === "behind" ? ["where.startDifferent"] : ["where.startDifferent", "where.startCalc"];
 const starting = (state: ReportState) => state.status !== "clear" && state.rush !== "rushed" && !has(state);
 
 function pageRequired(state: ReportState): WordingKey[] {
   const keys: WordingKey[] = ["header.title", "header.schoolGrade", "header.resultsFrom", "footer.line"];
   if (state.rush === "rushed") return [...keys, "rushed.title", "rushed.body", "rushed.retake", "rushed.seeAnyway"];
-  keys.push("header.print", "where.title", "where.label", "found.title", "found.strong", "found.work", "found.right", "found.emptyWork", "found.causeOne",
+  keys.push("header.print", "where.title", "found.title", "found.strong", "found.work", "found.right", "found.emptyWork", "found.causeOne",
     "full.title", "full.lead", "full.open", "full.adapts", "next.band");
-  if (state.status === "clear") return [...keys, "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
+  if (state.status === "clear") return [...keys, "where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
   const fit = state.fit;
-  keys.push("where.level", "where.line", "where.goalLabel", "where.goal", "where.goalPace", ...comparisonLines(state), "found.causeChecked", "found.causeNotChecked");
+  keys.push("where.startLabel", "where.level", "where.goalLabel", "where.goal", "where.goalTimingPace", ...placementSublines(state), "found.causeChecked", "found.causeNotChecked");
   // M and its "In about [months]" line are hidden when the child already has a plan (spec v19).
-  if (!has(state)) keys.push("where.goalMonths");
+  if (!has(state)) keys.push("where.goalTiming", "reach.goalMonths", "reach.goalPace");
+  if (!has(state) && fit === "behind") keys.push("reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   // Section 3, the road, is hidden when the child already has a plan (spec v18.1).
   if (!has(state)) keys.push("reach.title", "reach.head", fit === "behind" ? "reach.thenBehind" : "reach.then", "reach.steps", "reach.startsHere", "reach.goal", "reach.stepMeta", "reach.seeEvery");
   if (state.rush === "seenAnyway") keys.push("where.caution");
@@ -134,17 +138,16 @@ function pageForbidden(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") keys.push(...of("where."), ...of("found."), ...of("reach."), ...of("next."), ...of("included."), ...of("full."));
   else keys.push(...of("rushed."));
   if (state.rush !== "seenAnyway") keys.push("where.caution", "where.retakeLink");
-  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.level", "where.goal", "where.early", "found.causeChecked", "found.causeWorkbookOne");
-  else keys.push("where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
+  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.startLabel", "where.level", "where.goal", "where.goalTiming", "where.goalTimingPace", "where.early", "found.causeChecked", "found.causeWorkbookOne");
+  else keys.push("where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
   if (!starting(state)) keys.push(...of("included."), "next.start", "next.head", "next.callAsk", "next.callLink", "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
   if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
-  else keys.push(...of("reach."), "where.goalMonths");
+  else keys.push(...of("reach."), "where.goalTiming");
   if (state.status !== "early") keys.push("where.early");
-  if (state.fit !== "behind") keys.push("where.behind", "reach.thenBehind");
-  if (state.fit !== "at") keys.push("where.at");
-  if (state.fit !== "ahead") keys.push("where.ahead", "where.aheadMore", "where.aheadCalc");
+  if (state.fit !== "behind") keys.push("reach.thenBehind", "reach.goalCatchUpMonths", "reach.goalCatchUpPace");
+  keys.push(...COMPARISONS);
   return keys;
 }
 
@@ -307,7 +310,7 @@ describe("the sentences of each state", () => {
 
   it("keeps the measured level and goal when the child already has a plan, and hides the road", () => {
     const shown = wordingFor({ status: "placed", fit: "behind", rush: "none", start: "hasPlan" }, "page");
-    expect(shown).toEqual(expect.arrayContaining(["where.level", "where.line", "where.behind", "where.goal", "where.goalPace", "next.dashboard"]));
+    expect(shown).toEqual(expect.arrayContaining(["where.startLabel", "where.level", "where.startDifferent", "where.goal", "where.goalTimingPace", "next.dashboard"]));
     expect(shown.filter((key) => key.startsWith("reach."))).toEqual([]);
   });
 
@@ -340,7 +343,7 @@ describe("fillWording", () => {
   });
 
   it("writes counts with their words", () => {
-    expect(fillWording("where.goalMonths", { months: 1, child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("In about 1 month, Sam can master Grade 6 and move on to Grade 7.");
+    expect(fillWording("reach.goalMonths", { months: 1, child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("In about 1 month, Sam can master Grade 6 and move on to Grade 7.");
     expect(fillWording("reach.steps", { steps: 3 })).toBe("In 3 steps.");
     expect(fillWording("reach.stepMeta", { W: "Grade 6", topics: 1 })).toBe("Grade 6 · 1 topic");
     expect(fillWording("found.noteDividing", { by: [8, 9] })).toBe("Dividing by 8 and by 9 needs more practice.");
@@ -402,12 +405,12 @@ describe("fillWording", () => {
 
   it("refuses values that break their type or the counts", () => {
     const { events, onMissing } = collect();
-    expect(fillWording("where.goalMonths", { months: 7, child: "Sam", W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
-    expect(fillWording("where.goalMonths", { months: 2.5, child: "Sam", W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
+    expect(fillWording("reach.goalMonths", { months: 7, child: "Sam", W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
+    expect(fillWording("reach.goalMonths", { months: 2.5, child: "Sam", W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
     expect(fillWording("found.right", { r: 5, a: 4 }, { onMissing })).toBeNull();
     expect(fillWording("found.right", { r: 0, a: 0 }, { onMissing })).toBeNull();
     expect(fillWording("reach.workbookStart", { start: topic("6-4"), i: 21, N: 20, W: "Grade 6" }, { onMissing })).toBeNull();
-    expect(fillWording("where.line", { child: "  " }, { onMissing })).toBeNull();
+    expect(fillWording("where.title", { child: "  " }, { onMissing })).toBeNull();
     // A raw string is not a topic name: only the topic-name seam makes one.
     expect(fillWording("reach.workbookStill", { start: "Adding three fractions" as unknown as TopicName }, { onMissing })).toBeNull();
     expect(events.map((e) => e.reason)).toEqual(["bad-value", "bad-value", "bad-counts", "bad-counts", "bad-counts", "bad-value", "bad-value"]);
@@ -418,11 +421,11 @@ describe("fillWording", () => {
     const warn = console.warn;
     console.warn = (...args: unknown[]) => { logged.push(args); };
     try {
-      expect(fillWording("where.line", {})).toBeNull();
+      expect(fillWording("where.title", {})).toBeNull();
     } finally {
       console.warn = warn;
     }
-    expect(logged).toEqual([["[report] report_text_missing", JSON.stringify({ event: "report_text_missing", key: "where.line", slot: "child", reason: "no-value" })]]);
+    expect(logged).toEqual([["[report] report_text_missing", JSON.stringify({ event: "report_text_missing", key: "where.title", slot: "child", reason: "no-value" })]]);
   });
 });
 
@@ -607,11 +610,10 @@ describe("every template, filled", () => {
     expect(fillWording("found.mistakeAddAcrossDetail", { wrote: "12/05" })).toBe("12/05 is what you get by adding the tops and the bottoms separately.");
   });
 
-  it("lets a child named like a month, or named Maya, through", () => {
+  it("lets a child named like a month through", () => {
     expect(fillWording("header.title", { child: "June" })).toBe("June's math report");
     expect(fillWording("header.title", { child: "May" })).toBe("May's math report");
     expect(fillWording("where.clearLine", { child: "May", W: "Calc 2" })).toBe("May passed the test's highest level (Calc 2 work).");
-    expect(fillWording("where.line", { child: "Maya" })).toBe("The right place for Maya to start.");
     expect(fillWording("email.greeting", { parent: "April" })).toBe("Hi April,");
   });
 });
@@ -703,10 +705,10 @@ describe("the typed fill", () => {
   type Accepts<A> = A extends FillArgs ? true : false;
 
   it("ties the slots to one key at compile time", () => {
-    expectTypeOf<Accepts<["where.line", { child: string }]>>().toEqualTypeOf<true>();
+    expectTypeOf<Accepts<["where.title", { child: string }]>>().toEqualTypeOf<true>();
     expectTypeOf<Accepts<["found.title", Record<string, never>]>>().toEqualTypeOf<true>();
     // A union of keys is taken only with slots that fit every key in it: slots of one key alone are refused.
-    expectTypeOf<Accepts<["where.line" | "found.title", { child: string }]>>().toEqualTypeOf<false>();
+    expectTypeOf<Accepts<["where.title" | "found.title", { child: string }]>>().toEqualTypeOf<false>();
     expectTypeOf<Accepts<["where.aheadMore" | "where.behind", { k: number }]>>().toEqualTypeOf<false>();
     expectTypeOf<Accepts<["where.behind", { S: string }]>>().toEqualTypeOf<true>();
     // A key with no slots takes no field.
@@ -714,7 +716,7 @@ describe("the typed fill", () => {
     // A raw string is not a topic name.
     expectTypeOf<Accepts<["reach.workbookStill", { start: string }]>>().toEqualTypeOf<false>();
     expectTypeOf<SlotsOf<"found.title">>().toEqualTypeOf<{ readonly [field: string]: never }>();
-    expectTypeOf<SlotsOf<"where.line">>().toEqualTypeOf<{ readonly child?: string | null }>();
+    expectTypeOf<SlotsOf<"where.title">>().toEqualTypeOf<{ readonly child?: string | null }>();
     expectTypeOf(fillWording("found.title", {})).toEqualTypeOf<string | null>();
   });
 });
@@ -744,15 +746,16 @@ describe("Cedric's 2026-12-05 wording", () => {
     expect(fillWording("where.aheadCalc", { level, child: "Sam" })).toBe(`${level} is ahead of Sam's grade at school.`);
   });
 
-  it.each(REPORT_STATES.filter((s) => s.fit !== null && s.rush !== "rushed").map((state) => [stateLabel(state), state] as const))("shows only its own level line: %s", (_label, state) => {
-    expect(wordingFor(state, "page").filter((key) => COMPARISONS.includes(key))).toEqual(comparisonLines(state));
+  it.each(REPORT_STATES.filter((s) => s.fit !== null && s.rush !== "rushed").map((state) => [stateLabel(state), state] as const))("shows only its own placement subline: %s", (_label, state) => {
+    expect(wordingFor(state, "page").filter((key) => PLACEMENT_SUBLINES.includes(key))).toEqual(placementSublines(state));
   });
 
   it("writes one goal line, in months or at their own pace, to the school grade when behind", () => {
-    expect(fillWording("where.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("In about 3 months, Sam can master Grade 6 and move on to Grade 7.");
-    expect(fillWording("where.goalMonths", { months: 2, child: "Sam", W: "Grade 5", G: "Secondary 1" })).toBe("In about 2 months, Sam can master Grade 5 and move on to Secondary 1.");
-    expect(fillWording("where.goalPace", { child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("At their own pace, Sam can master Grade 6 and move on to Grade 7.");
-    expect(fillWording("where.goalPace", { child: "Ava", W: "Grade 12", G: "Calc 1" })).toBe("At their own pace, Ava can master Grade 12 and move on to Calc 1.");
+    expect(fillWording("reach.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("In about 3 months, Sam can master Grade 6 and move on to Grade 7.");
+    expect(fillWording("reach.goalCatchUpMonths", { months: 2, child: "Sam", W: "Grade 5", G: "Secondary 1" })).toBe("In about 2 months, Sam can master Grade 5 and catch up to Secondary 1, Sam's school grade.");
+    expect(fillWording("reach.goalCatchUpPace", { child: "Sam", W: "Grade 5", G: "Grade 8" })).toBe("At their own pace, Sam can master Grade 5 and catch up to Grade 8, Sam's school grade.");
+    expect(fillWording("reach.goalPace", { child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("At their own pace, Sam can master Grade 6 and move on to Grade 7.");
+    expect(fillWording("reach.goalPace", { child: "Ava", W: "Grade 12", G: "Calc 1" })).toBe("At their own pace, Ava can master Grade 12 and move on to Calc 1.");
     const removed = ["where.goalBehind", "where.goalAt", "where.goalAhead", "reach.headBehind", "reach.headPace", "reach.headPaceBehind"];
     for (const key of removed) expect(Object.hasOwn(WORDING, key)).toBe(false);
   });
@@ -794,11 +797,13 @@ describe("round 5 checks", () => {
   });
 
   it.each([
-    ["where.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 6" }],
-    ["where.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 3" }],
-    ["where.goalPace", { child: "Sam", W: "Grade 6", G: "Grade 3" }],
-    ["where.goalPace", { child: "Sam", W: "Grade 12", G: "Kindergarten" }],
-    ["where.goalPace", { child: "Sam", W: "Calc 2", G: "Calc 1" }],
+    ["reach.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 6" }],
+    ["reach.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 3" }],
+    ["reach.goalPace", { child: "Sam", W: "Grade 6", G: "Grade 3" }],
+    ["reach.goalPace", { child: "Sam", W: "Grade 12", G: "Kindergarten" }],
+    ["reach.goalPace", { child: "Sam", W: "Calc 2", G: "Calc 1" }],
+    ["reach.goalCatchUpMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 5" }],
+    ["reach.goalCatchUpPace", { child: "Sam", W: "Grade 6", G: "Grade 6" }],
   ] as const)("requires a goal above the work grade for %s with %j", (key, slots) => {
     const { events, onMissing } = collect();
     expect(fillAny(key, slots, { onMissing })).toBeNull();

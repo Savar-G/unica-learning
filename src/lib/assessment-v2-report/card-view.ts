@@ -74,13 +74,13 @@ export function reportCardView(input: ReportCardInput) {
   const starting = !clear && enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const G = !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
+  const months = starting ? path.months : null;
+  const catchUp = difference < 0 && G === S;
   const onMissingTopic = input.onMissingTopic ?? (() => {});
-  const comparison = clear ? fill("where.clearLine", { child, W }, { onMissing: onMissingTopic })
-    : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
-    : difference < 0 ? fill("where.behind", { child, level, W, S })
-    : difference === 0 ? fill("where.at", { child, level, W, S })
-    : difference === 1 ? fill("where.ahead", { child, level, W, S })
-    : fill("where.aheadMore", { child, level, W, S, k: difference });
+  const subline = clear ? null
+    : level.startsWith("Calc ") ? fill("where.startCalc", { child })
+    : difference === 0 ? fill("where.startAt", { child, W })
+    : fill("where.startDifferent", { W, S });
   const names = topicNames(topicTitles, { testData: false });
   const findings = reportFindings(result, names, questions, onMissingTopic);
   const start = planning.workbook1;
@@ -114,14 +114,14 @@ export function reportCardView(input: ReportCardInput) {
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
       title: fill("where.title", { child }),
-      label: word("where.label"),
+      label: clear ? word("where.label") : word("where.startLabel"),
       level: clear ? word("where.clearLevel") : fill("where.level", { level }),
-      line: clear ? null : fill("where.line", { child }),
-      comparison,
+      subline,
+      clearLine: clear ? fill("where.clearLine", { child, W }, { onMissing: onMissingTopic }) : null,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
-      goalLine: !G ? null : path.months === null ? fill("where.goalPace", { child, W, G }) : fill("where.goalMonths", { child, W, G, months: path.months }),
+      timing: !G ? null : months === null ? word("where.goalTimingPace") : fill("where.goalTiming", { months }),
     },
     found: {
       ...findings,
@@ -135,6 +135,9 @@ export function reportCardView(input: ReportCardInput) {
     reach: starting ? {
       title: fill("reach.title", { child }),
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+      goalLine: !G ? null : months === null
+        ? fill(catchUp ? "reach.goalCatchUpPace" : "reach.goalPace", { child, W, G })
+        : fill(catchUp ? "reach.goalCatchUpMonths" : "reach.goalMonths", { child, W, G, months }),
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
       // The label sits on the child's own school grade, whatever level was measured.

@@ -89,7 +89,7 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
   if (key === "where.clearLine") return values.W === "Calc 2" || values.W === "Grade 12";
-  if (key === "where.goalMonths" || key === "where.goalPace") {
+  if (key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
     const work = gradeNumber(String(values.W));
     const goal = gradeNumber(String(values.G));
     return work !== null && goal !== null && goal > work;
