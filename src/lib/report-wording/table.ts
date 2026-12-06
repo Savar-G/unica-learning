@@ -119,6 +119,7 @@ const ROAD: StateRule = STARTING;
 /** The rushed card. */
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
+const RUSHED_RESULT = "[child] answered a lot of questions very quickly, so this result may not show what they really know.";
 
 const entry = <T extends string>(text: T, section: WordingSection, states: StateRule | readonly StateRule[], source: WordingEntry["source"], when?: string, on: WordingEntry["on"] = "page") =>
   ({ text, section, on, states: Array.isArray(states) ? states : [states as StateRule], source, ...(when ? { when } : {}) }) as const;
@@ -260,7 +261,8 @@ export const WORDING = {
 
   // Rushed card
   "rushed.title": entry("One quick note", "rushed", CARD, "v11"),
-  "rushed.body": entry("[child] answered a lot of questions very quickly, so this result may not show what they really know. A retake usually gives a clearer picture.", "rushed", CARD, "v11", undefined, "both"),
+  "rushed.body": entry(`${RUSHED_RESULT} A retake usually gives a clearer picture.`, "rushed", CARD, "v11", "On the rushed card. In the email, only while a retake is available.", "both"),
+  "rushed.bodyNoRetake": entry(RUSHED_RESULT, "rushed", CARD, "new", "In the rushed email after the one retake has been used.", "email"),
   "rushed.retake": entry("Retake the test", "rushed", CARD, "v11", "Only while a retake is available.", "both"),
   "rushed.seeAnyway": entry("See this result anyway", "rushed", CARD, "v11"),
 
@@ -278,7 +280,7 @@ export const WORDING = {
   "email.headline": entry("[level] is the right place for [child] to start.", "email", { status: MEASURED, rush: ["none"] }, "spec", "The first line of the email; the page's 'That's [W] work…' line comes right after it.", "email"),
   "email.strength": entry("Strong at [strength]: every question right.", "email", { status: MEASURED, rush: ["none"] }, "spec", "One strength, if any.", "email"),
   "email.button": entry("See [child]'s report", "email", [{ status: MEASURED, rush: ["none"], start: ["new", "written"] }, { ...CLEAR, rush: ["none"] }], "spec", "The main button; in the Clear email, a secondary link under 'Book a call'.", "email"),
-  "email.buttonPlain": entry("See the report", "email", [CARD, { status: MEASURED, rush: ["none"], start: ["hasPlan"] }], "spec", "Already has a plan: the main button. Rushed: a link under the retake button.", "email"),
+  "email.buttonPlain": entry("See the report", "email", [CARD, { status: MEASURED, rush: ["none"], start: ["hasPlan"] }], "spec", "Already has a plan: the main button. Rushed: a link under the retake button while a retake is available, otherwise the only button.", "email"),
   "email.dashboard": entry("Continue in [child]'s dashboard", "email", { ...CLEAR, rush: ["none"], start: ["hasPlan"] }, "spec", "Clear, only when a v2 book exists (not v1 books, a v1 card or a plan alone): a link under 'See [child]'s report'.", "email"),
   "email.callLine": entry("Want to go over the results? Book a free call with our founders: [callLink]", "email", { status: MEASURED, rush: ["none"], start: ["new", "written"] }, "spec", "The email's one call line. Not when the child already has a plan.", "email"),
   "email.reason": entry("You asked for [child]'s free math placement report on Unica Learning.", "email", EVERY, "new", undefined, "email"),
@@ -314,7 +316,7 @@ export const EMAIL_ORDER = [
   "email.headline",
   "where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc",
   "where.clearLine",
-  "rushed.body",
+  "rushed.body", "rushed.bodyNoRetake",
   "email.strength",
   "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked",
   "reach.workbookStart", "reach.workbookStill",
@@ -327,11 +329,15 @@ export const EMAIL_ORDER = [
 
 /**
  * The keys that may show in `state` on the page or in the email. The page's keys come in table order; the email's in
- * the email's order (EMAIL_ORDER).
+ * the email's order (EMAIL_ORDER). Pass retake availability to select the rushed email's body and actions.
  */
-export function wordingFor(state: ReportState, medium: "page" | "email"): WordingKey[] {
+export function wordingFor(state: ReportState, medium: "page" | "email", facts?: Pick<EmailFacts, "retakeAvailable">): WordingKey[] {
   const keys: readonly WordingKey[] = medium === "email" ? EMAIL_ORDER : WORDING_KEYS;
-  return keys.filter((key) => wordingShows(key, state, medium));
+  const shown = keys.filter((key) => wordingShows(key, state, medium));
+  if (medium !== "email" || state.rush !== "rushed" || !facts) return shown;
+  return facts.retakeAvailable
+    ? shown.filter((key) => key !== "rushed.bodyNoRetake")
+    : shown.filter((key) => key !== "rushed.body" && key !== "rushed.retake");
 }
 
 /** The email's main button and the links under it. */
