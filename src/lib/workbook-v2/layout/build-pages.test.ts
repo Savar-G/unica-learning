@@ -551,20 +551,21 @@ describe("fraction responses", () => {
     const equation = (text: string): Face => ({ kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] });
     const answer = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
     const capacity = id === "expressions-wide-1x10" ? 11 : 9;
-    const expression = equation("(2/3 + 1/2) × (1/4 + 1/6)");
-    expect(fitProblem(template, expression, answer("35/72"))).toBeNull();
+    const expression = equation("1/2 + 1/3");
+    expect(fitProblem(template, expression, answer("5/6"))).toBeNull();
     expect(fitProblem(template, expression, answer("1".repeat(capacity)))).toBeNull();
     expect(fitProblem(template, expression, answer("1".repeat(capacity + 1)))).toContain(`needs ${capacity + 1} characters in an answer`);
     expect(fitProblem(template, equation("7/5"), answer("1".repeat(21)))).toContain("needs 21 characters in an answer");
     expect(fitProblem(template, equation("1".repeat(41)), answer("1"))).toContain("needs 41 characters in a number");
+    expect(fitProblem(template, equation("(2/3 + 1/2) × (1/4 + 1/6)"), answer("1/2"))).toBeNull();
     const placeName: Answer = { parts: [{ name: "answer", kind: "place-name", value: "thousandths" }] };
-    const placeProblem = fitProblem(template, equation("Place of last digit in 1.125"), placeName);
+    const placeProblem = fitProblem(template, equation("Place of 1"), placeName);
     expect(placeProblem).toBe(capacity === 11 ? null : `needs 11 characters in a place name and the template "${id}" has 9`);
   });
 
-  it.each([4, 6, 8])("lays out %i fraction conversions in the printable band on both sides", (items) => {
-    const template = `fractions-1x${items}`;
-    const bottom = { min: 13, max: 16 };
+  it.each([[4, 4, 13], [6, 6, 13], [8, 8, 13], [5, 8, 13], [8, 8, 17], [5, 8, 17]])("lays out %i fraction conversions in reading order with %i places available, bottoms from %i", (items, capacity, low) => {
+    const template = `fractions-1x${capacity}`;
+    const bottom = { min: low, max: low + 3 };
     const whole = { min: 9, max: 12 };
     const snapshot = {
       ...factsSnapshot,
@@ -598,8 +599,15 @@ describe("fraction responses", () => {
       const last = slots[items - 1].rect;
       expect(last.y + last.h).toBeCloseTo(698);
       expect(answers(page)).toHaveLength(items);
-      expect(new Set(answers(page).map(({ x }) => x)).size).toBe(1);
+      expect(new Set(answers(page).map(({ x }) => x)).size).toBe(2);
       expect(answers(page).every(({ w }) => w === 144)).toBe(true);
+      const labels = regions(page, "label").sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+      const onSide = plan.items.filter(item => item.side === page.side);
+      expect(labels.flatMap(texts)).toEqual(onSide.map(item => String(item.number)));
+      expect(labels.map(label => label.item)).toEqual(onSide.map(item => item.id));
+      expect(regions(page, "answer").map(answer => [answer.id, answer.item, answer.part])).toEqual(
+        onSide.map(item => [`${page.id}/answer-${item.number}`, item.id, item.answer.parts[0].name]),
+      );
       for (const { ink } of regions(page, "question")) {
         expect(ink[0]).toMatchObject({
           kind: "math",
@@ -607,8 +615,40 @@ describe("fraction responses", () => {
           notation: page.side === "front" ? { kind: "frac", form: "stacked" } : { kind: "mixed" },
         });
         expect(ink[1]).toMatchObject({ kind: "text", text: "=" });
+        expect(ink[0].rect.x + ink[0].rect.w).toBeCloseTo(ink[1].rect.x);
       }
+      expect(checkPage(page, plan.items, true)).toEqual([]);
     }
+  });
+
+  it("keeps a long expression from a saved fraction row in its original template", () => {
+    const sheet = factsSnapshot.sheets[0];
+    const expression = "(1/3 + 1/2) × (1/4 + 1/4)";
+    const snapshot = {
+      ...factsSnapshot,
+      topics: [{ ...factsSnapshot.topics[0], sheets: [sheet.id] }],
+      sheets: [{
+        ...sheet,
+        front: {
+          instruction: "Calculate.",
+          template: "fractions-1x4",
+          rows: [
+            { id: "short", shape: "frac.expression", items: 1, limits: { expressions: ["1/2 + 1/3"] } },
+            { id: "long", shape: "frac.expression", items: 1, limits: { expressions: [expression] } },
+          ],
+        },
+      }],
+    };
+    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: sheet.id }] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [front] = plan.pages;
+    expect(front.template).toBe("fractions-1x4");
+    const [short, long] = regions(front, "question");
+    expect(texts(long)).toEqual([expression, "="]);
+    expect(long.ink[0].rect.w).toBeGreaterThan(short.ink[0].rect.w);
+    expect(answerLine(plan.items.find(item => item.id === long.item)!.answer)).toBe("5/12");
+    expect(checkPage(front, plan.items, true)).toEqual([]);
   });
 });
 

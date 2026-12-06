@@ -72,6 +72,6 @@ export const toMixedRegistration: ShapeRegistration = {
     { name: "a whole answer that must be reduced", raw: { ...WIDE, wholeAnswer: "only", reduces: "only" }, problem: "no question meets these limits" },
     { name: "a limit of another shape", raw: { ...WIDE, factor: { min: 2, max: 3 } }, problem: 'unknown limit "factor"' },
   ],
-  refusedRows: ([["nothing", []], ["a proper fraction", ["3/4=□"]], ["a bottom of 21", ["22/21=□"]], ["a bottom of 1", ["11/1=□"]], ["a whole number of 13", ["53/4=□"]],
+  refusedRows: ([["nothing", []], ["a proper fraction", ["3/4=□"]], ["a bottom of 21", ["22/21=□"]], ["a bottom of 21 with the printed slash", ["22⁄21=□"]], ["a bottom of 1", ["11/1=□"]], ["a whole number of 13", ["53/4=□"]],
     ["a mixed number", ["2 3/4=□"]], ["no answer area", ["11/4="]], ["a zero in front", ["011/4=□"]], ["two rows", ["11/4", "=□"]], ["a sum", ["1/4+11/4=□"]], ["a decimal", ["2.75=□"]]] as const).map(([name, rows]) => ({ name, rows })),
 };

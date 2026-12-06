@@ -57,6 +57,6 @@ export const toImproperRegistration: ShapeRegistration = {
     { name: "a whole number of 0", raw: { ...WIDE, whole: { min: 0, max: 4 } }, problem: "whole must be from 1 to 12" },
     { name: "a limit of another shape", raw: { ...WIDE, reduces: "never" }, problem: 'unknown limit "reduces"' },
   ],
-  refusedRows: ([["nothing", []], ["a fraction", ["11/4=□"]], ["a fraction not in lowest terms", ["2 2/4=□"]], ["an improper fraction", ["2 5/4=□"]], ["a bottom of 21", ["2 1/21=□"]],
+  refusedRows: ([["nothing", []], ["a fraction", ["11/4=□"]], ["a fraction not in lowest terms", ["2 2/4=□"]], ["an improper fraction", ["2 5/4=□"]], ["a bottom of 21", ["2 1/21=□"]], ["a bottom of 21 with the printed slash", ["2 1⁄21=□"]],
     ["a whole number of 13", ["13 1/2=□"]], ["no answer area", ["2 3/4="]], ["two spaces", ["2  3/4=□"]], ["two rows", ["2 3/4", "=□"]], ["a whole number alone", ["3=□"]]] as const).map(([name, rows]) => ({ name, rows })),
 };
