@@ -340,6 +340,19 @@ describe("upper-level exact answers", () => {
     expect(read("5", key)?.result).toBe("wrong");
     expect(read("5,, -1", key)).toBeNull();
   });
+  it("marks exact conjugate roots in a single answer", () => {
+    const key = part("answer", "quadratic-solutions", "(5±√33)/2");
+    for (const text of ["x=(5±√33)/2", "(5+/-sqrt(33))/2", "(5+√33)/2 or (5−√33)/2", "(10±√132)/4"]) {
+      expect(read(text, key)?.result).toBe("right");
+    }
+    for (const text of ["(5±√37)/2", "5±√33/2", "(5±√33)/3"]) expect(read(text, key)?.result).toBe("wrong");
+    for (const text of ["(5+√33)/2", "(5+√33)/2,(5+√33)/2", "(5±√33)/0", "5.37,-0.37"]) {
+      expect(read(text, key)).toBeNull();
+    }
+    const integerCenter = part("answer", "quadratic-solutions", "2±√6");
+    expect(read("(4±√24)/2", integerCenter)?.result).toBe("right");
+    expect(read("(5±√33)/2", part("answer", "quadratic-solutions", "-1, 5"))).toBeNull();
+  });
   it("reads the real and imaginary parts in either order", () => {
     const key = part("answer", "complex-number", "2-3i");
     expect(read("-3i + 2", key)?.result).toBe("right");
