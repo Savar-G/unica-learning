@@ -11,8 +11,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/assessment-
   return claimAttemptRoute(request, id, () => assessmentV2Access(), claimV2Session, () => {
     const deps = claimV2ServerDeps();
     if (!deps) return null;
-    return { ...deps, onClaim: (parentId, attemptId) => {
-      if (process.env.REPORT_V2_ENABLED === "on") after(() => queueWorkbookPreview(parentId, attemptId));
+    // Keep the handler the deps already carry (the results email) and queue the preview after it. The owner arrives as
+    // (parentId, attemptId) or as one object with both, whichever shape the claim route is on.
+    const prior = deps.onClaim;
+    return { ...deps, onClaim: (...args: Parameters<NonNullable<typeof prior>>) => {
+      prior?.(...args);
+      const [first, second] = args;
+      const owner = typeof first === "string" ? { parentId: first, attemptId: second as string } : first;
+      if (process.env.REPORT_V2_ENABLED === "on") after(() => queueWorkbookPreview(owner.parentId, owner.attemptId));
     } };
   });
 }

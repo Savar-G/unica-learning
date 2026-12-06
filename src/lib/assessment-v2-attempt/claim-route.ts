@@ -7,7 +7,10 @@ import type { V2Gate } from "./routes";
 
 /** The signed-in parent (null when signed out or without a parent row) and whether their email is confirmed. */
 export interface ClaimSession { parentId: string | null; emailVerified: boolean }
-export interface ClaimDeps { store: ClaimV2Store; now: () => number; start?: ClaimStartDeps; onClaim?: (parentId: string, attemptId: string) => void }
+export interface ClaimDeps {
+  store: ClaimV2Store; now: () => number; start?: ClaimStartDeps;
+  onClaim?: (parentId: string, attemptId: string) => void;
+}
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
