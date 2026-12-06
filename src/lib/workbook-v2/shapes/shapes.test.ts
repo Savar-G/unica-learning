@@ -148,6 +148,16 @@ describe("Level 8 polynomial and systems shapes", () => {
   });
 });
 
+describe("polynomial derivatives", () => {
+  it("marks reordered derivatives and rejects a retained constant", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const item = shape.generate({ polynomials: ["2x^4-3x^2+4x-7"] }, "differentiate");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("4-6x+8x^3", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("8x^3-6x+4-7", part)).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
