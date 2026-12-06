@@ -1,3 +1,7 @@
+import { monomialPower } from "./monomial-power";
+import { distributeMonomial } from "./distribute-monomial";
+import { literalEquation } from "./literal-equation";
+import { commonPolynomialFactor } from "./common-factor";
 import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
@@ -32,15 +36,19 @@ import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
 import { rightTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
+import { monicSurdFormula } from "./monic-surd-formula";
 import { quadraticFactor } from "./quadratic-factor";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
+import { lineXIntercept } from "./line-x-intercept";
+import { lineTriangleArea } from "./line-triangle-area";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
+import { parabolaCoefficient } from "./parabola-coefficient";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
@@ -84,6 +92,8 @@ import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
+import { monomialProduct } from "./monomial-product";
+import { monomialDivision } from "./monomial-division";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -169,10 +179,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   parabolaGrid,
   parabolaVertex,
   parabolaFeature,
+  parabolaCoefficient,
   vertexForm,
   pointSlope,
   lineIntercept,
   lineIntersections,
+  lineXIntercept,
+  lineTriangleArea,
   rationalize,
   completeSquare,
   squareTerm,
@@ -183,6 +196,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rightTriangle,
   triangleDistance,
   quadraticFormula,
+  monicSurdFormula,
   quadraticFactor,
   polynomialRemainder,
   signedExpression,
@@ -236,6 +250,12 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  monomialProduct,
+  monomialPower,
+  distributeMonomial,
+  monomialDivision,
+  literalEquation,
+  commonPolynomialFactor,
   intersectionDistance,
   intersectionArea,
 ]);

@@ -513,6 +513,11 @@ export type Database = {
           parent_id: string | null
           report_only: boolean
           result: Json | null
+          results_email_attempts: number
+          results_email_claimed_at: string | null
+          results_email_id: string | null
+          results_email_retry_at: string | null
+          results_email_started_at: string | null
           resume_email_count: number
           resume_until: string
           retake_of: string | null
@@ -544,6 +549,11 @@ export type Database = {
           parent_id?: string | null
           report_only?: boolean
           result?: Json | null
+          results_email_attempts?: number
+          results_email_claimed_at?: string | null
+          results_email_id?: string | null
+          results_email_retry_at?: string | null
+          results_email_started_at?: string | null
           resume_email_count?: number
           resume_until: string
           retake_of?: string | null
@@ -574,6 +584,11 @@ export type Database = {
           parent_id?: string | null
           report_only?: boolean
           result?: Json | null
+          results_email_attempts?: number
+          results_email_claimed_at?: string | null
+          results_email_id?: string | null
+          results_email_retry_at?: string | null
+          results_email_started_at?: string | null
           resume_email_count?: number
           resume_until?: string
           retake_of?: string | null
@@ -11755,6 +11770,16 @@ export type Database = {
         }
         Returns: Json
       }
+      admit_report_v2_results_email: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_claimed_at: string
+          p_parent: string
+          p_retake_available?: boolean
+        }
+        Returns: string
+      }
       admit_scan_photo: {
         Args: {
           p_bytes: number
@@ -12338,6 +12363,10 @@ export type Database = {
           out_email: boolean
         }[]
       }
+      claim_report_v2_results_email: {
+        Args: { p_attempt: string; p_child: string; p_parent: string }
+        Returns: string
+      }
       claim_report_workbook_1_plan: {
         Args: {
           p_attempt: string
@@ -12633,6 +12662,14 @@ export type Database = {
           customer: string
           event_at: string
           kind: string
+          parent_id: string
+        }[]
+      }
+      due_report_v2_results_emails: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          attempt_id: string
+          child_id: string
           parent_id: string
         }[]
       }
@@ -13608,6 +13645,16 @@ export type Database = {
         }
         Returns: string
       }
+      report_v2_results_email_is_due: {
+        Args: {
+          a: Omit<
+            Database["public"]["Tables"]["assessment_v2_attempts"]["Row"],
+            Database["public"]["Tables"]["assessment_v2_attempts"]["ComputedFields"]
+          >
+          at_time: string
+        }
+        Returns: boolean
+      }
       request_child_deletion_held: {
         Args: { c: string; hold: string; p: string }
         Returns: string
@@ -14100,6 +14147,16 @@ export type Database = {
       settle_maya_spend_month: {
         Args: { p_cost: number; p_id: string }
         Returns: string
+      }
+      settle_report_v2_results_email: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_claimed_at: string
+          p_email_id?: string
+          p_parent: string
+        }
+        Returns: boolean
       }
       settle_scan_marking_evaluation: {
         Args: { p_cost: number; p_id: string }

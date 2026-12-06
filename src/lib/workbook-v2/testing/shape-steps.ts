@@ -12,6 +12,12 @@ import {
   factoringStepProblem,
   identityStepProblem,
   integerFactorStepProblem,
+  monomialStepProblem,
+  monomialPowerStepProblem,
+  distributeMonomialStepProblem,
+  monomialDivisionStepProblem,
+  literalEquationStepProblem,
+  monomialFactorStepProblem,
   polynomialStepProblem,
   productStepProblem,
   quotientStepProblem,
@@ -47,6 +53,12 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "integer-quadratic-factors": integerFactorStepProblem,
   "polynomial-quotients": quotientStepProblem,
   "polynomial-derivative": derivativeTermStepProblem,
+  "monomial-products": monomialStepProblem,
+  "monomial-powers": monomialPowerStepProblem,
+  "monomial-distribution": distributeMonomialStepProblem,
+  "monomial-division": monomialDivisionStepProblem,
+  "literal-equations": literalEquationStepProblem,
+  "common-monomial-factor": monomialFactorStepProblem,
 };
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
@@ -112,6 +124,11 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.every(step => step.marks.length === 0) && steps.at(-3)?.text.endsWith(" = " + squared)
       && steps.at(-2)?.text === `${length} × ${length} = ${squared}` ? null : "derive the squared length and take its positive root";
   }
+  if (working === "quadratic-surd-formula") {
+    const calculation = fractionStepProblem(steps[0]?.text ?? "");
+    return steps.length === 3 && !calculation && steps.every(step => step.marks.length === 0)
+      ? null : "calculate the discriminant and show both roots from the quadratic formula";
+  }
   if (working === "paired-roots") {
     const roots = steps.slice(-3, -1).map(step => step.text.split(" = ").at(-1));
     return roots.length === 2 && steps.every(step => step.marks.length === 0) && roots.join(", ") === answer.parts[0].value
@@ -162,7 +179,9 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const found: StepProblem[] = [];
   const tell = (check: StepProblem["check"], detail: string) => void found.push({ check, detail });
 
-  const bad = steps.find(({ text }) => typeof text !== "string" || text === "" || !isPrintable(text));
+  const surdFormula = question.working === "quadratic-surd-formula";
+  const bad = steps.find(({ text }) => typeof text !== "string" || text === "" ||
+    !isPrintable(surdFormula ? text.replaceAll("±", "+/-").replaceAll("√", "sqrt") : text));
   if (bad !== undefined) tell("steps-end", `the step ${JSON.stringify(bad.text)} cannot be printed`);
   const end = steps.at(-1)?.text;
   const line = Array.isArray(answer.parts) ? answerLine(answer) : null;
@@ -174,7 +193,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const checkPolynomialStep = polynomialSteps[question.working];
   const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
   // Common-base working is checked against the independent power table in its registration.
-  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || surdFormula || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)

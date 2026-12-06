@@ -204,7 +204,7 @@ type NullableResultColumns = {
   place_review_on_page: "old_photo_id";
 };
 type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
-  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake";
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake" | "claim_report_v2_results_email";
 type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
