@@ -22,6 +22,8 @@ export interface PageFrame {
 /** The area that an answer is written in, and the clear space around it. */
 export interface AnswerArea { answer: Rect; reach: Rect }
 
+type ReachInsets = Readonly<Record<keyof typeof PRINT_RULES.reach, number>>;
+
 interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
 
 /** A place for one column stack. `cells` are the digit places of the stack, left to right, top line first. */
@@ -39,9 +41,9 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
  * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
  * that all answer areas are in one column.
- * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
+ * A `rule` is a line above a question that stands below another one.
  */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null; longPrompt?: TokenPlace }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -87,7 +89,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   open?: true;
   /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
   endBlankLayout?: EndBlankLayout;
-  /** Partial fraction sides keep both columns spread over the available rows. */
+  /** A fraction side with two or more questions uses two columns only when every question fits. */
   fractionLayout?: true;
 }
 
@@ -121,8 +123,7 @@ const STACK_ROOM = 34;
 const SLOT = { w: 236, h: 140, top: 92, pitchX: 250, pitchY: 148 };
 
 /** An answer area with exactly the clear space that the print rules want. */
-function areaAt(answer: Rect): AnswerArea {
-  const { reach } = PRINT_RULES;
+function areaAt(answer: Rect, reach: ReachInsets = PRINT_RULES.reach): AnswerArea {
   return { answer, reach: rect(answer.x - reach.left, answer.y - reach.top, answer.w + reach.left + reach.right, answer.h + reach.top + reach.bottom) };
 }
 
@@ -225,11 +226,9 @@ function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: num
   };
 }
 
-export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+export function placesForPage(template: PageTemplate, side: Side, count: number, faces: readonly Face[] = []): readonly ItemPlace[] {
   const { places } = template.sides[side];
-  if (template.fractionLayout && count > 0 && count < places.length) {
-    return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
-  }
+  if (template.fractionLayout && count <= places.length) return fractionSidePlaces(side, count, faces);
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
   // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
@@ -308,18 +307,18 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
 const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
-function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
-  const { answer, reach } = PRINT_RULES;
+function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], reach: ReachInsets = PRINT_RULES.reach, sign = EXPRESSION.sign): TokenPlace {
+  const { answer } = PRINT_RULES;
   const { x, y, w, h } = slot;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
-  const textWidth = w - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
+  const textWidth = w - LABEL - sign - (reach.left + areaWidth + reach.right);
   const [left, textTop] = [x + LABEL, y + (h - TEXT_HEIGHT) / 2];
   const form: TokenCell[] = [
     { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
-    { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-    { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
+    { text: rect(left + textWidth, textTop, sign, TEXT_HEIGHT), area: null },
+    { text: null, area: areaAt(rect(left + textWidth + sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h), reach) },
   ];
-  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
 }
 
 function expressionHolds(answerCharacters: number): Needs {
@@ -331,8 +330,9 @@ function expressions(id: string, answerCharacters = EXPRESSION.characters, rows 
   return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
 }
 
-function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
-  return fractionPlaces(rect(liveLeft(side), top, LIVE, bottom - top), count, (slot, align) => expressionPlace(slot, EXPRESSION.characters, align));
+function fractionSidePlaces(side: Side, count: number, faces: readonly Face[] = []): TokenPlace[] {
+  return fractionPlaces(rect(liveLeft(side), LINE.top, LIVE, LINE.pitch * LINE.rows), count, faces,
+    (slot, align) => expressionPlace(slot, EXPRESSION.characters, align, PRINT_RULES.fractionReach, 11));
 }
 
 /** Use the existing template IDs so saved draft rows pick up the updated geometry. */

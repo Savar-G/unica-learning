@@ -1,4 +1,4 @@
-import { PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type Ink, type PageModel, type Rect } from "../contract";
+import { PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, templateFamily, type Ink, type PageModel, type Rect } from "../contract";
 import { bottom, EPSILON, right } from "./rects";
 
 /** Count the guaranteed anchor of text. The model does not know how far its glyphs extend. */
@@ -12,7 +12,8 @@ function inkExtent(ink: Ink): Rect {
 
 /** Questions should reach both outer quarters of the usable width and the question band of the page. */
 export function pageCoverageProblems(page: PageModel): string[] {
-  if (page.regions.filter(region => region.role === "slot").length < 2) return [];
+  const slots = page.regions.filter(region => region.role === "slot");
+  if (slots.length < 2) return [];
   const scan = SCAN_LAYOUTS[V2_SCAN_LAYOUT_VERSION][page.side];
   const { x, w } = scan.content;
   const top = PRINT_RULES.outerMargin + PRINT_RULES.frame.instruction.top + PRINT_RULES.frame.instruction.h;
@@ -25,6 +26,8 @@ export function pageCoverageProblems(page: PageModel): string[] {
   if (!used.some(rect => rect.x <= x + w / 4 + EPSILON) || !used.some(rect => right(rect) >= x + 3 * w / 4 - EPSILON)) {
     problems.push("the questions leave a large unused side margin");
   }
+  // A single pair fills the width and sits in the middle of the band.
+  if (templateFamily(page.template) === "fractions" && slots.length === 2 && slots[0].rect.y === slots[1].rect.y) return problems;
   const vertical = [...used, ...page.regions.filter(region => region.role === "example").map(region => region.rect)];
   const quarter = (bandBottom - top) / 4;
   if (!vertical.some(rect => rect.y <= top + quarter + EPSILON) || !vertical.some(rect => bottom(rect) >= bandBottom - quarter - EPSILON)) {

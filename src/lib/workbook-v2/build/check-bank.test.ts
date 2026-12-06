@@ -528,6 +528,17 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(checked).toMatchObject({ sheets: 8, rows: 16, questions: expect.any(Number) });
   });
 
+  it("measures wide fraction expressions in the full rows where they print", async () => {
+    const snapshot = snapshotWith((s) => {
+      Object.assign(s.sheets[0].front, { template: "fractions-1x4", rows: [
+        { id: "fraction-expressions", shape: "frac.expression", items: 2, limits: { expressions: ["1/2 + 1/3", "3/4 - 1/8"] } },
+      ] });
+    });
+    const { problems, checked } = await checkBank(snapshot, await typst(), FEW);
+    expect(problems).toEqual([]);
+    expect(checked).toMatchObject({ rows: 2, questions: 4 });
+  });
+
   it("a text that is too wide is found: an instruction, a title, and a number that no seed prints but the limits admit", async () => {
     // "10" fits a cell of 20 points and "20" does not. The cells stay side by side, up to the area.
     const templates = templateWith("facts-2x10", (p) => {

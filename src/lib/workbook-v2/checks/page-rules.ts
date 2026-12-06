@@ -195,16 +195,18 @@ function checkMarks(page: PageModel, live: Rect, tell: Tell): void {
   for (const [id, mark] of marks) if (corners[id] && !corners[id](mark.rect)) tell(`"${id}" is not in its corner`);
 }
 
-/** `open` is a page of the answer-box test whose areas print with no box. */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell): void {
+/** Check the writing area and the blank space reserved around it. */
+function checkArea(answer: Region, reach: Region, part: AnswerPart, template: string, tell: Tell): void {
   const { rect } = answer;
+  const clear = templateFamily(template) === "fractions" ? PRINT_RULES.fractionReach : CLEAR;
+  const open = isOpenTemplate(template);
   const needed = Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
   if (rect.w < needed - EPSILON || rect.h < ANSWER.minHeight - EPSILON) tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${ANSWER.minHeight}`);
   const space: [boolean, string][] = [
-    [rect.x - reach.rect.x < CLEAR.left - EPSILON, "on the left of"],
-    [right(reach.rect) - right(rect) < CLEAR.right - EPSILON, "on the right of"],
-    [rect.y - reach.rect.y < CLEAR.top - EPSILON, "above"],
-    [bottom(reach.rect) - bottom(rect) < CLEAR.bottom - EPSILON, "below"],
+    [rect.x - reach.rect.x < clear.left - EPSILON, "on the left of"],
+    [right(reach.rect) - right(rect) < clear.right - EPSILON, "on the right of"],
+    [rect.y - reach.rect.y < clear.top - EPSILON, "above"],
+    [bottom(reach.rect) - bottom(rect) < clear.bottom - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline;
@@ -275,7 +277,7 @@ function checkParts(page: PageModel, item: BookItem, question: Region | undefine
     if (!answer || !reach) continue;
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell);
+    checkArea(answer, reach, part, page.template, tell);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
@@ -348,7 +350,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (!question) return;
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas)) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
-  const align = templateFamily(page.template) === "fractions" ? "right" : "center";
+  const fraction = templateFamily(page.template) === "fractions";
+  const fullRow = slot && near(slot.rect.w, PAPER.w - spineZone - outerMargin);
+  const align = fraction ? (fullRow ? "left" : "right") : "center";
   if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }

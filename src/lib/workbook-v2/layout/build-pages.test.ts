@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type Notation, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
 import { exampleSheetBook, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
+import { expressionFace, stackedFraction, stackedMixedNumber } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
 import { sheetItems } from "../build/items";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import factsRequest from "../fixtures/book-facts.json";
 import { buildPages } from "./build-pages";
-import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
+import { fitProblem, LAYOUTS, needsOf, placesForPage, questionText, TEMPLATES, type ItemPlace } from "./templates";
 
 const pages = () => goodPages();
 const regions = (page: PageModel, role: RegionRole) => page.regions.filter((r) => r.role === role);
@@ -563,7 +564,7 @@ describe("fraction responses", () => {
     expect(placeProblem).toBe(capacity === 11 ? null : `needs 11 characters in a place name and the template "${id}" has 9`);
   });
 
-  it.each([[4, 4, 13], [6, 6, 13], [8, 8, 13], [5, 8, 13], [8, 8, 17], [5, 8, 17]])("lays out %i fraction conversions in reading order with %i places available, bottoms from %i", (items, capacity, low) => {
+  it.each([[2, 4, 13], [4, 4, 13], [6, 6, 13], [8, 8, 13], [5, 8, 13], [8, 8, 17], [5, 8, 17]])("lays out %i fraction conversions in reading order with %i places available, bottoms from %i", (items, capacity, low) => {
     const template = `fractions-1x${capacity}`;
     const bottom = { min: low, max: low + 3 };
     const whole = { min: 9, max: 12 };
@@ -596,6 +597,15 @@ describe("fraction responses", () => {
       const slots = regions(page, "slot");
       expect(slots).toHaveLength(items);
       expect(slots[0].rect.y).toBe(82);
+      const rowHeight = (698 - 82) / Math.ceil(items / 2);
+      slots.forEach(({ rect }, i) => {
+        expect(rect.y).toBeCloseTo(82 + Math.floor(i / 2) * rowHeight);
+        expect(rect.h).toBeCloseTo(rowHeight);
+        if (i % 2 === 1) {
+          const left = slots[i - 1].rect;
+          expect(rect.x).toBeGreaterThan(left.x + left.w);
+        }
+      });
       const last = slots[items - 1].rect;
       expect(last.y + last.h).toBeCloseTo(698);
       expect(answers(page)).toHaveLength(items);
@@ -603,6 +613,12 @@ describe("fraction responses", () => {
       expect(answers(page).every(({ w }) => w === 144)).toBe(true);
       const labels = regions(page, "label").sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
       const onSide = plan.items.filter(item => item.side === page.side);
+      const questions = regions(page, "question");
+      for (let i = 1; i < items; i += 2) {
+        expect(labels[i].rect.y).toBe(labels[i - 1].rect.y);
+        expect(questions[i].ink[1].rect.y).toBe(questions[i - 1].ink[1].rect.y);
+        expect(answers(page)[i].y).toBe(answers(page)[i - 1].y);
+      }
       expect(labels.flatMap(texts)).toEqual(onSide.map(item => String(item.number)));
       expect(labels.map(label => label.item)).toEqual(onSide.map(item => item.id));
       expect(regions(page, "answer").map(answer => [answer.id, answer.item, answer.part])).toEqual(
@@ -621,9 +637,35 @@ describe("fraction responses", () => {
     }
   });
 
+  const sum = (left: Notation, right: Notation) =>
+    expressionFace({ kind: "row", items: [left, { kind: "sign", sign: "+" }, right] });
+  const narrowSums = [
+    sum(stackedFraction(2, 4), stackedMixedNumber(1, 1, 6)),
+    sum(stackedFraction(1, 3), stackedMixedNumber(2, 3, 8)),
+  ];
+  const wideSum = sum(stackedMixedNumber(5, 1, 4), stackedMixedNumber(3, 1, 9));
+
+  it.each([
+    { name: "eight narrow sums", count: 8, wideIndex: -1, columns: 2 },
+    { name: "one wide sum among narrow sums", count: 8, wideIndex: 4, columns: 1 },
+    { name: "five narrow sums", count: 5, wideIndex: -1, columns: 2 },
+    { name: "one narrow sum", count: 1, wideIndex: -1, columns: 1 },
+  ])("uses $columns places per row for $name", ({ count, wideIndex, columns }) => {
+    const template = TEMPLATES.get("fractions-1x8");
+    if (!template) throw new Error("missing fraction template");
+    const faces = Array.from({ length: count }, (_, i) => i === wideIndex ? wideSum : narrowSums[i % narrowSums.length]);
+    const slots = placesForPage(template, "front", count, faces).map(place => place.slot);
+    const width = columns === 2 ? 239 : 486;
+    const height = 616 / Math.ceil(count / columns);
+    expect(slots).toEqual(Array.from({ length: count }, (_, i) =>
+      r(90 + i % columns * (width + 8), 82 + Math.floor(i / columns) * height, width, height),
+    ));
+  });
+
   it("keeps a long expression from a saved fraction row in its original template", () => {
     const sheet = factsSnapshot.sheets[0];
-    const expression = "(1/3 + 1/2) × (1/4 + 1/4)";
+    const expression = "(11/33 + 11/22) × (11/44 + 11/44) + 1/10";
+    expect(expression).toHaveLength(40);
     const snapshot = {
       ...factsSnapshot,
       topics: [{ ...factsSnapshot.topics[0], sheets: [sheet.id] }],
@@ -633,8 +675,8 @@ describe("fraction responses", () => {
           instruction: "Calculate.",
           template: "fractions-1x4",
           rows: [
-            { id: "short", shape: "frac.expression", items: 1, limits: { expressions: ["1/2 + 1/3"] } },
             { id: "long", shape: "frac.expression", items: 1, limits: { expressions: [expression] } },
+            { id: "short", shape: "frac.to-improper", items: 2, limits: { whole: { min: 1, max: 3 }, bottom: { min: 5, max: 9 } } },
           ],
         },
       }],
@@ -644,10 +686,12 @@ describe("fraction responses", () => {
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front] = plan.pages;
     expect(front.template).toBe("fractions-1x4");
-    const [short, long] = regions(front, "question");
+    const [long, short] = regions(front, "question");
+    const slots = regions(front, "slot").map(({ rect }) => rect);
+    expect(slots).toEqual(Array.from({ length: 3 }, (_, i) => r(90, 82 + i * (616 / 3), 486, 616 / 3)));
     expect(texts(long)).toEqual([expression, "="]);
-    expect(long.ink[0].rect.w).toBeGreaterThan(short.ink[0].rect.w);
-    expect(answerLine(plan.items.find(item => item.id === long.item)!.answer)).toBe("5/12");
+    expect(long.ink[0].rect.w).toBe(short.ink[0].rect.w);
+    expect(answerLine(plan.items.find(item => item.id === long.item)!.answer)).toBe("31/60");
     expect(checkPage(front, plan.items, true)).toEqual([]);
   });
 });
