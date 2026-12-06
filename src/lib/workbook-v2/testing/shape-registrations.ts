@@ -40,6 +40,8 @@ import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
 import { lineIntersectionFacts } from "./registrations/line-intersections";
+import { xInterceptRegistration } from "./registrations/line-x-intercept";
+import { lineTriangleAreaRegistration } from "./registrations/line-triangle-area";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
@@ -185,6 +187,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   pointSlopeFacts,
   lineInterceptFacts,
   lineIntersectionFacts,
+  xInterceptRegistration,
+  lineTriangleAreaRegistration,
   rationalizeFacts,
   completeSquareFacts,
   squareTermFacts,

@@ -85,6 +85,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.point-slope": "write a line from its slope and one point",
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
+  "line.x-intercept": "find the x-intercept of a line through two given points",
+  "line.triangle-area": "find the area bounded by two given lines and the x-axis",
   "poly.remainder": "find the integer remainder of a cubic divided by a linear polynomial",
   "poly.divide-monomial": "divide each term of a polynomial by the same monomial and collect the quotient",
   "poly.expand-product": "expand the product of two binomials or trinomials and collect like terms",
