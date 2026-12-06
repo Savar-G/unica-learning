@@ -185,6 +185,24 @@ async function run() {
   assert.equal(await read("select count(*)::int as value from child_card_updates where child_id=$1", [h.child]), 0);
   console.log("PASS the accepted card is the row's newest card, and only a later signed-in update replaces it");
 
+  // The winning session's browser return after a newer report was placed keeps the card and opens the newer report.
+  const newer = await completeAttempt(h, "placed");
+  assert.deepEqual(await record(h, "tab-h", "pm_h"), { status: "rejected", reportId: newer });
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [h.child]), 1);
+  assert.notEqual(await read("select card_saved_at as value from card_setups where id=$1", [h.card]), null);
+  console.log("PASS a stale winning-session return redirects without recording it again");
+
+  // Unmarking a test family voids a pending acceptance; a finalized one stays.
+  const pending = await family();
+  await register(pending, "tab-pending");
+  await record(pending, "tab-pending", "pm_pending");
+  await db.query("delete from test_accounts where parent_id=$1", [pending.parent]);
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [pending.child]), 0);
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [pending.card]), null);
+  await db.query("delete from test_accounts where parent_id=$1", [g.parent]);
+  assert.equal((await billing(g)).status, "final");
+  console.log("PASS unmarking a test family voids a pending acceptance and leaves a finalized one");
+
   const stale = await family();
   await register(stale, "stale");
   await other.query("begin");
@@ -225,7 +243,8 @@ async function run() {
       await record(mixed, `mixed-${first}-${version}`, "pm_mixed", db, version, version === "v1" ? report : mixed.attempt);
     }
     assert.equal(await read("select checkout_version as value from card_setups where id=$1", [mixed.card]), first);
-    assert.deepEqual(await billing(mixed), { status: first === "v1" ? "legacy" : "refused" });
+    // A recorded v1 save is authoritative: billing needs no Stripe metadata check. An unversioned save still does (above).
+    assert.deepEqual(await billing(mixed), first === "v1" ? { status: "legacy", explicit: true } : { status: "refused" });
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
   await db.query(migration("20261206051518_report_conversion_events.sql"));
