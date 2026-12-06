@@ -55,6 +55,29 @@ describe("at-grade report view", () => {
     expect(view?.included?.items).toHaveLength(4);
   });
 
+  it("offers both print lengths and uses an authenticated report return link on paper", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{ id: "1", prompt: "Write an equivalent fraction", wrote: "1/3", answer: "2/4", right: false, note: null }]]]);
+    const view = reportCardView(input);
+    const previewPages = ["First topic", "Second topic", "Third topic", "Fourth topic"].map((title, index) => ({
+      href: `/api/account/report-preview/fixture/${index}`, title,
+    }));
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: view!, previewPages }));
+    expect(html).toContain("Print or save as PDF");
+    expect(html).toContain("Report (2 pages)");
+    expect(html).toContain("Report with every topic and full results (about 4 pages)");
+    expect(html).toContain("Scan or visit unicalearning.com/account/report/test?step=plan#rpt-next");
+    expect(html).toMatch(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="black"/);
+    expect(html).toContain("cal.com/unicalearning/15min</a>");
+    expect(html).toMatch(/data-report-print-expand="true"/);
+    expect(html.indexOf('id="report-v2-print-topics"')).toBeLessThan(html.indexOf('id="report-v2-full"'));
+    expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\//g)).toHaveLength(3);
+    // Paper prints before a lazy image would load, so the print-only previews are eager.
+    expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\/[^>]*>/g)?.filter((tag) => tag.includes('loading="lazy"'))).toEqual([]);
+    const noCheckout = reportCardView({ ...input, startPlanHref: null });
+    expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
+  });
+
   it("shows the timing in the header and the full goal sentence in the road", () => {
     const input = testData();
     input.planning.path.months = 1;
@@ -278,6 +301,19 @@ describe("at-grade report view", () => {
       expect(Boolean(view?.next.dashboard)).toBe(showDashboard);
     },
   );
+
+  it("prints a Clear report, which has no road and no included section", () => {
+    const input = testData();
+    input.attempt.result = { ...input.attempt.result, status: "clear", workingLevel: null, start: null };
+    input.attempt.levels = [...input.attempt.levels, { levelId: "top", levelName: "12" }];
+    input.planning.enrolment = "none";
+    const view = reportCardView(input);
+    expect(view?.reach).toBeNull();
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: view!, previewPages: [{ href: "/api/account/report-preview/fixture/0", title: "First topic" }] }));
+    expect(html).toContain("Print or save as PDF");
+    expect(html).not.toContain("report-v2-print-topics");
+    expect(html).not.toContain("report-v2-print-pages");
+  });
 
   it("reads wrong answers and their known-mistake notes using the pinned answer key", () => {
     const questions = reportQuestions({

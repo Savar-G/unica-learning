@@ -1,7 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ReportPrintMenu } from "@/components/report-print-menu";
+import { ReportPrintQr } from "@/components/report-print-qr";
 import { ReportWorkbookPreview } from "@/components/report-workbook-preview";
-import { fillWording } from "@/lib/report-wording";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { fillWording, fixedWording } from "@/lib/report-wording";
 import type { CSSProperties, ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
@@ -9,6 +12,7 @@ import { ReportReading } from "@/components/report-reading";
 import type { ReportSection } from "@/lib/report-reading";
 import { BRAND } from "@/lib/site";
 import "./report-v2-card.css";
+import "./report-v2-print.css";
 
 function Section({ id, name, title, tone, children }: {
   id: string;
@@ -59,6 +63,13 @@ function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"
   </div>;
 }
 
+function RoadTopics({ reach }: { reach: NonNullable<ReportCardView["reach"]> }) {
+  return <>{reach.topics.map(({ label, topics }) => <div key={label}>
+    <h4>{label}</h4>
+    <ul>{topics.map(({ code, title }) => <li key={code}>{title}</li>)}</ul>
+  </div>)}{reach.nextLevel && <p>{reach.nextLevel}</p>}</>;
+}
+
 function IncludedVisual({ item }: { item: string }) {
   switch (item) {
     case "workbook":
@@ -102,7 +113,7 @@ function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardVie
       <span>{row.caption}</span>
     </div>
     {row.note && <p>{row.note}</p>}
-    {wrong.length > 0 && <details data-report-open="question">
+    {wrong.length > 0 && <details data-report-open="question" data-report-print-expand>
       <summary>{wrong.length === 1 ? copy.seeOne : copy.seeMany}</summary>
       <Questions questions={wrong} copy={copy} />
     </details>}
@@ -124,6 +135,7 @@ export function PlacementReportCard({ view, previewPages, reading }: {
   reading?: { status: string; reportKey?: string | null };
 }) {
   const { placement, found, reach, next, included, full, question } = view;
+  const booking = safeBookingUrl(BOOKING_URL);
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
     <nav className="report-v2-bar" aria-labelledby="report-v2-title">
       <span>{view.topTitle}</span>
@@ -137,7 +149,10 @@ export function PlacementReportCard({ view, previewPages, reading }: {
         <span className="report-v2-brand">{BRAND}</span>
         <h1 id="report-v2-title">{view.title}</h1>
       </div>
-      <div className="report-v2-meta"><p>{view.schoolGrade}</p><p>{view.date}</p></div>
+      <div className="report-v2-meta">
+        <p>{view.schoolGrade}</p><p>{view.date}</p>
+        <ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />
+      </div>
     </header>
     <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
@@ -190,13 +205,9 @@ export function PlacementReportCard({ view, previewPages, reading }: {
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
       {reach.below && <p>{reach.below}</p>}
-      {reach.topics.length > 0 && <details data-report-open="every-topic">
+      {reach.topics.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
-        {reach.topics.map(({ label, topics }) => <div key={label}>
-          <h4>{label}</h4>
-          <ul>{topics.map(({ code, title }) => <li key={code}>{title}</li>)}</ul>
-        </div>)}
-        {reach.nextLevel && <p>{reach.nextLevel}</p>}
+        <RoadTopics reach={reach} />
       </details>}
       <Link href="/curriculum">{reach.curriculum}</Link>
     </Section>}
@@ -204,8 +215,10 @@ export function PlacementReportCard({ view, previewPages, reading }: {
       {next.plan && <div className="report-v2-next">
         <h3>{next.heading}</h3>
         <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
+        <ReportPrintQr href={next.plan.href} />
       </div>}
-      {next.call && <p className="report-v2-call">{next.call.ask} <a href={next.call.href}>{next.call.label}</a></p>}
+      {next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={next.call.href}>{next.call.label}</a>
+        {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}</p>}
       {next.clearCall && <>
         <h3>{next.clearCall.heading}</h3>
         <a className="report-v2-action" href={next.clearCall.href}>{next.clearCall.label}</a>
@@ -224,11 +237,18 @@ export function PlacementReportCard({ view, previewPages, reading }: {
             })),
           }} />
           : null)}
+        {id === "workbook" && !!previewPages?.length && <div className="report-v2-print-only report-v2-print-pages">
+          {previewPages.slice(0, 3).map(({ href, title }) => <Image key={href} src={href} alt={title} width={900} height={1165} loading="eager" unoptimized />)}
+        </div>}
       </li>)}</ul>
     </Section>}
+    {reach && reach.topics.length > 0 && <section className="report-v2-print-only report-v2-print-topics" aria-labelledby="report-v2-print-topics">
+      <h2 id="report-v2-print-topics">{reach.seeEvery}</h2>
+      <RoadTopics reach={reach} />
+    </section>}
     <Section id="report-v2-full" name="full" title={full.title} tone="quiet">
       <p>{full.lead}</p>
-      <details data-report-open="full-results">
+      <details data-report-open="full-results" data-report-print-expand>
         <summary>{full.open}</summary>
         <p>{full.adapts}</p>
         {full.groups.map(({ id, title, rows }) => <div key={id}>
