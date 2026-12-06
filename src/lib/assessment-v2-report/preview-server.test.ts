@@ -10,7 +10,7 @@ const { parent, child, attempt, state } = vi.hoisted(() => ({
   attempt: "33333333-3333-4333-8333-333333333333",
   state: {
     stored: null as unknown, built: 0, rpcs: [] as string[], current: null as { failed_at: string | null } | null,
-    admissions: [] as { attempt_id: string }[], failRead: false,
+    admissions: [] as { attempt_id: string }[], failRead: false, enrolment: "none" as "none" | "existing" | "v2-book",
   },
 }));
 
@@ -57,7 +57,7 @@ vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({
 vi.mock("./child-reader", () => ({ supabaseV2ChildReader: () => async () => ({ postal: null }) }));
 vi.mock("./planning-store", () => ({
   supabaseReportPlanningStore: () => ({
-    state: async () => ({ alreadyEnrolled: false, committed: null }),
+    state: async () => ({ enrolment: state.enrolment, committed: null }),
     interests: async () => [],
     // The store's contract: a saved plan that passes `current` is reused. Anything else is replaced by a new build.
     planOnce: async (_input: unknown, build: () => Promise<Workbook1Plan | null>, current: (plan: Workbook1Plan) => boolean = () => true) => {
@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.stubEnv("REPORT_V2_ENABLED", "on");
   vi.stubEnv("VERCEL_ENV", "");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-  Object.assign(state, { stored: null, built: 0, rpcs: [], current: null, admissions: [], failRead: false });
+  Object.assign(state, { stored: null, built: 0, rpcs: [], current: null, admissions: [], failRead: false, enrolment: "none" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -101,6 +101,13 @@ describe("queueWorkbookPreview", () => {
     expect(state.built).toBe(1);
     expect(state.stored).toEqual(plan);
     expect(state.rpcs).toEqual(["queue_report_workbook_preview"]);
+  });
+
+  it.each(["existing", "v2-book"] as const)("queues no preview for a child with %s enrolment", async (enrolment) => {
+    state.enrolment = enrolment;
+    await queueWorkbookPreview(parent, attempt);
+    expect(state.built).toBe(0);
+    expect(state.rpcs).toEqual([]);
   });
 
   it("keeps a valid stored plan when the snapshot has moved on, and builds no preview for it", async () => {
