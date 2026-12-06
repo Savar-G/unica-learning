@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { tokenText, type FlowToken } from "../contract";
 import { notationText, type Notation } from "../notation";
 import { choosePhrasing, fill } from "./fill";
-import { readExpr, solve, type Expr } from "./solver";
+import { readExpr, solve, type Expr, type Operation } from "./solver";
 import type { DefinedQuestion, RegionPack, Scenario } from "./types";
 
 const slot = (name: string): Expr => ({ slot: name });
-const op = (o: "+" | "-" | "×" | "÷", left: Expr, right: Expr): Expr => ({ op: o, left, right });
+const op = (o: Operation, left: Expr, right: Expr): Expr => ({ op: o, left, right });
 const HALF: Expr = { fraction: [1, 2] };
 
 describe("the solver of a defined question", () => {
@@ -16,6 +16,15 @@ describe("the solver of a defined question", () => {
     expect(solve(op("-", op("×", slot("groups"), slot("each")), slot("taken")), { groups: 4, each: 6, taken: 5 })).toEqual({ ok: true, value: 19, lines: ["4 × 6 = 24", "24 - 5 = 19"] });
     expect(solve(op("+", slot("a"), { number: 10 }), { a: 7 })).toEqual({ ok: true, value: 17, lines: ["7 + 10 = 17"] });
     expect(solve(op("÷", slot("a"), slot("b")), { a: 24, b: 4 })).toEqual({ ok: true, value: 6, lines: ["24 ÷ 4 = 6"] });
+  });
+
+  it("reads the remainder operation and reports the remainder instead of the quotient", () => {
+    const expr = op("remainder", slot("total"), slot("pack"));
+    expect(readExpr(expr, ["total", "pack"])).toEqual({ ok: true, expr });
+    expect(solve(expr, { total: 117, pack: 14 })).toEqual({ ok: true, value: 5, lines: ["117 ÷ 14 = 8 R5"] });
+    expect(solve(expr, { total: 33, pack: 16 })).toEqual({ ok: true, value: 1, lines: ["33 ÷ 16 = 2 R1"] });
+    expect(solve(expr, { total: 48, pack: 16 })).toEqual({ ok: true, value: 0, lines: ["48 ÷ 16 = 3 R0"] });
+    expect(solve(expr, { total: 48, pack: 0 })).toEqual({ ok: false, problem: "48 ÷ 0 divides by zero" });
   });
 
   it("multiplies a fraction exactly, and prints it as one character", () => {
@@ -46,7 +55,7 @@ describe("the solver of a defined question", () => {
 
   it.each<[string, unknown, RegExp]>([
     ["an unknown slot", { slot: "boxes" }, /the slot "boxes" is not a slot of the question/],
-    ["an unknown operation", { op: "^", left: { number: 2 }, right: { number: 3 } }, /"\^" is no operation: use \+, -, × or ÷/],
+    ["an unknown operation", { op: "^", left: { number: 2 }, right: { number: 3 } }, /"\^" is no operation: use \+, -, ×, ÷ or remainder/],
     ["a fraction that the fonts cannot print", { op: "×", left: { fraction: [1, 3] }, right: { slot: "a" } }, /the fraction 1\/3 cannot be printed: use 1\/2, 1\/4 or 3\/4/],
     ["a fraction of strings", { op: "×", left: { fraction: ["1", "2"] }, right: { slot: "a" } }, /cannot be printed/],
     ["a malformed fraction object", { op: "×", left: { fraction: { toString: null, valueOf: null } }, right: { slot: "a" } }, /a fraction must be a pair of whole numbers/],
