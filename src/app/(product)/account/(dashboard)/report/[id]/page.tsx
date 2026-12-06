@@ -136,12 +136,13 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
-  const [status, prefetched] = await Promise.all([
-    reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null),
-    opensCardPage(report.purchase) ? details() : null,
-  ]);
+  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null);
+  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  // The checkout decision can leave the speculative read unused.
+  void prefetched?.catch(() => undefined);
+  const status = await checkout;
   if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
-  const [start, offer] = prefetched ?? await details();
+  const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
