@@ -1,3 +1,4 @@
+import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { lcmThree } from "./lcm-three";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
@@ -194,4 +195,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionMultiply,
   fractionProductMix,
   fractionMixedProductsLast,
+  addMostlyCarryingReview,
 ]);
