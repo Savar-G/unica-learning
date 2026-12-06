@@ -6,7 +6,7 @@
 import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
-import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
+import type { ClaimChildChoice, ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
 import { reportPathOf } from "./test-client";
@@ -18,9 +18,10 @@ export const CLAIM_FIRST_NAME_MAX = 40;
 const STATUS = {
   bad_request: 400, family_only: 403, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
   not_completed: 409, already_claimed: 409, too_many_children: 409, expired: 410,
+  choose_child: 409, parent_name_required: 409, session_changed: 409, unavailable: 409, busy: 503,
 } as const;
 export type ClaimV2ErrorCode = keyof typeof STATUS;
-export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string }
+export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string; children?: ClaimChildChoice[] }
 export interface ClaimedV2 { ok: true; attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
 const refuse = (code: ClaimV2ErrorCode, message: string): ClaimV2Error => ({ ok: false, code, status: STATUS[code], message });
@@ -61,6 +62,9 @@ export interface ClaimV2Input {
   parentId: string | null;
   emailVerified: boolean;
   restricted?: boolean;
+  email?: string;
+  parentName?: string;
+  createNewChild?: boolean;
   body: Record<string, unknown>;
   store: ClaimV2Store;
   now: () => number;
@@ -69,8 +73,12 @@ export interface ClaimV2Input {
 const isError = (value: object): value is ClaimV2Error => (value as { ok?: unknown }).ok === false;
 
 /** The answer to each refusal of the atomic claim. */
-const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"], () => ClaimV2Error> = {
+const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string } | { status: "choose_child" }>["status"], () => ClaimV2Error> = {
   family_only: () => refuse("family_only", FAMILY_ACCOUNT_ONLY),
+  parent_name_required: () => refuse("parent_name_required", "Enter your name to finish saving the report."),
+  session_changed: () => refuse("session_changed", "Sign in again to save this report."),
+  unavailable: () => refuse("unavailable", "This account cannot save the report right now."),
+  busy: () => refuse("busy", "We cannot set up your account right now. Try again in a few minutes."),
   parent_not_found: () => refuse("signed_out", "Sign in to save this test."),
   not_found: () => refuse("not_found", "No test was found."),
   expired: () => refuse("expired", "This test has expired. Start a new one."),
@@ -103,9 +111,10 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
 
   // One atomic step: it checks the attempt again under its lock, so a held attempt changes no child.
   const profile: ClaimChildProfile = { ...regionColumns(body.region), goals: body.goals };
-  const result = await store.claimAttempt({ attemptId: attempt.id, parentId, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
+  const result = await store.claimAttempt({ attemptId: attempt.id, parentId, email: input.email, parentName: input.parentName, createNewChild: input.createNewChild, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
+  if (result.status === "choose_child") return { ...refuse("choose_child", "Which child is this report for?"), children: result.children };
   return CLAIM_REFUSED[result.status]();
 }

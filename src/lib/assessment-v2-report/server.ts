@@ -17,7 +17,7 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { supabaseReportClaimStore, type OpenPendingClaim } from "@/lib/assessment-v2-attempt/report-claim-store";
+import { V2_UNCLAIMED_RETENTION_DAYS } from "@/lib/assessment-v2-attempt/types";
 import { verifyAttemptToken } from "@/lib/assessment-v2-attempt/token";
 import { attemptPurchase, purchaseCurrency, type V2Purchase } from "./purchase";
 import { childNameOf, v2ReportView, type V2ReportView } from "./view";
@@ -169,56 +169,41 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown: purchaseCurrency(child) !== null } };
 }
 
-/**
- * UNI-345: the report before any account, for the holder of the attempt token. Only a completed, unclaimed attempt with
- * an open pending claim is shown, with the child's facts from that row (no postal code, no time zone: the date reads in
- * Pacific time). A claimed attempt answers `saved`. A completed attempt with no open row answers `needs_send`.
- * A wrong token or an unfinished test answers `not_found`. The view never holds the flags.
- */
-/** The child's facts the token view shows. */
-export type V2TokenChildFacts = Pick<OpenPendingClaim, "firstName" | "province" | "country" | "subdivision">;
-
-export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" | "needs_send" | "not_found" } | { status: "unavailable" };
+/** A read-only report for an unsaved test on the device holding its attempt token. */
+export type V2TokenChildFacts = Pick<V2ReportChild, "firstName" | "province" | "country" | "subdivision">;
+export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" | "not_found" | "unavailable" };
 
 export interface V2TokenReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
   bankStore: BankStore;
   readTopicTitles?: V2TopicTitleReader;
-  /** The child's facts: the open pending row's (the GET), or the values a report send just recorded (its answer). */
-  pendingReader: (attemptId: string) => Promise<V2TokenChildFacts | null>;
+  child: V2TokenChildFacts;
   attemptId: string;
   token: string | null;
+  now: () => number;
 }
 
-export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), pendingReader, attemptId, token }: V2TokenReportDeps): Promise<Exclude<V2TokenReportLoad, { status: "unavailable" }>> {
+export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), child, attemptId, token, now }: V2TokenReportDeps): Promise<V2TokenReportLoad> {
   const stored = token ? await attemptStore.readAttempt(attemptId) : null;
   if (!stored || !verifyAttemptToken(token ?? "", stored.attempt.accessTokenHash)) return NOT_FOUND;
   const { attempt } = stored;
   if (attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
   if (attempt.parentId !== null) return { status: "saved" };
-  const pending = await pendingReader(attempt.id);
-  if (!pending) return { status: "needs_send" };
-  const child: V2ReportChild = { firstName: childNameOf(pending.firstName), province: pending.province, country: pending.country, subdivision: pending.subdivision, postal: null, timeZone: null };
-  return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, false) };
+  if (now() >= Date.parse(attempt.startedAt) + V2_UNCLAIMED_RETENTION_DAYS * 86_400_000) return NOT_FOUND;
+  return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, {
+    ...child, firstName: childNameOf(child.firstName), postal: null, timeZone: null,
+  }, readTopicTitles, false) };
 }
 
-/**
- * The token view with Supabase; unavailable when the secret key is missing or a read fails. `child`: a report send's own
- * values (UNI-345 review: never a reread of a row an overlapping send may have replaced); without it, the open row's.
- */
-export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child?: V2TokenChildFacts): Promise<V2TokenReportLoad> {
+export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child: V2TokenChildFacts): Promise<V2TokenReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
     return await buildV2TokenReport({
-      attemptStore: supabaseAssessmentV2Store(admin),
-      bankStore: supabaseBankStore(admin),
-      readTopicTitles: supabaseTopicTitles(admin),
-      pendingReader: child ? async () => child : (id) => supabaseReportClaimStore(admin).openClaim(id),
-      attemptId,
-      token,
+      attemptStore: supabaseAssessmentV2Store(admin), bankStore: supabaseBankStore(admin),
+      readTopicTitles: supabaseTopicTitles(admin), attemptId, token, child, now: Date.now,
     });
   } catch (error) {
-    console.error("[v2 report] token view could not be read:", error instanceof Error ? error.message : String(error));
+    console.error("[assessment v2] report preview failed", attemptId, error instanceof Error ? error.name : "unknown");
     return { status: "unavailable" };
   }
 }

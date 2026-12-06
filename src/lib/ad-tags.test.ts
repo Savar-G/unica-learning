@@ -125,15 +125,6 @@ describe("ad tags on a child's pages", () => {
     expect(p.state.installs).toBe(0);
   });
 
-  it("does not install ad scripts on a report save link even after consent", () => {
-    const p = page({ consent: "granted", path: "/start/save#t=secret" });
-    p.tags.begin();
-    p.idle();
-    p.tags.conversion("report_open");
-    expect(p.state.installed).toEqual([]);
-    expect(p.google).toEqual([]);
-  });
-
   it("send nothing on a child's page when loaded on an earlier page, and come back after it", () => {
     const p = page({ consent: "granted", path: "/account" });
     p.tags.begin();

@@ -273,18 +273,6 @@ function deletionStore(db: SupabaseClient<Database>, parent: string, token: stri
       const { error } = await db.storage.from(bucket).remove(paths);
       if (error) throw new Error("Storage removal failed");
     },
-    async snapshotReportClaimEmails() {
-      timeRemaining(deadline, execution);
-      return rpc(db, "snapshot_family_report_claim_emails", args);
-    },
-    async dropPendingClaims(emails) {
-      let dropped = 0;
-      for (const email of emails) {
-        timeRemaining(deadline, execution);
-        dropped += await rpc(db, "assessment_v2_drop_pending_claims_for_email", { p_email: email });
-      }
-      return dropped;
-    },
     async removeAuth() {
       timeRemaining(deadline, execution);
       await preserveReferralBeforeDeletion(db, parent, execution?.payments ?? stripeWithin(AbortSignal.timeout(Math.max(1, deadline - Date.now()))));

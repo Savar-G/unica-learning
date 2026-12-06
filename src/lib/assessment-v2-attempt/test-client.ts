@@ -1,9 +1,10 @@
 // The browser side of the v2 attempt routes (UNI-321): start, read, answer, "email me a link to finish later" and the
-// parent's report after the test and its token view (UNI-345). Every request has a time limit and none is ever sent again by itself: a
+// parent's report preview and account save (UNI-345). Every request has a time limit and none is ever sent again by itself: a
 // failure goes back to the screen, and only the next press tries again. No server imports: safe for the browser and tests.
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
+import type { ClaimChildChoice } from "./claim-store";
 import type { Region } from "./regions";
 import type { AttemptV2ErrorCode, AttemptV2View } from "./types";
 
@@ -14,9 +15,9 @@ export const REQUEST_LIMIT_MS = 45_000;
 export interface AttemptRef { attemptId: string; token: string | null }
 
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
-export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null };
+export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; children?: ClaimChildChoice[] };
 /** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), or "network". */
-export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "session_changed";
+export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited";
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
@@ -33,27 +34,33 @@ export type ResumeOpening =
   | { kind: "end"; attemptId: string; token: string | null }
   | { kind: "tab"; attemptId: string };
 
-async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal }): Promise<V2Reply<T>> {
+async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null }): Promise<V2Reply<T>> {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), REQUEST_LIMIT_MS);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   try {
-    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: init.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
     if (res.ok && body && typeof body === "object") return { ok: true, body: body as T };
-    const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown }) : {};
+    const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown; children?: unknown }) : {};
     return {
       ok: false,
       status: res.status,
       error: typeof error.error === "string" ? (error.error as V2ReplyError) : "store_failed",
       message: typeof error.message === "string" ? error.message : null,
+      ...(Array.isArray(error.children) && { children: error.children.filter(isChildChoice) }),
     };
   } catch {
     return { ok: false, status: 0, error: "network", message: null };
   } finally {
     clearTimeout(timer);
   }
+}
+
+function isChildChoice(value: unknown): value is ClaimChildChoice {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
+    && "grade" in value && typeof value.grade === "number" && Number.isInteger(value.grade);
 }
 
 const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeURIComponent(attemptId)}`;
@@ -73,7 +80,7 @@ export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: 
 export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
 /**
  * The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). The
- * address says nothing about the email: a banner line about the inbox comes only from the send's own answer.
+ * banner only confirms the report is ready to open.
  */
 export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
 
@@ -84,50 +91,21 @@ export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed
 /** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
-/** What the banner says about the report email (report-send.ts): sent, could not go, held back or refused, or none. */
-export type ReportEmailState = "sent" | "sending" | "failed" | "rate_limited" | "send_limit" | "refused" | "none";
-export type ReportEmailResult =
-  | { email: "sending"; deliveryId: string }
-  | { email: Exclude<ReportEmailState, "sending"> };
-export type SendReportReply = ReportEmailResult & (
-  | { path: "account"; attemptId: string; reportPath: string }
-  | { path: "link"; attemptId: string; view: V2ReportView | null }
-);
-
-/** The signed-in parent with a confirmed email, as the card shows it: the report goes to this account's address. */
 export interface ReportAccount { parentId: string; email: string }
-/** Where the card said the report goes: the signed-in account it showed, or the address the parent typed. */
-export type ReportDestination = { account: ReportAccount } | { email: string };
 
-/**
- * The report body: the claim fields and the destination the card showed. The server chooses the path by the live
- * session and refuses (session_changed) when it no longer matches this destination.
- */
-export const reportBodyOf = (fields: ClaimFields, to: ReportDestination) =>
-  ("account" in to ? { ...claimBodyOf(fields), account: { parentId: to.account.parentId, email: to.account.email } } : { ...claimBodyOf(fields), email: to.email.trim() });
+export const previewReport = (ref: AttemptRef, fields: ClaimFields) =>
+  request<{ status: "found"; view: V2ReportView }>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: claimBodyOf(fields), token: ref.token });
 
-/** Sends the report after the test (UNI-345): one request, never sent again by itself. */
-export const sendReport = (ref: AttemptRef, fields: ClaimFields, to: ReportDestination) =>
-  request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, to), token: ref.token });
+export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
 
-/** Check the receipt for this send. Polls are read-only and stop after the receipt's sending window. */
-export async function waitForReportDelivery(ref: AttemptRef, deliveryId: string, signal: AbortSignal): Promise<"sent" | "failed"> {
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_LIMIT_MS)]);
-  const url = `${attemptUrl(ref.attemptId)}/report?delivery=${encodeURIComponent(deliveryId)}`;
-  while (!limit.aborted) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    if (limit.aborted) break;
-    const reply = await request<{ email: "sending" | "sent" | "failed" }>(url, { method: "GET", token: ref.token, signal: limit });
-    if (reply.ok && (reply.body.email === "sent" || reply.body.email === "failed")) return reply.body.email;
-    if (!reply.ok && reply.status === 404) break;
-  }
-  return "failed";
+export function saveReport(ref: AttemptRef, fields: ClaimFields, account: ReportAccount, options: { parentName?: string; child?: ReportChildSelection } = {}) {
+  const { firstName, ...profile } = claimBodyOf(fields);
+  const child = options.child && "existingChildId" in options.child ? options.child : { firstName, ...options.child };
+  return request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, {
+    method: "POST", token: ref.token,
+    body: { ...profile, ...child, accountId: account.parentId, accountEmail: account.email, parentName: options.parentName },
+  });
 }
-
-export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved" | "needs_send"; message: string };
-
-/** The report before any account, by the attempt token in the header (never in the address). */
-export const readTokenReport = (ref: AttemptRef) => request<TokenReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "GET", token: ref.token });
 
 /** The emailed resume link's page and query (resumeLinkUrl): the token rides in the link, and the page takes it out of the address. */
 export const resumeLinkPath = (ref: { attemptId: string; token: string }): string =>

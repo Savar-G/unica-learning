@@ -9,12 +9,10 @@ import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store } from "./claim-store";
-import { loadV2ReportView, loadV2TokenReport } from "@/lib/assessment-v2-report/server";
+import { loadV2ReportView } from "@/lib/assessment-v2-report/server";
+import { emailSavedReport } from "./report-send";
 import { sendEmail } from "@/lib/email-delivery";
 import type { ParentStartV2Deps } from "./parent-start";
-import { supabaseReportDeliveryStore } from "./report-delivery-store";
-import { supabaseReportClaimStore } from "./report-claim-store";
-import type { ReportSendDeps, ReportSession } from "./report-send";
 import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import { supabaseAssessmentV2Store } from "./supabase-store";
@@ -50,61 +48,42 @@ export function parentStartServerDeps(): ParentStartV2Deps | null {
   return db && deps ? { ...deps, store: supabaseParentStartV2Store(db) } : null;
 }
 
-/** The claim deps, or null when the secret key is not set. */
-export function claimV2ServerDeps(): ClaimDeps | null {
+/** Claim and email run in order. Email delivery cannot hold up opening the saved report. */
+export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const db = adminClient();
-  return db ? { store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)), now: Date.now } : null;
-}
-
-/** The deps of the report send (UNI-345), or null when the secret key is not set. */
-export function reportSendServerDeps(): ReportSendDeps | null {
-  const db = adminClient();
-  const linkSecret = process.env.SUPABASE_SECRET_KEY;
-  if (!db || !linkSecret) return null;
+  if (!db) return null;
   return {
-    claimStore: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
-    reportStore: supabaseReportClaimStore(db),
-    deliveryStore: supabaseReportDeliveryStore(db),
-    liveAccountEmail: async (parentId) => {
-      const { data, error } = await db.auth.admin.getUserById(parentId);
-      return !error && data.user?.email_confirmed_at ? data.user.email ?? null : null;
-    },
-    tokenView: async (attemptId, token, child) => { const loaded = await loadV2TokenReport(db, attemptId, token, child); return loaded.status === "found" ? loaded.view : null; },
-    accountView: async (parentId, attemptId) => { const loaded = await loadV2ReportView(db, parentId, attemptId); return loaded.status === "found" ? loaded.report.view : null; },
+    store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
     now: Date.now,
-    linkSecret,
-    afterResponse: after,
-    send: (message) => sendEmail(message),
+    afterSave: (claim, account) => after(() => emailSavedReport(claim, account, origin, {
+      loadReport: async (parentId, attemptId) => {
+        const loaded = await loadV2ReportView(db, parentId, attemptId);
+        return loaded.status === "found" ? loaded.report : null;
+      },
+      confirmedEmail: async (parentId, attemptId) => {
+        const { data, error } = await db.rpc("assessment_v2_report_email", { p_parent_id: parentId, p_attempt_id: attemptId });
+        return error ? null : data;
+      },
+      send: sendEmail,
+    })),
   };
 }
 
-/**
- * The signed-in parent from the verified session (getUser, not the cookie claims), with a parent row, their email state
- * and their address (the report email of a signed-in parent goes there, UNI-345).
- */
-export async function claimV2Session(): Promise<ClaimSession & ReportSession> {
+/** The Auth identity may have proved its address before it has a family row. */
+export async function claimV2Session(): Promise<ClaimSession> {
   const { data: { user } } = await (await sessionClient()).auth.getUser();
-  if (!user) return { parentId: null, emailVerified: false, email: null };
-  const emailVerified = !!user.email && !!user.email_confirmed_at;
+  if (!user) return { parentId: null, emailVerified: false };
   const db = adminClient();
   if (!db) throw new Error("assessment v2 claim: the secret key is not set");
-  const [parent, team] = await Promise.all([
-    db.from("parents").select("id").eq("id", user.id).maybeSingle(),
-    db.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle(),
-  ]);
-  if (parent.error || team.error) throw new Error("assessment v2 claim: account could not be read");
-  return { parentId: parent.data ? user.id.toLowerCase() : null, emailVerified, email: user.email ?? null, restricted: !!team.data };
+  const team = await db.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (team.error) throw new Error("assessment v2 claim: account could not be read");
+  return { parentId: user.id, emailVerified: !!user.email && !!user.email_confirmed_at, email: user.email, restricted: !!team.data };
 }
 
-/**
- * The account the parent card shows read-only (UNI-345): a signed-in parent with a confirmed email gets the report at its
- * address, so the card asks for no email. The card sends this id and address back with the report, and the send refuses
- * when the live session no longer matches them. Null for anyone else, or when the session cannot be read (the card asks).
- */
 export async function reportAccount(): Promise<ReportAccount | null> {
   try {
     const who = await claimV2Session();
-    return !who.restricted && who.parentId && who.emailVerified && who.email ? { parentId: who.parentId, email: who.email } : null;
+    return who.parentId && who.emailVerified && who.email ? { parentId: who.parentId, email: who.email } : null;
   } catch {
     return null;
   }

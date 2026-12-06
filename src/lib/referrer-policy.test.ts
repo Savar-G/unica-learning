@@ -7,9 +7,6 @@ describe("Referrer-Policy", () => {
     ["/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=SECRET", "no-referrer"],
     ["/start/resume", "no-referrer"],
     ["/start/test", "no-referrer"],
-    // UNI-345 review finding 1: the save page posts to an Origin-checked route, so it keeps Origin on its own posts.
-    ["/start/save", "same-origin"],
-    ["/start/save/x", "no-referrer"],
     ["/start", null],
     ["/", null],
     ["/account/report/abc", "strict-origin"],

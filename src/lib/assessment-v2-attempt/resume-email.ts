@@ -4,11 +4,14 @@
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
+import { EMAIL } from "@/lib/signup";
+import { hasNul } from "./http";
 import { authorized, current, isError, refuse } from "./service";
 import { resumeLinkPath } from "./test-client";
-import { emailAddress } from "./test-screen";
 import { V2_GLOBAL_RESUME_EMAIL_MAX, V2_GLOBAL_RESUME_WINDOW_MINUTES, V2_MAX_RESUME_EMAILS, V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Error, type AttemptV2Outcome, type ResumeEmailClaim, type ResumeEmailLimits } from "./types";
 
+/** The longest address an email column holds anywhere on the site. */
+const EMAIL_MAX = 320;
 
 /** The page that opens an unfinished test from the link. */
 export const resumeLinkUrl = (origin: string, attemptId: string, token: string): string => `${origin}${resumeLinkPath({ attemptId, token })}`;
@@ -33,8 +36,12 @@ export function resumeLinkEmail(url: string): { subject: string; text: string; h
   return { subject, text: lines.join("\n\n"), html };
 }
 
-/** The address, trimmed, or null when it cannot be an email address (the same check as the parent's report card). */
-export const resumeEmailAddress = emailAddress;
+/** The address, trimmed, or null when it cannot be an email address. */
+export function resumeEmailAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim();
+  return email.length <= EMAIL_MAX && !hasNul(email) && EMAIL.test(email) ? email : null;
+}
 
 const DEFAULT_LIMITS: ResumeEmailLimits = { maxSends: V2_MAX_RESUME_EMAILS, globalMax: V2_GLOBAL_RESUME_EMAIL_MAX, windowMinutes: V2_GLOBAL_RESUME_WINDOW_MINUTES };
 

@@ -711,34 +711,32 @@ describe("buildV2ReportFromStore", () => {
     await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
   });
 
-  describe("RC-18: the token view before any account (buildV2TokenReport)", () => {
-    const PENDING = { email: "priya@family.ca", firstName: " Maya ", province: "other", country: "US", subdivision: "WA", linkExpiresAt: "2026-12-11T19:00:00.000Z" };
+  describe("RC-18: the read-only preview before any account (buildV2TokenReport)", () => {
+    const child = { firstName: " Maya ", province: "other", country: "US", subdivision: "WA" };
+    const now = () => Date.parse("2026-12-05T19:00:00Z");
     async function unclaimed(over: Parameters<typeof seeded>[0] = {}) {
       const seed = await seeded({ parentId: null, childId: null, reportOnly: false, ...over });
       const token = generateAttemptToken();
       seed.store.attempts.set(seed.id, { ...seed.store.attempts.get(seed.id)!, accessTokenHash: hashAttemptToken(token) });
-      const reads: string[] = [];
-      const pendingReader = async (attemptId: string) => { reads.push(attemptId); return { attemptId, ...PENDING }; };
-      return { ...seed, token, pendingReader, reads };
+      return { ...seed, token };
     }
 
-    it("shows the report of a completed, unclaimed test with an open row, with the child's facts from that row and no flags", async () => {
-      const { store, id, token, pendingReader, reads } = await unclaimed();
-      const loaded = await buildV2TokenReport({ attemptStore: store, bankStore: bank, pendingReader, attemptId: id, token });
+    it("shows a completed unsaved test with the supplied child facts and no flags", async () => {
+      const { store, id, token } = await unclaimed();
+      const loaded = await buildV2TokenReport({ attemptStore: store, bankStore: bank, child, now, attemptId: id, token });
       if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
-      expect(reads).toEqual([id]);
       expect(loaded.view).toMatchObject({ attemptId: id, childName: "Maya", regionLabel: "Washington", reportOnlyNote: null });
       expect(JSON.stringify(loaded.view)).not.toMatch(/tooFast|awayCount|totalAwayMs|flags/);
       expect(JSON.stringify(loaded.view)).not.toContain("priya@family.ca");
     });
 
-    it("distinguishes a saved test, one still needing a send, and a test the token cannot open", async () => {
+    it("distinguishes saved, expired, and inaccessible attempts", async () => {
       const base = await unclaimed();
       const load = (over: Partial<Parameters<typeof buildV2TokenReport>[0]> = {}) =>
-        buildV2TokenReport({ attemptStore: base.store, bankStore: bank, pendingReader: base.pendingReader, attemptId: base.id, token: base.token, ...over });
+        buildV2TokenReport({ attemptStore: base.store, bankStore: bank, child, now, attemptId: base.id, token: base.token, ...over });
       expect(await load({ token: generateAttemptToken() })).toEqual({ status: "not_found" });
       expect(await load({ token: null })).toEqual({ status: "not_found" });
-      expect(await load({ pendingReader: async () => null })).toEqual({ status: "needs_send" });
+      expect(await load({ now: () => Date.parse("2026-12-11T19:00:00Z") })).toEqual({ status: "not_found" });
       const row = base.store.attempts.get(base.id)!;
       base.store.attempts.set(base.id, { ...row, status: "in_progress" });
       expect(await load()).toEqual({ status: "not_found" });

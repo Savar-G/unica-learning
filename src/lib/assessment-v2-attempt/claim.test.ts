@@ -130,8 +130,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     env = make();
   });
 
-  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean; restricted?: boolean } = {}) =>
-    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, restricted: who.restricted, body, store: env.store, now: () => T0 });
+  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean; restricted?: boolean; createNewChild?: boolean } = {}) =>
+    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, restricted: who.restricted, createNewChild: who.createNewChild, body, store: env.store, now: () => T0 });
   const attempt = async (id: string) => env.store.readAttempt(id);
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
 
@@ -160,6 +160,37 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children()).toHaveLength(1);
     expect(env.children()[0]).toMatchObject({ first_name: "Ava", country: "US", subdivision: "WA", province: "other", learning_goal: "catch_up" });
     expect(await attempt(id)).toMatchObject({ parentId: PARENT, childId, reportOnly: book });
+  });
+
+  it("reuses the one matching child by trimmed first name and ignores other families", async () => {
+    const childId = env.addChild(PARENT, "  mAyA ");
+    env.addChild(OTHER, "Maya");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, goodBody)).toMatchObject({ ok: true, childId });
+    expect(env.children()).toHaveLength(2);
+  });
+
+  it.each([false, true])("waits for a choice with two matching children (create new: %s)", async (createNewChild) => {
+    const first = env.addChild(PARENT, "  mAyA ");
+    const second = env.addChild(PARENT, "Maya");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, goodBody)).toMatchObject({
+      ok: false, code: "choose_child", children: [{ id: first, grade: 4 }, { id: second, grade: 4 }],
+    });
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(env.children()).toHaveLength(2);
+    const body = createNewChild ? goodBody : { existingChildId: second, region: BC, goals: GOALS };
+    const done = await claim(id, token, body, { createNewChild });
+    expect(done).toMatchObject({ ok: true, childId: createNewChild ? expect.not.stringMatching(new RegExp(`${first}|${second}`)) : second });
+    expect(env.children()).toHaveLength(createNewChild ? 3 : 2);
+  });
+
+  it("reuses the child when two placements with the same first name save concurrently", async () => {
+    const one = env.seed();
+    const two = env.seed();
+    const [a, b] = await Promise.all([claim(one.id, one.token, goodBody), claim(two.id, two.token, goodBody)]);
+    expect(a.ok && b).toMatchObject({ ok: true, childId: a.ok ? a.childId : "" });
+    expect(env.children()).toHaveLength(1);
   });
 
   it("answers a repeated claim by the same parent the same way, without a second child", async () => {
@@ -314,6 +345,29 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
+  });
+
+  it("queues mail only after a fresh claim using the confirmed session email", async () => {
+    const { id, token } = env.seed();
+    const email = "parent@example.test";
+    const afterSave = vi.fn();
+    const submit = (who: Parameters<typeof claimAttemptRoute>[3], expected = { accountId: PARENT, accountEmail: email }) => claimAttemptRoute(
+      new Request("https://unica.test/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ ...goodBody, ...expected }) }),
+      id, async () => ({ open: true, parentId: null }), who, () => ({ store: env.store, now: () => T0, afterSave }),
+    );
+    expect((await submit(async () => ({ parentId: PARENT, email, emailVerified: false }))).status).toBe(403);
+    expect(await (await submit(async () => ({ parentId: PARENT, email, emailVerified: true, restricted: true }))).json()).toMatchObject({
+      error: "family_only", message: "This report can only be saved to a family account.",
+    });
+    expect((await submit(async () => ({ parentId: OTHER, email, emailVerified: true }))).status).toBe(409);
+    const verified = async () => ({ parentId: PARENT, email, emailVerified: true });
+    expect((await submit(verified, { accountId: PARENT, accountEmail: "wrong@example.test" })).status).toBe(409);
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(afterSave).not.toHaveBeenCalled();
+    expect((await submit(verified)).status).toBe(200);
+    expect((await submit(verified)).status).toBe(200);
+    expect(afterSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: id, alreadyClaimed: false }), { parentId: PARENT, email });
+    expect((await attempt(id))?.parentId).toBe(PARENT);
   });
 
   // UNI-345: the parent's screens after the test send one claim; the route saves exactly what they collected.

@@ -6,7 +6,7 @@ import { markAnswerV2 } from "./marking";
 import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, boxHintVisible, doneDots, emptyBoxes,
-  EMAIL_MAX, PARENT_QUESTION_COUNT, emailAddress, endHeading, goalQuestionText, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
+  PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
   type AnswerForm, type Boxes, type PadKey,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
@@ -167,19 +167,6 @@ describe("the parent's steps after the test (UNI-345)", () => {
   it("counts the region step and one step per goal question", () => {
     expect(PARENT_QUESTION_COUNT).toBe(1 + GOAL_QUESTIONS.length);
     expect(PARENT_QUESTION_COUNT).toBe(4);
-  });
-
-  it.each([
-    ["parent@example.com", "parent@example.com"],
-    ["  parent@example.com ", "parent@example.com"],
-    ["parent@example", null],
-    ["pa rent@example.com", null],
-    ["parent@exa\0mple.com", null],
-    [`${"a".repeat(EMAIL_MAX)}@example.com`, null],
-    ["", null],
-    [42, null],
-  ])("reads %j as the address %j", (value, address) => {
-    expect(emailAddress(value)).toBe(address);
   });
 
   it("puts the child's first name in a goal question, or \"your child\" when this device has none", () => {

@@ -3,7 +3,6 @@
 // Its words come from src/lib/assessment-v2-report/view.ts; it never shows the team-only flags. `next` is the purchase
 // step (UNI-324), which the page passes only when the report offers Workbook 1: never for a "Clear" child. A child with no
 // region gets the region form there instead (UNI-346).
-import type { ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
@@ -103,23 +102,7 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
  * What the banner's second line adds about the report email (UNI-345): only a send that answered `sent` says it went out.
  * `sending` means the transport is still working at the time of the response.
  */
-const INBOX_LINE: Readonly<Record<ReportEmailState, string>> = {
-  sent: "We sent a copy by email.",
-  sending: "We are sending a copy by email.",
-  failed: "We could not send the email.",
-  rate_limited: "We could not send the email right now. Try again in a few minutes.",
-  send_limit: "We reached the email limit for this report.",
-  refused: "We could not send the email right now.",
-  none: "",
-};
-
-export const reportEmailLine = (inbox: ReportEmailState) => INBOX_LINE[inbox];
-
-/**
- * UNI-345: the banner over the report when the parent's last step after the test opens it. Outside the report card, so
- * the report itself is unchanged. `inbox`: the report email's outcome; none adds no line about email.
- */
-export function V2ReportReady({ childName, inbox = null }: { childName: string | null; inbox?: ReportEmailState | null }) {
+export function V2ReportReady({ childName }: { childName: string | null }) {
   return (
     <div className="rpt-ready" role="status" data-part="report-ready">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -128,7 +111,7 @@ export function V2ReportReady({ childName, inbox = null }: { childName: string |
       </svg>
       <p>
         <strong>Placement report ready</strong>
-        <span>{childName ? `${childName}'s` : "Your child's"} report is below.{inbox && reportEmailLine(inbox) && ` ${reportEmailLine(inbox)}`}</span>
+        <span>{childName ? `${childName}'s` : "Your child's"} report is below.</span>
       </p>
     </div>
   );

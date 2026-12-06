@@ -10,19 +10,10 @@ export const ORIGIN_ONLY_PAGES: readonly string[] = ["/thank-you", "/account/:pa
  */
 export const NO_REFERRER_PAGES: readonly string[] = ["/start/:path+"];
 
-/**
- * Pages that post to an Origin-checked route and must keep a real `Origin`: under no-referrer a browser sends
- * `Origin: null` on every POST, even to its own site, while same-origin keeps the origin on a same-origin post and
- * sends no referrer to another site. /start/save's address holds no token (it rides in the fragment, UNI-345). Listed
- * after the no-referrer pages: the last matching source wins.
- */
-export const SAME_ORIGIN_PAGES: readonly string[] = ["/start/save"];
-
 export function referrerHeaders(): { source: string; headers: { key: string; value: string }[] }[] {
   return [
     ...ORIGIN_ONLY_PAGES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "strict-origin" }] })),
     ...NO_REFERRER_PAGES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
-    ...SAME_ORIGIN_PAGES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "same-origin" }] })),
   ];
 }
 

@@ -110,8 +110,7 @@ describe("replayAllowed", () => {
   });
   it.each(["/tutor", QR, "/TUTOR/p/x", "/%74utor", "/admin", "/admin/dashboard", "/account/test/abc", "/account/start/abc", "/account/scan", "/account/scan/results", "/sign-in?next=%2Ftutor%2Fp%2Fabc",
     "/sign-in/link?t=abc", "/unsubscribe?token=x", "/thank-you?session_id=cs_1", "/account?reminder=r1", "/report?src=email", "/?gclid=x", "/pricing#plan",
-    "/start/test", "/start/resume", "/start/resume?attempt=11111111-2222-4333-8444-555555555555", "/START/test", "https://unicalearning.com/start/test?utm_source=meta",
-    "/start/save", "/start/%73ave?utm_source=mail"])("never records on %s", (path) => {
+    "/start/test", "/start/resume", "/start/resume?attempt=11111111-2222-4333-8444-555555555555", "/START/test", "https://unicalearning.com/start/test?utm_source=meta"])("never records on %s", (path) => {
     expect(replayAllowed(path)).toBe(false);
   });
 });
