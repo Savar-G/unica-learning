@@ -22,6 +22,15 @@ const letter = "4x^3+4x^2+x";
 fixtures.set(letter, "x(2x+1)^2");
 const second = "2x^2+7x+5";
 const all = [...fixtures.keys()].sort();
+// These worked examples exercise repeated factors without extending the pinned seed space.
+const perfectSquares = [
+  "x^2-14x+49",
+  "9a^2-24ab+16b^2",
+  "5x^3-30x^2+45x",
+];
+fixtures.set(perfectSquares[0], "(x-7)^2");
+fixtures.set(perfectSquares[1], "(3a-4b)^2");
+fixtures.set(perfectSquares[2], "5x(x-3)^2");
 // The harness inserts or changes a sign in the printed rows. Several
 // mutations are still valid polynomials with different factorizations.
 for (const polynomial of [basic, scalar, letter, second]) {
@@ -67,7 +76,7 @@ export const factorQuadraticFacts: ShapeRegistration = {
   smallSpaces: [{ name: "two quadratics with a leading coefficient of two", limits: limits([basic, second]), questions: [line(basic), line(second)] }],
   witnesses: [{ limit: "polynomials", limits: limits([basic]), inside: line(basic), outside: line(homogeneous) }],
   harder: [{ name: "factor out content before finding the roots", easier: line(basic), harder: line(scalar) }],
-  examples: [basic, negative, opposite, homogeneous, scalar, letter].map(polynomial => ({
+  examples: [basic, negative, opposite, homogeneous, scalar, letter, ...perfectSquares].map(polynomial => ({
     name: polynomial, rows: line(polynomial), ...evidence(polynomial, fixtures.get(polynomial)!),
   })),
   refusedLimits: [{ name: "noninteger factors", raw: limits(["x^2+x+7"]), problem: "polynomials must be distinct quadratics with integer binomial factors" }],
