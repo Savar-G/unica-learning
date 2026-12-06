@@ -33,6 +33,8 @@ export interface ReadingDeps {
   /** Milliseconds, any clock that only moves forward. */
   now: () => number;
   status: string;
+  /** Whether analytics is accepted right now. Time is counted only while it is; unset means always. */
+  allowed?: () => boolean;
   /** A random id per report, never the report id. Missing until the server hands one to the page. */
   reportKey?: string | null;
 }
@@ -46,7 +48,10 @@ export function createReadingState(deps: ReadingDeps) {
   const seen = new Set<string>();
   const opened = new Set<string>();
   const depths = new Set<number>();
-  let visibleSince: number | null = null;
+  const allowed = deps.allowed ?? (() => true);
+  let visible = false;
+  /** Start of the current stretch that is both on screen and allowed. Only such stretches count toward time on page. */
+  let countedSince: number | null = null;
   let sentSeconds = 0;
 
   function once(set: Set<string>, name: string) {
@@ -73,13 +78,26 @@ export function createReadingState(deps: ReadingDeps) {
       }
     },
     show() {
-      visibleSince ??= deps.now();
+      if (visible) return;
+      visible = true;
+      countedSince = allowed() ? deps.now() : null;
     },
-    /** The page hid (tab switch, close, leaving). Sends the visible seconds not sent yet, within the cap. */
+    /**
+     * The visitor accepted or withdrew analytics. Time starts counting from an accept; time before it, and time that
+     * was on screen when they withdrew, is never sent or charged to the cap.
+     */
+    consentChanged() {
+      if (!visible) return;
+      if (!allowed()) countedSince = null;
+      else countedSince ??= deps.now();
+    },
+    /** The page hid (tab switch, close, leaving). Sends the counted seconds not sent yet, within the cap. */
     hide() {
-      if (visibleSince === null) return;
-      const seconds = Math.min(Math.round((deps.now() - visibleSince) / 1000), TIME_CAP_SECONDS - sentSeconds);
-      visibleSince = null;
+      const since = countedSince;
+      visible = false;
+      countedSince = null;
+      if (since === null) return;
+      const seconds = Math.min(Math.round((deps.now() - since) / 1000), TIME_CAP_SECONDS - sentSeconds);
       if (seconds < 1) return;
       sentSeconds += seconds;
       deps.track("report_time_on_page", { ...base, seconds }, { beacon: true });

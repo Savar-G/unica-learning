@@ -119,3 +119,53 @@ describe("sectionQualifies", () => {
     expect(sectionQualifies({ top: 100, bottom: 100 }, viewport)).toBe(false);
   });
 });
+
+describe("time on page and consent", () => {
+  function consented(initial: boolean) {
+    const sent: Array<{ event: string; props: Record<string, unknown> }> = [];
+    const clock = { at: 0 };
+    const consent = { on: initial };
+    const state = createReadingState({
+      track: (event, props) => sent.push({ event, props }), now: () => clock.at, status: "placed", allowed: () => consent.on,
+    });
+    return { state, sent, clock, consent };
+  }
+
+  it("charges the cap only for stretches where analytics was allowed", () => {
+    const { state, sent, clock, consent } = consented(false);
+    state.show();
+    clock.at = (TIME_CAP_SECONDS + 100) * 1000;
+    consent.on = true;
+    state.consentChanged();
+    clock.at += 30_000;
+    state.hide();
+    expect(sent).toEqual([{ event: "report_time_on_page", props: { status: "placed", seconds: 30 } }]);
+  });
+
+  it("keeps the cap across the allowed stretches, and sends nothing for a denied page", () => {
+    const { state, sent, clock } = consented(true);
+    for (let visit = 0; visit < 3; visit++) {
+      state.show();
+      clock.at += 400_000;
+      state.hide();
+    }
+    expect(sent.map(({ props }) => props.seconds)).toEqual([400, 200]);
+
+    const denied = consented(false);
+    denied.state.show();
+    denied.clock.at = 90_000;
+    denied.state.hide();
+    expect(denied.sent).toEqual([]);
+  });
+
+  it("drops the time on screen when analytics is withdrawn, without replaying it", () => {
+    const { state, sent, clock, consent } = consented(true);
+    state.show();
+    clock.at = 20_000;
+    consent.on = false;
+    state.consentChanged();
+    clock.at = 50_000;
+    state.hide();
+    expect(sent).toEqual([]);
+  });
+});

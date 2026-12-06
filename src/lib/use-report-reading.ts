@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, type RefObject } from "react";
 import { track } from "@/lib/track";
+import { CONSENT_CHANGE_EVENT, getConsent } from "@/lib/consent";
 import { createReadingState, sectionQualifies } from "@/lib/report-reading";
 
 /**
@@ -12,12 +13,15 @@ export function useReportReading(marker: RefObject<HTMLElement | null>, status: 
   useEffect(() => {
     const card = marker.current?.closest<HTMLElement>(".report-v2-card");
     if (!card) return;
-    const state = createReadingState({ track, now: () => performance.now(), status, reportKey });
+    const state = createReadingState({ track, now: () => performance.now(), status, reportKey, allowed: () => getConsent() === "granted" });
 
     // The observer reports a section as it crosses a ratio, which a section taller than ten screens never does past
     // the first sliver. Every scroll measurement therefore also checks the sections not yet seen.
     const pending = new Set(card.querySelectorAll<HTMLElement>("[data-report-section]"));
+    // A hidden tab keeps its layout, so nothing counts as seen or scrolled until the tab shows again.
+    const hidden = () => document.visibilityState === "hidden";
     function sectionsInView() {
+      if (hidden()) return;
       for (const section of pending) {
         if (!sectionQualifies(section.getBoundingClientRect(), window.innerHeight)) continue;
         pending.delete(section);
@@ -32,6 +36,7 @@ export function useReportReading(marker: RefObject<HTMLElement | null>, status: 
     let frame = 0;
     function measure() {
       frame = 0;
+      if (hidden()) return;
       sectionsInView();
       const box = card!.getBoundingClientRect();
       if (box.height <= 0) return;
@@ -51,7 +56,14 @@ export function useReportReading(marker: RefObject<HTMLElement | null>, status: 
         if (target.closest("summary")?.parentElement === opener && !opener.open) state.opened(opener.dataset.reportOpen ?? "");
       } else state.opened(opener.dataset.reportOpen ?? "");
     }
-    const onVisibility = () => (document.visibilityState === "hidden" ? state.hide() : state.show());
+    const onVisibility = () => {
+      if (hidden()) state.hide();
+      else {
+        state.show();
+        measure();
+      }
+    };
+    const onConsent = () => state.consentChanged();
     const onPrint = () => state.printed();
 
     if (document.visibilityState === "visible") state.show();
@@ -61,7 +73,11 @@ export function useReportReading(marker: RefObject<HTMLElement | null>, status: 
     window.addEventListener("pagehide", state.hide);
     document.addEventListener("visibilitychange", onVisibility);
     document.addEventListener("click", onClick);
+    window.addEventListener(CONSENT_CHANGE_EVENT, onConsent);
+    window.addEventListener("storage", onConsent);
     return () => {
+      window.removeEventListener(CONSENT_CHANGE_EVENT, onConsent);
+      window.removeEventListener("storage", onConsent);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("beforeprint", onPrint);
       window.removeEventListener("pagehide", state.hide);

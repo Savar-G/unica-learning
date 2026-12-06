@@ -61,3 +61,19 @@ it("counts a section taller than ten screens once a screen of it is in view, on 
   await act(async () => { window.dispatchEvent(new Event("scroll")); });
   expect(seen()).toEqual(["found"]);
 });
+
+it("marks nothing while the tab is hidden, and measures again when it shows, with no scroll", async () => {
+  section("found", 100, 500);
+  boxes.set(host, { top: 0, bottom: 1000 });
+  let visibility: DocumentVisibilityState = "hidden";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  await act(async () => root.render(createElement(ReportReading, { status: "placed" })));
+  await act(async () => { window.dispatchEvent(new Event("scroll")); });
+  expect(seen()).toEqual([]);
+  expect(sent.filter(({ event }) => event === "report_scroll_depth")).toEqual([]);
+
+  visibility = "visible";
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(seen()).toEqual(["found"]);
+  expect(sent.some(({ event }) => event === "report_scroll_depth")).toBe(true);
+});
