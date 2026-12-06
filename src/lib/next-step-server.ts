@@ -19,7 +19,7 @@ import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, reportCheckoutStatus } from "@/lib/report-checkout-store";
-import { supabaseV2ChildReader } from "@/lib/assessment-v2-report/server";
+import { supabaseV2ChildReader } from "@/lib/assessment-v2-report/child-reader";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never

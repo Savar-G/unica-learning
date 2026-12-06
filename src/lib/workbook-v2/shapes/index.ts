@@ -1,3 +1,6 @@
+import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
+import { mixedAdditionPairs } from "./mixed-addition-pairs";
+import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
@@ -5,11 +8,19 @@ import { exactSubstitution } from "./exact-substitution";
 import { signedFractionNumerator } from "./signed-fraction-numerator";
 import { signedRewrite } from "./signed-rewrite";
 import { numberLineMove } from "./number-line-move";
-import { fractionAdd } from "./fraction-add";
+import { fractionMixedProductsLast } from "./fraction-mixed-products-last";
+import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
+import { addWholeThenFractions } from "./add-whole-then-fractions";
+import { addFractionsThenMixed } from "./add-fractions-then-mixed";
+import { addLargestDenominatorLast } from "./add-largest-denominator-last";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
+import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
+import { subtractMixedThenWhole } from "./subtract-mixed-then-whole";
+import { subtractLargestDenominatorLast } from "./subtract-largest-denominator-last";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { fractionMultiply } from "./fraction-multiply";
+import { fractionProductMix } from "./fraction-product-mix";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -38,6 +49,8 @@ import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
 import { mulColumn } from "./mul-column";
 import { mulLine } from "./mul-line";
+import { mulLineTenPairs } from "./mul-line-ten-pairs";
+import { mulLineTensFirst } from "./mul-line-tens-first";
 import { subColumn } from "./sub-column";
 import { repeatedAdd } from "./repeated-add";
 import { skipCount } from "./skip-count";
@@ -51,8 +64,11 @@ import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
+import { fractionMulDivReview } from "./fraction-mul-div-review";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { fractionAddSubReview } from "./fraction-add-sub-review";
+import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
@@ -65,6 +81,12 @@ import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
+import { polynomialProduct } from "./polynomial-product";
+import { polynomialIdentity } from "./polynomial-identity";
+import { commonBracket } from "./common-bracket";
+import { twoVariableSystem } from "./two-variable-system";
+import { factorSubstitution } from "./factor-substitution";
+import { factorQuadratic } from "./factor-quadratic";
 
 export type { Item, Shape } from "./shape";
 
@@ -166,4 +188,27 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
+  polynomialProduct,
+  polynomialIdentity,
+  commonBracket,
+  twoVariableSystem,
+  factorSubstitution,
+  factorQuadratic,
+  mulLineTenPairs,
+  mulLineTensFirst,
+  fractionMulDivReview,
+  fractionMixedAlternation,
+  fractionAddSubReview,
+  fractionAddCarryOrReduce,
+  addWholeThenFractions,
+  addFractionsThenMixed,
+  addLargestDenominatorLast,
+  mulColumnLadder,
+  subtractMixedThenWhole,
+  subtractLargestDenominatorLast,
+  fractionProductMix,
+  fractionMixedProductsLast,
+  addMostlyCarryingReview,
+  mixedAdditionPairs,
+  subtractWithAndWithoutBorrowing,
 ]);

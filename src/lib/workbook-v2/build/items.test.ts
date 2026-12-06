@@ -86,6 +86,28 @@ describe("the seed decides the numbers", () => {
   });
 });
 
+it("builds indexed rows in the requested alternating order on each side", () => {
+  const shape = SHAPES.get("frac.mixed-alternation");
+  if (!shape) throw Error("Missing alternating fraction shape");
+  const bands = { bottom: { min: 2, max: 4 }, whole: { min: 1, max: 3 } };
+  const sheet: SnapshotSheet = {
+    ...SHEET,
+    front: { ...SHEET.front, rows: [{ id: "products-first", shape, items: 4, limits: { ...bands, order: "multiply-first" } }] },
+    back: { ...SHEET.back, rows: [{ id: "quotients-first", shape, items: 4, limits: { ...bands, order: "divide-first" } }] },
+  };
+  const items = sheetItems(sheet, "child-a", 1);
+  const operations = (side: "front" | "back") => items.filter(item => item.side === side).map(({ face }) => {
+    if (face.kind !== "equation") throw Error("Expected a fraction equation");
+    const [expression] = face.tokens;
+    if (!expression || !("notation" in expression) || expression.notation.kind !== "row") throw Error("Expected typed fraction operands");
+    const operation = expression.notation.items[1];
+    return operation?.kind === "sign" ? operation.sign : null;
+  });
+  expect(operations("front")).toEqual(["×", "÷", "×", "÷"]);
+  expect(operations("back")).toEqual(["÷", "×", "÷", "×"]);
+  expect(new Set(items.map(item => canonicalJson(item.question))).size).toBe(8);
+});
+
 describe("the printed order of a side", () => {
   // With no carry and no product of 100, the multiplier alone decides the difficulty: 11 × 2 and 13 × 2 are equal.
   const limits = (a: [number, number], b: [number, number]) => ({ ...(SHEET.front.rows[0].limits as object), a: { min: a[0], max: a[1] }, b: { min: b[0], max: b[1] }, product: { min: 20, max: 99 } });
