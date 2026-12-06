@@ -9,6 +9,7 @@ import { fractionAdd } from "./fraction-add";
 import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
 import { addWholeThenFractions } from "./add-whole-then-fractions";
 import { addFractionsThenMixed } from "./add-fractions-then-mixed";
+import { addLargestDenominatorLast } from "./add-largest-denominator-last";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
@@ -181,6 +182,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionAddCarryOrReduce,
   addWholeThenFractions,
   addFractionsThenMixed,
+  addLargestDenominatorLast,
   mulColumnTwoDigit,
   mulColumnLadder,
   fractionSubtract,
