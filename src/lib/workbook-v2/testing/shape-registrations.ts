@@ -1,5 +1,11 @@
+import { monomialPowerFacts } from "./registrations/alg-power-monomials";
+import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
+import { literalEquationFacts } from "./registrations/eq-literal";
+import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordExpressionFacts } from "./registrations/word-expression";
 
+import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
+import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -103,6 +109,8 @@ import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
+import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -256,4 +264,12 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticSolveFacts,
   wordExpressionFacts,
   monicSurdFormulaFacts,
+  monomialProductFacts,
+  monomialPowerFacts,
+  distributeMonomialFacts,
+  monomialDivisionFacts,
+  literalEquationFacts,
+  commonPolynomialFactorFacts,
+  intersectionDistanceFacts,
+  intersectionAreaFacts,
 ];

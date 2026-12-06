@@ -1,8 +1,13 @@
+import { monomialPower } from "./monomial-power";
+import { distributeMonomial } from "./distribute-monomial";
+import { literalEquation } from "./literal-equation";
+import { commonPolynomialFactor } from "./common-factor";
 import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
 import { wordExpression } from "./word-expression";
+import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
@@ -88,6 +93,8 @@ import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
+import { monomialProduct } from "./monomial-product";
+import { monomialDivision } from "./monomial-division";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -245,4 +252,12 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  monomialProduct,
+  monomialPower,
+  distributeMonomial,
+  monomialDivision,
+  literalEquation,
+  commonPolynomialFactor,
+  intersectionDistance,
+  intersectionArea,
 ]);

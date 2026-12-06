@@ -71,3 +71,10 @@ export async function readBody(request: Request): Promise<string | null> {
     text += decoder.decode(value, { stream: true });
   }
 }
+
+export const bodyTooBig = (): AttemptV2Error => ({ ok: false, code: "bad_request", status: 413, message: "The request is too big." });
+
+export async function readJsonBody(request: Request): Promise<Parsed<Record<string, unknown>>> {
+  const raw = await readBody(request);
+  return raw === null ? bodyTooBig() : parseJsonBody(raw);
+}
