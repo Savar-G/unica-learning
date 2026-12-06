@@ -995,6 +995,25 @@ describe("initial billing for an accepted report", () => {
     ]);
   });
 
+  it("leaves the subscription on the accepted card after the start's fix-up, the webhook and the sweep", async () => {
+    const f = family();
+    // An earlier signed-in update left a card on the row. Acceptance made the accepted card the row's newest (migration 20261206015500).
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_report", created: 2, paymentMethod: "pm_winner" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    const defaults = () => ({ customer: f.stripe.state.customerDefault, plans: Object.values(f.stripe.state.plans).map((plan) => plan.default) });
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    later(8 * 24 * 3_600_000);
+    await f.sweep();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    // Only a later signed-in update replaces it.
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_b", plans: ["pm_b"] });
+  });
+
   it("charges the accepted card, not a saved card from before the acceptance", async () => {
     const f = family();
     await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
