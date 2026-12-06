@@ -23,7 +23,7 @@ import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
-import { attemptPurchase, opensCardPage, type V2Purchase } from "./purchase";
+import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { v2ReportView, type V2ReportView } from "./view";
 import { childSwitchPath } from "@/lib/parent-shell";
@@ -45,8 +45,22 @@ export interface V2ReportDeps {
   card?: { src: ReportSrc };
 }
 
-/** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null; planning?: ReportPlanning; card?: ReportCardView }
+/**
+ * `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step
+ * names. `regionKnown`: the child's country is known (the purchase step's rule, R6); when it is not, the report asks
+ * where the child lives, whatever the purchase step (UNI-346).
+ */
+export interface LoadedV2Report {
+  view: V2ReportView;
+  childId: string;
+  attemptId: string;
+  purchase: V2Purchase;
+  province: string | null;
+  regionKnown: boolean;
+  missingText?: true;
+  planning?: ReportPlanning;
+  card?: ReportCardView;
+}
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -55,13 +69,18 @@ type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
 
-/** The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the country. */
-export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string {
+/**
+ * The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the
+ * country. Null when the country is not known (no country and province "other", from Add child before UNI-346): the
+ * report then names no region, as its next step asks where the child lives (the purchase step's rule, R6).
+ */
+export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string | null {
   const subdivision = regionSubdivisionLabel(child.country, child.subdivision);
   if (subdivision) return subdivision;
   if (child.country === "US") return "United States";
   const province = child.province;
-  return province && province !== "other" && Object.hasOwn(CURRICULA, province) ? CURRICULA[province as keyof typeof CURRICULA] : "Canada";
+  if (province && province !== "other" && Object.hasOwn(CURRICULA, province)) return CURRICULA[province as keyof typeof CURRICULA];
+  return child.country === "CA" ? "Canada" : null;
 }
 
 /** Pinned snapshots for the start and gaps, plus checked topics on the redesigned report. */
@@ -133,6 +152,10 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
+  const shownTopics = attempt.result.status !== "clear" && attempt.result.start
+    ? [attempt.result.start, ...attempt.result.gapTopics.flatMap((gap) => gap.source === "hole" ? [gap] : [gap, gap.explains])]
+    : [];
+  const missingText = shownTopics.some((topic) => !topicTitles[topic.topicId]?.trim());
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -179,7 +202,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning, card: redesigned } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning, card: redesigned,
+    regionKnown: purchaseCurrency(child) !== null, ...(missingText && { missingText: true }), } };
 }
 
 /** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */

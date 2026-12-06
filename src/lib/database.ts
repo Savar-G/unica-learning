@@ -230,6 +230,14 @@ type Functions = {
   };
   report_checkout_billing: { Args: { p_card: string }; Returns: Json };
   due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };
+  // Remove these declarations when the UNI-369 migration is applied and db:types runs.
+  report_event_key_for: { Args: { p_parent: string; p_attempt: string }; Returns: string | null };
+  record_report_event: { Args: { p_parent: string; p_key: string; p_event: string }; Returns: boolean };
+  record_report_checkout_with_events: {
+    Args: { p_card: string; p_customer: string; p_session: string; p_metadata: Json; p_payment_method: string;
+      p_saved_at: string; p_plan: string; p_price: number };
+    Returns: Json;
+  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

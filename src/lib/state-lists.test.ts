@@ -6,6 +6,8 @@ import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity
 import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
 import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
+import { PLACEMENT_STATUSES } from "@/lib/assessment-v2/types";
+import { REPORT_EVENTS } from "@/lib/report-events";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { allowedValues, enumCheck } from "@/lib/database-checks";
 import { DATABASE_CHECKS } from "@/lib/database.checks";
@@ -102,6 +104,12 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
   // UNI-364: the attempt's start decision (migration 20261205230338_workbook_start_once).
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
+  // UNI-369's SQL is tested separately before deployment. Once db:checks sees
+  // this table, both columns must match their TS lists.
+  ...(DATABASE_CHECKS.some(({ table }) => table === "report_events") ? [
+    { name: "REPORT_EVENTS", list: REPORT_EVENTS, table: "report_events", column: "event" },
+    { name: "PLACEMENT_STATUSES", list: PLACEMENT_STATUSES, table: "report_events", column: "status" },
+  ] : []),
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

@@ -37,7 +37,7 @@ function collectSource() {
   return visitSource({ search: window.location.search, referrer: document.referrer, stored, visitId });
 }
 
-async function post(url: string, body: unknown): Promise<AccountResult> {
+export async function post(url: string, body: unknown): Promise<AccountResult> {
   try {
     const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     // 423: the child's desk is open on this device (#301); an old page goes to the desk.
@@ -48,7 +48,7 @@ async function post(url: string, body: unknown): Promise<AccountResult> {
   }
 }
 
-function errorText(error: AccountError | undefined): ReactNode {
+export function errorText(error: AccountError | undefined): ReactNode {
   switch (error) {
     case "weak_password":
       return `Choose a different password. Use at least ${PASSWORD_MIN} characters.`;
@@ -88,7 +88,8 @@ const described = (id: string, bad: boolean | undefined, hint = false) =>
 /** A new family's first child: no province until the parent chooses one (D-234). */
 const FIRST_CHILD: ChildInput = { firstName: "", grade: 4, province: "" as CurriculumId };
 
-function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean }) {
+/** `region`: the country and subdivision fields (Add child, UNI-346) in place of the v1 province select. */
+export function ChildFields({ prefix, value, onChange, bad, badProvince, region }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean; region?: ReactNode }) {
   return (
     <>
       <Field id={`${prefix}-first`} label="Child's first name" bad={bad} error="Enter your child's first name.">
@@ -102,7 +103,7 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
           ))}
         </div>
       </div>
-      <Field id={`${prefix}-province`} label="Province" bad={badProvince} error="Choose your province." hint="We match the test to what your child learns at school.">
+      {region ?? <Field id={`${prefix}-province`} label="Province" bad={badProvince} error="Choose your province." hint="We match the test to what your child learns at school.">
         <select
           id={`${prefix}-province`}
           value={value.province}
@@ -113,13 +114,13 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
           {!value.province && <option value="" disabled>Choose a province</option>}
           {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{CURRICULA[k]}</option>)}
         </select>
-      </Field>
+      </Field>}
       {interestPickerOpen() && <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />}
     </>
   );
 }
 
-function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
+export function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
     <button className="btn" type="submit" disabled={busy} aria-busy={busy}>
       {busy ? <span className="spin" aria-label="Saving" /> : children}
@@ -627,55 +628,6 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
       <button className="btn ghost" type="button" onClick={() => { setFailed(null); setMode("code"); }}>Email me a sign-in code instead</button>
       <p className="small">No password, or made your account on a phone? Use a sign-in code. <Link href="/sign-in/reset">Forgot your password?</Link></p>
       <p className="small">New here? <Link href="/start">Create an account</Link></p>
-    </form>
-  );
-}
-
-export function AddChild({ province }: { province: CurriculumId }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [child, setChild] = useState<ChildInput>({ firstName: "", grade: 4, province });
-  const [bad, setBad] = useState(false);
-  const [failure, setFailure] = useState<AccountError | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const creationId = useRef<string | null>(null);
-  if (!open) return <button className="btn ghost" type="button" onClick={() => setOpen(true)}>Add another child</button>;
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const empty = !child.firstName.trim();
-    setBad(empty);
-    setFailure(null);
-    if (empty) {
-      document.getElementById("k-first")?.focus();
-      return;
-    }
-    setBusy(true);
-    creationId.current ??= crypto.randomUUID();
-    const res = await post("/api/account/children", { ...child, creationId: creationId.current, firstName: child.firstName.trim() });
-    setBusy(false);
-    if (!res.ok) {
-      setFailure(res.error ?? "store_failed");
-      return;
-    }
-    creationId.current = null;
-    track("child_added", { curriculum: child.province });
-    setChild({ firstName: "", grade: 4, province: child.province });
-    setOpen(false);
-    router.push(goalsPath("/account"));
-  };
-
-  return (
-    <form className="acct-form acct-card" onSubmit={submit} noValidate>
-      <h2>Add another child</h2>
-      {failure && <p role="alert" className="acct-alert">{errorText(failure)}</p>}
-      <ChildFields prefix="k" value={child} onChange={setChild} bad={bad} />
-      <div className="row2">
-        <button className="btn ghost" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-        <Submit busy={busy}>Add child</Submit>
-      </div>
     </form>
   );
 }

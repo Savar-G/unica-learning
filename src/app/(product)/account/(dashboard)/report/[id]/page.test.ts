@@ -17,7 +17,15 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-r
   notFound: () => { throw new Error("NOT FOUND"); },
   redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); },
 }));
-vi.mock("next/server", () => ({ after: () => undefined }));
+const { afterResponse, requestHeaders, reportEvent, eventKey } = vi.hoisted(() => ({
+  afterResponse: vi.fn(),
+  requestHeaders: vi.fn(() => new Headers()),
+  reportEvent: vi.fn(),
+  eventKey: vi.fn<() => Promise<string | null>>(async () => null),
+}));
+vi.mock("next/server", () => ({ after: afterResponse }));
+vi.mock("next/headers", () => ({ headers: requestHeaders }));
+vi.mock("@/lib/report-events-server", () => ({ reportEventKey: eventKey, recordReportEvent: reportEvent }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const state = vi.hoisted(() => ({
@@ -72,6 +80,10 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  afterResponse.mockClear();
+  reportEvent.mockClear();
+  requestHeaders.mockReset().mockImplementation(() => new Headers());
+  eventKey.mockReset().mockResolvedValue(null);
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
@@ -359,7 +371,7 @@ describe("a v2 attempt id", () => {
       result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
       levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
     });
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC" } });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC", regionKnown: true } });
     expect(await open()).not.toContain("looks like the right place for Kai to start");
     expect(loadV2).not.toHaveBeenCalled();
     state.report = null;
@@ -383,21 +395,23 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string }, regionLabel: string, childName: string | null = "Kai") {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false) {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
-    const { attemptPurchase } = await import("@/lib/assessment-v2-report/purchase");
+    const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
       rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
       gapTopics: [{ levelId: "l4", topicId: "4-1", source: "hole" as const }], levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [], levels: [], answers: [],
     };
     const view = v2ReportView({
-      attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly,
       result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
-    const purchase = attemptPurchase({ result, reportOnly: false }, region);
+    const purchase = attemptPurchase({ result, reportOnly }, region);
     state.checkout = purchase.kind === "purchase" ? { status: state.saved ? "saved" : "eligible" } : { status: "redirect", reportId: ID };
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase, province: region.province } });
+    loadV2.mockResolvedValue({ status: "found", report: {
+      view, childId: CHILD, attemptId: ID, purchase, province: region.province, regionKnown: purchaseCurrency(region) !== null,
+    } });
     return open();
   }
 
@@ -436,11 +450,60 @@ describe("a v2 attempt id", () => {
     expect(firstPages).not.toHaveBeenCalled();
   });
 
+  // UNI-346: a child with no country (Add child before it asked) has no region; the report names none and asks for it.
+  it("asks where a legacy 'other' child lives, and names no region until the parent says", async () => {
+    // regionLabelOf names no region for this child (view.test.ts); the loader is mocked here.
+    const out = await v2Report("placed", { country: null, province: "other" }, null);
+    expect(out).toContain("Choose where Kai lives.");
+    expect(out).toContain('id="child-region-' + CHILD + '-country"');
+    expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
+    expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
+    const named = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(named).toContain("<dt>Region</dt><dd>British Columbia</dd>");
+  });
+
+  // UNI-346: the region form shows whenever the child's region is not known, apart from the purchase step: every result
+  // (a start topic with gaps, Clear, a report-only check-in) by every region (none, legacy "other", Canada, the US).
+  const regions = { none: { country: null, province: null }, "legacy other": { country: null, province: "other" }, CA: { country: "CA", province: "BC" }, US: { country: "US", province: "other" } } as const;
+  const results = { gaps: { status: "placed", reportOnly: false }, clear: { status: "clear", reportOnly: false }, "report-only": { status: "placed", reportOnly: true } } as const;
+  it.each(Object.keys(results).flatMap((r) => Object.keys(regions).map((g) => [r, g] as [keyof typeof results, keyof typeof regions])))("result %s, region %s: the region form only while the region is not known", async (r, g) => {
+    const { status, reportOnly } = results[r];
+    const region = regions[g];
+    const out = await v2Report(status, region, region.country ? "Somewhere" : null, "Kai", reportOnly);
+    const unknown = region.country === null;
+    expect(out.includes('id="child-region-' + CHILD + '-country"')).toBe(unknown);
+    expect(out.includes("Choose where Kai lives.")).toBe(unknown);
+    // The hint claims nothing the region does not do: no next step (a US child, a Clear child and a check-in get none),
+    // and no test matched to school (the v2 test starts at the grade; the workbooks follow BC, docs/facts.md).
+    expect(out).not.toMatch(/to see the next step|learns at school|match the test/);
+    // The purchase step is as before: the card only for a start topic in Canada, never with the region form.
+    expect(out.includes("Start Kai&#x27;s plan")).toBe(g === "CA" && r === "gaps");
+  });
+
   it("shows a saved card on a v2 report, never a second card step", async () => {
     state.saved = true;
     const out = await v2Report("placed", { country: "CA", province: "other" }, "Yukon");
     expect(out).toContain("Card saved");
     expect(out).not.toContain("Checking your card");
+  });
+
+  it("uses the opaque key for the call and records a signed-in view after the report response", async () => {
+    const key = "33333333-3333-4333-8333-333333333333";
+    eventKey.mockResolvedValue(key);
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(out).toContain(`href="/r/call?key=${key}"`);
+    expect(reportEvent).not.toHaveBeenCalled();
+    expect(afterResponse).toHaveBeenCalledTimes(1);
+    const work = afterResponse.mock.calls[0][0];
+    await work();
+    expect(reportEvent).toHaveBeenCalledWith(expect.anything(), "p1", key, "report_viewed");
+  });
+
+  it("skips prefetch views", async () => {
+    eventKey.mockResolvedValue("33333333-3333-4333-8333-333333333333");
+    requestHeaders.mockReturnValue(new Headers({ "next-router-prefetch": "1" }));
+    await v2Report("early-sign", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(afterResponse).not.toHaveBeenCalled();
   });
 
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
@@ -457,7 +520,7 @@ describe("a v2 attempt id", () => {
   ] as const)("gives a Clear child in %s no purchase step and no sample pages", async (place, region) => {
     const out = await v2Report("clear", region, place);
     expect(out).toContain("Kai cleared the top of this math test.");
-    expect(out).not.toContain('id="rpt-next"');
+    expect(out).toContain("Book a call");
     expect(out).not.toMatch(/CAD|Start Kai|plan|rpt-first-pages|Join the waitlist/i);
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();
