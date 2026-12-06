@@ -201,6 +201,7 @@ export const WORDING = {
   "reach.thenBehind": entry("Then keep going through [afterS], at [child]'s own pace.", "reach", at(["behind"], ROAD), "v11"),
   "reach.stepMeta": entry("[W] · [topics]", "reach", ROAD, "v11"),
   "reach.workbookStart": entry("Workbook 1 starts with [start], topic [i] of [N] in [W].", "reach", { ...ROAD, start: ["new"] }, "v11", "The start line in the email too.", "both"),
+  "reach.workbookFallback": entry("Workbook 1 starts with [start].", "reach", { ...ROAD, start: ["new"] }, "spec", "When the topic is known but its position is unavailable."),
   "reach.workbookStill": entry("Workbook 1 still starts with [start].", "reach", { ...ROAD, start: ["written"] }, "spec", "A start was already written. The start line in the email too.", "both"),
   "reach.workbookBelow": entry("That's [L] work, to make sure the basics are solid.", "reach", { ...ROAD, start: ["new"] }, "spec", "Only when the start is this attempt's and below the working level."),
   "reach.seeEvery": entry("See every topic", "reach", ROAD, "v11"),
