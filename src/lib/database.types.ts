@@ -523,6 +523,8 @@ export type Database = {
           started_at: string
           status: string
           team_notified_at: string | null
+          workbook_1_plan: Json | null
+          workbook_1_plan_claimed_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -550,6 +552,8 @@ export type Database = {
           started_at?: string
           status?: string
           team_notified_at?: string | null
+          workbook_1_plan?: Json | null
+          workbook_1_plan_claimed_at?: string | null
         }
         Update: {
           access_token_hash?: string
@@ -576,6 +580,8 @@ export type Database = {
           started_at?: string
           status?: string
           team_notified_at?: string | null
+          workbook_1_plan?: Json | null
+          workbook_1_plan_claimed_at?: string | null
         }
         Relationships: [
           {
@@ -12150,6 +12156,15 @@ export type Database = {
           out_email: boolean
         }[]
       }
+      claim_report_workbook_1_plan: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_parent: string
+          p_previous?: Json
+        }
+        Returns: string
+      }
       claim_scan_link_email: {
         Args: {
           p_child: string
@@ -12625,6 +12640,16 @@ export type Database = {
           p_generation: number
           p_state: string
           p_subscription: string
+        }
+        Returns: boolean
+      }
+      finish_report_workbook_1_plan: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_claimed_at: string
+          p_parent: string
+          p_plan?: Json
         }
         Returns: boolean
       }
