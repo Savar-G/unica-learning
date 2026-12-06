@@ -73,6 +73,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
+  "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "int.expression": "evaluate an expression of signed numbers",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",

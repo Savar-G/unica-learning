@@ -1,5 +1,6 @@
 import { lcmThree } from "./lcm-three";
 import { collectTerms } from "./collect-terms";
+import { exactLinearEquation } from "./exact-linear-equation";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -137,4 +138,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   lcmThree,
   collectTerms,
+  exactLinearEquation,
 ]);
