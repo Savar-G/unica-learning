@@ -446,3 +446,18 @@ describe("the word problems of a snapshot", () => {
     expect(storyProblems((s) => { question(s, "half-of-them").slots.count = { min: 5, max: 9, multipleOf: 2 }; })).toBe("");
   });
 });
+
+it("accepts a smaller mixed-number conversion review before broader practice", () => {
+  const snapshot = copy();
+  const limits = { whole: { min: 1, max: 3 }, wholeAnswer: "never", reduces: "never" };
+  const review = { id: "recall", shape: "frac.to-mixed", items: 2, limits: { ...limits, bottom: { min: 2, max: 4 } } };
+  const practice = { id: "practice", shape: "frac.to-mixed", items: 6, limits: { ...limits, bottom: { min: 2, max: 8 } } };
+  back(snapshot).template = "fractions-1x8";
+  put(back(snapshot), "rows", [review, practice]);
+  expect(validateSnapshot(snapshot)).toMatchObject({ ok: true });
+
+  review.limits.bottom.max = 10;
+  expect(validateSnapshot(snapshot)).toMatchObject({
+    ok: false, problems: [expect.stringContaining('row "practice": this row is easier than the row above it')],
+  });
+});
