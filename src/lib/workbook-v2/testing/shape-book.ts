@@ -4,7 +4,7 @@ import type { PageModel, Side } from "../contract";
 import type { PageTemplate } from "../layout/templates";
 import type { Limits } from "./shape-registration";
 
-export interface BookSpace { limits: Limits; count: number; fitting: readonly PageTemplate[] }
+export interface BookSpace { limits: Limits; count: number; fitting: readonly PageTemplate[]; rowCapacity?: number }
 /** The input, and the limits of each row under the name of its sheet and its own. */
 export interface SampleBook { input: BuildInput; limitsOf: ReadonlyMap<string, Limits> }
 /** One side of a sheet, before it is written down. */
@@ -29,7 +29,7 @@ export function sampleBook(shapeId: string, spaces: readonly BookSpace[], seeds:
   const templates = [...new Map(order.flatMap((s) => s.fitting).map((t) => [t.id, t])).values()];
   const targets = templates.flatMap((template) => {
     const space = order.find((s) => s.fitting.some((t) => t.id === template.id)) ?? order[0];
-    const full = (name: Side): BookSide => ({ space, template, items: roomOf(template, name) });
+    const full = (name: Side): BookSide => ({ space, template, items: Math.min(roomOf(template, name), space.rowCapacity ?? Infinity) });
     const sheet: BookSheet = [full("front"), full("back")];
     return isFew(space) ? SIDES.map((name) => withOneFull(sheet, name)) : [sheet];
   });
@@ -39,7 +39,7 @@ export function sampleBook(shapeId: string, spaces: readonly BookSpace[], seeds:
     const space = order[index % order.length];
     const template = space.fitting[(few ? sheet >> 1 : sheet) % space.fitting.length];
     if (!template) throw new Error(`no template fits the widest question of ${JSON.stringify(space.limits)}`);
-    return { space, template, items: Math.min(roomOf(template, name), space.count) };
+    return { space, template, items: Math.min(roomOf(template, name), space.count, space.rowCapacity ?? Infinity) };
   };
   const rounds = Math.max(Math.ceil(order.length / 2), few ? 2 : Math.ceil(seeds / 16) - targets.length);
   const rest = Array.from({ length: rounds }, (_, i) => {
