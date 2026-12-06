@@ -129,10 +129,11 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
 }
 
 /** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
-export function PlacementReportCard({ view, previewPages, reading }: {
+export function PlacementReportCard({ view, previewPages, reading, reportCallHref }: {
   view: ReportCardView;
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
+  reportCallHref?: string;
 }) {
   const { placement, found, reach, next, included, full, question } = view;
   const booking = safeBookingUrl(BOOKING_URL);
@@ -217,11 +218,11 @@ export function PlacementReportCard({ view, previewPages, reading }: {
         <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
         <ReportPrintQr href={next.plan.href} />
       </div>}
-      {next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={next.call.href}>{next.call.label}</a>
+      {next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
         {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}</p>}
       {next.clearCall && <>
         <h3>{next.clearCall.heading}</h3>
-        <a className="report-v2-action" href={next.clearCall.href}>{next.clearCall.label}</a>
+        <a className="report-v2-action" href={reportCallHref ?? next.clearCall.href}>{next.clearCall.label}</a>
       </>}
       {next.dashboard && <p><Link className={next.clearCall ? undefined : "report-v2-action"} href={next.dashboard.href}>{next.dashboard.label}</Link></p>}
     </Section>}

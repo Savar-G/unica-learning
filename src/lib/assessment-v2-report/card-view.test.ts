@@ -91,6 +91,18 @@ describe("at-grade report view", () => {
     expect(road).toContain("In about 1 month, Sam can master Grade 6 and move on to Grade 7.");
   });
 
+  it.each(["placed", "clear"] as const)("uses the tracked link for the %s report's call", (status) => {
+    const input = testData();
+    if (status === "clear") input.attempt.result = { ...input.attempt.result, status, workingLevel: null, start: null };
+    const view = reportCardView(input);
+    if (!view) throw new Error("Expected the report card");
+    const href = "/r/call?key=33333333-3333-4333-8333-333333333333";
+    const tracked = renderToStaticMarkup(createElement(PlacementReportCard, { view, reportCallHref: href }));
+    expect(tracked).toContain(`href="${href}">${view.next.call?.label ?? view.next.clearCall?.label}</a>`);
+    const plain = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    expect(plain).toContain(`href="${input.callHref}">${view.next.call?.label ?? view.next.clearCall?.label}</a>`);
+  });
+
   it("only summarizes supported strengths and weak spots and keeps later topics in full results", () => {
     const view = reportCardView(testData());
     expect(view?.found.strong.map(({ id }) => id)).toEqual(["6-1"]);
