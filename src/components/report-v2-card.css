@@ -1,3 +1,5 @@
+.support-page.support-wide:has(> .report-v2-card) { width: min(100%, 71rem); }
+
 .report-v2-card {
   --report-placement-background: linear-gradient(105deg in srgb, #f4e5b8, #f8e9db 48%, #dce5f7);
   --report-strength-ink: #146b45;
@@ -108,6 +110,8 @@
   margin-block: .7rem 1rem;
 }
 .report-v2-road-grade { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; }
+.report-v2-road-grade-headings { display: grid; }
+.report-v2-card .report-v2-road-grade-mobile { display: none; }
 .report-v2-road-grade span { color: var(--report-muted); font-size: .82rem; }
 .report-v2-road-flags { display: flex; justify-content: space-between; gap: .75rem; margin: 1.05rem 0 .35rem; font-size: .83rem; font-weight: 560; }
 .report-v2-road-flags span:last-child { text-align: end; }
@@ -198,6 +202,8 @@
   .report-v2-connector { transform: rotate(90deg); }
   .report-v2-road { grid-template-columns: minmax(0, 1fr); }
   .report-v2-road-climb { display: flex; flex-direction: column; }
+  .report-v2-road-grade-headings { display: none; }
+  .report-v2-card .report-v2-road-grade-mobile { display: flex; margin: .1rem 0 .45rem; }
   .report-v2-road-flags { order: 2; margin-top: .6rem; }
   .report-v2-track {
     grid-template-columns: minmax(0, 1fr);

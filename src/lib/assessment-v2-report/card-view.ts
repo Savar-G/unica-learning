@@ -116,7 +116,7 @@ export function reportCardView(input: ReportCardInput) {
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
-      schoolGrade: fill("reach.schoolGrade", { child }),
+      schoolGrade: { grade: W, label: fill("reach.schoolGrade", { child }) },
       aheadOfSchool: word("reach.aheadOfSchool"),
       goalMarker: word("reach.goal"),
       afterGoal: fill("reach.then", { child }),

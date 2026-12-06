@@ -27,18 +27,26 @@ function PlacementConnector() {
 function ReportRoad({ reach, goal }: { reach: ReportCardView["reach"]; goal: string | null }) {
   const sizes = reach.steps.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
   const style: CSSProperties & { "--report-road-proportions": string } = { "--report-road-proportions": sizes };
-  const working = reach.topics[0]?.label;
-  const after = reach.topics.filter(({ label }) => label !== working).slice(0, 2);
+  const grades = new Map<string, number>();
+  for (const { grade, size } of reach.steps) if (grade) grades.set(grade, (grades.get(grade) ?? 0) + size);
+  const after = reach.topics.filter(({ label }) => !grades.has(label)).slice(0, 2);
   return <div className="report-v2-road" style={style}>
     <div className="report-v2-road-climb">
-      {working && <p className="report-v2-road-grade"><strong>{working}</strong> <span>{reach.schoolGrade}</span></p>}
+      <div className="report-v2-road-grade-headings" style={{ gridTemplateColumns: [...grades.values()].map((size) => `minmax(0,${size}fr)`).join(" ") }}>
+        {[...grades.keys()].map((grade) => <p key={grade} className="report-v2-road-grade">
+          <strong>{grade}</strong> {grade === reach.schoolGrade.grade && <span>{reach.schoolGrade.label}</span>}
+        </p>)}
+      </div>
       <div className="report-v2-road-flags">
         <span>{reach.startMarker}</span>
         <span>{reach.goalMarker}{goal && <> · {goal}</>}</span>
       </div>
       <ol className="report-v2-track">
-        {reach.steps.map(({ name, label }, index) => <li key={index}>
+        {reach.steps.map(({ name, label, grade }, index) => <li key={index}>
           <span className="report-v2-road-point" aria-hidden="true">{index + 1}</span>
+          {grade && grade !== reach.steps[index - 1]?.grade && <p className="report-v2-road-grade report-v2-road-grade-mobile">
+            <strong>{grade}</strong> {grade === reach.schoolGrade.grade && <span>{reach.schoolGrade.label}</span>}
+          </p>}
           <div><strong>{name}</strong><span>{label}</span></div>
         </li>)}
       </ol>
