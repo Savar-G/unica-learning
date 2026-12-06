@@ -373,3 +373,16 @@ describe("logarithm domains", () => {
     expect(matchAnswer("x < 6", part)).toMatchObject({ result: "wrong" });
   });
 });
+
+describe("reciprocal and square-root logarithms", () => {
+  it.each([
+    { mode: "reciprocal-square", written: "−2", wrong: "2" },
+    { mode: "square-root", written: "1/2", wrong: "2" },
+  ])("marks the exponent for $mode", ({ mode, written, wrong }) => {
+    const shape = SHAPES.get("log.evaluate")!;
+    const item = shape.generate({ base: { min: 7, max: 7 }, mode }, "logarithm");
+    expect(matchAnswer(written, item.answer.parts[0])).toMatchObject({ result: "right" });
+    expect(matchAnswer(wrong, item.answer.parts[0])).toMatchObject({ result: "wrong" });
+  });
+});
+

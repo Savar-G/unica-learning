@@ -108,6 +108,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "integral.linear-definite": "evaluate a definite integral of a linear term by substituting its bounds",
   "limit.quotient-substitution": "evaluate a quotient limit by substituting into its nonzero denominator",
   "log.domain": "find the domain of a shifted logarithm by requiring a positive argument",
+  "log.evaluate": "evaluate logarithms of reciprocal squares and square roots",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "root.fraction": "find the square root of a fraction",

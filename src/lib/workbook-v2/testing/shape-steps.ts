@@ -56,6 +56,14 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       && steps[0].text === `x - ${shift} > 0` && steps[1].text === `x>${shift}`
       ? null : "require the logarithm's argument to be strictly positive";
   }
+  if (working === "log-power") {
+    const [, base, argument] = /^log base ([1-9]\d?) of (.+)=□$/.exec(rows[0]) ?? [];
+    if (!base) return "read the base and argument of the logarithm";
+    const exponent = argument === `sqrt(${base})` ? "1/2" : argument === `(1/${Number(base) ** 2})` ? "-2" : null;
+    return exponent && steps.length === 2 && steps.every(step => step.marks.length === 0)
+      && steps[0].text === `${argument} = ${base}^(${exponent})` && steps[1].text === exponent
+      ? null : "rewrite the argument as the matching power of the logarithm base";
+  }
   if (working === "line-equation" || working === "point-slope") {
     const problem = "the slope and intercept must give the written equation";
     const [first, intercept] = steps.slice(0, -1).map(step => evaluate(step.text.split(" = ").at(-1) ?? ""));
@@ -155,7 +163,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const checkPolynomialStep = polynomialSteps[question.working];
   const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
   // Common-base working is checked against the independent power table in its registration.
-  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
