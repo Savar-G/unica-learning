@@ -81,6 +81,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
+  "limit.polynomial-substitution": "find the limit of a quadratic by substituting the value x approaches",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
