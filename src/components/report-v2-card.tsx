@@ -224,7 +224,7 @@ export function PlacementReportCard({ view, previewPages }: {
           }} />
           : null)}
         {id === "workbook" && !!previewPages?.length && <div className="report-v2-print-only report-v2-print-pages">
-          {previewPages.slice(0, 3).map(({ href, title }) => <Image key={href} src={href} alt={title} width={900} height={1165} unoptimized />)}
+          {previewPages.slice(0, 3).map(({ href, title }) => <Image key={href} src={href} alt={title} width={900} height={1165} loading="eager" unoptimized />)}
         </div>}
       </li>)}</ul>
     </Section>

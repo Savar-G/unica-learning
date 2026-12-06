@@ -69,6 +69,8 @@ describe("at-grade report view", () => {
     expect(html).toMatch(/data-report-print-expand="true"/);
     expect(html.indexOf('id="report-v2-print-topics"')).toBeLessThan(html.indexOf('id="report-v2-full"'));
     expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\//g)).toHaveLength(3);
+    // Paper prints before a lazy image would load, so the print-only previews are eager.
+    expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\/[^>]*>/g)?.filter((tag) => tag.includes('loading="lazy"'))).toEqual([]);
     const noCheckout = reportCardView({ ...input, startPlanHref: null });
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
   });

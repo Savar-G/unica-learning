@@ -42,7 +42,7 @@
   }
   body:has(.report-v2-card) [data-cookie-banner],
   .support-root:has(.report-v2-card) > :not(main),
-  .support-page:has(> .report-v2-card) > :not(.report-v2-card),
+  .support-page:has(> .report-v2-card) > .rpt-back,
   .report-v2-card :is(.report-v2-bar, .report-v2-print-menu, .report-v2-action, .report-v2-screen-call,
     .report-v2-screen-topics, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
 
@@ -60,6 +60,9 @@
   .report-v2-card > * { margin-block: 0 .11in; }
   .report-v2-card :is(.report-v2-header, .report-v2-placement, .report-v2-section, .report-v2-questions > li,
     .report-v2-print-topics > div, .report-v2-contents > li) { break-inside: avoid; }
+  /* The found section can run past a page: it breaks between its rows, not inside them. */
+  .report-v2-card #report-v2-found { break-inside: auto; }
+  #report-v2-found :is(.report-v2-findings > li, .report-v2-cause) { break-inside: avoid; }
   .report-v2-card :is(h1, h2, h3, h4) { break-after: avoid; }
   .report-v2-card p { margin-block: .15em; }
   .report-v2-header h1 { font-size: 22pt; }
