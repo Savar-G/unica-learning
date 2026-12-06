@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -86,10 +86,11 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      // Use the wide expression example for the stacked limit notation.
-      const template = shape === "limit.polynomial-substitution"
+      // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
+      const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+      const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
-        : [...TEMPLATES.values()].find((t) =>
+        : templates.find((t) =>
           fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
         );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
@@ -155,6 +156,22 @@ describe("Level 8 polynomial and systems shapes", () => {
   });
 });
 
+describe("monic trinomial factoring", () => {
+  it.each([
+    ["x^2+11x+24", "(x+8)(x+3)"],
+    ["x^2-11x+28", "(x−4)(x−7)"],
+    ["x^2-3x-28", "(x+4)(x-7)"],
+  ])("reads and marks the complete factorization of %s", (polynomial, factored) => {
+    const shape = SHAPES.get("poly.factor-quadratic");
+    if (!shape) throw new Error("Quadratic factoring shape is missing");
+    const item = shape.generate({ polynomials: [polynomial] }, "factor");
+    expect(shape.solveAgain([`${polynomial}=□`])).toStrictEqual(item);
+    const [answer] = item.answer.parts;
+    expect(matchAnswer(factored, answer)).toMatchObject({ result: "right" });
+    expect(matchAnswer(polynomial, answer)).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
@@ -168,6 +185,22 @@ describe("linear polynomial remainders", () => {
       remainderMagnitude: { min: 1, max: 20 },
     }, "remainder");
     expect(shape.solveAgain([printed])).toStrictEqual(generated);
+  });
+});
+
+describe("linear equations with fractions", () => {
+  it.each([
+    ["x/6 + 4 = 9", "30"],
+    ["(x + 5)/2 + (x - 2)/3 = 6", "5"],
+    ["(x + 3)/3 = (2x - 5)/4", "13 1/2"],
+    ["(1/3)x + 2 = (1/5)x + 5", "22 1/2"],
+  ])("round-trips %s with solution %s", (equation, value) => {
+    const shape = SHAPES.get("eq.linear-exact")!;
+    const limits = shape.readLimits({ equations: [equation] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "clear-fractions");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${equation}, x=□`])).toStrictEqual(item);
   });
 });
 
@@ -312,3 +345,64 @@ describe("figure.bar", () => {
     ["a limit it does not know", { ...WIDE, colour: "red" }, 'unknown limit "colour"'],
   ])("refuses limits with %s", (_name, raw, problem) => expect(figureBar.readLimits(raw)).toEqual({ ok: false, problem }));
 });
+
+describe("clearing denominators before collecting like terms", () => {
+  it.each([
+    ["12((3x+5)/3-(x-3)/4)", "9x+29"],
+    ["15((2x-6)/3+(x+4)/5)", "13x-18"],
+    ["2((3x+5)/3-(x-3)/4)", "3/2x+29/6"],
+    ["-12((3x+5)/3-(x-3)/4)", "-9x-29"],
+  ])("round-trips %s as %s", (expression, value) => {
+    const shape = SHAPES.get("alg.collect-terms")!;
+    const limits = shape.readLimits({ expressions: [expression] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "distribute-scalar");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${expression}=□`])).toStrictEqual(item);
+  });
+});
+
+describe("logarithm domains", () => {
+  it("marks a strict boundary using either inequality order", () => {
+    const shape = SHAPES.get("log.domain")!;
+    const item = shape.generate({ base: { min: 5, max: 5 }, shift: { min: 6, max: 6 } }, "domain");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("x > 6", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("6 < x", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("x ≥ 6", part)).toMatchObject({ result: "wrong" });
+    expect(matchAnswer("x < 6", part)).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("reciprocal and square-root logarithms", () => {
+  it.each([
+    { mode: "reciprocal-square", written: "−2", wrong: "2" },
+    { mode: "square-root", written: "1/2", wrong: "2" },
+  ])("marks the exponent for $mode", ({ mode, written, wrong }) => {
+    const shape = SHAPES.get("log.evaluate")!;
+    const item = shape.generate({ base: { min: 7, max: 7 }, mode }, "logarithm");
+    expect(matchAnswer(written, item.answer.parts[0])).toMatchObject({ result: "right" });
+    expect(matchAnswer(wrong, item.answer.parts[0])).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("polynomial derivatives", () => {
+  it("marks reordered derivatives and rejects a retained constant", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const item = shape.generate({ polynomials: ["2x^4-3x^2+4x-7"] }, "differentiate");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("4-6x+8x^3", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("8x^3-6x+4-7", part)).toMatchObject({ result: "wrong" });
+  });
+
+  it("prints the derivative operator, so that a lone term never reads as an equation to solve", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const printedFor = { "8": "d⁄(d x) (8)=□", x: "d⁄(d x) (x)=□", "x^4+2x^2+5x+4": "d⁄(d x) (x^4 + 2 x^2 + 5 x + 4)=□" };
+    for (const [polynomial, expected] of Object.entries(printedFor)) {
+      const face = shape.face(shape.generate({ polynomials: [polynomial] }, "operator").question);
+      if (face.kind !== "equation") throw new Error("a derivative prints as an equation face");
+      expect(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join("")).toBe(expected);
+    }
+  });
+});
+
