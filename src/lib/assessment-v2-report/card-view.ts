@@ -137,7 +137,8 @@ export function reportCardView(input: ReportCardInput) {
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
-      schoolGrade: { grade: W, label: fill("reach.schoolGrade", { child }) },
+      // The label sits on the child's own school grade, whatever level was measured.
+      schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
       aheadOfSchool: word("reach.aheadOfSchool"),
       goalMarker: word("reach.goal"),
       // The next grade after Grade 12 is Calc, which the school-grade slot never takes: that child gets the plain line.

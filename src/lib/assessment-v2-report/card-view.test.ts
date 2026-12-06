@@ -140,6 +140,12 @@ describe("at-grade report view", () => {
     expect(reportCardView(input)?.found.cause).not.toContain("found no gaps");
   });
 
+  it.each([["4", "behind"], ["6", "at"], ["8", "ahead"]])("puts the school-grade label on the child's own grade when Level %s is %s", (levelName) => {
+    const input = testData();
+    input.attempt.levels = [{ levelId: "six", levelName }];
+    expect(reportCardView(input)?.reach?.schoolGrade.grade).toBe("Grade 6");
+  });
+
   it("sends a Grade 12 child placed behind to the plain road line, with no missing text", () => {
     const input = testData();
     const missing = vi.fn();
