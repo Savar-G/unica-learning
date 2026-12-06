@@ -11,7 +11,10 @@
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { WORDING } from "./table";
 
-/** A topic's parent-facing name. Made only here, so a slot never takes a raw string. */
+/**
+ * A topic's parent-facing name. Made only here, so a slot never takes a raw string. A placeholder counts only as the
+ * very value this seam handed out (`isSeamPlaceholder`): an object written to look like one, or a copy, is refused.
+ */
 export interface TopicName {
   readonly kind: "topic-name";
   readonly label: string;
@@ -36,7 +39,18 @@ export const PLACEHOLDER_PREFIX = "[Placeholder topic name";
 
 const MAX_LABEL = 120;
 
-const named = (label: string, placeholder = false): TopicName => ({ kind: "topic-name", label, placeholder });
+const named = (label: string, placeholder = false): TopicName => Object.freeze({ kind: "topic-name", label, placeholder });
+
+/** The placeholders this seam made. Private to this module: no caller can add one. */
+const SEAM_PLACEHOLDERS = new WeakSet<TopicName>();
+
+/**
+ * Whether `topic` is a placeholder this seam made: the frozen value it handed out, so its label cannot have changed. A
+ * copy (spread, JSON, structured clone) is not one, and `fillWording` refuses it.
+ */
+export function isSeamPlaceholder(topic: TopicName): boolean {
+  return SEAM_PLACEHOLDERS.has(topic);
+}
 
 /**
  * Whether this runtime is the production deployment, from Vercel's own setting: `VERCEL_ENV` on the server, and
@@ -49,7 +63,9 @@ export function isProductionRuntime(): boolean {
 function placeholderFor(code: string): TopicName {
   const parts = topicCodeParts(code);
   const where = parts ? `${levelLabel(parts.levelName)}, topic ${parts.topic}` : code;
-  return named(`${PLACEHOLDER_PREFIX}: ${where}]`, true);
+  const placeholder = named(`${PLACEHOLDER_PREFIX}: ${where}]`, true);
+  SEAM_PLACEHOLDERS.add(placeholder);
+  return placeholder;
 }
 
 /** Topic names from titles already read. */

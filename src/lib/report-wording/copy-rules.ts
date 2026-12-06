@@ -25,15 +25,28 @@ const DATE_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * A day and a month in numbers: "12/05", "5/12", "12-05". "12/05" reads the same as a fraction, so only a bare
- * fraction in what the child wrote is exempt (COPY_RULE_EXEMPTIONS in ./slots.ts).
+ * A day and a month in numbers: "12/05", "5/12", "12-05", "12.05". "12/05" reads the same as a fraction, so only a
+ * bare fraction or decimal in what the child wrote is exempt (COPY_RULE_EXEMPTIONS in ./slots.ts).
  */
 const SHORT_DATE = /\b\d{1,2}\s*[/-]\s*\d{1,2}\b/;
+/**
+ * The dotted form, "12.05" or "5.12": two numbers of one or two digits that could be a day and a month, not part of a
+ * longer number. A decimal that cannot be a date ("0.5", "3.75", "2.125") is not one.
+ */
+const DOTTED_SHORT_DATE = /(?<![\d.])(\d{1,2})\.(\d{1,2})(?!\d|\.\d)/g;
+function hasShortDate(text: string): boolean {
+  if (SHORT_DATE.test(text)) return true;
+  for (const m of text.matchAll(DOTTED_SHORT_DATE)) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a >= 1 && a <= 31 && b >= 1 && b <= 31 && (a <= 12 || b <= 12)) return true;
+  }
+  return false;
+}
 
 export const COPY_RULES: readonly CopyRule[] = [
   { id: "no-percent", rule: "No percentages: counts only (\"3 of 4 right\").", breaks: (t) => /%|\bper ?cent\b/i.test(t) },
   { id: "no-dates", rule: "No dates except the test date (and the copyright year), each in its own slot.", breaks: (t) => DATE_PATTERNS.some((re) => re.test(t)) },
-  { id: "no-short-dates", rule: "No short dates in numbers (\"12/05\"); a fraction only where a fraction belongs (what the child wrote).", breaks: (t) => SHORT_DATE.test(t) },
+  { id: "no-short-dates", rule: "No short dates in numbers (\"12/05\"); a fraction only where a fraction belongs (what the child wrote).", breaks: hasShortDate },
   { id: "strong-not-mastered", rule: "\"Strong\", never \"mastered\", for what the test asked.", breaks: (t) => /\bmastered\b/i.test(t) },
   { id: "no-should-know", rule: "Never \"should already know\".", breaks: (t) => /\bshould (already )?(know|have known)\b/i.test(t) },
   { id: "no-because", rule: "\"Because\" is never used for a cause.", breaks: (t) => /\bbecause\b/i.test(t) },

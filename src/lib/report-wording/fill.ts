@@ -4,13 +4,15 @@
 // key that is not in the table is logged as UNKNOWN_KEY, never as given. A filled sentence that breaks a copy rule
 // (./copy-rules.ts) is hidden too. The placeholder marker is checked on every slot whatever the caller asks: only a
 // placeholder the topic-name seam flagged may print, only when the caller allows it and never on the production
-// deployment; the marker anywhere else (a topic name not flagged, a plain string) is always refused.
+// deployment; the marker anywhere else (a topic name not flagged, a plain string) is always refused. A level line is
+// hidden ("mismatch") when its level, work grade and school grade disagree (Level N with Grade N; the Calc lines only
+// for a Calc level; behind, at and ahead by the school grade, which CHECK_SLOTS asks for where the line does not print it).
 import { sentenceProblems, type SentencePiece } from "./copy-rules";
-import { exemptFromRule, placeholderKind, renderSlot, SLOT_TYPES, type SlotName, type SlotNamesIn, type SlotValue } from "./slots";
+import { exemptFromRule, gradeNumber, placeholderKind, renderSlot, SLOT_TYPES, type SlotName, type SlotNamesIn, type SlotValue } from "./slots";
 import { WORDING, type WordingKey } from "./table";
 import { isProductionRuntime } from "./topic-names";
 
-export type TextMissingReason = "no-template" | "no-value" | "bad-value" | "placeholder" | "bad-counts" | "copy-rule";
+export type TextMissingReason = "no-template" | "no-value" | "bad-value" | "placeholder" | "bad-counts" | "mismatch" | "copy-rule";
 
 /** The key logged for a key that is not in the table: the caller's input never reaches the log. */
 export const UNKNOWN_KEY = "(unknown key)";
@@ -26,12 +28,25 @@ export interface TextMissingEvent {
 export type TextMissingSink = (event: TextMissingEvent) => void;
 
 /**
- * The slots of one entry, typed from its template. A key with no slots takes no field at all (`{}`), so a stray field
- * is a compile error there too.
+ * Slots a sentence needs to be checked but does not print: the level lines of "at" and "ahead" name no school grade,
+ * yet [W] must be that grade (at), one above it (ahead) or [k] above it (k grades ahead).
  */
-export type SlotsOf<K extends WordingKey> = [SlotNamesIn<(typeof WORDING)[K]["text"]>] extends [never]
+export const CHECK_SLOTS = {
+  "where.at": ["S"],
+  "where.ahead": ["S"],
+  "where.aheadMore": ["S"],
+} as const satisfies Partial<Record<WordingKey, readonly SlotName[]>>;
+
+type CheckSlotsOf<K extends WordingKey> = K extends keyof typeof CHECK_SLOTS ? (typeof CHECK_SLOTS)[K][number] : never;
+type SlotNamesOf<K extends WordingKey> = SlotNamesIn<(typeof WORDING)[K]["text"]> | CheckSlotsOf<K>;
+
+/**
+ * The slots of one entry, typed from its template (and its CHECK_SLOTS). A key with no slots takes no field at all
+ * (`{}`), so a stray field is a compile error there too.
+ */
+export type SlotsOf<K extends WordingKey> = [SlotNamesOf<K>] extends [never]
   ? { readonly [field: string]: never }
-  : { readonly [N in SlotNamesIn<(typeof WORDING)[K]["text"]>]?: SlotValue<N> | null };
+  : { readonly [N in SlotNamesOf<K>]?: SlotValue<N> | null };
 
 /**
  * The arguments of `fillWording`: one tuple per key, so the slots always belong to the key given. A key whose type is
@@ -57,6 +72,31 @@ export function slotsOfText(text: string): string[] {
 export const logReportTextMissing: TextMissingSink = (event) => {
   console.warn(`[report] ${event.event}`, JSON.stringify(event));
 };
+
+/** Keys whose level is a numbered level and whose [W] is that level's grade: Level N matches Grade N. */
+const NUMBERED_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.behind", "where.at", "where.ahead", "where.aheadMore", "full.level"]);
+/** Keys written only for a Calc level, which has no grade to match. */
+const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.levelCalc"]);
+
+/**
+ * Whether the level, the work grade and the school grade agree with the sentence (values already of their types):
+ * Level N with Grade N; the Calc lines only for a Calc level; behind: the school grade above [W]; at: equal; ahead: one
+ * below; k grades ahead: exactly [k] below.
+ */
+function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
+  const level = String(values.level ?? "");
+  if (CALC_LEVEL_KEYS.has(key)) return level.startsWith("Calc ");
+  if (!NUMBERED_LEVEL_KEYS.has(key)) return true;
+  const w = gradeNumber(String(values.W));
+  if (!level.startsWith("Level ") || !String(values.W).startsWith("Grade ") || gradeNumber(level) !== w || w === null) return false;
+  if (key === "full.level") return true;
+  const s = gradeNumber(String(values.S));
+  if (s === null) return false;
+  if (key === "where.behind") return s > w;
+  if (key === "where.at") return s === w;
+  if (key === "where.ahead") return w - s === 1;
+  return w - s === values.k;
+}
 
 /** Checks across slots that a single slot cannot make. */
 function countsHold(key: string, values: Readonly<Record<string, unknown>>): boolean {
@@ -85,7 +125,8 @@ function fill(key: string, slots: Readonly<Record<string, unknown>>, options: Fi
   const placeholdersAllowed = options.allowPlaceholders === true && !isProductionRuntime();
   const text = WORDING[key as WordingKey].text;
   const values = slots ?? {};
-  for (const name of slotsOfText(text)) {
+  const checkOnly: readonly string[] = Object.hasOwn(CHECK_SLOTS, key) ? CHECK_SLOTS[key as keyof typeof CHECK_SLOTS] : [];
+  for (const name of [...slotsOfText(text), ...checkOnly]) {
     if (!Object.hasOwn(SLOT_TYPES, name)) return missing("no-template", name);
     const value = Object.hasOwn(values, name) ? values[name] : undefined;
     if (value === undefined || value === null) return missing("no-value", name);
@@ -93,6 +134,7 @@ function fill(key: string, slots: Readonly<Record<string, unknown>>, options: Fi
     if (placeholder === "forged" || (placeholder === "flagged" && !placeholdersAllowed)) return missing("placeholder", name);
   }
   if (!countsHold(key, values)) return missing("bad-counts");
+  for (const name of checkOnly) if (renderSlot(name as SlotName, values[name], false) === null) return missing("bad-value", name);
   const pieces: SentencePiece[] = [];
   let last = 0;
   for (const m of text.matchAll(SLOT)) {
@@ -103,6 +145,7 @@ function fill(key: string, slots: Readonly<Record<string, unknown>>, options: Fi
     last = m.index + m[0].length;
   }
   pieces.push({ text: text.slice(last) });
+  if (!gradesAgree(key, values)) return missing("mismatch");
   const broken = sentenceProblems(pieces, (slot, rule, words) => exemptFromRule(slot as SlotName, rule, words))[0];
   if (broken) return missing("copy-rule", broken.slot);
   return pieces.map((p) => p.text).join("");

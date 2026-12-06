@@ -3,7 +3,7 @@
 // Numbers are counts, never shares, so no slot can print a percentage. The only date slot is the test date.
 // Grades come in three types: the grade of the work ("Grade 6", "Calc 1"; Level N is Grade N in every region), the
 // child's school grade in the region's words ("Grade 7", "Secondary 3"; never Calc), and the goal, which is either.
-import { PLACEHOLDER_PREFIX, type TopicName } from "./topic-names";
+import { isSeamPlaceholder, PLACEHOLDER_PREFIX, type TopicName } from "./topic-names";
 
 /** The one way the topic-name seam writes a placeholder: "[Placeholder topic name: Level 6, topic 4]". */
 const PLACEHOLDER_LABEL = /^\[Placeholder topic name: [^[\]{}]+\]$/;
@@ -76,9 +76,19 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 /** A template's own slot ("[child]") or a raw token ("{topic}", "{{ name }}"): a value holding one was never filled. */
 const RAW_TOKEN = /[{}]|\[[A-Za-z]+\]/;
-/** One line of words: no line break, tab or other control character, and no unfilled token. */
+/**
+ * Characters that print nothing: spaces of every kind, format characters (zero-width space and joiners, word joiner,
+ * soft hyphen, direction marks, byte order mark), combining marks on their own, and the blank Hangul and Braille fillers.
+ */
+const INVISIBLE = /[\p{White_Space}\p{Cf}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]/gu;
+/** The characters of `v` that print something. */
+const visible = (v: string) => v.replace(INVISIBLE, "");
+/**
+ * One line of words: something visible (not only spaces or zero-width characters), no line break, tab or other control
+ * character, and no unfilled token, also when invisible characters split it ("[chi\u200Bld]").
+ */
 const isLine = (v: unknown, max: number): v is string =>
-  typeof v === "string" && v.trim() !== "" && v.trim().length <= max && !/[\u0000-\u001f\u007f]/.test(v) && !RAW_TOKEN.test(v);
+  typeof v === "string" && visible(v) !== "" && v.trim().length <= max && !/[\u0000-\u001f\u007f-\u009f]/.test(v) && !RAW_TOKEN.test(v) && !RAW_TOKEN.test(v.replace(/\p{Cf}/gu, ""));
 const isTopic = (v: unknown): v is TopicName => typeof v === "object" && v !== null && (v as TopicName).kind === "topic-name" && isLine((v as TopicName).label, 120);
 /** An array with no holes: `Array(1)` has a length but no value, and `every` would skip it. */
 const isDense = (v: unknown): v is readonly unknown[] => Array.isArray(v) && Array.from({ length: v.length }, (_, i) => Object.hasOwn(v, i)).every(Boolean);
@@ -86,7 +96,38 @@ const isDense = (v: unknown): v is readonly unknown[] => Array.isArray(v) && Arr
 const WORK_GRADE = /^(Grade (?:[1-9]|1[0-2])|Calc [12])$/;
 const SCHOOL_GRADE = /^(Kindergarten|Grade (?:[1-9]|1[0-2])|Secondary [1-5])$/;
 const LEVEL = /^(Level (?:[1-9]|1[0-2])|Calc [12])$/;
-const LINK = /^(https:\/\/[^\s]+|unicalearning\.com\/[^\s]*)$/;
+/** The characters an address may hold as written: no space, quote, angle bracket, square bracket or brace. */
+const LINK_CHARS = /^[A-Za-z0-9\-._~:/?#@!$&'()*+,;=%]+$/;
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/**
+ * A link as the report prints it: "https://…" with a real host and no user or password, or "unicalearning.com/…" (the
+ * printed plan link). Neither the address nor its decoded form ("%5Bchild%5D") may hold an unfilled token, the
+ * placeholder marker or a control character.
+ */
+function isLink(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 300 || !LINK_CHARS.test(value)) return false;
+  let decoded: string;
+  try { decoded = decodeURIComponent(value); } catch { return false; }
+  if (RAW_TOKEN.test(decoded) || decoded.includes(PLACEHOLDER_PREFIX) || /[\u0000-\u001f\u007f-\u009f]/.test(decoded)) return false;
+  const printed = value.startsWith("unicalearning.com/");
+  if (!printed && !value.startsWith("https://")) return false;
+  let url: URL;
+  try { url = new URL(printed ? `https://${value}` : value); } catch { return false; }
+  return url.protocol === "https:" && url.username === "" && url.password === "" && url.port === "" && HOST.test(url.hostname) && (!printed || url.hostname === "unicalearning.com");
+}
+
+/**
+ * A grade as a number, to compare grades in different words: Kindergarten 0, Grade N is N, Secondary N (Quebec) is
+ * N + 6, Calc 1 and Calc 2 come after Grade 12. Level N is N. Null for anything else.
+ */
+export function gradeNumber(label: string): number | null {
+  if (label === "Kindergarten") return 0;
+  const m = /^(Grade|Level|Secondary|Calc) (\d{1,2})$/.exec(label);
+  if (!m) return null;
+  const n = Number(m[2]);
+  return m[1] === "Secondary" ? n + 6 : m[1] === "Calc" ? 12 + n : n;
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const TEST_DATE = new RegExp(`^(${MONTHS.join("|")}) ([1-9]|[12]\\d|3[01]), (20\\d\\d)$`);
@@ -134,19 +175,19 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
       if (!isDense(value) || value.length < 1 || value.length > 2 || !value.every(isTopic)) return null;
       return value.map((topic, i) => (atStart && i === 0 ? topic.label.trim() : midSentence(topic))).join(" and ");
     }
-    case "link": return typeof value === "string" && LINK.test(value) ? value : null;
+    case "link": return isLink(value) ? value : null;
   }
 }
 
 /**
  * The copy rules a slot's words are exempt from (./copy-rules.ts); every other slot keeps them all. The test date and
- * the copyright year are the only dates allowed. What the child wrote may be a bare fraction ("2/10", "12/05"), never a
- * fraction inside other words ("Review on 12/05"); a topic name may not hold one, as "12/05" reads as a date. A name may
- * read like a month or be "Maya" ("June", "April"), but holds no digit ("June 5, 2026" is a date). A link is an
- * address, not words.
+ * the copyright year are the only dates allowed. What the child wrote may be a bare fraction or decimal ("2/10",
+ * "12/05", "2.5"), never one inside other words ("Review on 12/05", "Review on 12.05"); a topic name may not hold one
+ * that reads as a date. A name may read like a month or be "Maya" ("June", "April"), but holds no digit ("June 5,
+ * 2026" is a date). A link is an address, not words; isLink checks it instead.
  */
 type Exemption = { rule: string; when?: (words: string) => boolean };
-const BARE_FRACTION = /^-?\d{1,4}\s*\/\s*\d{1,4}$/;
+const BARE_FRACTION = /^-?(\d{1,4}\s*\/\s*\d{1,4}|\d{0,6}\.\d{1,6})$/;
 const NO_DIGIT = (words: string) => !/\d/.test(words);
 export const COPY_RULE_EXEMPTIONS: Readonly<Partial<Record<SlotName, readonly Exemption[] | "all">>> = {
   testDate: [{ rule: "no-dates" }],
@@ -167,8 +208,8 @@ export function exemptFromRule(name: SlotName, ruleId: string, words: string): b
 }
 
 /**
- * Whether a slot value is a placeholder, and of which kind. "flagged": a topic name the seam marked, written exactly as
- * the seam writes it; it may print only on test data off production. "forged": the placeholder marker anywhere else (a
+ * Whether a slot value is a placeholder, and of which kind. "flagged": a topic name the seam made as a placeholder (the
+ * very value it handed out, not a copy), written exactly as the seam writes it; it may print only on test data off production. "forged": the placeholder marker anywhere else (a
  * topic name not flagged, a flagged one written another way, a plain string such as a region, or a list holding one);
  * it never prints. "none" otherwise.
  */
@@ -177,7 +218,8 @@ export function placeholderKind(value: unknown): "none" | "flagged" | "forged" {
     if (typeof v === "string") return v.includes(PLACEHOLDER_PREFIX) ? "forged" : "none";
     if (!isTopic(v)) return "none";
     const marked = v.label.includes(PLACEHOLDER_PREFIX);
-    if (v.placeholder === true) return PLACEHOLDER_LABEL.test(v.label) ? "flagged" : "forged";
+    // Only the seam's own value is a placeholder: a copy or an object written to look like one is forged.
+    if (v.placeholder === true) return isSeamPlaceholder(v) && PLACEHOLDER_LABEL.test(v.label) ? "flagged" : "forged";
     return marked ? "forged" : "none";
   };
   if (!Array.isArray(value)) return one(value);
