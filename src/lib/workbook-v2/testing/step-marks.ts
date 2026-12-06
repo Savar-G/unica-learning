@@ -183,6 +183,26 @@ export function linesProblem(steps: readonly Step[], { parts }: Answer, read?: r
   return missing ? `no step comes to "${missing.value}", the value of the part "${missing.name}"` : null;
 }
 
+/** A two-digit multiplier makes two partial products before the sum writes the answer below the line. */
+function partialProductsProblem(working: readonly Working[], paper: Paper, answer: string): string | null {
+  if (working.length !== 3) return "two-digit multiplication needs two partial products and their sum";
+  const [ones, tens, total] = working;
+  if (working.some(({ clauses }) => clauses.length !== 1 || clauses[0].kind !== "equation")) {
+    return "each partial-product step needs one equation";
+  }
+  const top = [...paper.top].reverse().join("");
+  if (saidBy(ones.clauses) !== `${top} × ${paper.bottom[0]}`) return "the first product must use the ones digit";
+  if (saidBy(tens.clauses) !== `${top} × ${paper.bottom[1] * 10}`) return "the second product must use the tens value";
+  const low = clauseOf(ones.clauses, "equation")?.value;
+  const high = clauseOf(tens.clauses, "equation")?.value;
+  const sum = clauseOf(total.clauses, "equation");
+  if (sum?.left !== `${low} + ${high}` || String(sum?.value) !== answer) return "add the two partial products";
+  if (ones.step.marks.length || tens.step.marks.length || total.step.marks.some(mark => mark.mark !== "write")) {
+    return "only the sum writes digits below the line";
+  }
+  return null;
+}
+
 /**
  * What is wrong with the marks and clauses of the steps of one question that is worked in columns, or null. `rows` are
  * the printed rows of a column face, and null for a question that prints no column. `read` are the steps before the answer.
@@ -213,6 +233,7 @@ export function marksProblem(steps: readonly Step[], answer: string, rows: Rows 
   const paper = rows && paperOf(rows);
   if (rows && !paper) return `the printed rows ${JSON.stringify(rows)} are no column`;
   if (paper?.sign === "-") return subtractionProblem(working, answer, paper);
+  if (paper?.sign === "×" && paper.bottom.length === 2) return partialProductsProblem(working, paper, answer);
 
   let incomingCarry: WrittenMark | undefined;
   for (const [i, read] of working.entries()) {

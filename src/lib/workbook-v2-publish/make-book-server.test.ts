@@ -23,6 +23,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { capCount?: string; rpc?: (na
         rows.sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (opts?.ascending === false ? -1 : 1)); return query;
       },
       limit: (n: number) => { limit = n; return query; },
+      maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
       then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.slice(0, Math.min(limit, 1000)), error: null, count: table === o.capCount ? rows.length + 1 : rows.length }),
     };
     return query;
@@ -108,33 +109,54 @@ describe("the team notice", () => {
 });
 
 describe("the workbook start store", () => {
-  const family = async () => ({ status: "test" as const, parentId: "p1" });
-  const state = { childId: "c1", levelId: "level-3", startSheetId: "times-facts-3", levelTestState: "not-due" as const, pagesRequest: "same" as const };
+  const attempts = [
+    { id: "a-new", committed_start: null, start_outcome: null },
+    { id: "a-wrote", committed_start: true, start_outcome: "written" },
+    { id: "a-later", committed_start: false, start_outcome: "has-start" },
+  ];
 
-  it("counts the child's v1 and v2 books and names its start levels", async () => {
-    const db = fakeDb({
-      workbooks: [{ child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v1" }, { child_id: "c1", parent_id: "p1", generator: "v2" }, { child_id: "c2", parent_id: "p1", generator: "v2" }],
-      child_bank_state: [{ child_id: "c1", parent_id: "p1", level_id: "level-4", start_sheet_id: null, level_test_state: "not-due", pages_request: "same" }],
-    });
-    expect(await workbookStartStore(db, family).history("c1", "p1")).toEqual({ v1Books: 2, v2Books: 1, startLevels: ["level-4"] });
+  it("reads the attempt's stored decision, and none when it has none", async () => {
+    const store = workbookStartStore(fakeDb({ assessment_v2_attempts: attempts }));
+    expect(await store.decision("a-new")).toBeNull();
+    expect(await store.decision("a-missing")).toBeNull();
+    expect(await store.decision("a-wrote")).toEqual({ committed: true, outcome: "written" });
+    expect(await store.decision("a-later")).toEqual({ committed: false, outcome: "has-start" });
   });
 
-  it("writes the start through the one atomic RPC and passes its answer on", async () => {
+  it.each<[string, Row]>([
+    ["a half-written decision", { id: "x", committed_start: true, start_outcome: null }],
+    ["an unknown outcome", { id: "x", committed_start: false, start_outcome: "moved" }],
+    ["an inconsistent decision", { id: "x", committed_start: true, start_outcome: "has-start" }],
+  ])("throws on %s", async (_name, row) => {
+    await expect(workbookStartStore(fakeDb({ assessment_v2_attempts: [row] })).decision("x")).rejects.toThrow();
+  });
+
+  it("commits through the one atomic RPC and passes its answer on", async () => {
     const sent: [string, Row][] = [];
-    for (const answer of ["written", "exists", "has-start", "has-v2-book", "v1-child"]) {
+    const answers: [unknown, unknown][] = [
+      [{ status: "decided", committed: true, outcome: "written", already: false }, { status: "decided", already: false, committed: true, outcome: "written" }],
+      [{ status: "decided", committed: false, outcome: "v1-card", already: true }, { status: "decided", already: true, committed: false, outcome: "v1-card" }],
+      [{ status: "not_ready" }, { status: "not-ready" }],
+      [{ status: "no_sheet" }, { status: "no-sheet" }],
+      [{ status: "snapshot_changed" }, { status: "snapshot-changed" }],
+    ];
+    for (const [answer, expected] of answers) {
       const db = fakeDb({}, { rpc: (name, args) => { sent.push([name, args]); return { data: answer, error: null }; } });
-      expect(await workbookStartStore(db, family).insertStart("p1", state)).toBe(answer);
+      expect(await workbookStartStore(db).commit("a-new", { startSheetId: "times-facts-3", snapshotHash: "f".repeat(64) })).toEqual(expected);
     }
-    expect(sent[0]).toEqual(["record_workbook_start", {
-      p_child: "c1", p_parent: "p1", p_level: "level-3", p_start_sheet: "times-facts-3", p_level_test_state: "not-due", p_pages_request: "same",
-    }]);
+    expect(sent[0]).toEqual(["assessment_v2_commit_start", { p_attempt_id: "a-new", p_start_sheet: "times-facts-3", p_snapshot_hash: "f".repeat(64) }]);
+    const clear = fakeDb({}, { rpc: (name, args) => { sent.push([name, args]); return { data: { status: "decided", committed: false, outcome: "clear", already: false }, error: null }; } });
+    await workbookStartStore(clear).commit("a-new", null);
+    expect(sent.at(-1)).toEqual(["assessment_v2_commit_start", { p_attempt_id: "a-new", p_start_sheet: null, p_snapshot_hash: null }]);
   });
 
   it.each<[string, { data: unknown; error: unknown }]>([
     ["an error", { data: null, error: { message: "family_unavailable" } }],
-    ["an answer it does not know", { data: "moved", error: null }],
+    ["an answer it does not know", { data: { status: "moved" }, error: null }],
+    ["a decision with no outcome", { data: { status: "decided", committed: true, already: false }, error: null }],
+    ["a decision whose committed flag is not true or false", { data: { status: "decided", committed: "yes", outcome: "written", already: false }, error: null }],
     ["no answer", { data: null, error: null }],
   ])("throws on %s from the start write", async (_name, answer) => {
-    await expect(workbookStartStore(fakeDb({}, { rpc: () => answer }), family).insertStart("p1", state)).rejects.toThrow();
+    await expect(workbookStartStore(fakeDb({}, { rpc: () => answer })).commit("a-new", null)).rejects.toThrow();
   });
 });

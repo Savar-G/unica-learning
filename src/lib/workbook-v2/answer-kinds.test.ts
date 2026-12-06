@@ -38,6 +38,16 @@ describe("matchAnswer", () => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
   });
 
+  it("marks the square and both roots together", () => {
+    const key = part("answer", "square-and-roots", "64, ±8");
+    expect(read("64, ±8", key)).toEqual(right(key.value));
+    expect(read("64 and +8, −8", key)).toEqual(right(key.value));
+    expect(read("64; -8 or 8", key)).toEqual(right(key.value));
+    expect(read("65, ±8", key)).toEqual(wrong("65, ±8"));
+    expect(read("64, 8", key)).toBeNull();
+    expect(read("64, -8, 7", key)).toBeNull();
+  });
+
   it("reads a bare number before it cuts off a unit", () => {
     expect(read("24", part("answer", "quantity", "2", "4"))).toEqual({ value: "24", result: "wrong" });
     expect(read("14", part("answer", "quantity", "14", "4"))).toEqual({ value: "14", result: "right" });
@@ -229,6 +239,67 @@ describe("algebra answer boxes", () => {
     const square = part("answer", "simplified-expression", "2(x+1)^2");
     expect(read("2(x+1)(1+x)", square)?.result).toBe("right");
     expect(read("(2x+2)(x+1)", square)?.result).toBe("wrong");
+  });
+
+  it.each([
+    ["(x)(x-2)(x+1)", "x(x-2)(x+1)"],
+    ["(x-2)x(x+1)", "x(x-2)(x+1)"],
+    ["(x+1)^2·2", "2(x+1)^2"],
+    ["x·x(x+1)", "x^2(x+1)"],
+    ["(2x)^2(x+1)", "4x^2(x+1)"],
+    ["(x-2) × -x × (x+1)", "-x(x-2)(x+1)"],
+    ["x(x-2)×-(x+1)", "-x(x-2)(x+1)"],
+    ["x(x-2)·+(x+1)", "x(x-2)(x+1)"],
+    ["(x-1)×-(x+2)^2", "-(x-1)(x+2)^2"],
+    ["(3)(x+1)", "3(x+1)"],
+  ])("accepts %s for the factored key %s", (text, key) => {
+    expect(read(text, part("answer", "simplified-expression", key))?.result).toBe("right");
+  });
+
+  it("does not read addition or subtraction as factor separators", () => {
+    const key = part("answer", "simplified-expression", "x(x-2)(x+1)");
+    expect(read("(x-2)+x(x+1)", key)).toBeNull();
+    expect(read("x(x-2)-(x+1)", key)).toBeNull();
+    expect(read("x(x-2)×--(x+1)", key)).toBeNull();
+  });
+
+  it("reads fourth powers in collected polynomials", () => {
+    const key = part("answer", "simplified-expression", "x^4-3x^2+2");
+    expect(read("2 + x^4 - 3x²", key)?.result).toBe("right");
+    expect(read("x⁴ - 3x^3 + 2", key)?.result).toBe("wrong");
+  });
+
+  it("reads powers through six in a collected identity answer", () => {
+    const key = part("answer", "simplified-expression", "a^6-4b^4");
+    expect(read("-4b⁴+a⁶", key)?.result).toBe("right");
+    expect(read("a⁵-4b⁴", key)?.result).toBe("wrong");
+  });
+
+  it("reads exact fractional coordinates within an ordered pair", () => {
+    const key = part("answer", "solution-pair", "(-1/2, 1 1/4)");
+    expect(read("(-2/4, 5/4)", key)).toEqual({ result: "right", value: "(-1/2, 1 1/4)", note: "reduce" });
+    expect(read("y = 5⁄4, x = −1/2", key)).toEqual({ result: "right", value: "(-1/2, 1 1/4)", note: "mixed" });
+    expect(read("(5/4, -1/2)", key)?.result).toBe("wrong");
+    expect(read("(-1/0, 5/4)", key)).toBeNull();
+  });
+
+  it.each([
+    ["(2/4, 1)", "(1/2, 1)", "reduce"],
+    ["(1/2, -6/3)", "(1/2, -2)", "whole"],
+  ])("marks %s right for %s with a %s note", (text, key, note) => {
+    expect(read(text, part("answer", "solution-pair", key))).toEqual({ result: "right", value: key, note });
+  });
+
+  it("compares decimal coordinates exactly", () => {
+    const key = part("answer", "solution-pair", "(4/5, 2/5)");
+    expect(read("(0.8, 0.4)", key)).toEqual({ result: "right", value: "(4/5, 2/5)" });
+    expect(read("y = .400, x = +00.80", key)?.result).toBe("right");
+    expect(read("(0.80000000000000001, 0.4)", key)?.result).toBe("wrong");
+    expect(read("(0.4, 0.8)", key)?.result).toBe("wrong");
+    expect(read("(8e-1, 0.4)", key)).toBeNull();
+    expect(read("(− .5, 1.250)", { ...key, value: "(-1/2, 1 1/4)" })?.result).toBe("right");
+    expect(read("(.5, 1.25)", { ...key, value: "(-1/2, 1 1/4)" })?.result).toBe("wrong");
+    expect(read("(.5, 2/2)", { ...key, value: "(1/2, 1)" })).toMatchObject({ result: "right", note: "whole" });
   });
 
   it("reads a handwritten multi-digit exponent in a monomial", () => {
