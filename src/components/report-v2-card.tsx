@@ -135,11 +135,11 @@ export function PlacementReportCard({ view }: { view: ReportCardView }) {
           <h3>{title}</h3>
           <ResultRows rows={rows} copy={question} />
         </div>)}
-        {found.later.length > 0 && <>
-          <h3>{full.laterTitle}</h3>
+        {full.laterGroups.map(({ id, title, rows }) => <div key={id}>
+          <h3>{title}</h3>
           <p>{full.laterNote}</p>
-          <ResultRows rows={found.later} copy={question} />
-        </>}
+          <ResultRows rows={rows} copy={question} />
+        </div>)}
       </details>
     </Section>
     <footer>{view.footer}</footer>

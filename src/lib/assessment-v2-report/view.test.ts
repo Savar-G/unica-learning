@@ -722,6 +722,34 @@ describe("buildV2ReportFromStore", () => {
     expect(asked[2]).toEqual([]);
   });
 
+  it("keeps the existing report readable when only the redesign's extra snapshot is missing", async () => {
+    const { store, id, childReader, low, high } = await seeded({ reportOnly: false, child: { firstName: "Sam" } });
+    const row = store.attempts.get(id);
+    if (!row?.result) throw new Error("Expected a completed test");
+    store.attempts.set(id, { ...row, result: {
+      ...row.result, workingLevel: high.levelId, gapTopics: [],
+      topicStates: [{ levelId: low.levelId, topicId: "2-7", state: "answered", verdict: null, answers: [true] }],
+    } });
+    const readTopicTitles = vi.fn(async (ids: readonly string[]) => {
+      if (ids.includes(low.snapshotId)) throw new Error("Missing findings snapshot");
+      return { "3-8": "Reading fractions" };
+    });
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        state: async () => ({ alreadyEnrolled: false, committed: null }),
+        planOnce: async () => ({ status: "busy" }),
+        liveLevels: async () => [],
+        snapshot: async () => null,
+        interests: async () => [],
+        report: () => {},
+      },
+    });
+    expect(readTopicTitles.mock.calls).toEqual([[[high.snapshotId]], [[low.snapshotId]]]);
+    expect(loaded).toMatchObject({ status: "found", report: { view: { childName: "Sam", startTopicLabel: "Reading fractions" } } });
+    if (loaded.status === "found") expect(loaded.report.card).toBeUndefined();
+  });
+
   it("fails honestly, never with titles quietly missing, when a pinned snapshot cannot be read", async () => {
     const { store, id, childReader } = await seeded();
     await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
