@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -86,9 +86,13 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const template = [...TEMPLATES.values()].find((t) =>
-        fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
-      );
+      // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
+      const templates = shape === "limit.quotient-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+      const template = shape === "integral.linear-definite"
+        ? TEMPLATES.get("expressions-wide-1x10")
+        : templates.find((t) =>
+          fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+        );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
     const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
@@ -357,3 +361,48 @@ describe("clearing denominators before collecting like terms", () => {
     expect(shape.solveAgain([`${expression}=□`])).toStrictEqual(item);
   });
 });
+
+describe("logarithm domains", () => {
+  it("marks a strict boundary using either inequality order", () => {
+    const shape = SHAPES.get("log.domain")!;
+    const item = shape.generate({ base: { min: 5, max: 5 }, shift: { min: 6, max: 6 } }, "domain");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("x > 6", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("6 < x", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("x ≥ 6", part)).toMatchObject({ result: "wrong" });
+    expect(matchAnswer("x < 6", part)).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("reciprocal and square-root logarithms", () => {
+  it.each([
+    { mode: "reciprocal-square", written: "−2", wrong: "2" },
+    { mode: "square-root", written: "1/2", wrong: "2" },
+  ])("marks the exponent for $mode", ({ mode, written, wrong }) => {
+    const shape = SHAPES.get("log.evaluate")!;
+    const item = shape.generate({ base: { min: 7, max: 7 }, mode }, "logarithm");
+    expect(matchAnswer(written, item.answer.parts[0])).toMatchObject({ result: "right" });
+    expect(matchAnswer(wrong, item.answer.parts[0])).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("polynomial derivatives", () => {
+  it("marks reordered derivatives and rejects a retained constant", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const item = shape.generate({ polynomials: ["2x^4-3x^2+4x-7"] }, "differentiate");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("4-6x+8x^3", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("8x^3-6x+4-7", part)).toMatchObject({ result: "wrong" });
+  });
+
+  it("prints the derivative operator, so that a lone term never reads as an equation to solve", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const printedFor = { "8": "d⁄(d x) (8)=□", x: "d⁄(d x) (x)=□", "x^4+2x^2+5x+4": "d⁄(d x) (x^4 + 2 x^2 + 5 x + 4)=□" };
+    for (const [polynomial, expected] of Object.entries(printedFor)) {
+      const face = shape.face(shape.generate({ polynomials: [polynomial] }, "operator").question);
+      if (face.kind !== "equation") throw new Error("a derivative prints as an equation face");
+      expect(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join("")).toBe(expected);
+    }
+  });
+});
+

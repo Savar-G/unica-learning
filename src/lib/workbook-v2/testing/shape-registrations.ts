@@ -82,6 +82,11 @@ import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
+import { linearIntegralRegistration } from "./registrations/integral-linear-definite";
+import { quotientLimitRegistration } from "./registrations/limit-quotient-substitution";
+import { logarithmDomainRegistration } from "./registrations/log-domain";
+import { logarithmPowersRegistration } from "./registrations/log-evaluate";
+import { polynomialDerivativeRegistration } from "./registrations/derivative-polynomial";
 import { squareRootRegistration } from "./registrations/root-square";
 import { fractionRootFacts } from "./registrations/root-fraction";
 import { negativeSquareRootFacts } from "./registrations/root-negative-square";
@@ -229,4 +234,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   decimalRootFacts,
   commonBaseEquationFacts,
   polynomialQuotientFacts,
+  linearIntegralRegistration,
+  quotientLimitRegistration,
+  logarithmDomainRegistration,
+  logarithmPowersRegistration,
+  polynomialDerivativeRegistration,
 ];
