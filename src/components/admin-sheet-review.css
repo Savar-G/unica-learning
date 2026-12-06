@@ -1,5 +1,6 @@
-/* Workbooks > Sheet review (UNI-268): 3 seeds side by side, then the decision and the comments. */
-.sr { display: grid; gap: var(--s6); }
+/* Workbooks > Sheet review (UNI-268): 3 seeds side by side, then the decision and the comments. The root is .sr-review:
+   .sr is the design system class for screen-reader-only text (src/ds/styles/base.css), so it must not be used here. */
+.sr-review { display: grid; gap: var(--s6); }
 .sr-seeds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 .sr-seed { display: grid; gap: var(--s2); align-content: start; margin: 0; min-width: 0; }
 .sr-seed figcaption { font-size: 13px; color: var(--ink-2); }
