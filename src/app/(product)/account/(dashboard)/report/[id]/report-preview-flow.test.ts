@@ -37,10 +37,12 @@ function relation(table: string) {
     eq() { return this; },
     update() { return this; },
     is() {
+      if (table === "report_workbook_previews") return this; // previewRequestable: the current, unsuperseded preview row
       if (table !== "assessment_v2_attempts") throw new Error("Unexpected update");
       state.seen = true;
       return { error: null };
     },
+    gt() { return { data: [], error: null }; }, // previewRequestable: no admissions in the rolling window
     not() { return this; },
     maybeSingle() {
       return { data: table === "test_accounts" ? { parent_id: parent } : null, error: null };
@@ -85,7 +87,11 @@ vi.mock("@/lib/supabase-admin", () => ({ adminClient: () => db }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({
   loadV2ReportView: async () => ({
     status: "found",
-    report: { childId: child, card: {}, view: { childName: "Sam" }, planning: { plan } },
+    report: {
+      childId: child, view: { childName: "Sam" }, planning: { plan },
+      // The page reads the card's next step, so the fixture carries every action key as null.
+      card: { next: { id: "report-v2-next", title: "Next step", heading: "Next", plan: null, call: null, clearCall: null, dashboard: null } },
+    },
   }),
 }));
 vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({
