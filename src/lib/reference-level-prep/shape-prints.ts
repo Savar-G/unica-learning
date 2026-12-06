@@ -105,6 +105,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "poly.factor-quadratic": "factor a quadratic into primitive integer binomials, with a common number or letter when present",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
+  "integral.linear-definite": "evaluate a definite integral of a linear term by substituting its bounds",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "root.fraction": "find the square root of a fraction",

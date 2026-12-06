@@ -33,8 +33,8 @@ export interface WorkedQuestion {
 
 export interface StepProblem { check: "steps-end" | "steps-true" | "steps-marks" | "steps-reader"; detail: string }
 
-/** Whether the readback has printable text after normalizing the blank, fraction separator and math minus. */
-export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-").replaceAll("√", "sqrt")));
+/** Whether the readback has printable text after normalizing the blank and math symbols. */
+export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-").replaceAll("√", "sqrt").replaceAll("∫", "Integral")));
 
 const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polynomialStepProblem>> = {
   polynomial: polynomialStepProblem,
