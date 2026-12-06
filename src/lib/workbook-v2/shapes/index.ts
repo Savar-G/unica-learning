@@ -5,6 +5,7 @@ import { exactSubstitution } from "./exact-substitution";
 import { signedFractionNumerator } from "./signed-fraction-numerator";
 import { signedRewrite } from "./signed-rewrite";
 import { numberLineMove } from "./number-line-move";
+import { fractionMixedProductsLast } from "./fraction-mixed-products-last";
 import { fractionAdd } from "./fraction-add";
 import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
 import { addWholeThenFractions } from "./add-whole-then-fractions";
@@ -192,4 +193,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelectedOnce,
   fractionMultiply,
   fractionProductMix,
+  fractionMixedProductsLast,
 ]);
