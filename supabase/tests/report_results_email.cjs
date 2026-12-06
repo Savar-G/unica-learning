@@ -97,8 +97,30 @@ async function run() {
     "20261205234810_report_workbook_1_plan.sql",
     "20261206052246_report_workbook_preview.sql",
     "20261206053039_report_rushed_retake.sql",
-    "20261206054531_report_v2_results_email.sql",
   ]) await db.query(migration(file));
+
+  const resultsEmailMigration = migration("20261206054531_report_v2_results_email.sql");
+  await db.query("begin");
+  try {
+    await db.query("lock table public.assessment_v2_attempts in access share mode");
+    await second.query("begin");
+    try {
+      await assert.rejects(second.query(resultsEmailMigration), { code: "55P03" });
+    } finally {
+      await second.query("rollback");
+    }
+  } finally {
+    await db.query("rollback");
+  }
+  assert.equal(await value("select to_regclass('public.assessment_v2_results_email_due_idx') as value"), null);
+  assert.equal(await value("select to_regprocedure('public.due_report_v2_results_emails()') as value"), null);
+  assert.equal(await value(`select count(*)::int as value from pg_attribute
+    where attrelid = 'public.assessment_v2_attempts'::regclass and not attisdropped
+      and attname like 'results_email_%'`), 0);
+  await db.query("begin");
+  await db.query(resultsEmailMigration);
+  await db.query("commit");
+  console.log("PASS bounded R11 DDL rolls back on lock contention and applies atomically after release");
   assert.equal(await value("select to_regclass('public.report_checkout_acceptance') as value"), null);
 
   const claim = (f, client = db) => value(

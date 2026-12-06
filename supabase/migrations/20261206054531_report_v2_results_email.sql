@@ -1,3 +1,18 @@
+-- UNI-373. Bound locks on the active assessment table during this additive migration.
+set local lock_timeout = '2s';
+set local statement_timeout = '15s';
+set local transaction_timeout = '20s';
+
+do $$
+begin
+  if current_setting('lock_timeout') <> '2s'
+    or current_setting('statement_timeout') <> '15s'
+    or current_setting('transaction_timeout') <> '20s' then
+    raise exception 'Results email migration requires transaction-local timeouts';
+  end if;
+end;
+$$;
+
 -- A preparation claim expires. Once admitted to transport, an unresolved send stays held.
 alter table public.assessment_v2_attempts
   add column results_email_claimed_at timestamptz,
