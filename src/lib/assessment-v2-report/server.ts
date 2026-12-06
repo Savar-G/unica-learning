@@ -131,7 +131,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins, Boolean(card)));
+  const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
+  const topicTitles = await readTopicTitles(baselineSnapshots);
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -158,10 +159,14 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   let redesigned: ReportCardView | undefined;
   if (card && planning) {
     try {
-      const read = await readLadderAtVersions(bankStore, pins);
+      const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
+      const [read, findingsTitles] = await Promise.all([
+        readLadderAtVersions(bankStore, pins),
+        findingsSnapshots.length > 0 ? readTopicTitles(findingsSnapshots) : {},
+      ]);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
       redesigned = reportCardView({
-        attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles },
+        attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles: { ...topicTitles, ...findingsTitles } },
         planning, questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),

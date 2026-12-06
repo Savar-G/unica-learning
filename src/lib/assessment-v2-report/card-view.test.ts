@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PlacementReportCard } from "@/components/report-v2-card";
 import { describe, expect, it } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions } from "./findings";
@@ -55,10 +58,57 @@ describe("at-grade report view", () => {
     expect(view?.found.strong.map(({ id }) => id)).toEqual(["6-1"]);
     expect(view?.found.work.map(({ id, right, asked, caption }) => [id, right, asked, caption]))
       .toEqual([["6-2", 1, 2, "1 of 2 right"], ["6-4", 2, 3, "2 of 3 right"]]);
-    expect(view?.found.later.map(({ id }) => id)).toEqual(["6-6"]);
+    expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([["Later in Grade 6", ["6-6"]]]);
     expect(view?.full.groups[0]?.rows.map(({ id }) => id)).toEqual(["6-1", "6-2", "6-3", "6-4"]);
     expect(view?.found.cause).toBe("Likely cause: equivalent fractions.");
     expect(view?.found.causeDetail).toBe("Workbook 1 practises this from the first pages, inside adding unlike fractions.");
+  });
+
+  it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
+    const input = testData();
+    const start = { code: "11-18", title: "Trigonometric functions", levelId: "eleven", levelName: "11", index: 18, total: 20 };
+    const later11 = { code: "11-19", title: "Trigonometric identities" };
+    const later12 = { code: "12-1", title: "Function composition" };
+    input.attempt = {
+      grade: 12,
+      levels: [{ levelId: "eleven", levelName: "11" }, { levelId: "twelve", levelName: "12" }],
+      topicTitles: { [start.code]: start.title, [later11.code]: later11.title, [later12.code]: later12.title },
+      result: {
+        ...input.attempt.result, start: { levelId: "eleven", topicId: start.code }, workingLevel: "twelve", gapTopics: [],
+        topicStates: [
+          { levelId: "eleven", topicId: start.code, state: "not-passed", verdict: false, answers: [false] },
+          { levelId: "eleven", topicId: later11.code, state: "not-passed", verdict: false, answers: [true, false] },
+          { levelId: "twelve", topicId: later12.code, state: "not-passed", verdict: false, answers: [false] },
+        ],
+      },
+    };
+    input.schoolGrade = "Grade 12";
+    input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: "Grade 11" };
+    input.planning.path = {
+      ...input.planning.path, workingGrade: "Grade 12", goal: { levelName: "Calc 1", label: "Calc 1" },
+      steps: [{ name: start.title, topics: [start, later11, later12] }], towardGoal: [],
+    };
+
+    const view = reportCardView(input);
+    expect(view?.placement.level).toBe("Level 12");
+    expect(view?.reach?.steps).toEqual([
+      { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2 },
+      { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1 },
+    ]);
+    expect(view?.reach?.heading).toBe("Sam's road to Calc 1: 3 topics.");
+    expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);
+    expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([
+      ["Later in Grade 11", [later11.code]],
+      ["Later in Grade 12", [later12.code]],
+    ]);
+    if (!view) throw new Error("Expected a redesigned report");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    const grade11 = html.indexOf("<h3>Later in Grade 11</h3>");
+    const grade12 = html.indexOf("<h3>Later in Grade 12</h3>");
+    const laterQuestion = html.indexOf(`<h4>${later11.title}</h4>`);
+    expect(grade11).toBeGreaterThan(0);
+    expect(laterQuestion).toBeGreaterThan(grade11);
+    expect(laterQuestion).toBeLessThan(grade12);
   });
 
   it("keeps the unverified cause and missing plan wording honest", () => {
