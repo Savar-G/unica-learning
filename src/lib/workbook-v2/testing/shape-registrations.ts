@@ -1,3 +1,5 @@
+import { absoluteSquareRootFacts } from "./registrations/root-absolute-square";
+import { correctNegativeSquareRootFacts } from "./registrations/root-correct-negative-square";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -243,4 +245,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialDerivativeRegistration,
   polynomialLimitRegistration,
   quadraticSolveFacts,
+  absoluteSquareRootFacts,
+  correctNegativeSquareRootFacts,
 ];

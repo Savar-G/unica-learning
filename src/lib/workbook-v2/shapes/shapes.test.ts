@@ -72,14 +72,25 @@ describe("registered shapes", () => {
 
 describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
   // Keep explicit examples for shapes that use a particular template. Their real drawing is part of this check.
-  it("is built with examples of division, place values and exponential equations", async () => {
+  it("is built with examples of division, place values and wide equation notation", async () => {
     const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
     const commonBaseSide = (form: "power" | "root") => ({
       instruction: "Write both sides as powers of one base. Solve.", template: "expressions-wide-1x10",
       rows: [{ id: form, shape: "eq.common-base", items: 4, limits: { form, solution: "fraction", rightExponent: { min: 2, max: 5 } } }],
     });
     const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
-    const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
+    const squareRoots = {
+      id: "principal-roots", firstPage: 1,
+      front: {
+        instruction: "Work out the value.", template: "expressions-wide-1x10",
+        rows: [{ id: "evaluate", shape: "root.absolute-square", items: 4, limits: { form: "any", size: { min: 2, max: 30 } } }],
+      },
+      back: {
+        instruction: "Write the correct value.", template: "expressions-wide-1x10",
+        rows: [{ id: "correct", shape: "root.correct-negative-square", items: 4, limits: { size: { min: 2, max: 15 } } }],
+      },
+    };
+    const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet, squareRoots];
     const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
     const side = (name: string, shape: string, limits: unknown) => {
       const found = SHAPES.get(shape);
