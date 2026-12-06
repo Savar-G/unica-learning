@@ -217,3 +217,25 @@ export function monomialPowerStepProblem(text: string) {
   }
   return null;
 }
+
+/** Two expanded polynomials agree if their coefficients agree. Substituting
+ * large, separate powers of a single base puts every coefficient in a
+ * distinct digit, with room for the full signed difference. */
+export function distributeMonomialStepProblem(text: string) {
+  const [left, right, ...extra] = text.split(" = ");
+  const factor = String.raw`[1-9]?(?:[a-z](?:\^[2-4])?){1,2}`;
+  const term = String.raw`(?:${factor}|[1-9])`;
+  const product = String.raw`${factor}\(-?${term}(?:[+-]${term}){1,2}\)`;
+  const output = String.raw`(?:[1-9]\d{0,2}?(?:[a-z](?:\^[2-8])?){0,2}|(?:[a-z](?:\^[2-8])?){1,2})`;
+  if (extra.length || !new RegExp(`^-?${product}(?:[+-]${product})?$`).test(left) ||
+      !new RegExp(`^(?:0|-?${output}(?:[+-]${output}){0,5})$`).test(right)) return { unread: text };
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (letters.length > 2) return { unread: text };
+  const base = BigInt(16384);
+  const digits = new Map(letters.map((letter, i) => [letter, String(base ** BigInt(17 ** i))]));
+  const at = (side: string) => evaluate(side.replace(/([a-z])\^([2-8])/g, (_, letter: string, p: string) => letter.repeat(Number(p)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×").replace(/[a-z]/g, letter => digits.get(letter)!));
+  const a = at(left), b = at(right);
+  if (!a || !b) return { unread: text };
+  return same(a, b) ? null : { wrong: text };
+}

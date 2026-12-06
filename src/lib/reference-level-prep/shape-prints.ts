@@ -66,6 +66,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.add-sub-review": "addition or subtraction of two stacked proper fractions with unlike denominators",
   "alg.multiply-monomials": "multiply two or three signed monomials and combine powers of the same letter",
   "alg.power-monomials": "raise a signed monomial with an integer or fractional coefficient to a power, optionally multiplying by a number or another monomial",
+  "poly.distribute-monomial": "distribute one or two monomials across sums in up to two letters and collect like terms",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",

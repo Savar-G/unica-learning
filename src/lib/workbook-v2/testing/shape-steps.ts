@@ -12,6 +12,7 @@ import {
   integerFactorStepProblem,
   monomialStepProblem,
   monomialPowerStepProblem,
+  distributeMonomialStepProblem,
   polynomialStepProblem,
   productStepProblem,
   quotientStepProblem,
@@ -48,6 +49,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "polynomial-quotients": quotientStepProblem,
   "monomial-products": monomialStepProblem,
   "monomial-powers": monomialPowerStepProblem,
+  "monomial-distribution": distributeMonomialStepProblem,
 };
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
