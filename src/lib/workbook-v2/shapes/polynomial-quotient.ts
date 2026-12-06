@@ -136,7 +136,7 @@ export const polynomialQuotient: Shape<Limits, Question> = {
       return result.terms.length * 20 + divided(result).filter(term => term.coefficient.bottom > 1).length * 4 +
         result.divisor.powers.reduce((sum, [, power]) => sum + power, 0);
     },
-    width: q => Math.max(q.quotient.length, answer(q).parts[0].value.length),
+    width: q => answer(q).parts[0].value.length,
   }),
   answer,
   face,

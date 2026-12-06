@@ -39,7 +39,19 @@ const rule: LimitRule = {
   bad: [undefined, null, [], [false], [two.quotient, two.quotient], ["(2x+3z)/(2x)"]],
 };
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
-const rowsOf = ({ quotient }: Example) => line(quotient.replace("/", "⁄"));
+const rowsOf = ({ quotient }: Example) => {
+  const parts = (term: string) => (term.match(/\d+|[a-z](?:\^[2-8])?|[+-]/g) ?? [])
+    .join(" ").replaceAll("-", "−");
+  const [numerator, divisor] = quotient.slice(1, -1).split(")/(");
+  return line(`(${parts(numerator)})⁄(${parts(divisor)})`);
+};
+// The harness can change the first printed plus to a minus.
+const signFlipped = [
+  example("3b", [["12b^3", "4b^2"], ["-3b", "-1"]], "4b^2-1"),
+  example("4m", [["-6m^3", "-3/2m^2"], ["-4m", "-1"]], "-3/2m^2-1"),
+  example("5p", [["5p^4", "p^3"], ["-5p^3", "-p^2"], ["-5p^2", "-p"], ["-5p", "-1"]], "p^3-p^2-p-1"),
+];
+for (const fixture of signFlipped) known.set(fixture.quotient, fixture);
 
 export const polynomialQuotientFacts: ShapeRegistration = {
   id: "poly.divide-monomial",
@@ -54,7 +66,7 @@ export const polynomialQuotientFacts: ShapeRegistration = {
     return {
       answer: key(fixture.value),
       features: { quotients: fixture.quotient },
-      widths: { characters: Math.max(fixture.quotient.length, fixture.value.length) },
+      widths: { characters: fixture.value.length },
       steps: fixture.steps,
     };
   },
