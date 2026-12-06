@@ -1,4 +1,5 @@
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
+import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-mixed-addition-pairs";
 import { lcmThreeFacts } from "./registrations/lcm-three";
 import { collectTermsFacts } from "./registrations/alg-collect-terms";
 import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
@@ -203,4 +204,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fracMulFractionWholeMixedRegistration,
   fracMulMixedProductsLastRegistration,
   fracAddMostlyCarryingReviewRegistration,
+  fracAddMixedAdditionPairsRegistration,
 ];
