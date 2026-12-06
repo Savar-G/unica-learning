@@ -1,3 +1,4 @@
+import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
 import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
@@ -113,6 +114,7 @@ import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
 import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
+import { bracketEquationFacts } from "./registrations/eq-brackets";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
@@ -274,4 +276,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   commonPolynomialFactorFacts,
   intersectionDistanceFacts,
   intersectionAreaFacts,
+  bracketEquationFacts,
+  completeSquareSurdsFacts,
 ];

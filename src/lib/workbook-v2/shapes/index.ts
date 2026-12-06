@@ -1,3 +1,4 @@
+import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
 import { distributeMonomial } from "./distribute-monomial";
 import { literalEquation } from "./literal-equation";
@@ -99,6 +100,7 @@ import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
 import { linearEquation } from "./linear-equation";
+import { bracketEquation } from "./bracket-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
@@ -261,4 +263,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   commonPolynomialFactor,
   intersectionDistance,
   intersectionArea,
+  bracketEquation,
+  completeSquareSurds,
 ]);
