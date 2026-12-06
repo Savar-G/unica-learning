@@ -41,9 +41,8 @@ function notation({ first, second }: Question): Notation {
 }
 
 const questions = terms.flatMap(first => terms
-  .filter(second => (first.radicand !== 1 || second.radicand !== 1) && square(first) !== square(second))
+  .filter(second => first.radicand !== second.radicand)
   .map(second => ({ first, second })));
-const byText = new Map(questions.map(question => [notationText(notation(question)), question]));
 const within = (value: number, { min, max }: Range) => min <= value && value <= max;
 const list = (limits: Limits) => questions.filter(question =>
   (limits.form === "any" || form(question) === limits.form)
@@ -52,9 +51,25 @@ const list = (limits: Limits) => questions.filter(question =>
 const answerOf = (value: string): Answer => ({ parts: [{ name: "answer", kind: "signed-number", value }] });
 const answer = ({ first, second }: Question) => answerOf(String(square(first) - square(second)));
 
+function readTerm(text: string): Term | null {
+  if (/^[1-6]$/.test(text)) return { coefficient: Number(text), radicand: 1 };
+  const root = /^(?:([2-4]) )?√\(([23567])\)$/.exec(text);
+  return root ? { coefficient: Number(root[1] ?? 1), radicand: Number(root[2]) } : null;
+}
+
+function readQuestion(text: string): Question | null {
+  const brackets = /^\((.+?) ([+−]) (.+?)\) \(\1 ([+−]) \3\)$/.exec(text);
+  if (!brackets) return null;
+  const [, left, firstSign, right, secondSign] = brackets;
+  const first = readTerm(left), second = readTerm(right);
+  if (!first || !second || first.radicand === second.radicand || firstSign === secondSign) return null;
+  const firstSquareIsOdd = (first.coefficient ** 2 * first.radicand) % 2 === 1;
+  return (firstSign === "+") === firstSquareIsOdd ? { first, second } : null;
+}
+
 export const radicalConjugates: Shape<Limits, Question> = {
   id: "rad.conjugate",
-  version: 1,
+  version: 2,
   answerKind: "signed-number",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, { form: [...forms, "any"] }), limits => list(limits).length),
   ...smallSpace({
@@ -79,8 +94,9 @@ export const radicalConjugates: Shape<Limits, Question> = {
   },
   solveAgain(rows) {
     const text = expressionOf(rows);
-    const question = text ? byText.get(text) : undefined;
-    if (!text || !question) return null;
+    if (!text) return null;
+    const question = readQuestion(text);
+    if (!question) return null;
     const value = readRadicalExpression(text.replaceAll("−", "-").replaceAll("√", "sqrt").replaceAll(" ", "").replace(/(\d)(?=sqrt)/g, "$1×"));
     return value === null ? null : { question, answer: answerOf(value) };
   },

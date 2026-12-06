@@ -26,15 +26,16 @@ function read(input: Rows) {
   const found = /^\((.+?)([+-])(.+?)\)\(\1([+-])\3\)$/.exec(text?.replaceAll(" ", "").replaceAll("−", "-").replaceAll("√", "sqrt") ?? "");
   if (!text || !found) return null;
   const [, a, sign, b, otherSign] = found;
-  const rootCount = Number(a.includes("sqrt")) + Number(b.includes("sqrt"));
-  if (rootCount === 0 || sign === otherSign || !terms.includes(a) || !terms.includes(b)) return null;
+  if (sign === otherSign || !terms.includes(a) || !terms.includes(b)) return null;
+  const radicand = (term: string) => term.includes("sqrt") ? term.at(-2) : "1";
+  const aRadicand = radicand(a), bRadicand = radicand(b);
+  if (aRadicand === bRadicand) return null;
   if (text !== expressionIn(rows(a, b))) return null;
   const x = magnitude(a), y = magnitude(b);
   const value = Math.round((x + y) * (x - y));
-  if (value === 0) return null;
   return {
     answer: { parts: [{ name: "answer", kind: "signed-number" as const, value: String(value) }] },
-    features: { form: rootCount === 2 ? "two-roots" : "one-root", firstCoefficient: Number(/^\d/.exec(a)?.[0] ?? 1), secondCoefficient: Number(/^\d/.exec(b)?.[0] ?? 1) },
+    features: { form: aRadicand !== "1" && bRadicand !== "1" ? "two-roots" : "one-root", firstCoefficient: Number(/^\d/.exec(a)?.[0] ?? 1), secondCoefficient: Number(/^\d/.exec(b)?.[0] ?? 1) },
     widths: { answerCharacters: String(value).length },
     steps: [
       said(`${squaredWork(a)} - ${squaredWork(b)} = ${squared(a)} - ${squared(b)}`),
@@ -78,5 +79,10 @@ export const radicalConjugatesFacts: ShapeRegistration = {
   refusedRows: [
     { name: "both brackets use plus", rows: line("(3 + √(2)) (3 + √(2))") },
     { name: "different root in each bracket", rows: line("(3 + √(2)) (3 − √(3))") },
+    { name: "like radicals in each bracket", rows: rows("2sqrt(3)", "4sqrt(3)") },
+    { name: "brackets in the wrong order", rows: line("(3 − √(2)) (3 + √(2))") },
+    { name: "explicit unit root coefficient", rows: line("(3 + 1 √(2)) (3 − 1 √(2))") },
+    { name: "missing spaces around signs", rows: line("(3+√(2)) (3−√(2))") },
+    { name: "hyphen in place of a minus sign", rows: line("(3 + √(2)) (3 - √(2))") },
   ],
 };
