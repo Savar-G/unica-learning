@@ -121,6 +121,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
   "complex.imaginary-product": "square or multiply imaginary numbers such as (bi)^2 or (ai)(bi), whole answer",
   "complex.operations": "add, subtract or multiply two complex numbers a+bi, or divide one by another with a whole answer a+bi",
+  "rad.symmetric": "with x=p+sqrt(q) and y=p-sqrt(q), give x^2+y^2, (x-y)^2 or x^2y+xy^2, or 1/x+1/y, x/y+y/x or x^3+y^3, as a whole number or fraction",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "alg.substitute-exact": "replace the variable with the given value and evaluate the expression exactly",

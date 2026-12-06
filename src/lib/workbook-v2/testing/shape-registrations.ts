@@ -1,4 +1,5 @@
 import { complexOperationsFacts } from "./registrations/complex-operations";
+import { symmetricRootsFacts } from "./registrations/rad-symmetric";
 import { complexImaginaryProductFacts } from "./registrations/complex-imaginary-product";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
@@ -247,4 +248,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticSolveFacts,
   complexImaginaryProductFacts,
   complexOperationsFacts,
+  symmetricRootsFacts,
 ];
