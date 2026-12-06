@@ -74,15 +74,24 @@ async function liveReportLevels(db: SupabaseClient<Database>, bank: BankStore): 
 export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: BankStore): ReportPlanningStore {
   const table = () => db.from("assessment_v2_attempts");
   return {
-    async state({ childId, parentId, attemptId }) {
+    async state({ childId, parentId, attemptId, result }) {
+      const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
+        .eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1);
+      // Before R7 adds checkout_version, every saved setup uses the legacy path.
+      const pendingLegacy = async () => {
+        const versioned = await savedCards().or("checkout_version.is.null,checkout_version.neq.v2");
+        return versioned.error?.code === "42703" ? savedCards() : versioned;
+      };
       const [books, card, access] = await Promise.all([
-        db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).limit(1),
-        // Until checkout records a version, all saved card rows count as legacy enrolment, as in R2.
-        db.from("card_setups").select("id").eq("child_id", childId).eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1),
+        db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).order("generator", { ascending: false }).limit(1),
+        pendingLegacy(),
         childPlanAccess({ parentId, childId }, { db }),
       ]);
       if (books.error || card.error || access.reason === "read_failed") throw new Error("v2 report plan: enrolment read");
-      if (books.data.length > 0 || card.data.length > 0 || access.open) return { alreadyEnrolled: true, committed: null };
+      if (books.data[0]?.generator === "v2") return { enrolment: "v2-book", committed: null };
+      if (books.data.length > 0 || card.data.length > 0 || access.open) return { enrolment: "existing", committed: null };
+
+      if (result.status === "clear") return { enrolment: "none", committed: null };
 
       // level_id is the remaining part of this table's primary key for a single child.
       const { data: starts, error: startError } = await db.from("child_bank_state").select("level_id, start_sheet_id")
@@ -90,12 +99,12 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
         .neq("level_test_state", "passed").order("created_at").order("level_id").limit(1);
       if (startError) throw new Error("v2 report plan: start read");
       const [start] = starts;
-      if (!start?.start_sheet_id) return { alreadyEnrolled: false, committed: null };
+      if (!start?.start_sheet_id) return { enrolment: "none", committed: null };
 
       const { data, error } = await table().select("committed_start")
         .eq("id", attemptId).eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").maybeSingle();
       if (error || !data) throw new Error("v2 report plan: start decision read");
-      return { alreadyEnrolled: false, committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
+      return { enrolment: "none", committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
     },
     async planOnce({ attemptId, parentId, childId }, build, current = () => true) {
       const owned = () => table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
