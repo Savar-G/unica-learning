@@ -46,6 +46,7 @@ describe("the admin sidebar", () => {
     ["/admin/maya/abc", "calls"],
     ["/admin/emails/abc:report", "emails"],
     ["/admin/templates/add-within-10", "templates"],
+    ["/admin/bank/sheets/synth-review-t1-s1", "curriculum"],
     ["/admin/parent-dashboard", "preview"],
     ["/admin/dashboard?view=account", "preview"],
   ])("highlights the right item on %s", (path, key) => {
