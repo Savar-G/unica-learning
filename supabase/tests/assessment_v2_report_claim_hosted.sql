@@ -1,5 +1,5 @@
 -- The placement report email and the email-link claim (migrations 20261205204308_assessment_v2_report_claim and
--- 20261205231531_assessment_v2_report_claim_fixes, UNI-345, D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
+-- 20261205231531_assessment_v2_report_claim_fixes and 20261206010506_assessment_v2_report_claim_locks, UNI-345, D-349; rule IDs from docs/assessment-v2-claim.md). Run with a database owner after the migration, through the Supabase
 -- MCP `execute_sql` or the Management API (/v1/projects/cdjobwsyzndtltzfpyqa/database/query, Keychain token
 -- supabase-pagewise). It sends about ten records through the default global limit (20 in 10 minutes), so run it while
 -- few real report emails go. A pass is the error PROBE_OK: the final exception rolls back every change. It makes its own probe
@@ -12,15 +12,19 @@ declare
   u_gone uuid := gen_random_uuid();
   u_del uuid := gen_random_uuid();
   u_moved uuid := gen_random_uuid();
+  u_half uuid := gen_random_uuid();
+  u_replacement uuid := gen_random_uuid();
+  v_send_lock bigint := hashtext('unica.assessment_v2_report_email');
   e_new text;
   e_known text;
   e_full text;
   e_gone text;
   e_del text;
   e_moved text;
+  e_half text;
   k_child uuid := gen_random_uuid();
   a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid; a_open uuid;
-  a7 uuid; a8 uuid; a9 uuid; a10 uuid; a11 uuid;
+  a7 uuid; a8 uuid; a9 uuid; a10 uuid; a11 uuid; a12 uuid; a13 uuid;
   k_twin uuid := gen_random_uuid();
   v_old_send bigint;
   v_kids integer;
@@ -37,6 +41,8 @@ declare
   h8 text := md5('h8' || random()) || md5('h8x' || random());
   h9 text := md5('h9' || random()) || md5('h9x' || random());
   h10 text := md5('h10' || random()) || md5('h10x' || random());
+  h12 text := md5('h12' || random()) || md5('h12x' || random());
+  h13 text := md5('h13' || random()) || md5('h13x' || random());
   h11 text := md5('h11' || random()) || md5('h11x' || random());
   v_now timestamptz := now();
   v_until timestamptz := now() + interval '7 days';
@@ -53,6 +59,16 @@ begin
   e_gone := u_gone::text || '@example.invalid';
   e_del := u_del::text || '@example.invalid';
   e_moved := u_moved::text || '.moved@example.invalid';
+
+  e_half := u_half::text || '@example.invalid';
+
+  -- Round 2, finding 3. A fresh transaction has not run a send, so only the drop can acquire this lock.
+  if public.assessment_v2_drop_pending_claims_for_email(e_half) <> 0 then raise exception 'unexpected test email already used'; end if;
+  if not exists (
+    select 1 from pg_locks
+    where locktype = 'advisory' and pid = pg_backend_pid() and granted and mode = 'ExclusiveLock'
+      and classid = ((v_send_lock >> 32) & 4294967295)::oid and objid = (v_send_lock & 4294967295)::oid and objsubid = 1
+  ) then raise exception 'deletion did not acquire the report send lock'; end if;
 
   -- RC-1: service role only, for every new function and both new tables.
   foreach f in array array[
@@ -80,7 +96,8 @@ begin
   end;
   insert into public.email_sends (kind, outcome) values ('assessment_v2_resume_link', 'sent'), ('signup_welcome', 'sent');
 
-  insert into auth.users (id, email) values (u_new, e_new), (u_known, e_known), (u_full, e_full), (u_gone, e_gone);
+  insert into auth.users (id, email, email_confirmed_at)
+    values (u_new, e_new, v_now), (u_known, e_known, v_now), (u_full, e_full, v_now), (u_gone, e_gone, v_now);
   insert into public.parents (id, name, email, postal) values (u_known, 'Probe known', e_known, null), (u_full, 'Probe full', e_full, null);
   insert into public.children (id, parent_id, first_name, grade, province) values (k_child, u_known, 'Probe Kid', 4, 'BC');
 
@@ -143,7 +160,7 @@ begin
   if v_text <> 'recorded' then raise exception 'a2 record answered %', v_text; end if;
 
   -- RC-8: the link claims only for the account of its own email.
-  v_json := public.assessment_v2_claim_by_link(h1c, u_new, 'someone.else@example.invalid', v_now, 5, null, 'Probe Parent');
+  v_json := public.assessment_v2_claim_by_link(h1c, u_known, e_new, v_now, 5, null, 'Probe Parent');
   if v_json->>'status' <> 'email_mismatch' then raise exception 'other email answered %', v_json; end if;
   -- RC-10: a new account needs the parent's name; nothing is written without it.
   v_json := public.assessment_v2_claim_by_link(h1c, u_new, e_new, v_now, 5, null, null);
@@ -285,6 +302,50 @@ begin
   v_json := public.assessment_v2_claim_by_link(h11, u_known, e_known, v_now, 5, null, null);
   if v_json->>'status' <> 'claimed' or (select first_name from public.children where id = (v_json->>'childId')::uuid) <> 'Probe Seven' then
     raise exception 'no match answered %', v_json;
+  end if;
+
+  -- Round 2, findings 1 and 6. The live Auth address decides. A stale caller value cannot save or close a link.
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('12' || random()) || md5('12x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a12;
+  v_text := public.assessment_v2_record_report_claim(a12, v_now, e_known, 'Probe Moved', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h12, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a12 record answered %', v_text; end if;
+  select count(*) into v_kids from public.children where parent_id = u_known;
+  update auth.users set email = 'new.' || e_known where id = u_known;
+  v_json := public.assessment_v2_claim_by_link(h12, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'email_mismatch'
+    or (select count(*) from public.children where parent_id = u_known) <> v_kids
+    or (select parent_id from public.assessment_v2_attempts where id = a12) is not null
+    or not exists (select 1 from public.assessment_v2_pending_claims where attempt_id = a12 and closed_at is null and email = e_known) then
+    raise exception 'a claim with a stale Auth address wrote or answered %', v_json;
+  end if;
+  v_json := public.assessment_v2_claim_by_link(h12, null, '', v_now, 0);
+  if v_json is distinct from '{"status":"recipient","userId":null}'::jsonb then raise exception 'the stale parent address returned %', v_json; end if;
+  v_text := public.assessment_v2_record_report_claim(a12, v_now, 'new.' || e_known, 'Probe Moved', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h12, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'new address record answered %', v_text; end if;
+  v_json := public.assessment_v2_claim_by_link(h12, null, '', v_now, 0);
+  if v_json->>'status' <> 'recipient' or (v_json->>'userId')::uuid is distinct from u_known then
+    raise exception 'the moved Auth address returned %', v_json;
+  end if;
+  v_json := public.assessment_v2_claim_by_link(h12, u_known, e_known, v_now, 5, null, null);
+  if v_json->>'status' <> 'claimed' then raise exception 'a stale advisory address refused the current owner: %', v_json; end if;
+
+  -- Round 2, finding 2. Retire an unconfirmed half signup, leave the link open, and save only for its confirmed replacement.
+  insert into auth.users (id, email) values (u_half, e_half);
+  insert into public.assessment_v2_attempts (access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, resume_until, completed_at, result)
+    values (md5('13' || random()) || md5('13x' || random()), 'completed', 4, 1, 'probe', '{}', '[]', v_now, v_now, '{"status":"probe"}') returning id into a13;
+  v_text := public.assessment_v2_record_report_claim(a13, v_now, e_half, 'Probe Half', 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', h13, v_until, 3, 1000, 10);
+  if v_text <> 'recorded' then raise exception 'a13 record answered %', v_text; end if;
+  v_json := public.assessment_v2_claim_by_link(h13, u_half, e_half, v_now, 5, null, 'Probe Half', 1000);
+  if v_json->>'status' <> 'replace_user' or exists (select 1 from auth.users where id = u_half)
+    or exists (select 1 from public.parents where id = u_half)
+    or not exists (select 1 from public.assessment_v2_pending_claims where attempt_id = a13 and closed_at is null) then
+    raise exception 'the unconfirmed Auth user was not retired with the link open: %', v_json;
+  end if;
+  insert into auth.users (id, email, email_confirmed_at, encrypted_password) values (u_replacement, e_half, v_now, 'unused-probe-password');
+  v_json := public.assessment_v2_claim_by_link(h13, u_replacement, e_half, v_now, 5, null, 'Probe Parent', 1000);
+  if v_json->>'status' <> 'claimed' or not exists (select 1 from auth.users where id = u_replacement and encrypted_password is null)
+    or (select parent_id from public.assessment_v2_attempts where id = a13) is distinct from u_replacement then
+    raise exception 'confirmed half signup did not keep its id and clear its original password: %', v_json;
   end if;
 
   -- RC-2: the table refuses an open row without its answers and a closed row with personal data.

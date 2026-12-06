@@ -2,7 +2,7 @@
 // the child's first name, then one link. A signed-out parent gets the one-time link that saves the report to an account
 // (/start/save); a signed-in parent gets a plain link to the report in their account. The send log keeps no copy of
 // either (assessment_v2_report is a secret send kind). No server imports beyond node:crypto, so the copy is tested alone.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { reportPathOf } from "./test-client";
@@ -22,9 +22,11 @@ export function reportLinkExpiresAt(nowMs: number, startedAt: string): string {
   return new Date(Math.min(nowMs + REPORT_LINK_DAYS * DAY_MS, Date.parse(startedAt) + V2_UNCLAIMED_RETENTION_DAYS * DAY_MS)).toISOString();
 }
 
-/** A new claim link token and its SHA-256 hash: 32 random bytes, never the attempt token. */
-export function newClaimLinkToken(): { token: string; hash: string } {
-  const token = randomBytes(32).toString("base64url");
+/** Resends to the same inbox use the same token. The database stores its SHA-256 hash. */
+export function reportClaimLinkToken(secret: string, attemptId: string, email: string): { token: string; hash: string } {
+  const token = createHmac("sha256", secret)
+    .update(JSON.stringify(["unica.assessment-v2.report-claim.v1", attemptId, email]))
+    .digest("base64url");
   return { token, hash: createHash("sha256").update(token).digest("hex") };
 }
 

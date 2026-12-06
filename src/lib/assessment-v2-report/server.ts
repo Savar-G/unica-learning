@@ -163,13 +163,13 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
 /**
  * UNI-345: the report before any account, for the holder of the attempt token. Only a completed, unclaimed attempt with
  * an open pending claim is shown, with the child's facts from that row (no postal code, no time zone: the date reads in
- * Pacific time). A claimed attempt answers `saved` (the screen then says to sign in). A wrong token, an unfinished test or
- * no open row is not_found. The view never holds the flags.
+ * Pacific time). A claimed attempt answers `saved`. A completed attempt with no open row answers `needs_send`.
+ * A wrong token or an unfinished test answers `not_found`. The view never holds the flags.
  */
 /** The child's facts the token view shows. */
 export type V2TokenChildFacts = Pick<OpenPendingClaim, "firstName" | "province" | "country" | "subdivision">;
 
-export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" } | { status: "not_found" } | { status: "unavailable" };
+export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" | "needs_send" | "not_found" } | { status: "unavailable" };
 
 export interface V2TokenReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
@@ -188,7 +188,7 @@ export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTit
   if (attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
   if (attempt.parentId !== null) return { status: "saved" };
   const pending = await pendingReader(attempt.id);
-  if (!pending) return NOT_FOUND;
+  if (!pending) return { status: "needs_send" };
   const child: V2ReportChild = { firstName: childNameOf(pending.firstName), province: pending.province, country: pending.country, subdivision: pending.subdivision, postal: null, timeZone: null };
   return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, false) };
 }

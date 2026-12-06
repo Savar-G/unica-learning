@@ -713,13 +713,13 @@ describe("buildV2ReportFromStore", () => {
       expect(JSON.stringify(loaded.view)).not.toContain("priya@family.ca");
     });
 
-    it("answers saved once an account holds the test, and not_found for a wrong token, an unfinished test or no open row", async () => {
+    it("distinguishes a saved test, one still needing a send, and a test the token cannot open", async () => {
       const base = await unclaimed();
       const load = (over: Partial<Parameters<typeof buildV2TokenReport>[0]> = {}) =>
         buildV2TokenReport({ attemptStore: base.store, bankStore: bank, pendingReader: base.pendingReader, attemptId: base.id, token: base.token, ...over });
       expect(await load({ token: generateAttemptToken() })).toEqual({ status: "not_found" });
       expect(await load({ token: null })).toEqual({ status: "not_found" });
-      expect(await load({ pendingReader: async () => null })).toEqual({ status: "not_found" });
+      expect(await load({ pendingReader: async () => null })).toEqual({ status: "needs_send" });
       const row = base.store.attempts.get(base.id)!;
       base.store.attempts.set(base.id, { ...row, status: "in_progress" });
       expect(await load()).toEqual({ status: "not_found" });

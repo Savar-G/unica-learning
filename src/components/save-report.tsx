@@ -26,23 +26,25 @@ export function SaveReport() {
   const [state, setState] = useState<State>({ step: "reading" });
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const started = useRef(false);
+  const linkToken = useRef<string | null | undefined>(undefined);
 
   /** Reads what the link will save; `error` is the refusal of the press that led here, if any. */
   const read = async (error: LinkPageError | null) => {
-    const token = saveLinkTokenOf(window.location.hash);
+    const token = linkToken.current;
     if (!token) return setState({ step: "page", page: { kind: "unknown" }, error: null });
     const answer = await readSaveLink(token);
     setState(answer ? { step: "page", page: answer.page, error } : { step: "read_failed" });
   };
   const onRoot = (node: HTMLDivElement | null) => {
-    if (!node || started.current) return;
-    started.current = true;
+    if (!node || linkToken.current !== undefined) return;
+    const { hash, pathname, search } = window.location;
+    linkToken.current = saveLinkTokenOf(hash);
+    if (hash) window.history.replaceState(window.history.state, "", pathname + search);
     void read(null);
   };
 
   const press = async (page: Extract<ClaimLinkPage, { kind: "open" }>) => {
-    const token = saveLinkTokenOf(window.location.hash);
+    const token = linkToken.current;
     if (busy || !token) return;
     // The name rule of the database (characters as Postgres counts them), before any request.
     if (page.needsName && !parentNameOf(name)) return setState({ step: "page", page, error: "name_required" });
@@ -55,7 +57,7 @@ export function SaveReport() {
 
   const signOutThen = async (then: string) => {
     if (!(await mayActAsParent())) return;
-    await browserClient().auth.signOut();
+    await browserClient().auth.signOut({ scope: "local" });
     window.location.assign(then);
   };
 

@@ -9,6 +9,16 @@ export function decodedRoute(value: string): string {
 }
 export function scanRoute(value: string): boolean { return /\/(?:account\/+scan|api\/+account\/+scans)(?=\/|[?#\s"']|$)/i.test(decodedRoute(value)); }
 export function adminRoute(value: string): boolean { return /\/(?:api\/+)?admin(?=\/|[?#\s"']|$)/i.test(decodedRoute(value)); }
+/** A saved report link carries its credential in the fragment. */
+export function isReportSavePath(value: string): boolean {
+  try {
+    const { pathname } = new URL(value, "https://unicalearning.com");
+    return /^\/+start\/+save\/*$/i.test(decodedRoute(pathname));
+  } catch {
+    return false;
+  }
+}
+
 const QR_PAGE = /^(\/+tutor\/p\/)[^/]+/i;
 
 /**

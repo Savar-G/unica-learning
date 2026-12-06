@@ -38,6 +38,7 @@ export async function readTokenReportRoute(request: Request, id: string, gate: V
   if (!isAttemptId(id)) return notFound();
   const loaded = await load(id, attemptTokenOf(request.headers));
   if (loaded.status === "found") return v2Json({ status: "found", view: loaded.view });
+  if (loaded.status === "needs_send") return v2Json({ status: "needs_send", message: "Send the email again to open the report." });
   if (loaded.status === "saved") return v2Json({ status: "saved", message: "This report is saved to an account. Sign in to see it." });
   if (loaded.status === "unavailable") return v2Json({ error: "store_failed", message: "The report cannot be shown right now." }, 503);
   return notFound();

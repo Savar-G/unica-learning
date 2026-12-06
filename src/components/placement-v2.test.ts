@@ -38,6 +38,7 @@ let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
 let forms: Form[];
 /** The server's next answers to a report send, in order; with none left, the report is recorded and emailed. */
 let claims: ((call: Call) => Promise<Response> | Response)[];
+let reportReads: Response[];
 
 /** The report the token view answers (a minimal view: the report card draws it without levels or gaps). */
 const REPORT_VIEW = {
@@ -53,6 +54,7 @@ const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n 
 function server() {
   calls = [];
   claims = [];
+  reportReads = [];
   answers = [];
   reads = [];
   forms = [];
@@ -66,7 +68,7 @@ function server() {
       return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
-    if (url.endsWith("/report") && call.method === "GET") return json({ status: "found", view: REPORT_VIEW });
+    if (url.endsWith("/report") && call.method === "GET") return reportReads.shift() ?? json({ status: "found", view: REPORT_VIEW });
     if (url.endsWith("/report")) {
       const next = claims.shift();
       if (next) return next(call);
@@ -740,14 +742,15 @@ describe("the parent after the test (UNI-345)", () => {
     })]);
     // The report is read by the token in the header, never in the address.
     expect(calls.filter((c) => c.method === "GET" && c.url.endsWith("/report"))).toEqual([expect.objectContaining({ url: `/api/assessment-v2/attempts/${ID}/report`, auth: `Bearer ${TOKEN}` })]);
-    expect(banner()).toBe("Placement report readyAsha's report is below. A copy is in your inbox too.");
+    expect(banner()).toBe("Placement report readyAsha's report is below. We sent a copy by email.");
     expect(host.querySelector("#rpt-level")?.textContent).toBe(REPORT_VIEW.headline);
     expect(window.location.search).not.toContain(TOKEN);
     expect(nav.push).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["failed", "We could not send the email. If an earlier email came, its link no longer works. Try again in a few minutes."],
+    ["sending", "We are sending a copy by email."],
+    ["failed", "We could not send the email. Try again in a few minutes."],
     ["rate_limited", "We could not send the email right now. Try again in a few minutes."],
     ["refused", "We could not send the email right now. Try again in a few minutes."],
   ])("RC-21, finding 8: shows the report when the send answered %s, says the email could not go, and offers to send it again", async (email, line) => {
@@ -763,9 +766,39 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Send the email again →");
     expect(claimCalls()).toHaveLength(2);
     expect(claimCalls()[1].body).toEqual(claimCalls()[0].body);
-    expect(banner()).toContain("A copy is in your inbox too.");
+    expect(banner()).toContain("We sent a copy by email.");
     expect(buttons().some((b) => b.textContent === "Send the email again →")).toBe(false);
   });
+
+  const postOutcomes = ["rate_limited", "refused", "failed", "sent", "sending"] as const;
+  const readOutcomes = ["found", "needs_send", "unavailable", "saved"] as const;
+  it.each(postOutcomes.flatMap((email) => readOutcomes.map((read) => ({ email, read }))))(
+    "offers working actions after a $email send and a $read report read", async ({ email, read }) => {
+      await finishTest();
+      await toGoals();
+      const reportRead = {
+        found: () => json({ status: "found", view: REPORT_VIEW }),
+        needs_send: () => json({ status: "needs_send", message: "Send the email again to open the report." }),
+        unavailable: () => json({ error: "store_failed", message: "The report cannot be shown right now." }, 503),
+        saved: () => json({ status: "saved", message: "This report is saved to an account. Sign in to see it." }),
+      };
+      claims.push(() => json({ path: "link", attemptId: ID, email, view: null }), () => json({ path: "link", attemptId: ID, email: "sent", view: REPORT_VIEW }));
+      reportReads.push(reportRead[read]());
+      await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+
+      const hasButton = (label: string) => buttons().some((b) => b.textContent === label);
+      expect(hasButton("Show the report →")).toBe(read === "unavailable");
+      const canResend = read !== "saved" && (read !== "found" || email !== "sent");
+      expect(hasButton("Send the email again →")).toBe(canResend);
+      if (read === "found") expect(banner()).toContain("Placement report ready");
+      if (read === "saved") expect(host.querySelector('a[href^="/sign-in?next="]')).not.toBeNull();
+      if (canResend) {
+        await click("Send the email again →");
+        expect(claimCalls()).toHaveLength(2);
+        expect(banner()).toContain("We sent a copy by email.");
+      }
+    },
+  );
 
   // Review finding 3: the server refused because another tab signed in or out; only a reload shows the right destination.
   it("asks for a reload when the send answers session_changed, and sends nothing more", async () => {

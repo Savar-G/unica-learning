@@ -24,10 +24,14 @@ import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
 export const CLAIM_FAILED = "Something went wrong, and the report is not sent yet. Press the button to try again.";
-export const REPORT_READ_FAILED = "The report is sent, but it did not open here. Press the button to try again.";
+export const REPORT_READ_FAILED = "The report did not open here. Try again.";
 const FIRST_NAME_MAX = 40;
 /** Email outcomes after which the report screen offers to send the email again. */
-const EMAIL_RETRY: ReadonlySet<ReportEmailState> = new Set(["failed", "rate_limited", "refused"]);
+const EMAIL_RETRY: ReadonlySet<ReportEmailState> = new Set(["sending", "failed", "rate_limited", "refused"]);
+
+type ReportDisplay =
+  | { kind: "ready"; view: V2ReportView }
+  | { kind: "saved" | "needs_send" | "retry" };
 
 type Draft = { [K in GoalKey]: ChildGoals[K] | null };
 const NO_GOALS: Draft = { goal: null, feeling: null, help: null };
@@ -59,7 +63,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   /** The goal answers of the last send, for "Send the email again". */
   const [sentGoals, setSentGoals] = useState<ChildGoals | null>(null);
   /** After the link path's send: the email's outcome, and the report once the token view read it. */
-  const [sent, setSent] = useState<{ email: ReportEmailState; view: V2ReportView | null } | null>(null);
+  const [sent, setSent] = useState<{ email: ReportEmailState; report: ReportDisplay } | null>(null);
 
   const kept = name?.trim() || null;
   const childName = kept ?? typedName.trim();
@@ -71,10 +75,17 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   const show = async (email: ReportEmailState) => {
     const read = await readTokenReport({ attemptId: attempt.attemptId, token });
     setSaving(false);
-    if (read.ok && read.body.status === "found") return setSent({ email, view: read.body.view });
-    setSent({ email, view: null });
-    const saved = read.ok && read.body.status === "saved" ? read.body.message : null;
-    setError(saved ?? (read.ok ? null : read.message) ?? REPORT_READ_FAILED);
+    if (read.ok) {
+      const reply = read.body;
+      if (reply.status === "found") return setSent({ email, report: { kind: "ready", view: reply.view } });
+      if (reply.status === "saved" || reply.status === "needs_send") {
+        setSent({ email, report: { kind: reply.status } });
+        setError(reply.message);
+        return;
+      }
+    }
+    setSent({ email, report: { kind: "retry" } });
+    setError((read.ok ? null : read.message) ?? REPORT_READ_FAILED);
   };
 
   /** The one send: the first name, the region and the answers, and the destination the card showed. */
@@ -89,7 +100,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
       if (reply.path === "account") return router.push(reportReadyPath(attempt.attemptId));
       if (!reply.view) return show(reply.email);
       setSaving(false);
-      return setSent({ email: reply.email, view: reply.view });
+      return setSent({ email: reply.email, report: { kind: "ready", view: reply.view } });
     }
     setSaving(false);
     setStale(done.error === "session_changed");
@@ -98,25 +109,38 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   const reload = <button type="button" className="pv2-btn" onClick={() => window.location.reload()}>Reload the page →</button>;
 
   if (sent) {
+    const { report, email } = sent;
+    const resend = sentGoals && (stale ? reload : (
+      <button type="button" className="pv2-btn" disabled={saving} onClick={() => void save(sentGoals)}>Send the email again →</button>
+    ));
     return (
       <>
         <DeskTop />
         <main className="pv2-desk-main pv2-report-main">
-          {sent.view ? (
+          {report.kind === "ready" ? (
             <>
-              <V2ReportReady childName={sent.view.childName} inbox={sent.email} />
-              {(error || EMAIL_RETRY.has(sent.email)) && sentGoals && (
+              <V2ReportReady childName={report.view.childName} inbox={email} />
+              {(error || EMAIL_RETRY.has(email)) && resend && (
                 <div className="pv2-ask pv2-resend">
                   {error && <p className="pv2-error" role="alert">{error}</p>}
-                  {stale ? reload : <button type="button" className="pv2-btn" disabled={saving} onClick={() => void save(sentGoals)}>Send the email again →</button>}
+                  {resend}
                 </div>
               )}
-              <V2ReportCard view={sent.view} />
+              <V2ReportCard view={report.view} />
             </>
           ) : (
             <div className="pv2-ask">
               {error && <p className="pv2-error" role="alert">{error}</p>}
-              <button type="button" className="pv2-btn" disabled={saving} onClick={() => { setSaving(true); setError(null); void show(sent.email); }}>Show the report →</button>
+              {report.kind === "saved" ? (
+                <Link className="pv2-btn" href={`/sign-in?next=${encodeURIComponent(reportPathOf(attempt.attemptId))}`}>Sign in →</Link>
+              ) : (
+                <>
+                  {report.kind === "retry" && !stale && (
+                    <button type="button" className="pv2-btn" disabled={saving} onClick={() => { setSaving(true); setError(null); void show(email); }}>Show the report →</button>
+                  )}
+                  {resend}
+                </>
+              )}
             </div>
           )}
         </main>

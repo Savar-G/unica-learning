@@ -20,7 +20,7 @@
 // Pure apart from getAdTags and its browser helpers: createAdTags takes its browser parts, so tests use fakes.
 import { getConsent, subscribeConsent, type ConsentState } from "@/lib/consent";
 import { PLANS } from "@/lib/site";
-import { CHILD_PAGES, redactPathTokens } from "@/lib/url-tokens";
+import { CHILD_PAGES, isReportSavePath, redactPathTokens } from "@/lib/url-tokens";
 
 export interface AdConfig {
   metaPixelId: string | null;
@@ -64,7 +64,7 @@ export function adsBlockedPath(path: string): boolean {
   let p: string;
   try { p = decodeURIComponent(path); } catch { return true; }
   p = p.replace(/\/{2,}/g, "/");
-  return CHILD_PAGES.test(p) || PRIVATE_PAGES.test(p);
+  return isReportSavePath(p) || CHILD_PAGES.test(p) || PRIVATE_PAGES.test(p);
 }
 
 // The only pages where Meta Pixel may run: fixed marketing and parent pages whose address holds no id. A resources guide

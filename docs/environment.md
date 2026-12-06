@@ -7,7 +7,7 @@ Complete reference for application, worker, and script environment variables. Co
 | Variable | Used by / Notes |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Server-only (`src/lib/supabase.ts`). Default to `src/lib/supabase-public.ts`. Override client defaults with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. |
-| `SUPABASE_SECRET_KEY` | Server-only (`src/lib/supabase-auth.ts`). Privileged writes for parent accounts and RPCs. Never sent to the browser. |
+| `SUPABASE_SECRET_KEY` | Server-only (`src/lib/supabase-auth.ts`). Privileged writes for parent accounts and RPCs. Also keys the placement report link HMAC, scoped to its own purpose. Existing links keep working after key rotation until a new send replaces their stored hash. Never sent to the browser. |
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_ALLOW_INDEX` | Canonical URL for share cards and links; search indexing switch (`false` locally and on previews). |
 | `CRON_SECRET` | Protects `/api/keepalive`, `/api/reminders`, `/api/scan-marking`, `/api/child-deletions`, and workbook resume routes. Production and Preview. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Set by Vercel. Sent by internal follow-up requests (workbook run resume, report retry, first pages) to reach protected deployments. |

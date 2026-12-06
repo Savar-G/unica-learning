@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BC, GOALS, reportClaimEnv } from "@/lib/assessment-v2-attempt/report-claim.fixtures";
 import {
   createSession, deleteFamily, FAMILY_BUCKETS, storedTest, withFamilyCardOperation,
   type AnonymousTestCopy, type FamilyCopyStore, type FamilyDeletionStore, type ImageEntry,
@@ -253,6 +254,45 @@ describe("delete a frozen family", () => {
     s.pendingClaims.clear();
     await deleteFamily(s.store, "family");
     expect(s.pendingClaims.size).toBe(0);
+  });
+  it.each(["parent", "auth"])("RC-15: deletion waits for a send already past the %s address fence", async (address) => {
+    const passedFence = Promise.withResolvers<void>();
+    const insert = Promise.withResolvers<void>();
+    const dropStarted = Promise.withResolvers<void>();
+    const env = reportClaimEnv({ beforeRecord: () => { passedFence.resolve(); return insert.promise; } });
+    const email = "family.new@example.ca";
+    const parentId = env.addParent(address === "parent" ? email : "family@example.ca");
+    if (address === "auth") env.reports.authEmails.set(parentId, email);
+    const { id: attemptId } = env.seed();
+    const request = {
+      attemptId, email, firstName: "Asha", province: "BC" as const, ...BC, goals: GOALS,
+      now: new Date(env.clock.now).toISOString(), linkExpiresAt: new Date(env.clock.now + 60_000).toISOString(),
+      linkTokenHash: "e".repeat(64), limits: { maxSends: 3, globalMax: 20, windowMinutes: 10 },
+    };
+    const sending = env.reports.record(request);
+    await passedFence.promise;
+
+    // The committed deletion queue precedes the worker. Give both drops a chance to run before the send inserts.
+    env.reports.deletions.add(parentId);
+    const s = system(1);
+    let drops = 0;
+    s.store.dropPendingClaims = async () => {
+      dropStarted.resolve();
+      const count = await env.reports.dropForEmail(email);
+      drops += 1;
+      return count;
+    };
+    const deleting = deleteFamily(s.store, "family");
+    await dropStarted.promise;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const earlyDrops = drops;
+    insert.resolve();
+    expect(await sending).toBe("recorded");
+    await deleting;
+    expect(earlyDrops).toBe(0);
+    expect(drops).toBe(2);
+    expect(await env.reports.openClaim(attemptId)).toBeNull();
+    expect(await env.reports.record(request)).toBe("unavailable");
   });
   it("retries Auth after Storage is empty without losing the request", async () => {
     const s = system(203);

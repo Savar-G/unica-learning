@@ -4,7 +4,7 @@
 //   * a signed-in parent with a confirmed email: the UNI-318 claim saves the test at once, then one report email goes to
 //     the account's email with a plain link, only after a `claimed` answer (a retried claim sends nothing);
 //   * anyone else: the pending claim is recorded first (assessment_v2_record_report_claim, with its limits), and only
-//     after `recorded` the report email goes to the typed address with a new one-time save link. The email and the
+//     after `recorded` the report email goes to the typed address with a one-time save link keyed to the destination. The email and the
 //     report this answer carries are built from the values this request recorded, never from a reread of the pending row
 //     (an overlapping send may have replaced it). The report shows on the screen whatever happened to the email.
 // The attempt token authorizes both. Logs hold only the outcome, never the address, the link or a token.
@@ -17,7 +17,7 @@ import { hasNul, isAttemptId } from "./http";
 import { legacyProvinceForRegion } from "./regions";
 import type { PendingProfile, ReportClaimStore } from "./report-claim-store";
 import {
-  V2_GLOBAL_REPORT_EMAIL_MAX, V2_GLOBAL_REPORT_WINDOW_MINUTES, V2_MAX_REPORT_EMAILS, accountReportUrl, newClaimLinkToken, reportEmail,
+  V2_GLOBAL_REPORT_EMAIL_MAX, V2_GLOBAL_REPORT_WINDOW_MINUTES, V2_MAX_REPORT_EMAILS, accountReportUrl, reportClaimLinkToken, reportEmail,
   reportLinkExpiresAt, saveLinkPath,
 } from "./report-email";
 import { emailAddress } from "./test-screen";
@@ -26,12 +26,9 @@ import { verifyAttemptToken } from "./token";
 export type ReportSendErrorCode = ClaimV2ErrorCode | "rate_limited" | "session_changed";
 export interface ReportSendError { ok: false; code: ReportSendErrorCode; status: number; message: string }
 
-/**
- * What the banner says about the email: sent, could not go (`failed`: the delivery failed after the send was recorded, so
- * an earlier email's link no longer works), held back by the limits or refused before anything was written
- * (`rate_limited`, `refused`), or none (a retried claim).
- */
-export type ReportEmailState = "sent" | "failed" | "rate_limited" | "refused" | "none";
+import type { ReportEmailState } from "./test-client";
+
+const EMAIL_RESPONSE_MS = 750;
 export type ReportSent =
   | { ok: true; path: "account"; attemptId: string; reportPath: string; email: ReportEmailState }
   | { ok: true; path: "link"; attemptId: string; email: ReportEmailState; view: V2ReportView | null };
@@ -49,7 +46,9 @@ export interface ReportSendDeps {
   tokenView(attemptId: string, token: string, child: ReportChildFacts): Promise<V2ReportView | null>;
   accountView(parentId: string, attemptId: string): Promise<V2ReportView | null>;
   now: () => number;
-  newLinkToken?: () => { token: string; hash: string };
+  linkSecret: string;
+  /** Keeps an unfinished transport alive after the route sends its response. */
+  afterResponse: (work: () => Promise<void>) => void;
   send: (message: EmailMessage) => Promise<SendResult>;
 }
 
@@ -90,12 +89,26 @@ function shownDestination(body: Record<string, unknown>): Shown | null {
   return typeof parentId === "string" && typeof email === "string" ? { kind: "account", parentId: parentId.toLowerCase(), email: email.trim().toLowerCase() } : null;
 }
 
-async function sendOne(send: ReportSendDeps["send"], message: EmailMessage): Promise<ReportEmailState> {
-  const result = await send(message);
-  if (result.status === "sent") return "sent";
-  // Only the outcome: the transport's error text can echo the address or the link with its token.
-  console.error("[assessment-v2] report email failed:", result.status);
-  return "failed";
+async function sendOne({ send, afterResponse }: ReportSendDeps, message: EmailMessage): Promise<ReportEmailState> {
+  const delivery = (async (): Promise<"sent" | "failed"> => {
+    try {
+      const result = await send(message);
+      if (result.status === "sent") return "sent";
+      // Only the outcome: transport errors can echo the address or token.
+      console.error("[assessment-v2] report email failed:", result.status);
+    } catch {
+      console.error("[assessment-v2] report email transport failed");
+    }
+    return "failed";
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise<"sending">((resolve) => {
+    timer = setTimeout(() => resolve("sending"), EMAIL_RESPONSE_MS);
+  });
+  const state = await Promise.race([delivery, wait]);
+  clearTimeout(timer);
+  if (state === "sending") afterResponse(async () => { await delivery; });
+  return state;
 }
 
 export async function sendAttemptReport(input: ReportSendInput): Promise<ReportSent | ReportSendError> {
@@ -123,7 +136,7 @@ async function accountPath(input: ReportSendInput, parentId: string, email: stri
   if (claimed.alreadyClaimed) return { ...base, email: "none" };
   const view = await input.accountView(parentId, claimed.attemptId);
   const message = reportEmail({ view, childName: null, url: accountReportUrl(input.origin, claimed.attemptId), kind: "account" });
-  const state = await sendOne(input.send, { sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...message, log: { kind: "assessment_v2_report", parentId, childId: claimed.childId } });
+  const state = await sendOne(input, { sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...message, log: { kind: "assessment_v2_report", parentId, childId: claimed.childId } });
   return { ...base, email: state };
 }
 
@@ -152,7 +165,7 @@ async function linkPath(input: ReportSendInput, fields: Record<string, unknown>)
   const child: ReportChildFacts = {
     firstName: parsed.child.firstName, province: legacyProvinceForRegion(parsed.region), country: parsed.region.country, subdivision: parsed.region.subdivision,
   };
-  const link = (input.newLinkToken ?? newClaimLinkToken)();
+  const link = reportClaimLinkToken(input.linkSecret, attempt.id, email);
   const recorded = await reportStore.record({
     attemptId: attempt.id, now, linkTokenHash: link.hash, linkExpiresAt: reportLinkExpiresAt(nowMs, attempt.startedAt),
     limits: { maxSends: V2_MAX_REPORT_EMAILS, globalMax: V2_GLOBAL_REPORT_EMAIL_MAX, windowMinutes: V2_GLOBAL_REPORT_WINDOW_MINUTES },
@@ -169,6 +182,6 @@ async function linkPath(input: ReportSendInput, fields: Record<string, unknown>)
   if (recorded === "rate_limited") return { ...shown, email: "rate_limited" };
   if (recorded === "unavailable") return { ...shown, email: "refused" };
   const message = reportEmail({ view, childName: child.firstName, url: `${input.origin}${saveLinkPath(link.token)}`, kind: "link" });
-  const state = await sendOne(input.send, { sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...message, log: { kind: "assessment_v2_report", parentId: null, childId: null } });
+  const state = await sendOne(input, { sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...message, log: { kind: "assessment_v2_report", parentId: null, childId: null } });
   return { ...shown, email: state };
 }

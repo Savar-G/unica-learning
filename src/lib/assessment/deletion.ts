@@ -90,9 +90,8 @@ export async function deleteFamily(store: FamilyDeletionStore, parentId: string)
   let images = 0;
   for (const bucket of FAMILY_BUCKETS) images += await removeDeletionImages(store, parentId, bucket);
   await store.renew();
-  // The addresses are read before Auth goes (the parent row and the Auth user are both gone after). The drop runs before
-  // Auth and again after it: a send recorded in between (assessment_v2_record_report_claim's deletion fence refuses it
-  // since migration 20261205231531; the second drop covers what no fence saw) cannot outlive the family.
+  // The worker's durable deletion fence is already committed. Each drop shares the report send lock, so a send that
+  // already passed the fence commits before the drop. Read the addresses before deleting Auth and drop again afterward.
   const emails = await store.familyEmails();
   await store.dropPendingClaims(emails);
   await store.removeAuth();

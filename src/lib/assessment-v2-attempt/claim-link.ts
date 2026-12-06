@@ -1,12 +1,9 @@
 // The emailed save link of the placement report (UNI-345, docs/assessment-v2-claim.md "The link"). The link is
 // /start/save#t=<token>: the token sits in the fragment, so it reaches no server log; the page posts it in a JSON body.
 // Reading the page changes nothing (claimLinkPage); only the button's same-origin post claims (redeemClaimLink). The
-// click checks the link first, so a dead link creates no Auth user; then it finds or makes the Auth user of the row's
-// email (made with the email confirmed and no password), takes the one finish of that user (claim_family_finish), gives
-// a half signup's Auth user (one with no parent row) a password nobody knows, and calls assessment_v2_claim_by_link,
-// which makes the parent row, chooses the child under the parent's lock, or refuses with nothing written. Only after a
-// claim does it sign this device in, and only as the very user id the claim used. Auth and the database sit behind
-// seams, so every rule is tested in memory.
+// click resolves the current Auth owner and holds that user's finish claim. The database retires an unconfirmed half
+// signup before any family exists for its id. The server creates a confirmed replacement, claims for that id, and
+// verifies the id again when signing this device in.
 import { randomUUID } from "node:crypto";
 import { MAX_CHILDREN } from "@/lib/account";
 import { hashToken } from "@/lib/sign-in-link";
@@ -27,11 +24,6 @@ export interface LinkAuth {
   signedIn(): Promise<LinkAuthUser | null>;
   /** Makes the Auth user of this email with the email confirmed and no password; "exists" when one already has it. */
   createConfirmedUser(email: string): Promise<LinkAuthUser | "exists" | null>;
-  /** The Auth user that has this email, or null. Never makes one. */
-  findUser(email: string): Promise<LinkAuthUser | null>;
-  userById(id: string): Promise<LinkAuthUser | null>;
-  /** A half signup (an Auth user with no family): a password nobody knows (it ends the user's sessions) and the email confirmed. */
-  lockHalfSignup(id: string): Promise<boolean>;
   takeFinish(id: string, claim: string): Promise<FinishHold>;
   releaseFinish(id: string, claim: string): Promise<void>;
   /** Signs this device out (only this device's session). */
@@ -54,20 +46,24 @@ export interface ClaimLinkDeps {
 export async function claimLinkPage(token: unknown, deps: ClaimLinkDeps): Promise<ClaimLinkPage> {
   const hash = hashToken(token);
   const link = hash ? await deps.store.linkByHash(hash) : null;
-  if (!link) return { kind: "unknown" };
+  if (!hash || !link) return { kind: "unknown" };
   const signed = await deps.auth.signedIn();
-  if (!link.open) {
+  if (link.open && Date.parse(link.open.linkExpiresAt) <= deps.now()) return { kind: "link_expired" };
+  const recipient = link.open ? await deps.store.recipientByLink(hash, new Date(deps.now()).toISOString()) : { status: "used" as const };
+  if (recipient.status === "link_expired") return { kind: "link_expired" };
+  if (recipient.status === "used") {
     const attempt = await deps.claimStore.readAttempt(link.attemptId);
-    const signedIn: SignedInHere = !signed ? "none" : attempt && attempt.parentId === signed.id ? "owner" : "other";
+    const signedIn: SignedInHere = !signed ? "none" : attempt?.parentId === signed.id ? "owner" : "other";
     return { kind: "used", attemptId: link.attemptId, signedIn };
   }
-  if (Date.parse(link.open.linkExpiresAt) <= deps.now()) return { kind: "link_expired" };
-  const family = await deps.store.familyByEmail(link.open.email);
+  if (recipient.status === "unavailable") throw new Error("assessment v2 link recipient unavailable");
+  if (recipient.status !== "recipient" || !link.open) return { kind: "unknown" };
+  const { userId } = recipient;
   return {
     kind: "open",
     firstName: link.open.firstName,
-    needsName: !family,
-    otherSignedIn: !!signed && signed.email.trim().toLowerCase() !== link.open.email,
+    needsName: !userId || !(await deps.store.parentExists(userId)),
+    otherSignedIn: !!signed && signed.id !== userId,
   };
 }
 
@@ -80,7 +76,8 @@ const REFUSAL_PAGE: Record<ClaimByLinkRefusal, LinkPageError> = {
 };
 
 export type LinkUse = { kind: "opened"; attemptId: string } | { kind: "refused"; error: LinkPageError };
-const refused = (error: LinkPageError): LinkUse => ({ kind: "refused", error });
+type LinkRefusal = Extract<LinkUse, { kind: "refused" }>;
+const refused = (error: LinkPageError): LinkRefusal => ({ kind: "refused", error });
 
 /**
  * Signs this device in as exactly `user` (the id the claim used), or not at all. The sign-in token is made for the
@@ -105,45 +102,56 @@ export async function redeemClaimLink({ token, name }: { token: unknown; name: u
   if (!link.open) return refused("used");
   if (Date.parse(link.open.linkExpiresAt) <= deps.now()) return refused("link_expired");
   const { email } = link.open;
-  const family = await deps.store.familyByEmail(email);
-  const parentName = family ? null : parentNameOf(name);
-  // Checked before any Auth user is made: a click without the name changes nothing.
-  if (!family && !parentName) return refused("name_required");
+  const readRecipient = () => deps.store.recipientByLink(hash, new Date(deps.now()).toISOString());
+  const resolved = await readRecipient();
+  if (resolved.status !== "recipient") return refused(resolved.status);
 
-  let user: LinkAuthUser | null;
-  let found = false;
-  if (family) {
-    user = await deps.auth.userById(family.parentId);
-  } else {
+  const parentName = parentNameOf(name);
+  if (!parentName && (!resolved.userId || !(await deps.store.parentExists(resolved.userId)))) return refused("name_required");
+
+  let userId = resolved.userId;
+  if (!userId) {
     const created = await deps.auth.createConfirmedUser(email);
-    found = created === "exists";
-    user = created === "exists" ? await deps.auth.findUser(email) : created;
+    if (created === "exists") {
+      const current = await readRecipient();
+      if (current.status !== "recipient") return refused(current.status);
+      userId = current.userId;
+    } else if (created) userId = created.id;
   }
-  if (!user) return refused("failed");
+  if (!userId) return refused("failed");
 
-  const claim = (deps.newClaimId ?? randomUUID)();
-  const held = await deps.auth.takeFinish(user.id, claim);
-  if (held === "busy") return refused("busy");
-  if (held === "failed") {
-    await deps.auth.releaseFinish(user.id, claim);
-    return refused("failed");
+  const claimAs = async (candidateId: string): Promise<ClaimByLinkResult | LinkRefusal> => {
+    const claim = (deps.newClaimId ?? randomUUID)();
+    const held = await deps.auth.takeFinish(candidateId, claim);
+    if (held === "busy") return refused("busy");
+    if (held === "failed") {
+      await deps.auth.releaseFinish(candidateId, claim);
+      return refused("failed");
+    }
+    try {
+      return await deps.store.claimByLink({
+        linkTokenHash: hash, userId: candidateId, userEmail: email, now: new Date(deps.now()).toISOString(), maxChildren: MAX_CHILDREN,
+        parentName, familyCap: LINK_FAMILY_CAP,
+      });
+    } finally {
+      if (held === "claimed") await deps.auth.releaseFinish(candidateId, claim);
+    }
+  };
+
+  let result = await claimAs(userId);
+  if ("status" in result && result.status === "replace_user") {
+    // The retired id is gone. If someone else took the address first, recheck it on the next press.
+    const replacement = await deps.auth.createConfirmedUser(email);
+    if (replacement === "exists") return refused("busy");
+    if (!replacement) return refused("failed");
+    userId = replacement.id;
+    result = await claimAs(userId);
   }
-  let result: ClaimByLinkResult;
-  try {
-    // Finish rule 2: an Auth user with no parent row (a half signup), whom someone else may have given a password, gets
-    // one nobody knows before a family is made. An existing parent found by the Auth address (its parent row holds an
-    // older address) is a family, not a half signup: its password stays. Checked under the finish claim.
-    if (found && held === "claimed" && !(await deps.store.parentExists(user.id)) && !(await deps.auth.lockHalfSignup(user.id))) return refused("failed");
-    result = await deps.store.claimByLink({
-      linkTokenHash: hash, userId: user.id, userEmail: user.email, now: new Date(deps.now()).toISOString(), maxChildren: MAX_CHILDREN,
-      parentName, familyCap: LINK_FAMILY_CAP,
-    });
-  } finally {
-    if (held === "claimed") await deps.auth.releaseFinish(user.id, claim);
-  }
+  if ("kind" in result) return result;
+  if (result.status === "replace_user") return refused("failed");
   if (result.status !== "claimed" && result.status !== "already_claimed_by_self") return refused(REFUSAL_PAGE[result.status]);
   const signed = await deps.auth.signedIn();
-  if (signed?.id !== user.id && !(await startSessionAs(deps.auth, user, signed !== null))) return refused("signin_failed");
+  if (signed?.id !== userId && !(await startSessionAs(deps.auth, { id: userId, email }, signed !== null))) return refused("signin_failed");
   return { kind: "opened", attemptId: result.attemptId };
 }
 
@@ -181,7 +189,7 @@ export async function claimLinkReadRoute(request: Request, gate: Gate, deps: () 
 
 /**
  * POST /api/assessment-v2/claim-link/use, with the gate and the deps passed in so it is tested without Next. A refused
- * click answers the reason (the page shows it in place, the token stays in its fragment); a claim answers the report's
+ * click answers the reason (the page shows it in place, with the token held in memory); a claim answers the report's
  * address under the banner. No answer, address or log line holds the token.
  */
 export async function claimLinkUseRoute(request: Request, gate: Gate, deps: () => ClaimLinkDeps | null): Promise<Response> {

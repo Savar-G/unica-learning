@@ -85,7 +85,7 @@ export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
 /** What the banner says about the report email (report-send.ts): sent, could not go, held back or refused, or none. */
-export type ReportEmailState = "sent" | "failed" | "rate_limited" | "refused" | "none";
+export type ReportEmailState = "sent" | "sending" | "failed" | "rate_limited" | "refused" | "none";
 export type SendReportReply =
   | { path: "account"; attemptId: string; reportPath: string; email: ReportEmailState }
   | { path: "link"; attemptId: string; email: ReportEmailState; view: V2ReportView | null };
@@ -106,7 +106,7 @@ export const reportBodyOf = (fields: ClaimFields, to: ReportDestination) =>
 export const sendReport = (ref: AttemptRef, fields: ClaimFields, to: ReportDestination) =>
   request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, to), token: ref.token });
 
-export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved"; message: string };
+export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved" | "needs_send"; message: string };
 
 /** The report before any account, by the attempt token in the header (never in the address). */
 export const readTokenReport = (ref: AttemptRef) => request<TokenReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "GET", token: ref.token });

@@ -3,7 +3,7 @@
 // address, a QR or sign-in token, or a query string. The SDK options (src/lib/sentry-options.ts) turn off what Sentry
 // would collect by itself (request bodies, cookies, headers, query strings, AI prompts and answers, database queries);
 // this file is the second line: it cleans every address and every free text before it leaves.
-import { CHILD_PAGES, mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
+import { CHILD_PAGES, isReportSavePath, mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 // Long opaque values: sign-in and unsubscribe tokens, API keys, Stripe secrets, JWTs. UUIDs stay: they are our own ids.
@@ -196,7 +196,7 @@ const NO_REPLAY = [CHILD_PAGES, /^\/+admin(\/|$)/i];
  * QR token. Reads encoded addresses as the analytics rules do.
  */
 export function replayAllowed(pathOrUrl: string): boolean {
-  if (mayCarryQrToken(pathOrUrl)) return false;
+  if (isReportSavePath(pathOrUrl) || mayCarryQrToken(pathOrUrl)) return false;
   let parsed: URL;
   try { parsed = new URL(pathOrUrl, "https://unicalearning.com"); } catch { return false; }
   // A replay keeps the full address of each page it saw (Sentry does not clean it), so a page whose address holds

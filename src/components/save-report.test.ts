@@ -56,7 +56,10 @@ const OPEN_NEW = { page: { kind: "open", firstName: "Asha", needsName: true, oth
 beforeEach(() => {
   server();
   assign = vi.fn();
-  vi.spyOn(window, "location", "get").mockImplementation(() => ({ hash: new URL(document.URL).hash, assign } as unknown as Location));
+  vi.spyOn(window, "location", "get").mockImplementation(() => {
+    const { hash, pathname, search } = new URL(document.URL);
+    return { hash, pathname, search, assign } as unknown as Location;
+  });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -77,6 +80,7 @@ describe("the save page in the browser", () => {
     answers.read.push(() => json(OPEN_NEW), () => json(OPEN_NEW));
     answers.use.push(() => json({ status: "refused", error: "busy" }), () => json({ status: "opened", path: `/account/report/${ATTEMPT}?ready=1` }));
     await open(`#t=${TOKEN}`);
+    expect(window.location.hash).toBe("");
     expect(host.querySelector("h1")?.textContent).toBe("Save Asha's report");
     await type("Priya");
     await submit();
@@ -86,6 +90,19 @@ describe("the save page in the browser", () => {
     expect(calls.map((c) => c.url)).toEqual(["/api/assessment-v2/claim-link/read", "/api/assessment-v2/claim-link/use", "/api/assessment-v2/claim-link/read", "/api/assessment-v2/claim-link/use"]);
     expect(calls.map((c) => c.body)).toEqual([{ t: TOKEN }, { t: TOKEN, name: "Priya" }, { t: TOKEN }, { t: TOKEN, name: "Priya" }]);
     expect(calls.every((c) => !c.url.includes(TOKEN))).toBe(true);
+  });
+
+  it("uses the displayed link even if the fragment changes before the button is pressed", async () => {
+    answers.read.push(() => json({ page: { ...OPEN_NEW.page, needsName: false } }));
+    answers.use.push(() => json({ status: "opened", path: `/account/report/${ATTEMPT}?ready=1` }));
+    await open(`#t=${TOKEN}`);
+    await act(async () => {
+      window.history.replaceState(null, "", `/start/save#t=${"B".repeat(43)}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(host.querySelector("h1")?.textContent).toBe("Save Asha's report");
+    await submit();
+    expect(calls.map((call) => call.body)).toEqual([{ t: TOKEN }, { t: TOKEN }]);
   });
 
   it("refuses a name too short in characters (as Postgres counts them) before any request", async () => {
@@ -117,6 +134,7 @@ describe("the save page in the browser", () => {
     await open(`#t=${TOKEN}`);
     await click("Sign out and sign in");
     expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(assign).toHaveBeenCalledWith(`/sign-in?next=${encodeURIComponent(`/account/report/${ATTEMPT}`)}`);
   });
 

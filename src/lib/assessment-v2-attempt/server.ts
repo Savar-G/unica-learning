@@ -1,5 +1,6 @@
 // The attempt service's server dependencies: the Supabase attempt store and the frozen bank, both with the secret key.
 import "server-only";
+import { after } from "next/server";
 import { randomInt } from "node:crypto";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
@@ -49,13 +50,16 @@ export function claimV2ServerDeps(): ClaimDeps | null {
 /** The deps of the report send (UNI-345), or null when the secret key is not set. */
 export function reportSendServerDeps(): ReportSendDeps | null {
   const db = adminClient();
-  if (!db) return null;
+  const linkSecret = process.env.SUPABASE_SECRET_KEY;
+  if (!db || !linkSecret) return null;
   return {
     claimStore: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
     reportStore: supabaseReportClaimStore(db),
     tokenView: async (attemptId, token, child) => { const loaded = await loadV2TokenReport(db, attemptId, token, child); return loaded.status === "found" ? loaded.view : null; },
     accountView: async (parentId, attemptId) => { const loaded = await loadV2ReportView(db, parentId, attemptId); return loaded.status === "found" ? loaded.report.view : null; },
     now: Date.now,
+    linkSecret,
+    afterResponse: after,
     send: (message) => sendEmail(message),
   };
 }

@@ -7,6 +7,7 @@ import { memoryReportClaimStore } from "./report-claim-store";
 import { generateAttemptToken, hashAttemptToken } from "./token";
 import type { AttemptV2Row } from "./types";
 
+export const LINK_SECRET = "test-report-claim-key";
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 export const T0 = Date.parse("2026-12-05T17:00:00.000Z");
@@ -15,11 +16,11 @@ export const BC = { country: "CA", subdivision: "BC" } as const;
 
 export interface AttemptSeed { status?: AttemptV2Row["status"]; startedAt?: string; resumeUntil?: string; parentId?: string | null; childId?: string | null }
 
-export function reportClaimEnv() {
+export function reportClaimEnv({ beforeRecord }: { beforeRecord?: () => Promise<void> } = {}) {
   const clock = { now: T0 };
   const attempts = memoryAssessmentV2Store();
   const claims = memoryClaimV2Store(attempts);
-  const reports = memoryReportClaimStore(attempts, claims, { clock: () => clock.now });
+  const reports = memoryReportClaimStore(attempts, claims, { clock: () => clock.now, beforeRecord });
   const seed = (s: AttemptSeed = {}) => {
     const id = randomUUID();
     const token = generateAttemptToken();
