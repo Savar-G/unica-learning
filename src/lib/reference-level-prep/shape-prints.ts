@@ -43,6 +43,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
   "frac.mul-div-review": "multiplication or division of two stacked proper fractions, answered in simplest form",
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
+  "frac.mixed-alternation": "mixed-number multiplication and division alternating on a row, with stacked fractions",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
   "frac.sub": "two ordered whole, proper-fraction or mixed operands with stacked fractions, subtracted to a nonnegative answer in simplest form",

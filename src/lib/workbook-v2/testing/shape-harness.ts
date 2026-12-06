@@ -311,7 +311,7 @@ class Harness {
   /** The list of a shape has each question inside the limits one time, and no other. */
   private checkList({ limits, json, count }: Space): void {
     if (!this.shape.list) {
-      if (this.shape.orderedRuns) this.tell("list", "a shape with rows in order has no list");
+      if (this.shape.orderedRuns && !this.shape.space) this.tell("list", "a shape with rows in order has neither a list nor an indexed space");
       return;
     }
     const keys = new Set<string>();
@@ -335,7 +335,8 @@ class Harness {
   /** Every run that a row can be, for some lengths. The builder chooses among them. */
   private checkOrderedRow({ limits, json, count }: Space): void {
     const asked = this.reg.ordered?.asked(limits) ?? false;
-    for (const items of new Set([1, Math.min(2, count), Math.ceil(count / 2), count])) {
+    const lengths = this.reg.ordered?.lengths?.(count) ?? [1, Math.min(2, count), Math.ceil(count / 2), count];
+    for (const items of new Set(lengths)) {
       const at = `orderedRuns(${json}, ${items})`;
       const runs = this.shape.orderedRuns?.(limits, items) ?? null;
       const before = canonicalJson(runs);

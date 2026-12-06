@@ -55,6 +55,7 @@ import { fractionMulDivReview } from "./fraction-mul-div-review";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { fractionAddSubReview } from "./fraction-add-sub-review";
+import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
@@ -110,6 +111,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionMulDivReview,
   reduce,
   reduceOnce,
+  fractionMixedAlternation,
   decimalPlaceName,
   decimalPlace,
   decimalToFraction,
