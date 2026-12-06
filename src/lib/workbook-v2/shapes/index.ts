@@ -109,6 +109,7 @@ import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
+import { polynomialDivision } from "./polynomial-division";
 
 export type { Item, Shape } from "./shape";
 
@@ -242,6 +243,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalRoot,
   commonBaseEquation,
   polynomialQuotient,
+  polynomialDivision,
   linearIntegral,
   quotientLimit,
   logarithmDomain,
