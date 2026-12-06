@@ -52,10 +52,12 @@ interface EmailCodeProps {
   onPassword?: () => void;
   /** False where the screen's heading keeps focus (the placement End screen, D12). */
   focusOnShow?: boolean;
+  /** "Email me a code" stays disabled until the email is valid (the placement parent steps, P2). */
+  requireValidEmail?: boolean;
 }
 
 /** Shared by normal sign-in and report save. The code is verified on the device that requested it. */
-export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true }: EmailCodeProps) {
+export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true, requireValidEmail = false }: EmailCodeProps) {
   const instanceId = useId();
   const id = allowNewAccount ? instanceId : "s";
   const hint = intro ?? "We email you a code. Enter it here to sign in. No password needed.";
@@ -66,6 +68,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const [busy, setBusy] = useState(false);
   const lastSent = useRef(0);
   const cleanEmail = email.trim().toLowerCase();
+  const canSend = !busy && (!requireValidEmail || EMAIL.test(cleanEmail));
   const codeInput = useRef<HTMLInputElement>(null);
   const focusCode = useCallback((node: HTMLInputElement | null) => { codeInput.current = node; node?.focus(); }, []);
   const emailInput = useRef<HTMLInputElement>(null);
@@ -171,7 +174,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
         <span className="hint" id={`${id}-hint`}>{hint}</span>
         {emailBad && <span className="err" id={`${id}-email-error`}>Enter a valid email.</span>}
       </div>
-      <button className="btn" type="submit" disabled={busy} aria-busy={busy}>{busy ? <span className="spin" aria-label="Saving" /> : <>Email me a code <span className="arr">→</span></>}</button>
+      <button className="btn" type="submit" disabled={!canSend} aria-busy={busy}>{busy ? <span className="spin" aria-label="Saving" /> : <>Email me a code <span className="arr">→</span></>}</button>
       {onPassword && <p className="small"><button className="acct-link" type="button" onClick={onPassword}>Sign in with your password instead</button></p>}
       {!allowNewAccount && <p className="small">New here? <Link href="/start">Create an account</Link></p>}
     </form>

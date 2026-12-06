@@ -193,6 +193,7 @@ type NullArgs = KnownArgs<{
   save_curriculum_signoffs: "p_expected_updated_at";
   // A v2 claim names one of the parent's children or a new child's first name, never both.
   assessment_v2_claim_attempt: "p_existing_child_id" | "p_first_name";
+  assessment_v2_commit_start: "p_start_sheet" | "p_snapshot_hash";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
@@ -204,7 +205,9 @@ type NullableResultColumns = {
   scan_review_admin_items: "page_number" | "book_number" | "reason";
   place_review_on_page: "old_photo_id";
 };
-type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
+type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake" | "claim_report_v2_results_email";
+type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
     ? Fns[F]["Returns"] extends (infer Row)[]
@@ -213,11 +216,12 @@ type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
     : Fns[F]["Returns"];
 type Functions = {
   [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
-    : F extends keyof NullableResultColumns | "dismiss_scan_manual_review"
-      ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
+    : F extends keyof NullableResultColumns | NullableScalarResult
+      ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
   assessment_v2_report_email: { Args: { p_attempt_id: string; p_parent_id: string }; Returns: string | null };
+  assessment_v2_hold_report_email: { Args: { p_attempt_id: string; p_parent_id: string; p_child_id: string }; Returns: string | null };
   assessment_v2_save_report: {
     Args: {
       p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;

@@ -35,7 +35,7 @@ export function promptOf(face: Face): string {
     case "bracket": return [tokenLine(face.above), `${face.outside}${BRACKET_SIGN}${face.inside}`].filter((s) => s !== "").join(" ");
     case "fields": return `${face.prompt}: ${face.rows.map((r) => `${r.label} ${BLANK}`).join(", ")}`;
     case "figure": return `${face.figure.parts.join(" | ")} (${face.figure.totalLabel}) ${face.prompt} ${BLANK}`;
-    case "story": return `${face.tokens.map(tokenText).join(" ")} ${BLANK} ${face.unit}`;
+    case "story": return `${face.tokens.map(tokenText).join(" ")} ${BLANK}${face.unit === undefined ? "" : ` ${face.unit}`}`;
   }
 }
 

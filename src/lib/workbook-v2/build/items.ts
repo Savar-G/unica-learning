@@ -3,7 +3,7 @@
 // last attempt prints in its swapped form when its limits allow it, and a side does not print in the order of last time.
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
@@ -137,7 +137,7 @@ function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set
 interface SideRow { row: SnapshotRow; asked: AskedRow; items: Item<unknown>[] }
 
 /**
- * What the rows of one shape with a list need of a history: the keys of that shape, the last questions of each row, and
+ * What the rows of a table shape need of a history: the keys of that shape, the last questions of each row, and
  * whether this attempt is a repeat.
  */
 function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attempt: number): SeenBefore {
@@ -146,8 +146,8 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, ExposureRank>();
-  if (history.bookWide) {
-    for (const { row } of rows) for (const question of shape.list?.(row.limits) ?? []) {
+  if (history.bookWide && shape.list) {
+    for (const { row } of rows) for (const question of shape.list(row.limits)) {
       const key = questionKey(shape, question);
       const rank = history.recency.get(historyKey(shape.id, key));
       if (rank !== undefined) recency.set(key, rank);
@@ -169,7 +169,8 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
 }
 
-const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.orderedRuns?.(limits, items) ?? null) !== null;
+const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean =>
+  shape.alwaysOrdered === true || (shape.orderedRuns?.(limits, items) ?? null) !== null;
 
 /**
  * A question of the last attempt prints in its swapped form (7 × 5 for 5 × 7) when the limits of its row allow that form,
@@ -203,34 +204,36 @@ function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> 
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 
-function chooseListed(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number): void {
+const usesTable = (row: SnapshotRow): boolean => Boolean(row.shape.list) || isOrdered(row);
+
+function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number): void {
   const all = SIDES.flatMap((side) => rows[side]);
-  const listed = [...new Map(all.filter(({ row }) => row.shape.list).map(({ row }) => [row.shape.id, row.shape])).values()];
+  const listed = [...new Map(all.filter(({ row }) => usesTable(row)).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
-    const own = SIDES.map((side) => rows[side].filter(({ row }) => row.shape.id === shape.id));
+    const own = SIDES.map((side) => rows[side].filter(({ row }) => row.shape.id === shape.id && usesTable(row)));
     const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own, history, attempt));
     for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => ({ question, answer: shape.answer(question) }));
   }
 }
 
-/** The listed rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
+/** The listed or ordered rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
 export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory) {
   const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
-  chooseListed(rows, history, attempt);
-  return SIDES.flatMap((side) => rows[side].filter(({ row }) => row.shape.list).map(({ row, items }) => ({
+  chooseTableQuestions(rows, history, attempt);
+  return SIDES.flatMap((side) => rows[side].filter(({ row }) => usesTable(row)).map(({ row, items }) => ({
     side, row, keys: items.map(({ question }) => keyOf(row.shape, question)),
   })));
 }
 
 function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
   const rows = askedRows(sheet, seed);
-  chooseListed(rows, history, attempt);
+  chooseTableQuestions(rows, history, attempt);
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();
   const penalty = penaltyOf(history);
   for (const side of SIDES) {
     const sideUsed = new Set<string>();
-    for (const one of rows[side].filter(({ row }) => !row.shape.list)) {
+    for (const one of rows[side].filter(({ row }) => !usesTable(row))) {
       const { shape, limits } = one.row;
       const key = `${shape.id} ${canonicalJson(limits)}`;
       const met = metOf.get(key) ?? { keys: new Set(), count: null };
@@ -245,10 +248,10 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
 /**
  * Easy to hard down the side: the difficulty decides the order and questions of two rows may mix. Questions of equal
  * difficulty keep the row order of the bank (the sort is stable). Scores compare only inside one shape, so only rows of
- * one shape in sequence mix. A row in order is a run of its own: it is not sorted and mixes with no other row. Each item
- * names its row.
+ * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
+ * A row in order keeps its own sequence in either mode. Each item names its row.
  */
-function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null): RowItem[] {
+function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null, rowOrder: SnapshotSide["rowOrder"]): RowItem[] {
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
   for (const { row, items: questions } of rows) {
     const { shape } = row;
@@ -258,7 +261,7 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
       face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question),
     }));
     const run = runs.at(-1);
-    if (run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
+    if (!rowOrder && run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
     else runs.push({ items, ordered });
   }
   const sorted = runs.map(({ items, ordered }) => ({ ordered, items: ordered ? items : items.sort((a, b) => a.difficulty - b.difficulty) }));
@@ -301,7 +304,7 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side)).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
 }
 
 /** The rows of a sheet with a question that the row, an earlier row of the side or the front side has too. A book with them is built. */

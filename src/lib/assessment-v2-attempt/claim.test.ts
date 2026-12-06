@@ -310,6 +310,20 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     for (const [i, { id }] of seeds.entries()) expect((await attempt(id))?.parentId).toBe(done[i].ok ? PARENT : null);
   });
 
+  it("names the unknown nested keys of region and goals", async () => {
+    const { id, token } = env.seed();
+    const done = await claim(id, token, { ...goodBody, region: { ...BC, firstName: "Maya" }, goals: { ...GOALS, note: "x" } });
+    expect(done).toMatchObject({ ok: false, code: "bad_request", message: "Unknown field: region.firstName, goals.note." });
+  });
+
+  it("offers the family's children when a new child would pass the limit", async () => {
+    for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
+    const { id, token } = env.seed();
+    const done = await claim(id, token, goodBody, { createNewChild: true });
+    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409 });
+    expect(!done.ok && done.children?.map((c) => c.firstName).sort()).toEqual(Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid ${i}`).sort());
+  });
+
   it("re-reads an open attempt whose window moved instead of expiring it", async () => {
     const { id, token } = env.seed({ status: "in_progress", resumeUntil: new Date(T0 - 1).toISOString() });
     const moved: ClaimV2Store = {
@@ -349,6 +363,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     { name: "a name and a child", body: { ...goodBody, existingChildId: PARENT }, code: "bad_request", status: 400 },
     { name: "neither name nor child", body: { region: BC, goals: GOALS }, code: "bad_request", status: 400 },
     { name: "an email in the body", body: { ...goodBody, email: "x@example.com" }, code: "bad_request", status: 400 },
+    { name: "an unknown region key", body: { ...goodBody, region: { ...BC, firstName: "Maya" } }, code: "bad_request", status: 400 },
+    { name: "an unknown goals key", body: { ...goodBody, goals: { ...GOALS, email: "x@example.com" } }, code: "bad_request", status: 400 },
     { name: "another parent's child", otherChild: true, code: "child_not_found", status: 404 },
     { name: "a full family", full: true, code: "too_many_children", status: 409 },
   ])("refuses $name with $status before any write", async (row) => {
@@ -389,7 +405,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const request = (headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
       new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers, body: JSON.stringify(goodBody) });
     const session = vi.fn(async () => ({ parentId: PARENT, emailVerified: true }));
-    const deps = () => ({ store: env.store, now: () => T0 });
+    const onClaim = vi.fn();
+    const deps = () => ({ store: env.store, now: () => T0, onClaim });
     const closed = await claimAttemptRoute(request(), id, async () => ({ open: false, parentId: null }), session, deps);
     expect(closed.status).toBe(404);
     expect(session).not.toHaveBeenCalled();
@@ -399,18 +416,21 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
+    // A session without an email has nothing to send the saved report to.
+    expect(onClaim.mock.calls).toEqual([[{ attemptId: id, childId: json.childId, parentId: PARENT }, false, undefined]]);
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
+    expect(onClaim).toHaveBeenCalledTimes(1);
   });
 
   it("queues mail only after a fresh claim using the confirmed session email", async () => {
     const { id, token } = env.seed();
     const email = "parent@example.test";
-    const afterSave = vi.fn();
+    const onClaim = vi.fn();
     const submit = (who: Parameters<typeof claimAttemptRoute>[3], expected = { accountId: PARENT, accountEmail: email }) => claimAttemptRoute(
       new Request("https://unica.test/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ ...goodBody, ...expected }) }),
-      id, async () => ({ open: true, parentId: null }), who, () => ({ store: env.store, now: () => T0, afterSave }),
+      id, async () => ({ open: true, parentId: null }), who, () => ({ store: env.store, now: () => T0, onClaim }),
     );
     expect((await submit(async () => ({ parentId: PARENT, email, emailVerified: false }))).status).toBe(403);
     expect(await (await submit(async () => ({ parentId: PARENT, email, emailVerified: true, restricted: true }))).json()).toMatchObject({
@@ -420,10 +440,12 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const verified = async () => ({ parentId: PARENT, email, emailVerified: true });
     expect((await submit(verified, { accountId: PARENT, accountEmail: "wrong@example.test" })).status).toBe(409);
     expect((await attempt(id))?.parentId).toBeNull();
-    expect(afterSave).not.toHaveBeenCalled();
+    expect(onClaim).not.toHaveBeenCalled();
     expect((await submit(verified)).status).toBe(200);
     expect((await submit(verified)).status).toBe(200);
-    expect(afterSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: id, alreadyClaimed: false }), { parentId: PARENT, email });
+    // Both saves run the claim hook; only the fresh one carries the confirmed email for the saved report email.
+    const owner = { attemptId: id, parentId: PARENT, childId: expect.any(String) };
+    expect(onClaim.mock.calls).toEqual([[owner, false, { email }], [owner, false, undefined]]);
     expect((await attempt(id))?.parentId).toBe(PARENT);
   });
 
@@ -440,6 +462,48 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children()).toEqual([expect.objectContaining({
       parent_id: PARENT, first_name: "Kai", grade: 6, country: "US", subdivision: "WA", province: "other", learning_goal: "next_grade", math_feeling: "enjoys", math_help: "app",
     })]);
+  });
+});
+
+// The database answers the same way (supabase/tests/assessment_v2_report_claim_hosted.sql); the memory store models it.
+describe("a save while a child's deletion is pending", () => {
+  const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
+  const setup = () => {
+    const attempts = memoryAssessmentV2Store();
+    const store = memoryClaimV2Store(attempts);
+    const token = generateAttemptToken();
+    const id = crypto.randomUUID();
+    attempts.attempts.set(id, attemptRow(id, token, {}));
+    const add = (name: string) => {
+      const childId = crypto.randomUUID();
+      store.children.set(childId, { id: childId, parent_id: PARENT, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+      return childId;
+    };
+    const claim = (body: Rec, createNewChild = false) => claimAttemptV2({ attemptId: id, token, parentId: PARENT, emailVerified: true, createNewChild, body, store, now: () => T0 });
+    return { store, add, claim };
+  };
+
+  it("never names a saved child who is being removed, for a retry or a stale tab", async () => {
+    const { store, add, claim } = setup();
+    const kai = add("Kai");
+    const leo = add("Leo");
+    expect(await claim({ existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    store.deleting.add(kai);
+    for (const [body, createNew] of [[{ existingChildId: kai, region: BC, goals: GOALS }, false], [{ existingChildId: leo, region: BC, goals: GOALS }, false], [goodBody, true], [goodBody, false]] as const) {
+      const done = await claim(body, createNew);
+      expect(done).toEqual({ ok: false, code: "saved_child_unavailable", status: 409, message: expect.any(String) });
+      expect(JSON.stringify(done)).not.toContain("Kai");
+    }
+  });
+
+  it("refuses to save to a child being removed and marks it in the choices", async () => {
+    const { store, add, claim } = setup();
+    const kai = add("Kai");
+    add("Leo");
+    store.deleting.add(kai);
+    expect(await claim({ existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: false, code: "child_unavailable", status: 409 });
+    const chosen = await claim(goodBody);
+    expect(!chosen.ok && chosen.children?.map((c) => [c.firstName, c.unavailable])).toEqual(expect.arrayContaining([["Kai", true], ["Leo", false]]));
   });
 });
 

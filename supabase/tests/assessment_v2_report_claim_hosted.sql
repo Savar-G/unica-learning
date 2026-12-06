@@ -1,9 +1,12 @@
--- Run as database owner after applying 20261206010506. Every row is generated
+-- Run as database owner after applying 20261206211500. Every row is generated
 -- for this probe. The final PROBE_OK exception rolls the transaction back.
 do $$
 declare
   f text := 'public.assessment_v2_save_report(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text, text, text, boolean, uuid)';
   email_fn text := 'public.assessment_v2_report_email(uuid, uuid)';
+  hold_fn text := 'public.assessment_v2_hold_report_email(uuid, uuid, uuid)';
+  v_held timestamptz;
+  v_def text;
   v_now timestamptz := now();
   v_new uuid := gen_random_uuid();
   v_family uuid := gen_random_uuid();
@@ -15,6 +18,7 @@ declare
   v_a3 uuid := gen_random_uuid();
   v_a4 uuid := gen_random_uuid();
   v_a5 uuid := gen_random_uuid();
+  v_a6 uuid := gen_random_uuid();
   v_late_child uuid := gen_random_uuid();
   v_old uuid := gen_random_uuid();
   v_child uuid := gen_random_uuid();
@@ -28,7 +32,9 @@ begin
   if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute')
      or not has_function_privilege('service_role', f, 'execute')
      or has_function_privilege('anon', email_fn, 'execute') or has_function_privilege('authenticated', email_fn, 'execute')
-     or not has_function_privilege('service_role', email_fn, 'execute') then
+     or not has_function_privilege('service_role', email_fn, 'execute')
+     or has_function_privilege('anon', hold_fn, 'execute') or has_function_privilege('authenticated', hold_fn, 'execute')
+     or not has_function_privilege('service_role', hold_fn, 'execute') then
     raise exception 'wrong save report grants';
   end if;
   -- The lock protocol: no claim path takes the parent row FOR UPDATE (a child update's fence holds it FOR SHARE).
@@ -37,6 +43,18 @@ begin
       and (pg_get_functiondef(p.oid) ~* 'from public.parents[^;]*for update'
         or pg_get_functiondef(p.oid) !~ 'assessment_v2_claim:')) then
     raise exception 'a claim path locks the parent for update or skips the claim lock';
+  end if;
+  -- The parent FOR SHARE comes before the claim lock on every claim path; a first family locks its Auth user first.
+  for v_def in select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('assessment_v2_save_report', 'assessment_v2_claim_attempt', 'assessment_v2_claim_by_link') loop
+    if (regexp_match(v_def, '^(.*?)assessment_v2_claim:', 's'))[1] !~ 'from public\.parents where id = p_\w+ for share' then
+      raise exception 'a claim path takes the claim lock before the parent FOR SHARE';
+    end if;
+  end loop;
+  select pg_get_functiondef('public.assessment_v2_save_report(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text, text, text, boolean, uuid)'::regprocedure) into v_def;
+  if strpos(v_def, 'for key share') = 0 or strpos(v_def, 'for key share') > strpos(v_def, 'from public.family_finish_claims')
+    or strpos(v_def, 'for key share') > strpos(v_def, 'public.create_family(') then
+    raise exception 'a first family save must lock its Auth user before the finish claim and create_family';
   end if;
 
   insert into auth.users (id, email, email_confirmed_at) values
@@ -58,7 +76,7 @@ begin
     (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until, completed_at, result)
     select id, md5(id::text) || md5(id::text), 'completed', 4, 1, 'probe', '{}', '[]',
       case when id = v_old then v_now - interval '168 hours' else v_now end, v_now, v_now, '{"status":"probe"}'
-    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_a5, v_old]) as a(id);
+    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_old]) as a(id);
 
   for test in select * from (values
     (v_a1, v_new, v_new_email, 'session_changed'),
@@ -136,6 +154,17 @@ begin
   if public.assessment_v2_report_email(v_a2, v_family) is distinct from v_family_email then raise exception 'delivery before child deletion'; end if;
   insert into public.child_deletions (child_id, parent_id) values (v_child, v_family);
   if public.assessment_v2_report_email(v_a2, v_family) is not null then raise exception 'delivery after child deletion queued'; end if;
+  -- The report is saved to Kai, now queued for deletion: a retry, a stale tab (Leo or a new child) and the link claim all
+  -- get the same answer, with no name, no child id and no report.
+  for test in select * from (values (v_child, false), (v_other_child, false), (null::uuid, true), (null::uuid, false)) as t(child, create_new) loop
+    v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, test.child, case when test.child is null then 'Kai' end,
+      'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, test.create_new, null);
+    if v_result is distinct from '{"status": "saved_child_unavailable"}'::jsonb then
+      raise exception 'saved child queued for deletion (%, %): %', test.child, test.create_new, v_result;
+    end if;
+  end loop;
+  v_result := public.assessment_v2_claim_attempt(v_a2, v_family, v_now, 5, v_child, null, 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent');
+  if v_result is distinct from '{"status": "saved_child_unavailable"}'::jsonb then raise exception 'claim of a saved child queued for deletion: %', v_result; end if;
   v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, v_child, null,
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'child_unavailable' or (v_result->'children'->0->>'unavailable')::boolean is distinct from true then
@@ -167,6 +196,41 @@ begin
   if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'new child retry: %', v_result; end if;
   if (select created_child_on_claim from public.assessment_v2_attempts where id = v_a4) is not true then
     raise exception 'a new-child save must record that it added the child';
+  end if;
+
+  -- At the cap, Add a new child is refused with the chooser's children, so the parent can pick one instead.
+  v_result := public.assessment_v2_save_report(v_a6, v_family, v_now, 2, null, 'Zoe',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
+  if v_result->>'status' is distinct from 'too_many_children' or jsonb_array_length(v_result->'children') is distinct from 2
+    or exists (select 1 from public.assessment_v2_attempts where id = v_a6 and parent_id is not null)
+    or exists (select 1 from public.children where parent_id = v_family and first_name = 'Zoe') then
+    raise exception 'new child at the cap: %', v_result;
+  end if;
+
+  -- One report email per attempt: the saved report email's hold makes the results email (and its recovery) skip it.
+  insert into public.test_accounts (parent_id, marked_by) values (v_family, v_family);
+  v_held := public.assessment_v2_hold_report_email(v_a3, v_family, v_other_child);
+  if v_held is null or public.assessment_v2_hold_report_email(v_a3, v_family, v_other_child) is not null
+    or public.claim_report_v2_results_email(v_a3, v_family, v_other_child) is not null
+    or exists (select 1 from public.due_report_v2_results_emails() d where d.attempt_id = v_a3) then
+    raise exception 'a held report email must keep the results email away';
+  end if;
+  if not public.settle_report_v2_results_email(v_a3, v_family, v_other_child, v_held, 'probe-email')
+    or public.assessment_v2_hold_report_email(v_a3, v_family, v_other_child) is not null
+    or exists (select 1 from public.due_report_v2_results_emails() d where d.attempt_id = v_a3) then
+    raise exception 'a sent report email must stay the only one';
+  end if;
+  -- A results email claimed first keeps the saved report email away; a failed send releases its hold.
+  v_held := public.claim_report_v2_results_email(v_a4, v_family, (select child_id from public.assessment_v2_attempts where id = v_a4));
+  if v_held is null or public.assessment_v2_hold_report_email(v_a4, v_family, (select child_id from public.assessment_v2_attempts where id = v_a4)) is not null then
+    raise exception 'a claimed results email must keep the saved report email away';
+  end if;
+  if not public.settle_report_v2_results_email(v_a4, v_family, (select child_id from public.assessment_v2_attempts where id = v_a4), v_held)
+    or public.assessment_v2_hold_report_email(v_a4, v_family, (select child_id from public.assessment_v2_attempts where id = v_a4)) is null then
+    raise exception 'a released results email claim must free the attempt';
+  end if;
+  if public.assessment_v2_hold_report_email(v_a2, v_family, v_child) is not null then
+    raise exception 'no report email for a child queued for deletion';
   end if;
 
   -- Finish the test, add a child from the dashboard afterwards, save Tab A to that child: a stale Tab B choosing

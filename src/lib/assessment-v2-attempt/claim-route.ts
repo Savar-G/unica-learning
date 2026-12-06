@@ -1,14 +1,20 @@
 // The session owns the claim. The attempt token only identifies the test to save.
-import { claimAttemptV2, type ClaimedV2 } from "./claim";
+import { claimAttemptV2, type ClaimStartDeps } from "./claim";
 import type { ClaimV2Store } from "./claim-store";
 import { attemptTokenOf, hasNul, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import type { OnCompleted } from "./service";
 import type { V2Gate } from "./routes";
 
 export interface ClaimSession { parentId: string | null; emailVerified: boolean; email?: string; restricted?: boolean }
 export interface ClaimDeps {
   store: ClaimV2Store;
   now: () => number;
-  afterSave?: (claim: ClaimedV2, account: { parentId: string; email: string }) => void;
+  start?: ClaimStartDeps;
+  /**
+   * After every successful claim (a retry too): the results email (Report v2) and the Workbook 1 preview. `saved`: the
+   * session's address when this claim saved the report now, for the saved report email.
+   */
+  onClaim?: (owner: Parameters<OnCompleted>[0], reportOnly: boolean, saved?: { email: string }) => void;
 }
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
@@ -42,7 +48,7 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
       ...(done.savedChildName && { savedChildName: done.savedChildName }),
     }, done.status);
   }
-  if (!done.alreadyClaimed && who.parentId && who.email) d.afterSave?.(done, { parentId: who.parentId, email: who.email });
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
+  if (who.parentId) d.onClaim?.({ attemptId, childId, parentId: who.parentId }, reportOnly, !alreadyClaimed && who.email ? { email: who.email } : undefined);
   return v2Json({ attemptId, childId, alreadyClaimed, reportOnly, reportPath });
 }

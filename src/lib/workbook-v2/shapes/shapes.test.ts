@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -11,10 +11,12 @@ import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { fitProblem, TEMPLATES } from "../layout/templates";
+import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
 import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
+import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
@@ -44,7 +46,7 @@ describe("registered shapes", () => {
 
   // Product rule: a child writes every answer. A true or false, tick or circle question would need another face, kind or rectangle.
   it("ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true", () => {
-    expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical"]]);
+    expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"]]);
     // A capture is writing that is never scored, such as the time of a day: no answer and no choice. A graph is a grid the child draws a line on.
     expect(REGION_ROLES.filter((role) => !["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "capture"].includes(role))).toEqual(["answer", "reach", "work", "graph", "example"]);
     for (const { id, cases } of SHAPE_REGISTRATIONS) {
@@ -69,18 +71,28 @@ describe("registered shapes", () => {
 });
 
 describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
-  // A page is drawn only when it is the first one of its shape or of its template: divisions and one paired place-value
-  // sheet (places-2x3 front, places-2x2 back) cover every template of those shapes.
-  it("is built, with the example books of divisions and of place value", async () => {
+  // Keep explicit examples for shapes that use a particular template. Their real drawing is part of this check.
+  it("is built with examples of division, place values and exponential equations", async () => {
     const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
-    const examples = [...divisionSnapshot.sheets, placeSheet];
+    const commonBaseSide = (form: "power" | "root") => ({
+      instruction: "Write both sides as powers of one base. Solve.", template: "expressions-wide-1x10",
+      rows: [{ id: form, shape: "eq.common-base", items: 4, limits: { form, solution: "fraction", rightExponent: { min: 2, max: 5 } } }],
+    });
+    const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
+    const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
     const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
     const side = (name: string, shape: string, limits: unknown) => {
       const found = SHAPES.get(shape);
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const template = [...TEMPLATES.values()].find((t) => fitProblem(t, face, worst.answer) === null);
+      // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
+      const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+      const template = shape === "integral.linear-definite"
+        ? TEMPLATES.get("expressions-wide-1x10")
+        : templates.find((t) =>
+          fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+        );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
     const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
@@ -91,7 +103,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
     const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK);
-    expect(result).toMatchObject({ status: "built" });
+    expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
@@ -110,6 +122,56 @@ describe("decimal conversion", () => {
   });
 });
 
+describe("Level 8 polynomial and systems shapes", () => {
+  it("round-trips an exact system whose printed arithmetic exceeds safe-number intermediates", () => {
+    const shape = SHAPES.get("sys2.two-variable")!;
+    const system = "0.001(0.001(0.001(x-1)))=0; y=0";
+    const limits = shape.readLimits({ systems: [system] });
+    expect(limits.ok).toBe(true);
+    if (!limits.ok) return;
+    const item = shape.generate(limits.limits, "nested-decimals");
+    expect(item.answer.parts[0].value).toBe("(1, 0)");
+    expect(shape.solveAgain([`${system}:□`])).toStrictEqual(item);
+  });
+
+  it.each(["x^2x+2x^2+x", "xyx+2xy+y"])("refuses uncollected powers in %s", polynomial => {
+    const shape = SHAPES.get("poly.factor-quadratic")!;
+    expect(shape.readLimits({ polynomials: [polynomial] }).ok).toBe(false);
+    expect(shape.solveAgain([`${polynomial}=□`])).toBeNull();
+  });
+
+  it("checks the cubic worked equality after extracting a shared bracket", () => {
+    const shape = SHAPES.get("poly.factor-common-bracket")!;
+    const expression = "(x+1)^2+x(x+1)^2";
+    const item = shape.generate({ expressions: [expression] }, "shared-square");
+    expect(item.answer.parts[0].value).toBe("(x+1)^3");
+    const [equality] = shape.steps(item.question);
+    expect(commonBracketStepProblem(equality.text)).toBeNull();
+    expect(commonBracketStepProblem(`${expression} = (x+2)^3`)).toMatchObject({ wrong: expect.any(String) });
+  });
+
+  it("declines a quartic equality that agrees at all four cubic sample points", () => {
+    const text = "(x+1)^2+x(x+1)^2 = (x+1)^3+x(x-1)(x-2)(x+1)";
+    expect(commonBracketStepProblem(text)).toEqual({ unread: text });
+  });
+});
+
+describe("monic trinomial factoring", () => {
+  it.each([
+    ["x^2+11x+24", "(x+8)(x+3)"],
+    ["x^2-11x+28", "(x−4)(x−7)"],
+    ["x^2-3x-28", "(x+4)(x-7)"],
+  ])("reads and marks the complete factorization of %s", (polynomial, factored) => {
+    const shape = SHAPES.get("poly.factor-quadratic");
+    if (!shape) throw new Error("Quadratic factoring shape is missing");
+    const item = shape.generate({ polynomials: [polynomial] }, "factor");
+    expect(shape.solveAgain([`${polynomial}=□`])).toStrictEqual(item);
+    const [answer] = item.answer.parts;
+    expect(matchAnswer(factored, answer)).toMatchObject({ result: "right" });
+    expect(matchAnswer(polynomial, answer)).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
@@ -123,6 +185,22 @@ describe("linear polynomial remainders", () => {
       remainderMagnitude: { min: 1, max: 20 },
     }, "remainder");
     expect(shape.solveAgain([printed])).toStrictEqual(generated);
+  });
+});
+
+describe("linear equations with fractions", () => {
+  it.each([
+    ["x/6 + 4 = 9", "30"],
+    ["(x + 5)/2 + (x - 2)/3 = 6", "5"],
+    ["(x + 3)/3 = (2x - 5)/4", "13 1/2"],
+    ["(1/3)x + 2 = (1/5)x + 5", "22 1/2"],
+  ])("round-trips %s with solution %s", (equation, value) => {
+    const shape = SHAPES.get("eq.linear-exact")!;
+    const limits = shape.readLimits({ equations: [equation] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "clear-fractions");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${equation}, x=□`])).toStrictEqual(item);
   });
 });
 
@@ -267,3 +345,64 @@ describe("figure.bar", () => {
     ["a limit it does not know", { ...WIDE, colour: "red" }, 'unknown limit "colour"'],
   ])("refuses limits with %s", (_name, raw, problem) => expect(figureBar.readLimits(raw)).toEqual({ ok: false, problem }));
 });
+
+describe("clearing denominators before collecting like terms", () => {
+  it.each([
+    ["12((3x+5)/3-(x-3)/4)", "9x+29"],
+    ["15((2x-6)/3+(x+4)/5)", "13x-18"],
+    ["2((3x+5)/3-(x-3)/4)", "3/2x+29/6"],
+    ["-12((3x+5)/3-(x-3)/4)", "-9x-29"],
+  ])("round-trips %s as %s", (expression, value) => {
+    const shape = SHAPES.get("alg.collect-terms")!;
+    const limits = shape.readLimits({ expressions: [expression] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "distribute-scalar");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${expression}=□`])).toStrictEqual(item);
+  });
+});
+
+describe("logarithm domains", () => {
+  it("marks a strict boundary using either inequality order", () => {
+    const shape = SHAPES.get("log.domain")!;
+    const item = shape.generate({ base: { min: 5, max: 5 }, shift: { min: 6, max: 6 } }, "domain");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("x > 6", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("6 < x", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("x ≥ 6", part)).toMatchObject({ result: "wrong" });
+    expect(matchAnswer("x < 6", part)).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("reciprocal and square-root logarithms", () => {
+  it.each([
+    { mode: "reciprocal-square", written: "−2", wrong: "2" },
+    { mode: "square-root", written: "1/2", wrong: "2" },
+  ])("marks the exponent for $mode", ({ mode, written, wrong }) => {
+    const shape = SHAPES.get("log.evaluate")!;
+    const item = shape.generate({ base: { min: 7, max: 7 }, mode }, "logarithm");
+    expect(matchAnswer(written, item.answer.parts[0])).toMatchObject({ result: "right" });
+    expect(matchAnswer(wrong, item.answer.parts[0])).toMatchObject({ result: "wrong" });
+  });
+});
+
+describe("polynomial derivatives", () => {
+  it("marks reordered derivatives and rejects a retained constant", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const item = shape.generate({ polynomials: ["2x^4-3x^2+4x-7"] }, "differentiate");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("4-6x+8x^3", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("8x^3-6x+4-7", part)).toMatchObject({ result: "wrong" });
+  });
+
+  it("prints the derivative operator, so that a lone term never reads as an equation to solve", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const printedFor = { "8": "d⁄(d x) (8)=□", x: "d⁄(d x) (x)=□", "x^4+2x^2+5x+4": "d⁄(d x) (x^4 + 2 x^2 + 5 x + 4)=□" };
+    for (const [polynomial, expected] of Object.entries(printedFor)) {
+      const face = shape.face(shape.generate({ polynomials: [polynomial] }, "operator").question);
+      if (face.kind !== "equation") throw new Error("a derivative prints as an equation face");
+      expect(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join("")).toBe(expected);
+    }
+  });
+});
+

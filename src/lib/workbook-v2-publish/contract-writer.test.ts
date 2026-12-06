@@ -19,6 +19,7 @@ import { buildBook, wholeBook, type BuiltBook } from "@/lib/workbook-v2/build/bu
 import { PAPER, type Rect } from "@/lib/workbook-v2/contract";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
+import { wordExpression } from "@/lib/workbook-v2/shapes/word-expression";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { DRAWING_REGION, LINE_GRAPH_TEMPLATE } from "@/lib/workbook-v2/line-graph";
@@ -49,6 +50,15 @@ beforeAll(async () => {
 });
 
 describe("the contract writer", () => {
+  it("copies a prose comparison with a unitless symbolic answer", () => {
+    const question = wordExpression.generate({ changes: [[8, -2]] }, "copy");
+    const item = { ...built.items[0], ...question, shape: wordExpression.id, face: wordExpression.face(question.question) };
+    const pkg = copiedPackage(item, { source: "workbook", workbookId: WORKBOOK, page: 1, question: 1 }, 8);
+    expect(pkg.text).toMatch(/holds 8 more cards.+holds 2 fewer cards.+expression in x\. □$/);
+    expect(pkg.item?.regions).toEqual([{ id: "answer", kind: "box", label: null, answer: { type: "text", value: "x+6" } }]);
+    expect(checkQuestionPackage(pkg).status).toBe("not-checked");
+  });
+
   it("copies a discriminant as a valid tick-and-number package", () => {
     const item = { ...built.items[0], answer: discriminantAnswer(1, 3, 0)! };
     const pkg = copiedPackage(item, { source: "workbook", workbookId: WORKBOOK, page: 1, question: 1 }, 10);

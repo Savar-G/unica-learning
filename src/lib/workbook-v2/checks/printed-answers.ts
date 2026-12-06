@@ -1,6 +1,6 @@
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
-import { answerLine, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { answerLine, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { canonicalJson } from "../hash";
 import { notationText } from "../notation";
 import type { Shape, ShapeLibrary } from "../shapes";
@@ -52,6 +52,13 @@ export function questionRows(regions: readonly Region[], face: Face): string[] {
   const question = regions.find((r) => r.role === "question");
   if (!question) return [];
   const { rect, ink } = question;
+  if (face.kind === "story") {
+    const [flow, ...other] = ink;
+    const areas = regions.filter(r => r.role === "answer");
+    return face.unit === undefined && other.length === 0 && flow?.kind === "flow" && areas.length === 1
+      ? [flow.tokens.map(tokenText).join(" ") + BLANK]
+      : [];
+  }
   return printedRows(ink, regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect), rowSeparator(face));
 }
 
@@ -108,7 +115,7 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
 
 /** Whether the two computations of one item's answer agree: the problem with the printed rows that it read, or null. */
 export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary): { rows: string[]; problem: string } | null {
-  const rows = item.face.kind === "story" ? [] : questionRows(own, item.face);
+  const rows = questionRows(own, item.face);
   const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
   return problem ? { rows, problem } : null;
 }

@@ -24,9 +24,10 @@ type SaveStep =
   | { kind: "sign-in" }
   | { kind: "sign-in-again" }
   | { kind: "parent-name"; account: ReportAccount }
-  | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[]; selected: string }
+  | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[]; selected: string; full?: boolean }
   | { kind: "retry"; account: ReportAccount; options: SaveOptions; children: ClaimChildChoice[] }
   | { kind: "saved-elsewhere"; name: string }
+  | { kind: "saved-removed" }
   | { kind: "family-only" };
 
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
@@ -110,6 +111,13 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
       setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: preselectedChild(done.children, fields.firstName) });
     } else if (done.error === "saved_for_other_child") {
       setSaveStep({ kind: "saved-elsewhere", name: done.savedChildName ?? "another child" });
+    } else if (done.error === "too_many_children" && done.children) {
+      // The account is full: the chooser stays open with Add a new child turned off, so an existing child can be picked.
+      setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: "", full: true });
+      setError(done.message);
+    } else if (done.error === "saved_child_unavailable") {
+      setSaveStep({ kind: "saved-removed" });
+      setError(done.message);
     } else if (done.error === "child_not_found" || done.error === "child_unavailable") {
       const failedChild = options.child && "existingChildId" in options.child ? options.child.existingChildId : null;
       const children = done.children ?? previousChildren.filter((child) => child.id !== failedChild);
@@ -161,7 +169,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
             {error && <p className="pv2-error" role="alert">{error}</p>}
             {saving ? <p role="status">Saving the report…</p> : (
               saveStep.kind === "sign-in" ? (
-                <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount
+                <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail
                   intro="Enter your email. We will send you a code to save this report."
                   onVerified={(confirmed) => { setVerified(confirmed); void claim(report.fields, confirmed); }} />
               ) : saveStep.kind === "sign-in-again" ? (
@@ -175,7 +183,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                   <button className="pv2-btn" disabled={parentName.trim().length < 2}>Save the report →</button>
                 </form>
               ) : saveStep.kind === "choose-child" ? (
-                <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected}
+                <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected} full={saveStep.full}
                   onSelect={(selected) => setSaveStep({ ...saveStep, selected })}
                   onSave={(child) => void claim(report.fields, saveStep.account, { child })} />
               ) : saveStep.kind === "saved-elsewhere" ? (
@@ -183,6 +191,8 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                   <p>This report was already saved for {saveStep.name}.</p>
                   <Link className="pv2-btn" href={reportPathOf(attempt.attemptId)}>Open {possessive(saveStep.name)} report →</Link>
                 </div>
+              ) : saveStep.kind === "saved-removed" ? (
+                <Link className="pv2-btn" href="/account">Go to your account →</Link>
               ) : saveStep.kind === "retry" ? (
                 <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, saveStep.options)}>Try again →</button>
               ) : null
@@ -221,7 +231,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
               <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Continue →</button>
             </form>
           ) : (
-            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount onVerified={verify} focusOnShow={false}
+            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onVerified={verify} focusOnShow={false}
               intro="Enter your email. We will send you a code. Then answer four questions to see the report." />
           )}
         </section>
@@ -295,8 +305,8 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   );
 }
 
-function ChildChoiceForm({ id, choices, selected, onSelect, onSave }: {
-  id: string; choices: ClaimChildChoice[]; selected: string;
+function ChildChoiceForm({ id, choices, selected, full = false, onSelect, onSave }: {
+  id: string; choices: ClaimChildChoice[]; selected: string; full?: boolean;
   onSelect: (selected: string) => void; onSave: (child: ReportChildSelection) => void;
 }) {
   const labels = childChoiceLabels(choices);
@@ -315,7 +325,7 @@ function ChildChoiceForm({ id, choices, selected, onSelect, onSave }: {
             {child.unavailable && " (being removed)"}
           </label>
         ))}
-        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} onChange={() => onSelect("new")} /> Add a new child</label>
+        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} disabled={full} onChange={() => onSelect("new")} /> Add a new child{full && " (your account is full)"}</label>
       </div>
       <button className="pv2-btn" disabled={!selected}>Save the report →</button>
     </form>

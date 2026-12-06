@@ -54,25 +54,25 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         {view.earlySignNote && <p className="rpt-def"><b>An early sign.</b> {view.earlySignNote}</p>}
         {view.reportOnlyNote && <p className="rpt-note">{view.reportOnlyNote}</p>}
       </section>
-      <Row id="rpt-where" title="Where to start">
+      {view.whereText && <Row id="rpt-where" title="Where to start">
         {view.workingLevelLabel && view.startTopicLabel && (
           <p className="rpt-topic-t">{view.workingLevelLabel}: {view.startTopicLabel}</p>
         )}
         <p className="rpt-help-text">{view.whereText}</p>
-      </Row>
-      <Row id="rpt-gaps" title="Skills to strengthen first" note={view.gaps.length > 0 ? view.gapsNote : undefined}>
+      </Row>}
+      {(view.gaps.length > 0 || view.gapsNote) && <Row id="rpt-gaps" title="Skills to strengthen first" note={view.gaps.length > 0 ? view.gapsNote ?? undefined : undefined}>
         {view.gaps.length > 0 ? (
           <ul className="rpt-struggles">
             {view.gaps.map((gap) => (
               <li key={`${gap.levelLabel} ${gap.title}`} className="rpt-struggle">
                 <p className="rpt-topic-t">{gap.title}</p>
                 <p className="rpt-topic-m"><span>{gap.levelLabel}</span></p>
-                <p className="rpt-v2-why">{gap.reason}</p>
+                {gap.reason && <p className="rpt-v2-why">{gap.reason}</p>}
               </li>
             ))}
           </ul>
         ) : <p className="rpt-help-text">{view.gapsNote}</p>}
-      </Row>
+      </Row>}
       <Row id="rpt-checked" title="What the test checked" note="Each level, lowest first.">
         <ul className="rpt-v2-levels">
           {view.levelFacts.map((fact) => (
@@ -99,8 +99,8 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
 }
 
 /**
- * What the banner's second line adds about the report email (UNI-345): only a send that answered `sent` says it went out.
- * `sending` means the transport is still working at the time of the response.
+ * The banner over the report after the parent's last step (UNI-345, `?ready=1`). It names the report only: the page
+ * cannot know whether the report email went out, so it never mentions the email.
  */
 export function V2ReportReady({ childName }: { childName: string | null }) {
   return (

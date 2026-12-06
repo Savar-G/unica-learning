@@ -9,26 +9,50 @@ import { claimFamilyFinish, releaseFamilyFinish } from "@/lib/account-server";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { queueWorkbookPreview } from "@/lib/assessment-v2-report/preview-server";
+import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-server";
+import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store, type FinishReportFamily } from "./claim-store";
-import { loadV2ReportView } from "@/lib/assessment-v2-report/server";
-import { emailSavedReport } from "./report-send";
-import { sendEmail } from "@/lib/email-delivery";
+import { sendSavedReportEmail } from "./report-send-server";
 import type { ParentStartV2Deps } from "./parent-start";
 import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
+import type { AttemptStartDeps } from "./start";
+import { isClearlyRushed } from "./report-reliability";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
-import type { ReportDamagedFacts } from "./service";
+import type { OnCompleted, ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts }
+export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
 /** One Sentry message with the attempt id only: the facts data never leaves the database. */
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
 };
+
+/**
+ * Only a test family's rushed attempt waits for a retake: the report page shows the retake to test families alone, so a
+ * real family's rushed attempt records its start as before.
+ */
+function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): NonNullable<AttemptStartDeps["isRushed"]> {
+  return async (stored) => {
+    const parent = stored.attempt.parentId;
+    if (process.env.REPORT_V2_ENABLED !== "on" || !parent || !isClearlyRushed(stored)) return false;
+    const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle();
+    // A failed lookup throws into the start's own error boundary: the next read of the attempt tries again.
+    if (error) throw error;
+    return data?.parent_id === parent;
+  };
+}
+
+function scheduleResultsEmail(db: NonNullable<ReturnType<typeof adminClient>>): OnCompleted {
+  return (owner) => {
+    if (process.env.REPORT_V2_ENABLED === "on") after(() => sendV2ResultsEmail(db, owner));
+  };
+}
 
 /** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
@@ -41,6 +65,8 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     newSeed: () => randomInt(0, 2_147_483_647),
     newToken: generateAttemptToken,
     reportDamagedFacts,
+    onCompleted: scheduleResultsEmail(db),
+    start: { store: workbookStartStore(db), isRushed: rushDuringReportRollout(db) },
   };
 }
 
@@ -84,24 +110,32 @@ function finishReportFamily(db: NonNullable<ReturnType<typeof adminClient>>): Fi
   };
 }
 
-/** Claim and email run in order. Email delivery cannot hold up opening the saved report. */
+/**
+ * The claim deps, or null when the secret key is not set. After the response, in order: the Report v2 results email,
+ * then the saved report email, then the Workbook 1 preview. Both emails hold the attempt's one report email lease
+ * (results_email_*), so a parent gets at most one of them and the results email recovery never sends a second.
+ */
 export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const db = adminClient();
   if (!db) return null;
+  const attempts = supabaseAssessmentV2Store(db);
   return {
-    store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db), finishReportFamily(db)),
+    store: supabaseClaimV2Store(db, attempts, finishReportFamily(db)),
     now: Date.now,
-    afterSave: (claim, account) => after(() => emailSavedReport(claim, account, origin, {
-      loadReport: async (parentId, attemptId) => {
-        const loaded = await loadV2ReportView(db, parentId, attemptId);
-        return loaded.status === "found" ? loaded.report : null;
-      },
-      confirmedEmail: async (parentId, attemptId) => {
-        const { data, error } = await db.rpc("assessment_v2_report_email", { p_parent_id: parentId, p_attempt_id: attemptId });
-        return error ? null : data;
-      },
-      send: sendEmail,
-    })),
+    start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
+    onClaim(owner, reportOnly, saved) {
+      const reportV2 = process.env.REPORT_V2_ENABLED === "on";
+      if (!reportV2 && !saved) return;
+      after(async () => {
+        try {
+          if (reportV2) await sendV2ResultsEmail(db, owner);
+          if (saved) await sendSavedReportEmail(db, owner, saved, origin);
+        } finally {
+          // Both jobs can plan Workbook 1. Let the preview reuse the email's saved plan.
+          if (reportV2 && !reportOnly) await queueWorkbookPreview(owner.parentId, owner.attemptId);
+        }
+      });
+    },
   };
 }
 

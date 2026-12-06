@@ -333,7 +333,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   }
   if (item.face.kind === "story") {
     if (item.face.tokens.length === 0) tell(`question ${item.number} has no text`);
-    if (item.face.unit.trim() === "") tell(`question ${item.number} has an empty unit`);
+    if (item.face.unit?.trim() === "" || (item.face.unit === undefined && item.answer.parts.some(part => part.unit !== undefined))) {
+      tell(`question ${item.number} has an empty unit`);
+    }
   }
   if (item.face.kind === "fields") {
     if (item.face.prompt.trim() === "") tell(`question ${item.number} has an empty prompt`);

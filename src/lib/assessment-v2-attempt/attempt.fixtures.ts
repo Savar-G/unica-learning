@@ -295,7 +295,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
         childId = child.id;
         reportOnly = hasV2Book(parentId, childId);
       } else {
-        if (family.length >= Number(args.p_max_children)) return { status: "too_many_children" };
+        if (family.length >= Number(args.p_max_children)) return { status: "too_many_children", children: choices() };
         childId = randomUUID();
         children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, created_at: args.p_now, ...profile });
       }

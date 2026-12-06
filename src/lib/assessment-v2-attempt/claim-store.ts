@@ -26,15 +26,18 @@ export interface ClaimV2Request {
   profile: ClaimChildProfile;
 }
 
-const CLAIM_REFUSALS = ["family_only", "parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "too_many_children", "parent_name_required", "session_changed", "unavailable", "busy"] as const;
+const CLAIM_REFUSALS = ["family_only", "parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "parent_name_required", "session_changed", "unavailable", "busy", "saved_child_unavailable"] as const;
 
 /** What the atomic claim did. Only `claimed` changed anything. */
 export type ClaimV2Result =
   | { status: "choose_child"; children: ClaimChildChoice[] }
   | { status: "child_not_found" | "child_unavailable"; children?: ClaimChildChoice[] }
+  /** At the child cap: the children come back so the save screen can keep its chooser open. */
+  | { status: "too_many_children"; children?: ClaimChildChoice[] }
   | { status: "claimed" | "already_claimed_by_self"; childId: string; reportOnly: boolean }
   /** A stale tab chose another child (or a new one) after the attempt was saved to a child that already existed. */
   | { status: "saved_for_other_child"; childId: string; firstName: string }
+  /** `saved_child_unavailable`: the report is already saved to this parent's child, who is queued for deletion. */
   | { status: (typeof CLAIM_REFUSALS)[number] };
 
 export interface ClaimV2Store {
@@ -50,6 +53,8 @@ export interface MemoryClaimV2Store extends ClaimV2Store {
   children: Map<string, MemoryClaimChild>;
   /** Ids of children with a v2 workbook or a child_bank_state row. */
   v2Books: Set<string>;
+  /** public.child_deletions: children queued for deletion. */
+  deleting: Set<string>;
   /** Child deletion: the child, its claimed attempts and their answers go (the foreign keys cascade). */
   deleteChild(parentId: string, childId: string): void;
   /** Family deletion: the parent's children, their attempts and answers go. */
@@ -64,6 +69,7 @@ const profileColumns = (p: ClaimChildProfile) => ({
 export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = randomUUID }: { uuid?: () => string } = {}): MemoryClaimV2Store {
   const children = new Map<string, MemoryClaimChild>();
   const v2Books = new Set<string>();
+  const deleting = new Set<string>();
   // assessment_v2_attempts.created_child_on_claim: the attempts whose claim added the child they are saved to.
   const createdOnClaim = new Map<string, boolean>();
   const dropAttempts = (match: (row: AttemptV2Row) => boolean) => {
@@ -72,6 +78,7 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
   return {
     children,
     v2Books,
+    deleting,
     readAttempt: async (id) => (await attempts.readAttempt(id))?.attempt ?? null,
     expireAttempt: (id, now) => attempts.expireAttempt(id, now),
     async claimAttempt({ attemptId, parentId, now, maxChildren, child, profile, createNewChild }) {
@@ -85,6 +92,7 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
       if (row.status !== "completed") return { status: "not_completed" };
       if (row.parentId !== null) {
         if (row.parentId !== parentId || !row.childId) return { status: "already_claimed" };
+        if (deleting.has(row.childId)) return { status: "saved_child_unavailable" };
         const saved = children.get(row.childId);
         const other = "existingChildId" in child ? child.existingChildId !== row.childId
           : createNewChild && createdOnClaim.get(attemptId) === false;
@@ -92,18 +100,19 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
         return { status: "already_claimed_by_self", childId: row.childId, reportOnly: row.reportOnly };
       }
       const family = [...children.values()].filter((c) => c.parent_id === parentId);
-      const choices = () => family.map(claimChildChoiceOf);
+      const choices = () => family.map((c) => ({ ...claimChildChoiceOf(c), unavailable: deleting.has(c.id) }));
       let childId: string;
       let reportOnly = false;
       if ("existingChildId" in child) {
         const existing = children.get(child.existingChildId);
         if (existing?.parent_id !== parentId) return { status: "child_not_found", children: choices() };
+        if (deleting.has(existing.id)) return { status: "child_unavailable", children: choices() };
         childId = existing.id;
         children.set(childId, { ...existing, ...profileColumns(profile) });
         reportOnly = v2Books.has(childId);
       } else {
         if (family.length && !createNewChild) return { status: "choose_child", children: choices() };
-        if (family.length >= maxChildren) return { status: "too_many_children" };
+        if (family.length >= maxChildren) return { status: "too_many_children", children: choices() };
         childId = uuid();
         children.set(childId, { id: childId, parent_id: parentId, first_name: child.firstName, grade: row.grade, created_at: now, ...profileColumns(profile) });
       }
@@ -115,6 +124,7 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
       if (children.get(childId)?.parent_id !== parentId) return;
       children.delete(childId);
       v2Books.delete(childId);
+      deleting.delete(childId);
       dropAttempts((row) => row.childId === childId);
     },
     deleteParent(parentId) {
@@ -130,7 +140,7 @@ function claimResultOf(value: unknown): ClaimV2Result {
   const { status, childId, reportOnly } = rec;
   if ((status === "claimed" || status === "already_claimed_by_self") && typeof childId === "string" && typeof reportOnly === "boolean") return { status, childId, reportOnly };
   if (status === "saved_for_other_child" && typeof childId === "string" && typeof rec.firstName === "string") return { status, childId, firstName: rec.firstName.trim() };
-  if (status === "choose_child" || status === "child_not_found" || status === "child_unavailable") {
+  if (status === "choose_child" || status === "child_not_found" || status === "child_unavailable" || status === "too_many_children") {
     const { children } = rec;
     if (Array.isArray(children) && children.every(isClaimChildChoice)) return { status, children };
     if (status !== "choose_child" && children === undefined) return { status };

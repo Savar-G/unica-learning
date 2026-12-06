@@ -10,8 +10,9 @@ import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-sto
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
 import { reportPathOf } from "./test-client";
+import { settleClaimedStart, type AttemptStartDeps } from "./start";
 import { verifyAttemptToken } from "./token";
-import { V2_MAX_GRADE, V2_MIN_GRADE, type ClaimChildChoice } from "./types";
+import { V2_MAX_GRADE, V2_MIN_GRADE, type AssessmentV2Store, type ClaimChildChoice } from "./types";
 
 export const CLAIM_FIRST_NAME_MAX = 40;
 
@@ -19,7 +20,7 @@ const STATUS = {
   bad_request: 400, family_only: 403, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
   not_completed: 409, already_claimed: 409, too_many_children: 409, expired: 410,
   choose_child: 409, parent_name_required: 409, session_changed: 409, unavailable: 409, busy: 503,
-  child_unavailable: 409, saved_for_other_child: 409,
+  child_unavailable: 409, saved_for_other_child: 409, saved_child_unavailable: 409,
 } as const;
 export type ClaimV2ErrorCode = keyof typeof STATUS;
 export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string; children?: ClaimChildChoice[]; savedChildName?: string }
@@ -33,10 +34,18 @@ export type ClaimChild = { existingChildId: string } | { firstName: string };
 export interface ClaimBody { child: ClaimChild; region: Region; goals: ChildGoals }
 
 const BODY_KEYS = new Set(["existingChildId", "firstName", "region", "goals"]);
+/** The keys allowed inside the nested objects, as strict as the preview route: anything else is refused, never dropped. */
+const NESTED_KEYS = { region: new Set(["country", "subdivision"]), goals: new Set(["goal", "feeling", "help"]) } as const;
+
+const nestedExtra = (body: Record<string, unknown>) => (Object.keys(NESTED_KEYS) as (keyof typeof NESTED_KEYS)[]).flatMap((name) => {
+  const nested = body[name];
+  if (!nested || typeof nested !== "object" || Array.isArray(nested)) return [];
+  return Object.keys(nested).filter((key) => !NESTED_KEYS[name].has(key)).map((key) => `${name}.${key}`);
+});
 
 /** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and all three goal answers. */
 export function parseClaimBody(body: Record<string, unknown>): ClaimBody | ClaimV2Error {
-  const extra = Object.keys(body).filter((key) => !BODY_KEYS.has(key));
+  const extra = [...Object.keys(body).filter((key) => !BODY_KEYS.has(key)), ...nestedExtra(body)];
   if (extra.length > 0) return refuse("bad_request", `Unknown field: ${extra.join(", ")}.`);
   const { existingChildId, firstName } = body;
   if ((existingChildId === undefined) === (firstName === undefined)) return refuse("bad_request", "Choose one of your children or give a first name.");
@@ -57,6 +66,9 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   return { child, region, goals };
 }
 
+/** Where Workbook 1 starts is decided when a finished test is claimed (UNI-364), from the whole stored attempt. */
+export type ClaimStartDeps = AttemptStartDeps & { attempts: Pick<AssessmentV2Store, "readAttempt"> };
+
 export interface ClaimV2Input {
   attemptId: string;
   token: string | null;
@@ -70,6 +82,7 @@ export interface ClaimV2Input {
   body: Record<string, unknown>;
   store: ClaimV2Store;
   now: () => number;
+  start?: ClaimStartDeps;
 }
 
 const isError = (value: object): value is ClaimV2Error => (value as { ok?: unknown }).ok === false;
@@ -89,7 +102,8 @@ const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"
   choose_child: () => refuse("choose_child", "Which child is this report for?"),
   child_not_found: childNotFound,
   child_unavailable: () => refuse("child_unavailable", "This child is being removed from your account. Choose another child or add a new one."),
-  too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children.`),
+  saved_child_unavailable: () => refuse("saved_child_unavailable", "This report was saved for a child who is being removed from your account, so it cannot be opened."),
+  too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children. Choose one of your children to save this report.`),
 };
 
 export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | ClaimV2Error> {
@@ -117,6 +131,9 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   const profile: ClaimChildProfile = { ...regionColumns(body.region), goals: body.goals };
   const result = await store.claimAttempt({ attemptId: attempt.id, parentId, email: input.email, parentName: input.parentName, createNewChild: input.createNewChild, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
+    // A claim again (a retry) reads the decision the first claim made.
+    const { start } = input;
+    if (start) await settleClaimedStart(start, () => start.attempts.readAttempt(attempt.id));
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
   if (result.status === "saved_for_other_child") {

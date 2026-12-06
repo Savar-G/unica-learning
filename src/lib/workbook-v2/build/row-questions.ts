@@ -60,7 +60,10 @@ function prepared(row: AskedRow, front: boolean): Row {
   const wrong = runs?.find((run) => run.length !== row.items);
   if (wrong) throw new Error(`the row "${row.id}" in order has ${wrong.length} questions and must have ${row.items}`);
   if (runs?.length === 0) throw new Error(`the row "${row.id}" in order has no ${row.items} questions`);
-  return { ...row, list: (row.shape.list?.(row.limits) ?? []).map(asked(row.shape)), runs, front };
+  // An indexed shape may give ordered runs without offering a public list of its whole item space.
+  const listed = row.shape.list?.(row.limits)?.map(asked(row.shape));
+  const fromRuns = () => [...new Map(runs?.flat().map(question => [question.key, question] as const)).values()];
+  return { ...row, list: listed ?? fromRuns(), runs, front };
 }
 
 /** Whether each row can get its number of questions, all different and none taken: augmenting paths, with no seed. */

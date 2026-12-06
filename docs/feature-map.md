@@ -48,6 +48,7 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
 | Child Placement Test v2 | `/start/test`, `/start/resume` | Start, Rules, one question per screen with the answer pad, End (UNI-321); after End the parent gives the region and 3 goal answers, then sees the report on the same device and uses their account or an email code to save it (UNI-345, `src/components/placement-v2-parent.tsx`, `docs/assessment-v2-claim.md`; a signed-in parent's own attempt gets only a report link); `src/components/placement-v2.tsx`, `src/lib/assessment-v2-attempt/test-screen.ts`; `/start/resume` opens a resume link (token moved from the address into the tab's sessionStorage), a reload, or a signed-in parent's own attempt; `/start/*` sends no referrer; `ASSESSMENT_V2_ENABLED` (not found unless open) |
 | Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`), or the region form whenever the child's region is not known; `?ready=1` adds the "Placement report ready" banner after the test (UNI-345; no inbox line, since the address cannot prove a send) |
+| Report Call Redirect | `/r/call` | Redirects to the configured booking page and records an eligible test-family report click. [Event ledger](report-conversion.md) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 
@@ -112,6 +113,8 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Workbook Detail | `/admin/workbooks/[id]` | Comments, edits, print & ship |
 | Workbook Run Detail | `/admin/workbooks/runs/[id]` | Live/completed generation run (`docs/workbook-worker.md`) |
 | Curriculum Review | `/admin/curriculum` | Level topics, missing opening sheets & founder sign-off (UNI-284) |
+| Sheet Review List | `/admin/bank/sheets` | Bank sheets of a level with decision & open comments (UNI-268) |
+| Sheet Review | `/admin/bank/sheets/[sheetId]` | Both pages of 3 seeds, comments, approve / ask for changes / reject one revision (UNI-268) |
 | Bank Check | `/admin/bank-check` | v2 bank check of a level, topic or sheet, freeze, and compare of two frozen versions (UNI-270) |
 | Templates List | `/admin/templates` | Curriculum templates |
 | Template Detail | `/admin/templates/[id]` | Template stats & QA |

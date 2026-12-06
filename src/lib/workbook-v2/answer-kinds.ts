@@ -1,6 +1,7 @@
 import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
-import { complexValue, quadraticSolutions, inequalityValue, validRadical, matchRadical } from "./advanced-answers";
+import { quadraticSurdAnswer } from "./quadratic-surd-answer";
+import { complexValue, quadraticSolutions, inequalityValue, inequalityNote, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -71,27 +72,27 @@ const sameValue = (a: WrittenFraction["value"], b: WrittenFraction["value"]) => 
  * the note that says what to change. A whole number written as a fraction says "whole", any improper fraction "mixed",
  * and a fraction that is only not in lowest terms "reduce".
  */
-function matchSimplest(text: string, part: AnswerPart): Matched | null {
-  const written = writtenFraction(text), key = writtenFraction(part.value);
+function matchSimplest(text: string, expected: string): Matched | null {
+  const written = writtenFraction(text), key = writtenFraction(expected);
   if (!written || !key) return null;
   if (!sameValue(written.value, key.value)) return { value: written.text, right: false };
-  if (written.text === part.value) return { value: written.text, right: true };
+  if (written.text === expected) return { value: written.text, right: true };
   const fraction = written.fraction!;
   const note: AnswerNote = key.fraction === null ? "whole" : fraction.top >= fraction.bottom ? "mixed" : "reduce";
   return { value: written.text, right: true, note };
 }
 
 /** A leading sign applies to the entire fraction or mixed number. */
-function matchSignedFraction(text: string, part: AnswerPart): Matched | null {
+function matchSignedFraction(text: string, expected: string): Matched | null {
   const normalized = text.trim().replace(/[−–]/g, "-").replace(/^\((.*)\)$/, "$1").trim();
   const [, sign, magnitude] = /^([+-]?)\s*(.+)$/.exec(normalized) ?? [];
   if (magnitude === undefined) return null;
-  const key = { ...part, value: part.value.slice(1) };
-  const match = matchSimplest(magnitude, key);
+  const keyNegative = expected.startsWith("-");
+  const match = matchSimplest(magnitude, keyNegative ? expected.slice(1) : expected);
   if (!match) return null;
   const negative = sign === "-" && writtenFraction(magnitude)?.value.top !== 0;
   const value = negative ? `-${match.value}` : match.value;
-  return match.right && negative ? { ...match, value } : { value, right: false };
+  return match.right && negative === keyNegative ? { ...match, value } : { value, right: false };
 }
 
 /** An improper fraction: a whole number or a mixed number is the form that the question asked to leave, and is wrong. */
@@ -117,16 +118,81 @@ function signedValue(text: string): string | null {
   return value === null ? null : String(value === 0 ? 0 : value);
 }
 
+/** Canonicalize an integer or a written fraction inside a coordinate pair. */
+function rationalCoordinate(text: string): string | null {
+  const integer = signedValue(text);
+  if (integer !== null) return integer;
+  const found = /^([+-]?)\s*(.+)$/.exec(text.trim());
+  if (!found) return null;
+  const [, sign, magnitude] = found;
+  const written = writtenFraction(magnitude);
+  if (!written?.fraction) return null;
+  return (sign === "-" && written.value.top !== 0 ? "-" : "") + simplestText(written.value);
+}
+
 /** An ordered pair, or both labelled coordinates in either order. */
-function solutionPair(text: string): string | null {
+function coordinatesIn(text: string): [string, string] | null {
   const value = text.trim().replace(/[−–]/g, "-");
-  const ordered = /^\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)$/.exec(value);
-  const labelled = /^([xy])\s*=\s*([+-]?\d+)\s*,\s*([xy])\s*=\s*([+-]?\d+)$/.exec(value);
-  const coordinates = ordered ? ordered.slice(1) : labelled && labelled[1] !== labelled[3]
-    ? (labelled[1] === "x" ? [labelled[2], labelled[4]] : [labelled[4], labelled[2]]) : null;
+  const ordered = /^\(\s*([^,]+)\s*,\s*([^,]+)\s*\)$/.exec(value);
+  const labelled = /^([xy])\s*=\s*([^,]+)\s*,\s*([xy])\s*=\s*([^,]+)$/.exec(value);
+  if (ordered) return [ordered[1], ordered[2]];
+  if (!labelled || labelled[1] === labelled[3]) return null;
+  return labelled[1] === "x" ? [labelled[2], labelled[4]] : [labelled[4], labelled[2]];
+}
+
+function solutionPair(text: string): string | null {
+  const coordinates = coordinatesIn(text);
   if (!coordinates) return null;
-  const [x, y] = coordinates.map(signedValue);
+  const [x, y] = coordinates.map(rationalCoordinate);
   return x === null || y === null ? null : `(${x}, ${y})`;
+}
+
+function matchDecimalCoordinate(text: string, expected: string): Matched | null {
+  const found = /^([+-]?)\s*(.+)$/.exec(text.trim());
+  if (!found || !found[2].includes(".")) return null;
+  const [, sign, magnitude] = found;
+  const decimal = decimalValue(magnitude);
+  const keyNegative = expected.startsWith("-");
+  const key = writtenFraction(keyNegative ? expected.slice(1) : expected);
+  if (decimal === null || !key) return null;
+  const [whole, places = ""] = decimal.split(".");
+  const negative = sign === "-" && decimal !== "0";
+  const { top, bottom } = key.value;
+  // Compare the written decimal as an exact fraction, even beyond Number precision.
+  const right = negative === keyNegative &&
+    BigInt(whole + places) * BigInt(bottom) === BigInt(top) * BigInt(10) ** BigInt(places.length);
+  return { value: right ? expected : (negative ? "-" : "") + decimal, right };
+}
+
+function matchCoordinate(text: string, expected: string): Matched | null {
+  const integer = signedValue(text);
+  if (integer !== null) return { value: integer, right: integer === expected };
+  const decimal = matchDecimalCoordinate(text, expected);
+  if (decimal) return decimal;
+  const value = rationalCoordinate(text);
+  if (value === null) return null;
+  const fraction = matchSignedFraction(text, expected);
+  return fraction && { ...fraction, value };
+}
+
+function matchSolutionPair(text: string, part: AnswerPart): Matched | null {
+  const written = coordinatesIn(text), key = coordinatesIn(part.value);
+  if (!written || !key) return null;
+  const x = matchCoordinate(written[0], key[0]), y = matchCoordinate(written[1], key[1]);
+  if (!x || !y) return null;
+  const right = x.right && y.right;
+  return { value: `(${x.value}, ${y.value})`, right, note: right ? x.note ?? y.note : undefined };
+}
+
+/** A square followed by both opposite whole-number roots, in either order or with ±. */
+function squareAndRootsValue(text: string): string | null {
+  const written = /^(\d{1,9})\s*(?:[,;]|\band\b)\s*(.+)$/.exec(text.trim());
+  if (!written) return null;
+  const roots = quadraticSolutions(written[2]);
+  if (!roots) return null;
+  const pair = /^-([1-9]\d*), ([1-9]\d*)$/.exec(roots.value);
+  if (!pair || pair[1] !== pair[2] || roots.reduce) return null;
+  return `${Number(written[1])}, ±${pair[2]}`;
 }
 
 function exactWrittenRule(name: string, canonical: (v: string) => string | null): AnswerRule {
@@ -166,7 +232,7 @@ export const ANSWER_RULES = {
     isValue: value => value.startsWith("-") ? value !== "-0" && isSimplest(value.slice(1)) : isSimplest(value),
     name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
-    match: (text, part) => part.value.startsWith("-") ? matchSignedFraction(text, part) : matchSimplest(text, part),
+    match: (text, part) => part.value.startsWith("-") ? matchSignedFraction(text, part.value) : matchSimplest(text, part.value),
   },
   "place-name": {
     name: "decimal place name", unit: false, region: "box", reading: "text",
@@ -194,17 +260,25 @@ export const ANSWER_RULES = {
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
   "quadratic-solutions": {
-    name: "set of rational roots", unit: false, region: "box", reading: "text",
-    isValue: value => quadraticSolutions(value)?.value === value,
+    name: "set of quadratic roots", unit: false, region: "box", reading: "text",
+    isValue: value => (quadraticSolutions(value) ?? quadraticSurdAnswer(value))?.value === value,
     acceptedForms: part => [part.value],
     match(text, part) {
-      const roots = quadraticSolutions(text);
+      const roots = part.value.includes("√") ? quadraticSurdAnswer(text) : quadraticSolutions(text);
       if (!roots) return null;
       const right = roots.value === part.value;
       return { value: roots.value, right, ...(right && roots.reduce && { note: "reduce" as const }) };
     },
   },
-  "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
+  "square-and-roots": exactWrittenRule("square and both roots", squareAndRootsValue),
+  "linear-inequality": {
+    ...exactWrittenRule("linear inequality", inequalityValue),
+    match(text, part) {
+      const matched = exactly(inequalityValue(text), part);
+      const note = matched?.right ? inequalityNote(text, part.value) : null;
+      return matched && note ? { ...matched, note } : matched;
+    },
+  },
   radical: radicalRule(false),
   "simplest-radical": radicalRule(true),
   "solution-kind": {
@@ -213,12 +287,12 @@ export const ANSWER_RULES = {
     match: (text, part) => exactly(solutionKind(text), part),
   },
   "solution-pair": {
-    isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
+    isValue: v => solutionPair(v) === v, name: "ordered number pair", unit: false, region: "box", reading: "text",
     acceptedForms: part => {
       const [x, y] = part.value.slice(1, -1).split(", ");
       return [part.value, `x = ${x}, y = ${y}`, `y = ${y}, x = ${x}`];
     },
-    match: (text, part) => exactly(solutionPair(text), part),
+    match: matchSolutionPair,
   },
   "signed-number": {
     isValue: (v) => SIGNED.test(v) && Number.isSafeInteger(Number(v)), name: "whole number with or without a minus sign", unit: false, region: "box", reading: "text",

@@ -739,6 +739,55 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).not.toHaveBeenCalled();
   });
 
+  it("keeps the chooser open for a full family with Add a new child turned off, then saves to the child picked", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    const message = "An account can have up to 8 children. Choose one of your children to save this report.";
+    claims.push(() => json({ error: "too_many_children", message, children: familyChildren }, 409));
+    await act(async () => childRadio(3).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
+      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
+      "Leo, Grade 6, added October 20, 2026", "Add a new child (your account is full)",
+    ]);
+    expect(childRadio(3).disabled).toBe(true);
+    expect(childRadio(3).checked).toBe(false);
+    expect(button("Save the report →").disabled).toBe(true);
+    await act(async () => childRadio(2).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-three" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("names no child when the report was saved for a child being removed, and links to the account", async () => {
+    await finishTest();
+    await toGoals();
+    const message = "This report was saved for a child who is being removed from your account, so it cannot be opened.";
+    claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
+    await goalAnswers();
+    expect(alertShown()).toBe(message);
+    expect(text()).not.toContain("Kai");
+    expect(host.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe("Go to your account →");
+    expect(host.querySelector(`a[href="/account/report/${ID}"]`)).toBeNull();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("allows Email me a code only once the email looks valid (P2)", async () => {
+    await finishTest();
+    const send = () => button(/Email me a code/);
+    expect(send().disabled).toBe(true);
+    await type(emailInput(), "parent@example");
+    expect(send().disabled).toBe(true);
+    await type(emailInput(), " Parent@Example.com ");
+    expect(send().disabled).toBe(false);
+    await type(emailInput(), "");
+    expect(send().disabled).toBe(true);
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+
   const familyChildren = [
     { id: "child-one", firstName: " aShA ", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false },
     { id: "child-two", firstName: "Asha", grade: 5, createdAt: "2026-10-11T12:00:00Z", unavailable: false },

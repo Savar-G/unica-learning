@@ -108,6 +108,9 @@ export interface AttemptV2Row extends NewAttemptV2 {
   childId: string | null;
   claimedAt: string | null;
   reportOnly: boolean;
+  /** The original report, for a retake. Optional for older in-memory records. */
+  retakeOf?: string | null;
+  rushedSeenAt?: string | null;
 }
 
 export interface StoredAttemptV2 {

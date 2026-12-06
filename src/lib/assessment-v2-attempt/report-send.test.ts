@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
 import { previewReportRoute } from "./report-route";
@@ -58,69 +58,125 @@ describe("the read-only report preview", () => {
 });
 
 describe("assessment_v2_report after a save", () => {
-  const claim = { ok: true as const, attemptId: id, childId, alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${id}` };
-  const account = { parentId, email };
+  const owner = { attemptId: id, parentId, childId };
+  const account = { email };
   const loadReport = vi.fn<SavedReportEmailDeps["loadReport"]>();
   const confirmedEmail = vi.fn<SavedReportEmailDeps["confirmedEmail"]>();
-  const send = vi.fn<SavedReportEmailDeps["send"]>();
-  const deps = { loadReport, confirmedEmail, send };
+  // The attempt's one report email, as the results_email_* columns hold it: free, held by one send, or sent.
+  let lease: { state: "free" } | { state: "held"; at: string } | { state: "sent"; emailId: string };
+  let clock = 0;
+  const hold = vi.fn<SavedReportEmailDeps["hold"]>(async () => {
+    if (lease.state !== "free") return null;
+    const at = new Date(++clock).toISOString();
+    lease = { state: "held", at };
+    return at;
+  });
+  const settle = vi.fn<SavedReportEmailDeps["settle"]>(async (_owner, held, emailId) => {
+    if (lease.state !== "held" || lease.at !== held) return;
+    lease = emailId ? { state: "sent", emailId } : { state: "free" };
+  });
+  // The transport asks admit last, as every transport does; a no is "refused" and nothing goes.
+  let outcome: "sent" | "refused" | "unknown";
+  const delivered: { to: string; subject: string }[] = [];
+  const send = vi.fn<SavedReportEmailDeps["send"]>(async (message, options) => {
+    if (!(await options?.options?.admit?.() ?? true)) return { status: "refused", error: "not admitted" };
+    if (outcome === "refused") return { status: "refused", error: "provider said no" };
+    delivered.push({ to: message.to, subject: message.subject });
+    return outcome === "sent" ? { status: "sent", emailId: "mail-id" } : { status: "unknown", error: "timeout" };
+  });
+  const deps = { loadReport, confirmedEmail, hold, settle, send };
 
   beforeEach(() => {
-    vi.resetAllMocks();
-    loadReport.mockResolvedValue(saved);
-    confirmedEmail.mockResolvedValue(email);
-    send.mockResolvedValue({ status: "sent", emailId: "mail-id" });
+    vi.clearAllMocks();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    lease = { state: "free" };
+    outcome = "sent";
+    delivered.length = 0;
+    loadReport.mockReset().mockResolvedValue(saved);
+    confirmedEmail.mockReset().mockResolvedValue(email);
   });
+  afterEach(() => vi.restoreAllMocks());
 
-  it("reads the saved report and refreshes the confirmed Auth email immediately before delivery", async () => {
-    await emailSavedReport(claim, account, origin, deps);
+  it("reads the saved report, holds the one report email, and checks the confirmed Auth email last before the provider", async () => {
+    await emailSavedReport(owner, account, origin, deps);
     expect(loadReport).toHaveBeenCalledWith(parentId, id);
+    expect(hold).toHaveBeenCalledWith(owner);
+    expect(loadReport).toHaveBeenCalledBefore(hold);
+    expect(hold).toHaveBeenCalledBefore(confirmedEmail);
     expect(confirmedEmail).toHaveBeenCalledWith(parentId, id);
-    expect(loadReport).toHaveBeenCalledBefore(confirmedEmail);
-    expect(confirmedEmail).toHaveBeenCalledBefore(send);
     const [message] = send.mock.calls[0];
     expect(message.to).toBe(email);
     expect(message.log).toEqual({ kind: "assessment_v2_report", parentId, childId });
     expect(message.subject).toBe("Asha's math placement report");
     expect(message.text).toContain(saved.view.headline);
     expect(message.text).toContain(`${origin}/account/report/${id}`);
+    expect(delivered).toHaveLength(1);
+    expect(lease).toEqual({ state: "sent", emailId: "mail-id" });
   });
 
-  it.each([null, "changed@example.test"])("skips delivery when the latest confirmed Auth email is %s", async (liveEmail) => {
+  it("sends nothing when the results email already holds or sent the attempt's report email", async () => {
+    for (const taken of [{ state: "held" as const, at: "results" }, { state: "sent" as const, emailId: "results-id" }]) {
+      lease = taken;
+      await emailSavedReport(owner, account, origin, deps);
+      expect(send).not.toHaveBeenCalled();
+      expect(lease).toEqual(taken);
+    }
+  });
+
+  it("sends once however many times it runs: a second run finds the hold sent", async () => {
+    await emailSavedReport(owner, account, origin, deps);
+    await emailSavedReport(owner, account, origin, deps);
+    await Promise.all([emailSavedReport(owner, account, origin, deps), emailSavedReport(owner, account, origin, deps)]);
+    expect(delivered).toHaveLength(1);
+  });
+
+  it.each([null, "changed@example.test"])("delivers nothing and releases the hold when the latest confirmed Auth email is %s", async (liveEmail) => {
     confirmedEmail.mockResolvedValue(liveEmail);
-    await emailSavedReport(claim, account, origin, deps);
-    expect(send).not.toHaveBeenCalled();
+    await emailSavedReport(owner, account, origin, deps);
+    expect(delivered).toEqual([]);
+    expect(lease).toEqual({ state: "free" });
   });
 
-  it.each(["deleted report", "family deletion started"])("skips delivery after %s", async (which) => {
+  it.each(["deleted report", "family deletion started"])("delivers nothing after %s", async (which) => {
     if (which === "deleted report") loadReport.mockResolvedValue(null);
     else confirmedEmail.mockResolvedValue(null);
-    await emailSavedReport(claim, account, origin, deps);
-    expect(send).not.toHaveBeenCalled();
+    await emailSavedReport(owner, account, origin, deps);
+    expect(delivered).toEqual([]);
+    expect(lease).toEqual({ state: "free" });
   });
 
   it("skips email when the child's deletion is queued before the background send", async () => {
-    // The report can still load while the deletion is pending. The final lookup denies delivery.
-    let childDeletionQueued = false;
-    confirmedEmail.mockImplementation(async () => childDeletionQueued ? null : email);
-    const backgroundSend = () => emailSavedReport(claim, account, origin, deps);
-    childDeletionQueued = true;
-    await backgroundSend();
+    // The report can still load while the deletion is pending. The hold (and the final lookup) deny delivery.
+    hold.mockResolvedValueOnce(null);
+    await emailSavedReport(owner, account, origin, deps);
     expect(loadReport).toHaveBeenCalledWith(parentId, id);
-    expect(confirmedEmail).toHaveBeenCalledWith(parentId, id);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("keeps a saved report open when delivery fails and never resends on an idempotent claim", async () => {
-    send.mockResolvedValue({ status: "refused", error: email });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await emailSavedReport(claim, account, origin, deps);
-      await emailSavedReport({ ...claim, alreadyClaimed: true }, account, origin, deps);
-      expect(send).toHaveBeenCalledOnce();
-      expect(warn).toHaveBeenCalledWith("[assessment v2] report email outcome", id, "refused");
-    } finally {
-      warn.mockRestore();
-    }
+  it("releases the hold after a refused send, and keeps it after an unknown outcome so nothing sends a second", async () => {
+    outcome = "refused";
+    await emailSavedReport(owner, account, origin, deps);
+    expect(lease).toEqual({ state: "free" });
+    expect(console.warn).toHaveBeenCalledWith("[assessment v2] report email not sent", id);
+
+    outcome = "unknown";
+    await emailSavedReport(owner, account, origin, deps);
+    expect(lease.state).toBe("held");
+    await emailSavedReport(owner, account, origin, deps);
+    expect(delivered).toHaveLength(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it("never releases the hold of a sent email when recording its id fails", async () => {
+    settle.mockRejectedValueOnce(new Error("network"));
+    await emailSavedReport(owner, account, origin, deps);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(owner, expect.any(String), "mail-id");
+    expect(lease.state).toBe("held");
+  });
+
+  it("keeps a saved report open when the report cannot load", async () => {
+    loadReport.mockRejectedValue(new Error("down"));
+    await expect(emailSavedReport(owner, account, origin, deps)).resolves.toBeUndefined();
+    expect(hold).not.toHaveBeenCalled();
   });
 });

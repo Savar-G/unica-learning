@@ -1,13 +1,34 @@
--- Save a completed placement report for the verified session. Reuse the live
--- family setup and claim functions in one transaction. The old link RPCs stay live.
+-- Save a completed placement report for the verified session. Reuse the live family setup and claim functions in one
+-- transaction. The old link RPCs stay live. Applied after 20261206054531 (report_v2_results_email): the saved report
+-- email holds the same per-attempt email columns as the results email, so a parent gets one report email per test.
 --
 -- Lock protocol of every claim path (assessment_v2_save_report, assessment_v2_claim_by_link, assessment_v2_claim_attempt):
---   1. pg_advisory_xact_lock('assessment_v2_claim:' || parent id): serializes this parent's claims, their stale-tab
+--   1. parents FOR SHARE, never FOR UPDATE. It admits the FOR SHARE of fence_family_write (a child update), of a delivery
+--      receipt, of a v2 start and of another claim, and waits behind a deletion's FOR UPDATE. It comes first so that a
+--      claim never holds the claim lock while it waits for the parent row: an in-flight link claim from 20261205231531
+--      holds the parent FOR UPDATE and then waits for the claim lock inside the replaced assessment_v2_claim_attempt, and a
+--      new save then waits at this step, holding nothing that link claim needs.
+--   2. pg_advisory_xact_lock('assessment_v2_claim:' || parent id): serializes this parent's claims, their stale-tab
 --      checks and the child cap without touching a row.
---   2. parents FOR SHARE, never FOR UPDATE: it admits the FOR SHARE of fence_family_write (a child update), of a delivery
---      receipt and of a v2 start, and waits behind a deletion's FOR UPDATE. No claim path updates an existing parent row.
 --   3. assessment_v2_attempts FOR UPDATE, then 4. the chosen child FOR NO KEY UPDATE: the order of the live v2 start
 --      commit and the report retake (parent FOR SHARE, attempt, child).
+-- A first family has no parent row at step 1. It then takes auth.users FOR KEY SHARE (the lock of the parent insert's
+-- foreign key, which only an Auth user deletion's FOR UPDATE conflicts with) before create_family's lock, the finish
+-- claim and the insert, so a deletion that cascades from auth.users to family_finish_claims waits for it, or it for the
+-- deletion, and never both. A parent row that appears after step 2 is locked only if it is free at once (SKIP LOCKED):
+-- otherwise the claim answers busy instead of waiting for it while holding the claim lock.
+
+-- Bound the one table lock: the column add must not queue for long behind a query on the attempts and stall new ones.
+set local lock_timeout = '5s';
+set local statement_timeout = '15s';
+
+do $$
+begin
+  if current_setting('lock_timeout') <> '5s' or current_setting('statement_timeout') <> '15s' then
+    raise exception 'The claim lock migration requires transaction-local timeouts';
+  end if;
+end;
+$$;
 
 -- Which child a claim saved to: true when the claim added the child, false when it chose a child that already existed,
 -- null for attempts claimed before this column and for parent-started attempts.
@@ -32,7 +53,8 @@ $$;
 revoke all on function public.assessment_v2_report_children(uuid) from public, anon, authenticated;
 grant execute on function public.assessment_v2_report_children(uuid) to service_role;
 
--- The claim, as in 20261205204308, under the lock protocol above, and it records whether it added the child.
+-- The claim, as in 20261205204308, under the lock protocol above. It records whether it added the child, refuses a
+-- child queued for deletion, and never answers a saved report as the parent's own while its child is being deleted.
 create or replace function public.assessment_v2_claim_attempt(
   p_attempt_id uuid, p_parent_id uuid, p_now timestamptz, p_max_children integer, p_existing_child_id uuid, p_first_name text,
   p_province text, p_country text, p_subdivision text, p_goal text, p_feeling text, p_help text
@@ -47,9 +69,10 @@ declare
   v_child_id uuid;
   v_report_only boolean;
 begin
-  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));
+  -- Re-entrant for a caller that holds them already: the save and the link claim (a live one holds the parent FOR UPDATE).
   perform 1 from public.parents where id = p_parent_id for share;
   if not found then return jsonb_build_object('status', 'parent_not_found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));
   select * into v_attempt from public.assessment_v2_attempts where id = p_attempt_id for update;
   if not found then return jsonb_build_object('status', 'not_found'); end if;
   if v_attempt.status = 'in_progress' and v_attempt.resume_until < p_now then
@@ -60,6 +83,10 @@ begin
   if v_attempt.status <> 'completed' then return jsonb_build_object('status', 'not_completed'); end if;
   if v_attempt.parent_id is not null then
     if v_attempt.parent_id = p_parent_id then
+      -- The parent FOR SHARE above keeps a deletion request out until this transaction ends.
+      if exists (select 1 from public.child_deletions where child_id = v_attempt.child_id) then
+        return jsonb_build_object('status', 'saved_child_unavailable');
+      end if;
       return jsonb_build_object('status', 'already_claimed_by_self', 'childId', v_attempt.child_id, 'reportOnly', v_attempt.report_only);
     end if;
     return jsonb_build_object('status', 'already_claimed');
@@ -67,6 +94,9 @@ begin
   if p_existing_child_id is not null then
     perform 1 from public.children where id = p_existing_child_id and parent_id = p_parent_id for no key update;
     if not found then return jsonb_build_object('status', 'child_not_found'); end if;
+    if exists (select 1 from public.child_deletions where child_id = p_existing_child_id) then
+      return jsonb_build_object('status', 'child_unavailable');
+    end if;
     update public.children
     set province = p_province, country = p_country, subdivision = p_subdivision, learning_goal = p_goal, math_feeling = p_feeling, math_help = p_help
     where id = p_existing_child_id and parent_id = p_parent_id;
@@ -95,9 +125,7 @@ begin
 end;
 $$;
 
--- The click of the emailed link, as in 20261205231531, under the lock protocol above: the claim lock comes before the
--- parent row (and create_family's lock), and the parent is held FOR SHARE, so the link claim and the save never wait
--- on each other in a cycle.
+-- The click of the emailed link, as in 20261205231531, under the lock protocol above.
 create or replace function public.assessment_v2_claim_by_link(
   p_link_token_hash text,
   p_user_id uuid,
@@ -119,29 +147,45 @@ declare
   v_status text;
   v_result jsonb;
   v_created boolean := false;
+  v_has_parent boolean;
   v_child uuid := p_existing_child_id;
   v_matches uuid[];
 begin
   if p_link_token_hash is null or p_user_id is null or p_now is null then
     raise exception 'assessment_v2_claim_by_link needs p_link_token_hash, p_user_id and p_now';
   end if;
-  -- First look without a lock: the attempt id gives the lock order (claim lock, parent, attempt, pending row).
+  -- First look without a lock: the attempt id gives the lock order (parent, claim lock, attempt, pending row).
   select * into v_pending from public.assessment_v2_pending_claims where link_token_hash = p_link_token_hash;
   if not found then return jsonb_build_object('status', 'unknown'); end if;
   if v_pending.closed_at is not null then return jsonb_build_object('status', 'used'); end if;
   if v_pending.link_expires_at <= p_now then return jsonb_build_object('status', 'link_expired'); end if;
   if v_pending.email <> v_email then return jsonb_build_object('status', 'email_mismatch'); end if;
 
+  perform 1 from public.parents where id = p_user_id for share;
+  v_has_parent := found;
   perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_user_id::text, 0));
   begin
-    if not exists (select 1 from public.parents where id = p_user_id) then
+    if not v_has_parent then
       if p_parent_name is null or char_length(btrim(p_parent_name)) not between 2 and 120 then
         v_status := 'name_required';
         raise exception using errcode = 'UV409', message = 'assessment_v2_claim_by_link refused';
       end if;
+      -- The Auth user before create_family's lock and the parent insert (the lock protocol at the top of this file).
+      perform 1 from auth.users where id = p_user_id for key share;
+      if not found then
+        v_status := 'unavailable';
+        raise exception using errcode = 'UV409', message = 'assessment_v2_claim_by_link refused';
+      end if;
       -- create_family's admission: one lock for every new family, the deletion fence and the site-wide cap.
       perform pg_advisory_xact_lock(hashtextextended('public.create_family', 0));
-      if not exists (select 1 from public.parents where id = p_user_id) then
+      perform 1 from public.parents where id = p_user_id for share skip locked;
+      v_has_parent := found;
+      if not v_has_parent and exists (select 1 from public.parents where id = p_user_id) then
+        -- Made meanwhile and held by a writer: never wait for a parent row while holding the claim lock.
+        v_status := 'busy';
+        raise exception using errcode = 'UV409', message = 'assessment_v2_claim_by_link refused';
+      end if;
+      if not v_has_parent then
         if exists (select 1 from public.family_deletions where parent_id = p_user_id) then
           v_status := 'unavailable';
           raise exception using errcode = 'UV409', message = 'assessment_v2_claim_by_link refused';
@@ -156,7 +200,6 @@ begin
       end if;
     end if;
 
-    perform 1 from public.parents where id = p_user_id for share;
     -- A family being deleted takes no claim: answered here instead of the family write fence's 55000 on the child insert.
     if exists (select 1 from public.parents where id = p_user_id and deletion_requested_at is not null)
       or exists (select 1 from public.family_deletions where parent_id = p_user_id) then
@@ -184,7 +227,8 @@ begin
     end if;
 
     -- Savar's decision 3, under this parent's claim lock: exactly one child of the saved first name (trimmed, any case)
-    -- is reused; none or several add a new child.
+    -- is reused; none or several add a new child. Every child counts, one queued for deletion too: a single match that
+    -- is being deleted is refused (child_unavailable) rather than passed over for a new child of the same name.
     if v_child is null then
       select array_agg(id) into v_matches from public.children
       where parent_id = p_user_id and lower(btrim(first_name)) = lower(btrim(v_pending.first_name));
@@ -236,15 +280,23 @@ begin
     return jsonb_build_object('status', 'session_changed');
   end if;
 
-  -- The lock protocol at the top of this file: claim lock, parent FOR SHARE, attempt, then the chosen child.
-  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));
+  -- The lock protocol at the top of this file: parent FOR SHARE, claim lock, attempt, then the chosen child.
   perform 1 from public.parents where id = p_parent_id for share;
   v_has_parent := found;
+  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));
   if not v_has_parent then
-    -- A first family: create_family's lock, then look again (a parallel signup may have made the parent meanwhile).
+    -- A first family: the Auth user FOR KEY SHARE before create_family's lock, the finish claim and the parent insert,
+    -- with the confirmed address checked again under it. A deleted Auth user is a changed session; nothing is written.
+    perform 1 from auth.users where id = p_parent_id
+      and email_confirmed_at is not null and lower(email) = lower(p_email) for key share;
+    if not found then return jsonb_build_object('status', 'session_changed'); end if;
     perform pg_advisory_xact_lock(hashtextextended('public.create_family', 0));
-    perform 1 from public.parents where id = p_parent_id for share;
+    -- A parallel signup may have made the parent meanwhile: lock it only if it is free at once.
+    perform 1 from public.parents where id = p_parent_id for share skip locked;
     v_has_parent := found;
+    if not v_has_parent and exists (select 1 from public.parents where id = p_parent_id) then
+      return jsonb_build_object('status', 'busy');
+    end if;
   end if;
   -- A deletion request holds the parent FOR UPDATE, so it is either committed and seen here or waits for this save.
   if exists (select 1 from public.family_deletions where parent_id = p_parent_id)
@@ -258,7 +310,11 @@ begin
   if v_attempt.status <> 'completed' then return jsonb_build_object('status', 'not_completed'); end if;
   if v_attempt.parent_id is not null then
     if v_attempt.parent_id <> p_parent_id then return jsonb_build_object('status', 'already_claimed'); end if;
-    -- A stale tab chose another child, or Add a new child after the save chose a child that already existed.
+    -- The saved child is being deleted: no name, no report path, for this tab or a retry.
+    if exists (select 1 from public.child_deletions where child_id = v_attempt.child_id) then
+      return jsonb_build_object('status', 'saved_child_unavailable');
+    end if;
+    -- A stale tab chose another child, or Add a new child after the winning save chose a child that already existed.
     if (v_child is not null and v_child is distinct from v_attempt.child_id)
       or (v_child is null and coalesce(p_create_new_child, false) and v_attempt.created_child_on_claim is false) then
       return jsonb_build_object('status', 'saved_for_other_child', 'childId', v_attempt.child_id,
@@ -311,10 +367,15 @@ begin
     return jsonb_build_object('status', v_child_status, 'children', public.assessment_v2_report_children(p_parent_id));
   end if;
 
-  return public.assessment_v2_claim_attempt(
+  v_result := public.assessment_v2_claim_attempt(
     p_attempt_id, p_parent_id, p_now, p_max_children, v_child, case when v_child is null then p_first_name end,
     p_province, p_country, p_subdivision, p_goal, p_feeling, p_help
   );
+  -- The chooser stays open at the cap, so the parent can pick a child that already exists instead.
+  if v_result->>'status' = 'too_many_children' then
+    return v_result || jsonb_build_object('children', public.assessment_v2_report_children(p_parent_id));
+  end if;
+  return v_result;
 end;
 $$;
 
@@ -347,3 +408,32 @@ $$;
 
 revoke all on function public.assessment_v2_report_email(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.assessment_v2_report_email(uuid, uuid) to service_role;
+
+-- The saved report email holds the attempt's one report email (20261206054531's columns) for its send, admitted at once:
+-- the results email and its recovery then find it started and never send a second. Free only when no results email is
+-- sent, started, or freshly claimed. Released or recorded by settle_report_v2_results_email. Parent FOR SHARE, then
+-- the attempt's row: the order of claim_report_v2_results_email.
+create function public.assessment_v2_hold_report_email(p_attempt_id uuid, p_parent_id uuid, p_child_id uuid)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_held timestamptz;
+begin
+  perform 1 from public.parents where id = p_parent_id and deletion_requested_at is null for share;
+  if not found then return null; end if;
+  update public.assessment_v2_attempts a
+    set results_email_claimed_at = clock_timestamp(), results_email_started_at = clock_timestamp()
+    where a.id = p_attempt_id and a.parent_id = p_parent_id and a.child_id = p_child_id and a.status = 'completed'
+      and a.results_email_id is null and a.results_email_started_at is null
+      and (a.results_email_claimed_at is null or a.results_email_claimed_at <= clock_timestamp() - interval '2 minutes')
+      and not exists (select 1 from public.child_deletions d where d.child_id = p_child_id)
+    returning a.results_email_claimed_at into v_held;
+  return v_held;
+end;
+$$;
+
+revoke all on function public.assessment_v2_hold_report_email(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.assessment_v2_hold_report_email(uuid, uuid, uuid) to service_role;
