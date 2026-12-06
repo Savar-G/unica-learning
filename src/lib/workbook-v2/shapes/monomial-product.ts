@@ -71,7 +71,7 @@ function faceOf({ product }: Question) {
 
 export const monomialProduct: Shape<Limits, Question> = {
   id: "alg.multiply-monomials",
-  version: 1,
+  version: 2,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
