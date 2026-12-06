@@ -40,7 +40,7 @@ const fixture = `
     report_id uuid, card_saved_at timestamptz, plan text default 'one', price numeric default 79.99,
     updated_at timestamptz, workbook_email_checked_at timestamptz);
   create table plan_starts (card_setup_id uuid, generation int, purpose text, state text, payment_method_id text, start_key text);
-  create table child_card_updates (child_id uuid primary key, payment_method_id text);
+  create table child_card_updates (child_id uuid primary key, payment_method_id text, session_created_at timestamptz);
   create table bank_levels (id text primary key, status text);
   create table bank_snapshots (id uuid primary key, level_id text, content_hash text, version int);
   create table bank_snapshot_items (snapshot_id uuid, key text, kind text, content jsonb);
@@ -145,7 +145,15 @@ async function run() {
   await completeAttempt(f, "clear");
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_second','wrong')", [f.card]), /report_checkout_payment_method_changed/);
+  // A card saved by an earlier signed-in update cannot override the accepted method.
+  await db.query("insert into child_card_updates values ($1,'pm_old', now() - interval '1 day')", [f.child]);
+  assert.deepEqual(await billing(f), final);
+  await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_old',$2)", [f.card, `report-plan-${final.id}-1`]),
+    /report_checkout_payment_method_changed/);
   await db.query("insert into plan_starts values ($1,1,'initial','open','pm_first',$2)", [f.card, `report-plan-${final.id}-1`]);
+  // A signed-in update that began after the acceptance is the parent's later choice.
+  await db.query("update child_card_updates set payment_method_id = 'pm_later', session_created_at = now() + interval '1 minute' where child_id = $1", [f.child]);
+  assert.deepEqual(await billing(f), { ...final, paymentMethod: "pm_later" });
   console.log("PASS two tabs, duplicate completion, atomic R2 start, final acceptance and winning billing method");
 
   const stale = await family();

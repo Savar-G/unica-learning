@@ -293,7 +293,8 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   // An older open record has no frozen price. Only matching-key recovery can resolve it safely.
   if (row?.planStart?.state === "open" && (row.planStart.monthlyCents == null || row.planStart.familyTerms !== true)) return { ok: false, error: "unconfirmed" };
   const acceptance = purpose === "initial" ? p.acceptance : undefined;
-  const card = step.card ?? row?.paymentMethod ?? acceptance?.paymentMethod ?? await planCard(s, p.customer);
+  // An accepted report checkout names its own method: it already includes a signed-in card update made after the acceptance. A saved row from before it must not override it.
+  const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer);
   if (!card) return { ok: false, error: "no_card" };
   const terms = planTerms(p.price);
   await planProduct(s);

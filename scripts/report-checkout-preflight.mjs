@@ -92,6 +92,13 @@ function matchesCard(m, card) {
   return m.source === "report" && m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
 }
 
+// A signed-in card update reuses the saved customer and writes its own source. It is billing history, not report acceptance:
+// it never counts as report evidence, and a link still open does not block the cutover.
+const cardUpdateShape = (m, session) => m.source === "card_update" && !isV2(m) && uuid(m.ref) && uuid(m.parent_id)
+  && uuid(m.child_id) && session.client_reference_id === m.ref;
+const cardUpdateMatches = (m, session, card) => cardUpdateShape(m, session)
+  && m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
+
 async function cardHistory(stripe, card) {
   if (!/^cus_[A-Za-z0-9]+$/.test(card.stripe_customer_id ?? "")) return "unverified";
   const customer = await stripe.customers.retrieve(card.stripe_customer_id);
@@ -110,6 +117,11 @@ async function cardHistory(stripe, card) {
       continue;
     }
     if (!["open", "complete", "expired"].includes(session.status)) return "unverified";
+    if (m.source === "card_update") {
+      // Foreign, malformed or v2-marked card-update evidence still holds rollout.
+      if (!cardUpdateMatches(m, session, card)) return "unverified";
+      continue;
+    }
     const refs = matchesCard(m, card) && session.client_reference_id === card.id;
     if (!refs || !(isV2(m) ? hasV2References(m) : hasV1References(m))) {
       if (session.status === "complete" || isV2(m)) return "unverified";
@@ -142,6 +154,7 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
     for await (const session of checkoutSessions(stripe, { status: "open" })) {
       if (session.status !== "open") throw new Error();
       const m = session.metadata ?? {};
+      if (session.mode === "setup" && cardUpdateShape(m, session)) continue;
       if (session.mode === "setup" && isV2(m)) result.openV2Sessions++;
       else if (isV2(m) || (m.source === "report" && (session.mode !== "setup" || !hasV1References(m)
         || !uuid(m.ref) || session.client_reference_id !== m.ref))
