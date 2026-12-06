@@ -70,6 +70,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
+  "eq.literal": "solve for x with other letters given, using an offset, a divisor, or a multiplier with an offset",
   "eq.linear": "solve a linear equation for x",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "int.expression": "evaluate an expression of signed numbers",
