@@ -52,6 +52,27 @@ describe("at-grade report view", () => {
     expect(view?.included.items).toHaveLength(4);
   });
 
+  it("offers both print lengths and uses an authenticated report return link on paper", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{ id: "1", prompt: "Write an equivalent fraction", wrote: "1/3", answer: "2/4", right: false, note: null }]]]);
+    const view = reportCardView(input);
+    const previewPages = ["First topic", "Second topic", "Third topic", "Fourth topic"].map((title, index) => ({
+      href: `/api/account/report-preview/fixture/${index}`, title,
+    }));
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: view!, previewPages }));
+    expect(html).toContain("Print or save as PDF");
+    expect(html).toContain("Report (2 pages)");
+    expect(html).toContain("Report with every topic and full results (about 4 pages)");
+    expect(html).toContain("Scan or visit unicalearning.com/account/report/test?step=plan#rpt-next");
+    expect(html).toMatch(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="black"/);
+    expect(html).toContain("cal.com/unicalearning/15min</a>");
+    expect(html).toMatch(/data-report-print-expand="true"/);
+    expect(html.indexOf('id="report-v2-print-topics"')).toBeLessThan(html.indexOf('id="report-v2-full"'));
+    expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\//g)).toHaveLength(3);
+    const noCheckout = reportCardView({ ...input, startPlanHref: null });
+    expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
+  });
+
   it("only summarizes supported strengths and weak spots and keeps later topics in full results", () => {
     const view = reportCardView(testData());
     expect(view?.found.strong.map(({ id }) => id)).toEqual(["6-1"]);
