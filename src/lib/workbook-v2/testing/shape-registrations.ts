@@ -40,6 +40,7 @@ import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
 import { monicSurdFormulaFacts } from "./registrations/quadratic-formula-monic-surds";
+import { parabolaZerosFacts } from "./registrations/parabola-zeros";
 import { quadraticFactorFacts } from "./registrations/quadratic-factor";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
@@ -260,6 +261,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticSolveFacts,
   wordExpressionFacts,
   monicSurdFormulaFacts,
+  parabolaZerosFacts,
   monomialProductFacts,
   monomialPowerFacts,
   distributeMonomialFacts,
