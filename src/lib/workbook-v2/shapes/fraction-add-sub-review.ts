@@ -1,7 +1,7 @@
+import { pick } from "../hash";
 import { expressionFace, fractionAnswer, fractionText, lcm, simplestText, stackedFraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, within, type Range, type Shape } from "./shape";
-import { smallSpace } from "./small-space";
 
 const bounds = { bottom: { min: 2, max: 12 }, common: { min: 2, max: 132 } };
 interface Limits { bottom: Range; common: Range }
@@ -17,6 +17,10 @@ function terms({ left, sign, right }: Question) {
 
 const text = ({ top, bottom }: Part) => fractionText(top, bottom);
 const answer = (q: Question) => fractionAnswer("fraction", simplestText(terms(q)));
+const item = ({ left, sign, right }: Question) => {
+  const question = { left: { ...left }, sign, right: { ...right } };
+  return { question, answer: answer(question) };
+};
 
 function list({ bottom, common }: Limits): Question[] {
   const list: Question[] = [];
@@ -33,6 +37,40 @@ function list({ bottom, common }: Limits): Question[] {
   return list;
 }
 
+function difficulty(q: Question) {
+  return terms(q).bottom * 2 + Number(q.sign === "−");
+}
+
+function width(q: Question) {
+  return answer(q).parts[0].value.length * 100 + text(q.left).length + text(q.right).length;
+}
+
+function buildSpace(limits: Limits) {
+  const questions = list(limits);
+  let easiest = Infinity, hardest = -Infinity, widest: Question | undefined;
+  let maxWidth = -1;
+  for (const q of questions) {
+    const rank = difficulty(q);
+    easiest = Math.min(easiest, rank);
+    hardest = Math.max(hardest, rank);
+    const measured = width(q);
+    if (measured > maxWidth) {
+      widest = q;
+      maxWidth = measured;
+    }
+  }
+  return { count: questions.length, easiest, hardest, widest, at: (index: number) => item(questions[index]) };
+}
+
+const spaces = new WeakMap<Limits, ReturnType<typeof buildSpace>>();
+function space(limits: Limits) {
+  const known = spaces.get(limits);
+  if (known) return known;
+  const created = buildSpace(limits);
+  spaces.set(limits, created);
+  return created;
+}
+
 function readPart(raw: string) {
   const [top, bottom] = raw.split(/[/⁄]/).map(Number);
   return top < bottom && within(bottom, bounds.bottom) ? { top, bottom } : null;
@@ -42,18 +80,23 @@ export const fractionAddSubReview: Shape<Limits, Question> = {
   id: "frac.add-sub-review",
   version: 1,
   answerKind: "fraction",
-  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}), limits => list(limits).length),
-  ...smallSpace({
-    list,
-    item: question => ({ question, answer: answer(question) }),
-    difficulty(q) {
-      const { bottom } = terms(q);
-      return bottom * 2 + Number(q.sign === "−");
-    },
-    width(q) {
-      return answer(q).parts[0].value.length * 100 + text(q.left).length + text(q.right).length;
-    },
-  }),
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}), limits => space(limits).count),
+  count: limits => space(limits).count,
+  space,
+  generate(limits, seed) {
+    const allowed = space(limits);
+    return allowed.at(pick(seed, allowed.count));
+  },
+  difficulty,
+  difficultyRange(limits) {
+    const { easiest, hardest } = space(limits);
+    return { easiest, hardest };
+  },
+  worstCase(limits) {
+    const { widest } = space(limits);
+    if (!widest) throw Error("No review question meets the limits");
+    return item(widest);
+  },
   answer,
   solveAgain(rows) {
     const expression = expressionOf(rows)?.trim() ?? "";
