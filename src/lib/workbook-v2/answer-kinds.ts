@@ -1,5 +1,6 @@
 import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
+import { quadraticSurdAnswer } from "./quadratic-surd-answer";
 import { complexValue, quadraticSolutions, inequalityValue, inequalityNote, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
@@ -259,11 +260,11 @@ export const ANSWER_RULES = {
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
   "quadratic-solutions": {
-    name: "set of rational roots", unit: false, region: "box", reading: "text",
-    isValue: value => quadraticSolutions(value)?.value === value,
+    name: "set of quadratic roots", unit: false, region: "box", reading: "text",
+    isValue: value => (quadraticSolutions(value) ?? quadraticSurdAnswer(value))?.value === value,
     acceptedForms: part => [part.value],
     match(text, part) {
-      const roots = quadraticSolutions(text);
+      const roots = part.value.includes("√") ? quadraticSurdAnswer(text) : quadraticSolutions(text);
       if (!roots) return null;
       const right = roots.value === part.value;
       return { value: roots.value, right, ...(right && roots.reduce && { note: "reduce" as const }) };

@@ -94,10 +94,13 @@ function sourceFiles(dir: string): string[] {
 const senders = sourceFiles("src").filter((file) => !["src/lib/email-delivery.ts", "src/lib/email-resend.ts"].includes(file) && sends(file, readFileSync(file, "utf8")));
 
 const MONTHLY = 'src/lib/monthly-summary-email-store.ts -> src/lib/parent-dashboard-access.ts { dashboardSwitchOpen }';
+/** The results email asks the gate only whether a plan is open, to pick the words of an email the parent's own test triggered. */
+const RESULTS = "src/lib/assessment-v2-report/results-email-server.ts -> src/lib/plan-access.ts { childPlanAccess }";
 /** The edges each sender may have. Anything else fails. */
 const ALLOWED: Record<string, string[]> = {
   "src/lib/monthly-summary-email-store.ts": [MONTHLY],
-  "src/app/api/reminders/route.ts": [MONTHLY],
+  "src/app/api/reminders/route.ts": [MONTHLY, RESULTS],
+  "src/lib/assessment-v2-report/results-email-server.ts": [RESULTS],
   "src/app/api/account/family/delete/code/route.ts": ["src/app/api/account/family/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
   "src/app/api/account/children/[id]/delete/code/route.ts": ["src/app/api/account/children/[id]/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
 };
@@ -164,6 +167,11 @@ describe("no email sender reaches the plan gate", () => {
     const body = source.slice(source.indexOf("export async function dashboardSwitchOpen"), source.indexOf("/** Server-only gate of the dashboard"));
     expect(body).toContain("markedFamily(parent, db, signal)");
     expect(body).not.toMatch(/familyPlanAccess|childPlanAccess|familyHasPlanHistory|parentDashboardAccess/);
+  });
+
+  it("the results email's exception names only childPlanAccess and never writes to the gate", () => {
+    expect(imports("src/lib/assessment-v2-report/results-email-server.ts").filter((i) => i.to === "src/lib/plan-access.ts").map((i) => i.names)).toEqual(["{ childPlanAccess }"]);
+    expect(readFileSync("src/lib/assessment-v2-report/results-email-server.ts", "utf8")).not.toMatch(/familyPlanAccess|planManagementAccess|parentDashboardAccess/);
   });
 
   it("the walk finds a gate when one is there: a gate read through another module, and the scan link's route", () => {

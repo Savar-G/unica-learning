@@ -35,15 +35,19 @@ import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
 import { rightTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
+import { monicSurdFormula } from "./monic-surd-formula";
 import { quadraticFactor } from "./quadratic-factor";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
+import { lineXIntercept } from "./line-x-intercept";
+import { lineTriangleArea } from "./line-triangle-area";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
+import { parabolaCoefficient } from "./parabola-coefficient";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
@@ -174,10 +178,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   parabolaGrid,
   parabolaVertex,
   parabolaFeature,
+  parabolaCoefficient,
   vertexForm,
   pointSlope,
   lineIntercept,
   lineIntersections,
+  lineXIntercept,
+  lineTriangleArea,
   rationalize,
   completeSquare,
   squareTerm,
@@ -188,6 +195,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rightTriangle,
   triangleDistance,
   quadraticFormula,
+  monicSurdFormula,
   quadraticFactor,
   polynomialRemainder,
   signedExpression,

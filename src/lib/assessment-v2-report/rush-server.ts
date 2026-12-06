@@ -12,11 +12,12 @@ type DB = SupabaseClient<Database>;
 export interface ReportRetakeState { latest: string; openId: string | null; available: boolean; seen: boolean }
 
 function readRetakeState(value: unknown): ReportRetakeState | null {
-  if (typeof value !== "object" || value === null || !("latest" in value) || !isUuid(value.latest)) return null;
+  if (typeof value !== "object" || value === null || !("latest" in value) || !isUuid(value.latest)
+    || !("available" in value) || typeof value.available !== "boolean") return null;
   return {
     latest: value.latest,
     openId: "openId" in value && isUuid(value.openId) ? value.openId : null,
-    available: "available" in value && value.available === true,
+    available: value.available,
     seen: "seen" in value && value.seen === true,
   };
 }

@@ -18,7 +18,7 @@ import { readTestRows, type TestRow } from "./test-rows";
 export const SNAPSHOT_FORMAT = 1;
 
 export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
-export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[] }
+export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored" }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -144,15 +144,17 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder"]);
   if (!fields) return null;
+  const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
+  if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
   const instruction = r.text(place, fields, "instruction", PRINT_RULES.maxInstructionCharacters);
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
-  checkRowsRise(r, place, rows, stories);
+  if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template) checkFit(r, place, side, template, rows, stories);
-  return instruction !== null && template ? { instruction, template, rows } : null;
+  return instruction !== null && template ? { instruction, template, rows, ...(rowOrder && { rowOrder }) } : null;
 }
 
 type ReadSheet = Omit<SnapshotSheet, "topic">;

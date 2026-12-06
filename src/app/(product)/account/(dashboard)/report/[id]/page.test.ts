@@ -4,6 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SampleReportPage from "@/app/(site)/sample-report/page";
 import AdminReportPage from "@/app/(product)/admin/reports/[id]/page";
 import ReportPage from "./page";
+import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
+import { POST as claim } from "@/app/api/assessment-v2/attempts/[id]/claim/route";
+import { claimAttemptV2 } from "@/lib/assessment-v2-attempt/claim";
+import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-server";
+import { planWorkbook1 } from "@/lib/assessment-v2-report/workbook-plan";
+import type { ReportPlanning } from "@/lib/assessment-v2-report/planning";
+import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { factsSnapshotFile } from "@/lib/workbook-v2/testing/sample";
 import type { ParentDashboard } from "@/lib/parent-dashboard-server";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
@@ -21,16 +29,16 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-r
 const { afterResponse, requestHeaders, keyFor, recordEvent } = vi.hoisted(() => ({
   afterResponse: vi.fn<(_callback: () => Promise<void>) => void>(),
   requestHeaders: vi.fn<() => Promise<Headers>>(),
-  keyFor: vi.fn<() => Promise<string | null>>(),
-  recordEvent: vi.fn<() => Promise<boolean>>(),
+  keyFor: vi.fn<typeof import("@/lib/report-events-server").reportEventKey>(),
+  recordEvent: vi.fn<typeof import("@/lib/report-events-server").recordReportEvent>(),
 }));
 vi.mock("next/server", () => ({ after: afterResponse }));
 vi.mock("next/headers", () => ({ headers: requestHeaders }));
 vi.mock("@/lib/report-events-server", () => ({ reportEventKey: keyFor, recordReportEvent: recordEvent }));
 const { loadPreview, previewRequestable, queuePreview } = vi.hoisted(() => ({
-  loadPreview: vi.fn<() => Promise<null>>(),
-  previewRequestable: vi.fn<() => Promise<boolean>>(),
-  queuePreview: vi.fn<() => Promise<void>>(),
+  loadPreview: vi.fn<typeof import("@/lib/assessment-v2-report/preview-server").workbookPreviewFor>(),
+  previewRequestable: vi.fn<typeof import("@/lib/assessment-v2-report/preview-server").previewRequestable>(),
+  queuePreview: vi.fn<typeof import("@/lib/assessment-v2-report/preview-server").queueWorkbookPreview>(),
 }));
 vi.mock("@/lib/assessment-v2-report/preview-server", () => ({
   workbookPreviewFor: loadPreview,
@@ -49,6 +57,7 @@ const state = vi.hoisted(() => ({
   joined: false,
   testAccount: false,
   adminAvailable: false,
+  previewFlow: false,
 }));
 const { planOffer, firstPages } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
@@ -65,18 +74,17 @@ vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
   ...await original<typeof import("@/lib/assessment-v2-report/rush-server")>(),
   reportRushState,
 }));
-vi.mock("./rush-actions", () => ({ acknowledgeRushedReport: async () => {}, startReportRetake: async () => {} }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.testAccount || state.adminAvailable ? {
+  adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable ? {
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
   } : null,
-  parentId: async () => "p1",
-  sessionClient: async () => ({
+  parentId: async () => state.previewFlow ? flowParent : "p1",
+  sessionClient: async () => state.previewFlow ? flowDb : ({
     from: (table: string) => ({
       select: () => ({
         eq: () => ({
@@ -90,6 +98,118 @@ vi.mock("@/lib/supabase-auth", () => ({
     }),
   }),
 }));
+
+const flowParent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const flowRetake = "44444444-4444-4444-8444-444444444444";
+const flow = { seen: false, open: false, newer: false, admissions: new Set<string>() };
+const source = factsSnapshotFile();
+const sheets = Array.from({ length: 10 }, (_, index) => ({
+  ...source.sheets[0], id: `fixture-sheet-${index}`, firstPage: 2 * index + 1,
+}));
+const snapshot = {
+  ...source,
+  sheets,
+  topics: [{ ...source.topics[0], sheets: sheets.map(({ id }) => id) }],
+};
+const result = { status: "placed", start: { levelId: snapshot.level.id, topicId: snapshot.topics[0].code } };
+const read = validateSnapshot(snapshot);
+if (!read.ok) throw new Error("Invalid synthetic snapshot");
+const plan = planWorkbook1({ ...read, childId: CHILD, snapshotHash: read.hash, start: result.start, postal: null, interests: [] });
+if (!plan) throw new Error("Expected a synthetic Workbook 1 plan");
+
+function relation(table: string) {
+  return {
+    select() { return this; },
+    eq() { return this; },
+    update() { return this; },
+    is() {
+      if (table === "report_workbook_previews") return this; // previewRequestable: the current, unsuperseded preview row
+      if (table !== "assessment_v2_attempts") throw new Error("Unexpected update");
+      flow.seen = true;
+      return { error: null };
+    },
+    gt() { return { data: [], error: null }; }, // previewRequestable: no admissions in the rolling window
+    not() { return this; },
+    maybeSingle() {
+      const data = table === "test_accounts" ? { parent_id: flowParent } : table === "parents" ? { id: flowParent } : null;
+      return { data, error: null };
+    },
+  };
+}
+
+const flowDb = {
+  from: relation,
+  auth: {
+    admin: { getUserById: async () => ({ data: { user: { email_confirmed_at: "2026-12-05" } } }) },
+    getUser: async () => ({ data: { user: { id: flowParent, email: "fixture@example.test", email_confirmed_at: "2026-12-05" } } }),
+  },
+  rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
+    if (name === "report_retake_status") {
+      expect(args).toEqual({ p_parent: flowParent, p_attempt: ID });
+      return { data: { available: true, seen: flow.seen, openId: flow.open ? flowRetake : null, latest: flow.newer ? flowRetake : ID }, error: null };
+    }
+    if (name === "start_report_retake") {
+      flow.open = true;
+      return { data: flowRetake, error: null };
+    }
+    if (name === "report_event_key_for") {
+      expect(args).toEqual({ p_parent: flowParent, p_attempt: ID });
+      return { data: REPORT_KEY, error: null };
+    }
+    if (name === "record_report_event") {
+      expect(args).toEqual({ p_parent: flowParent, p_key: REPORT_KEY, p_event: "report_viewed" });
+      return { data: true, error: null };
+    }
+    if (name === "queue_report_workbook_preview") {
+      expect(args).toMatchObject({ p_parent: flowParent, p_attempt: ID, p_child: CHILD });
+      flow.admissions.add(String(args.p_input_key));
+      return { data: "test-preview", error: null };
+    }
+    throw new Error(`Unexpected RPC ${name}`);
+  }),
+};
+
+
+vi.mock("@/lib/supabase-admin", async (original) => {
+  const actual = await original<typeof import("@/lib/supabase-admin")>();
+  return { ...actual, adminClient: () => state.previewFlow ? flowDb : actual.adminClient() };
+});
+vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({ sendV2ResultsEmail: vi.fn() }));
+vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({
+  supabaseAssessmentV2Store: () => ({ readAttempt: async () => ({
+    attempt: { id: ID, parentId: flowParent, childId: CHILD, status: "completed", grade: 3,
+      result, reportOnly: false, ladderVersions: [], rushedSeenAt: flow.seen ? "2026-12-05" : null },
+    answers: Array.from({ length: 15 }, () => ({ timeMs: 800, right: false })),
+  }) }),
+}));
+vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: async () => ({ open: true }) }));
+vi.mock("@/lib/assessment-v2-attempt/claim-store", () => ({ supabaseClaimV2Store: () => ({}) }));
+vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ workbookStartStore: () => ({}) }));
+vi.mock("@/lib/assessment-v2-attempt/claim", () => ({
+  claimAttemptV2: vi.fn(async () => ({ ok: true, attemptId: ID, childId: CHILD, reportOnly: false })),
+}));
+vi.mock("@/lib/assessment-v2-attempt/service", () => ({
+  prepareAttempt: async () => ({ ok: true, attempt: {
+    accessTokenHash: "0".repeat(64), seed: 1, rulesVersion: "test", rules: {}, ladderVersions: [],
+  } }),
+}));
+vi.mock("@/lib/assessment-v2-report/child-reader", () => ({ supabaseV2ChildReader: () => async () => ({ postal: null }) }));
+vi.mock("@/lib/assessment-v2-report/planning-store", () => ({
+  supabaseReportPlanningStore: () => ({
+    state: async () => ({ enrolment: "none", committed: null }),
+    planOnce: async (_input: unknown, build: () => Promise<unknown>) => ({ status: "ready", plan: await build() }),
+  }),
+}));
+vi.mock("@/lib/workbook-v2-bank/supabase-store", () => ({
+  supabaseBankStore: () => ({
+    readLevels: async () => [{ id: snapshot.level.id, status: "live" }],
+    readSnapshots: async () => [{ id: "fixture-snapshot" }],
+  }),
+}));
+vi.mock("@/lib/workbook-v2-bank/snapshot-read", () => ({
+  readSnapshot: async () => ({ ok: true, snapshot, hash: read.hash }),
+}));
+
 
 const open = async (query: Record<string, string> = {}) =>
   renderToStaticMarkup(createElement("div", null, await ReportPage({ params: Promise.resolve({ id: ID }), searchParams: Promise.resolve(query) })));
@@ -111,6 +231,7 @@ beforeEach(() => {
   state.joined = false;
   state.testAccount = false;
   state.adminAvailable = false;
+  state.previewFlow = false;
   afterResponse.mockReset();
   requestHeaders.mockReset().mockResolvedValue(new Headers());
   keyFor.mockReset().mockResolvedValue(null);
@@ -430,17 +551,18 @@ describe("a v2 attempt id", () => {
     });
     state.report = null;
     // regionKnown by the loader's rule (server.ts): the purchase step's region evidence, apart from the purchase step.
+    const planning: ReportPlanning = {
+      enrolment: "none", workbook1: null, plan: state.previewFlow ? plan : null, liveSnapshotMatches: state.previewFlow,
+      path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
+    };
     const card = withCard ? reportCardView({
       attempt: { result, grade: 4, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-1": "Place value" } },
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: null, callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
-      planning: {
-        enrolment: "none", workbook1: null, plan: null, liveSnapshotMatches: false,
-        path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
-      },
+      planning,
       questions: new Map(),
     }) : null;
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined } });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined, planning } });
     return open();
   }
 
@@ -542,6 +664,105 @@ describe("a v2 attempt id", () => {
     expect(afterResponse).toHaveBeenCalledTimes(1);
     await afterResponse.mock.calls[0]?.[0]();
     expect(queuePreview).toHaveBeenCalledExactlyOnceWith("p1", ID);
+  });
+
+  describe("a rushed report's printed workbook preview", () => {
+    const loadReport = () => v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true);
+    const calls = (rpc: string) => flowDb.rpc.mock.calls.filter(([name]) => name === rpc).length;
+    const queued = () => calls("queue_report_workbook_preview");
+    let flushed = 0;
+
+    async function flush() {
+      for (const [work] of afterResponse.mock.calls.slice(flushed)) {
+        flushed += 1;
+        await work();
+      }
+    }
+
+    async function claimReport() {
+      const response = await claim(new Request("https://fixture.invalid/claim", { method: "POST", body: "{}" }), {
+        params: Promise.resolve({ id: ID }),
+      });
+      expect(response.status).toBe(200);
+      await flush();
+    }
+
+    beforeEach(async () => {
+      state.previewFlow = true;
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      vi.stubEnv("VERCEL_ENV", "");
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+      flowDb.rpc.mockClear();
+      vi.mocked(claimAttemptV2).mockClear();
+      vi.mocked(sendV2ResultsEmail).mockClear();
+      Object.assign(flow, { seen: false, open: false, newer: false });
+      flow.admissions.clear();
+      flushed = 0;
+      const previews = await vi.importActual<typeof import("@/lib/assessment-v2-report/preview-server")>("@/lib/assessment-v2-report/preview-server");
+      loadPreview.mockImplementation(previews.workbookPreviewFor);
+      previewRequestable.mockImplementation(previews.previewRequestable);
+      queuePreview.mockImplementation(previews.queueWorkbookPreview);
+      const events = await vi.importActual<typeof import("@/lib/report-events-server")>("@/lib/report-events-server");
+      keyFor.mockImplementation(events.reportEventKey);
+      recordEvent.mockImplementation(events.recordReportEvent);
+      const rush = await vi.importActual<typeof import("@/lib/assessment-v2-report/rush-server")>("@/lib/assessment-v2-report/rush-server");
+      reportRushState.mockImplementation(rush.reportRushState);
+    });
+
+    afterEach(() => {
+      expect(flowDb.rpc.mock.calls.map(([name]) => name).filter((name) => name.includes("checkout"))).toEqual([]);
+    });
+
+    it("defers on claim and gated report load, then admits one preview after the parent sees the result", async () => {
+      await claimReport();
+      expect(claimAttemptV2).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parentId: flowParent, attemptId: ID, emailVerified: true }));
+      expect(sendV2ResultsEmail).toHaveBeenCalledExactlyOnceWith(flowDb, { attemptId: ID, parentId: flowParent, childId: CHILD });
+      const gated = await loadReport();
+      expect(gated).toContain("See this result anyway");
+      expect(gated).not.toContain('id="rpt-next"');
+      expect(loadV2).toHaveBeenLastCalledWith(flowDb, flowParent, ID, undefined, { plan: false });
+      await flush();
+      expect(queued()).toBe(0);
+      expect(calls("report_event_key_for")).toBe(0);
+
+      await expect(acknowledgeRushedReport(ID)).rejects.toThrow(`REDIRECT /account/report/${ID}`);
+      expect(await open()).toContain('id="rpt-next"');
+      await flush();
+      expect(queued()).toBe(1);
+      expect(flow.admissions.size).toBe(1);
+      expect(calls("record_report_event")).toBe(1);
+
+      requestHeaders.mockResolvedValue(new Headers({ "next-router-prefetch": "1" }));
+      await open();
+      await flush();
+      expect(calls("report_event_key_for")).toBe(1);
+      expect(calls("record_report_event")).toBe(1);
+
+      requestHeaders.mockResolvedValue(new Headers());
+      await Promise.all([open(), open()]);
+      await flush();
+      expect(flow.admissions.size).toBe(1);
+      expect(sendV2ResultsEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it("defers while a retake is open and never admits the superseded original", async () => {
+      await claimReport();
+      await expect(startReportRetake(ID)).rejects.toThrow(`REDIRECT /start/resume?attempt=${flowRetake}`);
+      expect(await loadReport()).toContain("See this result anyway");
+      await flush();
+      expect(queued()).toBe(0);
+
+      // A concurrent acknowledgment must not queue the original while the retake is in progress.
+      await expect(acknowledgeRushedReport(ID)).rejects.toThrow(`REDIRECT /account/report/${ID}`);
+      await open();
+      await flush();
+      expect(queued()).toBe(0);
+
+      flow.newer = true;
+      await expect(open()).rejects.toThrow(`REDIRECT /account/report/${flowRetake}`);
+      await claimReport();
+      expect(queued()).toBe(0);
+    });
   });
 
   it("uses the existing checkout step when a redesigned report returns from a cancelled card setup", async () => {
