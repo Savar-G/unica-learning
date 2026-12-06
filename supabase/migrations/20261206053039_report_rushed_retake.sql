@@ -31,19 +31,10 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       ) and not exists (
         select 1 from public.report_checkout_acceptance c where c.child_id = source.child_id and c.voided_at is null
       )
-      -- A child who already has a workbook (any generator), a saved card, an open plan start, or a plan that is open by
-      -- the plan gate's rule (free month, paying, or ending until its end date) keeps the result they have.
-      and not exists (select 1 from public.workbooks w where w.child_id = source.child_id)
-      and not exists (select 1 from public.child_bank_state b where b.child_id = source.child_id)
-      and not exists (select 1 from public.card_setups c where c.child_id = source.child_id and c.card_saved_at is not null)
-      and not exists (
-        select 1 from public.plan_starts ps join public.card_setups c on c.id = ps.card_setup_id
-        where c.child_id = source.child_id and ps.state = 'open'
-      )
-      and not exists (
-        select 1 from public.child_plan_states s where s.child_id = source.child_id
-          and (s.kind in ('free_month', 'paying') or (s.kind = 'ending' and s.ends_at > statement_timestamp()))
-      )
+      -- A child with a v1 workbook (an existing family) keeps the result they have. A v2 book, a saved card or an open
+      -- plan does not remove the retake: the spec still shows the rushed card with "Retake the test" for them (Report v2
+      -- spec, "Rushed with a v2 book or active plan"), and start_report_retake recomputes report_only from that state.
+      and not exists (select 1 from public.workbooks w where w.child_id = source.child_id and w.generator is distinct from 'v2')
   )
   from public.assessment_v2_attempts source
   cross join lateral (
