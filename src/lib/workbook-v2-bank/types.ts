@@ -134,6 +134,8 @@ export type ReviewKind = (typeof REVIEW_KINDS)[number];
 /** "changes_requested" is "Ask for changes" on the sheet review page (UNI-268): like a rejection, it is no approval. */
 export const REVIEW_DECISIONS = ["approved", "changes_requested", "rejected"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+/** The side of a sheet that a review comment names (bank_sheet_comments.side, migration 20261205230126_bank_sheet_review). */
+export const SHEET_COMMENT_SIDES = ["front", "back"] as const;
 
 /** A review of one exact revision of one item (bank_reviews). The latest review of a revision decides. */
 export interface NewReview {

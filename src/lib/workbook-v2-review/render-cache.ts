@@ -1,7 +1,7 @@
 // The drawn pages of a review, cached by render key (render-plan.ts). On a hit nothing is drawn. On a miss the pages of
 // every seed that planned go to the renderer in one call (one Typst run for all six pages), and each image is stored
 // under `<render key>/<file>`. The same key always names the same bytes, so a second writer of a key changes nothing.
-// The page shows each image through a short signed link; the bucket is private (migration 20261205200000).
+// The page shows each image through a short signed link; the bucket is private (migration 20261205230126).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { Side } from "@/lib/workbook-v2/contract";

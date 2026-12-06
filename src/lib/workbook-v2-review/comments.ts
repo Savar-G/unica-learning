@@ -1,4 +1,4 @@
-// Comments on a sheet of the working copy (UNI-268, PS 12.2; migration 20261205200000_bank_sheet_review). A comment is
+// Comments on a sheet of the working copy (UNI-268, PS 12.2; migration 20261205230126_bank_sheet_review). A comment is
 // written on the sheet's current revision, optionally on one seed and side, and stays with the sheet on every later
 // revision. Both tables are insert only: a resolution is its own row, at most one per comment. The memory store keeps
 // the rules of the database trigger, so tests of the page and the route run on it.

@@ -1,4 +1,4 @@
--- Hosted assertions for UNI-268 (migration 20261205200000_bank_sheet_review). Every synthetic row rolls back: run it
+-- Hosted assertions for UNI-268 (migration 20261205230126_bank_sheet_review). Every synthetic row rolls back: run it
 -- as postgres through the Management API query endpoint, after the migration. It answers one row of named checks, or
 -- an error that names the broken rule. Synthetic level id: synth-test-probe268 (invented data, no source).
 begin;

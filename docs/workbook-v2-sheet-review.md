@@ -2,7 +2,7 @@
 
 Savar and Cedric review every sheet of the bank's working copy on one admin page (UNI-268, PS 12.1 and 12.2, build step B8). They see both pages drawn in the real templates with 3 seeds side by side. They comment, resolve comments, and approve, ask for changes on or reject one exact revision. Every level is reviewed this way, in full, before it is frozen.
 
-Code: `src/lib/workbook-v2-review/`. Pages: `/admin/bank/sheets` (the sheets of a level) and `/admin/bank/sheets/[sheetId]` (one sheet). Route: `/api/admin/bank/sheets/[sheetId]/review`. Migration: `20261205200000_bank_sheet_review`.
+Code: `src/lib/workbook-v2-review/`. Pages: `/admin/bank/sheets` (the sheets of a level) and `/admin/bank/sheets/[sheetId]` (one sheet). Route: `/api/admin/bank/sheets/[sheetId]/review`. Migration: `20261205230126_bank_sheet_review`.
 
 ## What a reviewer sees
 

@@ -13,7 +13,7 @@
 // link between this level and another frozen level, either way, does not point down the ladder by position to a tested
 // topic. Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
-// the checks against the other levels. A page decision (20261205200000_bank_sheet_review) is refused when the level has
+// the checks against the other levels. A page decision (20261205230126_bank_sheet_review) is refused when the level has
 // another version than the one its hash was checked against, and a second decision with the same request key stores
 // nothing: it answers the stored decision when it is that decision in full, and is refused when it is not.
 import { ladderStoreProblem } from "./ladder";

@@ -1,5 +1,5 @@
 // Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity;
-// page decisions with their inputs hash: 20261205200000_bank_sheet_review).
+// page decisions with their inputs hash: 20261205230126_bank_sheet_review).
 // The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level writes one in
 // one transaction. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
 import type { SupabaseClient } from "@supabase/supabase-js";

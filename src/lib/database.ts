@@ -117,12 +117,7 @@ type DbTables = {
   [N in keyof Tbls]: N extends keyof ColumnTypes
     ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
     : Tbls[N];
-} & { [N in Exclude<keyof PendingTables, keyof Tbls>]: PendingTables[N] };
-
-// 3. Tables of a migration that is in the repository but not yet in the generated types. An entry counts only while
-// the generated types lack its table: once npm run db:types adds the table, the generated one is used and the entry
-// should be deleted.
-type PendingTables = Record<never, never>;
+};
 
 // 2. The generator types every function argument as not null, because Postgres cannot mark one NOT NULL. NullArgs
 // lists the arguments a call sends as null; each function's SQL reads null there as "none".
