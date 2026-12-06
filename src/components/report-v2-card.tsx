@@ -27,7 +27,7 @@ function PlacementConnector() {
   </svg>;
 }
 
-function ReportRoad({ reach, goal }: { reach: ReportCardView["reach"]; goal: string | null }) {
+function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
   const sizes = reach.steps.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
   const style: CSSProperties & { "--report-road-proportions": string } = { "--report-road-proportions": sizes };
   const grades = new Map<string, number>();
@@ -144,8 +144,9 @@ export function PlacementReportCard({ view, reading }: { view: ReportCardView; r
         <div>
           <h2>{placement.label}</h2>
           <p className="report-v2-value">{placement.level}</p>
-          <p className="report-v2-placement-line">{placement.line}</p>
-          <p className="report-v2-comparison">{placement.comparison}</p>
+          {placement.line && <p className="report-v2-placement-line">{placement.line}</p>}
+          {placement.comparison && <p className="report-v2-comparison">{placement.comparison}</p>}
+          {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
         </div>
         {placement.goal && <>
           <PlacementConnector />
@@ -175,7 +176,7 @@ export function PlacementReportCard({ view, reading }: { view: ReportCardView; r
         </div>
       </div>
     </Section>
-    <Section id="report-v2-reach" name="reach" title={reach.title} tone="road">
+    {reach && <Section id="report-v2-reach" name="reach" title={reach.title} tone="road">
       {reach.heading && <h3>{reach.heading}</h3>}
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
@@ -189,20 +190,25 @@ export function PlacementReportCard({ view, reading }: { view: ReportCardView; r
         {reach.nextLevel && <p>{reach.nextLevel}</p>}
       </details>}
       <Link href="/curriculum">{reach.curriculum}</Link>
-    </Section>
-    <Section id={next.id} name="next" title={next.title} tone="action">
+    </Section>}
+    {(next.plan || next.call || next.clearCall || next.dashboard) && <Section id={next.id} name="next" title={next.title} tone="action">
       {next.plan && <div className="report-v2-next">
         <h3>{next.heading}</h3>
         <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
       </div>}
       {next.call && <p className="report-v2-call">{next.call.ask} <a href={next.call.href}>{next.call.label}</a></p>}
-    </Section>
-    <Section id="report-v2-included" name="included" title={included.title} tone="quiet">
+      {next.clearCall && <>
+        <h3>{next.clearCall.heading}</h3>
+        <a className="report-v2-action" href={next.clearCall.href}>{next.clearCall.label}</a>
+      </>}
+      {next.dashboard && <p><Link className={next.clearCall ? undefined : "report-v2-action"} href={next.dashboard.href}>{next.dashboard.label}</Link></p>}
+    </Section>}
+    {included && <Section id="report-v2-included" name="included" title={included.title} tone="quiet">
       <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
         <h3>{title}</h3><p>{description}</p>
         <IncludedVisual item={id} />
       </li>)}</ul>
-    </Section>
+    </Section>}
     <Section id="report-v2-full" name="full" title={full.title} tone="quiet">
       <p>{full.lead}</p>
       <details data-report-open="full-results">

@@ -37,7 +37,7 @@ const input: ReportPlanningInput = {
 function store() {
   let plan: Workbook1Plan | null = null;
   const deps = {
-    state: vi.fn<ReportPlanningStore["state"]>(async () => ({ alreadyEnrolled: false, committed: null })),
+    state: vi.fn<ReportPlanningStore["state"]>(async () => ({ enrolment: "none", committed: null })),
     planOnce: vi.fn<ReportPlanningStore["planOnce"]>(async (_input, build) => {
       plan ??= await build();
       return plan ? { status: "ready", plan } : { status: "failed" };
@@ -98,14 +98,14 @@ describe("Workbook 1 plan for a finished report", () => {
 
   it("uses the committed sheet, keeps the saved plan after a freeze, and logs a changed start", async () => {
     const deps = store();
-    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
     const first = await buildReportPlanning(deps, input);
     expect(first.plan?.books[0].sheets[0].sheetId).toBe("topic-19-sheet-1");
     expect(first.workbook1).toMatchObject({ code: "2-19", index: 19, total: 20, stillStarts: true });
     expect(first.liveSnapshotMatches).toBe(true);
     expect(deps.report).not.toHaveBeenCalled();
 
-    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-20-sheet-1", fromAttempt: true } });
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-20-sheet-1", fromAttempt: true } });
     deps.liveLevels.mockResolvedValue([{ ...level2, hash: "new-hash" }]);
     const second = await buildReportPlanning(deps, input);
     expect(second.plan).toBe(first.plan);
@@ -115,9 +115,26 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_start_mismatch");
   });
 
+  it.each([true, false])("shows the below-grade explanation only for this attempt's committed start (%s)", async (fromAttempt) => {
+    const deps = store();
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt } });
+    const report = await buildReportPlanning(deps, {
+      ...input, result: { ...input.result, workingLevel: "level-3" },
+    });
+    expect(report.workbook1).toMatchObject({ stillStarts: !fromAttempt, foundationGrade: fromAttempt ? "Grade 2" : null });
+  });
+
+  it("shows the below-grade explanation for a new attempt with no saved start", async () => {
+    const deps = store();
+    const report = await buildReportPlanning(deps, {
+      ...input, result: { ...input.result, workingLevel: "level-3", start: topicRef("2", 19) },
+    });
+    expect(report.workbook1).toMatchObject({ stillStarts: false, foundationGrade: "Grade 2" });
+  });
+
   it("falls back to the committed topic after a planner failure, keeping the goal and hiding projections", async () => {
     const deps = store();
-    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
     deps.snapshot.mockResolvedValue({ invalid: true });
     const report = await buildReportPlanning(deps, input);
     expect(report).toMatchObject({
@@ -129,7 +146,7 @@ describe("Workbook 1 plan for a finished report", () => {
 
   it("hides the Workbook 1 line when a saved start cannot be matched to a live topic", async () => {
     const deps = store();
-    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-3", sheetId: "s-3-5", fromAttempt: false } });
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-3", sheetId: "s-3-5", fromAttempt: false } });
     deps.liveLevels.mockRejectedValue(new Error("down"));
     const report = await buildReportPlanning(deps, input);
     expect(report.workbook1).toBeNull();
@@ -171,13 +188,13 @@ describe("Workbook 1 plan for a finished report", () => {
     deps.state.mockClear();
     const clear = await buildReportPlanning(deps, { ...input, result: { status: "clear", start: null, workingLevel: null } });
     expect(clear).toMatchObject({ workbook1: null, plan: null, path: { goal: null, steps: [], afterGoal: [] } });
-    expect(deps.state).not.toHaveBeenCalled();
+    expect(deps.state).toHaveBeenCalledTimes(1);
     expect(deps.report).not.toHaveBeenCalled();
   });
 
   it("keeps the goal for an enrolled child and hides the entire road to it", async () => {
     const deps = store();
-    deps.state.mockResolvedValue({ alreadyEnrolled: true, committed: null });
+    deps.state.mockResolvedValue({ enrolment: "existing", committed: null });
     const report = await buildReportPlanning(deps, input);
     expect(report).toMatchObject({
       workbook1: null, plan: null,
