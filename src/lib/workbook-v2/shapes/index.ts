@@ -12,6 +12,7 @@ import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
 import { subtractMixedThenWhole } from "./subtract-mixed-then-whole";
+import { subtractLargestDenominatorLast } from "./subtract-largest-denominator-last";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { fractionMultiply } from "./fraction-multiply";
 import { fractionProductMix } from "./fraction-product-mix";
@@ -182,6 +183,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   mulColumnLadder,
   fractionSubtract,
   subtractMixedThenWhole,
+  subtractLargestDenominatorLast,
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,

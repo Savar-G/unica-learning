@@ -12,6 +12,7 @@ import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-di
 import { mulColumnLadderRegistration } from "./registrations/mul-column-ladder";
 import { fracSubRegistration } from "./registrations/frac-sub";
 import { fracSubMixedThenWholeRegistration } from "./registrations/frac-sub-mixed-then-whole";
+import { fracSubLargestDenominatorLastRegistration } from "./registrations/frac-sub-largest-denominator-last";
 import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
 import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
 import { fracMulRegistration } from "./registrations/frac-mul";
@@ -188,6 +189,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   mulColumnLadderRegistration,
   fracSubRegistration,
   fracSubMixedThenWholeRegistration,
+  fracSubLargestDenominatorLastRegistration,
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
