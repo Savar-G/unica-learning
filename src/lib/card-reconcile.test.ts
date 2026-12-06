@@ -986,10 +986,19 @@ describe("initial billing for an accepted report", () => {
     expect(await start()).toEqual({ ok: false, error: "payment_refused" });
     expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
     expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
-    expect(await start()).toMatchObject({ ok: true, generation: 2 });
+    // The database names the later update as the acceptance's billing method.
+    const later = { ...terms, acceptance: { ...terms.acceptance, paymentMethod: "pm_b" } };
+    expect(await startPlan(f.stripe.client, later, undefined, f.b.store)).toMatchObject({ ok: true, generation: 2 });
     expect(f.stripe.creates()).toEqual([
       { kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" },
       { kind: "create", card: "pm_b", key: "report-plan-acceptance-2" },
     ]);
+  });
+
+  it("charges the accepted card, not a saved card from before the acceptance", async () => {
+    const f = family();
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
   });
 });

@@ -165,18 +165,22 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
-  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null);
+  // A failed read is not a refusal: Checkout stays off, and the parent can ask again.
+  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
   const prefetched = opensCardPage(report.purchase) ? details() : null;
   // The checkout decision can leave the speculative read unused.
   void prefetched?.catch(() => undefined);
   const status = await checkout;
-  if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
+  if (status === "failed") {
+    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: null })}>Try again</a></p>;
+  }
+  if (status.status !== "eligible" && status.status !== "saved") return null;
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
-    src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+    src={ctx.src} asked={ctx.asked} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
 /**

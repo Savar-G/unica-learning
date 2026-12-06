@@ -35,6 +35,10 @@ export const PRODUCT_EVENTS = {
   "workbook.v2_book_failed": { failure: true, alert: true },
   // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
   "workbook.v2_start_failed": { failure: true, alert: true },
+  "report_plan_busy": { failure: false, alert: false },
+  "report_text_missing": { failure: true, alert: false },
+  "report_plan_failed": { failure: true, alert: false },
+  "report_start_mismatch": { failure: true, alert: false },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }

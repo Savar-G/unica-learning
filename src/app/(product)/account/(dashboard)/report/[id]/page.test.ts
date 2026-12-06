@@ -520,6 +520,26 @@ describe("a v2 attempt id", () => {
     expect(afterResponse).not.toHaveBeenCalled();
   });
 
+  it("does not trust a prefetched saved card when checkout reports the child eligible", async () => {
+    state.saved = true;
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "eligible" }, error: null });
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("Checking your card");
+    expect(out).not.toContain("Card saved");
+  });
+
+  it("offers a retry, and no plan step, when the checkout status read fails", async () => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("We could not check your plan options right now.");
+    expect(out).toContain(`href="/account/report/${ID}">Try again</a>`);
+    expect(out).not.toMatch(/Start Kai|Card saved|Join the waitlist/);
+    // A conclusive refusal still shows nothing.
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const refused = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(refused).not.toContain("Try again");
+  });
+
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
     expect(out).toContain("Level 4 looks like the right place for Kai to start.");

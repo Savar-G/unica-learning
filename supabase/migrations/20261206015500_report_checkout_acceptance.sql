@@ -348,7 +348,13 @@ returns jsonb language sql security definer set search_path = '' as $$
       )
     ) then jsonb_build_object('status', 'legacy')
     when a.id is null then jsonb_build_object('status', 'refused')
-    else jsonb_build_object('status', 'final', 'id', a.id, 'paymentMethod', a.payment_method_id) end
+    -- The accepted method, unless a signed-in card update began at or after the acceptance.
+    -- A saved row from before it never overrides the parent's choice. Whole seconds, like Stripe's session times.
+    else jsonb_build_object('status', 'final', 'id', a.id, 'paymentMethod', coalesce(
+      (select u.payment_method_id from public.child_card_updates u
+        where u.child_id = c.child_id and u.payment_method_id is not null
+          and u.session_created_at >= date_trunc('second', a.accepted_at)),
+      a.payment_method_id)) end
   from public.card_setups c
   left join public.report_checkout_acceptance a on a.card_setup_id = c.id and a.child_id = c.child_id
     and a.voided_at is null and a.finalized_at is not null
@@ -361,13 +367,11 @@ create function public.guard_report_checkout_billing()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   billing jsonb := public.report_checkout_billing(new.card_setup_id);
-  replacement text;
 begin
   if billing->>'status' = 'refused' then raise exception 'report_checkout_acceptance_required' using errcode = 'PT409'; end if;
   if billing->>'status' = 'final' and new.purpose = 'initial' then
-    select u.payment_method_id into replacement from public.child_card_updates u
-      join public.card_setups c on c.child_id = u.child_id where c.id = new.card_setup_id;
-    if new.payment_method_id is distinct from coalesce(replacement, billing->>'paymentMethod')
+    -- One rule for the start and this guard: the method report_checkout_billing names.
+    if new.payment_method_id is distinct from billing->>'paymentMethod'
       or new.start_key is distinct from ('report-plan-' || (billing->>'id') || '-' || new.generation)
     then raise exception 'report_checkout_payment_method_changed' using errcode = 'PT409'; end if;
   end if;

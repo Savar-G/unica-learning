@@ -1,0 +1,29 @@
+/* Workbooks > Sheet review (UNI-268): 3 seeds side by side, then the decision and the comments. */
+.sr { display: grid; gap: var(--s6); }
+.sr-seeds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.sr-seed { display: grid; gap: var(--s2); align-content: start; margin: 0; min-width: 0; }
+.sr-seed figcaption { font-size: 13px; color: var(--ink-2); }
+.sr-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+.sr-pair a { display: block; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.sr-pair img { display: block; width: 100%; height: auto; }
+.sr-problems, .sr-notices { margin: 0; padding-left: var(--s4); font-size: 13px; }
+.sr-problems { color: var(--tang); }
+.sr-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.sr-panel { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); min-width: 0; }
+.adm-main .sr-panel h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 16px; }
+.adm-main .sr-panel h3 { margin: var(--s2) 0 0; font-size: 14px; }
+.sr-form { display: grid; gap: var(--s2); }
+.sr-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.sr-label { font-size: 13px; color: var(--ink-2); }
+.sr-text { width: 100%; padding: var(--s2); border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; }
+.sr-error { margin: 0; padding: 8px 10px; border-left: 3px solid var(--tang); background: var(--adm-bad); font-size: 13.5px; }
+.sr-history, .sr-comments { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.sr-history li, .sr-comments li { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 14px; }
+.sr-history li p, .sr-comments li p { margin: var(--s1) 0 0; }
+.sr-history .is-older, .sr-comments .is-resolved { opacity: 0.7; }
+.sr-meta { color: var(--ink-2); font-size: 12.5px; }
+.sr-body { white-space: pre-wrap; }
+.sr-resolve { display: inline-flex; gap: var(--s2); align-items: center; margin-top: var(--s1); }
+.sr-list-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+@media (max-width: 1100px) { .sr-seeds { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 800px) { .sr-side { grid-template-columns: minmax(0, 1fr); } }

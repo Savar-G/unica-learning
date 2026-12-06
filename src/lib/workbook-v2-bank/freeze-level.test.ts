@@ -22,7 +22,7 @@ import { readBookSnapshot, readSnapshot } from "./snapshot-read";
 import { testReport, withTestedFlags } from "./test-topics";
 import { fakeBankSupabase, named as renamed, withExtraQuestions } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
-import type { BankStore, LevelRows, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
+import type { BankStore, LevelRows, ReviewDecision, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
 
 /**
  * freezeBank gives the same result for the same draft and options (freeze-bank.ts), and its drawings take seconds for a
@@ -997,7 +997,7 @@ describe("the checks of a freeze", () => {
 });
 
 describe("reviews", () => {
-  it("names a missing approval, a rejection and a stale approval in plain words", async () => {
+  it("names a missing approval, a rejection, a request for changes and a stale approval in plain words", async () => {
     const store = memoryBankStore();
     const tag = freshTag();
     const draft = withSentinelNotes(fullLevelDraft(tag, { topics: 1 }));
@@ -1005,7 +1005,7 @@ describe("reviews", () => {
     const levelId = levelOf(draft);
     const rows = await store.readLevel(levelId);
     const [first, second, third] = rows.sheets.map((s) => s.sheet_id).sort();
-    const review = (key: string, revision: number, decision: "approved" | "rejected" | "changes_requested") => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
+    const review = (key: string, revision: number, decision: ReviewDecision) => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
     expect(await review(first, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "rejected")).toMatchObject({ ok: true });
