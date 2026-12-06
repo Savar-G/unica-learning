@@ -52,13 +52,14 @@ function distancePrompt(q: Distance): string {
   if (q.mode === "horizontal") return `Crossing distance: x^2, ${q.height}`;
   return `y=${term(q.rise)}+${q.firstIntercept}, y=${q.secondIntercept}-${term(q.fall)}; origin distance`;
 }
-const areaPrompt = (height: number) => `Triangle area: y=x^2,y=${height},(0,0)`;
+const areaUnit = "sq units";
+const areaPrompt = (height: number) => `Triangle(${areaUnit}) y=x^2=${height},(0,0)`;
 const distanceKey = (squared: number): Answer => {
   const value = readRadicalExpression(`sqrt(${squared})`);
   if (value === null) throw new Error("Cannot simplify the intersection distance");
   return { parts: [{ name: "answer", kind: "simplest-radical", value }] };
 };
-const areaKey = (n: number): Answer => ({ parts: [{ name: "answer", kind: "quantity", value: String(n), unit: "square units" }] });
+const areaKey = (n: number): Answer => ({ parts: [{ name: "answer", kind: "quantity", value: String(n), unit: areaUnit }] });
 
 function distanceAnswer(q: Distance): Answer {
   if (q.mode === "horizontal") return distanceKey(4 * q.height);
