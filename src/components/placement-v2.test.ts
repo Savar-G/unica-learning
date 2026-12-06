@@ -216,6 +216,7 @@ describe("Start and Rules", () => {
 describe("the facts warm-up", () => {
   const timer = () => host.querySelector('[role="timer"]');
   const pad = () => host.querySelector('[data-part="answer-pad"]');
+  const enabledPadButtons = () => [...host.querySelectorAll<HTMLButtonElement>('[data-part="answer-pad"] button')].filter((button) => !button.disabled);
   const fact = () => host.querySelector('[data-part="fact-prompt"]');
   const tick = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 
@@ -236,22 +237,22 @@ describe("the facts warm-up", () => {
   });
 
   it.each([["early", 17_500, "1:43"], ["time", FACTS_LIMIT, "0:00"]])(
-    "freezes at the server's %s stop, removes the pad after 180 ms, and offers Continue",
+    "freezes at the server's %s stop, disables the fading pad, and shares the live question prompt class",
     async (endedBy, elapsedMs, clock) => {
       factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), () => json({ ...stoppedFacts, endedBy, elapsedMs }));
       await startWarmup();
-      const promptClass = host.querySelector(".pv2-facts-prompt")?.className;
+      expect(enabledPadButtons()).toContain(button("7"));
       if (endedBy === "early") await click("End warm-up");
       else await tick(1000);
       expect(factsCalls().at(-1)).toMatchObject({ method: endedBy === "early" ? "POST" : "GET", url: endedBy === "early" ? `${FACTS_URL}/end` : FACTS_URL });
       expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
       expect(host.querySelector(".pv2-check svg path")).toBeTruthy();
       expect(document.activeElement?.textContent).toBe("Warm-up done.");
-      const donePrompt = host.querySelector(`.${promptClass}`);
+      const donePrompt = [...host.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Next come the placement questions."));
       expect(donePrompt?.textContent).toBe("Next come the placement questions. Take your time with each one.");
       expect(pad()?.classList.contains("is-leaving")).toBe(true);
       expect(pad()?.getAttribute("aria-hidden")).toBe("true");
-      expect(pad()?.querySelector("button:enabled")).toBeNull();
+      expect(enabledPadButtons()).toEqual([]);
       await keydown("7");
       await keydown("Enter");
       expect(factsCalls()).toHaveLength(2);
@@ -263,6 +264,7 @@ describe("the facts warm-up", () => {
       expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
       await click("Continue →");
       expect(prompt()).toBe("Question 1");
+      expect(donePrompt?.className).toBe(host.querySelector("p.pv2-question")?.className);
     },
   );
 
@@ -276,6 +278,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await tick(500);
+    expect(enabledPadButtons()).toContain(submit());
     await click(/Submit/);
     expect(factsCalls()[1]).toMatchObject({ url: `${FACTS_URL}/answers`, method: "POST", auth: `Bearer ${TOKEN}`, body: {
       factId: facts[0].id, response: "8", browserMs: 500, answerToken: "answer-token-0",
@@ -285,7 +288,8 @@ describe("the facts warm-up", () => {
     await keydown("3");
     await keydown("Enter");
     await tick(4000);
-    expect(pad()?.querySelector("button:enabled")).toBeNull();
+    expect(pad()).toBeTruthy();
+    expect(enabledPadButtons()).toEqual([]);
     expect(fact()?.textContent).toBe("2 + 6 =8");
     expect(factsCalls()).toHaveLength(2);
     await act(async () => release());
@@ -294,6 +298,47 @@ describe("the facts warm-up", () => {
     await tick(200);
     await click(/Submit/);
     expect(factsCalls()[2].body).toEqual({ factId: facts[1].id, response: "21", browserMs: 200, answerToken: "answer-token-1" });
+  });
+
+  it("locks the submitted value after a dropped save until the same answer is retried", async () => {
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(0, 700)),
+      () => json(runningFacts(1, 1200)),
+    );
+    await startWarmup();
+    await press("8");
+    await tick(500);
+    await click(/Submit/);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(fact()?.textContent).toBe("2 + 6 =8");
+    expect(enabledPadButtons()).toEqual([]);
+    await press("Delete", "9");
+    await keydown("Backspace");
+    await keydown("9");
+    await keydown("Enter");
+    expect(fact()?.textContent).toBe("2 + 6 =8");
+    expect(factsCalls()).toHaveLength(3);
+    await tick(700);
+    await click("Try again →");
+    expect(factsCalls()[3]).toEqual(expect.objectContaining({ method: "POST", body: factsCalls()[1].body }));
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    expect(enabledPadButtons()).toContain(button("9"));
+  });
+
+  it("moves on without resending when a recovery read confirms a dropped save", async () => {
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(1, 700)),
+    );
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    expect(alertShown()).toBeNull();
   });
 
   it.each(["not_current_fact", "already_answered"])("recovers %s by reading the current fact and token once", async (error) => {
@@ -308,13 +353,32 @@ describe("the facts warm-up", () => {
     expect(factsCalls().at(-1)?.body).toMatchObject({ factId: facts[1].id, response: "21", answerToken: "answer-token-1" });
   });
 
-  it.each(["step_ended", "step_full"])("recovers %s with the stored stop", async (error) => {
+  it.each(["step_ended", "step_full"])("says the last answer wasn't saved when the server returns %s", async (error) => {
     factsReplies.push(() => json(runningFacts()), () => json({ error }, 409), () => json(stoppedFacts));
     await startWarmup();
     await press("8");
     await click(/Submit/);
     expect(factsCalls().at(-1)).toMatchObject({ method: "GET", url: FACTS_URL });
     expect(text()).toContain("Warm-up done.");
+    expect(text()).toContain("Your last answer wasn't saved.");
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it("reports an unconfirmed answer when the save drops and recovery reads a timed stop", async () => {
+    factsReplies.push(
+      () => json(runningFacts(0, FACTS_LIMIT - 1000)),
+      () => new Promise<Response>((_, reject) => setTimeout(() => reject(new TypeError("offline")), 200)),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await press("8");
+    await tick(900);
+    await click(/Submit/);
+    await tick(200);
+    expect(text()).toContain("Warm-up done.");
+    expect(text()).toContain("We couldn't confirm your last answer.");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
   });
 
   it.each([
@@ -365,6 +429,28 @@ describe("the facts warm-up", () => {
     expect(fact()?.textContent).toBe("3 × 7 =");
   });
 
+  it("subtracts a delayed start reply from the time the pad stays open", async () => {
+    let release = () => {};
+    factsReplies.push(
+      () => new Promise<Response>((resolve) => { release = () => resolve(json(runningFacts(0, FACTS_LIMIT - 2000))); }),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await tick(1000);
+    await act(async () => release());
+    expect(timer()?.textContent).toBe("Warm-up · 0:01");
+    await press("8");
+    expect(enabledPadButtons()).toContain(submit());
+    await tick(1000);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(pad()).toBeTruthy();
+    expect(enabledPadButtons()).toEqual([]);
+    await keydown("Enter");
+    await tick(1000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
+    expect(text()).toContain("Warm-up done.");
+  });
+
   it("closes the pad at zero and lets an in-flight answer finish inside the server's late margin", async () => {
     let release = () => {};
     factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)),
@@ -372,16 +458,19 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await tick(900);
+    expect(enabledPadButtons()).toContain(submit());
     await click(/Submit/);
     await tick(100);
     expect(timer()?.textContent).toBe("Warm-up · 0:00");
-    expect(pad()?.querySelector("button:enabled")).toBeNull();
+    expect(pad()).toBeTruthy();
+    expect(enabledPadButtons()).toEqual([]);
     await tick(180);
     expect(pad()).toBeNull();
     expect(text()).toContain("Finishing the warm-up");
     expect(buttons()).toHaveLength(0);
     await act(async () => release());
     expect(text()).toContain("Warm-up done.");
+    expect(text()).not.toContain("Your last answer wasn't saved.");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST"]);
     await click("Continue →");
     expect(prompt()).toBe("Question 1");
@@ -696,6 +785,32 @@ describe("the end", () => {
 });
 
 describe("resuming", () => {
+  it.each(["tab", "signed-in"])("reloads straight into Question 1 after continuing from the warm-up (%s)", async (kind) => {
+    const signedIn: ResumeOpening = { kind: "test", attemptId: ID, token: null, view: asking(1) };
+    if (kind === "tab") await startWarmup();
+    else {
+      localStorage.setItem(localChildNameKey(ID), "Asha");
+      await resume(signedIn);
+    }
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
+    const callsBeforeReload = factsCalls();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await resume(kind === "tab" ? { kind: "tab", attemptId: ID } : signedIn);
+    expect(prompt()).toBe("Question 1");
+    expect(factsCalls()).toEqual(callsBeforeReload);
+    expect(answerCalls()).toHaveLength(0);
+  });
+
+  it("continues to Question 1 when session storage throws", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => { throw new Error("Storage blocked"); });
+    await resume({ kind: "test", attemptId: ID, token: null, view: asking(1) });
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
+  });
+
   it("goes straight to the next question when this device keeps the name", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(6) });
@@ -767,7 +882,7 @@ describe("resuming", () => {
     await act(async () => submit().click());
     expect(answerCalls()[0]).toMatchObject({ url: `/api/assessment-v2/attempts/${ID}/answers`, auth: null });
     expect(prompt()).toBe("Question 2");
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage.getItem(tabTokenKey(ID))).toBeNull();
     expect(window.location.search).toBe(`?attempt=${ID}`);
   });
 });

@@ -53,6 +53,25 @@ export function readTabToken(attemptId: string, storage: NameStorage | null): st
 
 export type NameStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+const factsContinuedKey = (attemptId: string) => `unica_v2_facts_continued:${attemptId}`;
+
+/** Records the child's tap on Continue for reloads before the first placement answer. */
+export function markFactsContinued(attemptId: string): void {
+  try {
+    window.sessionStorage.setItem(factsContinuedKey(attemptId), "1");
+  } catch {
+    // The child can still continue on this page.
+  }
+}
+
+export function hasContinuedFacts(attemptId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(factsContinuedKey(attemptId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export const localChildNameKey = (attemptId: string): string => `unica_v2_child_name:${attemptId}`;
 
 const cleanName = (value: string | null | undefined): string | null => {

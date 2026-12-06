@@ -6,7 +6,7 @@
 // stays in this tab's sessionStorage (S2), so a reload opens the attempt again. A signed-in parent's own attempt needs
 // no token (D11). Every request has a time limit, and a failed answer is never sent again automatically.
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
+import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
   attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ResumeOpening, type V2Reply,
@@ -64,14 +64,16 @@ function stageOf(view: AttemptV2View): Stage {
 }
 
 function firstStage(opening: ResumeOpening): Stage {
-  if (opening.kind === "test") return resumedStage(opening.view);
+  if (opening.kind === "test" && opening.view.answeredCount > 0) return stageOf(opening.view);
   if (opening.kind === "end") return { name: "end" };
   return { name: "opening" };
 }
 
 function resumedStage(view: AttemptV2View): Stage {
   // Attempts already answering placement questions can resume without a facts record.
-  return view.status === "in_progress" && view.answeredCount === 0 ? { name: "facts", mode: "resume" } : stageOf(view);
+  return view.status === "in_progress" && view.answeredCount === 0 && !hasContinuedFacts(view.attemptId)
+    ? { name: "facts", mode: "resume" }
+    : stageOf(view);
 }
 
 /** The answer has a definite outcome: stored (ok), refused as written (bad_request), or the test expired. Anything else is uncertain. */
@@ -125,6 +127,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening.kind === "test" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
+    else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
   };
 
   /** Rules said "I understand": the attempt starts with the grade only, then the warm-up begins. */
