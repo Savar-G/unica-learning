@@ -512,6 +512,18 @@ describe("a v2 attempt id", () => {
     }
   });
 
+  it("shows the retry message when a rushed report cannot load", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.report = null;
+    state.testAccount = true;
+    reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen: false }, rushed: true });
+    loadV2.mockResolvedValue({ status: "unavailable" });
+
+    expect(await open()).toContain("We could not load this report right now. Please try again in a moment.");
+    expect(keyFor).not.toHaveBeenCalled();
+    expect(afterResponse).not.toHaveBeenCalled();
+  });
+
   it("still requests an eligible Workbook 1 preview for a normal redesigned card and skips it behind the rush gate", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     state.testAccount = true;

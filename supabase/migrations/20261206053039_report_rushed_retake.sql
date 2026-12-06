@@ -3,6 +3,16 @@ set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 set local transaction_timeout = '20s';
 
+do $$
+begin
+  if current_setting('lock_timeout') <> '2s'
+    or current_setting('statement_timeout') <> '15s'
+    or current_setting('transaction_timeout') <> '20s' then
+    raise exception 'Retake migration requires transaction-local timeouts';
+  end if;
+end;
+$$;
+
 alter table public.assessment_v2_attempts
   add column retake_of uuid references public.assessment_v2_attempts(id) on delete cascade,
   add column rushed_seen_at timestamptz;
@@ -75,11 +85,13 @@ declare
   started uuid;
   retake_report_only boolean;
 begin
-  select * into source from public.assessment_v2_attempts
-  where id = p_attempt and parent_id = p_parent and status = 'completed';
-  if not found or source.child_id is null or source.retake_of is not null then return null; end if;
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found then return null; end if;
+  -- Match start settlement and checkout completion: parent, source attempt, child.
+  -- The retake's self-reference also checks the source attempt at insertion.
+  select * into source from public.assessment_v2_attempts
+  where id = p_attempt and parent_id = p_parent and status = 'completed' for no key update;
+  if not found or source.child_id is null or source.retake_of is not null then return null; end if;
   perform 1 from public.children where id = source.child_id and parent_id = p_parent for no key update;
   if not found or exists (select 1 from public.child_deletions where child_id = source.child_id) then return null; end if;
   if not exists (select 1 from public.test_accounts where parent_id = p_parent) then return null; end if;

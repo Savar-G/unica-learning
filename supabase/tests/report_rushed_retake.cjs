@@ -125,6 +125,31 @@ async function run() {
   assert.equal(await value("select has_function_privilege('authenticated', 'public.report_retake_status(uuid,uuid)', 'execute') as value"), false);
   console.log("PASS pre-R7 ordinary R2 settlement and legacy card save retain their outcomes and triggers");
 
+  async function waitForRetake(message) {
+    const deadline = Date.now() + 2_000;
+    while (!(await value("select $1::int = any(pg_blocking_pids($2)) as value", [db.processID, second.processID]))) {
+      assert(Date.now() < deadline, message);
+      await pause(15);
+    }
+  }
+
+  const settling = await family();
+  let racingRetake;
+  await db.query("begin");
+  try {
+    await db.query("select id from assessment_v2_attempts where id = $1 for update", [settling.attempt]);
+    racingRetake = retake(settling, second);
+    await waitForRetake("Retake did not wait for start settlement");
+    assert.equal((await settle(settling.attempt)).outcome, "written");
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    await racingRetake?.catch(() => {});
+    throw error;
+  }
+  assert(await racingRetake);
+  console.log("PASS R2 settlement can lock the child while a retake waits on its source attempt");
+
   const sourceReport = await family();
   assert.equal((await status(sourceReport)).available, true);
   const [first, same] = await Promise.all([retake(sourceReport), retake(sourceReport, second)]);
@@ -155,7 +180,7 @@ async function run() {
   console.log("PASS pre-R7 legacy save leaves the deferred start open for retake; R2 then preserves the legacy card path");
 
   // Minimal future R7 relation only. No R7 functions, triggers, Stripe or checkout API.
-  await db.query("create table public.report_checkout_acceptance(child_id uuid primary key, voided_at timestamptz)");
+  await db.query("create table public.report_checkout_acceptance(child_id uuid primary key references public.children(id), voided_at timestamptz)");
   const later = await family();
   assert.equal((await status(later)).available, true);
   await db.query("insert into public.report_checkout_acceptance values ($1,now())", [later.child]);
@@ -171,11 +196,7 @@ async function run() {
   try {
     await db.query("select pg_advisory_xact_lock(hashtextextended('report-checkout:' || $1::text, 0))", [crossing.child]);
     waiting = retake(crossing, second);
-    const deadline = Date.now() + 2_000;
-    while (!(await value("select $1::int = any(pg_blocking_pids($2)) as value", [db.processID, second.processID]))) {
-      assert(Date.now() < deadline, "Retake did not wait on the shared child checkout lock");
-      await pause(15);
-    }
+    await waitForRetake("Retake did not wait on the shared child checkout lock");
     await db.query("insert into public.report_checkout_acceptance values ($1,null)", [crossing.child]);
     await db.query("commit");
   } catch (error) {
@@ -185,6 +206,25 @@ async function run() {
   }
   assert.equal(await waiting, null);
   console.log("PASS a retake waiting on the shared lock rechecks an acceptance committed by the holder");
+
+  const checkout = await family();
+  await db.query("begin");
+  try {
+    await db.query("select id from parents where id = $1 for share", [checkout.parent]);
+    await db.query("select id from assessment_v2_attempts where id = $1 for update", [checkout.attempt]);
+    waiting = retake(checkout, second);
+    await waitForRetake("Retake did not wait for the checkout source attempt");
+    await db.query("select id from children where id = $1 for no key update", [checkout.child]);
+    await db.query("select pg_advisory_xact_lock(hashtextextended('report-checkout:' || $1::text, 0))", [checkout.child]);
+    await db.query("insert into public.report_checkout_acceptance values ($1,null)", [checkout.child]);
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    await waiting?.catch(() => {});
+    throw error;
+  }
+  assert.equal(await waiting, null);
+  console.log("PASS checkout completion can lock the child and commit acceptance while a retake waits on the source");
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

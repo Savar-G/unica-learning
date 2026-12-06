@@ -152,7 +152,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {gated ? <div className="report-v2-card">{notice}</div>
+      {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? v2.report.card
             ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }}
