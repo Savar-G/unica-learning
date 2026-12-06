@@ -6,7 +6,7 @@ import { adjustedPlan, pendingPlanControl } from "@/lib/plan-controls-server";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import type { Database } from "@/lib/database";
 import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
-import { stripe } from "@/lib/stripe";
+import { CARD_UPDATE_SOURCE, stripe } from "@/lib/stripe";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -14,7 +14,7 @@ import { adminClient } from "@/lib/supabase-auth";
 // secret key and always filtered on the signed-in parent, because parents may not read stripe_customer_id; and Stripe.
 
 /** Marks a Checkout Session as a card update, so no other setup session can make a card the default. */
-export const CARD_UPDATE_SOURCE = "card_update";
+export { CARD_UPDATE_SOURCE };
 
 /** More invoices than these pages hold is not a list this page can show whole: the read throws. */
 const INVOICE_PAGES = 12;

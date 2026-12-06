@@ -21,6 +21,7 @@ import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -134,20 +135,33 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 }
 
 /**
- * The next step of a v2 report: the region form while the child's region is not known (apart from the purchase step,
- * which stays as it is); else the card step, or nothing when the report offers no Workbook 1 (or no card page for its
- * currency).
+ * Ask for a region independently of purchase eligibility. With a known region, checkout
+ * decides whether the report can offer a card step or show an already-saved card.
  */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
-  if (!opensCardPage(report.purchase)) return null;
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const admin = adminClient();
+  if (!admin) return null;
+  const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  // A failed read is not a refusal: Checkout stays off, and the parent can ask again.
+  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  // The checkout decision can leave the speculative read unused.
+  void prefetched?.catch(() => undefined);
+  const status = await checkout;
+  if (status === "failed") {
+    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: null })}>Try again</a></p>;
+  }
+  if (status.status !== "eligible" && status.status !== "saved") return null;
+  const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
-  return <ReportNextActions reportId={report.attemptId} step={cardStep(name, offer)} childName={name} province={curriculumOf(report.province)}
-    src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+  const step = cardStep(name, offer);
+  return <ReportNextActions reportId={report.attemptId}
+    step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
+    src={ctx.src} asked={ctx.asked} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
 /**
