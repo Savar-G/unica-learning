@@ -470,7 +470,7 @@ describe("the facts warm-up", () => {
   it.each([
     ["attempt_finished", 409, "Great job, Asha. You did it!"],
     ["attempt_expired", 410, "This test has expired."],
-    ["facts_damaged", 500, "We couldn't open the warm-up."],
+    ["facts_damaged", 500, "We couldn't check your warm-up answers."],
   ])("gives %s a plain recovery", async (error, status, message) => {
     factsReplies.push(() => json(runningFacts()), () => json({ error }, status));
     await startWarmup();
@@ -482,6 +482,30 @@ describe("the facts warm-up", () => {
       await click("Continue →");
       expect(prompt()).toBe("Question 1");
     }
+  });
+
+  it("says the warm-up couldn't open, with no pill, when the step is damaged before it runs", async () => {
+    factsReplies.push(() => json({ error: "facts_damaged" }, 500));
+    await startWarmup();
+    expect(prompt()).toBe("Warm-up done.");
+    expect(text()).toContain("We couldn't open the warm-up.");
+    expect(timer()).toBeNull();
+  });
+
+  it("keeps the frozen 0:00 pill and post-warm-up words when the step is damaged at cutoff", async () => {
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), () => json({ error: "facts_damaged" }, 500));
+    await startWarmup();
+    await tick(1000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(text()).toContain("We couldn't check your warm-up answers.");
+    expect(text()).not.toContain("couldn't open");
+    await tick(5_000);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(factsCalls()).toHaveLength(2);
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
   });
 
   it("backs off once on a busy timeout read and waits for the child after a second busy reply", async () => {
@@ -859,6 +883,121 @@ describe("the facts warm-up", () => {
     await tick(1000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
     expect(text()).toContain("Warm-up done.");
+  });
+
+  const malformed = [
+    {},
+    { status: "paused", seconds: 120 },
+    { status: "not_started" },
+    { ...runningFacts(), facts: undefined },
+    { ...runningFacts(), facts: [{ id: "f0-2p6" }] },
+    { ...runningFacts(), answerToken: undefined },
+    { status: "ended", seconds: 120 },
+  ];
+
+  it.each(malformed)("treats the success %j as a failed read when the warm-up opens", async (body) => {
+    factsReplies.push(() => json(body), () => json(body));
+    await startWarmup();
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
+    expect(alertShown()).toBe("Something went wrong opening the warm-up. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(text()).not.toContain("Opening the warm-up");
+    await click("Go to Question 1 →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it.each(malformed)("treats the success %j as a failed stop check and offers the buttons inside the budget", async (body) => {
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), ...Array.from({ length: 4 }, () => () => json(body)));
+    await startWarmup();
+    const startedAt = performance.now();
+    await tick(1000);
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(performance.now() - startedAt).toBeLessThan(1000 + FACTS_RECOVERY_LIMIT_MS);
+    await click("Try again →");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    await tick(30_000);
+    expect(factsCalls()).toHaveLength(3);
+    await click("Go to Question 1 →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it("checks for the stop when a delayed same-slot recovery reply puts the deadline in the past", async () => {
+    factsReplies.push(
+      () => json(runningFacts(0, FACTS_LIMIT - 5000)),
+      offline,
+      () => delayed(3000, () => json(runningFacts(0, FACTS_LIMIT - 2000))),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    await tick(3000);
+    // Asked for 3 seconds ago with 2 seconds left: the pad has closed, so the answer is checked by the stop, never offered again.
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(alertShown()).toBeNull();
+    expect(text()).toContain("Finishing the warm-up");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    await tick(2000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(text()).toContain("We couldn't check if your last answer was saved.");
+  });
+
+  it("goes to Question 1 from a lost End reply whose read still finds the warm-up running, ending it on the way", async () => {
+    factsReplies.push(() => json(runningFacts()), offline, () => json(runningFacts(0, 700)), () => json({ ...stoppedFacts, endedBy: "early", elapsedMs: 1000 }));
+    await startWarmup();
+    await click("End warm-up");
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended.");
+    expect(liveButtons()).toEqual(expect.arrayContaining(["End warm-up", "Go to Question 1 →"]));
+    reads.push(() => delayed(500, () => json(asking(1))));
+    await click("Go to Question 1 →");
+    expect(factsCalls().map(({ method, url }) => [method, url])).toEqual([["POST", FACTS_URL], ["POST", `${FACTS_URL}/end`], ["GET", FACTS_URL], ["POST", `${FACTS_URL}/end`]]);
+    expect(text()).toContain("Opening Question 1…");
+    expect(alertShown()).toBeNull();
+    expect(liveButtons()).not.toContain("Go to Question 1 →");
+    await tick(500);
+    expect(calls.at(-1)).toMatchObject({ method: "GET", url: `/api/assessment-v2/attempts/${ID}` });
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it("says Question 1 didn't open when the server stays unreachable after a lost End, and opens it on Try again", async () => {
+    factsReplies.push(() => json(runningFacts()), offline, () => json(runningFacts(0, 700)), hang, () => json({ ...stoppedFacts, endedBy: "early", elapsedMs: 25_000 }));
+    await startWarmup();
+    await click("End warm-up");
+    reads.push(() => offline());
+    await click("Go to Question 1 →");
+    await tick(FACTS_RECOVERY_LIMIT_MS - 1);
+    expect(text()).toContain("Opening Question 1…");
+    await tick(1);
+    expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
+    expect(alertShown()).toBe("Something went wrong opening the placement questions. Try again.");
+    expect(liveButtons()).toContain("Try again →");
+    await click("Try again →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it("starts the warm-up when Try again after a failed resume read finds it not started", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    factsReplies.push(offline, () => json({ status: "not_started", seconds: 120 }), () => json(runningFacts()));
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(1) });
+    expect(alertShown()).toBe("Something went wrong opening the warm-up. Try again, or go to Question 1.");
+    await click("Try again →");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["GET", "GET", "POST"]);
+    expect(alertShown()).toBeNull();
+    expect(fact()?.textContent).toBe("2 + 6 =");
+    expect(timer()?.textContent).toBe("Warm-up · 2:00");
+  });
+
+  it("says Question 1 is opening while the Warm-up done Continue waits", async () => {
+    await startWarmup();
+    expect(prompt()).toBe("Warm-up done.");
+    reads.push(() => delayed(1000, () => json(asking(1))));
+    await click("Continue →");
+    expect(button("Continue →").disabled).toBe(true);
+    expect(host.querySelector('p[role="status"]')?.textContent).toBe("Opening Question 1…");
+    await tick(1000);
+    expect(prompt()).toBe("Question 1");
   });
 
   it("closes the pad at zero and lets an in-flight answer finish inside the server's late margin", async () => {

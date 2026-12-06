@@ -10,7 +10,8 @@ export const REQUEST_LIMIT_MS = 45_000;
 export interface AttemptRef { attemptId: string; token: string | null }
 
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
-export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: AttemptV2ErrorCode | "network" | "store_failed"; message: string | null };
+/** "bad_reply": a success whose body has the wrong shape, so the screen treats it as a failed request. */
+export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: AttemptV2ErrorCode | "network" | "store_failed" | "bad_reply"; message: string | null };
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
@@ -27,10 +28,13 @@ export type ResumeOpening =
   | { kind: "end"; attemptId: string }
   | { kind: "tab"; attemptId: string };
 
-/** `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit. */
-interface RequestOptions { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal }
+/**
+ * `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit.
+ * `isBody` checks a successful reply's shape: one that fails it reads as "bad_reply", like any other failed request.
+ */
+interface RequestOptions<T> { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; isBody?: (body: object) => body is object & T }
 
-async function request<T>(url: string, init: RequestOptions): Promise<V2Reply<T>> {
+async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply<T>> {
   const limit = init.signal ? null : new AbortController();
   const signal = init.signal ?? limit?.signal;
   const timer = limit ? setTimeout(() => limit.abort(), REQUEST_LIMIT_MS) : undefined;
@@ -43,7 +47,10 @@ async function request<T>(url: string, init: RequestOptions): Promise<V2Reply<T>
     signal?.throwIfAborted();
     const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
-    if (res.ok && body && typeof body === "object") return { ok: true, body: body as T };
+    if (res.ok && body && typeof body === "object") {
+      if (!init.isBody) return { ok: true, body: body as T };
+      return init.isBody(body) ? { ok: true, body } : { ok: false, status: res.status, error: "bad_reply", message: null };
+    }
     const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown }) : {};
     return {
       ok: false,
@@ -70,14 +77,34 @@ export interface AnswerBody { questionId: string; boxes: string[]; timeMs: numbe
 
 export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token });
 
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isFact = (fact: unknown) => {
+  const { id, a, op, b } = (fact && typeof fact === "object" ? fact : {}) as Record<string, unknown>;
+  return typeof id === "string" && id.length > 0 && Number.isInteger(a) && Number.isInteger(b) && (op === "+" || op === "-" || op === "×" || op === "÷");
+};
+
+/** Every field the facts screen reads, of the right type: anything else from a facts route is a failed request. */
+export function isFactsStepView(body: object): body is FactsStepV2View {
+  const view = body as Record<string, unknown>;
+  if (!isCount(view.seconds) || view.seconds === 0) return false;
+  if (view.status === "not_started") return true;
+  const progress = isTime(view.elapsedMs) && isCount(view.answered);
+  if (view.status === "ended") return progress && (view.endedBy === "time" || view.endedBy === "early") && (view.position === null || isCount(view.position));
+  return view.status === "running" && progress && isTime(view.remainingMs) && isCount(view.position) &&
+    typeof view.answerToken === "string" && view.answerToken.length > 0 && Array.isArray(view.facts) && view.facts.every(isFact);
+}
+
 const factsUrl = (ref: AttemptRef) => `${attemptUrl(ref.attemptId)}/facts`;
-export const readFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(factsUrl(ref), { method: "GET", token: ref.token, signal });
-export const startFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(factsUrl(ref), { method: "POST", token: ref.token, signal });
-export const endFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(`${factsUrl(ref)}/end`, { method: "POST", token: ref.token, signal });
+const factsRequest = (url: string, ref: AttemptRef, signal: AbortSignal, method: "GET" | "POST", body?: FactAnswerBody) =>
+  request<FactsStepV2View>(url, { method, body, token: ref.token, signal, isBody: isFactsStepView });
+export const readFacts = (ref: AttemptRef, signal: AbortSignal) => factsRequest(factsUrl(ref), ref, signal, "GET");
+export const startFacts = (ref: AttemptRef, signal: AbortSignal) => factsRequest(factsUrl(ref), ref, signal, "POST");
+export const endFacts = (ref: AttemptRef, signal: AbortSignal) => factsRequest(`${factsUrl(ref)}/end`, ref, signal, "POST");
 
 export interface FactAnswerBody { factId: string; response: string; browserMs: number; answerToken: string }
 
-export const submitFact = (ref: AttemptRef, body: FactAnswerBody, signal: AbortSignal) => request<FactsStepV2View>(`${factsUrl(ref)}/answers`, { method: "POST", body, token: ref.token, signal });
+export const submitFact = (ref: AttemptRef, body: FactAnswerBody, signal: AbortSignal) => factsRequest(`${factsUrl(ref)}/answers`, ref, signal, "POST", body);
 
 export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
 

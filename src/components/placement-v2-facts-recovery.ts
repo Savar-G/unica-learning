@@ -45,7 +45,8 @@ export function recoverFacts(view: FactsStepV2View | null, pending: PendingFacts
     return { kind: "stopped", view, notice };
   }
 
-  const fact = view.facts[0];
+  // The client checks each reply's shape; a view with no running fact to show is still only ever read again.
+  const fact = view.status === "running" && Array.isArray(view.facts) ? view.facts[0] : undefined;
   if (!fact) return retryRead;
   const sameSlot = pending?.kind === "answer" && pending.position === view.position &&
     pending.answer.factId === fact.id && pending.answer.answerToken === view.answerToken;
@@ -68,6 +69,7 @@ const failures = {
   continue: "Something went wrong opening the placement questions. Try again.",
 };
 export const END_UNCHECKED = failures.stop;
+export const OPENING_QUESTION = "Opening Question 1…";
 /** Every failure offers Question 1 beside Try again: the warm-up never affects placement, so it never holds the child. */
 const ESCAPE = "Try again, or go to Question 1.";
 
@@ -86,6 +88,6 @@ function failureOf(recovery: FactsRecovery): string | null {
 export function failureLine(failure: FactsRecovery | "continue" | null, busy: FactsBusy): FailureLine | null {
   const text = failure === "continue" ? failures.continue : failure && failureOf(failure);
   if (!text) return null;
-  if (busy) return { text: busy === "continue" ? "Opening Question 1…" : "Checking…", alert: false };
+  if (busy) return { text: busy === "continue" ? OPENING_QUESTION : "Checking…", alert: false };
   return { text: failure === "continue" ? text : `${text} ${ESCAPE}`, alert: true };
 }

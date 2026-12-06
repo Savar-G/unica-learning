@@ -53,6 +53,15 @@ const clocks = fc.oneof(
 const reads = fc.record({ count: fc.integer({ min: 1, max: 3 }), limit: fc.constant(2), busy: fc.boolean() });
 
 describe("recoverFacts", () => {
+  it("only reads again for a running view with no fact to show, whatever else the reply holds", () => {
+    const status = fc.oneof(fc.constant("running"), fc.string().filter((s) => s !== "not_started" && s !== "ended"));
+    const noFacts = fc.oneof(fc.constant(undefined), fc.constant([]), fc.anything().filter((value) => !Array.isArray(value)));
+    fc.assert(fc.property(fc.dictionary(fc.string(), fc.anything()), status, noFacts, clocks, (fields, status, facts, clock) => {
+      const view = { ...fields, status, facts } as unknown as FactsStepV2View;
+      expect(recoverFacts(view, null, clock).kind).toBe("retry-read");
+    }));
+  });
+
   it("only unlocks the server's current fact and opens it when the pending identity differs", () => {
     fc.assert(fc.property(pairs, ([view, pending]) => {
       const recovery = recoverFacts(view, pending, OPEN_CLOCK);

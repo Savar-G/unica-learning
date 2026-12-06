@@ -12,14 +12,16 @@ import { applyPadKey, type PadKey } from "@/lib/assessment-v2-attempt/test-scree
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { CheckDisc, focusOnShow, Wordmark } from "./placement-v2-desk";
 import {
-  END_UNCHECKED, failureLine, OPEN_CLOCK, recoverFacts, type FactsBusy, type FactsClock, type FactsRecovery, type PendingFacts,
+  END_UNCHECKED, failureLine, OPENING_QUESTION, recoverFacts, type FactsBusy, type FactsClock, type FactsRecovery, type PendingFacts,
 } from "./placement-v2-facts-recovery";
 import { AnswerPad, useAnswerKeys } from "./placement-v2-question";
 
 export type ClosedStage = { name: "end" } | { name: "expired" } | { name: "missing" };
 type ReadFacts = { kind: "read"; pending: PendingFacts | null };
 type FactsAction = "start" | "resume" | PendingFacts | ReadFacts;
-type Screen = FactsRecovery | { kind: "opening" } | { kind: "damaged" };
+/** `frozen`: the warm-up had run, so its pill stays where the step could no longer be read. */
+type Damaged = { kind: "damaged"; frozen: { seconds: number; remainingMs: number } | null };
+type Screen = FactsRecovery | { kind: "opening" } | Damaged;
 type Timing = { factKey: string; position: number; seconds: number; shownAt: number; deadline: number; checkAt: number };
 /**
  * One 20-second budget: a press starts it, and the stop check that follows with no button in between spends the rest.
@@ -38,6 +40,8 @@ const answerNotices = {
 const monotonicNow = () => performance.now();
 const digits = { decimal: false, minus: false };
 
+/** The deadline a reply sent at `sentAt` reports: a running view's time left from when it was asked for. */
+const reportedDeadline = (sentAt: number, view: FactsStepV2View | null) => view?.status === "running" ? sentAt + view.remainingMs : Infinity;
 const factKeyOf = ({ view, fact }: Extract<FactsRecovery, { kind: "current" | "retry-answer" }>) => `${view.position}:${view.answerToken}:${fact.id}`;
 /** Screens that keep the warm-up's clock: its fact, or a failure to read it. The stop check runs from any of them. */
 const timedKinds = new Set<Screen["kind"]>(["current", "retry-answer", "retry-read"]);
@@ -67,7 +71,8 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =
   signal.addEventListener("abort", done);
 });
 
-interface FactsRequest { now: () => number; budget: Budget; clock: () => FactsClock; live: () => boolean }
+/** `clock`: the screen's clock as a reply sent at `sentAt` leaves it, so the reply is classified against the deadline it brings. */
+interface FactsRequest { now: () => number; budget: Budget; clock: (sentAt: number, view: FactsStepV2View | null) => FactsClock; live: () => boolean }
 
 /** Sends one action and reads until recoverFacts decides. Null once the screen has closed: nothing follows then. */
 async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, budget, clock, live }: FactsRequest) {
@@ -81,8 +86,9 @@ async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, bud
     for (let count = 1; ; count++) {
       const result = await sample(() => readFacts(attempt, signal));
       if (!result) return null;
-      const { reply } = result;
-      const next = recoverFacts(reply.ok ? reply.body : null, pending, clock(), {
+      const { reply, sentAt } = result;
+      const view = reply.ok ? reply.body : null;
+      const next = recoverFacts(view, pending, clock(sentAt, view), {
         count, limit: FACTS_READ_LIMIT, busy: !reply.ok && reply.error === "busy",
       });
       if (next.kind !== "poll") return { ...result, next };
@@ -90,22 +96,25 @@ async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, bud
       if (!live()) return null;
     }
   };
-  if (typeof action === "object" && action.kind === "read") return read(action.pending);
-  if (action === "resume") {
-    const initial = await read(null);
-    if (initial?.next.kind !== "retry-start") return initial;
+  const reading = action === "resume" ? { pending: null } : typeof action === "object" && action.kind === "read" ? action : null;
+  if (reading) {
+    const found = await read(reading.pending);
+    // Not started, with nothing pending and the clock open: start it now, on a resume or a Try again alike.
+    if (found?.next.kind !== "retry-start") return found;
   }
+  const opening = typeof action === "string" || action.kind === "read";
 
   const write = await sample(() => {
-    if (typeof action === "string") return startFacts(attempt, signal);
+    if (opening) return startFacts(attempt, signal);
     return action.kind === "answer" ? submitFact(attempt, action.answer, signal) : endFacts(attempt, signal);
   });
   if (!write) return null;
-  const { reply } = write;
+  const { reply, sentAt } = write;
   if (reply.ok || closed(reply.error) || reply.error === "facts_damaged") {
-    return { ...write, next: recoverFacts(reply.ok ? reply.body : null, null, clock()) };
+    const view = reply.ok ? reply.body : null;
+    return { ...write, next: recoverFacts(view, null, clock(sentAt, view)) };
   }
-  return read(typeof action === "object" ? action : null);
+  return read(opening ? null : action);
 }
 
 function WarmupTimer({ milliseconds, total }: { milliseconds: number; total: number }) {
@@ -147,10 +156,11 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   const gone = useRef<AbortController | null>(null);
   const timingRef = useRef<Timing | null>(null);
 
-  /** Where the screen's clock stands at `at`, from the timing of the fact it last showed. */
-  const clockAt = useCallback((at: number): FactsClock => {
+  /** Where the screen's clock stands at `at`, from the timing of the fact it last showed and any deadline a reply brings closer. */
+  const clockAt = useCallback((at: number, reported = Infinity): FactsClock => {
     const shown = timingRef.current;
-    return shown ? { closed: at >= shown.deadline, stopFrom: at >= shown.checkAt ? shown.position : null } : OPEN_CLOCK;
+    const deadline = Math.min(shown?.deadline ?? Infinity, reported);
+    return { closed: at >= deadline, stopFrom: shown && at >= shown.checkAt ? shown.position : null };
   }, []);
 
   /** A press starts a new budget. The automatic stop check spends what is left of one that ended with no button shown. */
@@ -184,16 +194,25 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     setScreen({ kind: "retry-read", pending, closed: true });
   }, []);
 
-  const run = useCallback(async (action: FactsAction | "continue", auto = false) => {
+  /** "leave": Question 1 while the warm-up's clock still runs, so the warm-up is ended first. */
+  const run = useCallback(async (action: FactsAction | "continue" | "leave", auto = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setBusy(action === "continue" ? "continue" : "check");
+    const opensQuestion = action === "continue" || action === "leave";
+    setBusy(opensQuestion ? "continue" : "check");
     try {
-      if (action === "continue") {
+      if (opensQuestion) {
         markFactsContinued(attempt.attemptId);
         // The child chose Question 1: no stop check follows from here.
         if (budget.current) budget.current.carry = false;
         gone.current ??= new AbortController();
+        if (action === "leave") {
+          // The End keeps the warm-up's result where the child left it. Whatever it gives, within its budget, Question 1 opens next.
+          const spent = spendBudget(false);
+          await endFacts(attempt, spent.controller.signal);
+          clearTimeout(spent.timer);
+          if (!alive.current) return;
+        }
         const reply = await readAttemptView(attempt, gone.current.signal);
         if (!alive.current) return;
         if (reply.ok) return onPlacement(reply.body);
@@ -203,12 +222,13 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       }
 
       const spent = spendBudget(auto);
-      const result = await requestFacts(attempt, action, { now, budget: spent, clock: () => clockAt(now()), live: () => alive.current });
+      const clock = (sentAt: number, view: FactsStepV2View | null) => clockAt(now(), reportedDeadline(sentAt, view));
+      const result = await requestFacts(attempt, action, { now, budget: spent, clock, live: () => alive.current });
       if (!result) return;
       const { reply, next, sentAt } = result;
       const receivedAt = now();
       const shown = timingRef.current;
-      const deadline = next.kind === "current" || next.kind === "retry-answer" ? Math.min(shown?.deadline ?? Infinity, sentAt + next.view.remainingMs) : null;
+      const deadline = next.kind === "current" || next.kind === "retry-answer" ? Math.min(shown?.deadline ?? Infinity, reportedDeadline(sentAt, next.view)) : null;
       // Only a closed pad waiting for the stop check carries the budget on; any button ends it.
       spent.carry = next.kind === "current" && deadline !== null && receivedAt >= deadline;
       if (!spent.carry) clearTimeout(spent.timer);
@@ -216,7 +236,10 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       if (!reply.ok) {
         const terminal = closed(reply.error);
         if (terminal) return onClosed(terminal);
-        if (reply.error === "facts_damaged") return setScreen({ kind: "damaged" });
+        if (reply.error === "facts_damaged") {
+          const frozen = shown && { seconds: shown.seconds, remainingMs: Math.max(0, shown.deadline - receivedAt) };
+          return setScreen({ kind: "damaged", frozen });
+        }
       }
       setScreen(next);
       if (deadline === null || (next.kind !== "current" && next.kind !== "retry-answer")) return;
@@ -294,7 +317,8 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   }, [busy, checkAt, deadline, giveUp, now, onFact, run, stopBudget, stopPending]);
 
   const stopped = screen.kind === "stopped" ? screen.view : null;
-  const remaining = deadline !== undefined ? Math.max(0, deadline - time) : stopped ? stopped.seconds * 1000 - stopped.elapsedMs : 0;
+  const frozen = screen.kind === "damaged" ? screen.frozen : null;
+  const remaining = deadline !== undefined ? Math.max(0, deadline - time) : stopped ? stopped.seconds * 1000 - stopped.elapsedMs : frozen?.remainingMs ?? 0;
   const leaving = !running || remaining === 0;
   const padRef = useCallback((node: HTMLDivElement | null) => {
     if (!node || !leaving) return;
@@ -322,10 +346,12 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     });
   }, [editable, now, run, running, timing, value]);
   const keysRef = useAnswerKeys(press, submit, null);
-  const seconds = stopped?.seconds ?? timed?.seconds ?? null;
+  const seconds = stopped?.seconds ?? frozen?.seconds ?? timed?.seconds ?? null;
 
+  /** Question 1 from any screen: a warm-up whose clock still runs is ended on the way. */
+  const toQuestion = () => run(timed && now() < timed.deadline ? "leave" : "continue");
   const tryAgain = () => {
-    if (continueFailed) return run("continue");
+    if (continueFailed) return toQuestion();
     if (screen.kind === "retry-start") return run("start");
     if (screen.kind === "retry-answer") {
       // The same snapshot at the clock's time now: once the pad has closed, the answer is checked, never sent again.
@@ -336,9 +362,13 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   };
   const failure = continueFailed ? "continue" : screen.kind === "opening" || screen.kind === "damaged" ? null : screen;
   const line = failureLine(failure, busy);
-  const toPlacement = !!line && !continueFailed;
   const answerNotice = screen.kind === "stopped" && screen.notice ? answerNotices[screen.notice] : null;
-  const endUnchecked = screen.kind === "current" && screen.notice === "end-unchecked" && !leaving;
+  const endUnchecked = screen.kind === "current" && screen.notice === "end-unchecked" && !leaving && !continueFailed;
+  // Every failure offers Question 1, an End whose reply was lost included.
+  const toPlacement = (!!line && !continueFailed) || endUnchecked;
+  const canEnd = screen.kind === "current" && !leaving;
+  // Continue and Go to Question 1 say what is happening while they wait, as Try again does.
+  const openingQuestion = busy === "continue" && !line;
 
   return (
     <div className="pv2-spot" ref={life}>
@@ -353,7 +383,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
             <>
               <CheckDisc />
               <h1 className="pv2-question" tabIndex={-1} ref={focusOnShow}>Warm-up done.</h1>
-              {screen.kind === "damaged" && <p className="pv2-question-note">We couldn&apos;t open the warm-up.</p>}
+              {screen.kind === "damaged" && <p className="pv2-question-note">{frozen ? "We couldn't check your warm-up answers." : "We couldn't open the warm-up."}</p>}
               {answerNotice && <p className="pv2-question-note" role="status">{answerNotice}</p>}
               <p className="pv2-question">Next come the placement questions. Take your time with each one.</p>
               {!continueFailed && <button type="button" className="pv2-btn pv2-facts-continue" disabled={!!busy} onClick={() => void run("continue")}>Continue →</button>}
@@ -368,7 +398,8 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
               </div>
             </>
           ) : !line && <p className="pv2-facts-prompt" role="status">{running ? "Finishing the warm-up…" : "Opening the warm-up…"}</p>}
-          {endUnchecked && <p className="pv2-error" role="alert">{END_UNCHECKED}</p>}
+          {endUnchecked && !openingQuestion && <p className="pv2-error" role="alert">{END_UNCHECKED}</p>}
+          {openingQuestion && <p className="pv2-facts-prompt" role="status">{OPENING_QUESTION}</p>}
           {line && (
             <>
               {line.alert ? <p className="pv2-error" role="alert">{line.text}</p> : <p className="pv2-facts-prompt" role="status">{line.text}</p>}
@@ -377,8 +408,12 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
           )}
         </main>
         {padMounted && <AnswerPad ref={padRef} digitsOnly leaving={leaving} frozen={!editable} press={press} submit={submit} canSubmit={editable && !!value} allowed={() => editable} />}
-        {screen.kind === "current" && !leaving && <div className="pv2-under"><button type="button" className="pv2-quiet" disabled={!!busy} onClick={() => void run({ kind: "end" })}>End warm-up</button></div>}
-        {toPlacement && <div className="pv2-under"><button type="button" className="pv2-quiet" disabled={!!busy} onClick={() => void run("continue")}>Go to Question 1 →</button></div>}
+        {(canEnd || toPlacement) && (
+          <div className="pv2-under">
+            {canEnd && <button type="button" className="pv2-quiet" disabled={!!busy} onClick={() => void run({ kind: "end" })}>End warm-up</button>}
+            {toPlacement && <button type="button" className="pv2-quiet" disabled={!!busy} onClick={() => void toQuestion()}>Go to Question 1 →</button>}
+          </div>
+        )}
       </div>
     </div>
   );
