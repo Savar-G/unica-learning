@@ -131,7 +131,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
-    return <ChildRegionForm childId={report.childId} region={null} hint={regionHint(name)} />;
+    return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
   if (!opensCardPage(report.purchase)) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);

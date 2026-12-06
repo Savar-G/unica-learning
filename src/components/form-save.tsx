@@ -3,8 +3,8 @@
 // One pattern for a form that saves a value (UNI-346), used by Add child and the region form. The form shows the
 // parent's edit, else its base: the newest page data or save reply. While a save is out the form is locked, shows what
 // it sent, and holds page data until the reply. "Saved." is an event flag: a successful reply sets it; an edit, Cancel,
-// Save, or page data that differs from the base clears it. Page data is each new `stored` object (callers useMemo it from
-// the server's props), so a refresh that brings back the region from before the save still counts.
+// Save, or page data that differs from the base clears it. The server's snapshot token identifies new page data even
+// when a refresh brings back the region from before the save.
 import { useRef, useState, type ReactNode } from "react";
 import "./form-save.css";
 
@@ -23,20 +23,19 @@ export interface FormSave<T> {
   run: (value: T, send: () => Promise<T | null>) => Promise<T | null>;
 }
 
-export function useFormSave<T>(stored: T, same: (a: T, b: T) => boolean = sameJson): FormSave<T> {
-  // The page data the form last took in, by identity: a new `stored` is new page data.
-  const [seen, setSeen] = useState(() => stored);
-  const [base, setBase] = useState(() => stored);
+export function useFormSave<T>(stored: { snapshot: string; value: T }, same: (a: T, b: T) => boolean = sameJson): FormSave<T> {
+  const [seen, setSeen] = useState(stored.snapshot);
+  const [base, setBase] = useState(() => stored.value);
   const [draft, setDraft] = useState<{ value: T } | null>(null);
   const [sending, setSending] = useState<{ value: T } | null>(null);
   const [saved, setSaved] = useState(false);
   const inFlight = useRef(false);
 
   // Page data that arrives while a save is out is held: this runs again after the reply.
-  if (stored !== seen && !sending) {
-    setSeen(() => stored);
-    if (!same(stored, base)) {
-      setBase(() => stored);
+  if (stored.snapshot !== seen && !sending) {
+    setSeen(stored.snapshot);
+    if (!same(stored.value, base)) {
+      setBase(() => stored.value);
       setSaved(false);
     }
   }
@@ -54,8 +53,8 @@ export function useFormSave<T>(stored: T, same: (a: T, b: T) => boolean = sameJs
       if (inFlight.current) return;
       setDraft(null);
       setSaved(false);
-      setSeen(() => stored);
-      setBase(() => stored);
+      setSeen(stored.snapshot);
+      setBase(() => stored.value);
     },
     run: async (next, send) => {
       if (inFlight.current) return null;

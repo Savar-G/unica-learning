@@ -21,11 +21,12 @@ let root: Root;
 let host: HTMLElement;
 const fetched = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
-const form = (region: Region | null, accountTab = false) => createElement(AddChild, { region, accountTab });
+const form = (region: Region | null, accountTab = false) => createElement(AddChild, { region, accountTab, snapshot: crypto.randomUUID() });
 const render = (region: Region | null) => act(async () => root.render(form(region)));
 const select = (id: string) => host.querySelector<HTMLSelectElement>(`#k-${id}`);
 const shown = () => ({ country: select("country")!.value, subdivision: select("subdivision")?.value });
 const click = (text: string) => act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === text)!.click());
+const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 async function choose(id: string, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select(id), value);
@@ -86,6 +87,17 @@ describe("Add child's region", () => {
     expect(fetched).toHaveBeenCalledOnce();
     expect(JSON.parse(String(fetched.mock.calls[0][1]?.body))).toMatchObject({ firstName: "Mia", province: "other", region: { country: "US", subdivision: "TX" } });
   });
+
+  it("clears field validation when the parent cancels and opens the form again", async () => {
+    await render(null);
+    await click("Add another child");
+    await submit();
+    const invalid = () => [...host.querySelectorAll('[aria-invalid="true"]')].map((field) => field.id);
+    expect(invalid()).toEqual(["k-first", "k-country"]);
+    await click("Cancel");
+    await click("Add another child");
+    expect(invalid()).toEqual([]);
+  });
 });
 
 // Form state follows useFormSave (form-save.tsx): while the create is on its way the whole form is locked, so the child
@@ -94,7 +106,6 @@ describe("while the create is on its way", () => {
   const BC: Region = { country: "CA", subdivision: "BC" };
   let answer: (body: object) => void = () => undefined;
   const pending = () => fetched.mockImplementationOnce(() => new Promise((resolve) => { answer = (body) => resolve(new Response(JSON.stringify(body), { status: 200 })); }));
-  const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   const reply = (body: object) => act(async () => answer(body));
   async function startSave() {
     await render(BC);
@@ -160,6 +171,22 @@ describe("while the create is on its way", () => {
     await click("Cancel");
     await click("Add another child");
     expect(shown()).toEqual({ country: "CA", subdivision: "QC" });
+    expect(host.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it.each([
+    { ok: "true" },
+    { ok: true, existing: "true" },
+    { ok: true, existing: null },
+  ])("keeps the form open after a malformed 200 create reply: %j", async (body) => {
+    await startSave();
+    await reply(body);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("We could not save your details");
+    expect(host.querySelector<HTMLInputElement>("#k-first")?.value).toBe("Mia");
+    expect(shown()).toEqual(BC);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.refresh).not.toHaveBeenCalled();
   });
 });
 
@@ -173,9 +200,8 @@ describe("a retry after a lost answer", () => {
   const mounts = {
     "Parent home, Account tab closed": { mount: () => act(async () => root.render(form(BC))), link: SUPPORT },
     "Parent home, Account tab open": { mount: () => act(async () => root.render(form(BC, true))), link: "/account/settings" },
-    "the Account tab": { mount: () => act(async () => root.render(createElement(ParentAccountSettings, { card: null, billing: null, details: null, hasCard: false, region: BC }))), link: "/account/settings" },
+    "the Account tab": { mount: () => act(async () => root.render(createElement(ParentAccountSettings, { card: null, billing: null, details: null, hasCard: false, region: BC, snapshot: "settings" }))), link: "/account/settings" },
   };
-  const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   const sent = (call: number) => JSON.parse(String(fetched.mock.calls[call][1]?.body));
   const answer = (body: object) => fetched.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status: 200 }));
   async function lostThenRetry(edit: () => Promise<void>, reply: object) {

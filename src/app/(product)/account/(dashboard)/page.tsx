@@ -144,7 +144,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
       {scansEnabled && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>}
       {cards?.some((c) => c.card_saved_at) && <p><Link className="btn ghost" href="/account/plan">Manage or cancel plan</Link></p>}
       {!parent.time_zone && <SaveTimeZone />}
-      <AddChild region={familyRegion(children)} accountTab={accountTab} />
+      <AddChild region={familyRegion(children)} snapshot={crypto.randomUUID()} accountTab={accountTab} />
       <p className="small acct-out">Signed in. <Link href="/account/password">Add or change your password</Link>. <Link href="/account/pin">Set or change your PIN</Link>. <Link href="/account/maya-notice">Maya notice</Link>. <Link href="/account/referrals">Family referrals</Link>. <SignOut /></p>
     </SupportPage>
   );

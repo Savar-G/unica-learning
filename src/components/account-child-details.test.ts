@@ -21,7 +21,7 @@ function dbWith(result: { data: unknown[] | null; error: { message: string } | n
   };
   return { asked, db: { from: () => query } as unknown as Parameters<typeof childDetails>[0] };
 }
-const render = async (rows: unknown[]) => renderToStaticMarkup(await childDetails(dbWith({ data: rows, error: null }).db));
+const render = async (rows: unknown[]) => renderToStaticMarkup(await childDetails(dbWith({ data: rows, error: null }).db, "snapshot"));
 
 it("has one section per child, each with the first name and the learning card", async () => {
   const out = await render([ASHA, OMAR]);
@@ -80,7 +80,7 @@ it("names the child, and never says she or her, in the section and in the form's
 });
 
 it("says so when the children cannot be read, and shows no empty form", async () => {
-  const out = renderToStaticMarkup(await childDetails(dbWith({ data: null, error: { message: "down" } }).db));
+  const out = renderToStaticMarkup(await childDetails(dbWith({ data: null, error: { message: "down" } }).db, "snapshot"));
   expect(out).toContain('role="alert"');
   expect(out).not.toContain("<form");
 });

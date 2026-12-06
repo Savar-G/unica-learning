@@ -12,7 +12,7 @@
 // say the changes were saved: it closes, shows the new child, and tells the parent how to check the details. `accountTab`:
 // the Account tab is open to this family, so the note links to it; otherwise the note gives the support email.
 import Link from "next/link";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ChildFields, Submit, errorText, post } from "@/components/account";
 import { RegionFields, regionChoice, regionFieldToFix, regionHint, type RegionChoice } from "@/components/child-region-fields";
@@ -40,12 +40,10 @@ function KeptNote({ accountTab }: { accountTab: boolean }) {
   );
 }
 
-export function AddChild({ region: familyRegion, accountTab }: { region: Region | null; accountTab: boolean }) {
+export function AddChild({ region: familyRegion, snapshot, accountTab }: { region: Region | null; snapshot: string; accountTab: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  // One object per page load: a refresh is new page data even when it brings the same region.
-  const stored = useMemo<NewChild>(() => ({ child: EMPTY, region: regionChoice(familyRegion) }), [familyRegion]);
-  const form = useFormSave<NewChild>(stored);
+  const form = useFormSave<NewChild>({ snapshot, value: { child: EMPTY, region: regionChoice(familyRegion) } });
   const { child, region } = form.value;
   const [bad, setBad] = useState(false);
   const [badRegion, setBadRegion] = useState(false);
@@ -55,6 +53,14 @@ export function AddChild({ region: familyRegion, accountTab }: { region: Region 
   // The retry key and the first body sent with it; `edited` once a send with this key carried a different body.
   const sent = useRef<{ id: string; body: string; edited: boolean } | null>(null);
   if (!open) return <>{kept && <KeptNote accountTab={accountTab} />}<button className="btn ghost" type="button" onClick={() => { setKept(false); setOpen(true); }}>Add another child</button></>;
+
+  const close = () => {
+    form.reset();
+    setBad(false);
+    setBadRegion(false);
+    setFailure(null);
+    setOpen(false);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -77,17 +83,19 @@ export function AddChild({ region: familyRegion, accountTab }: { region: Region 
     let existing = false;
     const done = await form.run(form.value, async () => {
       const res = await post("/api/account/children", { ...fields, creationId });
-      if (!res.ok) setFailure(res.error ?? "store_failed");
+      if (res?.ok !== true || res.error !== undefined || (res.existing !== undefined && res.existing !== true)) {
+        setFailure(res?.ok === false ? res.error ?? "store_failed" : "store_failed");
+        return null;
+      }
       existing = res.existing === true;
-      return res.ok ? form.value : null;
+      return form.value;
     });
     if (!done) return;
     // An earlier send made the child, and this send's fields may not be the ones it stored.
     const unsure = existing && sent.current.edited;
     sent.current = null;
     track("child_added", unsure ? {} : { curriculum: province });
-    form.reset();
-    setOpen(false);
+    close();
     if (unsure) {
       setKept(true);
       router.refresh();
@@ -102,7 +110,7 @@ export function AddChild({ region: familyRegion, accountTab }: { region: Region 
         <ChildFields prefix="k" value={child} onChange={(next) => form.edit({ child: next, region })} bad={bad}
           region={<RegionFields prefix="k" value={region} onChange={(next) => form.edit({ child, region: next })} bad={badRegion} hint={regionHint("your child")} />} />
         <div className="row2">
-          <button className="btn ghost" type="button" onClick={() => { if (form.busy) return; form.reset(); setOpen(false); }}>Cancel</button>
+          <button className="btn ghost" type="button" onClick={() => { if (!form.busy) close(); }}>Cancel</button>
           <Submit busy={form.busy}>Add child</Submit>
         </div>
       </FormLock>

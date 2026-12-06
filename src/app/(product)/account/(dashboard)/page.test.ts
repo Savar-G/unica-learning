@@ -1,4 +1,6 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Account from "./page";
@@ -10,7 +12,7 @@ import * as progressServer from "@/lib/progress-preview-server";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({}), redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ refresh: () => undefined }), redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat").ChatUsage>() }));
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
@@ -24,7 +26,7 @@ vi.mock("@/components/plan-closed-note", () => ({
   PlanClosedNote: ({ on, dashboardOpen }: { on: string; dashboardOpen?: boolean }) => `Your plan is closed, on ${on}${dashboardOpen ? ", dashboard open" : ""}`,
 }));
 const scanning = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/lib/scan-pages-access", () => ({ scanPagesAccess: async () => scanning.enabled }));
+vi.mock("@/lib/scan-pages-access", async (original) => ({ ...await original<typeof import("@/lib/scan-pages-access")>(), scanPagesAccess: async () => scanning.enabled }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}) }));
 vi.mock("@/lib/report-loading", () => ({
   loadReportView: async () => {
@@ -47,12 +49,12 @@ vi.mock("@/lib/parent-maya-notes", async (original) => ({ ...await original<type
 
 const dashboard = vi.hoisted(() => ({ value: null as import("@/lib/parent-dashboard-server").ParentDashboard | null }));
 const overview = vi.hoisted(() => ({ value: null as import("@/lib/parent-view").OverviewView | null, reads: 0 }));
-vi.mock("@/lib/parent-dashboard-access", () => ({ planManagementAccess: async () => false }));
 vi.mock("@/lib/parent-dashboard-server", () => ({
   parentDashboard: async () => dashboard.value,
   dashboardOverview: async () => { overview.reads++; return overview.value; },
 }));
 const family = vi.hoisted(() => ({ postal: "V3S 1A1" as string | null, timeZone: null as string | null, olderChild: false, card: false, signedOut: false, report: false, reportVersion: null as 2 | null, retakeReport: false }));
+const plan = vi.hoisted(() => ({ ended: false }));
 const opensAt = Date.parse("2026-11-18T04:29:00Z");
 const start = vi.hoisted(() => ({
   state: { kind: "wait", completedAt: Date.parse("2026-10-19T04:29:00Z"), opensAt: Date.parse("2026-11-18T04:29:00Z") } as import("@/lib/assessment").StartState,
@@ -60,35 +62,36 @@ const start = vi.hoisted(() => ({
 vi.mock("@/lib/test-attempt-server", () => ({
   parentStartStates: async () => new Map([["c1", start.state]]),
 }));
-vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => null,
-  parentId: async () => (family.signedOut ? null : "p1"),
-  sessionClient: async () => ({
+vi.mock("@/lib/supabase-auth", () => {
+  const client = {
     from: (table: string) => ({
       select: (columns: string) => {
         // Return only selected fields, so a missing postal projection fails this test.
         const rows: Record<string, Record<string, unknown>[]> = {
           parents: [{ name: "Alex Family", email: "alex@example.com", postal: family.postal, time_zone: family.timeZone }],
-          children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC" }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON" }] : [])],
+          children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC", country: null, subdivision: null }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON", country: null, subdivision: null }] : [])],
           reports: family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
           // Both children have a test, so the goals step (D-325) does not stop the start screen.
           assessments: [{ child_id: "c1" }, { child_id: "z-old" }],
           card_setups: family.card ? [{ card_saved_at: "2026-11-01T00:00:00Z" }] : [{ card_saved_at: null }],
+          child_plan_states: plan.ended ? [{ parent_id: "p1", child_id: "c1", kind: "ended", next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false }] : [],
         };
-        let data = (rows[table] ?? []).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`)))));
+        let data = rows[table] ?? [];
+        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`))));
         const query = {
           order: (key: string) => { if (key === "created_at") data.sort((a, b) => String(a[key]).localeCompare(String(b[key]))); return query; },
-          eq: (key: string, value: string) => { if (key === "id") data = data.filter((r) => r.id === value); return query; },
+          eq: (key: string, value: string) => { if (key === "id" || key === "parent_id") data = data.filter((r) => r[key] === value); return query; },
           limit: (n: number) => { data = data.slice(0, n); return query; },
           in: (key: string, values: unknown[]) => { data = data.filter((r) => values.includes(r[key])); return query; },
-          maybeSingle: async () => ({ data: data[0] ?? null }),
-          then: (resolve: (result: { data: typeof data }) => unknown) => resolve({ data }),
+          maybeSingle: async () => ({ data: data[0] ? project(data[0]) : null }),
+          then: (resolve: (result: { data: typeof data }) => unknown) => resolve({ data: data.map(project) }),
         };
         return query;
       },
     }),
-  }),
-}));
+  };
+  return { adminClient: () => client, parentId: async () => family.signedOut ? null : "p1", sessionClient: async () => client };
+});
 
 beforeEach(() => {
   start.state = { kind: "wait", completedAt: Date.parse("2026-10-19T04:29:00Z"), opensAt };
@@ -104,10 +107,11 @@ beforeEach(() => {
   family.reportVersion = null;
   family.retakeReport = false;
   family.signedOut = false;
+  plan.ended = false;
   scanning.enabled = false;
   notes.latest = new Map();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it("a signed-out parent signs in and comes back to the child the link named (#563)", async () => {
   family.signedOut = true;
@@ -241,6 +245,45 @@ it("links to the plan page only for a family with a saved card", async () => {
   expect(await render()).not.toContain('href="/account/plan"');
   family.card = true;
   expect(await render()).toContain('href="/account/plan"');
+});
+
+it.each([
+  { ended: true, href: "/account/settings", label: "Account tab" },
+  { ended: false, href: "mailto:contact@unicalearning.com", label: "contact@unicalearning.com" },
+])("uses the Account access gate in the Add child retry note when plan history is $ended", async ({ ended, href, label }) => {
+  plan.ended = ended;
+  family.timeZone = "America/Vancouver";
+  vi.stubEnv("PARENT_DASHBOARD_ENABLED", "off");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+    .mockRejectedValueOnce(new TypeError("Lost reply"))
+    .mockResolvedValueOnce(Response.json({ ok: true, existing: true })));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const enter = (value: string) => act(async () => {
+    const input = host.querySelector<HTMLInputElement>("#k-first")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = () => act(async () => {
+    host.querySelector(".acct-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  try {
+    const page = await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+    await act(async () => root.render(page));
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Add another child")!.click());
+    await enter("Mia");
+    await submit();
+    await enter("Maya");
+    await submit();
+    const link = host.querySelector('[role="status"] a');
+    expect(link?.getAttribute("href")).toBe(href);
+    expect(link?.textContent).toBe(label);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 // The golden file was written from the page before the dashboard existed (#551). It may change only with a change to

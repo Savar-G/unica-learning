@@ -315,7 +315,7 @@ function scanResult(state: string): Parameters<typeof ScanMarkingResults>[0]["re
 
 function previewContent(selection: PreviewSelection, child: ChildView | undefined, kids: ChildView[]) {
   const state = selection.scenario;
-  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
+  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} snapshot="preview" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
   if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls />;
   if (!child && selection.view === "scan") return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></SupportPage>;
   if (selection.view === "feedback") {
@@ -357,7 +357,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <SupportPage label="Maya" title={child.firstName}>{child.stage !== "ended" && state !== "closed" && <div className="maya-tab-week"><MayaChatRow name={child.firstName} chat={state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage} /></div>}<h2 className="maya-tab-notes">Notes from Maya</h2>
         {state === "empty" ? <p>There are no notes from Maya yet.</p> : <ul className="maya-notes-list">{[note, sampleNote(child, true)].map(n => <li key={n.channel}><NoteCard note={n} name={child.firstName} zone={zone} /></li>)}</ul>}</SupportPage>;
     }
-    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
+    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} snapshot="preview" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView snapshot="preview" kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
     case "plan": {
       const control = state.startsWith("pause") && state !== "paused" || state.startsWith("restart");
       const plan: ParentPlan = Object.hasOwn(SAMPLE_PLANS, state) ? SAMPLE_PLANS[state as keyof typeof SAMPLE_PLANS] : state.startsWith("restart") ? SAMPLE_PLANS.ended : SAMPLE_PLANS.paying;

@@ -15,13 +15,13 @@ import "./account-child-details.css";
 // and the learning card. The learning card's questions stay on their own page and route (/account/learning/<child>); a
 // grade change goes through support.
 // Read with the parent's own session: row-level security returns only their children.
-export async function childDetails(db: SupabaseClient<Database>) {
+export async function childDetails(db: SupabaseClient<Database>, snapshot: string) {
   const { data: kids, error } = await db.from("children").select(`id, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id");
   if (error || !kids) return <p role="alert" className="acct-alert">We could not load your children&apos;s details. Reload the page.</p>;
-  return <ChildDetailsView kids={kids} />;
+  return <ChildDetailsView kids={kids} snapshot={snapshot} />;
 }
 
-export function ChildDetailsView({ kids }: { kids: Array<{ id: string; first_name: string; grade: number } & ChildRegionFacts & LearningRow> }) {
+export function ChildDetailsView({ kids, snapshot }: { kids: Array<{ id: string; first_name: string; grade: number } & ChildRegionFacts & LearningRow>; snapshot: string }) {
   if (!kids.length) return null;
   return (
     <div className="acd">
@@ -34,7 +34,7 @@ export function ChildDetailsView({ kids }: { kids: Array<{ id: string; first_nam
             <ChildNameForm childId={kid.id} name={kid.first_name} />
             <p className="small">School grade: {gradeLabel(kid.grade)}. To change {kid.first_name}&apos;s grade, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>. A new grade changes where {kid.first_name}&apos;s workbooks start.</p>
             <h4>Where {kid.first_name} lives</h4>
-            <ChildRegionForm childId={kid.id} region={childRegion(kid)} />
+            <ChildRegionForm childId={kid.id} region={childRegion(kid)} snapshot={snapshot} />
             <h4>How {kid.first_name} learns</h4>
             {answers ? <LearningSummary answers={answers} /> : <p className="small">No answers yet.</p>}
             <p className="small"><Link href={learningPath(kid.id)}>{answers ? `Change how ${kid.first_name} learns` : `Tell us how ${kid.first_name} learns`}</Link></p>

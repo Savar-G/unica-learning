@@ -8,7 +8,7 @@ import { ChildRegionForm } from "./account-child-region";
 // Where one child lives (UNI-346), on the Account tab and the v2 report. Form state follows useFormSave (form-save.tsx):
 // the newest stored region shows until the parent edits it; the whole form is locked while a save is on its way; after a
 // save the form shows the region the route answers it saved; Save always sends; "Saved." from a successful save until
-// the next edit, Save or page data that differs. Each render here is a page load: a new region object is new page data.
+// the next edit, Save or page data that differs. A new snapshot token marks a server render.
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: () => undefined }) }));
 
@@ -25,7 +25,7 @@ const answer = (region: Region | null) => act(async () => answers.shift()!(regio
 const BC: Region = { country: "CA", subdivision: "BC" };
 const ON: Region = { country: "CA", subdivision: "ON" };
 const WA: Region = { country: "US", subdivision: "WA" };
-const form = (region: Region | null) => createElement(ChildRegionForm, { childId: "c1", region });
+const form = (region: Region | null, snapshot = crypto.randomUUID()) => createElement(ChildRegionForm, { childId: "c1", region, snapshot });
 async function show(element: ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
@@ -127,14 +127,18 @@ describe("the region form", () => {
     expect(sent(1)).toEqual(ON);
   });
 
-  it("shows the original region when the refresh after a save brings it back (another tab wrote after us)", async () => {
-    await show(form(BC));
+  it.each([BC, null])("shows the original region when a fresh snapshot brings it back: %j", async (original) => {
+    await show(form(original, "before"));
+    if (!original) await choose("country", "CA");
     await choose("subdivision", "ON");
     await submit();
     await answer(ON);
     expect(status()).toBe("Saved.");
-    await rerender(form({ ...BC }));
-    expect(shown()).toEqual(BC);
+    await rerender(form(original, "before"));
+    expect(shown()).toEqual(ON);
+    expect(status()).toBe("Saved.");
+    await rerender(form(original, "after"));
+    expect(shown()).toEqual(original ?? { country: "", subdivision: undefined });
     expect(status()).toBe("");
   });
 
@@ -200,6 +204,21 @@ describe("the region form", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("We could not save where your child lives.");
     expect(locked()).toBe(false);
     expect(shown()).toEqual({ country: "CA", subdivision: "NS" });
+  });
+
+  it.each([
+    { ok: true, region: null },
+    { ok: true, region: { country: "CA", subdivision: "WA" } },
+    { ok: "true", region: WA },
+  ])("treats a malformed 200 save reply as a failure: %j", async (body) => {
+    await show(form(BC));
+    await choose("subdivision", "ON");
+    fetched.mockResolvedValueOnce(Response.json(body));
+    await submit();
+    expect(status()).toBe("");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("We could not save where your child lives.");
+    expect(shown()).toEqual(ON);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("takes in a refresh that came during a failed save of the stored region", async () => {

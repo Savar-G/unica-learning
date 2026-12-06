@@ -6,19 +6,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useFormSave, type FormSave } from "./form-save";
 
 // useFormSave (UNI-346) is the one pattern for form state during and after a save, for Add child and the region form.
-// Page data is one object per page load, so a refresh that brings the same region is still new page data.
+// The snapshot token changes with every server render, including refreshes that return the same region.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 interface Page { region: string }
 let root: Root;
 let host: HTMLElement;
 let form: FormSave<Page>;
 const samePage = (a: Page, b: Page) => a.region === b.region;
-function Harness({ stored, show }: { stored: Page; show: (form: FormSave<Page>) => void }) {
+function Harness({ stored, show }: { stored: { snapshot: string; value: Page }; show: (form: FormSave<Page>) => void }) {
   show(useFormSave(stored, samePage));
   return null;
 }
-/** A page load: a new page-data object. */
-const load = (region: string) => act(async () => root.render(createElement(Harness, { stored: { region }, show: (next) => { form = next; } })));
+const load = (region: string, snapshot = crypto.randomUUID()) => act(async () => root.render(createElement(Harness, { stored: { snapshot, value: { region } }, show: (next) => { form = next; } })));
 let answers: Array<(saved: Page | null) => void> = [];
 let requests = 0;
 const press = () => act(async () => {
@@ -45,6 +44,7 @@ const value = fc.constantFrom("BC", "ON", "WA", "QC");
 const step = fc.oneof(
   fc.record({ kind: fc.constant("edit" as const), value }),
   fc.record({ kind: fc.constant("page" as const), value }),
+  fc.record({ kind: fc.constant("rerender" as const) }),
   fc.record({ kind: fc.constant("press" as const) }),
   fc.record({ kind: fc.constant("answer" as const), saved: fc.option(value, { nil: null }) }),
   fc.record({ kind: fc.constant("cancel" as const) }),
@@ -58,7 +58,8 @@ describe("useFormSave", () => {
       root = createRoot(host);
       answers = [];
       requests = 0;
-      await load(start);
+      let snapshot = crypto.randomUUID();
+      await load(start, snapshot);
       // The model. `held`: page data that arrived while the save was out, taken in after the reply.
       let base = start, page = start;
       let draft: string | null = null;
@@ -83,9 +84,12 @@ describe("useFormSave", () => {
           }
         } else if (s.kind === "page") {
           page = s.value;
-          await load(page);
+          snapshot = crypto.randomUUID();
+          await load(page, snapshot);
           if (flight === null) takeIn();
           else held = true;
+        } else if (s.kind === "rerender") {
+          await load(page, snapshot);
         } else if (s.kind === "press") {
           const before = requests;
           const shown = form.value.region;

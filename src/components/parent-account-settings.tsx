@@ -16,8 +16,8 @@ function CardNote({ card }: { card: unknown }) {
   return null;
 }
 
-export function ParentAccountSettings({ card, billing, details, hasCard, region, note }: {
-  card: unknown; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; note?: ReactNode;
+export function ParentAccountSettings({ card, billing, details, hasCard, region, snapshot, note }: {
+  card: unknown; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
 }) {
   return (
     <SupportPage label="Your account" title="Account">
@@ -33,7 +33,7 @@ export function ParentAccountSettings({ card, billing, details, hasCard, region,
         <li><Link href="/account/maya-notice">Maya notice</Link></li>
       </ul>
       {details}
-      <AddChild region={region} accountTab />
+      <AddChild region={region} snapshot={snapshot} accountTab />
       <p className="small acct-out">Signed in. <SignOut /></p>
       <FamilyDelete />
     </SupportPage>

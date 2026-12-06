@@ -33,7 +33,8 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, province: familyProvince(kids ?? []) });
   // Only a stopped family reads the note, whatever opens the dashboard (#709); a marked family reads none.
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
+  const snapshot = crypto.randomUUID();
   return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined} card={card} hasCard={!!cards?.some(c => c.card_saved_at)} region={familyRegion(kids ?? [])}
-    details={await childDetails(db)}
+    snapshot={snapshot} details={await childDetails(db, snapshot)}
     billing={<Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection parent={parent} zone={zone} closed={closed} /></Suspense>} />;
 }
