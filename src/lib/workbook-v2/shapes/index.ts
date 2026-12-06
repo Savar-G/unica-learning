@@ -1,3 +1,4 @@
+import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { lcmThree } from "./lcm-three";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
@@ -166,4 +167,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
+  mixedAdditionPairs,
 ]);
