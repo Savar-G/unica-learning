@@ -194,6 +194,23 @@ export function monomialStepProblem(text: string) {
   return null;
 }
 
+/** Comparing a monomial quotient at one and at separate powers of two
+ * checks its coefficient and which side of the division each letter stays. */
+export function monomialDivisionStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 3) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\/([a-z](?:\^[1-9]\d?)?)$/, "÷($1)").replace(/\/(?=[(a-z])/g, "÷")
+    .replace(/([a-z])\^([1-9]\d?)/g, (_, letter, power) =>
+    letter.repeat(Number(power))).replace(/([0-9a-z)])(?=[a-z])/g, "$1×"));
+  for (const active of ["", ...letters]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
 /** The coefficient is the value at all ones. Setting each letter to two
  * in turn checks the exponent of that letter on both sides. */
 export function monomialPowerStepProblem(text: string) {

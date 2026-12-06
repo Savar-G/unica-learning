@@ -92,6 +92,7 @@ import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
 import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
+import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -235,4 +236,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   monomialProductFacts,
   monomialPowerFacts,
   distributeMonomialFacts,
+  monomialDivisionFacts,
 ];

@@ -1,13 +1,12 @@
 // A collected polynomial with rational coefficients. Compare monomials exactly, and keep
 // form errors separate from value: a repeated like term still needs collecting.
 import { greatestCommonDivisor } from "./contract";
+import { normalizeMonomialPowers, readRationalMonomial } from "./rational-monomial";
 
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
-const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 function readPolynomial(written: string): Polynomial | null {
-  const raw = written.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
-    letter + "^" + [...digits].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""));
+  const raw = normalizeMonomialPowers(written);
   if (raw.length > 256) return null;
   const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);
@@ -171,10 +170,18 @@ function addMonomialPowers(powers: Map<string, number>, monomial: string, multip
 }
 
 export function validExpression(value: string): boolean {
-  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true;
+  const quotient = readRationalMonomial(value);
+  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);
 }
 
 export function matchExpression(text: string, expected: string) {
+  const quotient = readRationalMonomial(expected);
+  if (quotient) {
+    const actual = readRationalMonomial(text);
+    if (!actual && !readPolynomial(text)) return null;
+    const right = actual?.complete === true && actual.value === quotient.value;
+    return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+  }
   const key = factorization(expected);
   if (key) {
     const actual = factorization(text);
