@@ -126,16 +126,18 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
       const finish = (plan?: Workbook1Plan) => db.rpc("finish_report_workbook_1_plan", {
         ...scope, p_claimed_at: claimedAt, ...(plan ? { p_plan: toJson(plan) } : {}),
       });
+      let held = true;
       try {
         const plan = await build();
         if (!plan) return { status: "failed" };
         const write = await finish(plan);
         if (write.error) throw new Error("v2 report plan: write");
+        held = false;
         if (write.data) return { status: "ready", plan };
         return readWinner();
       } finally {
         // Release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
-        await finish();
+        if (held) await finish();
       }
     },
     liveLevels: () => liveReportLevels(db, bank),

@@ -24,6 +24,7 @@ const clock = "2026-12-05T18:00:00.123456Z";
 const expiresBefore = "2026-12-05T17:59:00.123456Z";
 const scope = { p_attempt: input.attemptId, p_parent: input.parentId, p_child: input.childId };
 function planStore() {
+  const finishes: ("save" | "release")[] = [];
   const row: { workbook_1_plan: Json; workbook_1_plan_claimed_at: string | null } = {
     workbook_1_plan: null, workbook_1_plan_claimed_at: null,
   };
@@ -42,6 +43,7 @@ function planStore() {
         return Response.json(clock);
       }
       if (url.pathname.endsWith("/rpc/finish_report_workbook_1_plan")) {
+        finishes.push("p_plan" in body ? "save" : "release");
         expect(init?.method).toBe("POST");
         expect(body).toMatchObject(scope);
         if ("p_plan" in body) expect(body.p_plan).toEqual(plan);
@@ -59,11 +61,11 @@ function planStore() {
       return Response.json([{ workbook_1_plan: row.workbook_1_plan }]);
     } },
   });
-  return { store: supabaseReportPlanningStore(db, memoryBankStore()), row };
+  return { store: supabaseReportPlanningStore(db, memoryBankStore()), row, finishes };
 }
 
 it("claims the first build once across overlapping report reads and reuses the winner", async () => {
-  const { store } = planStore();
+  const { store, finishes } = planStore();
   let startBuild = () => {};
   let finishBuild = () => {};
   const started = new Promise<void>((resolve) => { startBuild = resolve; });
@@ -83,14 +85,16 @@ it("claims the first build once across overlapping report reads and reuses the w
   await expect(first).resolves.toEqual({ status: "ready", plan });
   await expect(store.planOnce(input, build)).resolves.toEqual({ status: "ready", plan });
   expect(build).toHaveBeenCalledTimes(1);
+  expect(finishes).toEqual(["save"]);
 });
 
 it("reclaims an expired lease and releases a failed build for retry", async () => {
-  const { store, row } = planStore();
+  const { store, row, finishes } = planStore();
   row.workbook_1_plan_claimed_at = "2020-01-01T00:00:00.000Z";
   await expect(store.planOnce(input, async () => null)).resolves.toEqual({ status: "failed" });
   expect(row.workbook_1_plan_claimed_at).toBeNull();
   await expect(store.planOnce(input, async () => plan)).resolves.toEqual({ status: "ready", plan });
+  expect(finishes).toEqual(["release", "save"]);
 });
 
 it("releases the lease even when the planner throws", async () => {

@@ -1,6 +1,6 @@
 # R3 Workbook 1 report planning preflight
 
-Scratch rehearsal for #1412 at `6beab01f7479014ad2e6c8163cab0eaf348dc1a3`, against main `410cba63ebad8d9b4e572710d5879c68db10bf96` and R2 #1405 `61920a7b4290b3e06d6cfd6465cb2ea15e240b6b`. R2 includes that main head. Wait for R2 to merge and repeat the merge check against the actual main head before publishing the R3 branch.
+The initial #1412 rehearsal used R2 #1405 at `61920a7b4290b3e06d6cfd6465cb2ea15e240b6b`. The branch incorporates post-R2 main at `df6e0767d37a3cfe2fb2b1049e06a719ed75a1cf`, where the lock-order probe passed again.
 
 ## Merge resolution
 
