@@ -19,10 +19,11 @@ const supportedFactor = (b: number) => b >= 2 && b <= 90 && (b < 10 || b % 10 ==
 const factors = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90];
 const zeroAllowed = (present: boolean, mode: (typeof toggle)[number]) => mode === "allowed" || present === (mode === "only");
 
-function carries(a: number, ones: number) {
+function carries(a: number, b: number) {
+  const digit = b < 10 ? b : b / 10;
   let count = 0, carry = 0;
   for (let rest = a; rest > 0; rest = Math.floor(rest / 10)) {
-    carry = Math.floor(((rest % 10) * ones + carry) / 10);
+    carry = Math.floor(((rest % 10) * digit + carry) / 10);
     if (carry > 0) count++;
   }
   return count;
@@ -33,11 +34,11 @@ function withinLimits({ a, b }: Question, limits: Limits) {
   return supportedFactor(b) && within(a, limits.a) && within(b, limits.b) && within(product, limits.product) &&
     zeroAllowed(a % 10 === 0, limits.endsInZeroA) && zeroAllowed(b % 10 === 0, limits.endsInZeroB) &&
     zeroAllowed(String(product).slice(1, -1).includes("0"), limits.zeroInsideProduct) &&
-    within(carries(a, b % 10), limits.onesRowCarries);
+    within(carries(a, b), limits.onesRowCarries);
 }
 
 function difficulty({ a, b }: Question) {
-  return String(a).length * 100 + (b >= 10 ? 40 : 0) + carries(a, b % 10) * 10;
+  return String(a).length * 100 + (b >= 10 ? 40 : 0) + carries(a, b) * 10;
 }
 
 function width({ a, b }: Question) {

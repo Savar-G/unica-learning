@@ -18,10 +18,11 @@ interface Facts { a: number; b: number; product: number; endsInZeroA: boolean; e
 function printedFacts(a: number, b: number): Facts {
   const n = String(a).length;
   const product = a * b, text = String(product);
+  const digit = b < 10 ? b : b / 10;
   let onesRowCarries = 0;
   for (let place = 1; place <= n; place++) {
     const scale = 10 ** place;
-    if ((a % scale) * (b % 10) >= scale) onesRowCarries++;
+    if ((a % scale) * digit >= scale) onesRowCarries++;
   }
   return { a, b, product, onesRowCarries, endsInZeroA: String(a).endsWith("0"),
     endsInZeroB: String(b).endsWith("0"), zeroInsideProduct: text.slice(1, -1).includes("0") };
@@ -95,6 +96,7 @@ export const mulLineRegistration: ShapeRegistration = {
     { limit: "b", limits: { ...WIDE, b: range(2, 8) }, inside: line(20, 8), outside: line(20, 9) },
     { limit: "product", limits: { ...WIDE, product: range(100, 110) }, inside: line(27, 4), outside: line(28, 4) },
     { limit: "onesRowCarries", limits: { ...WIDE, onesRowCarries: range(2, 2) }, inside: line(99, 9), outside: line(11, 3) },
+    { limit: "onesRowCarries", limits: { ...WIDE, b: range(20, 90), endsInZeroB: "only", onesRowCarries: range(0, 0) }, inside: line(344, 20), outside: line(345, 20) },
     { limit: "endsInZeroA", limits: { ...WIDE, endsInZeroA: "only" }, inside: line(40, 7), outside: line(41, 7) },
     { limit: "endsInZeroB", limits: { ...WIDE, endsInZeroB: "never" }, inside: line(40, 7), outside: line(40, 70) },
     { limit: "zeroInsideProduct", limits: { ...WIDE, zeroInsideProduct: "only" }, inside: line(34, 3), outside: line(30, 3) },
