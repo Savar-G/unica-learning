@@ -4,6 +4,8 @@ import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
 import { answerLine } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { gcd, lcm } from "../shapes/fraction";
+import { fractionAdd } from "../shapes/fraction-add";
 import { SHAPES, type Shape } from "../shapes";
 import { stackOf } from "../testing/sample";
 import { historyFromBooks } from "../assemble/plan-book";
@@ -84,6 +86,28 @@ describe("the seed decides the numbers", () => {
     expect(items.filter((i) => i.rowId === "first").map((i) => answerLine(i.answer)).sort()).toEqual(["22", "33"]);
     expect(items).toHaveLength(4);
   });
+});
+
+it("builds indexed rows in the requested alternating order on each side", () => {
+  const shape = SHAPES.get("frac.mixed-alternation");
+  if (!shape) throw Error("Missing alternating fraction shape");
+  const bands = { bottom: { min: 2, max: 4 }, whole: { min: 1, max: 3 } };
+  const sheet: SnapshotSheet = {
+    ...SHEET,
+    front: { ...SHEET.front, rows: [{ id: "products-first", shape, items: 4, limits: { ...bands, order: "multiply-first" } }] },
+    back: { ...SHEET.back, rows: [{ id: "quotients-first", shape, items: 4, limits: { ...bands, order: "divide-first" } }] },
+  };
+  const items = sheetItems(sheet, "child-a", 1);
+  const operations = (side: "front" | "back") => items.filter(item => item.side === side).map(({ face }) => {
+    if (face.kind !== "equation") throw Error("Expected a fraction equation");
+    const [expression] = face.tokens;
+    if (!expression || !("notation" in expression) || expression.notation.kind !== "row") throw Error("Expected typed fraction operands");
+    const operation = expression.notation.items[1];
+    return operation?.kind === "sign" ? operation.sign : null;
+  });
+  expect(operations("front")).toEqual(["×", "÷", "×", "÷"]);
+  expect(operations("back")).toEqual(["÷", "×", "÷", "×"]);
+  expect(new Set(items.map(item => canonicalJson(item.question))).size).toBe(8);
 });
 
 describe("the printed order of a side", () => {
@@ -602,5 +626,86 @@ describe("a repeat with the history of the child", () => {
       const front = sheetItems(orderedOnly, `child-${i}`, 2, sheetHistory(afterIntervening, SHEET.id)).filter((item) => item.side === "front");
       expect(front.map((item) => (item.question as { b: number }).b)).toEqual([2, 3]);
     }
+  });
+});
+
+it("keeps a no-carry example and three carrying sums under the common-denominator cap", () => {
+  const base = {
+    bottom: { min: 3, max: 10 }, whole: { min: 1, max: 4 }, common: { min: 3, max: 30 },
+    relation: "unlike", reduction: "any", pairs: "any",
+  };
+  const rows = [
+    { id: "without-carry", items: 1, limits: { ...base, left: "fraction", right: "fraction", regroup: "below" } },
+    { id: "with-carry", items: 3, limits: { ...base, left: "mixed", right: "mixed", regroup: "above" } },
+  ].map(({ id, items, limits }) => {
+    const parsed = fractionAdd.readLimits(limits);
+    if (!parsed.ok) throw new Error(parsed.problem);
+    return { id, items, shape: fractionAdd, limits: parsed.limits };
+  });
+  const sheet = { ...SHEET, front: { ...SHEET.front, rows }, back: { ...SHEET.back, rows: [] } };
+  for (let seed = 0; seed < 32; seed++) {
+    const items = sheetItems(sheet, "carry-" + seed, 1);
+    expect(items.map((item) => item.rowId)).toEqual(["without-carry", "with-carry", "with-carry", "with-carry"]);
+    for (const item of items) {
+      const row = rows.find((candidate) => candidate.id === item.rowId);
+      if (!row || !fractionAdd.contains?.(item.question, row.limits)) throw new Error("Generated sum outside its limits");
+      const { operands: [left, right] } = item.question as Parameters<typeof fractionAdd.answer>[0];
+      const bottom = lcm(left.bottom, right.bottom);
+      expect(bottom).toBeLessThanOrEqual(30);
+      expect(left.top * right.bottom + right.top * left.bottom > left.bottom * right.bottom).toBe(item.rowId === "with-carry");
+    }
+  }
+});
+
+describe("a review of sums over unlike denominators", () => {
+  const range = (min: number, max: number) => ({ min, max });
+  const sum = (id: string, relation: string, common: { min: number; max: number }, shape = "frac.add") => ({
+    id, shape, items: 1,
+    limits: {
+      bottom: range(2, 20), whole: range(1, 12), common, left: "fraction", right: "fraction", relation, pairs: "any",
+      regroup: shape === "frac.add" ? "below" : "any", reduction: shape === "frac.add" ? "none" : "any",
+    },
+  });
+  const rows = (side: string) => [
+    sum(side + "-double", "double", range(6, 20)), sum(side + "-divides", "multiple", range(6, 40)),
+    sum(side + "-shared", "shared", range(12, 60)), sum(side + "-last", "unlike", range(62, 380), "frac.add-carry-or-reduce"),
+  ];
+  const recap = { ...sum("recap", "unlike", range(6, 20)), items: 2 };
+  const sheetWith = (back: object[]) => {
+    const snapshot = structuredClone(rawSnapshot);
+    Object.assign(snapshot.sheets[0], {
+      front: { instruction: "Calculate. Write your answer.", template: "expressions-wide-1x10", rows: rows("front") },
+      back: { instruction: "Calculate. Write your answer.", template: "expressions-wide-1x10", rows: back },
+    });
+    return validateSnapshot(snapshot);
+  };
+
+  it("keeps the doubled, divisor and shared-factor sums below one whole and ends on sums that carry or reduce", () => {
+    const checked = sheetWith([recap, ...rows("back")]);
+    if (!checked.ok) throw new Error(checked.problems.join("\n"));
+    const sheet = checked.snapshot.sheets.get("column-multiplication-1")!;
+    for (let seed = 0; seed < 32; seed++) {
+      const items = sheetItems(sheet, "review-" + seed, 1);
+      // Rows of one shape print by difficulty, so only the row of the other shape has a fixed place: last on each side.
+      const front = items.slice(0, 4), back = items.slice(4);
+      expect(front.map((item) => String(item.rowId)).sort()).toEqual(["front-divides", "front-double", "front-last", "front-shared"]);
+      expect(back.map((item) => String(item.rowId)).sort()).toEqual(["back-divides", "back-double", "back-last", "back-shared", "recap", "recap"]);
+      expect([front, back].map((side) => String(side[side.length - 1].rowId))).toEqual(["front-last", "back-last"]);
+      for (const item of items) {
+        const [left, right] = (item.question as { operands: { top: number; bottom: number }[] }).operands;
+        const bottom = lcm(left.bottom, right.bottom);
+        const top = left.top * (bottom / left.bottom) + right.top * (bottom / right.bottom);
+        const passesOne = top >= bottom, reduces = top % bottom !== 0 && gcd(top, bottom) > 1;
+        expect(passesOne || reduces).toBe(String(item.rowId).endsWith("last"));
+        if (String(item.rowId).endsWith("double")) expect(Math.max(left.bottom, right.bottom)).toBe(2 * Math.min(left.bottom, right.bottom));
+        if (String(item.rowId).endsWith("shared")) expect(gcd(left.bottom, right.bottom) > 1 && bottom > Math.max(left.bottom, right.bottom)).toBe(true);
+      }
+    }
+  });
+
+  it("refuses a recap that is harder than the first practice row above it", () => {
+    const harder = { ...recap, limits: { ...recap.limits, common: range(6, 60) } };
+    const checked = sheetWith([harder, ...rows("back")]);
+    expect(checked.ok ? [] : checked.problems).toEqual([expect.stringContaining('row "back-double": this row is easier than the row above it')]);
   });
 });

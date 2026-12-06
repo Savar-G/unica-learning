@@ -111,9 +111,14 @@ function* parts(min: number, max: number, whole: number) {
   }
 }
 const sameRows = (a: NumberPart, b: NumberPart) => line(`${textOf(a)} + ${textOf(b)}`);
-const measured = new WeakMap<Limits, ReturnType<typeof measure>>();
+const ordinary = new WeakMap<Limits, ReturnType<typeof measure>>();
+const focused = new WeakMap<Limits, ReturnType<typeof measure>>();
 
-function measure(limits: Limits) {
+function needsWork(data: Readonly<Record<string, unknown>>): boolean {
+  return data.regroup === "above" || data.reduction === "required";
+}
+
+function measure(limits: Limits, carryOrReduce: boolean) {
   const { min, max } = limits.bottom as typeof WIDE.bottom;
   const whole = limits.whole as typeof WIDE.whole;
   const all = [...parts(min, max, 0), ...parts(min, max, whole.min)];
@@ -125,7 +130,7 @@ function measure(limits: Limits) {
   for (const a of left) for (const b of right) {
     if (!(a.top || b.top)) continue;
     const data = features(a, b);
-    if (!hasFeatures(fracAddRegistration, data, limits)) continue;
+    if ((carryOrReduce && !needsWork(data)) || !hasFeatures(fracAddRegistration, data, limits)) continue;
     const maxA = { ...a, whole: a.whole ? whole.max : 0 };
     const maxB = { ...b, whole: b.whole ? whole.max : 0 };
     const wholeChoices = whole.max - whole.min + 1;
@@ -143,12 +148,18 @@ function measure(limits: Limits) {
   return { count, easiest, hardest, widest };
 }
 
-function space(limits: Limits) {
+export function additionSpace(limits: Limits, carryOrReduce = false) {
+  const measured = carryOrReduce ? focused : ordinary;
   const found = measured.get(limits);
   if (found) return found;
-  const facts = measure(limits);
+  const facts = measure(limits, carryOrReduce);
   measured.set(limits, facts);
   return facts;
+}
+
+export function readCarryOrReduce(rows: Rows) {
+  const found = read(rows);
+  return found && needsWork(found.features) ? found : null;
 }
 
 const tiny = { ...WIDE, left: "fraction", right: "fraction", bottom: range(2, 2) };
@@ -157,8 +168,8 @@ const demo = "2 3/4 + 1 2/3";
 export const fracAddRegistration: ShapeRegistration = {
   id: "frac.add", working: "fractions", limits: rules, read,
   space: {
-    count: limits => space(limits).count, easiest: limits => space(limits).easiest,
-    hardest: limits => space(limits).hardest, widest: limits => space(limits).widest,
+    count: limits => additionSpace(limits).count, easiest: limits => additionSpace(limits).easiest,
+    hardest: limits => additionSpace(limits).hardest, widest: limits => additionSpace(limits).widest,
   },
   cases: [
     { name: "unlike denominators", limits: { ...WIDE, left: "fraction", right: "fraction", relation: "unlike", bottom: range(2, 10) } },
@@ -194,3 +205,5 @@ export const fracAddRegistration: ShapeRegistration = {
     { name: "three operands", rows: line("1/3 + 1/3 + 1/3") },
   ],
 };
+
+export { line as sumLine, WIDE as wideAdditionLimits };
