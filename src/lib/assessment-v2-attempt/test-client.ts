@@ -4,9 +4,8 @@
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
-import type { ClaimChildChoice } from "./claim-store";
 import type { Region } from "./regions";
-import type { AttemptV2ErrorCode, AttemptV2View } from "./types";
+import { isClaimChildChoice, type ClaimChildChoice, type AttemptV2ErrorCode, type AttemptV2View } from "./types";
 
 /** The longest the screen waits for one request, so a server that hangs never holds Submit with no way forward. */
 export const REQUEST_LIMIT_MS = 45_000;
@@ -49,18 +48,13 @@ async function request<T>(url: string, init: { method: "GET" | "POST"; body?: un
       status: res.status,
       error: typeof error.error === "string" ? (error.error as V2ReplyError) : "store_failed",
       message: typeof error.message === "string" ? error.message : null,
-      ...(Array.isArray(error.children) && { children: error.children.filter(isChildChoice) }),
+      ...(Array.isArray(error.children) && { children: error.children.filter(isClaimChildChoice) }),
     };
   } catch {
     return { ok: false, status: 0, error: "network", message: null };
   } finally {
     clearTimeout(timer);
   }
-}
-
-function isChildChoice(value: unknown): value is ClaimChildChoice {
-  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
-    && "grade" in value && typeof value.grade === "number" && Number.isInteger(value.grade);
 }
 
 const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeURIComponent(attemptId)}`;

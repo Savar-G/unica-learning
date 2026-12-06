@@ -119,7 +119,7 @@ Do not write "money-back guarantee". The free month replaced it (`src/lib/site.t
 | A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
 | If a parent cancels during the free first month, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
 | After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:16`, `src/lib/faq.ts:21`, D-247 | 2026-11-14 |
-| A parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. A copy of each test without names is kept. | `src/app/(site)/terms/page.tsx:32`, D-247, D-119 | 2026-11-14 |
+| A parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. | `src/app/(site)/terms/page.tsx:32`, D-247 | 2026-11-14 |
 | A parent can ask Unica to delete the family's data at any time. | `src/lib/faq.ts:24`, `src/app/(site)/terms/page.tsx:34` | 2026-11-14 |
 
 ## Referrals
@@ -139,7 +139,8 @@ Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not 
 | The signup collects the parent's name, email and password (or Google sign-in), and each child's first name, grade and curriculum. | `DESIGN.md:210` (D-082) | 2026-11-14 |
 | A child's drawings are stored privately. The parent and the authorized Unica team can see them after sign-in. | `src/app/(site)/privacy/page.tsx:35`, `DESIGN.md:210` (D-084) | 2026-11-14 |
 | A private photo of a finished workbook page loses its location and camera details. Unica does not keep the original camera file. The parent can delete the photo at any time. | `src/app/(site)/privacy/page.tsx:32` | 2026-11-14 |
-| Before a family is deleted, a copy of each test is kept without names, contact details, drawings, typed work or free text, and with no link to the family. | `DESIGN.md:210` (D-119) | 2026-11-14 |
+| When a family or child is deleted, v1 test copies keep no names, contact details, drawings, typed work, free text or link to the family. Saved v2 placement tests and answers are deleted without a copy. | `docs/assessment-deletion.md`, D-119 | 2026-12-06 |
+| Unsaved v2 placement tests become eligible for deletion after seven days. A daily job removes them. A report email goes to the confirmed account address after a save, and the saved report remains available if the email does not arrive. | `docs/assessment-deletion.md`, `docs/assessment-v2-claim.md` | 2026-12-06 |
 | Unica counts visits to public pages with no cookie and no IP address. | `src/app/(site)/privacy/page.tsx:59` | 2026-11-14 |
 | Unica does not send account names, email addresses or account identifiers to the AI that reviews a child's work. | `src/app/(site)/privacy/page.tsx:39` | 2026-11-14 |
 

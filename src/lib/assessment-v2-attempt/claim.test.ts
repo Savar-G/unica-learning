@@ -25,6 +25,7 @@ const PARENT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const GOALS = { goal: "catch_up", feeling: "okay", help: "parent" };
 const BC = { country: "CA", subdivision: "BC" };
+const CREATED_AT = new Date(T0 - HOUR).toISOString();
 
 type Rec = Record<string, unknown>;
 interface Seed { status?: AttemptV2Row["status"]; grade?: number; startedAt?: string; resumeUntil?: string; parentId?: string | null; childId?: string | null; answers?: number }
@@ -74,7 +75,7 @@ const CASES: { name: string; make(): Env }[] = [
         },
         addChild(parentId, name = "Ava") {
           const id = crypto.randomUUID();
-          store.children.set(id, { id, parent_id: parentId, first_name: name, grade: 4, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+          store.children.set(id, { id, parent_id: parentId, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
           return id;
         },
         addV2Book: (_parentId, childId) => void store.v2Books.add(childId),
@@ -90,7 +91,7 @@ const CASES: { name: string; make(): Env }[] = [
     name: "supabaseClaimV2Store (fake PostgREST)",
     make() {
       const fake = fakeAttemptsDb();
-      const store = supabaseClaimV2Store(fake.db, supabaseAssessmentV2Store(fake.db));
+      const store = supabaseClaimV2Store(fake.db, supabaseAssessmentV2Store(fake.db), async () => { throw new Error("First family is covered by the Auth route test"); });
       return {
         store,
         seed(seed = {}) {
@@ -109,7 +110,7 @@ const CASES: { name: string; make(): Env }[] = [
         },
         addChild(parentId, name = "Ava") {
           const id = crypto.randomUUID();
-          fake.children.push({ id, parent_id: parentId, first_name: name, grade: 4, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+          fake.children.push({ id, parent_id: parentId, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
           return id;
         },
         addV2Book: (parentId, childId) => void fake.workbooks.push({ id: crypto.randomUUID(), parent_id: parentId, child_id: childId, generator: "v2" }),
@@ -162,20 +163,22 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(await attempt(id)).toMatchObject({ parentId: PARENT, childId, reportOnly: book });
   });
 
-  it("reuses the one matching child by trimmed first name and ignores other families", async () => {
-    const childId = env.addChild(PARENT, "  mAyA ");
+  it("asks for a choice even when the family has only one child", async () => {
+    const childId = env.addChild(PARENT, "Maya");
     env.addChild(OTHER, "Maya");
     const { id, token } = env.seed();
-    expect(await claim(id, token, goodBody)).toMatchObject({ ok: true, childId });
+    expect(await claim(id, token, goodBody)).toMatchObject({
+      ok: false, code: "choose_child", children: [{ id: childId, firstName: "Maya", grade: 4, createdAt: CREATED_AT, unavailable: false }],
+    });
     expect(env.children()).toHaveLength(2);
   });
 
-  it.each([false, true])("waits for a choice with two matching children (create new: %s)", async (createNewChild) => {
-    const first = env.addChild(PARENT, "  mAyA ");
-    const second = env.addChild(PARENT, "Maya");
+  it.each([false, true])("lists all children and saves the explicit choice (create new: %s)", async (createNewChild) => {
+    const first = env.addChild(PARENT, "Maya");
+    const second = env.addChild(PARENT, "Leo");
     const { id, token } = env.seed();
     expect(await claim(id, token, goodBody)).toMatchObject({
-      ok: false, code: "choose_child", children: [{ id: first, grade: 4 }, { id: second, grade: 4 }],
+      ok: false, code: "choose_child", children: [{ id: first, firstName: "Maya" }, { id: second, firstName: "Leo" }],
     });
     expect((await attempt(id))?.parentId).toBeNull();
     expect(env.children()).toHaveLength(2);
@@ -185,12 +188,25 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children()).toHaveLength(createNewChild ? 3 : 2);
   });
 
-  it("reuses the child when two placements with the same first name save concurrently", async () => {
+  it("asks for a choice when a concurrent first save adds a child", async () => {
     const one = env.seed();
     const two = env.seed();
     const [a, b] = await Promise.all([claim(one.id, one.token, goodBody), claim(two.id, two.token, goodBody)]);
-    expect(a.ok && b).toMatchObject({ ok: true, childId: a.ok ? a.childId : "" });
+    expect(a).toMatchObject({ ok: true });
+    expect(b).toMatchObject({ ok: false, code: "choose_child", children: [{ id: a.ok ? a.childId : "" }] });
     expect(env.children()).toHaveLength(1);
+  });
+
+  it("refuses a removed child without saving to its same-name sibling", async () => {
+    const removed = env.addChild(PARENT, "Maya");
+    const sibling = env.addChild(PARENT, "Maya");
+    const { id, token } = env.seed();
+    env.deleteChild(PARENT, removed);
+    expect(await claim(id, token, { existingChildId: removed, region: BC, goals: GOALS })).toMatchObject({
+      ok: false, code: "child_not_found", children: [{ id: sibling }],
+    });
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(env.children()).toMatchObject([{ id: sibling, learning_goal: null }]);
   });
 
   it("answers a repeated claim by the same parent the same way, without a second child", async () => {
@@ -246,7 +262,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   it("never lets claims at once go past the family's child limit", async () => {
     for (let i = 0; i < MAX_CHILDREN - 1; i++) env.addChild(PARENT, `Kid ${i}`);
     const seeds = [env.seed(), env.seed(), env.seed()];
-    const done = await Promise.all(seeds.map(({ id, token }, i) => claim(id, token, { firstName: `New ${i}`, region: BC, goals: GOALS })));
+    const done = await Promise.all(seeds.map(({ id, token }, i) => claim(id, token, { firstName: `New ${i}`, region: BC, goals: GOALS }, { createNewChild: true })));
     expect(done.filter((r) => r.ok)).toHaveLength(1);
     expect(done.filter((r) => !r.ok).map((r) => !r.ok && r.code)).toEqual(["too_many_children", "too_many_children"]);
     expect(env.children().filter((c) => c.parent_id === PARENT)).toHaveLength(MAX_CHILDREN);
@@ -299,8 +315,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     if (row.full) for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
     const body = row.otherChild ? { existingChildId: env.addChild(OTHER), region: BC, goals: GOALS } : row.body ?? goodBody;
     const before = env.children().length;
-    const done = await claim(row.unknown ? crypto.randomUUID() : id, row.token === undefined ? token : row.token, body, row.who);
-    expect(done).toEqual({ ok: false, code: row.code, status: row.status, message: expect.any(String) });
+    const done = await claim(row.unknown ? crypto.randomUUID() : id, row.token === undefined ? token : row.token, body, { ...row.who, createNewChild: row.full });
+    expect(done).toMatchObject({ ok: false, code: row.code, status: row.status, message: expect.any(String) });
     expect(env.children()).toHaveLength(before);
     expect(await attempt(id)).toMatchObject({ parentId: null, childId: null, claimedAt: null, status: row.expires ? "expired" : row.seed?.status ?? "completed" });
   });
@@ -311,7 +327,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const theirs = env.seed();
     const unclaimed = env.seed();
     const a = await claim(mine.id, mine.token, goodBody);
-    const b = await claim(sibling.id, sibling.token, { ...goodBody, firstName: "Leo" });
+    const b = await claim(sibling.id, sibling.token, { ...goodBody, firstName: "Leo" }, { createNewChild: true });
     await claim(theirs.id, theirs.token, goodBody, { parentId: OTHER });
     if (!a.ok || !b.ok) throw new Error("claim failed");
     env.deleteChild(PARENT, a.childId);

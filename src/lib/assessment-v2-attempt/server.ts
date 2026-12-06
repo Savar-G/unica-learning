@@ -1,14 +1,17 @@
 // The attempt service's server dependencies: the Supabase attempt store and the frozen bank, both with the secret key.
 import "server-only";
 import { after } from "next/server";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as Sentry from "@sentry/nextjs";
+import { checkFamilyFinishSession, clearUnprovedPassword, hasFamilyFinishProof } from "@/lib/account-finish-server";
+import { claimFamilyFinish, releaseFamilyFinish } from "@/lib/account-server";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
-import { supabaseClaimV2Store } from "./claim-store";
+import { supabaseClaimV2Store, type FinishReportFamily } from "./claim-store";
 import { loadV2ReportView } from "@/lib/assessment-v2-report/server";
 import { emailSavedReport } from "./report-send";
 import { sendEmail } from "@/lib/email-delivery";
@@ -48,12 +51,45 @@ export function parentStartServerDeps(): ParentStartV2Deps | null {
   return db && deps ? { ...deps, store: supabaseParentStartV2Store(db) } : null;
 }
 
+function finishReportFamily(db: NonNullable<ReturnType<typeof adminClient>>): FinishReportFamily {
+  return async (parentId, save) => {
+    const session = await sessionClient();
+    const checked = await checkFamilyFinishSession(session, parentId);
+    if (checked !== "verified") return { status: checked === "signed_out" ? "session_changed" : "unavailable" };
+    const jwt = (await session.auth.getSession()).data.session?.access_token;
+    if (!jwt || !hasFamilyFinishProof(jwt)) return { status: "session_changed" };
+
+    const claim = randomUUID();
+    const held = await claimFamilyFinish(db, parentId, claim);
+    if (held === "exists") return save(null);
+    if (held !== "claimed") {
+      if (held === "failed") await releaseFamilyFinish(db, parentId, claim);
+      return { status: held === "busy" ? "busy" : "unavailable" };
+    }
+    try {
+      const { error } = await clearUnprovedPassword(session);
+      if (error) {
+        if (isAuthSessionMissingError(error) || error.code === "session_not_found" || error.code === "reauthentication_needed") {
+          return { status: "session_changed" };
+        }
+        console.error("[assessment v2] first family password reset failed", error.code);
+        return { status: "unavailable" };
+      }
+      const current = await checkFamilyFinishSession(session, parentId);
+      if (current !== "verified") return { status: current === "signed_out" ? "session_changed" : "unavailable" };
+      return await save(claim);
+    } finally {
+      await releaseFamilyFinish(db, parentId, claim);
+    }
+  };
+}
+
 /** Claim and email run in order. Email delivery cannot hold up opening the saved report. */
 export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const db = adminClient();
   if (!db) return null;
   return {
-    store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
+    store: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db), finishReportFamily(db)),
     now: Date.now,
     afterSave: (claim, account) => after(() => emailSavedReport(claim, account, origin, {
       loadReport: async (parentId, attemptId) => {

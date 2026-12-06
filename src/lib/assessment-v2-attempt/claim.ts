@@ -6,12 +6,12 @@
 import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
-import type { ClaimChildChoice, ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
+import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
 import { reportPathOf } from "./test-client";
 import { verifyAttemptToken } from "./token";
-import { V2_MAX_GRADE, V2_MIN_GRADE } from "./types";
+import { V2_MAX_GRADE, V2_MIN_GRADE, type ClaimChildChoice } from "./types";
 
 export const CLAIM_FIRST_NAME_MAX = 40;
 
@@ -19,12 +19,14 @@ const STATUS = {
   bad_request: 400, family_only: 403, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
   not_completed: 409, already_claimed: 409, too_many_children: 409, expired: 410,
   choose_child: 409, parent_name_required: 409, session_changed: 409, unavailable: 409, busy: 503,
+  child_unavailable: 409,
 } as const;
 export type ClaimV2ErrorCode = keyof typeof STATUS;
 export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string; children?: ClaimChildChoice[] }
 export interface ClaimedV2 { ok: true; attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
 const refuse = (code: ClaimV2ErrorCode, message: string): ClaimV2Error => ({ ok: false, code, status: STATUS[code], message });
+const childNotFound = () => refuse("child_not_found", "We could not find that child in your account. Choose another child or add a new one.");
 
 /** Who the child is: one of the parent's children, or a new child by first name. */
 export type ClaimChild = { existingChildId: string } | { firstName: string };
@@ -40,7 +42,7 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   if ((existingChildId === undefined) === (firstName === undefined)) return refuse("bad_request", "Choose one of your children or give a first name.");
   let child: ClaimChild;
   if (existingChildId !== undefined) {
-    if (typeof existingChildId !== "string" || !isUuid(existingChildId)) return refuse("child_not_found", "No child was found.");
+    if (typeof existingChildId !== "string" || !isUuid(existingChildId)) return childNotFound();
     child = { existingChildId: existingChildId.toLowerCase() };
   } else {
     const name = typeof firstName === "string" ? firstName.trim() : "";
@@ -73,7 +75,7 @@ export interface ClaimV2Input {
 const isError = (value: object): value is ClaimV2Error => (value as { ok?: unknown }).ok === false;
 
 /** The answer to each refusal of the atomic claim. */
-const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string } | { status: "choose_child" }>["status"], () => ClaimV2Error> = {
+const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"], () => ClaimV2Error> = {
   family_only: () => refuse("family_only", FAMILY_ACCOUNT_ONLY),
   parent_name_required: () => refuse("parent_name_required", "Enter your name to finish saving the report."),
   session_changed: () => refuse("session_changed", "Sign in again to save this report."),
@@ -84,7 +86,9 @@ const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string } | { statu
   expired: () => refuse("expired", "This test has expired. Start a new one."),
   not_completed: () => refuse("not_completed", "Finish the test before you save it."),
   already_claimed: () => refuse("already_claimed", "This test is already saved to another account."),
-  child_not_found: () => refuse("child_not_found", "No child was found."),
+  choose_child: () => refuse("choose_child", "Which child is this report for?"),
+  child_not_found: childNotFound,
+  child_unavailable: () => refuse("child_unavailable", "This child is being removed from your account. Choose another child or add a new one."),
   too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children.`),
 };
 
@@ -115,6 +119,6 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
   }
-  if (result.status === "choose_child") return { ...refuse("choose_child", "Which child is this report for?"), children: result.children };
-  return CLAIM_REFUSED[result.status]();
+  const refusal = CLAIM_REFUSED[result.status]();
+  return "children" in result && result.children ? { ...refusal, children: result.children } : refusal;
 }

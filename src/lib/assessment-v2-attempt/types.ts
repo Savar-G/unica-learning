@@ -198,3 +198,18 @@ export type AttemptV2ErrorCode =
 
 export interface AttemptV2Error { ok: false; code: AttemptV2ErrorCode; status: number; message: string }
 export type AttemptV2Outcome<T> = ({ ok: true } & T) | AttemptV2Error;
+export interface ClaimChildChoice {
+  id: string;
+  firstName: string;
+  grade: number;
+  createdAt: string;
+  unavailable: boolean;
+}
+
+export function isClaimChildChoice(value: unknown): value is ClaimChildChoice {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
+    && "firstName" in value && typeof value.firstName === "string"
+    && "grade" in value && typeof value.grade === "number" && Number.isInteger(value.grade)
+    && "createdAt" in value && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
+    && "unavailable" in value && typeof value.unavailable === "boolean";
+}

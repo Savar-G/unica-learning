@@ -727,19 +727,55 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
-  it.each([false, true])("offers a choice only for ambiguous matches (create new: %s)", async (createNew) => {
+  const familyChildren = [
+    { id: "child-one", firstName: " aShA ", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false },
+    { id: "child-two", firstName: "Asha", grade: 5, createdAt: "2026-10-11T12:00:00Z", unavailable: false },
+    { id: "child-three", firstName: "Leo", grade: 6, createdAt: "2026-10-20T12:00:00Z", unavailable: false },
+  ];
+  const childChoices = () => [...host.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')];
+  const childRadio = (index: number) => childChoices()[index].querySelector<HTMLInputElement>("input")!;
+
+  it.each([false, true])("lists every child with a date, preselects a name match, and sends the explicit choice (create new: %s)", async (createNew) => {
     await finishTest();
     await toGoals();
     await goalAnswers();
-    claims.push(() => json({ error: "choose_child", children: [{ id: "child-one", grade: 4 }, { id: "child-two", grade: 6 }] }, 409));
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
     await signIn();
     expect(text()).toContain("Which child is this report for?");
-    await click(createNew ? "Add a new child" : "Asha, Grade 6");
+    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
+      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
+      "Leo, Grade 6, added October 20, 2026", "Add a new child",
+    ]);
+    expect(childRadio(0).checked).toBe(true);
+    expect(claimCalls()).toHaveLength(1);
+    await act(async () => childRadio(createNew ? 3 : 2).click());
+    await click("Save the report →");
     expect(claimCalls().at(-1)?.body).toEqual({
       region: profile.region, goals: profile.goals, accountId: ID, accountEmail: "parent@example.com",
-      ...(createNew ? { firstName: "Asha", createNewChild: true } : { existingChildId: "child-two" }),
+      ...(createNew ? { firstName: "Asha", createNewChild: true } : { existingChildId: "child-three" }),
     });
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it.each(["child_not_found", "child_unavailable"])("asks the parent to choose again after %s", async (error) => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    const message = error === "child_unavailable"
+      ? "This child is being removed from your account. Choose another child or add a new one."
+      : "We could not find that child in your account. Choose another child or add a new one.";
+    const children = error === "child_unavailable" ? [{ ...familyChildren[0], unavailable: true }, familyChildren[1]] : [familyChildren[1]];
+    claims.push(() => json({ error, message, children }, error === "child_unavailable" ? 409 : 404));
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(button("Save the report →").disabled).toBe(true);
+    expect(childRadio(0).disabled).toBe(error === "child_unavailable");
+    expect(claimCalls()).toHaveLength(2);
+    expect(nav.push).not.toHaveBeenCalled();
+    await act(async () => childRadio(error === "child_unavailable" ? 1 : 0).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-two" });
   });
 
   it("shows the signed-in address read-only and saves without asking for a code", async () => {
@@ -753,16 +789,22 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
-  it("keeps the preview on screen if the session changes and asks for a code again", async () => {
+  it("restarts normal code sign-in when the session changes and saves with the newly verified account", async () => {
     await finishTest({ parentId: ID, email: "owner@family.ca" });
     await toGoals();
     claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
     await goalAnswers();
     expect(alertShown()).toBe("Sign in again to save this report.");
     expect(banner()).toContain("Placement report ready");
-    expect(emailInput().readOnly).toBe(false);
+    expect(emailInput()).toBeNull();
     expect(claimCalls()).toHaveLength(1);
     expect(nav.push).not.toHaveBeenCalled();
+    await click("Sign in");
+    expect(emailInput().readOnly).toBe(false);
+    await signIn();
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: "parent@example.com", options: { shouldCreateUser: true } });
+    expect(claimCalls().at(-1)?.body).toMatchObject({ ...profile, accountEmail: "parent@example.com" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
   it("ends a stalled preview and waits for an explicit retry", async () => {

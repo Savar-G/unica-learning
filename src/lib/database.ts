@@ -223,7 +223,7 @@ type Functions = {
       p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;
       p_existing_child_id: string | null; p_first_name: string | null;
       p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string; p_help: string;
-      p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean;
+      p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean; p_finish_claim: string | null;
     };
     Returns: Json;
   };

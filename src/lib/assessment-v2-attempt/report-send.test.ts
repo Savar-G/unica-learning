@@ -83,6 +83,18 @@ describe("assessment_v2_report after a save", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("skips email when the child's deletion is queued before the background send", async () => {
+    // The report can still load while the deletion is pending. The final lookup denies delivery.
+    let childDeletionQueued = false;
+    confirmedEmail.mockImplementation(async () => childDeletionQueued ? null : email);
+    const backgroundSend = () => emailSavedReport(claim, account, origin, deps);
+    childDeletionQueued = true;
+    await backgroundSend();
+    expect(loadReport).toHaveBeenCalledWith(parentId, id);
+    expect(confirmedEmail).toHaveBeenCalledWith(parentId, id);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("keeps a saved report open when delivery fails and never resends on an idempotent claim", async () => {
     send.mockResolvedValue({ status: "refused", error: email });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

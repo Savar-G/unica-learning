@@ -272,24 +272,24 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
         province: args.p_province, country: args.p_country, subdivision: args.p_subdivision,
         learning_goal: args.p_goal, math_feeling: args.p_feeling, math_help: args.p_help,
       };
-      const matching = children.filter((c) => c.parent_id === parentId && typeof c.first_name === "string" && typeof args.p_first_name === "string"
-        && c.first_name.trim().toLowerCase() === args.p_first_name.trim().toLowerCase());
-      if (args.p_existing_child_id === null && matching.length > 1 && !args.p_create_new_child) {
-        return { status: "choose_child", children: matching.map(({ id, grade }) => ({ id, grade })) };
+      const family = children.filter((c) => c.parent_id === parentId);
+      const choices = () => family.map(({ id, first_name, grade, created_at }) => ({ id, firstName: first_name, grade, createdAt: created_at, unavailable: false }));
+      const selected = args.p_existing_child_id;
+      if (selected === null && family.length && !args.p_create_new_child) {
+        return { status: "choose_child", children: choices() };
       }
-      const selected = args.p_existing_child_id ?? (matching.length === 1 ? matching[0].id : null);
       let childId: unknown;
       let reportOnly = false;
       if (selected !== null) {
         const child = children.find((c) => c.id === selected && c.parent_id === parentId);
-        if (!child) return { status: "child_not_found" };
+        if (!child) return { status: "child_not_found", children: choices() };
         Object.assign(child, profile);
         childId = child.id;
         reportOnly = hasV2Book(parentId, childId);
       } else {
-        if (children.filter((c) => c.parent_id === parentId).length >= Number(args.p_max_children)) return { status: "too_many_children" };
+        if (family.length >= Number(args.p_max_children)) return { status: "too_many_children" };
         childId = randomUUID();
-        children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, ...profile });
+        children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, created_at: args.p_now, ...profile });
       }
       Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly });
       return { status: "claimed", childId, reportOnly };

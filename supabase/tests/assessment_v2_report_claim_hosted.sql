@@ -2,7 +2,7 @@
 -- for this probe. The final PROBE_OK exception rolls the transaction back.
 do $$
 declare
-  f text := 'public.assessment_v2_save_report(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text, text, text, boolean)';
+  f text := 'public.assessment_v2_save_report(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text, text, text, boolean, uuid)';
   email_fn text := 'public.assessment_v2_report_email(uuid, uuid)';
   v_now timestamptz := now();
   v_new uuid := gen_random_uuid();
@@ -13,9 +13,11 @@ declare
   v_a1 uuid := gen_random_uuid();
   v_a2 uuid := gen_random_uuid();
   v_a3 uuid := gen_random_uuid();
+  v_a4 uuid := gen_random_uuid();
   v_old uuid := gen_random_uuid();
   v_child uuid := gen_random_uuid();
   v_other_child uuid := gen_random_uuid();
+  v_finish_claim uuid := gen_random_uuid();
   v_new_email text := v_new || '@example.invalid';
   v_family_email text := v_family || '@example.invalid';
   v_result jsonb;
@@ -39,14 +41,15 @@ begin
   insert into public.parents (id, name, email, created_at) values
     (v_family, 'Probe Parent', v_family_email, v_now - interval '1 hour'),
     (v_team, 'Probe Team', v_team || '@example.invalid', v_now - interval '1 hour');
-  insert into public.children (id, parent_id, first_name, grade, province)
-    values (v_child, v_family, E'  kAi\t', 4, 'BC');
+  insert into public.children (id, parent_id, first_name, grade, province, created_at)
+    values (v_child, v_family, E'  kAi\t', 4, 'BC', v_now - interval '3 days'),
+           (v_other_child, v_family, 'Leo', 4, 'BC', v_now - interval '2 days');
 
   insert into public.assessment_v2_attempts
     (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until, completed_at, result)
     select id, md5(id::text) || md5(id::text), 'completed', 4, 1, 'probe', '{}', '[]',
       case when id = v_old then v_now - interval '168 hours' else v_now end, v_now, v_now, '{"status":"probe"}'
-    from unnest(array[v_a1, v_a2, v_a3, v_old]) as a(id);
+    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_old]) as a(id);
 
   for test in select * from (values
     (v_a1, v_new, v_new_email, 'session_changed'),
@@ -55,7 +58,7 @@ begin
     (v_old, v_family, v_family_email, 'expired')
   ) as t(attempt_id, user_id, email, expected) loop
     v_result := public.assessment_v2_save_report(test.attempt_id, test.user_id, v_now, 5, null, 'Kai',
-      'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', test.email, 'Probe Parent', false);
+      'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', test.email, 'Probe Parent', false, null);
     if v_result->>'status' is distinct from test.expected then raise exception 'claim refusal: %', v_result; end if;
   end loop;
   if exists (select 1 from public.parents where id in (v_new, v_admin))
@@ -66,38 +69,71 @@ begin
 
   update auth.users set email_confirmed_at = v_now where id = v_new;
   v_result := public.assessment_v2_save_report(v_a1, v_new, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, null, false);
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, null, false, null);
   if v_result->>'status' is distinct from 'parent_name_required'
     or exists (select 1 from public.parents where id = v_new) then raise exception 'missing name: %', v_result; end if;
   v_result := public.assessment_v2_save_report(v_a1, v_new, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false);
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false, null);
+  if v_result->>'status' is distinct from 'finish_required'
+    or exists (select 1 from public.parents where id = v_new) then raise exception 'missing finish claim: %', v_result; end if;
+  v_result := public.assessment_v2_save_report(v_a1, v_new, v_now, 5, null, 'Kai',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false, gen_random_uuid());
+  if v_result->>'status' is distinct from 'busy'
+    or exists (select 1 from public.parents where id = v_new) then raise exception 'unheld finish claim: %', v_result; end if;
+  if public.claim_family_finish(v_new, v_finish_claim) is distinct from 'claimed' then raise exception 'finish claim failed'; end if;
+  v_result := public.assessment_v2_save_report(v_a1, v_new, v_now, 5, null, 'Kai',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false, v_finish_claim);
+  perform public.release_family_finish(v_new, v_finish_claim);
   if v_result->>'status' is distinct from 'claimed' or not exists (
     select 1 from public.children c join public.assessment_v2_attempts a on a.child_id = c.id and a.parent_id = c.parent_id
     where a.id = v_a1 and c.parent_id = v_new and c.first_name = 'Kai' and c.country = 'CA' and c.learning_goal = 'catch_up'
   ) then raise exception 'new family save: %', v_result; end if;
 
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false);
-  if v_result->>'status' is distinct from 'claimed' or (v_result->>'childId')::uuid is distinct from v_child
-    or (select count(*) from public.children where parent_id = v_family) <> 1 then
-    raise exception 'one existing child: %', v_result;
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'choose_child' or jsonb_array_length(v_result->'children') is distinct from 2
+    or v_result->'children'->0->>'id' is distinct from v_child::text
+    or v_result->'children'->1->>'firstName' is distinct from 'Leo'
+    or (v_result->'children'->1->>'createdAt')::timestamptz is distinct from v_now - interval '2 days'
+    or exists (select 1 from public.assessment_v2_attempts where id = v_a2 and parent_id is not null) then
+    raise exception 'all family children must be offered: %', v_result;
+  end if;
+  v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, v_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'claimed' or v_result->>'childId' is distinct from v_child::text then
+    raise exception 'selected child: %', v_result;
   end if;
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false);
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'repeat save: %', v_result; end if;
 
-  insert into public.children (id, parent_id, first_name, grade, province)
-    values (v_other_child, v_family, 'Kai', 5, 'BC');
-  v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false);
-  if v_result->>'status' is distinct from 'choose_child' or jsonb_array_length(v_result->'children') is distinct from 2
-    or exists (select 1 from public.assessment_v2_attempts where id = v_a3 and parent_id is not null) then
-    raise exception 'ambiguous match: %', v_result;
+  if public.assessment_v2_report_email(v_a2, v_family) is distinct from v_family_email then raise exception 'delivery before child deletion'; end if;
+  insert into public.child_deletions (child_id, parent_id) values (v_child, v_family);
+  if public.assessment_v2_report_email(v_a2, v_family) is not null then raise exception 'delivery after child deletion queued'; end if;
+  v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, v_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'child_unavailable' or (v_result->'children'->0->>'unavailable')::boolean is distinct from true then
+    raise exception 'selected child queued for deletion: %', v_result;
   end if;
+  delete from public.children where id = v_child;
+  if public.assessment_v2_report_email(v_a2, v_family) is not null then raise exception 'delivery after child deletion'; end if;
+  v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, v_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'child_not_found'
+    or exists (select 1 from public.assessment_v2_attempts where id = v_a3 and parent_id is not null) then
+    raise exception 'selected child already deleted: %', v_result;
+  end if;
+
   v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, v_other_child, null,
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false);
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'claimed' or (v_result->>'childId')::uuid is distinct from v_other_child then
-    raise exception 'selected child: %', v_result;
+    raise exception 'selected different-name child: %', v_result;
+  end if;
+  v_result := public.assessment_v2_save_report(v_a4, v_family, v_now, 5, null, 'Leo',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
+  if v_result->>'status' is distinct from 'claimed' or v_result->>'childId' = v_other_child::text
+    or (select count(*) from public.children where parent_id = v_family and first_name = 'Leo') <> 2 then
+    raise exception 'explicit new child with the same name: %', v_result;
   end if;
 
   if public.assessment_v2_report_email(v_a1, v_new) is distinct from v_new_email
@@ -106,7 +142,7 @@ begin
     raise exception 'delivery address leaked or missing';
   end if;
   update public.parents set deletion_requested_at = v_now where id = v_family;
-  if public.assessment_v2_report_email(v_a2, v_family) is not null then raise exception 'delivery after deletion started'; end if;
+  if public.assessment_v2_report_email(v_a3, v_family) is not null then raise exception 'delivery after family deletion started'; end if;
 
   insert into public.assessment_v2_answers
     (attempt_id, position, level_id, topic_id, question_id, boxes, "right", time_ms, away_count, away_ms, answered_at)
@@ -114,7 +150,7 @@ begin
   delete from auth.users where id = v_new;
   insert into auth.users (id, email, email_confirmed_at) values (v_replacement, v_new_email, v_now);
   v_result := public.assessment_v2_save_report(v_a1, v_replacement, v_now, 5, null, 'Kai',
-    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false);
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_new_email, 'Probe Parent', false, null);
   if v_result->>'status' is distinct from 'not_found'
     or exists (select 1 from public.assessment_v2_attempts where id = v_a1)
     or public.assessment_v2_report_email(v_a1, v_new) is not null

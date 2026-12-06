@@ -9,22 +9,22 @@ import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt
 import { previewReport, reportPathOf, reportReadyPath, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
-import { REGION_COUNTRIES, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
+import { REGION_COUNTRIES, type ClaimChildChoice, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
 import { EmailCodeForm } from "@/components/email-code-form";
 import { gradeLabel } from "@/lib/assessment/grades";
-import type { ClaimChildChoice } from "@/lib/assessment-v2-attempt/claim-store";
 
 export const CLAIM_FAILED = "We could not save the report. Try again.";
 export const REPORT_READ_FAILED = "The report did not open here. Try again.";
 const FIRST_NAME_MAX = 40;
 type SaveStep =
   | { kind: "sign-in" }
+  | { kind: "sign-in-again" }
   | { kind: "parent-name"; account: ReportAccount }
-  | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[] }
-  | { kind: "retry"; account: ReportAccount; options: SaveOptions }
+  | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[]; selected: string }
+  | { kind: "retry"; account: ReportAccount; options: SaveOptions; children: ClaimChildChoice[] }
   | { kind: "family-only" };
 
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
@@ -38,6 +38,10 @@ const regionOptions = (country: RegionCountry) =>
   Object.entries(REGION_SUBDIVISIONS[country]).sort(([, a], [, b]) => a.localeCompare(b));
 
 const possessive = (name: string) => `${name}'s`;
+const comparableName = (name: string) => name.trim().toLowerCase();
+const dateAdded = new Intl.DateTimeFormat("en-CA", { dateStyle: "long" });
+const timeAdded = new Intl.DateTimeFormat("en-CA", { timeStyle: "medium" });
+const childLabel = (child: ClaimChildChoice) => `${child.firstName.trim()}, ${gradeLabel(child.grade)}, added ${dateAdded.format(new Date(child.createdAt))}`;
 
 /**
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
@@ -55,7 +59,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportSaved, setReportSaved] = useState(false);
-  const [report, setReport] = useState<{ view: V2ReportView; fields: ClaimFields } | null>(null);
+  const [report, setReport] = useState<{ view: V2ReportView | null; fields: ClaimFields } | null>(null);
   const [saveStep, setSaveStep] = useState<SaveStep>({ kind: "sign-in" });
   const [parentName, setParentName] = useState("");
 
@@ -73,18 +77,25 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
       return;
     }
     setSaving(false);
+    const previousChildren = saveStep.kind === "choose-child" || saveStep.kind === "retry" ? saveStep.children : [];
     if (done.error === "parent_name_required") {
       setSaveStep({ kind: "parent-name", account: confirmed });
     } else if (done.error === "choose_child" && done.children?.length) {
-      setSaveStep({ kind: "choose-child", account: confirmed, children: done.children });
+      const match = done.children.find((child) => !child.unavailable && comparableName(child.firstName) === comparableName(fields.firstName));
+      setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: match?.id ?? "" });
+    } else if (done.error === "child_not_found" || done.error === "child_unavailable") {
+      const failedChild = options.child && "existingChildId" in options.child ? options.child.existingChildId : null;
+      const children = done.children ?? previousChildren.filter((child) => child.id !== failedChild);
+      setSaveStep({ kind: "choose-child", account: confirmed, children, selected: "" });
+      setError(done.message);
     } else if (done.error === "family_only") {
       setSaveStep({ kind: "family-only" });
       setError(done.message);
     } else if (done.error === "session_changed" || done.error === "signed_out" || done.error === "unconfirmed") {
-      setSaveStep({ kind: "sign-in" });
+      setSaveStep({ kind: "sign-in-again" });
       setError(done.message);
     } else {
-      setSaveStep({ kind: "retry", account: confirmed, options });
+      setSaveStep({ kind: "retry", account: confirmed, options, children: previousChildren });
       setError(done.message ?? CLAIM_FAILED);
     }
   };
@@ -99,6 +110,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
     if (!result.ok) {
       setSaving(false);
       if (result.error === "already_claimed" && account) {
+        setReport({ view: null, fields });
         await claim(fields, account);
         return;
       }
@@ -116,7 +128,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
       <>
         <DeskTop />
         <main className="pv2-desk-main pv2-report-main">
-          <V2ReportReady childName={report.view.childName} />
+          {report.view && <V2ReportReady childName={report.view.childName} />}
           <section className="pv2-parent-card" aria-labelledby={`${id}-save`}>
             <h2 id={`${id}-save`} className="pv2-parent-h2">Save this report</h2>
             {error && <p className="pv2-error" role="alert">{error}</p>}
@@ -125,6 +137,8 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                 <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount
                   intro="Enter your email. We will send you a code to save this report."
                   onVerified={(confirmed) => void claim(report.fields, confirmed)} />
+              ) : saveStep.kind === "sign-in-again" ? (
+                <button className="pv2-btn" type="button" onClick={() => { setError(null); setSaveStep({ kind: "sign-in" }); }}>Sign in</button>
               ) : saveStep.kind === "parent-name" ? (
                 <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); void claim(report.fields, saveStep.account, { parentName }); }}>
                   <div className="pv2-field">
@@ -134,21 +148,15 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                   <button className="pv2-btn" disabled={parentName.trim().length < 2}>Save the report →</button>
                 </form>
               ) : saveStep.kind === "choose-child" ? (
-                <div className="pv2-parent-form">
-                  <p>Which child is this report for?</p>
-                  {saveStep.children.map((child, i, children) => (
-                    <button key={child.id} className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, { child: { existingChildId: child.id } })}>
-                      {childName}, {gradeLabel(child.grade)}{children.some((other) => other.id !== child.id && other.grade === child.grade) && ` (child ${i + 1})`}
-                    </button>
-                  ))}
-                  <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, { child: { createNewChild: true } })}>Add a new child</button>
-                </div>
+                <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected}
+                  onSelect={(selected) => setSaveStep({ ...saveStep, selected })}
+                  onSave={(child) => void claim(report.fields, saveStep.account, { child })} />
               ) : saveStep.kind === "retry" ? (
                 <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, saveStep.options)}>Try again →</button>
               ) : null
             )}
           </section>
-          <V2ReportCard view={report.view} />
+          {report.view && <V2ReportCard view={report.view} />}
         </main>
       </>
     );
@@ -245,6 +253,32 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
         </div>
       </main>
     </>
+  );
+}
+
+function ChildChoiceForm({ id, choices, selected, onSelect, onSave }: {
+  id: string; choices: ClaimChildChoice[]; selected: string;
+  onSelect: (selected: string) => void; onSave: (child: ReportChildSelection) => void;
+}) {
+  const options = choices.map((child) => ({ ...child, label: childLabel(child) }));
+  return (
+    <form className="pv2-parent-form" onSubmit={(e) => {
+      e.preventDefault();
+      if (selected) onSave(selected === "new" ? { createNewChild: true } : { existingChildId: selected });
+    }}>
+      <div className="pv2-field" role="radiogroup" aria-labelledby={`${id}-child-choice`}>
+        <p id={`${id}-child-choice`}>Which child is this report for?</p>
+        {options.map((child) => (
+          <label key={child.id}>
+            <input type="radio" name={`${id}-child`} checked={selected === child.id} disabled={child.unavailable} onChange={() => onSelect(child.id)} />{" "}
+            {child.label}{options.some((other) => other.id !== child.id && other.label === child.label) && ` at ${timeAdded.format(new Date(child.createdAt))}`}
+            {child.unavailable && " (being removed)"}
+          </label>
+        ))}
+        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} onChange={() => onSelect("new")} /> Add a new child</label>
+      </div>
+      <button className="pv2-btn" disabled={!selected}>Save the report →</button>
+    </form>
   );
 }
 
