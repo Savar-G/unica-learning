@@ -8,7 +8,7 @@ import type { AnonymousTestCopy, AttemptStatus, FactsTest, HelpAnswer, Placement
 import type { KnownPlan } from "@/lib/parent-plan";
 import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
-import type { PlanId } from "@/lib/site";
+import type { SavedPlanId } from "@/lib/site";
 import type { SheetHelpEmailState } from "@/lib/sheet-help-state";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
@@ -63,7 +63,7 @@ type ColumnTypes = KnownColumns<{
   bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
   bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
-  card_setups: { plan: PlanId };
+  card_setups: { plan: SavedPlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
   children: { province: Province; math_help: MathHelp | null };
   email_log: { kind: LogKind; status: LogStatus | null };

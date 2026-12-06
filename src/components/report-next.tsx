@@ -11,13 +11,13 @@ import { CARD_CHECK_ROUTE, CARD_ROUTE, WAITLIST_ROUTE, type CardCheckResult, typ
 import type { FreeMonthWords } from "@/lib/parent-assessment";
 import type { NextStep, PlanOption } from "@/lib/report-view";
 import { CURRICULA } from "@/lib/signup";
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 import { track } from "@/lib/track";
 import { getConsent, subscribeConsent, openConsentSettings } from "@/lib/consent";
 
 export interface NextStepStart {
   /** The plan of a card that is already saved, from card_setups. */
-  saved: PlanId | null;
+  saved: SavedPlanId | null;
   /** The child is on the waitlist already. */
   joined: boolean;
   /** Back from the payment page without a saved card. */
@@ -54,7 +54,7 @@ export interface ReportNextActionsProps {
 export function ReportNextActions({ reportId, step, childName, province, src, asked, start, words, pinned = false }: ReportNextActionsProps) {
   const [card, setCard] = useState<CardState>(start.saved ? "saved" : "checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const [savedPlan, setSavedPlan] = useState<PlanId | null>(start.saved);
+  const [savedPlan, setSavedPlan] = useState<SavedPlanId | null>(start.saved);
   const [wait, setWait] = useState<WaitState>(start.joined ? "joined" : "join");
   const [busy, setBusy] = useState<PlanId | "waitlist" | null>(null);
   // Said to screen readers after a click; the state on arrival is already in the heading.
@@ -170,7 +170,7 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
 }
 
 export function ReportNextView({ step, childName, province, asked, start, words, pinned = false, card, wait, busy, announce, choose, join, checkAgain }: ReportNextActionsProps & {
-  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: PlanId | null;
+  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: SavedPlanId | null;
   choose: (option: PlanOption) => void; join: () => void; checkAgain: () => void;
 }) {
   const help = <>If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;

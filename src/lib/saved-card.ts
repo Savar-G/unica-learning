@@ -1,4 +1,4 @@
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 
 // Saved cards from the report (#66). Stripe is the record of a saved card; card_setups.card_saved_at is the site's copy
 // of it. Once the copy is written it stays: a later confirmation never changes its plan, price or time, and a Stripe
@@ -9,7 +9,7 @@ import type { PlanId } from "@/lib/site";
 /** One child's row of public.card_setups. */
 export interface CardRecord {
   id: string;
-  plan: PlanId;
+  plan: SavedPlanId;
   price: number;
   stripe_customer_id: string | null;
   card_saved_at: string | null;
@@ -31,7 +31,7 @@ export interface CardEvidence {
 }
 
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
-export type CardCheck = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
+export type CardCheck = { state: "saved"; plan: SavedPlanId } | { state: "absent" } | { state: "unknown" };
 
 /** A plan click: a saved card, an unknown answer, a write that failed, or the unsaved row with this choice on it. */
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
@@ -70,7 +70,7 @@ export interface CardStore {
 
 export type CardRecordResult =
   | { row: CardRecord; recorded: boolean }
-  | { state: "saved"; plan: PlanId; recorded: boolean }
+  | { state: "saved"; plan: SavedPlanId; recorded: boolean }
   | { state: "rejected"; reportId: string | null };
 
 export interface CardProvider {
@@ -122,7 +122,7 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
  * moves the customer's plan in Stripe. A record that cannot be written or read back is unknown.
  */
 export async function completeSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<
-  | { state: "saved"; plan: PlanId; recorded: boolean }
+  | { state: "saved"; plan: SavedPlanId; recorded: boolean }
   | { state: "rejected"; reportId: string | null }
   | { state: "unknown" }
 > {
