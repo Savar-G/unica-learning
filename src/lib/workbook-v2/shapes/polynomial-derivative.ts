@@ -59,6 +59,18 @@ function notation(question: Question): Notation {
   return items.length === 1 ? items[0] : { kind: "row", items };
 }
 
+/**
+ * The operator is part of the expression, which is one token of the line: without it "x" and "8" would read as
+ * "x = □" and "8 = □". Typst draws d over dx, then the polynomial in brackets.
+ */
+const operator = (question: Question): Notation => ({
+  kind: "row",
+  items: [
+    { kind: "frac", form: "stacked", num: { kind: "var", name: "d" }, den: { kind: "row", items: [{ kind: "var", name: "d" }, { kind: "var", name: "x" }] } },
+    { kind: "group", body: notation(question) },
+  ],
+});
+
 export const polynomialDerivative: Shape<Limits, Question> = {
   id: "derivative.polynomial",
   version: 1,
@@ -84,7 +96,7 @@ export const polynomialDerivative: Shape<Limits, Question> = {
     difficulty: question => source(question).length * 10 + source(question)[0].degree,
     width: question => answer(question).parts[0].value.length,
   }),
-  face: question => expressionFace(notation(question)),
+  face: question => expressionFace(operator(question)),
   answer,
   solveAgain: readPolynomialDerivative,
   steps(question) {

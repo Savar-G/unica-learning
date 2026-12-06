@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -386,7 +386,6 @@ describe("reciprocal and square-root logarithms", () => {
   });
 });
 
-
 describe("polynomial derivatives", () => {
   it("marks reordered derivatives and rejects a retained constant", () => {
     const shape = SHAPES.get("derivative.polynomial")!;
@@ -394,6 +393,16 @@ describe("polynomial derivatives", () => {
     const [part] = item.answer.parts;
     expect(matchAnswer("4-6x+8x^3", part)).toMatchObject({ result: "right" });
     expect(matchAnswer("8x^3-6x+4-7", part)).toMatchObject({ result: "wrong" });
+  });
+
+  it("prints the derivative operator, so that a lone term never reads as an equation to solve", () => {
+    const shape = SHAPES.get("derivative.polynomial")!;
+    const printedFor = { "8": "d⁄(d x) (8)=□", x: "d⁄(d x) (x)=□", "x^4+2x^2+5x+4": "d⁄(d x) (x^4 + 2 x^2 + 5 x + 4)=□" };
+    for (const [polynomial, expected] of Object.entries(printedFor)) {
+      const face = shape.face(shape.generate({ polynomials: [polynomial] }, "operator").question);
+      if (face.kind !== "equation") throw new Error("a derivative prints as an equation face");
+      expect(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join("")).toBe(expected);
+    }
   });
 });
 

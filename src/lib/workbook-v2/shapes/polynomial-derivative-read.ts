@@ -1,8 +1,12 @@
 import { expressionOf } from "./fraction-read";
 
+/** How the printed question starts and ends: d over dx, then the polynomial in brackets. */
+export const DERIVATIVE_OPERATOR = /^d⁄\(d x\) \((.+)\)$/;
+
 /** Read the spaced math tokens and recover the coefficient of h in each (x+h)^n term. */
 export function readPolynomialDerivative(rows: readonly string[]) {
-  const printed = expressionOf(rows);
+  // The face prints the operator around the polynomial, so a bare polynomial is not this question.
+  const printed = DERIVATIVE_OPERATOR.exec(expressionOf(rows) ?? "")?.[1];
   if (!printed || printed.trim() !== printed) return null;
   const ink = /(?:([+−]) )?(?:([2-9]) (?=x))?(x(?:\^([2-6]))?|[1-9])(?: |$)/gy;
   const parts: string[] = [];

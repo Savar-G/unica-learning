@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import type { Answer } from "../../contract";
+import { DERIVATIVE_OPERATOR } from "../../shapes/polynomial-derivative-read";
 import { expressionIn, line, said } from "../fraction-facts";
 import type { LimitRule, ShapeRegistration } from "../shape-registration";
 
@@ -45,14 +46,14 @@ const rule: LimitRule = {
   widen: (a, b) => Array.isArray(a) && Array.isArray(b) ? [...new Set([...a, ...b])].sort() : [],
   bad: [undefined, null, [], [2], [simple, simple], ["x^4+2x^4"]],
 };
-const rows = (polynomial: string) => line(printed(polynomial));
+const rows = (polynomial: string) => line(`d⁄(d x) (${printed(polynomial)})`);
 
 export const polynomialDerivativeRegistration: ShapeRegistration = {
   id: "derivative.polynomial",
   working: "polynomial-derivative",
   limits: { polynomials: rule },
   read(rows) {
-    const ink = expressionIn(rows);
+    const ink = DERIVATIVE_OPERATOR.exec(expressionIn(rows) ?? "")?.[1];
     if (!ink) return null;
     const polynomial = ink.replaceAll("−", "-").replaceAll(" ", "");
     return printed(polynomial) === ink ? evidence(polynomial) : null;
@@ -71,6 +72,7 @@ export const polynomialDerivativeRegistration: ShapeRegistration = {
   refusedRows: [
     { name: "uncollected powers", rows: rows("x^4-2x^4") },
     { name: "out of range power", rows: rows("x^7") },
-    { name: "a different variable", rows: line("3 y^4") },
+    { name: "a different variable", rows: line("d⁄(d x) (3 y^4)") },
+    { name: "the polynomial without the operator", rows: line(printed("x^4+2x^2")) },
   ],
 };

@@ -4,6 +4,7 @@ import { answerProblem } from "../checks/answer-form";
 import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
+import { DERIVATIVE_OPERATOR } from "../shapes/polynomial-derivative-read";
 import { divisionProblem } from "./division-steps";
 import {
   commonBracketStepProblem,
@@ -67,8 +68,8 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       ? null : "rewrite the argument as the matching power of the logarithm base";
   }
   if (working === "polynomial-derivative") {
-    const terms = rows[0].replaceAll("−", "-").replaceAll(" ", "").replace(BLANK, "").replace(/=$/, "")
-      .match(/[+-]?[^+-]+/g) ?? [];
+    const terms = (DERIVATIVE_OPERATOR.exec(rows[0].replace(`=${BLANK}`, ""))?.[1] ?? "")
+      .replaceAll("−", "-").replaceAll(" ", "").match(/[+-]?[^+-]+/g) ?? [];
     const lines = steps.slice(0, -1);
     return lines.length === terms.length && steps.every(step => step.marks.length === 0)
       && lines.every((step, i) => step.text.startsWith(`d/dx(${terms[i].replace(/^\+/, "")}) = `))
