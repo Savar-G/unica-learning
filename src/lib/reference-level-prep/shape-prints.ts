@@ -11,6 +11,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
   "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
+  "mul.column-two-digit": "a two- or three-digit number times a two-digit multiplier, in columns",
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",
@@ -122,7 +123,9 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
-  const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
+  const columnShape = op === "mul" && b >= 10
+    ? "mul.column-two-digit"
+    : { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
   const factShape = { add: "fact.add", sub: "fact.sub", mul: "fact.mul" }[op];
   if (nums.length > 2) return op === "add" && form === "horizontal" ? [line("add.repeated")] : [];
   if (form === "vertical") return [column(columnShape), line(factShape)];
