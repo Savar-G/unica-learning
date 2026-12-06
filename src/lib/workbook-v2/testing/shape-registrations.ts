@@ -55,6 +55,7 @@ import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -139,4 +140,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  commonBracketFacts,
 ];

@@ -40,3 +40,17 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** The common bracket and the remainder together have degree at most three. */
+export function commonBracketStepProblem(text: string) {
+  const sides = text.split(" = ");
+  if (sides.length !== 2 || !/^[0-9x()^+\- =]+$/.test(text)) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/x\^2/g, "x×x").replace(/([0-9x)])(?=[x(])/g, "$1×"));
+  for (const x of [-1, 0, 1, 2]) {
+    const [left, right] = explicit.map(side => evaluate(side.replaceAll("x", `(${x})`)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}

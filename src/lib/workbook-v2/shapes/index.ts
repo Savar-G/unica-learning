@@ -41,6 +41,7 @@ import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
+import { commonBracket } from "./common-bracket";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -123,6 +124,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   completeSquare,
   squareTerm,
   combineRadicals,
+  commonBracket,
   linearInequality,
   inequalityIntersection,
   solidDistance,
