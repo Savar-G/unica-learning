@@ -38,6 +38,7 @@ import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
 import { mulColumn } from "./mul-column";
 import { mulLine } from "./mul-line";
+import { mulLineTenPairs } from "./mul-line-ten-pairs";
 import { subColumn } from "./sub-column";
 import { repeatedAdd } from "./repeated-add";
 import { skipCount } from "./skip-count";
@@ -89,6 +90,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   addColumn,
   mulColumn,
   mulLine,
+  mulLineTenPairs,
   subColumn,
   factAdd,
   factSub,

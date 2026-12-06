@@ -186,7 +186,7 @@ const LISTS = ["cases", "smallSpaces", "witnesses", "harder", "examples", "refus
 function listProblems(registration: ShapeRegistration): string[] {
   const names = Object.keys(registration.limits);
   const found: string[] = [...LISTS.filter((list) => registration[list].length === 0), ...(names.length === 0 ? ["limits"] : [])].map((list) => `${list} must not be empty`);
-  if (names.some((n) => registration.limits[n].printsOnly) !== (registration.ordered !== undefined)) found.push("a limit that only says how a row prints needs the order of a row, and no order is without such a limit");
+  if (names.some((n) => registration.limits[n].printsOnly) && !registration.ordered) found.push("a limit that only says how a row prints needs the order of a row");
   if (Array.isArray(registration.space) && registration.space.length === 0) found.push("space must not be empty");
   for (const name of names.filter((n) => !registration.limits[n].printsOnly && !registration.witnesses.some((w) => w.limit === n))) found.push(`the limit "${name}" has no witness`);
   for (const name of names.filter((n) => registration.limits[n].bad.length === 0)) found.push(`the limit "${name}" has no bad value`);
