@@ -23,6 +23,13 @@ export const REQUEST_KEY = /^[A-Za-z0-9:_-]{8,120}$/;
 /** A QR token of a v2 page: 24 URL-safe characters (18 random bytes). */
 export const V2_QR_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 
+/** Which story pack the publisher requests from the family's mailing address. */
+export function workbookRegionForPostal(postal: string | null): "CA" | "US" | undefined {
+  const code = postal?.trim();
+  if (code && /^[ABCEGHJ-NPRSTVXY][0-9][A-Z] ?[0-9][A-Z][0-9]$/i.test(code)) return "CA";
+  if (code && /^\d{5}(?:-\d{4})?$/.test(code)) return "US";
+}
+
 /** The text of a page's QR code: the desk link of the page, as a v1 page prints it. */
 export const pageLink = (token: string) => `https://unicalearning.com/tutor/p/${token}`;
 
