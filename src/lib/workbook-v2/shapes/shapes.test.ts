@@ -22,6 +22,9 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
+// Exhaust each legal limit for the bounded intersection shapes.
+const finiteLimitCounts = new Map([["geometry.intersection-distance", 4], ["geometry.intersection-area", 50]]);
+
 describe("registered shapes", () => {
   const { problems, reports } = checkShapes(SHAPES, SHAPE_REGISTRATIONS, { fingerprints: readShapeFingerprints() });
   afterAll(() => console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`));
@@ -40,7 +43,9 @@ describe("registered shapes", () => {
     const report = reports.find((r) => r.shape === id);
     expect(report?.failures.map((f) => f.message)).toEqual([]);
     expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    const finite = finiteLimitCounts.get(id);
+    if (finite === undefined) expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    else expect(report?.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
   });
 
