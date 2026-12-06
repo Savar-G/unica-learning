@@ -11,6 +11,7 @@ import { mulColumnQuestions, mulColumnRegistration } from "../testing/registrati
 import type { Limits } from "../testing/shape-registration";
 import { mulColumn, type MulColumnLimits, type MulColumnQuestion } from "./mul-column";
 import { chooseQuestion } from "./mul-column-count";
+import { SHAPES } from "./index";
 import { productAnswer, solveProductRows } from "./whole-arithmetic";
 
 const r = (min: number, max: number) => ({ min, max });
@@ -122,4 +123,24 @@ describe("two-digit product answers", () => {
   it.each([["012", "×12"], ["12", "×012"], ["10", "×100"], ["100", "×10"], ["99", "×99", "9801"]])(
     "rejects malformed or oversized product rows (%s, %s)", (...rows) => expect(solveProductRows(rows)).toBeNull(),
   );
+});
+
+describe("column multiplication ladders", () => {
+  const shape = SHAPES.get("mul.column-ladder");
+  const limits = {
+    a: { min: 47, max: 48 }, b: { min: 12, max: 24 },
+    onesRowCarries: { min: 2, max: 2 }, tensRowCarries: { min: 0, max: 2 }, addingRowsCarries: { min: 0, max: 3 },
+  };
+
+  it("offers consecutive multipliers with one fixed first factor", () => {
+    const runs = shape?.orderedRuns?.({ ...limits, order: "consecutive" }, 3) ?? [];
+    expect(runs).toContainEqual([{ a: 47, b: 13 }, { a: 47, b: 14 }, { a: 47, b: 15 }]);
+    expect(runs).not.toContainEqual([{ a: 47, b: 18 }, { a: 47, b: 19 }, { a: 47, b: 23 }]);
+  });
+
+  it("permits a gap between valid multipliers when the row asks for legal increasing factors", () => {
+    const runs = shape?.orderedRuns?.({ ...limits, order: "legal-increasing" }, 3) ?? [];
+    expect(runs).toContainEqual([{ a: 47, b: 18 }, { a: 47, b: 19 }, { a: 47, b: 23 }]);
+    expect(runs).not.toContainEqual([{ a: 47, b: 23 }, { a: 47, b: 24 }, { a: 48, b: 13 }]);
+  });
 });
