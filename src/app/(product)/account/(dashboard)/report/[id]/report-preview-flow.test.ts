@@ -7,6 +7,7 @@ import { loadV2ReportView } from "@/lib/assessment-v2-report/server";
 import { planWorkbook1 } from "@/lib/assessment-v2-report/workbook-plan";
 import ReportPage from "./page";
 import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
+import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-server";
 import { POST as claim } from "@/app/api/assessment-v2/attempts/[id]/claim/route";
 
 const { parent, child, attempt, retake, reportKey, tasks, state } = vi.hoisted(() => ({
@@ -102,6 +103,7 @@ vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}) }
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => null }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: async () => db, parentId: async () => parent }));
 vi.mock("@/lib/supabase-admin", () => ({ adminClient: () => db }));
+vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({ sendV2ResultsEmail: vi.fn() }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({
   loadV2ReportView: vi.fn(async () => ({
     status: "found",
@@ -169,6 +171,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
   queueRpc.mockClear();
   vi.mocked(claimAttemptV2).mockClear();
+  vi.mocked(sendV2ResultsEmail).mockClear();
   vi.mocked(loadV2ReportView).mockClear();
   tasks.splice(0);
   Object.assign(state, { seen: false, open: false, newer: false, prefetch: false });
@@ -183,6 +186,7 @@ describe("a rushed report's printed workbook preview", () => {
   it("defers on claim and gated report load, then admits one preview after the parent sees the result", async () => {
     await claimReport();
     expect(claimAttemptV2).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parentId: parent, attemptId: attempt, emailVerified: true }));
+    expect(sendV2ResultsEmail).toHaveBeenCalledExactlyOnceWith(db, { attemptId: attempt, parentId: parent, childId: child });
     const gated = await openReport();
     expect(gated).toContain("See this result anyway");
     expect(gated).not.toContain("Full placement result");
@@ -208,6 +212,7 @@ describe("a rushed report's printed workbook preview", () => {
     await Promise.all([openReport(), openReport()]);
     await flush();
     expect(state.admissions.size).toBe(1);
+    expect(sendV2ResultsEmail).toHaveBeenCalledTimes(1);
   });
 
   it("defers while a retake is open and never admits the superseded original", async () => {
