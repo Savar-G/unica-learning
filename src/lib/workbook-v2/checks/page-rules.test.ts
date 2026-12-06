@@ -23,6 +23,16 @@ it("the pages of the example book break no rule", () => {
   expect(book.pages.flatMap((p) => checkPage(p, book.items))).toEqual([]);
 });
 
+it("full-page checks count questions and writing areas rather than headings or empty slots", () => {
+  const { pages: [full], items } = goodBook();
+  expect(checkPage(full, items, true)).toEqual([]);
+  const leftTop = new Set(full.regions.filter(region => region.role === "slot").filter(region => region.rect.x === 90).slice(0, 2).map(region => region.item));
+  const page = { ...full, regions: full.regions.filter(region => region.item === null || leftTop.has(region.item)) };
+  const problems = checkPage(page, items.filter(item => leftTop.has(item.id)), true);
+  expect(problems).toContain(`Page ${page.page}: the questions leave a large unused side margin.`);
+  expect(problems).toContain(`Page ${page.page}: the questions leave a large unused band above or below the work.`);
+});
+
 it("rejects a facts page that leaves the other half unused", () => {
   const { pages: [full], items } = factsBook();
   const firstColumn = new Set(items.filter((item) => item.id.startsWith(`${full.id}/`)).slice(0, 10).map((item) => item.id));
