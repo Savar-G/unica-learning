@@ -1,9 +1,14 @@
 import { completeSquareSurds } from "./complete-square-surds";
+import { monomialPower } from "./monomial-power";
+import { distributeMonomial } from "./distribute-monomial";
+import { literalEquation } from "./literal-equation";
+import { commonPolynomialFactor } from "./common-factor";
 import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
 import { wordExpression } from "./word-expression";
+import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
@@ -45,6 +50,7 @@ import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { parabolaCoefficient } from "./parabola-coefficient";
+import { parabolaVertexFormValues } from "./parabola-vertex-form-values";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
@@ -88,10 +94,13 @@ import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
+import { monomialProduct } from "./monomial-product";
+import { monomialDivision } from "./monomial-division";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
 import { linearEquation } from "./linear-equation";
+import { bracketEquation } from "./bracket-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
@@ -174,6 +183,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   parabolaVertex,
   parabolaFeature,
   parabolaCoefficient,
+  parabolaVertexFormValues,
   vertexForm,
   pointSlope,
   lineIntercept,
@@ -244,5 +254,14 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  monomialProduct,
+  monomialPower,
+  distributeMonomial,
+  monomialDivision,
+  literalEquation,
+  commonPolynomialFactor,
+  intersectionDistance,
+  intersectionArea,
+  bracketEquation,
   completeSquareSurds,
 ]);
