@@ -247,6 +247,44 @@ describe("algebra answer boxes", () => {
     expect(read("(x-2)+x(x+1)", part("answer", "simplified-expression", "x(x-2)(x+1)"))).toBeNull();
   });
 
+  it("reads fourth powers in collected polynomials", () => {
+    const key = part("answer", "simplified-expression", "x^4-3x^2+2");
+    expect(read("2 + x^4 - 3x²", key)?.result).toBe("right");
+    expect(read("x⁴ - 3x^3 + 2", key)?.result).toBe("wrong");
+  });
+
+  it("reads powers through six in a collected identity answer", () => {
+    const key = part("answer", "simplified-expression", "a^6-4b^4");
+    expect(read("-4b⁴+a⁶", key)?.result).toBe("right");
+    expect(read("a⁵-4b⁴", key)?.result).toBe("wrong");
+  });
+
+  it("reads exact fractional coordinates within an ordered pair", () => {
+    const key = part("answer", "solution-pair", "(-1/2, 1 1/4)");
+    expect(read("(-2/4, 5/4)", key)).toEqual({ result: "right", value: "(-1/2, 1 1/4)", note: "reduce" });
+    expect(read("y = 5⁄4, x = −1/2", key)).toEqual({ result: "right", value: "(-1/2, 1 1/4)", note: "mixed" });
+    expect(read("(5/4, -1/2)", key)?.result).toBe("wrong");
+    expect(read("(-1/0, 5/4)", key)).toBeNull();
+  });
+
+  it.each([
+    ["(2/4, 1)", "(1/2, 1)", "reduce"],
+    ["(1/2, -6/3)", "(1/2, -2)", "whole"],
+  ])("marks %s right for %s with a %s note", (text, key, note) => {
+    expect(read(text, part("answer", "solution-pair", key))).toEqual({ result: "right", value: key, note });
+  });
+
+  it("compares decimal coordinates exactly", () => {
+    const key = part("answer", "solution-pair", "(4/5, 2/5)");
+    expect(read("(0.8, 0.4)", key)).toEqual({ result: "right", value: "(4/5, 2/5)" });
+    expect(read("y = .400, x = +00.80", key)?.result).toBe("right");
+    expect(read("(0.80000000000000001, 0.4)", key)?.result).toBe("wrong");
+    expect(read("(0.4, 0.8)", key)?.result).toBe("wrong");
+    expect(read("(8e-1, 0.4)", key)).toBeNull();
+    expect(read("(− .5, 1.250)", { ...key, value: "(-1/2, 1 1/4)" })?.result).toBe("right");
+    expect(read("(.5, 1.25)", { ...key, value: "(-1/2, 1 1/4)" })?.result).toBe("wrong");
+    expect(read("(.5, 2/2)", { ...key, value: "(1/2, 1)" })).toMatchObject({ result: "right", note: "whole" });
+  });
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");

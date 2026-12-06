@@ -41,7 +41,6 @@ import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
-import { commonBracket } from "./common-bracket";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -50,6 +49,12 @@ import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
+import { polynomialProduct } from "./polynomial-product";
+import { polynomialIdentity } from "./polynomial-identity";
+import { commonBracket } from "./common-bracket";
+import { twoVariableSystem } from "./two-variable-system";
+import { factorSubstitution } from "./factor-substitution";
+import { factorQuadratic } from "./factor-quadratic";
 
 export type { Item, Shape } from "./shape";
 
@@ -124,7 +129,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   completeSquare,
   squareTerm,
   combineRadicals,
-  commonBracket,
   linearInequality,
   inequalityIntersection,
   solidDistance,
@@ -135,4 +139,10 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialRemainder,
   signedExpression,
   linearRemainder,
+  polynomialProduct,
+  polynomialIdentity,
+  commonBracket,
+  twoVariableSystem,
+  factorSubstitution,
+  factorQuadratic,
 ]);

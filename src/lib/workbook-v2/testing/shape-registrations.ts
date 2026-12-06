@@ -55,7 +55,6 @@ import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
-import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -69,6 +68,12 @@ import { decimalColumnRegistration } from "./registrations/decimal-column";
 import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
 
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
+import { polynomialProductFacts } from "./registrations/poly-expand-product";
+import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
+import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
+import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
+import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -140,5 +145,10 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  polynomialProductFacts,
+  polynomialIdentityFacts,
   commonBracketFacts,
+  twoVariableSystemFacts,
+  factorSubstitutionFacts,
+  factorQuadraticFacts,
 ];

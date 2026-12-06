@@ -10,8 +10,8 @@ import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import { oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, TEMPLATES } from "../layout/templates";
+import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
 import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
@@ -81,7 +81,9 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const template = [...TEMPLATES.values()].find((t) => fitProblem(t, face, worst.answer) === null && !oversizedEquationAnswer(t, found, limits));
+      const template = [...TEMPLATES.values()].find((t) =>
+        fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+      );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
     const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
