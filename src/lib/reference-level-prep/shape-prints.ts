@@ -56,6 +56,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
   "quadratic.factor": "solve a quadratic equation by factoring",
+  "poly.factor-common-bracket": "factor a shared binomial from two terms, including a common number or letter",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
   "geometry.right-triangle": "find a missing leg or hypotenuse using right or similar triangles",
   "geometry.triangle-distance": "find a distance using perpendicular lengths, coordinates or a line intersection",
