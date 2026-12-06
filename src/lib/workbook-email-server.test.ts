@@ -9,7 +9,7 @@ vi.mock("@/lib/stripe", () => ({ stripe: () => null, keepSavedPlan: vi.fn() }));
 
 const notice: WorkbookNotice = { cardId: "card-1", kind: "dispatch", workbookNumber: 1, delivery: { method: "mail", carrier: "Test carrier", trackingNumber: "A123", trackingUrl: "" } };
 type Row = { id: string; status: string; claim_token: string; delivery: unknown; to_address: string; subject: string; text_body: string };
-function fixture() {
+function fixture(generator = "v2") {
   const rows = new Map<string, Row>();
   let claimError = false, outcomeError = false, saved = true;
   const requests: URL[] = [];
@@ -19,6 +19,7 @@ function fixture() {
       const url = new URL(String(input)); requests.push(url);
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
       if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
+      if (url.pathname.endsWith("/workbooks")) return json([{ generator, levels: [5] }]);
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com" }]);
       if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha" }]);
       if (url.pathname.endsWith("/rpc/claim_workbook_email")) {
@@ -48,6 +49,20 @@ function fixture() {
 }
 
 describe("workbook email delivery through its public server interface", () => {
+  it.each(["v1", "v2"])("reads the named workbook for a %s dispatch", async generator => {
+    vi.stubEnv("WORKBOOK_EMAIL_LEVEL", "on");
+    try {
+      const f = fixture(generator);
+      await sendWorkbookNotice(f.db, notice, f.transport);
+      const query = f.requests.find(url => url.pathname.endsWith("/workbooks"))?.searchParams;
+      expect(query?.get("parent_id")).toBe("eq.parent-1");
+      expect(query?.get("child_id")).toBe("eq.child-1");
+      expect(query?.get("number")).toBe("eq.1");
+      expect(f.messages[0].text.includes("Level 5")).toBe(generator === "v2");
+      expect(f.messages[0].html?.includes("Level 5")).toBe(generator === "v2");
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("concurrent ready clicks send once, separately from the shared hand/courier dispatch key", async () => {
     const f = fixture();
     const ready: WorkbookNotice = { ...notice, kind: "ready", delivery: null };

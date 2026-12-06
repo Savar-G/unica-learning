@@ -71,7 +71,7 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
 }
 
 /** `delay`: the welcome gives the #1247 notice in place of "5 to 7 days" (src/lib/workbook-delay.ts); left out, the switch decides. */
-export function workbookEmail(p: { parentName: string; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; walkthrough?: string; delay?: boolean }) {
+export function workbookEmail(p: { levelLabel?: string; parentName: string; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; walkthrough?: string; delay?: boolean }) {
   const welcome = p.kind === "welcome";
   const ready = p.kind === "ready";
   const delivery = workbookDelivery(p.delivery);
@@ -99,6 +99,7 @@ export function workbookEmail(p: { parentName: string; childName: string; kind: 
     DISPATCH_PREVIEW,
     `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
   ];
+  if (!welcome && p.levelLabel) paragraphs.splice(1, 0, p.levelLabel);
   const footer = { why: "You received this email about your Unica Learning program." };
   // The founders sign the welcome (D-225); the team signs the dispatch notices.
   const signer = welcome ? "founders" as const : "team" as const;
