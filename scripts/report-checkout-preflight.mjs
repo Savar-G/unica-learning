@@ -4,8 +4,18 @@
 import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
 
+function isServiceCredential(key) {
+  if (key?.startsWith("sb_secret_")) return true;
+  try {
+    const payload = key?.split(".")[1];
+    return payload && JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, STRIPE_SECRET_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !/^(rk|sk)_live_/.test(STRIPE_SECRET_KEY ?? "")) {
+if (!SUPABASE_URL || !isServiceCredential(SUPABASE_SECRET_KEY) || !/^(rk|sk)_live_/.test(STRIPE_SECRET_KEY ?? "")) {
   console.error("Preflight needs the hosted Supabase URL and service credential, and a live Stripe key with Customers and Checkout Sessions read access.");
   process.exit(2);
 }
