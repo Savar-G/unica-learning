@@ -13,7 +13,7 @@ const bounds = { start: { min: -16, max: 16 }, distance: { min: 1, max: 16 } };
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "signed-number", value }] });
 const end = ({ start, distance, direction }: Question) => start + (direction === "left" ? -distance : distance);
 const answer = (q: Question) => key(String(end(q)));
-const prompt = ({ start, distance, direction }: Question) => `${distance} to the ${direction} of ${start}`;
+const prompt = ({ start, distance, direction }: Question) => `Start at ${start}, move ${direction === "left" ? "-" : "+"}${distance}`;
 
 function list({ start, distance, direction }: Limits): Question[] {
   const questions: Question[] = [];
@@ -41,10 +41,10 @@ export const numberLineMove: Shape<Limits, Question> = {
   answer,
   face: q => expressionFace(prompt(q)),
   solveAgain(rows) {
-    const printed = /^([1-9]\d?) to the (left|right) of (0|-?[1-9]\d?)$/.exec(expressionOf(rows) ?? "");
+    const printed = /^Start at (0|-?[1-9]\d?), move ([+-])([1-9]\d?)$/.exec(expressionOf(rows) ?? "");
     if (!printed) return null;
-    const [, length, word, place] = printed;
-    const start = Number(place), distance = Number(length), direction = word === "left" ? "left" : "right";
+    const [, place, sign, length] = printed;
+    const start = Number(place), distance = Number(length), direction = sign === "-" ? "left" : "right";
     if (!within(start, bounds.start) || !within(distance, bounds.distance)) return null;
     const movement = direction === "left" ? `-${length}` : length;
     const result = valueOf(`(${place}) + (${movement})`);
