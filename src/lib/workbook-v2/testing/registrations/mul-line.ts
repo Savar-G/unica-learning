@@ -4,14 +4,15 @@ import type { Range } from "../../shapes/shape";
 const range = (min: number, max: number) => ({ min, max });
 const bounded = (min: number, max: number) => oftenWide(rangeLimit(min, max), range(min, max));
 const WIDE = {
-  a: range(10, 999), b: range(2, 90), product: range(20, 89910), onesRowCarries: range(0, 3),
+  a: range(10, 999), b: range(2, 90), product: range(20, 89910), onesRowCarries: range(0, 2),
   endsInZeroA: "allowed", endsInZeroB: "allowed", zeroInsideProduct: "allowed",
 };
 const rules = {
-  a: bounded(10, 999), b: bounded(2, 90), product: bounded(20, 89910), onesRowCarries: bounded(0, 3),
+  a: bounded(10, 999), b: bounded(2, 90), product: bounded(20, 89910), onesRowCarries: bounded(0, 2),
   endsInZeroA: onlyLimit(), endsInZeroB: onlyLimit(), zeroInsideProduct: onlyLimit(),
 };
 const line = (a: number, b: number): Rows => [`${a} × ${b}=□`];
+const noCarries = { ...WIDE, onesRowCarries: range(0, 0) };
 
 interface Facts { a: number; b: number; product: number; endsInZeroA: boolean; endsInZeroB: boolean; zeroInsideProduct: boolean; onesRowCarries: number }
 
@@ -20,7 +21,7 @@ function printedFacts(a: number, b: number): Facts {
   const product = a * b, text = String(product);
   const digit = b < 10 ? b : b / 10;
   let onesRowCarries = 0;
-  for (let place = 1; place <= n; place++) {
+  for (let place = 1; place < n; place++) {
     const scale = 10 ** place;
     if ((a % scale) * digit >= scale) onesRowCarries++;
   }
@@ -95,7 +96,10 @@ export const mulLineRegistration: ShapeRegistration = {
     { limit: "a", limits: { ...WIDE, a: range(10, 30) }, inside: line(20, 3), outside: line(31, 3) },
     { limit: "b", limits: { ...WIDE, b: range(2, 8) }, inside: line(20, 8), outside: line(20, 9) },
     { limit: "product", limits: { ...WIDE, product: range(100, 110) }, inside: line(27, 4), outside: line(28, 4) },
-    { limit: "onesRowCarries", limits: { ...WIDE, onesRowCarries: range(2, 2) }, inside: line(99, 9), outside: line(11, 3) },
+    { limit: "onesRowCarries", limits: noCarries, inside: line(31, 4), outside: line(99, 9) },
+    { limit: "onesRowCarries", limits: noCarries, inside: line(200, 5), outside: line(99, 9) },
+    { limit: "onesRowCarries", limits: noCarries, inside: line(300, 40), outside: line(99, 9) },
+    { limit: "onesRowCarries", limits: { ...WIDE, onesRowCarries: range(1, 1) }, inside: line(99, 9), outside: line(999, 9) },
     { limit: "onesRowCarries", limits: { ...WIDE, b: range(20, 90), endsInZeroB: "only", onesRowCarries: range(0, 0) }, inside: line(344, 20), outside: line(345, 20) },
     { limit: "endsInZeroA", limits: { ...WIDE, endsInZeroA: "only" }, inside: line(40, 7), outside: line(41, 7) },
     { limit: "endsInZeroB", limits: { ...WIDE, endsInZeroB: "never" }, inside: line(40, 7), outside: line(40, 70) },

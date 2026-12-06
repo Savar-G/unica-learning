@@ -6,7 +6,7 @@ const ranges = {
   a: { min: 10, max: 999 },
   b: { min: 2, max: 90 },
   product: { min: 20, max: 89910 },
-  onesRowCarries: { min: 0, max: 3 },
+  onesRowCarries: { min: 0, max: 2 },
 };
 const toggle = ["allowed", "only", "never"] as const;
 const modes = { endsInZeroA: toggle, endsInZeroB: toggle, zeroInsideProduct: toggle };
@@ -22,7 +22,8 @@ const zeroAllowed = (present: boolean, mode: (typeof toggle)[number]) => mode ==
 function carries(a: number, b: number) {
   const digit = b < 10 ? b : b / 10;
   let count = 0, carry = 0;
-  for (let rest = a; rest > 0; rest = Math.floor(rest / 10)) {
+  // The leading column writes its full result, so only count carries into another column.
+  for (let rest = a; rest >= 10; rest = Math.floor(rest / 10)) {
     carry = Math.floor(((rest % 10) * digit + carry) / 10);
     if (carry > 0) count++;
   }
