@@ -201,7 +201,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
-  polynomialLimitRegistration,
   polynomialProductFacts,
   polynomialIdentityFacts,
   commonBracketFacts,
@@ -229,4 +228,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   negativeSquareRootFacts,
   decimalRootFacts,
   commonBaseEquationFacts,
+  polynomialLimitRegistration,
 ];

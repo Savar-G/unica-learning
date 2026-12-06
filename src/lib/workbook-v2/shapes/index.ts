@@ -191,7 +191,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
-  polynomialLimit,
   polynomialProduct,
   polynomialIdentity,
   commonBracket,
@@ -219,4 +218,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   negativeSquareRoot,
   decimalRoot,
   commonBaseEquation,
+  polynomialLimit,
 ]);
