@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MAX_FACT_ANSWERS } from "@/lib/assessment-v2/facts";
 import type { FactsStepV2View, RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
-import { OPEN_CLOCK, recoverFacts, type FactsClock, type PendingFacts } from "./placement-v2-facts-recovery";
+import { failureLine, OPEN_CLOCK, recoverFacts, type FactsBusy, type FactsClock, type PendingFacts } from "./placement-v2-facts-recovery";
 
 const position = fc.nat(MAX_FACT_ANSWERS);
 const answerPosition = fc.nat(MAX_FACT_ANSWERS - 1);
@@ -157,5 +157,21 @@ describe("recoverFacts", () => {
         expect(recovery).toEqual({ kind: "retry-read", pending: { kind: "end" }, closed: true });
       }
     }), { numRuns: 500 });
+  });
+
+  it("offers Question 1 beside Try again on every failure, and asks for no press while one is in flight", () => {
+    const busy = fc.constantFrom<FactsBusy>(null, "check", "continue");
+    fc.assert(fc.property(pairs, clocks, reads, busy, ([view, pending], clock, read, inFlight) => {
+      const recovery = recoverFacts(view, pending, clock, read);
+      const line = failureLine(recovery.kind === "poll" ? null : recovery, inFlight);
+      const failed = recovery.kind === "retry-start" || recovery.kind === "retry-answer" || recovery.kind === "retry-read";
+      expect(line !== null).toBe(failed);
+      if (!line) return;
+      expect(line.alert).toBe(inFlight === null);
+      if (inFlight === null) expect(line.text).toMatch(/ Try again, or go to Question 1\.$/);
+      else expect(line.text).not.toMatch(/try again|go to question/i);
+    }), { numRuns: 1000 });
+    expect(failureLine("continue", null)).toEqual({ text: "Something went wrong opening the placement questions. Try again.", alert: true });
+    expect(failureLine("continue", "continue")).toEqual({ text: "Opening Question 1…", alert: false });
   });
 });

@@ -19,7 +19,7 @@ export type FactsRecovery =
   | (CurrentFact & { kind: "current"; pending: PendingAnswer | null; notice: "end-unchecked" | null })
   | (CurrentFact & { kind: "retry-answer"; pending: PendingAnswer })
   | { kind: "stopped"; view: Extract<FactsStepV2View, { status: "ended" }>; notice: "answer-not-saved" | "answer-unconfirmed" | null }
-  /** `closed`: the warm-up's time is up on this screen, so Question 1 is offered beside Try again. */
+  /** `closed`: the warm-up's time is up on this screen, so the read was for the stop. */
   | { kind: "retry-read"; pending: PendingFacts | null; closed: boolean }
   | { kind: "retry-start" };
 
@@ -55,4 +55,37 @@ export function recoverFacts(view: FactsStepV2View | null, pending: PendingFacts
     pending: sameSlot ? pending : null,
     notice: pending?.kind === "end" && !closed ? "end-unchecked" : null,
   };
+}
+
+/** What is in flight from the failure screen: a check (Try again, or the stop check at cutoff) or opening Question 1. */
+export type FactsBusy = "check" | "continue" | null;
+export type FailureLine = { text: string; alert: boolean };
+
+const failures = {
+  start: "Something went wrong opening the warm-up.",
+  answer: "We couldn't check if your answer was saved.",
+  stop: "We couldn't check if the warm-up ended.",
+  continue: "Something went wrong opening the placement questions. Try again.",
+};
+export const END_UNCHECKED = failures.stop;
+/** Every failure offers Question 1 beside Try again: the warm-up never affects placement, so it never holds the child. */
+const ESCAPE = "Try again, or go to Question 1.";
+
+function failureOf(recovery: FactsRecovery): string | null {
+  if (recovery.kind === "retry-start") return failures.start;
+  if (recovery.kind === "retry-answer") return failures.answer;
+  if (recovery.kind !== "retry-read") return null;
+  const { pending, closed } = recovery;
+  return pending?.kind === "answer" ? failures.answer : pending?.kind === "end" || closed ? failures.stop : failures.start;
+}
+
+/**
+ * The line above the failure buttons, or null with no buttons. While a press is in flight its buttons are disabled,
+ * so the line says what is happening instead of asking for a press.
+ */
+export function failureLine(failure: FactsRecovery | "continue" | null, busy: FactsBusy): FailureLine | null {
+  const text = failure === "continue" ? failures.continue : failure && failureOf(failure);
+  if (!text) return null;
+  if (busy) return { text: busy === "continue" ? "Opening Question 1…" : "Checking…", alert: false };
+  return { text: failure === "continue" ? text : `${text} ${ESCAPE}`, alert: true };
 }

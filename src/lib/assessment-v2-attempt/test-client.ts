@@ -27,10 +27,16 @@ export type ResumeOpening =
   | { kind: "end"; attemptId: string }
   | { kind: "tab"; attemptId: string };
 
-async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal }): Promise<V2Reply<T>> {
+/** `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit. */
+interface RequestOptions { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal }
+
+async function request<T>(url: string, init: RequestOptions): Promise<V2Reply<T>> {
   const limit = init.signal ? null : new AbortController();
   const signal = init.signal ?? limit?.signal;
   const timer = limit ? setTimeout(() => limit.abort(), REQUEST_LIMIT_MS) : undefined;
+  const cancel = () => limit?.abort();
+  if (init.cancel?.aborted) cancel();
+  init.cancel?.addEventListener("abort", cancel);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   try {
@@ -49,6 +55,7 @@ async function request<T>(url: string, init: { method: "GET" | "POST"; body?: un
     return { ok: false, status: 0, error: "network", message: null };
   } finally {
     clearTimeout(timer);
+    init.cancel?.removeEventListener("abort", cancel);
   }
 }
 
@@ -57,7 +64,7 @@ const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeU
 /** Starts an anonymous attempt. Only the grade is sent: the first name stays in this browser (D-348). */
 export const startAttempt = (grade: number) => request<StartReply>("/api/assessment-v2/attempts", { method: "POST", body: { grade } });
 
-export const readAttemptView = (ref: AttemptRef) => request<AttemptV2View>(attemptUrl(ref.attemptId), { method: "GET", token: ref.token });
+export const readAttemptView = (ref: AttemptRef, cancel?: AbortSignal) => request<AttemptV2View>(attemptUrl(ref.attemptId), { method: "GET", token: ref.token, cancel });
 
 export interface AnswerBody { questionId: string; boxes: string[]; timeMs: number; awayCount: number; awayMs: number }
 

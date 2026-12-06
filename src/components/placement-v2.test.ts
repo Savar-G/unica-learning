@@ -363,8 +363,8 @@ describe("the facts warm-up", () => {
     expect(alertShown()).toBeNull();
     await tick(1);
     expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
-    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
-    expect(buttons().filter((button) => !button.disabled).map((button) => button.textContent)).toEqual(["Try again →"]);
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
     await tick(45_000);
     expect(factsCalls()).toHaveLength(4);
     expect(pad()).toBeNull();
@@ -382,7 +382,7 @@ describe("the facts warm-up", () => {
     await tick(20_000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST"]);
     expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
-    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again, or go to Question 1.");
     await click("Try again →");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
@@ -547,7 +547,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await click(/Submit/);
-    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again, or go to Question 1.");
     await tick(1000);
     await tick(FACTS_READ_BACKOFF_MS);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET", "GET"]);
@@ -618,6 +618,10 @@ describe("the facts warm-up", () => {
     await tick(FACTS_READ_BACKOFF_MS);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    await tick(5_000);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(factsCalls()).toHaveLength(3);
     await click("Try again →");
     await tick(FACTS_READ_BACKOFF_MS);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET", "GET", "GET", "GET"]);
@@ -632,7 +636,7 @@ describe("the facts warm-up", () => {
     expect(factsCalls()).toHaveLength(5);
   });
 
-  it("shares one 20-second budget between a near-cutoff submit and the stop check after it", async () => {
+  it("never waits for a stop check past the near-cutoff submit's 20-second budget", async () => {
     factsReplies.push(
       () => delayed(19_500, () => json(runningFacts())),
       offline,
@@ -645,18 +649,35 @@ describe("the facts warm-up", () => {
     await press("8");
     await click(/Submit/);
     const submittedAt = performance.now();
-    await tick(19_900);
+    await tick(19_899);
     expect(text()).toContain("Finishing the warm-up");
     expect(liveButtons()).toEqual([]);
-    await tick(599);
-    expect(liveButtons()).toEqual([]);
-    expect(factsCalls()[2].signal).toBe(factsCalls()[1].signal);
-    expect(factsCalls()[2].signal?.aborted).toBe(true);
-    // The stop check comes at its time with the submit's spent budget: no fresh 20 seconds, so no read is sent.
+    // The stop check is due after the budget runs out, so the buttons come with the reply instead of a wait.
     await tick(1);
+    await tick(0);
+    expect(performance.now() - submittedAt).toBeLessThanOrEqual(20_500);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
-    expect(performance.now() - submittedAt).toBe(20_500);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    await tick(30_000);
+    expect(factsCalls()).toHaveLength(3);
+  });
+
+  it("fits the wait for a late stop check and its read into one 20-second budget from cutoff", async () => {
+    factsReplies.push(() => delayed(19_500, () => json(runningFacts())), hang);
+    await startWarmup();
+    await tick(19_500);
+    await tick(100_500);
+    const cutoffAt = performance.now();
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(text()).toContain("Finishing the warm-up");
+    await tick(19_500);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
+    expect(liveButtons()).toEqual([]);
+    await tick(500);
+    expect(performance.now() - cutoffAt).toBe(FACTS_RECOVERY_LIMIT_MS);
+    expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
   });
 
@@ -681,6 +702,85 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
     expect(text()).toContain("We couldn't check if your last answer was saved.");
+  });
+
+  it.each([
+    ["a start", () => startWarmup()],
+    ["a reload", () => resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(1) })],
+  ])("offers Question 1 when the warm-up stays busy on %s", async (opening, open) => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    const busy = () => json({ error: "busy" }, 503);
+    factsReplies.push(busy, busy, busy);
+    await open();
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(opening === "a start" ? ["POST", "GET", "GET"] : ["GET", "GET"]);
+    expect(alertShown()).toBe("Something went wrong opening the warm-up. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(timer()).toBeNull();
+    await click("Go to Question 1 →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it.each([
+    ["a failed read", offline, "We couldn't check if your answer was saved. Try again, or go to Question 1."],
+    ["an unsaved answer", () => json(runningFacts(0, FACTS_LIMIT - 5000)), "We couldn't check if your answer was saved. Try again, or go to Question 1."],
+  ])("keeps the clock running after %s before cutoff and checks for the stop when it comes", async (_, recovery, shown) => {
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 5000)), offline, recovery, () => json(stoppedFacts));
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(alertShown()).toBe(shown);
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(timer()?.textContent).toBe("Warm-up · 0:05");
+    await tick(1000);
+    expect(timer()?.textContent).toBe("Warm-up · 0:04");
+    expect(factsCalls()).toHaveLength(3);
+    await tick(4000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(text()).toContain("We couldn't check if your last answer was saved.");
+  });
+
+  it("never asks for a press on a disabled button while a retry or Question 1 is opening", async () => {
+    const busy = () => json({ error: "busy" }, 503);
+    factsReplies.push(busy, busy, busy, () => delayed(1000, () => busy()), busy);
+    await startWarmup();
+    await tick(FACTS_READ_BACKOFF_MS);
+    await click("Try again →");
+    expect(liveButtons()).toEqual([]);
+    expect(text()).toContain("Checking…");
+    expect(text()).not.toMatch(/Try again,|go to Question 1\./);
+    expect(alertShown()).toBeNull();
+    await tick(1000);
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(alertShown()).toBe("Something went wrong opening the warm-up. Try again, or go to Question 1.");
+    reads.push(() => delayed(1000, () => json(asking(1))));
+    await click("Go to Question 1 →");
+    expect(liveButtons()).toEqual([]);
+    expect(text()).toContain("Opening Question 1…");
+    expect(text()).not.toMatch(/Try again,|go to Question 1\./);
+    await tick(1000);
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it.each(["Continue →", "Go to Question 1 →"])("aborts the placement read when the screen closes during %s", async (label) => {
+    const error = vi.spyOn(console, "error");
+    const busy = () => json({ error: "busy" }, 503);
+    if (label !== "Continue →") factsReplies.push(busy, busy, busy);
+    await startWarmup();
+    await tick(FACTS_READ_BACKOFF_MS);
+    reads.push(hang);
+    await click(label);
+    const read = calls.at(-1);
+    expect(read).toMatchObject({ method: "GET", url: `/api/assessment-v2/attempts/${ID}` });
+    expect(read?.signal?.aborted).toBe(false);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    expect(read?.signal?.aborted).toBe(true);
+    await tick(45_000);
+    expect(text()).toBe("");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("sends no request and changes nothing after the screen closes", async () => {
