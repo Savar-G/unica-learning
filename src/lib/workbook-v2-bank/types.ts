@@ -131,8 +131,11 @@ export type WriteResult = { ok: true; version: string } | { ok: false; problem: 
 /** The kinds of an item that has a revision, and so needs an approval of that revision before a freeze. */
 export const REVIEW_KINDS = ["sheet", "question", "scenario", "region_pack"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
-export const REVIEW_DECISIONS = ["approved", "rejected"] as const;
+/** "changes_requested" is "Ask for changes" on the sheet review page (UNI-268): like a rejection, it is no approval. */
+export const REVIEW_DECISIONS = ["approved", "changes_requested", "rejected"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+/** The side of a sheet that a review comment names (bank_sheet_comments.side, migration 20261205230126_bank_sheet_review). */
+export const SHEET_COMMENT_SIDES = ["front", "back"] as const;
 
 /** A review of one exact revision of one item (bank_reviews). The latest review of a revision decides. */
 export interface NewReview {

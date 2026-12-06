@@ -249,7 +249,12 @@ describe("recordWorkbookStart", () => {
       expect(db.snapshots.get(LEVEL)).toHaveLength(1);
       expect(db.freeze(LEVEL, refrozen(LEVEL))).toEqual({ ok: true });
       expect(db.freeze("level-4", levelSnapshot("level-4", without))).toEqual({ ok: true });
+      // A legacy start whose sheet was already absent must not block a freeze.
+      db.rows[0].startSheetId = "legacy-missing-sheet";
+      expect(db.freeze(LEVEL, without)).toEqual({ ok: true });
+      expect(db.freeze(LEVEL, refrozen(LEVEL))).toEqual({ ok: true });
       // A passed level's start no longer holds its sheet.
+      db.rows[0].startSheetId = "times-facts-3";
       db.rows[0].levelTestState = "passed";
       expect(db.freeze(LEVEL, without)).toEqual({ ok: true });
     });
