@@ -6,7 +6,7 @@ import type { ReportStart, ReportTopic } from "./workbook-plan";
 
 const LEVEL_NAMES = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), "Calc 1", "Calc 2"];
 const SHEETS_PER_TOPIC = 10;
-const BOOKS_PER_MONTH = 2;
+const BOOKS_PER_MONTH = 26 / 12;
 const STRETCH_BOOKS = 6;
 
 export interface PathRow {
@@ -30,6 +30,12 @@ export interface ReportPath {
 export const reportGradeLabel = (levelName: string): string =>
   levelName === "Calc 1" || levelName === "Calc 2" ? levelName : `Grade ${levelName}`;
 
+export function projectionMonths(topics: number, topicsPerMonth: number): number | null {
+  if (topics <= 0 || topicsPerMonth <= 0) return null;
+  const months = Math.ceil(topics / topicsPerMonth);
+  return months <= 6 ? months : null;
+}
+
 function sheetsPerBook(levelName: string): number | null {
   const pace = DEFAULT_NEXT_BOOK_POLICY.levelConfig(levelName);
   return pace ? (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) / 2 : null;
@@ -37,7 +43,9 @@ function sheetsPerBook(levelName: string): number | null {
 
 function levelRows(levelName: string, topicsByLevel: ReadonlyMap<string, readonly ReportTopic[]>, start?: ReportStart) {
   const rows: PathRow[] = [];
-  for (const name of LEVEL_NAMES.slice(LEVEL_NAMES.indexOf(levelName))) {
+  const begin = LEVEL_NAMES.indexOf(levelName);
+  if (begin < 0) return { rows, stopsAt: levelName };
+  for (const name of LEVEL_NAMES.slice(begin)) {
     const topics = topicsByLevel.get(name);
     if (!topics?.length) return { rows, stopsAt: name };
     const index = name === start?.levelName ? topics.findIndex(({ code }) => code === start.code) : 0;
@@ -59,23 +67,28 @@ export function reportPath(input: {
   const empty = { workingGrade, goal, months: null, steps: [], towardGoal: [], afterGoal: [], stopsAt: null, stretchTopics: null };
   if (working < 0 || !start || !showProjection) return empty;
 
-  const workingName = LEVEL_NAMES[working];
   const begins = LEVEL_NAMES.indexOf(start.levelName);
-  const firstLevel = begins >= 0 && begins < working ? start.levelName : workingName;
-  const { rows, stopsAt } = levelRows(firstLevel, topicsByLevel, start);
-  const topics = rows.find((row) => row.levelName === workingName)?.topics ?? [];
+  if (begins < 0) return empty;
+  const { rows, stopsAt } = levelRows(start.levelName, topicsByLevel, start);
+  // A later saved start anchors the projection. For an earlier start, count the
+  // work from that topic through the end of the assessed working level.
+  const lastProjectedLevel = LEVEL_NAMES[Math.max(working, begins)];
+  const lastProjectedRow = rows.findIndex((row) => row.levelName === lastProjectedLevel);
+  const topics = rows.slice(0, lastProjectedRow + 1).flatMap((row) => row.topics);
   const capacity = sheetsPerBook(start.levelName);
-  const months = capacity && topics.length ? Math.max(1, Math.ceil(topics.length * SHEETS_PER_TOPIC / (capacity * BOOKS_PER_MONTH))) : null;
+  const months = capacity === null ? null : projectionMonths(topics.length, capacity * BOOKS_PER_MONTH / SHEETS_PER_TOPIC);
   const count = Math.min(3, topics.length);
   const steps = Array.from({ length: count }, (_, i) => {
     const group = topics.slice(Math.floor(i * topics.length / count), Math.floor((i + 1) * topics.length / count));
     return { name: group[0].title, topics: group };
   });
   const goalPosition = goalName ? ladderPosition(goalName) : null;
-  const isAfter = (row: PathRow) => goalPosition !== null && (ladderPosition(row.levelName) ?? 0) >= goalPosition;
-  const stretch = levelRows(start.levelName, topicsByLevel, start).rows.reduce((sum, row) => sum + row.topics.length, 0);
+  const projectedPosition = Math.max(working, begins) + 1;
+  const isAfter = (row: PathRow) => goalPosition !== null
+    && (ladderPosition(row.levelName) ?? 0) >= Math.max(goalPosition, projectedPosition + 1);
+  const stretch = rows.reduce((sum, row) => sum + row.topics.length, 0);
   return {
-    workingGrade, goal, months: months !== null && months <= 6 ? months : null, steps, stopsAt,
+    workingGrade, goal, months, steps, stopsAt,
     towardGoal: rows.filter((row) => !isAfter(row)),
     afterGoal: rows.filter(isAfter),
     stretchTopics: capacity && stretch > 0 ? Math.min(stretch, Math.floor(STRETCH_BOOKS * capacity / SHEETS_PER_TOPIC)) : null,

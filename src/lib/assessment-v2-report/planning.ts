@@ -20,7 +20,7 @@ export interface LiveReportLevel {
   topics: readonly (ReportTopic & { sheets: readonly string[] })[];
 }
 
-export type ReportPlanEvent = "report_plan_failed" | "report_start_mismatch";
+export type ReportPlanEvent = "report_plan_failed" | "report_plan_busy" | "report_start_mismatch" | "report_text_missing";
 
 export interface ReportPlanningStore {
   state(input: ReportPlanningInput): Promise<{ alreadyEnrolled: boolean; committed: CommittedStart | null }>;
@@ -67,32 +67,33 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
 
   if (result.status !== "clear") {
     const parts = topicCodeParts(attemptStart?.topicId);
-    if (attemptStart && parts) {
+    const title = attemptStart && input.topicTitles[attemptStart.topicId]?.trim();
+    if (attemptStart && parts && title) {
       fallback = {
         code: attemptStart.topicId, levelId: attemptStart.levelId, levelName: parts.levelName,
-        title: input.topicTitles[attemptStart.topicId] ?? `${reportGradeLabel(parts.levelName)}, topic ${parts.topic}`,
+        title,
         index: parts.topic, total: null,
       };
     }
 
     try {
       ({ alreadyEnrolled, committed } = await store.state(input));
-      const levelId = committed?.levelId ?? attemptStart?.levelId;
-      // Keep an already saved plan readable when the live catalogue cannot be read.
-      levels = await store.liveLevels().catch(() => []);
-      const level = levels.find((one) => one.levelId === levelId);
-      const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
-      const topic = level?.topics[index];
-      if (level && topic) {
-        fallback = {
-          code: topic.code, title: committed ? topic.title : fallback?.title ?? topic.title, levelId: level.levelId, levelName: level.levelName,
-          index: index + 1, total: level.topics.length,
-        };
-        if (committed) committedTopic = fallback;
-      }
-
-      const requestedStart = committed ?? attemptStart;
       if (!alreadyEnrolled) {
+        const levelId = committed?.levelId ?? attemptStart?.levelId;
+        // Keep an already saved plan readable when the live catalogue cannot be read.
+        levels = await store.liveLevels().catch(() => []);
+        const level = levels.find((one) => one.levelId === levelId);
+        const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
+        const topic = level?.topics[index];
+        if (level && topic) {
+          fallback = {
+            code: topic.code, title: committed ? topic.title : fallback?.title ?? topic.title, levelId: level.levelId, levelName: level.levelName,
+            index: index + 1, total: level.topics.length,
+          };
+          if (committed) committedTopic = fallback;
+        }
+
+        const requestedStart = committed ?? attemptStart;
         const stored = await store.planOnce(input, async () => {
           if (!level || !requestedStart) return null;
           const read = validateSnapshot(await store.snapshot(level.snapshotId));
@@ -104,6 +105,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
           });
         });
         if (stored.status === "ready") plan = stored.plan;
+        if (stored.status === "busy") store.report("report_plan_busy");
         failed = stored.status === "failed";
       }
     } catch {
@@ -117,11 +119,12 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
   }
 
   const start = plan?.start ?? fallback;
+  if (attemptStart && result.status !== "clear" && !alreadyEnrolled && !start) store.report("report_text_missing");
   const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));
   const stillStarts = committed !== null && !committed.fromAttempt;
   const path = reportPath({
     schoolGrade, workingLevelName, start, topicsByLevel,
-    showProjection: !failed && (plan !== null || alreadyEnrolled),
+    showProjection: !alreadyEnrolled && plan !== null,
   });
   const knownStartLevel = start && topicCodeParts(start.code)?.levelName;
   const foundationGrade = !stillStarts && knownStartLevel && workingLevelName

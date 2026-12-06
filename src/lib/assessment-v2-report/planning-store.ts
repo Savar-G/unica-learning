@@ -6,10 +6,10 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
-import type { LiveReportLevel, ReportPlanningInput, ReportPlanningStore } from "./planning";
+import type { LiveReportLevel, ReportPlanningStore } from "./planning";
 import type { ReportStart, ReportTopic, Workbook1Plan } from "./workbook-plan";
 
-const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const isTopic = (value: unknown): value is Record<string, unknown> & ReportTopic => isRecord(value) && isText(value.code) && isText(value.title);
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const optionalText = (value: unknown): value is string | null => value === null || isText(value);
@@ -20,18 +20,17 @@ function isStart(value: unknown): value is ReportStart {
 }
 
 function readPlan(value: unknown): Workbook1Plan | null {
-  if (value === null) return null;
   if (!isRecord(value) || !isText(value.snapshotHash) || !isStart(value.start) || !optionalText(value.region) || !optionalText(value.scenario)
     || !Array.isArray(value.topics) || !value.topics.every(isTopic) || value.topics[0]?.code !== value.start.code || !Array.isArray(value.books)) {
-    throw new Error("v2 report plan: malformed plan");
+    return null;
   }
   const books: Workbook1Plan["books"] = [];
   for (const book of value.books) {
-    if (!isRecord(book) || !Array.isArray(book.sheets) || book.sheets.length === 0) throw new Error("v2 report plan: missing sheets");
+    if (!isRecord(book) || !Array.isArray(book.sheets) || book.sheets.length === 0) return null;
     const sheets: Workbook1Plan["books"][number]["sheets"] = [];
     for (const sheet of book.sheets) {
       if (!isRecord(sheet) || !isText(sheet.sheetId) || !isCount(sheet.attempt) || (sheet.startsDay !== undefined && sheet.startsDay !== true)) {
-        throw new Error("v2 report plan: malformed sheet");
+        return null;
       }
       sheets.push({ sheetId: sheet.sheetId, attempt: sheet.attempt, ...(sheet.startsDay ? { startsDay: true } : {}) });
     }
@@ -41,14 +40,14 @@ function readPlan(value: unknown): Workbook1Plan | null {
     } else if (isRecord(volume) && isCount(volume.days) && (volume.part === 1 || volume.part === 2)) {
       books.push({ sheets, volume: { days: volume.days, part: volume.part } });
     } else {
-      throw new Error("v2 report plan: malformed volume");
+      return null;
     }
   }
-  if (books.length === 0) throw new Error("v2 report plan: missing book");
+  if (books.length === 0) return null;
   return { snapshotHash: value.snapshotHash, start: value.start, region: value.region, scenario: value.scenario, topics: value.topics, books };
 }
 
-async function liveReportLevels(db: Pick<SupabaseClient, "from">, bank: BankStore): Promise<LiveReportLevel[]> {
+async function liveReportLevels(db: SupabaseClient<Database>, bank: BankStore): Promise<LiveReportLevel[]> {
   const live = (await bank.readLevels()).filter(({ status }) => status === "live");
   const latest = await Promise.all(live.map(async (level) => {
     const snapshot = (await bank.readSnapshots(level.id)).at(-1);
@@ -73,66 +72,69 @@ async function liveReportLevels(db: Pick<SupabaseClient, "from">, bank: BankStor
 }
 
 export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: BankStore): ReportPlanningStore {
-  // This adapter owns the additive column until the migration is applied and database.types.ts is regenerated.
-  const attempts: Pick<SupabaseClient, "from"> = db;
-  const table = () => attempts.from("assessment_v2_attempts");
-  const ownedAttempt = ({ attemptId, childId, parentId }: ReportPlanningInput) =>
-    table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
-      .eq("child_id", childId).eq("status", "completed").maybeSingle();
+  const table = () => db.from("assessment_v2_attempts");
   return {
     async state({ childId, parentId, attemptId }) {
-      const [books, access, starts] = await Promise.all([
-        db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
+      const [books, card, access] = await Promise.all([
+        db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).limit(1),
+        // Until checkout records a version, all saved card rows count as legacy enrolment, as in R2.
+        db.from("card_setups").select("id").eq("child_id", childId).eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1),
         childPlanAccess({ parentId, childId }, { db }),
-        db.from("child_bank_state").select("level_id, start_sheet_id").eq("child_id", childId).eq("parent_id", parentId)
-          .not("start_sheet_id", "is", null).neq("level_test_state", "passed").limit(2),
       ]);
-      if (books.error || starts.error || access.reason === "read_failed") throw new Error("v2 report plan: enrolment read");
-      const alreadyEnrolled = books.data.length > 0 || access.open;
-      const [start, extra] = starts.data;
-      if (extra && !alreadyEnrolled) throw new Error("v2 report plan: more than one open start");
-      if (!start?.start_sheet_id) return { alreadyEnrolled, committed: null };
+      if (books.error || card.error || access.reason === "read_failed") throw new Error("v2 report plan: enrolment read");
+      if (books.data.length > 0 || card.data.length > 0 || access.open) return { alreadyEnrolled: true, committed: null };
 
-      const { data, error } = await attempts.from("assessment_v2_attempts").select("committed_start")
-        .eq("id", attemptId).eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
-      if (error && error.code !== "42703") throw new Error("v2 report plan: start decision read");
-      return { alreadyEnrolled, committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data?.committed_start === true } };
+      // level_id is the remaining part of this table's primary key for a single child.
+      const { data: starts, error: startError } = await db.from("child_bank_state").select("level_id, start_sheet_id")
+        .eq("child_id", childId).eq("parent_id", parentId).not("start_sheet_id", "is", null)
+        .neq("level_test_state", "passed").order("created_at").order("level_id").limit(1);
+      if (startError) throw new Error("v2 report plan: start read");
+      const [start] = starts;
+      if (!start?.start_sheet_id) return { alreadyEnrolled: false, committed: null };
+
+      const { data, error } = await table().select("committed_start")
+        .eq("id", attemptId).eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").maybeSingle();
+      if (error || !data) throw new Error("v2 report plan: start decision read");
+      return { alreadyEnrolled: false, committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
     },
-    async planOnce(input, build) {
+    async planOnce({ attemptId, parentId, childId }, build) {
+      const owned = () => table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
+        .eq("child_id", childId).eq("status", "completed").maybeSingle();
       const saved = async () => {
-        const { data, error } = await ownedAttempt(input);
+        const { data, error } = await owned();
         if (error || !data) throw new Error("v2 report plan: read");
-        return readPlan(data.workbook_1_plan);
+        return data.workbook_1_plan;
       };
-      const existing = await saved();
+      const previous = await saved();
+      const existing = readPlan(previous);
       if (existing) return { status: "ready", plan: existing };
+      if (previous !== null) monitorProduct("report_plan_failed");
 
-      const now = Date.now();
-      const claimedAt = new Date(now).toISOString();
-      const expiredBefore = new Date(now - 60_000).toISOString();
-      const { attemptId, parentId, childId } = input;
-      const update = (patch: { workbook_1_plan_claimed_at: string | null; workbook_1_plan?: ReturnType<typeof toJson> }) =>
+      const { data: claimedAt, error } = await db.rpc("claim_report_workbook_1_plan", {
+        p_attempt: attemptId, p_parent: parentId, p_child: childId,
+        ...(previous === null ? {} : { p_previous: previous }),
+      });
+      if (error) throw new Error("v2 report plan: claim");
+
+      const readWinner = async () => {
+        const winner = readPlan(await saved());
+        return winner ? { status: "ready", plan: winner } as const : { status: "busy" } as const;
+      };
+      if (!claimedAt) return readWinner();
+
+      const update = (patch: { workbook_1_plan_claimed_at: null; workbook_1_plan?: ReturnType<typeof toJson> }) =>
         table().update(patch).eq("id", attemptId).eq("parent_id", parentId).eq("child_id", childId)
-          .eq("status", "completed").is("workbook_1_plan", null);
-      const claim = await update({ workbook_1_plan_claimed_at: claimedAt })
-        .or(`workbook_1_plan_claimed_at.is.null,workbook_1_plan_claimed_at.lt.${expiredBefore}`).select("id").maybeSingle();
-      if (claim.error) throw new Error("v2 report plan: claim");
-      if (!claim.data) {
-        const winner = await saved();
-        return winner ? { status: "ready", plan: winner } : { status: "busy" };
-      }
+          .eq("status", "completed").is("workbook_1_plan", null).eq("workbook_1_plan_claimed_at", claimedAt);
       try {
         const plan = await build();
         if (!plan) return { status: "failed" };
-        const write = await update({ workbook_1_plan: toJson(plan), workbook_1_plan_claimed_at: null })
-          .eq("workbook_1_plan_claimed_at", claimedAt).select("id").maybeSingle();
+        const write = await update({ workbook_1_plan: toJson(plan), workbook_1_plan_claimed_at: null }).select("id").maybeSingle();
         if (write.error) throw new Error("v2 report plan: write");
         if (write.data) return { status: "ready", plan };
-        const winner = await saved();
-        return winner ? { status: "ready", plan: winner } : { status: "busy" };
+        return readWinner();
       } finally {
-        // Also release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
-        await update({ workbook_1_plan_claimed_at: null }).eq("workbook_1_plan_claimed_at", claimedAt);
+        // Release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
+        await update({ workbook_1_plan_claimed_at: null });
       }
     },
     liveLevels: () => liveReportLevels(db, bank),

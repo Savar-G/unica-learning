@@ -10,7 +10,8 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, supabaseV2ChildReader } = await import("./server");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
+const { supabaseV2ChildReader } = await import("./child-reader");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
@@ -20,7 +21,7 @@ const { memoryAssessmentV2Store } = await import("@/lib/assessment-v2-attempt/me
 const { readLadder } = await import("@/lib/workbook-v2-bank/ladder-reader");
 type V2ReportInput = import("./view").V2ReportInput;
 type V2ReportView = import("./view").V2ReportView;
-type V2ReportChild = import("./server").V2ReportChild;
+type V2ReportChild = import("./child-reader").V2ReportChild;
 type AttemptV2Flags = import("@/lib/assessment-v2-attempt/types").AttemptV2Flags;
 
 const LEVELS = ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "Calc 1", "Calc 2"].map((name) => ({ levelId: `lvl-${name}`, levelName: name }));
@@ -61,7 +62,7 @@ const textsOf = (view: V2ReportView): string[] => [
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
   ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
-];
+].filter((text) => text !== null);
 const visibleText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
 function expectPlain(texts: readonly string[]) {
@@ -96,9 +97,12 @@ describe("v2ReportView", () => {
   });
 
   it("names Calc 2 as a level, never as Level Calc 2", () => {
-    const view = v2ReportView(input({ result: result("placed", { start: { levelId: "lvl-Calc 2", topicId: "Calc 2-5" } }) }));
+    const view = v2ReportView(input({
+      result: result("placed", { start: ref("Calc 2", 5) }),
+      topicTitles: { "Calc 2-5": "Integrating by parts" },
+    }));
     expect(view.workingLevelLabel).toBe("Calc 2");
-    expect(view.startTopicLabel).toBe("Calc 2, topic 5");
+    expect(view.startTopicLabel).toBe("Integrating by parts");
     expect(textsOf(view).join(" ")).not.toContain("Level Calc");
   });
 
@@ -146,10 +150,16 @@ describe("v2ReportView", () => {
     expectPlain(textsOf(view));
   });
 
-  it("falls back to a plain topic name when a snapshot gave no title", () => {
-    const view = v2ReportView(input({ topicTitles: {}, result: result("placed", { gapTopics: [{ ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] }) }));
-    expect(view.startTopicLabel).toBe("Level 4, topic 7");
-    expect(view.gaps[0]).toEqual({ title: "Level 3, topic 12", levelLabel: "Level 3", reason: "An earlier skill that helps with Level 4, topic 7." });
+  it.each([null, "Equal groups"])("omits sentences that need a missing topic title (%j)", (gapTitle) => {
+    const reportMissing = vi.fn();
+    const view = v2ReportView(input({
+      topicTitles: gapTitle === null ? {} : { "3-12": gapTitle },
+      result: result("placed", { gapTopics: [{ ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] }),
+    }), reportMissing);
+    expect(view).toMatchObject({ status: "placed", workingLevelLabel: "Level 4", startTopicLabel: null, whereText: null });
+    expect(view.gaps).toEqual(gapTitle ? [{ title: gapTitle, levelLabel: "Level 3", reason: null }] : []);
+    if (gapTitle === null) expect(view.gapsNote).toBeNull();
+    expect(reportMissing).toHaveBeenCalledTimes(1);
   });
 
   it("shows every level state in a parent's words, and folds runs of skipped or untested levels", () => {
@@ -232,7 +242,7 @@ describe("the overall sentence (P7)", () => {
       const view = v2ReportView(input({ childName, reportOnly: true, result: result(status) }));
       expect(view.childName).toBe(name);
       expect(view.headline).toBe(status === "clear" ? `${Who} cleared the top of this math test.` : `Level 4 looks like the right place for ${who} to start.`);
-      expect(view.whereText.startsWith(`${Who} `)).toBe(true);
+      expect(view.whereText?.startsWith(`${Who} `)).toBe(true);
       expect(view.reportOnlyNote).toBe(`This check-in is for your records and does not change ${who}'s current workbook plan.`);
       if (status === "early-sign") expect(view.earlySignNote).toContain(`as ${who} works through the first pages`);
       if (status !== "clear") expect(view.subline).toContain(`${who}'s school grade`);
