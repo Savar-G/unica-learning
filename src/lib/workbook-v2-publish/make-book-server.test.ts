@@ -126,6 +126,7 @@ describe("the workbook start store", () => {
   it.each<[string, Row]>([
     ["a half-written decision", { id: "x", committed_start: true, start_outcome: null }],
     ["an unknown outcome", { id: "x", committed_start: false, start_outcome: "moved" }],
+    ["an inconsistent decision", { id: "x", committed_start: true, start_outcome: "has-start" }],
   ])("throws on %s", async (_name, row) => {
     await expect(workbookStartStore(fakeDb({ assessment_v2_attempts: [row] })).decision("x")).rejects.toThrow();
   });

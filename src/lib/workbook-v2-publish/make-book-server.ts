@@ -187,8 +187,9 @@ const isRow = (value: unknown): value is Record<string, unknown> => typeof value
 /** The stored start decision of an attempt row; a half-written or unknown one is a broken contract and throws. */
 function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
   if (committed === null && outcome === null) return null;
-  if (typeof committed !== "boolean") throw new Error("workbook start: the stored decision is malformed");
-  return { committed, outcome: oneOf<StartOutcome>(START_OUTCOMES, String(outcome), "start outcome") };
+  const decision = oneOf<StartOutcome>(START_OUTCOMES, String(outcome), "start outcome");
+  if (committed !== (decision === "written")) throw new Error("workbook start: the stored decision is malformed");
+  return { committed, outcome: decision };
 }
 
 /**

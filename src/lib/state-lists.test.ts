@@ -25,7 +25,7 @@ import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
 import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
-import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
+import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SHEET_COMMENT_SIDES, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
 import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
@@ -86,6 +86,9 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-242: reviews and snapshots of the bank (migration 20261127205833_bank_freeze_snapshots).
   { name: "REVIEW_KINDS", list: REVIEW_KINDS, table: "bank_reviews", column: "item_kind" },
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
+  { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_sheet_decisions", column: "decision" },
+  // UNI-268: the side a sheet review comment names (migration 20261205230126_bank_sheet_review).
+  { name: "SHEET_COMMENT_SIDES", list: SHEET_COMMENT_SIDES, table: "bank_sheet_comments", column: "side" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
