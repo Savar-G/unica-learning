@@ -39,6 +39,38 @@ Set the key in Vercel (Production) and in `.env.local`.
 - "How far they get": visits, then tabs that opened `/start`, then families: accounts, tests started, tests finished. A step can pass the one above it for the same reason.
 - Browser "Instagram app" and "Facebook app": a link opened inside the app (ads open there).
 
+## Report reading events
+
+The placement report (`account/report/[id]`) sends reading events through `track()`, so they exist only for visitors who accepted analytics. They are a sample, not a count. Rules live in `src/lib/report-reading.ts`; the browser listeners in `src/lib/use-report-reading.ts`.
+
+| Event | Props | When |
+|---|---|---|
+| `report_section_seen` | `section` | A section was at least 10% in view (or 40% of the screen height), once per page view |
+| `report_section_opened` | `section` = `question`, `every-topic`, `full-results` or `workbook-viewer` | A parent opened it (a click on the summary or opener), once per opener per page view. Opening every section for print does not count |
+| `report_scroll_depth` | `depth` = 25, 50, 75, 100 | The share of the report scrolled into view, each depth once |
+| `report_time_on_page` | `seconds` | Visible seconds, sent when the page hides, at most 600 in all |
+| `report_print_requested` | none | The browser's `beforeprint` event (the menu, the browser menu or Ctrl/Cmd+P) |
+| `report_retake_clicked` | none | A click on an element marked `data-report-retake` |
+
+Every event also carries `status` (`placed`, `early-sign` or `clear`) and `report_key` (a random id per report, never the report id; sent once the page is given one). Sections are marked `data-report-section`, openers `data-report-open`. No name, grade, email or answer travels with them (`sanitizeProps` in `analytics.ts` is the allowlist).
+
+High intent in the sample is a section opened, or scroll past 75%, or 60 seconds or more (`HIGH_INTENT` in `report-reading.ts`). To read it per status, save this as a PostHog insight:
+
+```sql
+SELECT status, count() AS readers, countIf(opened > 0 OR depth >= 75 OR seconds >= 60) AS high_intent
+FROM (
+  SELECT coalesce(properties.report_key, distinct_id) AS reader, any(properties.status) AS status,
+    countIf(event = 'report_section_opened') AS opened,
+    maxIf(toFloat(properties.depth), event = 'report_scroll_depth') AS depth,
+    sumIf(toFloat(properties.seconds), event = 'report_time_on_page') AS seconds
+  FROM events
+  WHERE event IN ('report_section_opened', 'report_scroll_depth', 'report_time_on_page', 'report_section_seen')
+    AND timestamp > now() - INTERVAL 30 DAY
+  GROUP BY reader
+)
+GROUP BY status
+```
+
 ## Privacy
 
 The privacy page (`/privacy`) describes this count in plain words. Change both together.
