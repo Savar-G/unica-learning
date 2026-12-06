@@ -27,10 +27,15 @@ const { afterResponse, requestHeaders, keyFor, recordEvent } = vi.hoisted(() => 
 vi.mock("next/server", () => ({ after: afterResponse }));
 vi.mock("next/headers", () => ({ headers: requestHeaders }));
 vi.mock("@/lib/report-events-server", () => ({ reportEventKey: keyFor, recordReportEvent: recordEvent }));
+const { loadPreview, previewRequestable, queuePreview } = vi.hoisted(() => ({
+  loadPreview: vi.fn<() => Promise<null>>(),
+  previewRequestable: vi.fn<() => Promise<boolean>>(),
+  queuePreview: vi.fn<() => Promise<void>>(),
+}));
 vi.mock("@/lib/assessment-v2-report/preview-server", () => ({
-  workbookPreviewFor: async () => null,
-  previewRequestable: async () => false,
-  queueWorkbookPreview: async () => undefined,
+  workbookPreviewFor: loadPreview,
+  previewRequestable,
+  queueWorkbookPreview: queuePreview,
 }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -55,6 +60,12 @@ vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => s
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
 const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
+const reportRushState = vi.hoisted(() => vi.fn<typeof import("@/lib/assessment-v2-report/rush-server").reportRushState>());
+vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
+  ...await original<typeof import("@/lib/assessment-v2-report/rush-server")>(),
+  reportRushState,
+}));
+vi.mock("./rush-actions", () => ({ acknowledgeRushedReport: async () => {}, startReportRetake: async () => {} }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
@@ -86,6 +97,7 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
@@ -103,6 +115,9 @@ beforeEach(() => {
   requestHeaders.mockReset().mockResolvedValue(new Headers());
   keyFor.mockReset().mockResolvedValue(null);
   recordEvent.mockReset().mockResolvedValue(true);
+  loadPreview.mockReset().mockResolvedValue(null);
+  previewRequestable.mockReset().mockResolvedValue(false);
+  queuePreview.mockReset().mockResolvedValue(undefined);
 });
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
@@ -406,6 +421,7 @@ describe("a v2 attempt id", () => {
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
       rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
+      workingLevel: status === "clear" ? null : "l4",
       gapTopics: [{ levelId: "l4", topicId: "4-1", source: "hole" as const }], levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [], levels: [], answers: [],
     };
     const view = v2ReportView({
@@ -450,6 +466,70 @@ describe("a v2 attempt id", () => {
       await afterResponse.mock.calls[0]?.[0]();
       expect(recordEvent).toHaveBeenCalledWith(expect.anything(), "p1", REPORT_KEY, "report_viewed");
     }
+  });
+
+  it.each([
+    [true, true, true], [false, true, false], [true, false, false],
+  ])("rush card requires the flag (%s) and test-family membership (%s)", async (flag, testAccount, gated) => {
+    vi.stubEnv("REPORT_V2_ENABLED", flag ? "on" : "off");
+    state.adminAvailable = true;
+    state.testAccount = testAccount;
+    reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen: false }, rushed: true });
+    const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    if (gated) {
+      expect(reportRushState).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
+      expect(loadV2).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID, undefined, { plan: false });
+      expect(output).toContain("Retake the test");
+      expect(output).not.toContain('id="rpt-next"');
+    } else {
+      expect(reportRushState).not.toHaveBeenCalled();
+      expect(output).not.toContain("Retake the test");
+      expect(output).toContain('id="rpt-next"');
+    }
+  });
+
+  it.each([
+    { seen: false, prefetch: false, card: true, tracks: false },
+    { seen: true, prefetch: true, card: true, tracks: false },
+    { seen: true, prefetch: false, card: false, tracks: false },
+    { seen: true, prefetch: false, card: true, tracks: true },
+  ])("tracks a rushed report only after acknowledgment on a requested redesigned card (%o)", async ({ seen, prefetch, card, tracks }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.adminAvailable = true;
+    state.testAccount = true;
+    keyFor.mockResolvedValue(REPORT_KEY);
+    requestHeaders.mockResolvedValue(new Headers(prefetch ? { "next-router-prefetch": "1" } : {}));
+    reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen }, rushed: true });
+    const html = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, card);
+    expect(html.includes("See this result anyway")).toBe(!seen);
+    expect(requestHeaders).toHaveBeenCalledTimes(seen && card ? 1 : 0);
+    expect(keyFor).toHaveBeenCalledTimes(tracks ? 1 : 0);
+    expect(afterResponse).toHaveBeenCalledTimes(tracks ? 1 : 0);
+    if (tracks) {
+      expect(requestHeaders.mock.invocationCallOrder[0]).toBeLessThan(keyFor.mock.invocationCallOrder[0]);
+      await afterResponse.mock.calls[0]?.[0]();
+      expect(recordEvent).toHaveBeenCalledWith(expect.anything(), "p1", REPORT_KEY, "report_viewed");
+    }
+  });
+
+  it("still requests an eligible Workbook 1 preview for a normal redesigned card and skips it behind the rush gate", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    previewRequestable.mockResolvedValue(true);
+    const region = { country: "CA", province: "BC" };
+    reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen: false }, rushed: true });
+    await v2Report("placed", region, "British Columbia", "Sam", false, true);
+    expect(loadPreview).not.toHaveBeenCalled();
+    expect(previewRequestable).not.toHaveBeenCalled();
+    expect(afterResponse).not.toHaveBeenCalled();
+
+    reportRushState.mockResolvedValue({ state: null, rushed: false });
+    await v2Report("placed", region, "British Columbia", "Sam", false, true);
+    expect(loadPreview).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID, null);
+    expect(previewRequestable).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
+    expect(afterResponse).toHaveBeenCalledTimes(1);
+    await afterResponse.mock.calls[0]?.[0]();
+    expect(queuePreview).toHaveBeenCalledExactlyOnceWith("p1", ID);
   });
 
   it("uses the existing checkout step when a redesigned report returns from a cancelled card setup", async () => {
