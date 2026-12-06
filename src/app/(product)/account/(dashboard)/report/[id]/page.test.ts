@@ -429,6 +429,39 @@ describe("a v2 attempt id", () => {
     expect(output).toContain(`id="${location.hash.slice(1)}"`);
   });
 
+  it.each(["eligible", "saved", "redirect", "not_found", null])("uses checkout's %s decision for the redesigned Start plan", async (status) => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    const loaded = await loadV2(null, "p1", ID);
+    if (loaded.status !== "found") throw new Error("Missing report fixture.");
+    const { reportCardView } = await import("@/lib/assessment-v2-report/card-view");
+    const card = reportCardView({
+      attempt: {
+        grade: 4, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: {},
+        result: { rulesVersion: "r", status: "placed", start: null, workingLevel: "l4", cutStep: null,
+          rootCauseStatus: "not-checked", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [] },
+      },
+      planning: {
+        enrolment: "none", workbook1: null, plan: null, liveSnapshotMatches: false,
+        path: { workingGrade: "Grade 4", goal: null, months: null, stretchTopics: null, stopsAt: null, steps: [], towardGoal: [], afterGoal: [] },
+      },
+      childName: "Sam", regionLabel: "British Columbia", dateLabel: "December 4, 2026", schoolGrade: "Grade 4",
+      dashboardHref: "/account", startPlanHref: `/account/report/${ID}?step=plan#rpt-next`, callHref: "", questions: new Map(),
+    });
+    if (!card) throw new Error("Missing redesigned card fixture.");
+    state.checkout = status ? { status, reportId: ID } : null;
+    loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card } });
+    const out = await open();
+    expect(out).toContain("Sam&#x27;s math report");
+    expect(out.includes("Start Sam&#x27;s plan")).toBe(status === "eligible");
+
+    loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card, regionKnown: false } });
+    const unknown = await open();
+    expect(unknown).toContain("Choose where Sam lives.");
+    expect(unknown).not.toContain("Start Sam&#x27;s plan");
+  });
+
   it("names a child with no first name \"your child\" on the card step", async () => {
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", null);
     expect(out).toContain('id="rpt-next"');

@@ -239,6 +239,12 @@ type Functions = {
     Returns: Json;
   };
   // Remove these signatures after the UNI-373 migration and db:types.
+  due_report_v2_results_emails: {
+    Args: Record<PropertyKey, never>; Returns: { attempt_id: string; parent_id: string; child_id: string }[];
+  };
+  admit_report_v2_results_email: {
+    Args: { p_attempt: string; p_parent: string; p_child: string; p_claimed_at: string; p_retake_available?: boolean }; Returns: string;
+  };
   claim_report_v2_results_email: {
     Args: { p_attempt: string; p_parent: string; p_child: string }; Returns: string | null;
   };

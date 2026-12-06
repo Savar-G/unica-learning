@@ -1,20 +1,77 @@
--- A results message is claimed once for its owned, finished Assessment v2 attempt.
--- A transport refusal releases the claim; an unknown outcome keeps it held.
+-- A preparation claim expires. Once admitted to transport, an unresolved send stays held.
 alter table public.assessment_v2_attempts
   add column results_email_claimed_at timestamptz,
+  add column results_email_started_at timestamptz,
+  add column results_email_retry_at timestamptz,
+  add column results_email_attempts smallint not null default 0,
   add column results_email_id text;
+
+create index assessment_v2_results_email_due_idx
+  on public.assessment_v2_attempts (greatest(completed_at, claimed_at), id)
+  where status = 'completed' and parent_id is not null and child_id is not null
+    and results_email_id is null and results_email_started_at is null;
+
+create function public.report_v2_results_email_is_due(a public.assessment_v2_attempts, at_time timestamptz)
+returns boolean
+language sql stable set search_path = ''
+as $$
+  select a.status = 'completed' and a.child_id is not null
+    and greatest(a.completed_at, a.claimed_at) > at_time - interval '48 hours'
+    and a.results_email_attempts < 6 and a.results_email_id is null and a.results_email_started_at is null
+    and (a.results_email_retry_at is null or a.results_email_retry_at <= at_time)
+    and (a.results_email_claimed_at is null or a.results_email_claimed_at <= at_time - interval '2 minutes')
+    and exists (select 1 from public.test_accounts t where t.parent_id = a.parent_id)
+    and exists (select 1 from public.parents p where p.id = a.parent_id and p.deletion_requested_at is null);
+$$;
+
+create function public.due_report_v2_results_emails()
+returns table(attempt_id uuid, parent_id uuid, child_id uuid)
+language sql stable security definer set search_path = ''
+as $$
+  select a.id, a.parent_id, a.child_id
+    from public.assessment_v2_attempts a
+    where a.status = 'completed' and a.parent_id is not null and a.child_id is not null
+      and a.results_email_id is null and a.results_email_started_at is null
+      and greatest(a.completed_at, a.claimed_at) > statement_timestamp() - interval '48 hours'
+      and public.report_v2_results_email_is_due(a, statement_timestamp())
+    order by greatest(a.completed_at, a.claimed_at), a.id
+    limit 4;
+$$;
 
 create function public.claim_report_v2_results_email(p_attempt uuid, p_parent uuid, p_child uuid)
 returns timestamptz
 language sql security definer set search_path = ''
 as $$
   update public.assessment_v2_attempts a
-    set results_email_claimed_at = statement_timestamp()
+    set results_email_claimed_at = statement_timestamp(), results_email_attempts = a.results_email_attempts + 1
     where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child
-      and a.status = 'completed' and a.results_email_claimed_at is null and a.results_email_id is null
-      and exists (select 1 from public.test_accounts t where t.parent_id = p_parent)
-      and exists (select 1 from public.parents p where p.id = p_parent and p.deletion_requested_at is null)
+      and public.report_v2_results_email_is_due(a, statement_timestamp())
     returning a.results_email_claimed_at;
+$$;
+
+create function public.admit_report_v2_results_email(
+  p_attempt uuid, p_parent uuid, p_child uuid, p_claimed_at timestamptz, p_retake_available boolean default null
+)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  available jsonb;
+begin
+  if p_retake_available is not null then
+    available := public.report_retake_status(p_parent, p_attempt)->'available';
+    if jsonb_typeof(available) is distinct from 'boolean' then return 'denied'; end if;
+    if available <> to_jsonb(p_retake_available) then return 'retake_changed'; end if;
+  end if;
+
+  update public.assessment_v2_attempts a set results_email_started_at = statement_timestamp()
+    where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
+      and a.results_email_claimed_at = p_claimed_at and a.results_email_id is null and a.results_email_started_at is null
+      and p_claimed_at > statement_timestamp() - interval '2 minutes'
+      and exists (select 1 from public.test_accounts t where t.parent_id = p_parent)
+      and exists (select 1 from public.parents p where p.id = p_parent and p.deletion_requested_at is null);
+  return case when found then 'admitted' else 'denied' end;
+end;
 $$;
 
 create function public.settle_report_v2_results_email(
@@ -26,15 +83,22 @@ as $$
   with settled as (
     update public.assessment_v2_attempts a
       set results_email_claimed_at = case when p_email_id is null then null else a.results_email_claimed_at end,
+          results_email_started_at = case when p_email_id is null then null else a.results_email_started_at end,
+          results_email_retry_at = case when p_email_id is null then statement_timestamp() + interval '10 minutes' else null end,
           results_email_id = p_email_id
       where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
         and a.results_email_claimed_at = p_claimed_at and a.results_email_id is null
+        and (p_email_id is null or a.results_email_started_at is not null)
       returning a.id
   )
   select exists (select 1 from settled);
 $$;
 
-revoke all on function public.claim_report_v2_results_email(uuid, uuid, uuid),
+revoke all on function public.report_v2_results_email_is_due(public.assessment_v2_attempts, timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function public.due_report_v2_results_emails(), public.claim_report_v2_results_email(uuid, uuid, uuid),
+  public.admit_report_v2_results_email(uuid, uuid, uuid, timestamptz, boolean),
   public.settle_report_v2_results_email(uuid, uuid, uuid, timestamptz, text) from public, anon, authenticated;
-grant execute on function public.claim_report_v2_results_email(uuid, uuid, uuid),
+grant execute on function public.due_report_v2_results_emails(), public.claim_report_v2_results_email(uuid, uuid, uuid),
+  public.admit_report_v2_results_email(uuid, uuid, uuid, timestamptz, boolean),
   public.settle_report_v2_results_email(uuid, uuid, uuid, timestamptz, text) to service_role;
