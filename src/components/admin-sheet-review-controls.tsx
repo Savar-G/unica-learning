@@ -100,8 +100,9 @@ function sessionKeys(fallback: KeyStore): KeyStore {
 /**
  * `inputs` is the hash of the pages shown and `engine` the engine version that drew them: the server refuses the decision when the pages have changed since. Approve
  * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The same decision
- * sent again before it is saved keeps its request key, also after a reload (requestKeyFor), so a retry after a lost
- * answer stores one decision.
+ * sent again before it is saved keeps its request key (requestKeyFor), so a retry after a lost answer stores one
+ * decision. The key outlives a reload only when the browser allows sessionStorage; without it, a reload makes a new key,
+ * and a retry after the reload can add the same decision to the history a second time.
  */
 export function DecisionForm({ sheetId, revision, inputs, engine, canApprove }: { sheetId: string; revision: number; inputs: string; engine: string; canApprove: boolean }) {
   const { post, waiting, error } = useReviewPost(sheetId);
