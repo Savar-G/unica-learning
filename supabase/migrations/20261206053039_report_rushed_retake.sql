@@ -1,3 +1,8 @@
+-- UNI-372. Bound locks on the active assessment table during this additive migration.
+set local lock_timeout = '2s';
+set local statement_timeout = '15s';
+set local transaction_timeout = '20s';
+
 alter table public.assessment_v2_attempts
   add column retake_of uuid references public.assessment_v2_attempts(id) on delete cascade,
   add column rushed_seen_at timestamptz;

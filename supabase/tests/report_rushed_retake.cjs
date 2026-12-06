@@ -99,7 +99,6 @@ async function run() {
     await db.query("lock table public.assessment_v2_attempts in access share mode");
     await second.query("begin");
     try {
-      await second.query("set local lock_timeout = '100ms'; set local statement_timeout = '5s'; set local transaction_timeout = '6s'");
       await assert.rejects(second.query(retakeMigration), { code: "55P03" });
     } finally {
       await second.query("rollback");
@@ -113,7 +112,6 @@ async function run() {
   assert.equal(await value("select to_regclass('public.assessment_v2_one_open_or_finished_retake') as value"), null);
   assert.equal(await value("select to_regprocedure('public.report_retake_status(uuid,uuid)') as value"), null);
   await db.query("begin");
-  await db.query("set local lock_timeout = '2s'; set local statement_timeout = '15s'; set local transaction_timeout = '20s'");
   await db.query(retakeMigration);
   await db.query("commit");
   console.log("PASS bounded R10 DDL rolls back while attempts are in use and applies atomically after release");
