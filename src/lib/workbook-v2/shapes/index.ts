@@ -4,6 +4,7 @@ import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-bor
 import { lcmThree } from "./lcm-three";
 import { complexImaginaryProduct } from "./complex-imaginary-product";
 import { complexOperations } from "./complex-operations";
+import { symmetricRoots } from "./symmetric-roots";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
@@ -237,4 +238,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quadraticSolve,
   complexImaginaryProduct,
   complexOperations,
+  symmetricRoots,
 ]);
