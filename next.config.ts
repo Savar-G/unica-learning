@@ -22,7 +22,7 @@ const CHROMIUM_FILES = [
 // in both lists gets both sets of files.
 const WORKBOOK_V2_ROUTES = [
   "/api/workbook-v2-publish", "/api/workbook-v2-book-checks", "/api/admin/children/[id]/workbook-runs", "/api/next-book-prepare",
-  "/api/admin/bank-check",
+  "/api/admin/bank-check", "/api/report-preview/[id]/run",
 ];
 
 const nextConfig: NextConfig = {

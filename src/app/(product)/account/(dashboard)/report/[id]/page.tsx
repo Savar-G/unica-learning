@@ -22,6 +22,7 @@ import { PlacementReportCard } from "@/components/report-v2-card";
 import { V2ReportCard } from "@/components/report-v2";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -124,13 +125,17 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (v2.status === "not_found") notFound();
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
   const notice = words && <ReportRushNotice words={words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
+  const card = v2.status === "found" ? v2.report.card : undefined;
+  const preview = admin && card && v2.status === "found"
+    ? await workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null;
+  if (card && !preview) after(() => queueWorkbookPreview(parent, id));
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {notice}
       {!words?.gate && (v2.status === "found"
         ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} />
+          ? <PlacementReportCard view={v2.report.card} previewPages={preview} />
           : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>)}
     </SupportPage>
