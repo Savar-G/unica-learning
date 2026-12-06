@@ -17,7 +17,15 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-r
   notFound: () => { throw new Error("NOT FOUND"); },
   redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); },
 }));
-vi.mock("next/server", () => ({ after: () => undefined }));
+const { afterResponse, requestHeaders, reportEvent, eventKey } = vi.hoisted(() => ({
+  afterResponse: vi.fn(),
+  requestHeaders: vi.fn(() => new Headers()),
+  reportEvent: vi.fn(),
+  eventKey: vi.fn<() => Promise<string | null>>(async () => null),
+}));
+vi.mock("next/server", () => ({ after: afterResponse }));
+vi.mock("next/headers", () => ({ headers: requestHeaders }));
+vi.mock("@/lib/report-events-server", () => ({ reportEventKey: eventKey, recordReportEvent: reportEvent }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const state = vi.hoisted(() => ({
@@ -26,12 +34,15 @@ const state = vi.hoisted(() => ({
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
   offer: { monthly: 79.99, window: "new" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
+  checkout: null as { status: string; reportId?: string } | null,
   joined: false,
   testAccount: false,
+  rush: { state: null, rushed: false } as { state: { latest: string; openId: string | null; available: boolean; seen: boolean } | null; rushed: boolean },
 }));
-const { planOffer, firstPages } = vi.hoisted(() => ({
+const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
   firstPages: vi.fn<() => Promise<import("@/components/report-first-pages").FirstPagesView["pages"] | null>>(async () => null),
+  checkoutRpc: vi.fn(async () => ({ data: state.checkout, error: null })),
 }));
 vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffer }));
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
@@ -39,14 +50,16 @@ vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => s
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
 const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
+vi.mock("@/lib/assessment-v2-report/rush-server", async (importOriginal) => ({ ...await importOriginal<object>(), reportRushState: async () => state.rush }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.testAccount ? {
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { parent_id: "p1" } }) }) }) }),
+  adminClient: () => state.testAccount || state.checkout ? {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
+    rpc: async (name: string) => name === "report_checkout_status" ? checkoutRpc() : { data: null, error: null },
   } : null,
   parentId: async () => "p1",
   sessionClient: async () => ({
@@ -70,6 +83,11 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  afterResponse.mockClear();
+  reportEvent.mockClear();
+  requestHeaders.mockReset().mockImplementation(() => new Headers());
+  eventKey.mockReset().mockResolvedValue(null);
+  checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
@@ -80,8 +98,10 @@ beforeEach(() => {
   state.retake = null;
   state.offer = { monthly: 79.99, window: "new" };
   state.saved = false;
+  state.checkout = null;
   state.joined = false;
   state.testAccount = false;
+  state.rush = { state: null, rushed: false };
 });
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
@@ -392,14 +412,18 @@ describe("a v2 attempt id", () => {
       result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
-    // regionKnown by the loader's rule (server.ts): the purchase step's region evidence, apart from the purchase step.
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null } });
+    const purchase = attemptPurchase({ result, reportOnly }, region);
+    state.checkout = purchase.kind === "purchase" ? { status: state.saved ? "saved" : "eligible" } : { status: "redirect", reportId: ID };
+    loadV2.mockResolvedValue({ status: "found", report: {
+      view, childId: CHILD, attemptId: ID, purchase, province: region.province, regionKnown: purchaseCurrency(region) !== null,
+    } });
     return open();
   }
 
   it("uses the existing checkout step when a redesigned report returns from a cancelled card setup", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     state.testAccount = true;
+    state.checkout = { status: "eligible" };
     await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
     loadV2.mockClear();
     const nextActions = vi.spyOn(await import("@/components/report-next"), "ReportNextActions");
@@ -408,6 +432,64 @@ describe("a v2 attempt id", () => {
     expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID);
     expect(nextActions.mock.calls[0]?.[0].start.cancelled).toBe(true);
     expect(output).toContain(`id="${location.hash.slice(1)}"`);
+  });
+
+  it.each(["eligible", "saved", "redirect", "not_found", null])("uses checkout's %s decision for the redesigned Start plan", async (status) => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    const loaded = await loadV2(null, "p1", ID);
+    if (loaded.status !== "found") throw new Error("Missing report fixture.");
+    const { reportCardView } = await import("@/lib/assessment-v2-report/card-view");
+    const card = reportCardView({
+      attempt: {
+        grade: 4, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: {},
+        result: { rulesVersion: "r", status: "placed", start: null, workingLevel: "l4", cutStep: null,
+          rootCauseStatus: "not-checked", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [] },
+      },
+      planning: {
+        enrolment: "none", workbook1: null, plan: null, liveSnapshotMatches: false,
+        path: { workingGrade: "Grade 4", goal: null, months: null, stretchTopics: null, stopsAt: null, steps: [], towardGoal: [], afterGoal: [] },
+      },
+      childName: "Sam", regionLabel: "British Columbia", dateLabel: "December 4, 2026", schoolGrade: "Grade 4",
+      dashboardHref: "/account", startPlanHref: `/account/report/${ID}?step=plan#rpt-next`, callHref: "", questions: new Map(),
+    });
+    if (!card) throw new Error("Missing redesigned card fixture.");
+    state.checkout = status ? { status, reportId: ID } : null;
+    state.saved = status === "saved";
+    loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card } });
+    const out = await open();
+    expect(out).toContain("Sam&#x27;s math report");
+    expect(out.includes("Start Sam&#x27;s plan")).toBe(status === "eligible");
+    // A saved card shows its confirmation and a way on, before the workbook is delivered.
+    expect(out.includes("Card saved")).toBe(status === "saved");
+    expect(out.includes("Go to Sam&#x27;s dashboard")).toBe(status === "saved");
+
+    loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card, regionKnown: false } });
+    const unknown = await open();
+    expect(unknown).toContain("Choose where Sam lives.");
+    expect(unknown).not.toContain("Start Sam&#x27;s plan");
+  });
+
+  it("plans nothing for a rushed attempt behind the retake card", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    state.report = null;
+    state.rush = { state: { latest: ID, openId: null, available: true, seen: false }, rushed: true };
+    const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
+    const view = v2ReportView({
+      attemptId: ID, childName: "Sam", grade: 4, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
+      levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
+    });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC", regionKnown: true } });
+    const out = await open();
+    expect(out).toContain("Retake the test");
+    // The notice takes the report's own layout, not the bare page.
+    expect(out.indexOf('class="report-v2-card"')).toBeGreaterThan(-1);
+    expect(out.indexOf('class="report-v2-card"')).toBeLessThan(out.indexOf("Retake the test"));
+    expect(loadV2).toHaveBeenCalledTimes(1);
+    expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID, undefined, { plan: false });
   });
 
   it("names a child with no first name \"your child\" on the card step", async () => {
@@ -439,8 +521,39 @@ describe("a v2 attempt id", () => {
     expect(out).toContain('id="child-region-' + CHILD + '-country"');
     expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
     expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(planOffer).not.toHaveBeenCalled();
     const named = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
     expect(named).toContain("<dt>Region</dt><dd>British Columbia</dd>");
+  });
+
+  it("loads the plan offer while checkout eligibility is still pending for a candidate card page", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof checkoutRpc>>>();
+    checkoutRpc.mockReturnValueOnce(pending.promise);
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    try {
+      await vi.waitFor(() => expect(planOffer).toHaveBeenCalledWith("p1", CHILD));
+      expect(checkoutRpc).toHaveBeenCalledTimes(1);
+    } finally {
+      pending.resolve({ data: { status: "eligible" }, error: null });
+    }
+    expect(await rendered).toContain("Start Sam&#x27;s plan");
+  });
+
+  it("renders a checkout denial while the speculative offer is pending, even if the offer later rejects", async () => {
+    const offer = Promise.withResolvers<Awaited<ReturnType<typeof planOffer>>>();
+    planOffer.mockReturnValueOnce(offer.promise);
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    const settled = vi.fn();
+    void rendered.then(settled, settled);
+    try {
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledWith(expect.any(String)));
+      expect(planOffer).toHaveBeenCalledWith("p1", CHILD);
+      expect(await rendered).not.toContain("Start Sam&#x27;s plan");
+    } finally {
+      offer.reject(new Error("Offer read failed"));
+    }
   });
 
   // UNI-346: the region form shows whenever the child's region is not known, apart from the purchase step: every result
@@ -468,6 +581,45 @@ describe("a v2 attempt id", () => {
     expect(out).not.toContain("Checking your card");
   });
 
+  it("does not trust a prefetched saved card when checkout reports the child eligible", async () => {
+    state.saved = true;
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "eligible" }, error: null });
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("Checking your card");
+    expect(out).not.toContain("Card saved");
+  });
+
+  it("offers a retry, and no plan step, when the checkout status read fails", async () => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("We could not check your plan options right now.");
+    expect(out).toContain(`href="/account/report/${ID}">Try again</a>`);
+    expect(out).not.toMatch(/Start Kai|Card saved|Join the waitlist/);
+    // A conclusive refusal still shows nothing.
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const refused = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(refused).not.toContain("Try again");
+  });
+
+  it("uses the opaque key for the call and records a signed-in view after the report response", async () => {
+    const key = "33333333-3333-4333-8333-333333333333";
+    eventKey.mockResolvedValue(key);
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(out).toContain(`href="/r/call?key=${key}"`);
+    expect(reportEvent).not.toHaveBeenCalled();
+    expect(afterResponse).toHaveBeenCalledTimes(1);
+    const work = afterResponse.mock.calls[0][0];
+    await work();
+    expect(reportEvent).toHaveBeenCalledWith(expect.anything(), "p1", key, "report_viewed");
+  });
+
+  it("skips prefetch views", async () => {
+    eventKey.mockResolvedValue("33333333-3333-4333-8333-333333333333");
+    requestHeaders.mockReturnValue(new Headers({ "next-router-prefetch": "1" }));
+    await v2Report("early-sign", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(afterResponse).not.toHaveBeenCalled();
+  });
+
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
     expect(out).toContain("Level 4 looks like the right place for Kai to start.");
@@ -482,7 +634,7 @@ describe("a v2 attempt id", () => {
   ] as const)("gives a Clear child in %s no purchase step and no sample pages", async (place, region) => {
     const out = await v2Report("clear", region, place);
     expect(out).toContain("Kai cleared the top of this math test.");
-    expect(out).not.toContain('id="rpt-next"');
+    expect(out).toContain("Book a call");
     expect(out).not.toMatch(/CAD|Start Kai|plan|rpt-first-pages|Join the waitlist/i);
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();

@@ -34,7 +34,7 @@ type StripeWrite = { kind: "customer" | "subscription"; card: string; subscripti
  * `land()`. Each subscription change that lands raises an event, as Stripe does; a write to the Customer raises none we listen to.
  * The same key always answers the same subscription, as Stripe's idempotency does, until `forgetKeys()`.
  */
-function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean } = {}) {
+function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse, decline }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean; decline?: (write: StripeWrite) => boolean } = {}) {
   const state = { customerDefault, plans: Object.fromEntries(plans.map((id) => [id, { default: "pm_old", status: "active", startKey: null as string | null }])) };
   const events: { type: string; customer: string }[] = [];
   const log: StripeWrite[] = [];
@@ -83,6 +83,7 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
       };
     } else throw new Error(`Unexpected POST ${url.pathname}`);
     log.push(write);
+    if (decline?.(write)) return json({ error: { type: "card_error", code: "card_declined", message: "Synthetic decline" } }, 402);
     if (refuse?.(write)) return json({ error: { type: "invalid_request_error", message: "Synthetic refusal" } }, 400);
     if (lose?.(write)) {
       out.push(() => { land(); });
@@ -949,5 +950,74 @@ describe("the memory store and the provider's rules", () => {
     expect(await finishCardUpdate("p1", "cs_1", b)).toBe("stale");
     expect(b.subscriptions[0].defaultCard).toBe("pm_good");
     expect(b.updates.get("c1")).toMatchObject({ sessionId: "cs_2", needsRepair: false });
+  });
+});
+
+
+describe("initial billing for an accepted report", () => {
+  const terms = {
+    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true,
+    acceptance: { id: "acceptance", paymentMethod: "pm_winner" },
+  };
+
+  it("recovers a lost subscription response by its generation key and keeps the accepted card", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_winner" });
+    f.stripe.land();
+    expect(await start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+  });
+
+  it("closes the generation when Stripe rejects the accepted card request with a 400", async () => {
+    let refused = true;
+    const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" && refused }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    await expect(start()).rejects.toThrow("Synthetic refusal");
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    refused = false;
+    expect(await start()).toMatchObject({ ok: true, generation: 2 });
+  });
+
+  it("uses a signed-in card update and a new generation after a card decline", async () => {
+    const f = family({ stripe: stripeFake({ decline: (write) => write.kind === "create" && write.card === "pm_winner" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "payment_refused" });
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    // The database names the later update as the acceptance's billing method.
+    const later = { ...terms, acceptance: { ...terms.acceptance, paymentMethod: "pm_b" } };
+    expect(await startPlan(f.stripe.client, later, undefined, f.b.store)).toMatchObject({ ok: true, generation: 2 });
+    expect(f.stripe.creates()).toEqual([
+      { kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" },
+      { kind: "create", card: "pm_b", key: "report-plan-acceptance-2" },
+    ]);
+  });
+
+  it("leaves the subscription on the accepted card after the start's fix-up, the webhook and the sweep", async () => {
+    const f = family();
+    // An earlier signed-in update left a card on the row. Acceptance made the accepted card the row's newest (migration 20261206015500).
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_report", created: 2, paymentMethod: "pm_winner" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    const defaults = () => ({ customer: f.stripe.state.customerDefault, plans: Object.values(f.stripe.state.plans).map((plan) => plan.default) });
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    later(8 * 24 * 3_600_000);
+    await f.sweep();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    // Only a later signed-in update replaces it.
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_b", plans: ["pm_b"] });
+  });
+
+  it("charges the accepted card, not a saved card from before the acceptance", async () => {
+    const f = family();
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
   });
 });

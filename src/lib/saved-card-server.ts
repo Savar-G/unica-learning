@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { REPORT_PLANS } from "@/lib/report-view";
 import type { CardEvidence, CardProvider, CardStore, SavedCards } from "@/lib/saved-card";
-import { keepSavedPlan } from "@/lib/stripe";
+import { CARD_UPDATE_SOURCE, keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
 // with the secret key, and Stripe's Checkout Sessions.
@@ -37,6 +37,8 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
   return {
     ref: metadata.ref,
     customer,
+    sessionId: session.id,
+    paymentMethod: idOf(intent.payment_method),
     savedFor: option ? { plan: option.plan, price: Number.isFinite(price) && price > 0 ? price : option.price } : null,
     savedAt: savedAt.toISOString(),
     metadata,
@@ -45,32 +47,39 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
 
 /** Stripe as the card provider. Without a key it cannot tell, so every answer is unknown. */
 export function stripeCardProvider(client: Stripe | null): CardProvider {
-  return {
-    async find({ id, customer }) {
-      if (!client) throw new Error("No Stripe key");
-      let first: CardEvidence | null = null;
-      let unclear = false;
-      let cursor: string | undefined;
-      for (let page = 0; page < PAGES; page++) {
-        const sessions = await client.checkout.sessions.list(
-          { customer, limit: 100, expand: ["data.setup_intent"], ...(cursor && { starting_after: cursor }) }, READ);
-        for (const session of sessions.data) {
-          if (session.mode !== "setup") continue;
-          const evidence = checkoutEvidence(session);
-          if (evidence?.ref === id) {
-            if (!first || evidence.savedAt < first.savedAt) first = evidence;
-          } else if (evidence || session.status === "complete" || (typeof session.setup_intent === "object" && session.setup_intent?.status === "processing")) {
-            // A finished setup for another row, one that does not add up, or a card Stripe is still saving.
-            unclear = true;
-          }
+  const candidates: NonNullable<CardProvider["candidates"]> = async ({ id, customer }) => {
+    if (!client) throw new Error("No Stripe key");
+    const found: CardEvidence[] = [];
+    let unclear = false;
+    let cursor: string | undefined;
+    for (let page = 0; page < PAGES; page++) {
+      const sessions = await client.checkout.sessions.list(
+        { customer, limit: 100, expand: ["data.setup_intent"], ...(cursor && { starting_after: cursor }) }, READ);
+      for (const session of sessions.data) {
+        if (session.mode !== "setup") continue;
+        // A signed-in card update reuses the customer and the row's ref. It is billing history, never report consent.
+        if (session.metadata?.source === CARD_UPDATE_SOURCE) continue;
+        const evidence = checkoutEvidence(session);
+        if (evidence?.ref === id) {
+          found.push(evidence);
+        } else if (evidence || session.status === "complete" || (typeof session.setup_intent === "object" && session.setup_intent?.status === "processing")) {
+          // A finished setup for another row, one that does not add up, or a card Stripe is still saving.
+          unclear = true;
         }
-        if (!sessions.has_more) break;
-        cursor = sessions.data.at(-1)?.id;
-        if (!cursor) throw new Error("Checkout Session pages did not advance");
-        if (page === PAGES - 1 && !first) throw new Error("Too many Checkout Sessions to read");
       }
-      if (!first && unclear) throw new Error("A finished card setup does not match the row");
-      return first;
+      if (!sessions.has_more) break;
+      cursor = sessions.data.at(-1)?.id;
+      if (!cursor) throw new Error("Checkout Session pages did not advance");
+      if (page === PAGES - 1) throw new Error("Too many Checkout Sessions to read");
+    }
+    return { found: found.sort((a, b) => a.savedAt.localeCompare(b.savedAt)), unclear };
+  };
+  return {
+    candidates,
+    async find(row) {
+      const { found, unclear } = await candidates(row);
+      if (!found.length && unclear) throw new Error("A finished card setup does not match the row");
+      return found[0] ?? null;
     },
     async keepPlan(evidence) {
       if (!client) return;
@@ -110,15 +119,22 @@ export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
       return row;
     },
     async record(evidence) {
-      const marked = await table()
-        .update({ card_saved_at: evidence.savedAt, ...evidence.savedFor, updated_at: new Date().toISOString() })
-        .eq("id", evidence.ref).eq("stripe_customer_id", evidence.customer).is("card_saved_at", null)
-        .select(CARD_COLUMNS);
-      if (marked.error) throw new Error(`Card saved mark failed: ${marked.error.message}`);
-      if (marked.data.length) return { row: marked.data[0], recorded: true };
-      const { data, error } = await table().select(CARD_COLUMNS).eq("id", evidence.ref).eq("stripe_customer_id", evidence.customer).maybeSingle();
-      if (error) throw new Error(`Card row read failed: ${error.message}`);
-      return data ? { row: data, recorded: false } : null;
+      if (evidence.metadata.source !== REPORT_SOURCE || !evidence.sessionId) return null;
+      const rpc = evidence.metadata.checkout_version === "v2" || evidence.metadata.v2_attempt_id
+        ? "record_report_checkout_with_events" : "record_report_checkout";
+      const { data, error } = await db.rpc(rpc, {
+        p_card: evidence.ref, p_customer: evidence.customer, p_session: evidence.sessionId,
+        p_metadata: evidence.metadata, p_payment_method: evidence.paymentMethod ?? "",
+        p_saved_at: evidence.savedAt, p_plan: evidence.savedFor?.plan ?? "", p_price: evidence.savedFor?.price ?? 0,
+      });
+      if (error) throw new Error(`Card saved mark failed: ${error.message}`);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid card completion");
+      if (data.status === "ignored") return { state: "rejected", reportId: null };
+      if (data.status === "rejected") return { state: "rejected", reportId: typeof data.reportId === "string" ? data.reportId : null };
+      if (data.status === "saved" && (data.plan === "one" || data.plan === "both") && typeof data.recorded === "boolean") {
+        return { state: "saved", plan: data.plan, recorded: data.recorded };
+      }
+      throw new Error("Invalid card completion");
     },
   };
 }

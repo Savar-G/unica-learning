@@ -237,7 +237,7 @@ describe("the sentences of each state", () => {
   it("makes the already-has-a-plan email the standard one without the Workbook 1 line or the call line, button See the report", () => {
     const hasPlan = wordingFor({ status: "placed", fit: "at", rush: "none", start: "hasPlan" }, "email");
     const standard = wordingFor({ status: "placed", fit: "at", rush: "none", start: "new" }, "email");
-    expect(standard.filter((key) => !hasPlan.includes(key))).toEqual(["reach.workbookStart", "email.button", "email.callLine"]);
+    expect(standard.filter((key) => !hasPlan.includes(key))).toEqual(["reach.workbookStart", "reach.workbookFallback", "email.button", "email.callLine"]);
     expect(hasPlan.filter((key) => !standard.includes(key))).toEqual(["email.buttonPlain"]);
     expect(emailActions({ status: "early", fit: "behind", rush: "none", start: "hasPlan" }, ALL_FACTS)).toEqual({ button: "email.buttonPlain", links: [] });
     expect(fillWording("email.buttonPlain", {})).toBe("See the report");
@@ -300,7 +300,7 @@ describe("the sentences of each state", () => {
   it("orders an early-sign, ahead, new-start email: headline, comparison, then the rest, with one call line", () => {
     expect(wordingFor({ status: "early", fit: "ahead", rush: "none", start: "new" }, "email")).toEqual([
       "email.subject", "email.greeting", "email.greetingNoName", "email.headline", "where.ahead", "where.aheadMore", "where.aheadCalc", "email.strength",
-      "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked", "reach.workbookStart", "where.early",
+      "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked", "reach.workbookStart", "reach.workbookFallback", "where.early",
       "email.button", "email.callLine", "email.reason",
     ]);
   });

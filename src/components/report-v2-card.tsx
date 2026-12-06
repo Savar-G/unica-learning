@@ -121,8 +121,11 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
   </li>)}</ul>;
 }
 
-/** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
-export function PlacementReportCard({ view, reading }: { view: ReportCardView; reading?: { status: string; reportKey?: string | null } }) {
+/**
+ * `notice` sits inside the card, under its header, so it takes the card's own layout and colours.
+ * `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews).
+ */
+export function PlacementReportCard({ view, notice, reading }: { view: ReportCardView; notice?: ReactNode; reading?: { status: string; reportKey?: string | null } }) {
   const { placement, found, reach, next, included, full, question } = view;
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
     <nav className="report-v2-bar" aria-labelledby="report-v2-title">
@@ -139,6 +142,7 @@ export function PlacementReportCard({ view, reading }: { view: ReportCardView; r
       </div>
       <div className="report-v2-meta"><p>{view.schoolGrade}</p><p>{view.date}</p></div>
     </header>
+    {notice}
     <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div>
