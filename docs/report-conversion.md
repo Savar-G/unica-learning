@@ -12,6 +12,8 @@ For the results call, a Cal.com `BOOKING_CREATED` delivery uses `/api/cal-webhoo
 
 The endpoint returns `204` for recorded bookings or unmatched report keys, `409` for duplicates, `401` for invalid signatures, and `503` when disabled or the write is unavailable. Until the webhook is configured, call clicks are the booking proxy.
 
+For rollout, enable the subscription only after the booking migration, the test-family report flag and the webhook secret are in place. Send one authorized test booking to verify that its opaque key survives the link. Pause the subscription before turning the report flag off to avoid retries on ordinary bookings.
+
 ## Follow-ups
 
 - When the rushed-result interstitial lands, schedule the view after that gate so a parent who chooses a retake does not record a report view.

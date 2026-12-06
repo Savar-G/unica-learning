@@ -5459,6 +5459,30 @@ export type Database = {
           },
         ]
       }
+      report_call_bookings: {
+        Row: {
+          booking_hash: string
+          report_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_hash: string
+          report_key: string
+        }
+        Update: {
+          booking_hash?: string
+          report_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_call_bookings_report_key_fkey"
+            columns: ["report_key"]
+            isOneToOne: false
+            referencedRelation: "report_event_keys"
+            referencedColumns: ["report_key"]
+          },
+        ]
+      }
       report_event_keys: {
         Row: {
           attempt_id: string
@@ -13338,6 +13362,10 @@ export type Database = {
           p_parent: string
         }
         Returns: undefined
+      }
+      record_report_call_booking: {
+        Args: { p_booking_hash: string; p_key: string }
+        Returns: string
       }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
