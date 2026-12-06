@@ -47,7 +47,10 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.checkout && { rpc: checkoutRpc },
+  adminClient: () => state.checkout || state.testAccount ? {
+    rpc: checkoutRpc,
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
+  } : null,
   parentId: async () => "p1",
   sessionClient: async () => ({
     from: (table: string) => ({
