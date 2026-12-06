@@ -448,6 +448,21 @@ describe("the word problems of a snapshot", () => {
   });
 });
 
+it("accepts a smaller mixed-number conversion review before broader practice", () => {
+  const snapshot = copy();
+  const limits = { whole: { min: 1, max: 3 }, wholeAnswer: "never", reduces: "never" };
+  const review = { id: "recall", shape: "frac.to-mixed", items: 2, limits: { ...limits, bottom: { min: 2, max: 4 } } };
+  const practice = { id: "practice", shape: "frac.to-mixed", items: 6, limits: { ...limits, bottom: { min: 2, max: 8 } } };
+  back(snapshot).template = "fractions-1x8";
+  put(back(snapshot), "rows", [review, practice]);
+  expect(validateSnapshot(snapshot)).toMatchObject({ ok: true });
+
+  review.limits.bottom.max = 10;
+  expect(validateSnapshot(snapshot)).toMatchObject({
+    ok: false, problems: [expect.stringContaining('row "practice": this row is easier than the row above it')],
+  });
+});
+
 describe("a back that recaps reducing sums before shared-factor practice", () => {
   const pairs = [[4, 6], [6, 9], [8, 12], [10, 15]];
   const base = { bottom: { min: 4, max: 15 }, whole: { min: 1, max: 6 }, common: { min: 2, max: 380 }, left: "fraction", right: "fraction", regroup: "any" };
