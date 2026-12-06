@@ -168,6 +168,22 @@ describe("linear polynomial remainders", () => {
   });
 });
 
+describe("linear equations with fractions", () => {
+  it.each([
+    ["x/6 + 4 = 9", "30"],
+    ["(x + 5)/2 + (x - 2)/3 = 6", "5"],
+    ["(x + 3)/3 = (2x - 5)/4", "13 1/2"],
+    ["(1/3)x + 2 = (1/5)x + 5", "22 1/2"],
+  ])("round-trips %s with solution %s", (equation, value) => {
+    const shape = SHAPES.get("eq.linear-exact")!;
+    const limits = shape.readLimits({ equations: [equation] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "clear-fractions");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${equation}, x=□`])).toStrictEqual(item);
+  });
+});
+
 describe("place.value", () => {
   const r = (min: number, max: number) => ({ min, max });
   const WIDE: PlaceValueLimits = { digits: r(2, 4), number: r(10, 9999), zeros: r(0, 3), zeroInOnes: "allowed", zeroInTens: "allowed", zeroInHundreds: "allowed" };
