@@ -139,7 +139,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {words?.gate ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? v2.report.card
-            ? <PlacementReportCard view={v2.report.card} notice={notice} />
+            ? <PlacementReportCard view={v2.report.card} notice={notice} reading={{ status: v2.report.view.status }} />
             : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>

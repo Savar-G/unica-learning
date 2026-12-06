@@ -3,16 +3,19 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
+import { ReportReading } from "@/components/report-reading";
+import type { ReportSection } from "@/lib/report-reading";
 import { BRAND } from "@/lib/site";
 import "./report-v2-card.css";
 
-function Section({ id, title, tone, children }: {
+function Section({ id, name, title, tone, children }: {
   id: string;
+  name: ReportSection;
   title: string | null;
   tone: "findings" | "road" | "action" | "quiet";
   children: ReactNode;
 }) {
-  return <section className="report-v2-section" data-tone={tone} aria-labelledby={id}>
+  return <section className="report-v2-section" data-report-section={name} data-tone={tone} aria-labelledby={id}>
     <h2 id={id}>{title}</h2>
     <div className="report-v2-section-body">{children}</div>
   </section>;
@@ -24,7 +27,7 @@ function PlacementConnector() {
   </svg>;
 }
 
-function ReportRoad({ reach, goal }: { reach: ReportCardView["reach"]; goal: string | null }) {
+function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
   const sizes = reach.steps.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
   const style: CSSProperties & { "--report-road-proportions": string } = { "--report-road-proportions": sizes };
   const grades = new Map<string, number>();
@@ -103,7 +106,7 @@ function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardVie
       <span>{row.caption}</span>
     </div>
     {row.note && <p>{row.note}</p>}
-    {wrong.length > 0 && <details>
+    {wrong.length > 0 && <details data-report-open="question">
       <summary>{wrong.length === 1 ? copy.seeOne : copy.seeMany}</summary>
       <Questions questions={wrong} copy={copy} />
     </details>}
@@ -118,8 +121,11 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
   </li>)}</ul>;
 }
 
-/** `notice` sits inside the card, under its header, so it takes the card's own layout and colours. */
-export function PlacementReportCard({ view, notice }: { view: ReportCardView; notice?: ReactNode }) {
+/**
+ * `notice` sits inside the card, under its header, so it takes the card's own layout and colours.
+ * `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews).
+ */
+export function PlacementReportCard({ view, notice, reading }: { view: ReportCardView; notice?: ReactNode; reading?: { status: string; reportKey?: string | null } }) {
   const { placement, found, reach, next, included, full, question } = view;
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
     <nav className="report-v2-bar" aria-labelledby="report-v2-title">
@@ -137,13 +143,14 @@ export function PlacementReportCard({ view, notice }: { view: ReportCardView; no
       <div className="report-v2-meta"><p>{view.schoolGrade}</p><p>{view.date}</p></div>
     </header>
     {notice}
-    <section id="report-v2-placement" className="report-v2-placement" aria-label={placement.title ?? undefined}>
+    <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div>
           <h2>{placement.label}</h2>
           <p className="report-v2-value">{placement.level}</p>
-          <p className="report-v2-placement-line">{placement.line}</p>
-          <p className="report-v2-comparison">{placement.comparison}</p>
+          {placement.line && <p className="report-v2-placement-line">{placement.line}</p>}
+          {placement.comparison && <p className="report-v2-comparison">{placement.comparison}</p>}
+          {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
         </div>
         {placement.goal && <>
           <PlacementConnector />
@@ -155,7 +162,7 @@ export function PlacementReportCard({ view, notice }: { view: ReportCardView; no
         </>}
       </div>
     </section>
-    <Section id="report-v2-found" title={found.title} tone="findings">
+    <Section id="report-v2-found" name="found" title={found.title} tone="findings">
       <div className="report-v2-columns">
         {found.strong.length > 0 && <div className="report-v2-strong">
           <h3>{found.strongTitle}</h3>
@@ -173,12 +180,12 @@ export function PlacementReportCard({ view, notice }: { view: ReportCardView; no
         </div>
       </div>
     </Section>
-    <Section id="report-v2-reach" title={reach.title} tone="road">
+    {reach && <Section id="report-v2-reach" name="reach" title={reach.title} tone="road">
       {reach.heading && <h3>{reach.heading}</h3>}
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
       {reach.below && <p>{reach.below}</p>}
-      {reach.topics.length > 0 && <details>
+      {reach.topics.length > 0 && <details data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
         {reach.topics.map(({ label, topics }) => <div key={label}>
           <h4>{label}</h4>
@@ -187,23 +194,28 @@ export function PlacementReportCard({ view, notice }: { view: ReportCardView; no
         {reach.nextLevel && <p>{reach.nextLevel}</p>}
       </details>}
       <Link href="/curriculum">{reach.curriculum}</Link>
-    </Section>
-    <Section id={next.id} title={next.title} tone="action">
+    </Section>}
+    {(next.plan || next.call || next.clearCall || next.dashboard) && <Section id={next.id} name="next" title={next.title} tone="action">
       {next.plan && <div className="report-v2-next">
         <h3>{next.heading}</h3>
         <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
       </div>}
       {next.call && <p className="report-v2-call">{next.call.ask} <a href={next.call.href}>{next.call.label}</a></p>}
-    </Section>
-    <Section id="report-v2-included" title={included.title} tone="quiet">
+      {next.clearCall && <>
+        <h3>{next.clearCall.heading}</h3>
+        <a className="report-v2-action" href={next.clearCall.href}>{next.clearCall.label}</a>
+      </>}
+      {next.dashboard && <p><Link className={next.clearCall ? undefined : "report-v2-action"} href={next.dashboard.href}>{next.dashboard.label}</Link></p>}
+    </Section>}
+    {included && <Section id="report-v2-included" name="included" title={included.title} tone="quiet">
       <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
         <h3>{title}</h3><p>{description}</p>
         <IncludedVisual item={id} />
       </li>)}</ul>
-    </Section>
-    <Section id="report-v2-full" title={full.title} tone="quiet">
+    </Section>}
+    <Section id="report-v2-full" name="full" title={full.title} tone="quiet">
       <p>{full.lead}</p>
-      <details>
+      <details data-report-open="full-results">
         <summary>{full.open}</summary>
         <p>{full.adapts}</p>
         {full.groups.map(({ id, title, rows }) => <div key={id}>
@@ -218,5 +230,6 @@ export function PlacementReportCard({ view, notice }: { view: ReportCardView; no
       </details>
     </Section>
     <footer className="report-v2-footer">{view.footer}</footer>
+    {reading && <ReportReading status={reading.status} reportKey={reading.reportKey} />}
   </article>;
 }

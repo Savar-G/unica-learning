@@ -582,7 +582,7 @@ describe("buildV2ReportFromStore", () => {
   const PARENT = "parent-1";
   const CHILD: V2ReportChild = { firstName: "Leah", province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null };
 
-  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild> } = {}) {
+  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild>; pinnedQuestions?: boolean } = {}) {
     const ladder = await readLadder(bank);
     if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
     const store = memoryAssessmentV2Store();
@@ -598,8 +598,12 @@ describe("buildV2ReportFromStore", () => {
       gapTopics: [{ ...topicOf(low.levelId, 7), source: "builds-on", explains: topicOf(high.levelId, 8) }],
       levelEvidence: [{ levelId: low.levelId, state: "not-assessed" }, { levelId: high.levelId, state: "not-passed" }], topicStates: [], levels: [], answers: [],
     };
+    const questionIds = Object.entries(ladder.answers)
+      .filter(([, key]) => key.levelId === high.levelId && key.topicId === "3-1").map(([questionId]) => questionId);
     for (const [position, timeMs] of [[0, 50_000], [1, 70_000]] as const) {
-      await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId: `q${position}`, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
+      const questionId = over.pinnedQuestions ? questionIds[position] : `q${position}`;
+      if (!questionId) throw new Error("Expected a synthetic pinned question");
+      await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
     }
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
     await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags }, null);
@@ -660,6 +664,44 @@ describe("buildV2ReportFromStore", () => {
     expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
   });
 
+  it("loads the redesigned card for a test family's check-in with a v2 book", async () => {
+    const { store, id, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+    const row = store.attempts.get(id);
+    if (!row?.result?.start) throw new Error("Expected a synthetic placement");
+    store.attempts.set(id, { ...row, result: { ...row.result, workingLevel: row.result.start.levelId } });
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        state: async () => ({ enrolment: "v2-book", committed: null }),
+        planOnce: async () => { throw new Error("An enrolled child must never get a new plan"); },
+        liveLevels: async () => [], snapshot: async () => null, interests: async () => [], report: () => {},
+      },
+    });
+    expect(loaded).toMatchObject({
+      status: "found", report: { purchase: { kind: "none", reason: "report-only" }, card: {
+        placement: { level: "Level 3", goal: "Grade 4" },
+        next: { plan: null, call: null, dashboard: { href: "/account?child=child-1" } },
+        reach: null, included: null,
+      } },
+    });
+  });
+
+  it("keeps the earlier report when the planning read fails", async () => {
+    const { store, id, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+    const problems: string[] = [];
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        state: async () => { throw new Error("planning is down"); },
+        planOnce: async () => ({ status: "failed" }), liveLevels: async () => [], snapshot: async () => null, interests: async () => [],
+        report: (problem) => { problems.push(problem); },
+      },
+    });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.card).toBeUndefined();
+    expect(problems).toContain("report_plan_failed");
+  });
+
   // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
   // get the region form, though their purchase step is "clear" or "report-only".
   it.each([
@@ -690,7 +732,7 @@ describe("buildV2ReportFromStore", () => {
       topics: [topic], region: null, scenario: null, books: [{ sheets: [{ sheetId: "test-sheet", attempt: 1 }], volume: null }],
     };
     const planningStore: ReportPlanningStore = {
-      async state() { return { alreadyEnrolled: false, committed: null }; },
+      async state() { return { enrolment: "none", committed: null }; },
       async planOnce() { return { status: "ready", plan }; },
       async liveLevels() { return []; },
       async snapshot() { throw new Error("A saved plan needs no snapshot rebuild"); },
@@ -766,7 +808,7 @@ describe("buildV2ReportFromStore", () => {
     const loaded = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
       planningStore: {
-        state: async () => ({ alreadyEnrolled: false, committed: null }),
+        state: async () => ({ enrolment: "none", committed: null }),
         planOnce: async () => ({ status: "busy" }),
         liveLevels: async () => [],
         snapshot: async () => null,

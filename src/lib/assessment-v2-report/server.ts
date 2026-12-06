@@ -26,6 +26,7 @@ import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } fr
 import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
 import { v2ReportView, type V2ReportView } from "./view";
+import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
 
@@ -148,8 +149,6 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  const atGrade = card && !attempt.reportOnly && attempt.result.status === "placed"
-    && pins.some(({ levelId, levelName }) => levelId === attempt.result?.workingLevel && levelName === String(attempt.grade));
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
   const view = v2ReportView({
@@ -167,14 +166,17 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     topicTitles,
     questionLimit: attempt.rules.safetyNetQuestions,
   }, () => monitorProduct("report_text_missing"));
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   const planning = planningStore && await buildReportPlanning(planningStore, {
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
     schoolGrade: attempt.grade, postal: child.postal,
   });
+  // The existing card step also respects enrolment that happened after this test finished.
+  const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
+  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  if (card && atGrade && regionKnown && planning?.workbook1 && !planning.workbook1.stillStarts) {
+  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
+  if (card && regionKnown && planning && planning.enrolment !== null) {
     try {
       const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
       const [read, findingsTitles] = await Promise.all([
@@ -186,6 +188,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles: { ...topicTitles, ...findingsTitles } },
         planning, questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
+        subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
         startPlanHref: opensCardPage(purchase)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
         callHref: safeBookingUrl(BOOKING_URL),
