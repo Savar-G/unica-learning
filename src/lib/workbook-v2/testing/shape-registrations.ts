@@ -82,6 +82,11 @@ import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
+import { linearIntegralRegistration } from "./registrations/integral-linear-definite";
+import { quotientLimitRegistration } from "./registrations/limit-quotient-substitution";
+import { logarithmDomainRegistration } from "./registrations/log-domain";
+import { logarithmPowersRegistration } from "./registrations/log-evaluate";
+import { polynomialDerivativeRegistration } from "./registrations/derivative-polynomial";
 import { squareRootRegistration } from "./registrations/root-square";
 import { fractionRootFacts } from "./registrations/root-fraction";
 import { negativeSquareRootFacts } from "./registrations/root-negative-square";
@@ -108,6 +113,7 @@ import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
 import { fracDivRegistration } from "./registrations/frac-div";
 import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-review";
 import { fracMulDivReviewRegistration } from "./registrations/frac-mul-div-review";
@@ -227,4 +233,10 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   negativeSquareRootFacts,
   decimalRootFacts,
   commonBaseEquationFacts,
+  polynomialQuotientFacts,
+  linearIntegralRegistration,
+  quotientLimitRegistration,
+  logarithmDomainRegistration,
+  logarithmPowersRegistration,
+  polynomialDerivativeRegistration,
 ];
