@@ -117,24 +117,6 @@ type DbTables = {
   [N in keyof Tbls]: N extends keyof ColumnTypes
     ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
     : Tbls[N];
-} & {
-  // TODO(UNI-374): Deferred regeneration. Generated types cannot include a migration that is not applied yet. After the live apply
-  // of 20261206052246_report_workbook_preview.sql, run npm run db:types and delete these tables and the preview RPC signatures below.
-  report_workbook_previews: {
-    Row: { id: string; attempt_id: string; parent_id: string; child_id: string; input_key: string; queued_at: string;
-      claimed_at: string | null; failed_at: string | null; superseded_at: string | null; images: Json | null };
-    Insert: { id?: string; attempt_id: string; parent_id: string; child_id: string; input_key: string; queued_at?: string;
-      claimed_at?: string | null; failed_at?: string | null; superseded_at?: string | null; images?: Json | null };
-    Update: { id?: string; attempt_id?: string; parent_id?: string; child_id?: string; input_key?: string; queued_at?: string;
-      claimed_at?: string | null; failed_at?: string | null; superseded_at?: string | null; images?: Json | null };
-    Relationships: [];
-  };
-  report_workbook_preview_admissions: {
-    Row: { id: string; parent_id: string; attempt_id: string; queued_at: string };
-    Insert: { id?: string; parent_id: string; attempt_id: string; queued_at?: string };
-    Update: { id?: string; parent_id?: string; attempt_id?: string; queued_at?: string };
-    Relationships: [];
-  };
 };
 
 // 2. The generator types every function argument as not null, because Postgres cannot mark one NOT NULL. NullArgs
@@ -221,7 +203,9 @@ type NullableResultColumns = {
   scan_review_admin_items: "page_number" | "book_number" | "reason";
   place_review_on_page: "old_photo_id";
 };
-type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
+type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page";
+type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
     ? Fns[F]["Returns"] extends (infer Row)[]
@@ -230,15 +214,10 @@ type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
     : Fns[F]["Returns"];
 type Functions = {
   [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
-    : F extends keyof NullableResultColumns | "dismiss_scan_manual_review"
-      ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
+    : F extends keyof NullableResultColumns | NullableScalarResult
+      ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
-  queue_report_workbook_preview: {
-    Args: { p_attempt: string; p_parent: string; p_child: string; p_input_key: string; p_plan: Json }; Returns: string;
-  };
-  claim_report_workbook_preview: { Args: { p_id: string }; Returns: string | null };
-  read_report_workbook_preview_page: { Args: { p_id: string; p_parent: string; p_input_key: string; p_page: number }; Returns: string | null };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
