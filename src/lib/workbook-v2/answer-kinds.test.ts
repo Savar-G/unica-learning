@@ -301,6 +301,64 @@ describe("algebra answer boxes", () => {
     expect(read("(.5, 1.25)", { ...key, value: "(-1/2, 1 1/4)" })?.result).toBe("wrong");
     expect(read("(.5, 2/2)", { ...key, value: "(1/2, 1)" })).toMatchObject({ result: "right", note: "whole" });
   });
+
+  it("reads a handwritten multi-digit exponent in a monomial", () => {
+    const key = part("answer", "simplified-expression", "-6a^10b^9");
+    expect(read("-6b⁹a¹⁰", key)?.result).toBe("right");
+    expect(read("-6b⁹a¹", key)?.result).toBe("wrong");
+  });
+
+  it("keeps variable factors in the denominator of a monomial quotient", () => {
+    const key = part("answer", "simplified-expression", "-3b^4/(5a^3)");
+    expect(read("6b⁴/(−10a³)", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("3b⁴/(−5a³)", key)?.result).toBe("right");
+    expect(read("-3/5a^3b^4", key)?.result).toBe("wrong");
+    expect(read("-3b^4x/(5a^3x)", key)?.result).toBe("wrong");
+    expect(read("1÷0", key)).toBeNull();
+  });
+
+  it.each([
+    ["3/a × b", "3/(ab)"],
+    ["3/a * b", "3/(ab)"],
+    ["1/a · b", "1/(ab)"],
+  ])("does not extend the denominator across an explicit product in %s", (written, value) => {
+    expect(read(written, part("answer", "simplified-expression", value))).toBeNull();
+  });
+
+  it("accepts an explicitly grouped denominator product", () => {
+    const key = part("answer", "simplified-expression", "3b/(ac)");
+    expect(read("3 × b/(a × c)", key)?.result).toBe("right");
+    expect(read("(3b/ac)", key)?.result).toBe("right");
+  });
+
+  it("reads a fractional coefficient in brackets, as the powers of a monomial print it", () => {
+    const key = part("answer", "simplified-expression", "-3/5x^2");
+    for (const text of ["(-3/5)x^2", "(−3/5)x²", "-3/5x^2", "-(3/5)x^2"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(3/5)x^2", key)?.result).toBe("wrong");
+    expect(read("(-3/5)x^3", key)?.result).toBe("wrong");
+    const sum = part("answer", "simplified-expression", "4/9a^4-3/5x^2");
+    expect(read("(4/9)a^4+(-3/5)x^2", sum)?.result).toBe("right");
+    expect(read("(4/9)a^4-(3/5)x^2", sum)?.result).toBe("right");
+    expect(read("(4/9)a^4+(3/5)x^2", sum)?.result).toBe("wrong");
+  });
+
+  it("reads any superscript power outside a bracket in a factored product", () => {
+    const key = part("answer", "simplified-expression", "3x^4(2x+3)");
+    for (const text of ["3 x⁴(2x+3)", "3x⁴ × (2x+3)", "(2x+3) × 3x⁴", "3x^4(2x+3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("3x⁵(2x+3)", key)?.result).toBe("wrong");
+    expect(read("3x³(2x+3)", key)?.result).toBe("wrong");
+  });
+
+  it("reads a signed, bracketed or multiplied monomial quotient", () => {
+    const key = part("answer", "simplified-expression", "-3b^4/(5a^3)");
+    for (const text of ["-(3b^4)/(5a^3)", "-(3b^4/(5a^3))", "-3×b^4/(5×a^3)", "(−3b⁴)/(5a³)", "-3·b^4/(5·a^3)", "3b^4/-(5a^3)"]) {
+      expect(read(text, key)?.result).toBe("right");
+    }
+    expect(read("-3×b^4/(5×a^2)", key)?.result).toBe("wrong");
+    expect(read("(3b^4/(5a^3))", key)?.result).toBe("wrong");
+    expect(read("-(3b^4)/(5a^3", key)).toBeNull();
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
@@ -310,6 +368,34 @@ describe("algebra answer boxes", () => {
     const variable = part("answer", "simplified-expression", "3x(x+2)");
     expect(read("(2+x) × 3x", variable)?.result).toBe("right");
     expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
+    const power = part("answer", "simplified-expression", "3x^4(2x+3)");
+    expect(read("(3+2x) × 3x⁴", power)?.result).toBe("right");
+    expect(read("-3x^4(-2x-3)", power)?.result).toBe("right");
+    expect(read("3x^3(2x^2+3x)", power)?.result).toBe("wrong");
+    expect(read("6x^5+9x^4", power)?.result).toBe("wrong");
+  });
+
+  it.each([
+    ["(2x+3)+3x^4", "3x^4(2x+3)"],
+    ["(-2x-3)-3x^4", "3x^4(2x+3)"],
+    ["(x-1)-x", "x(-x+1)"],
+  ])("does not treat an additive sign after a bracket as multiplication in %s", (written, value) => {
+    expect(read(written, part("answer", "simplified-expression", value))).toBeNull();
+  });
+
+  it("accepts a trailing unsigned factor or an explicit signed product", () => {
+    const key = part("answer", "simplified-expression", "3x^4(2x+3)");
+    expect(read("(2x+3)3x^4", key)?.result).toBe("right");
+    expect(read("(-2x-3) × -3x^4", key)?.result).toBe("right");
+  });
+
+  it("accepts a common numeric denominator or the equivalent distributed coefficients", () => {
+    const key = part("answer", "simplified-expression", "(a-b)/3");
+    for (const text of ["(a-b)⁄3", "a/3-b/3", "-(b-a)/3"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(2a-2b)/6", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("(a+b)/3", key)?.result).toBe("wrong");
+    expect(read("(a-b)/0", key)).toBeNull();
+    expect(read("x = (a-b)/3", { ...key, name: "x" })?.result).toBe("right");
   });
 
   it("reads the optional label in the box for x", () => {
@@ -339,6 +425,19 @@ describe("upper-level exact answers", () => {
     for (const text of ["5, -1", "2 ± 3", "x=5 or x=-1"]) expect(read(text, key)?.result).toBe("right");
     expect(read("5", key)?.result).toBe("wrong");
     expect(read("5,, -1", key)).toBeNull();
+  });
+  it("marks exact conjugate roots in a single answer", () => {
+    const key = part("answer", "quadratic-solutions", "(5±√33)/2");
+    for (const text of ["x=(5±√33)/2", "(5+/-sqrt(33))/2", "(5+√33)/2 or (5−√33)/2", "(10±√132)/4"]) {
+      expect(read(text, key)?.result).toBe("right");
+    }
+    for (const text of ["(5±√37)/2", "5±√33/2", "(5±√33)/3"]) expect(read(text, key)?.result).toBe("wrong");
+    for (const text of ["(5+√33)/2", "(5+√33)/2,(5+√33)/2", "(5±√33)/0", "5.37,-0.37"]) {
+      expect(read(text, key)).toBeNull();
+    }
+    const integerCenter = part("answer", "quadratic-solutions", "2±√6");
+    expect(read("(4±√24)/2", integerCenter)?.result).toBe("right");
+    expect(read("(5±√33)/2", part("answer", "quadratic-solutions", "-1, 5"))).toBeNull();
   });
   it("reads the real and imaginary parts in either order", () => {
     const key = part("answer", "complex-number", "2-3i");
