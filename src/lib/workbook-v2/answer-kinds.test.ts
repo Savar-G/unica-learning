@@ -351,6 +351,33 @@ describe("upper-level exact answers", () => {
     expect(read("-3 ≥ x", key)?.result).toBe("right");
     expect(read("-3 > x", key)?.result).toBe("wrong");
   });
+  it("marks an inequality with a whole or reduced fractional endpoint, in either order, and keeps the sign and strictness", () => {
+    const key = part("answer", "linear-inequality", "x<=3/2");
+    expect(answerPartProblem(key, key.kind)).toBeNull();
+    for (const written of ["x ≤ 3/2", "x<=3/2", "3/2 ≥ x", "x ≤ 6/4", "x ≤ 3⁄2"]) expect([written, read(written, key)?.result]).toEqual([written, "right"]);
+    for (const written of ["x ≥ 3/2", "x < 3/2", "3/2 ≤ x", "x ≤ 2/3", "x ≤ -3/2"]) expect([written, read(written, key)?.result]).toEqual([written, "wrong"]);
+    for (const written of ["x ≤ 1.5", "x ≤ 1 1/2", "x ≤ 3/0", "x ≤ 3/", "3/2"]) expect([written, read(written, key)]).toEqual([written, null]);
+    expect(read("x > -7/3", part("answer", "linear-inequality", "x>-7/3"))?.result).toBe("right");
+    expect(read("x ≤ 6/3", part("answer", "linear-inequality", "x<=2"))?.result).toBe("right");
+    expect(answerPartProblem(part("answer", "linear-inequality", "x<=6/4"), "linear-inequality")).not.toBeNull();
+  });
+  it("reads every growth-base endpoint of the authored range, whole or fractional, with all four comparisons", () => {
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    let fractional = 0;
+    for (const exponent of [2, 3, 4, 5, 6]) for (let coefficient = 1; coefficient <= 4; coefficient++) for (let constant = -4; constant <= 4; constant++) {
+      const top = exponent - constant, divisor = gcd(Math.abs(top), coefficient) || 1;
+      const endpoint = coefficient / divisor === 1 ? String(top / divisor) : `${top / divisor}/${coefficient / divisor}`;
+      if (endpoint.includes("/")) fractional++;
+      for (const [sign, flipped] of [["<", ">"], ["<=", ">="], [">", "<"], [">=", "<="]]) {
+        const key = part("answer", "linear-inequality", `x${sign}${endpoint}`);
+        expect(answerPartProblem(key, key.kind)).toBeNull();
+        expect(read(`x ${sign} ${top}/${coefficient}`, key)?.result).toBe("right");
+        expect(read(`${endpoint} ${flipped} x`, key)?.result).toBe("right");
+        expect(read(`x ${flipped} ${endpoint}`, key)?.result).toBe("wrong");
+      }
+    }
+    expect(fractional).toBeGreaterThan(0);
+  });
   it("checks radical simplification when the question requires it", () => {
     const rational = part("answer", "radical", "3/2");
     expect(read("√9/2", rational)).toMatchObject({ result: "right", note: "simplify" });

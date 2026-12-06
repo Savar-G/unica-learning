@@ -53,12 +53,20 @@ export function quadraticSolutions(raw: string): { value: string; reduce: boolea
 }
 
 const reverse: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+/** The one canonical text of a whole number or of a fraction (not a mixed number or a decimal) in lowest terms. */
+function boundText(top: string, bottom = "1"): string {
+  const [n, d] = [Number(top), Number(bottom)];
+  const common = greatestCommonDivisor(Math.abs(n), d) || 1;
+  const [reducedTop, reducedBottom] = [n / common, d / common];
+  return reducedBottom === 1 ? String(reducedTop + 0) : `${reducedTop}/${reducedBottom}`;
+}
+const BOUND = "([+-]?\\d{1,9})(?:\\s*/\\s*([1-9]\\d{0,5}))?";
 export function inequalityValue(raw: string): string | null {
-  const text = normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=");
-  const right = /^x\s*(<=|>=|<|>)\s*([+-]?\d{1,9})$/.exec(text);
-  const left = /^([+-]?\d{1,9})\s*(<=|>=|<|>)\s*x$/.exec(text);
-  if (right) return `x${right[1]}${Number(right[2])}`;
-  return left ? `x${reverse[left[2]]}${Number(left[1])}` : compoundInequality(text);
+  const text = normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/");
+  const right = new RegExp(`^x\\s*(<=|>=|<|>)\\s*${BOUND}$`).exec(text);
+  const left = new RegExp(`^${BOUND}\\s*(<=|>=|<|>)\\s*x$`).exec(text);
+  if (right) return `x${right[1]}${boundText(right[2], right[3])}`;
+  return left ? `x${reverse[left[3]]}${boundText(left[1], left[2])}` : compoundInequality(text);
 }
 
 interface Radical { coefficient: number; radicand: number; denominator: number }
