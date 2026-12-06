@@ -601,7 +601,11 @@ describe("fraction responses", () => {
       expect(new Set(answers(page).map(({ x }) => x)).size).toBe(1);
       expect(answers(page).every(({ w }) => w === 144)).toBe(true);
       for (const { ink } of regions(page, "question")) {
-        expect(ink[0]).toMatchObject({ kind: "text", align: "right" });
+        expect(ink[0]).toMatchObject({
+          kind: "math",
+          align: "right",
+          notation: page.side === "front" ? { kind: "frac", form: "stacked" } : { kind: "mixed" },
+        });
         expect(ink[1]).toMatchObject({ kind: "text", text: "=" });
       }
     }

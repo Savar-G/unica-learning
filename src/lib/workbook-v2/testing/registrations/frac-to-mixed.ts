@@ -1,17 +1,19 @@
-import { evaluate, expressionIn, fractionAnswer, line, lowest, said, simplest } from "../fraction-facts";
+import { evaluate, expressionIn, fractionAnswer, line as slashLine, lowest, said, simplest } from "../fraction-facts";
 import { onlyLimit, rangeLimit, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
-const WIDE: Limits = { bottom: { min: 2, max: 16 }, whole: { min: 1, max: 12 }, wholeAnswer: "allowed", reduces: "allowed" };
+const line = (expression: string) => slashLine(expression.replaceAll("/", "⁄"));
+
+const WIDE: Limits = { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 }, wholeAnswer: "allowed", reduces: "allowed" };
 const each = (texts: string): Rows[] => texts.split(", ").map(line);
 const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
 function read(rows: Rows): Printed | null {
-  const expression = expressionIn(rows) ?? "";
+  const expression = expressionIn(rows)?.replaceAll("⁄", "/") ?? "";
   const found = /^([1-9]\d*)\/([1-9]\d*)$/.exec(expression);
   if (!found) return null;
   const [top, bottom] = [Number(found[1]), Number(found[2])];
   const [whole, rest] = [Math.floor(top / bottom), top % bottom];
-  if (bottom < 2 || bottom > 16 || whole < 1 || whole > 12) return null;
+  if (bottom < 2 || bottom > 20 || whole < 1 || whole > 12) return null;
   const answer = simplest(evaluate(expression)!);
   const reduces = rest > 0 && lowest([BigInt(rest), BigInt(bottom)])[1] !== BigInt(bottom);
   const parts = `${whole * bottom}/${bottom} + ${rest}/${bottom}`, mixed = `${whole} ${rest}/${bottom}`;
@@ -27,9 +29,9 @@ function read(rows: Rows): Printed | null {
 export const toMixedRegistration: ShapeRegistration = {
   id: "frac.to-mixed",
   working: "fractions",
-  limits: { bottom: rangeLimit(2, 16), whole: rangeLimit(1, 12), wholeAnswer: onlyLimit(), reduces: onlyLimit() },
+  limits: { bottom: rangeLimit(2, 20), whole: rangeLimit(1, 12), wholeAnswer: onlyLimit(), reduces: onlyLimit() },
   read,
-  space: span(2, 16).flatMap((bottom) => span(1, 12).flatMap((whole) => span(0, bottom - 1).map((rest) => line(`${whole * bottom + rest}/${bottom}`)))),
+  space: span(2, 20).flatMap((bottom) => span(1, 12).flatMap((whole) => span(0, bottom - 1).map((rest) => line(`${whole * bottom + rest}/${bottom}`)))),
   cases: [
     { name: "every question", limits: WIDE },
     { name: "small bottoms, a fraction left in lowest terms", limits: { ...WIDE, bottom: { min: 2, max: 10 }, whole: { min: 1, max: 5 }, wholeAnswer: "never", reduces: "never" } },
@@ -64,12 +66,12 @@ export const toMixedRegistration: ShapeRegistration = {
   ],
   refusedLimits: [
     { name: "not an object", raw: [], problem: "the limits must be an object" },
-    { name: "a bottom of 1", raw: { ...WIDE, bottom: { min: 1, max: 4 } }, problem: "bottom must be from 2 to 16" },
+    { name: "a bottom of 1", raw: { ...WIDE, bottom: { min: 1, max: 4 } }, problem: "bottom must be from 2 to 20" },
     { name: "a whole number of 0", raw: { ...WIDE, whole: { min: 0, max: 4 } }, problem: "whole must be from 1 to 12" },
     { name: "an unknown word", raw: { ...WIDE, reduces: "sometimes" }, problem: 'reduces must be "never" or "allowed" or "only"' },
     { name: "a whole answer that must be reduced", raw: { ...WIDE, wholeAnswer: "only", reduces: "only" }, problem: "no question meets these limits" },
     { name: "a limit of another shape", raw: { ...WIDE, factor: { min: 2, max: 3 } }, problem: 'unknown limit "factor"' },
   ],
-  refusedRows: ([["nothing", []], ["a proper fraction", ["3/4=□"]], ["a bottom of 17", ["18/17=□"]], ["a bottom of 1", ["11/1=□"]], ["a whole number of 13", ["53/4=□"]],
+  refusedRows: ([["nothing", []], ["a proper fraction", ["3/4=□"]], ["a bottom of 21", ["22/21=□"]], ["a bottom of 1", ["11/1=□"]], ["a whole number of 13", ["53/4=□"]],
     ["a mixed number", ["2 3/4=□"]], ["no answer area", ["11/4="]], ["a zero in front", ["011/4=□"]], ["two rows", ["11/4", "=□"]], ["a sum", ["1/4+11/4=□"]], ["a decimal", ["2.75=□"]]] as const).map(([name, rows]) => ({ name, rows })),
 };

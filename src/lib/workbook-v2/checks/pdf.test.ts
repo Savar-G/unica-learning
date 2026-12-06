@@ -171,7 +171,7 @@ function notationPage(notation: Notation, box: Rect, reported = notation) {
   const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
   /** What the PDF check says when the page draws these commands for the notation. */
   const check = (...commands: string[]) => {
-    const page = pdfPageOf(model);
+    const page = pdfPageOf({ ...model, regions: [] });
     page.commands.push(...commands);
     return checkPdf([model], report, pdfFile([page]));
   };

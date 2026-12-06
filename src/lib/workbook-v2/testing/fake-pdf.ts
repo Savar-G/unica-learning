@@ -2,7 +2,7 @@
 // the files of the pinned Typst: one white page area, then the inks of the page in order.
 import { deflateSync } from "node:zlib";
 import type { Ink, PageModel, Rect } from "../contract";
-import { BAR, linesOf } from "./fake-typesetter";
+import { BAR, fractionDrawing, linesOf } from "./fake-typesetter";
 
 /** The text fonts by weight, and the math font, which no text of the model asks for by its weight. */
 const FONTS: readonly { weight: number; name: string }[] = [{ weight: 400, name: "Geist-Regular" }, { weight: 600, name: "Geist-SemiBold" }, { weight: Number.NaN, name: "STIXTwoMath-Regular" }];
@@ -24,6 +24,14 @@ export const fillOf = (rect: Rect, height: number, grey = 0): string => `/Artifa
 export function commandsOf(ink: Ink, height: number): string[] {
   if (ink.kind === "fill") return [fillOf(ink.rect, height)];
   if (ink.kind === "outline") return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${box(ink.rect)}\nS\nQ`];
+  const fraction = ink.kind === "math" && fractionDrawing(ink);
+  if (fraction) {
+    const { glyphs, bar } = fraction;
+    return [
+      ...glyphs.map(({ character, x, y }) => mathGlyphOf(character, x, y, 10, height)),
+      `${at(bar.x, height - bar.y)}/c0 CS 0 SCN ${bar.stroke} w 0 0 m ${bar.w} 0 l\nS\nQ`,
+    ];
+  }
   return linesOf(ink).map(({ text, start, size, weight }) => {
     const codes = [...text].map((c) => hex(c.charCodeAt(0))).join("");
     return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs 0 scn\nBT 0 Tr/${fontName(weight, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
