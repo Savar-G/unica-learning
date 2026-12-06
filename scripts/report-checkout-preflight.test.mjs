@@ -214,6 +214,8 @@ for (const [label, metadata, fields] of [
   ["a mismatched client reference", UPDATE, { client_reference_id: uuid(9) }],
   ["a v2 marker", { ...UPDATE, v2_attempt_id: uuid(6) }, {}],
   ["a missing family", { source: "card_update", ref: CARD.id }, {}],
+  ["no references", { source: "card_update" }, { client_reference_id: null }],
+  ["a payment-mode session", UPDATE, { mode: "payment" }],
 ]) {
   test(`an open card-update link with ${label} holds rollout`, async () => {
     const result = await fixture({ open: [session(metadata, { id: "cs_live_Update", status: "open", ...fields })] }).run();

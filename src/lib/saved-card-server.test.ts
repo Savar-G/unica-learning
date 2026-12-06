@@ -142,6 +142,31 @@ it("recovers a later eligible session when the database rejects the older report
   expect(update).toHaveBeenCalledOnce();
 });
 
+it("skips a signed-in card update while recovering the report's card", async () => {
+  const older = session({ id: "cs_old" });
+  const update = session({ id: "cs_update", created: CREATED + 5, metadata: { ref: "card-a", source: "card_update" } }, { payment_method: "pm_update" });
+  const current = session({ id: "cs_current", created: CREATED + 10 }, { payment_method: "pm_winner" });
+  const { client } = fakeStripe([{ data: [current, update, older] }]);
+  const store = memorySavedCards().store;
+  const record = vi.spyOn(store, "record")
+    .mockResolvedValueOnce({ state: "rejected", reportId: "current" })
+    .mockResolvedValueOnce({ state: "saved", plan: "one", recorded: true });
+  expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(client) })).toEqual({ state: "saved", plan: "one" });
+  expect(record.mock.calls.map(([evidence]) => evidence.sessionId)).toEqual(["cs_old", "cs_current"]);
+});
+
+it("stays unknown when every completed candidate is rejected while another setup is still saving", async () => {
+  const older = session({ id: "cs_old" });
+  const saving = session({ id: "cs_saving", status: "open", created: CREATED + 10 }, { status: "processing" });
+  const { client } = fakeStripe([{ data: [saving, older] }]);
+  const store = memorySavedCards().store;
+  vi.spyOn(store, "record").mockResolvedValue({ state: "rejected", reportId: "current" });
+  expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(client) })).toEqual({ state: "unknown" });
+  // With nothing unresolved, the same rejection is a conclusive absence.
+  const settled = fakeStripe([{ data: [older] }]);
+  expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(settled.client) })).toEqual({ state: "absent" });
+});
+
 it("returns the saved row's plan when it differs from the Checkout choice", async () => {
   const rpc = vi.fn().mockResolvedValue({ data: { status: "saved", plan: "both", recorded: false }, error: null });
   const store = supabaseCardStore({ rpc } as unknown as Parameters<typeof supabaseCardStore>[0]);
