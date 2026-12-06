@@ -5504,6 +5504,91 @@ export type Database = {
           },
         ]
       }
+      report_workbook_preview_admissions: {
+        Row: {
+          attempt_id: string
+          id: string
+          parent_id: string
+          queued_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          id?: string
+          parent_id: string
+          queued_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          id?: string
+          parent_id?: string
+          queued_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_workbook_preview_admissions_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_workbook_previews: {
+        Row: {
+          attempt_id: string
+          child_id: string
+          claimed_at: string | null
+          failed_at: string | null
+          id: string
+          images: Json | null
+          input_key: string
+          parent_id: string
+          queued_at: string
+          superseded_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          child_id: string
+          claimed_at?: string | null
+          failed_at?: string | null
+          id?: string
+          images?: Json | null
+          input_key: string
+          parent_id: string
+          queued_at?: string
+          superseded_at?: string | null
+        }
+        Update: {
+          attempt_id?: string
+          child_id?: string
+          claimed_at?: string | null
+          failed_at?: string | null
+          id?: string
+          images?: Json | null
+          input_key?: string
+          parent_id?: string
+          queued_at?: string
+          superseded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_workbook_previews_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_workbook_previews_child_id_parent_id_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           alert_error: string | null
@@ -12165,6 +12250,7 @@ export type Database = {
         }
         Returns: string
       }
+      claim_report_workbook_preview: { Args: { p_id: string }; Returns: string }
       claim_scan_link_email: {
         Args: {
           p_child: string
@@ -13068,6 +13154,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      queue_report_workbook_preview: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_input_key: string
+          p_parent: string
+          p_plan: Json
+        }
+        Returns: string
+      }
       queue_workbook_edit: {
         Args: {
           p_action: string
@@ -13107,6 +13203,15 @@ export type Database = {
       read_family_payment_progress: {
         Args: { customer: string; p: string; token: string }
         Returns: Json
+      }
+      read_report_workbook_preview_page: {
+        Args: {
+          p_id: string
+          p_input_key: string
+          p_page: number
+          p_parent: string
+        }
+        Returns: string
       }
       read_workbook_scan_inactivity_context: {
         Args: { p_book: string }

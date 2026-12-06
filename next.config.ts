@@ -24,7 +24,7 @@ const WORKBOOK_V2_ROUTES = [
   "/api/workbook-v2-publish", "/api/workbook-v2-book-checks", "/api/admin/children/[id]/workbook-runs", "/api/next-book-prepare",
   // UNI-268: the sheet review draws the pages of a sheet that the render cache does not have yet.
   "/admin/bank/sheets/[sheetId]", "/api/admin/bank/sheets/[sheetId]/review",
-  "/api/admin/bank-check",
+  "/api/admin/bank-check", "/api/report-preview/[id]/run",
 ];
 
 const nextConfig: NextConfig = {

@@ -37,6 +37,7 @@ export const PRODUCT_EVENTS = {
   "workbook.v2_start_failed": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
   "report_text_missing": { failure: true, alert: false },
+  "report_preview_failed": { failure: true, alert: false },
   "report_plan_failed": { failure: true, alert: false },
   "report_start_mismatch": { failure: true, alert: false },
 } as const;
