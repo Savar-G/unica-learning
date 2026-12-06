@@ -1,3 +1,4 @@
+import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -139,4 +140,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  exactLinearEquationFacts,
 ];
