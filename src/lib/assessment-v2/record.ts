@@ -16,7 +16,7 @@ import type {
 export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, assessed: Assessed, answers: GivenAnswer[]): PlacementResult {
   const ref = (at: number) => ({ levelId: ladder[line.rungOf(at) - 1].id, topicId: line.id(at) });
   const rungOf = (topicId: string) => line.rungOf(line.index.get(topicId)!);
-  const { start, gaps, rootCause } = assessed;
+  const { start, gaps, rootCause, workingRung } = assessed;
   const cutStep = search.cut;
   const status = cutStep === 2 || cutStep === 3 ? "early-sign" : start < line.end ? "placed" : "clear";
   const gapTopics = gaps.map(({ at, source }): GapTopic =>
@@ -26,6 +26,8 @@ export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, as
     rulesVersion: search.rules.version,
     status,
     start: start < line.end ? ref(start) : null,
+    // From the final start: only a Clear has none, and a stop in step 2 gives the start topic's level.
+    workingLevel: start >= line.end ? null : ladder[(cutStep === 2 ? line.rungOf(start) : workingRung) - 1].id,
     cutStep,
     rootCauseStatus: rootCause,
     gapTopics,

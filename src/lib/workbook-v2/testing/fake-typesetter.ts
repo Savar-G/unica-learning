@@ -1,12 +1,36 @@
 // What a typesetter reports that draws exactly the model, for tests that need no Typst. Each text is a bar of one size.
 import type { DrawnText, Ink, PageModel, Position, Rect } from "../contract";
+import { notationText } from "../notation";
 
 /** The width and the height of each bar. */
 export const BAR = 8;
 const GAP = 4;
 const NATURAL = { w: BAR, capitals: BAR, above: BAR, below: 0 };
 
-type Line = Pick<DrawnText, "x" | "y" | "text" | "size" | "weight" | "start" | "end" | "natural" | "flow">;
+type Line = Omit<DrawnText, "sheet">;
+
+/** Fixed-size glyphs and a stroke for the simple fractions used by the full-book fixture. */
+export function fractionDrawing({ notation, rect, align, size }: Extract<Ink, { kind: "math" }>) {
+  if (notation.kind !== "mixed" && !(notation.kind === "frac" && notation.form === "stacked")) return null;
+  const { num, den } = notation;
+  if (num.kind !== "num" || den.kind !== "num") return null;
+  const whole = notation.kind === "mixed" ? notation.whole.text : "";
+  const fractionWidth = BAR * Math.max(num.text.length, den.text.length);
+  const fractionOffset = whole.length * BAR + (whole ? GAP : 0);
+  const w = fractionOffset + fractionWidth;
+  const x = rect.x + { left: 0, center: (rect.w - w) / 2, right: rect.w - w }[align];
+  const y = rect.y + rect.h / 2;
+  const glyphsOf = (text: string, left: number, baseline: number) =>
+    [...text].map((character, i) => ({ character, x: left + BAR * i, y: baseline }));
+  const part = (text: string, baseline: number) => glyphsOf(text, x + fractionOffset + (fractionWidth - BAR * text.length) / 2, baseline);
+  const glyphs = [...glyphsOf(whole, x, y + 3), ...part(num.text, y - 3), ...part(den.text, y + 10)];
+  const bar = { x: x + fractionOffset, y, w: fractionWidth, stroke: 0.65 };
+  const report: Line = {
+    x: rect.x, y: rect.y, text: notationText(notation), notation, size, weight: 400,
+    start: { x, y }, end: { x: x + w, y }, natural: { w, capitals: 0, above: 11, below: 11 }, flow: null,
+  };
+  return { glyphs, bar, report };
+}
 
 /** The lines of an ink: one for a text, and one for each piece of a flow. */
 export function linesOf(ink: Ink): Line[] {
@@ -30,7 +54,10 @@ export function linesOf(ink: Ink): Line[] {
 export const barOf = ({ start }: Line): Rect => ({ x: start.x, y: start.y - BAR, w: BAR, h: BAR });
 
 export const reportedTexts = (pages: readonly PageModel[]): DrawnText[] =>
-  pages.flatMap((p, i) => p.regions.flatMap((r) => r.ink.flatMap(linesOf).map((line) => ({ sheet: i + 1, ...line }))));
+  pages.flatMap((p, i) => p.regions.flatMap((r) => r.ink.flatMap((ink) => {
+    const fraction = ink.kind === "math" && fractionDrawing(ink);
+    return (fraction ? [fraction.report] : linesOf(ink)).map((line) => ({ sheet: i + 1, ...line }));
+  })));
 
 export const reportedPositions = (pages: readonly PageModel[]): Position[] =>
   pages.flatMap((p, i) => p.regions.map((r) => ({ id: r.id, sheet: i + 1, rect: { ...r.rect } })));

@@ -6,7 +6,7 @@ import { notationText, type Notation } from "./notation";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s18";
+export const ENGINE_VERSION = "2.0.0-s20";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -16,7 +16,7 @@ export type Side = "front" | "back";
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
  * one place of a number. A "quantity" is a whole number with the unit that prints below its answer area (24 muffins).
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
- * fraction is proper and in lowest terms (3, 3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
+ * fraction is proper and in lowest terms (3, -3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
  * may be below 0, stored with a hyphen-minus and no plus sign (-7, 0, 7).
  */

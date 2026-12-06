@@ -563,9 +563,9 @@ describe("fraction responses", () => {
     expect(placeProblem).toBe(capacity === 11 ? null : `needs 11 characters in a place name and the template "${id}" has 9`);
   });
 
-  it.each([[4, 4], [6, 6], [8, 8], [5, 8]])("lays out %i fraction conversions in reading order with %i places available", (items, capacity) => {
+  it.each([[4, 4, 13], [6, 6, 13], [8, 8, 13], [5, 8, 13], [8, 8, 17], [5, 8, 17]])("lays out %i fraction conversions in reading order with %i places available, bottoms from %i", (items, capacity, low) => {
     const template = `fractions-1x${capacity}`;
-    const bottom = { min: 13, max: 16 };
+    const bottom = { min: low, max: low + 3 };
     const whole = { min: 9, max: 12 };
     const snapshot = {
       ...factsSnapshot,
@@ -609,7 +609,11 @@ describe("fraction responses", () => {
         onSide.map(item => [`${page.id}/answer-${item.number}`, item.id, item.answer.parts[0].name]),
       );
       for (const { ink } of regions(page, "question")) {
-        expect(ink[0]).toMatchObject({ kind: "text", align: "right" });
+        expect(ink[0]).toMatchObject({
+          kind: "math",
+          align: "right",
+          notation: page.side === "front" ? { kind: "frac", form: "stacked" } : { kind: "mixed" },
+        });
         expect(ink[1]).toMatchObject({ kind: "text", text: "=" });
         expect(ink[0].rect.x + ink[0].rect.w).toBeCloseTo(ink[1].rect.x);
       }
