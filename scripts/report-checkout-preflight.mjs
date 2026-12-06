@@ -151,12 +151,14 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
 
     // Scan open links before card history. A link that completes before this scan can still be found on its tracked customer.
     phase = "open-session-scan-unverified";
+    const openUpdates = [];
     for await (const session of checkoutSessions(stripe, { status: "open" })) {
       if (session.status !== "open") throw new Error();
       const m = session.metadata ?? {};
       if (m.source === "card_update") {
         // Only a well-formed signed-in update is harmless. Anything else, with or without references, holds.
         if (session.mode !== "setup" || !cardUpdateShape(m, session)) result.openUnverified++;
+        else openUpdates.push({ m, session });
         continue;
       }
       if (session.mode === "setup" && isV2(m)) result.openV2Sessions++;
@@ -169,6 +171,11 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
     result.expectedCards = await exactCount(db);
     const cards = await cardRows(db, result.expectedCards);
     result.candidates = cards.length;
+    // A well-formed open update is harmless only when it names a tracked card, its family and its Stripe customer.
+    for (const { m, session } of openUpdates) {
+      const customer = typeof session.customer === "string" ? session.customer : session.customer?.id;
+      if (!cards.some((card) => cardUpdateMatches(m, session, card) && customer === card.stripe_customer_id)) result.openUnverified++;
+    }
     for (const card of cards) {
       const history = await cardHistory(stripe, card).catch(() => "unverified");
       if (history === "legacy-v2") result.legacyV2Evidence++;

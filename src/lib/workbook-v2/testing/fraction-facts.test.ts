@@ -1,5 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { validateSnapshot } from "../bank/snapshot";
+import { sheetItems } from "../build/items";
+import rawSnapshot from "../fixtures/snapshot.json";
+import { fractionAdd } from "../shapes/fraction-add";
+import { gcd, lcm } from "../shapes/fraction";
 import { valueOf } from "../shapes/fraction-read";
 import { evaluate, fractionLinesProblem, fractionStepProblem, lowest, said, simplest } from "./fraction-facts";
 
@@ -51,5 +56,78 @@ describe("fraction steps", () => {
         expect(bottom < BigInt(0) ? [-top, -bottom] : [top, bottom]).toEqual([theirs.top, theirs.bottom]);
       }
     }), { seed: 274, numRuns: 300 });
+  });
+});
+
+it("can author separate divisor-pair and reducing common-denominator practice", () => {
+  const limits = {
+    bottom: { min: 4, max: 18 }, whole: { min: 1, max: 4 }, common: { min: 4, max: 72 },
+    left: "fraction", right: "fraction", regroup: "any",
+  };
+  const divisorPairs = fractionAdd.readLimits({ ...limits, relation: "multiple", reduction: "any", pairs: [[4, 16], [5, 15]] });
+  const reducingPairs = fractionAdd.readLimits({ ...limits, relation: "unlike", reduction: "required", pairs: [[6, 14], [9, 15]] });
+  const coprimePairs = fractionAdd.readLimits({ ...limits, relation: "coprime", reduction: "required", pairs: [[5, 7], [7, 9]] });
+  if (!divisorPairs.ok || !reducingPairs.ok) throw new Error("Expected two nonempty practice pools");
+  expect(coprimePairs).toMatchObject({ ok: false });
+  for (const seed of Array.from({ length: 32 }, (_, index) => "practice-" + index)) {
+    const { operands: [first, second] } = fractionAdd.generate(divisorPairs.limits, seed).question;
+    expect(Math.max(first.bottom, second.bottom) % Math.min(first.bottom, second.bottom)).toBe(0);
+    const { operands: [left, right] } = fractionAdd.generate(reducingPairs.limits, seed).question;
+    const bottom = lcm(left.bottom, right.bottom);
+    const top = left.top * (bottom / left.bottom) + right.top * (bottom / right.bottom);
+    expect(gcd(top, bottom)).toBeGreaterThan(1);
+  }
+});
+
+describe("a topic review of sums over the lowest common multiple", () => {
+  const range = (min: number, max: number) => ({ min, max });
+  const sum = (id: string, relation: string, common: { min: number; max: number }, shape = "frac.add") => ({
+    id, shape, items: 1,
+    limits: {
+      bottom: range(2, 20), whole: range(1, 12), common, left: "fraction", right: "fraction", relation, pairs: "any",
+      regroup: shape === "frac.add" ? "below" : "above", reduction: shape === "frac.add" ? "none" : "any",
+    },
+  });
+  const rows = (side: string) => [
+    sum(side + "-divides", "multiple", range(6, 40)), sum(side + "-coprime", "coprime", range(6, 60)),
+    sum(side + "-shared", "shared", range(12, 90)), sum(side + "-last", "unlike", range(92, 380), "frac.add-carry-or-reduce"),
+  ];
+  const recap = { ...sum("recap", "unlike", range(6, 20)), items: 2 };
+  const sheetWith = (back: object[]) => {
+    const snapshot = structuredClone(rawSnapshot);
+    Object.assign(snapshot.sheets[0], {
+      front: { instruction: "Calculate. Write your answer.", template: "expressions-wide-1x10", rows: rows("front") },
+      back: { instruction: "Calculate. Write your answer.", template: "expressions-wide-1x10", rows: back },
+    });
+    return validateSnapshot(snapshot);
+  };
+
+  it("keeps each denominator relationship below one whole and ends each side on sums that pass one whole, at 32 seeds", () => {
+    const checked = sheetWith([recap, ...rows("back")]);
+    if (!checked.ok) throw new Error(checked.problems.join("\n"));
+    const sheet = checked.snapshot.sheets.get("column-multiplication-1")!;
+    for (let seed = 0; seed < 32; seed++) {
+      const items = sheetItems(sheet, "lcm-review-" + seed, 1);
+      const front = items.slice(0, 4), back = items.slice(4);
+      expect(front.map((item) => String(item.rowId)).sort()).toEqual(["front-coprime", "front-divides", "front-last", "front-shared"]);
+      expect(back.map((item) => String(item.rowId)).sort()).toEqual(["back-coprime", "back-divides", "back-last", "back-shared", "recap", "recap"]);
+      expect([front, back].map((side) => String(side[side.length - 1].rowId))).toEqual(["front-last", "back-last"]);
+      for (const item of items) {
+        const [left, right] = (item.question as { operands: { top: number; bottom: number }[] }).operands;
+        const bottom = lcm(left.bottom, right.bottom);
+        const top = left.top * (bottom / left.bottom) + right.top * (bottom / right.bottom);
+        const id = String(item.rowId);
+        expect(top > bottom).toBe(id.endsWith("last"));
+        if (id.endsWith("divides")) expect(bottom).toBe(Math.max(left.bottom, right.bottom));
+        if (id.endsWith("coprime")) expect(gcd(left.bottom, right.bottom)).toBe(1);
+        if (id.endsWith("shared")) expect(gcd(left.bottom, right.bottom) > 1 && bottom > Math.max(left.bottom, right.bottom)).toBe(true);
+      }
+    }
+  });
+
+  it("refuses a recap that is harder than the first practice row above it", () => {
+    const harder = { ...recap, limits: { ...recap.limits, common: range(6, 60) } };
+    const checked = sheetWith([harder, ...rows("back")]);
+    expect(checked.ok ? [] : checked.problems).toEqual([expect.stringContaining('row "back-divides": this row is easier than the row above it')]);
   });
 });

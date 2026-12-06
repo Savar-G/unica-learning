@@ -227,10 +227,16 @@ begin
     -- The accepted card is now the child's newest card. A card from an earlier signed-in update must not win the card
     -- comparison (#554) after the plan starts, in the start, the webhook or the sweep. Same cut-off as report_checkout_billing:
     -- only an update that began at or after the acceptance replaces it. The comparison then brings Stripe to this card.
-    update public.child_card_updates u set session_id = p_session, session_created_at = p_saved_at,
-      payment_method_id = p_payment_method, applied_at = null, needs_repair = true, updated_at = now()
-    where u.child_id = c.child_id and u.payment_method_id is not null
-      and u.session_created_at < date_trunc('second', now());
+    -- A child with no row yet gets one, so the start, the webhook and the sweep can repair a different Stripe default too.
+    insert into public.child_card_updates as u (child_id, parent_id, session_id, session_created_at, payment_method_id, applied_at, needs_repair)
+    values (c.child_id, c.parent_id, p_session,
+      -- Whole seconds, as Stripe stamps a Checkout Session, and just below the acceptance's own second: an update created at
+      -- or after the acceptance (the comparison above and record_card_update use that second) always wins the row check.
+      least(date_trunc('second', coalesce(p_saved_at, clock_timestamp())), date_trunc('second', now()) - interval '1 microsecond'),
+      p_payment_method, null, true)
+    on conflict (child_id) do update set session_id = excluded.session_id, session_created_at = excluded.session_created_at,
+      payment_method_id = excluded.payment_method_id, applied_at = null, needs_repair = true, updated_at = now()
+    where u.session_created_at is null or u.session_created_at < date_trunc('second', now());
   elsif c.card_saved_at is not null then
     return jsonb_build_object('status', 'saved', 'plan', c.plan, 'recorded', false);
   end if;
@@ -263,11 +269,16 @@ create function public.void_report_checkout(p_child uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   card uuid;
+  voided text;
 begin
   update public.report_checkout_acceptance set voided_at = now()
-  where child_id = p_child and voided_at is null and finalized_at is null returning card_setup_id into card;
+  where child_id = p_child and voided_at is null and finalized_at is null returning card_setup_id, session_id into card, voided;
   if found then
     update public.card_setups set card_saved_at = null, updated_at = now() where id = card;
+    -- The acceptance wrote its card as the child's newest card. Once voided, that card must not return through the card
+    -- comparison (the sweep or a later start). Remove the row only while it still holds the voided session: a signed-in
+    -- update made after the acceptance replaced it and stays.
+    delete from public.child_card_updates where child_id = p_child and session_id = voided;
   end if;
 end $$;
 
@@ -455,6 +466,16 @@ begin
   if not found then
     return jsonb_build_object('state', 'no_match');
   end if;
+  -- The family and child locks come first, in the order family deletion, the fence triggers and the foreign keys of the
+  -- card row take them (parents, then children): a deletion that holds the parent and waits for the checkout lock cannot
+  -- meet an update that holds the checkout lock and waits for the parent. A missing parent or child answers no_match.
+  perform 1 from public.parents where id = p_parent for share;
+  if not found then return jsonb_build_object('state', 'no_match'); end if;
+  perform 1 from public.children where id = v_child and parent_id = p_parent for key share;
+  if not found then return jsonb_build_object('state', 'no_match'); end if;
+  -- Report acceptance holds this lock from its check to its card-row write. Take it before the acceptance check, so an
+  -- acceptance cannot commit between this check and the write below. An update that began at or after it still replaces it.
+  perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || v_child::text, 0));
   if exists (
     select 1 from public.report_checkout_acceptance a
     where a.child_id = v_child and a.voided_at is null and p_session_created_at < date_trunc('second', a.accepted_at)

@@ -209,7 +209,7 @@ for (const [label, metadata, fields] of [
   });
 }
 
-// The open scan has no card yet, so it holds only a link whose own shape is wrong.
+// The open scan holds a link whose own shape is wrong. A well-formed link is matched to a tracked card afterwards.
 for (const [label, metadata, fields] of [
   ["a mismatched client reference", UPDATE, { client_reference_id: uuid(9) }],
   ["a v2 marker", { ...UPDATE, v2_attempt_id: uuid(6) }, {}],
@@ -223,3 +223,23 @@ for (const [label, metadata, fields] of [
     assert.equal(result.openV2Sessions + result.openUnverified, 1);
   });
 }
+
+for (const [label, metadata, fields] of [
+  ["an untracked card", { ...UPDATE, ref: uuid(9), }, { client_reference_id: uuid(9) }],
+  ["another family", { ...UPDATE, parent_id: uuid(9) }, {}],
+  ["another child", { ...UPDATE, child_id: uuid(9) }, {}],
+  ["another Stripe customer", UPDATE, { customer: "cus_Other" }],
+  ["no Stripe customer", UPDATE, { customer: null }],
+]) {
+  test(`an open card-update link naming ${label} holds rollout`, async () => {
+    const result = await fixture({ open: [session(metadata, { id: "cs_live_Update", status: "open", ...fields })] }).run();
+    assert.equal(result.clear, false);
+    assert.equal(result.openUnverified, 1);
+  });
+}
+
+test("an open card-update link for the tracked card, family and customer does not hold rollout", async () => {
+  const result = await fixture({ open: [session(UPDATE, { id: "cs_live_Update", status: "open" })] }).run();
+  assert.equal(result.clear, true);
+  assert.equal(result.openUnverified, 0);
+});
