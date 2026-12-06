@@ -4,7 +4,10 @@ import { greatestCommonDivisor } from "./contract";
 
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
-function readPolynomial(raw: string): Polynomial | null {
+const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function readPolynomial(written: string): Polynomial | null {
+  const raw = written.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
+    letter + "^" + [...digits].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""));
   if (raw.length > 256) return null;
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/²/g, "^2").replace(/³/g, "^3");
   // Spaces can surround operations. A space must never join two digits into a number.
