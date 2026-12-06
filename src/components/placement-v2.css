@@ -278,6 +278,31 @@
   transition: background 150ms, transform 160ms var(--pv2-ease), opacity 150ms;
 }
 .pv2-submit:disabled { opacity: 0.36; cursor: not-allowed; }
+
+/* The warm-up uses the Spotlight stage and a digits-only pad. */
+.pv2-warmup-pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px;
+  background: var(--soft); color: var(--ink-2); font: 500 13px/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pv2-facts-prompt { font: 400 20px/1.4 var(--sans); color: var(--ink-2); }
+.pv2-fact { align-items: center; gap: clamp(8px, 2vw, 20px); white-space: nowrap; font-size: clamp(32px, 8vw, 84px); }
+.pv2-root .pv2-fact:focus { outline: none; }
+.pv2-fact-box { cursor: default; }
+.pv2-facts-continue { width: min(100%, 300px); }
+.pv2-facts-pad { grid-template-areas: "k1 k2 k3 k4 k5" "k6 k7 k8 k9 k0" "kdel ksub ksub ksub ksub"; }
+@media (min-width: 920px) {
+  .pv2-facts-pad {
+    grid-template-columns: repeat(11, minmax(44px, 1fr)) minmax(150px, 2.6fr);
+    grid-template-areas: "k1 k2 k3 k4 k5 k6 k7 k8 k9 k0 kdel ksub";
+  }
+}
+.pv2-facts-pad.is-leaving { pointer-events: none; animation: pv2-facts-pad-out 180ms var(--pv2-ease) both; }
+@keyframes pv2-facts-pad-out { to { opacity: 0; transform: translateY(8px); } }
+@keyframes pv2-facts-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pv2-facts-pad.is-leaving { animation-name: pv2-facts-fade-out; }
+}
+
 .pv2-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
 .pv2-under-note { flex-basis: 100%; max-width: 60ch; margin: 0 0 6px; text-align: center; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 
@@ -361,6 +386,7 @@
   .pv2-stage { gap: 12px; padding: 8px 16px 12px; }
   .pv2-question { font-size: 34px; }
   .pv2-question-note { font-size: 16px; }
+  .pv2-facts-prompt { font-size: 17px; }
   .pv2-answer { font-size: 44px; }
   .pv2-box { min-width: 72px; height: 62px; --pv2-font: 34px; --pv2-room: calc(100vw - 70px); border-radius: 12px; padding: 0 12px; }
   .pv2-frac .pv2-box { min-width: 66px; height: 54px; --pv2-font: 30px; }
@@ -373,6 +399,10 @@
     box-shadow: 0 -12px 24px -20px rgba(12, 12, 14, 0.25);
   }
   .pv2-key, .pv2-submit { min-height: 52px; font-size: 24px; border-radius: 12px; }
+  .pv2-facts-pad {
+    grid-template-columns: repeat(3, minmax(44px, 1fr));
+    grid-template-areas: "k1 k2 k3" "k4 k5 k6" "k7 k8 k9" "kdel k0 ksub";
+  }
   .pv2-submit { font-size: 17px; }
   .pv2-under { min-height: 48px; padding: 0 16px 8px; }
 }

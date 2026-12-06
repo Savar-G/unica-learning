@@ -3,7 +3,7 @@
 // One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
 // boxes (one, a fraction's two, or a quotient and remainder), the answer pad and the keyboard. Keyed by question, so a
 // new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
-import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
 import {
   ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule, isTwoBox,
@@ -31,7 +31,7 @@ export function inTextField(target: EventTarget | null): boolean {
  * every arrow key (and "/") switches boxes and never scrolls the page, except while focus is in a text field, where every
  * key keeps its own behaviour (D6). A ref callback owns the listener, so there is no effect.
  */
-function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, move: ((step: 1 | -1) => void) | null) {
+export function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, move: ((step: 1 | -1) => void) | null) {
   return useCallback(
     (node: HTMLElement | null) => {
       if (!node) return;
@@ -132,10 +132,23 @@ export function BoxHint({ name, visible, phone }: { name: string; visible: boole
   );
 }
 
-function Pad({ press, submit, canSubmit, allowed, frozen }: { press: (key: PadKey) => void; submit: () => void; canSubmit: boolean; allowed: (key: PadKey) => boolean; frozen: boolean }) {
+interface AnswerPadProps {
+  press: (key: PadKey) => void;
+  submit: () => void;
+  canSubmit: boolean;
+  allowed: (key: PadKey) => boolean;
+  frozen: boolean;
+  digitsOnly?: boolean;
+  leaving?: boolean;
+  ref?: Ref<HTMLDivElement>;
+}
+
+export function AnswerPad({ press, submit, canSubmit, allowed, frozen, digitsOnly = false, leaving = false, ref }: AnswerPadProps) {
+  const keys = digitsOnly ? PAD_KEYS.filter((key) => key !== "." && key !== "-") : PAD_KEYS;
   return (
-    <div className={`pv2-pad${frozen ? " is-frozen" : ""}`} role="group" aria-label="Answer pad" data-part="answer-pad">
-      {PAD_KEYS.map((k) => (
+    <div className={`pv2-pad${digitsOnly ? " pv2-facts-pad" : ""}${frozen ? " is-frozen" : ""}${leaving ? " is-leaving" : ""}`}
+      role="group" aria-label="Answer pad" aria-hidden={leaving || undefined} data-part="answer-pad" ref={ref}>
+      {keys.map((k) => (
         <button key={k} type="button" className={`pv2-key pv2-${KEY_AREA[k] ?? `k${k}`}`} aria-label={KEY_ARIA[k]} disabled={!allowed(k)} onClick={() => press(k)}>
           {KEY_LABEL[k] ?? k}
         </button>
@@ -199,7 +212,7 @@ export function QuestionScreen({ view, phone, saving, frozen, error, onSubmit, u
           {problem && <p className="pv2-question-note" role="status">{problem}</p>}
           {error && <p className="pv2-error" role="alert">{error}</p>}
         </main>
-        <Pad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />
+        <AnswerPad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />
         <div className="pv2-under">{under}</div>
       </div>
     </div>

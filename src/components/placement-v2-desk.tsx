@@ -186,6 +186,16 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
   );
 }
 
+export function CheckDisc() {
+  return (
+    <span className="pv2-check" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+        <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
 /** End: a celebration only (D9). The parent's card below it comes through `children` (placement-v2-parent.tsx, UNI-345). */
 export function EndScreen({ name, children }: { name: string | null; children?: ReactNode }) {
   return (
@@ -193,11 +203,7 @@ export function EndScreen({ name, children }: { name: string | null; children?: 
       <DeskTop />
       <main className="pv2-desk-main pv2-end">
         <section className="pv2-end-card pv2-grain" data-part="end-celebration">
-          <span className="pv2-check" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <CheckDisc />
           <h1 className="pv2-end-title" tabIndex={-1} ref={focusOnShow}>{endHeading(name)}</h1>
           <p className="pv2-end-copy">Hand the screen back to your parent now.</p>
         </section>

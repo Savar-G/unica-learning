@@ -114,17 +114,24 @@ const MARKING_WORDS = [
   "src/lib/scan-marking-access.ts -> src/lib/plan-access.ts { childPlanAccess as sharedChildPlanAccess }",
   "src/lib/scan-marking-access.ts -> src/lib/scan-pages-access.ts { markedFamily }",
 ];
-/** Whether `start` imports `target`, directly or through modules that hold no gate. */
-function reaches(start: string, target: string): boolean {
+/** Every module `start` imports, directly or through modules that hold no gate (a gate module is reached, not passed). */
+const reachable = new Map<string, Set<string>>();
+function reachedFrom(start: string): Set<string> {
+  let found = reachable.get(start);
+  if (found) return found;
+  found = new Set();
   const seen = new Set([start]), queue = [start];
   while (queue.length) {
     for (const { to } of imports(queue.shift()!)) {
-      if (to === target) return true;
+      found.add(to);
       if (!GATE_MODULES.has(to) && !seen.has(to)) { seen.add(to); queue.push(to); }
     }
   }
-  return false;
+  reachable.set(start, found);
+  return found;
 }
+/** Whether `start` imports `target`, directly or through modules that hold no gate. */
+const reaches = (start: string, target: string): boolean => reachedFrom(start).has(target);
 const allowed = (file: string) => [...(ALLOWED[file] ?? []), ...(file === PLAN_START_EMAIL || reaches(file, PLAN_START_EMAIL) ? MARKING_WORDS : [])].sort();
 
 describe("no email sender reaches the plan gate", () => {
