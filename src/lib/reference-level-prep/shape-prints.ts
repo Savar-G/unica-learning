@@ -11,31 +11,44 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
   "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
+  "mul.column-two-digit": "a two- or three-digit number times a two-digit multiplier, in columns",
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",
+  "mul.line": "a two- or three-digit number times a one-digit or whole tens factor, with one answer on the line",
   "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
   "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",
+  "lcm.pair": "the least common multiple of two distinct numbers from 2 to 20",
   "missing.factor": "□ × b = c or a × □ = c, the known factor 1 to 10, the missing one 0 to 10 and the product up to 100",
   "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
+  "lcm.three": "find the least common multiple of three positive whole numbers",
   "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",
   "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
   "div.two-digit-bracket": "a dividend divided by a two-digit divisor in a bracket, with room to work and an optional remainder box",
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
+  "div.mental-bracket": "a dividend of 12 to 999 divided by 2 to 9 in a bracket with no written work lines",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
+  "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
   "frac.to-mixed": "a stacked improper fraction, a bottom of 2 to 20 and a whole number of 1 to 12, answered as a mixed or a whole number",
   "frac.to-improper": "a mixed number with a stacked fraction in lowest terms, a bottom of 2 to 20 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "frac.signed-numerator": "fill in the numerator of a fraction equivalent to a fraction with a negative numerator",
+  "frac.reduce-selected": "a stacked proper fraction with a selected greatest common factor, reduced one common prime a step",
+  "frac.reduce-selected-once": "a stacked proper fraction with a selected greatest common factor, simplified in one step",
+  "frac.mul": "two ordered whole, proper-fraction or mixed operands multiplied with stacked fractions and answered in simplest form",
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
+  "frac.sub": "two ordered whole, proper-fraction or mixed operands with stacked fractions, subtracted to a nonnegative answer in simplest form",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
+  "frac.div": "two ordered whole, proper fraction or mixed number operands, with stacked fractions, divided and answered in simplest form",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",
   "root.simplify": "simplify a square root by extracting its square factor",
@@ -77,9 +90,13 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
+  "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
+  "alg.substitute-exact": "replace the variable with the given value and evaluate the expression exactly",
   "int.expression": "evaluate an expression of signed numbers",
+  "int.signed-rewrite": "write a signed whole number after removing a leading sign or a pair of signs",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
+  "int.number-line-move": "use a signed start and move on a number line to find the landing number",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 
@@ -125,14 +142,19 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     if (nums.length !== 2) return [];
     const blanks = parts === 2 ? "□R□" : "□";
     const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
-    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket", "div.mental-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
-  const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
+  const columnShape = op === "mul" && b >= 10
+    ? "mul.column-two-digit"
+    : { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
   const factShape = { add: "fact.add", sub: "fact.sub", mul: "fact.mul" }[op];
   if (nums.length > 2) return op === "add" && form === "horizontal" ? [line("add.repeated")] : [];
   if (form === "vertical") return [column(columnShape), line(factShape)];
-  if (form === "horizontal") return [line(factShape), ...(op === "add" ? [line("add.repeated")] : []), column(columnShape)];
+  if (form === "horizontal") {
+    if (op === "mul") return [line(factShape), line("mul.line"), column(columnShape)];
+    return [line(factShape), ...(op === "add" ? [line("add.repeated")] : []), column(columnShape)];
+  }
   return [];
 }
 

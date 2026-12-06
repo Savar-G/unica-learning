@@ -1,3 +1,16 @@
+import { lcmThreeFacts } from "./registrations/lcm-three";
+import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
+import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
+import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
+import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
+import { numberLineMoveFacts } from "./registrations/int-number-line-move";
+import { fracAddRegistration } from "./registrations/frac-add";
+import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
+import { fracSubRegistration } from "./registrations/frac-sub";
+import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
+import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
+import { fracMulRegistration } from "./registrations/frac-mul";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -31,17 +44,20 @@ import { productRootRegistration } from "./registrations/root-product";
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
+import { mulLineRegistration } from "./registrations/mul-line";
 import { subColumnRegistration } from "./registrations/sub-column";
 import { factAddRegistration } from "./registrations/fact-add";
 import { factSubRegistration } from "./registrations/fact-sub";
 import { factMulRegistration } from "./registrations/fact-mul";
 import { repeatedAddRegistration } from "./registrations/add-repeated";
 import { skipCountRegistration } from "./registrations/count-skip";
+import { lcmPairRegistration } from "./registrations/lcm-pair";
 import { missingFactorRegistration } from "./registrations/missing-factor";
 import { missingAddendRegistration } from "./registrations/missing-addend";
 import { divFactRegistration } from "./registrations/div-fact";
 import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
+import { divMentalBracketRegistration } from "./registrations/div-mental-bracket";
 import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
@@ -74,6 +90,7 @@ import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { fracDivRegistration } from "./registrations/frac-div";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -81,17 +98,20 @@ import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
+  mulLineRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,
   factMulRegistration,
   repeatedAddRegistration,
   skipCountRegistration,
+  lcmPairRegistration,
   missingFactorRegistration,
   missingAddendRegistration,
   divFactRegistration,
   divRemainderRegistration,
   divLongRegistration,
+  divMentalBracketRegistration,
   divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
@@ -106,6 +126,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fromFractionRegistration,
   decimalPlaceNameRegistration,
   fractionExpressionRegistration,
+  fracDivRegistration,
   signedRegistration,
   substituteRegistration,
   linearRegistration,
@@ -145,6 +166,19 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  lcmThreeFacts,
+  collectTermsFacts,
+  exactLinearEquationFacts,
+  exactSubstitutionFacts,
+  signedFractionNumeratorFacts,
+  signedRewriteFacts,
+  numberLineMoveFacts,
+  fracAddRegistration,
+  mulColumnTwoDigitRegistration,
+  fracSubRegistration,
+  reduceSelectedRegistration,
+  reduceSelectedOnceRegistration,
+  fracMulRegistration,
   polynomialProductFacts,
   polynomialIdentityFacts,
   commonBracketFacts,
