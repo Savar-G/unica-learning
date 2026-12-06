@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, type RefObject } from "react";
 import { track } from "@/lib/track";
-import { createReadingState } from "@/lib/report-reading";
+import { createReadingState, sectionQualifies } from "@/lib/report-reading";
 
 /**
  * Feeds the reading events of one report page view from the browser. `marker` is any element inside `.report-v2-card`.
@@ -14,19 +14,25 @@ export function useReportReading(marker: RefObject<HTMLElement | null>, status: 
     if (!card) return;
     const state = createReadingState({ track, now: () => performance.now(), status, reportKey });
 
-    const sections = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        if (entry.intersectionRatio >= 0.1 || entry.intersectionRect.height >= window.innerHeight * 0.4) {
-          state.sectionSeen((entry.target as HTMLElement).dataset.reportSection ?? "");
-        }
+    // The observer reports a section as it crosses a ratio, which a section taller than ten screens never does past
+    // the first sliver. Every scroll measurement therefore also checks the sections not yet seen.
+    const pending = new Set(card.querySelectorAll<HTMLElement>("[data-report-section]"));
+    function sectionsInView() {
+      for (const section of pending) {
+        if (!sectionQualifies(section.getBoundingClientRect(), window.innerHeight)) continue;
+        pending.delete(section);
+        state.sectionSeen(section.dataset.reportSection ?? "");
       }
+    }
+    const sections = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) sectionsInView();
     }, { threshold: [0, 0.1, 0.25, 0.5] });
-    for (const section of card.querySelectorAll<HTMLElement>("[data-report-section]")) sections.observe(section);
+    for (const section of pending) sections.observe(section);
 
     let frame = 0;
     function measure() {
       frame = 0;
+      sectionsInView();
       const box = card!.getBoundingClientRect();
       if (box.height <= 0) return;
       const seen = window.innerHeight - box.top;

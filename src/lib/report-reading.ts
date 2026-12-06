@@ -17,6 +17,17 @@ export const TIME_CAP_SECONDS = 600;
 /** High intent in the consented sample: a section opened, or scroll past this depth, or this many seconds. Config, not law. */
 export const HIGH_INTENT = { depth: 75, seconds: 60 } as const;
 
+/**
+ * Whether a section counts as seen: a tenth of it, or two fifths of the screen, is in view. A section taller than ten
+ * screens can only meet the second, so the browser's own ratio threshold would never report it.
+ */
+export function sectionQualifies(box: { top: number; bottom: number }, viewport: number): boolean {
+  const height = box.bottom - box.top;
+  const visible = Math.min(box.bottom, viewport) - Math.max(box.top, 0);
+  if (height <= 0 || visible <= 0) return false;
+  return visible / height >= 0.1 || visible >= viewport * 0.4;
+}
+
 export interface ReadingDeps {
   track: (event: string, props: Record<string, unknown>, options?: { beacon?: boolean }) => void;
   /** Milliseconds, any clock that only moves forward. */

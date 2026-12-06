@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { createReadingState, REPORT_OPENERS, REPORT_SECTIONS, TIME_CAP_SECONDS } from "@/lib/report-reading";
+import { createReadingState, REPORT_OPENERS, REPORT_SECTIONS, sectionQualifies, TIME_CAP_SECONDS } from "@/lib/report-reading";
 
 function setup(reportKey: string | null = "key-1") {
   const sent: Array<{ event: string; props: Record<string, unknown>; beacon: boolean }> = [];
@@ -98,5 +98,24 @@ describe("report reading events", () => {
 
   it("names every section and opener with a short, plain word", () => {
     for (const name of [...REPORT_SECTIONS, ...REPORT_OPENERS]) expect(name).toMatch(/^[a-z-]{1,40}$/);
+  });
+});
+
+describe("sectionQualifies", () => {
+  const viewport = 800;
+
+  it("takes a tenth of a section, or two fifths of the screen of a longer one", () => {
+    expect(sectionQualifies({ top: 780, bottom: 1380 }, viewport)).toBe(false);
+    expect(sectionQualifies({ top: 700, bottom: 1300 }, viewport)).toBe(true);
+    expect(sectionQualifies({ top: 400, bottom: 1000 }, viewport)).toBe(true);
+    // Twelve screens tall: a tenth is never visible at once, a screen of it is.
+    expect(sectionQualifies({ top: -2000, bottom: -2000 + 12 * viewport }, viewport)).toBe(true);
+    expect(sectionQualifies({ top: 790, bottom: 790 + 12 * viewport }, viewport)).toBe(false);
+  });
+
+  it("is false for a section out of view or with no height", () => {
+    expect(sectionQualifies({ top: 900, bottom: 1500 }, viewport)).toBe(false);
+    expect(sectionQualifies({ top: -900, bottom: -100 }, viewport)).toBe(false);
+    expect(sectionQualifies({ top: 100, bottom: 100 }, viewport)).toBe(false);
   });
 });
