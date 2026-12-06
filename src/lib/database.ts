@@ -113,12 +113,8 @@ type Fits<T, Column> = Json extends Column ? T
   : (null extends T ? 1 : 0) extends (null extends Column ? 1 : 0) ? (NonNullable<T> extends NonNullable<Column> ? T : never) : never;
 type KnownColumns<T extends { [N in keyof T]: N extends keyof Tbls ? { [C in keyof T[N]]: C extends keyof Tbls[N]["Row"] ? Fits<T[N][C], Tbls[N]["Row"][C]> : never } : never }> = T;
 type ApplyColumnTypes<T, C> = { [K in keyof T]: K extends keyof C ? C[K] : T[K] };
-// Remove the standalone R10 additions after applying its migration and regenerating types.
-type RetakeColumns = { retake_of: string | null; rushed_seen_at: string | null };
 type DbTables = {
-  [N in keyof Tbls]: N extends "assessment_v2_attempts"
-    ? Tbls[N] & { Row: RetakeColumns; Insert: Partial<RetakeColumns>; Update: Partial<RetakeColumns> }
-    : N extends keyof ColumnTypes
+  [N in keyof Tbls]: N extends keyof ColumnTypes
     ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
     : Tbls[N];
 };
@@ -208,7 +204,7 @@ type NullableResultColumns = {
   place_review_on_page: "old_photo_id";
 };
 type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
-  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for";
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake";
 type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
@@ -222,12 +218,6 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
-  report_retake_status: { Args: { p_parent: string; p_attempt: string }; Returns: Json };
-  start_report_retake: {
-    Args: { p_parent: string; p_attempt: string; p_access_token_hash: string; p_seed: number;
-      p_rules_version: string; p_rules: Json; p_ladder_versions: Json };
-    Returns: string | null;
-  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
