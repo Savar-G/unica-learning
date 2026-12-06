@@ -99,6 +99,7 @@ import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
 import { linearEquation } from "./linear-equation";
+import { bracketEquation } from "./bracket-equation";
 import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
@@ -260,4 +261,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   commonPolynomialFactor,
   intersectionDistance,
   intersectionArea,
+  bracketEquation,
 ]);

@@ -130,6 +130,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.negative-square": "find the principal root after squaring a negative number",
   "root.decimal": "find the exact square root of a decimal",
   "eq.literal": "solve for x with other letters given, using an offset, a divisor, or a multiplier with an offset",
+  "eq.brackets": "divide out the factor of a bracket, then solve for x",
   "eq.linear": "solve a linear equation for x",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
