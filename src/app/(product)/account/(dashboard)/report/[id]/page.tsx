@@ -8,7 +8,7 @@ import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-
 import { pageMetadata } from "@/lib/metadata";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
-import { reportReturnPath } from "@/lib/report-view";
+import { reportPath, reportReturnPath } from "@/lib/report-view";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
@@ -17,6 +17,9 @@ import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { PlacementReportCard } from "@/components/report-v2-card";
+import { ReportRushNotice } from "@/components/report-rush-notice";
+import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
+import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
 import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
@@ -121,12 +124,19 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
-  const showRedesign = !test?.error && test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled;
-  const v2 = showRedesign
-    ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
+  const redesigned = !test?.error && test?.data?.parent_id === parent;
+  const showRedesign = redesigned && !ctx.asked && !ctx.cancelled;
+  const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
+  if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
+  const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
+  const v2 = rush?.unavailable ? { status: "unavailable" as const }
+    : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : showRedesign ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
-  const card = v2.status === "found" ? v2.report.card : undefined;
+  const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
+  const notice = words && <ReportRushNotice words={words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
+  const card = !gated && v2.status === "found" ? v2.report.card : undefined;
   const track = admin && showRedesign && card && !isReportPrefetch(await headers());
   const [preview, reportKey] = await Promise.all([
     admin && card && v2.status === "found"
@@ -142,12 +152,13 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {v2.status === "found"
-        ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} previewPages={preview} reading={{ status: v2.report.view.status }}
-              reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-          : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
-        : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
+      {gated && notice ? <div className="report-v2-card">{notice}</div>
+        : v2.status === "found"
+          ? v2.report.card
+            ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }}
+                reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} /></>
+          : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
 }

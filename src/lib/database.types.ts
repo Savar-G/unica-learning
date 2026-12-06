@@ -515,8 +515,10 @@ export type Database = {
           result: Json | null
           resume_email_count: number
           resume_until: string
+          retake_of: string | null
           rules: NonNullable<Json>
           rules_version: string
+          rushed_seen_at: string | null
           seed: number
           start_decided_at: string | null
           start_outcome: string | null
@@ -544,8 +546,10 @@ export type Database = {
           result?: Json | null
           resume_email_count?: number
           resume_until: string
+          retake_of?: string | null
           rules: NonNullable<Json>
           rules_version: string
+          rushed_seen_at?: string | null
           seed: number
           start_decided_at?: string | null
           start_outcome?: string | null
@@ -572,8 +576,10 @@ export type Database = {
           result?: Json | null
           resume_email_count?: number
           resume_until?: string
+          retake_of?: string | null
           rules?: NonNullable<Json>
           rules_version?: string
+          rushed_seen_at?: string | null
           seed?: number
           start_decided_at?: string | null
           start_outcome?: string | null
@@ -596,6 +602,13 @@ export type Database = {
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assessment_v2_attempts_retake_of_fkey"
+            columns: ["retake_of"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
             referencedColumns: ["id"]
           },
         ]
@@ -5456,6 +5469,30 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "parents"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_call_bookings: {
+        Row: {
+          booking_hash: string
+          report_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_hash: string
+          report_key: string
+        }
+        Update: {
+          booking_hash?: string
+          report_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_call_bookings_report_key_fkey"
+            columns: ["report_key"]
+            isOneToOne: false
+            referencedRelation: "report_event_keys"
+            referencedColumns: ["report_key"]
           },
         ]
       }
@@ -13339,6 +13376,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_report_call_booking: {
+        Args: { p_booking_hash: string; p_key: string }
+        Returns: string
+      }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
@@ -13538,6 +13579,10 @@ export type Database = {
       report_event_key_for: {
         Args: { p_attempt: string; p_parent: string }
         Returns: string
+      }
+      report_retake_status: {
+        Args: { p_attempt: string; p_parent: string }
+        Returns: Json
       }
       report_retries_due: {
         Args: { p_email_age_s: number; p_limit: number; p_min_age_s: number }
@@ -14079,6 +14124,18 @@ export type Database = {
           p_width: number
         }
         Returns: boolean
+      }
+      start_report_retake: {
+        Args: {
+          p_access_token_hash: string
+          p_attempt: string
+          p_ladder_versions: Json
+          p_parent: string
+          p_rules: Json
+          p_rules_version: string
+          p_seed: number
+        }
+        Returns: string
       }
       start_scan_photo: {
         Args: { p_id: string; p_parent: string }

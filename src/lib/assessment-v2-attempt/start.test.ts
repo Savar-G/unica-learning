@@ -7,11 +7,23 @@ import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/w
 import type { WorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start";
 
 vi.mock("server-only", () => ({}));
+const { readTestFamily } = vi.hoisted(() => ({
+  readTestFamily: vi.fn<(parent: string) => Promise<{ data: { parent_id: string } | null; error: null }>>(),
+}));
+vi.mock("@/lib/supabase-admin", () => ({
+  adminClient: () => ({
+    from: (table: string) => {
+      if (table !== "test_accounts") throw new Error("Unexpected table");
+      return { select: () => ({ eq: (_column: string, parent: string) => ({ maybeSingle: () => readTestFamily(parent) }) }) };
+    },
+  }),
+}));
 
 const { claimAttemptV2 } = await import("./claim");
 const { memoryClaimV2Store } = await import("./claim-store");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { readAttempt, submitAttemptAnswer } = await import("./service");
+const { assessmentV2ServerDeps } = await import("./server");
 const { settleAttemptStart } = await import("./start");
 const { generateAttemptToken, hashAttemptToken } = await import("./token");
 type AttemptV2Row = import("./types").AttemptV2Row;
@@ -71,7 +83,10 @@ beforeEach(() => {
   events = [];
   setProductObserver((event) => { events.push(`${event.code} ${String(event.attributes.step)}`); });
 });
-afterEach(() => setProductObserver(null));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setProductObserver(null);
+});
 
 const read = (id: string, caller: { token?: string; parentId?: string }, start: AttemptStartDeps = { store: startStore() }) =>
   readAttempt({ attemptId: id, ...caller, store: attempts, bankStore: memoryBankStore(), now: () => T0, start });
@@ -85,6 +100,41 @@ describe("a parent's own finished test", () => {
     expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
     await read(id, { parentId: PARENT });
     expect(commits).toBe(1);
+  });
+
+  it("waits for an async rushed check, and records the start when it says no", async () => {
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    await read(id, { parentId: PARENT }, { store: startStore(), isRushed: async () => false });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+  });
+
+  it.each([
+    { flag: "off", member: true, deferred: false },
+    { flag: "on", member: false, deferred: false },
+    { flag: "on", member: true, deferred: true },
+  ])("defers a rushed start only within the server rollout gate (%o)", async ({ flag, member, deferred }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", flag);
+    readTestFamily.mockReset().mockResolvedValue({ data: member ? { parent_id: PARENT } : null, error: null });
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    attempts.answers.set(id, Array.from({ length: 15 }, (_, position) => ({
+      position, levelId: LEVEL, topicId: "3-7", questionId: `fixture-${position}`, boxes: ["1"],
+      right: false, timeMs: 700, awayCount: 0, awayMs: 0, answeredAt: new Date(T0).toISOString(),
+    })));
+    const start = assessmentV2ServerDeps()?.start;
+    expect(start?.isRushed).toBeTypeOf("function");
+    expect(await read(id, { parentId: PARENT }, { store: startStore(), isRushed: start?.isRushed })).toMatchObject({ ok: true });
+    expect(readTestFamily).toHaveBeenCalledTimes(flag === "on" ? 1 : 0);
+    expect(commits).toBe(deferred ? 0 : 1);
+  });
+
+  it("commits a finished retake even when it was rushed", async () => {
+    const childId = crypto.randomUUID();
+    const { id } = seed(PLACED, { parentId: PARENT, childId });
+    const retake = attempts.attempts.get(id);
+    if (!retake) throw new Error("Expected a stored retake");
+    retake.retakeOf = crypto.randomUUID();
+    await read(id, { parentId: PARENT }, { store: startStore(), isRushed: () => true });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
   });
 
   it("never fails the test's answer when the start write fails, and reports the step only", async () => {

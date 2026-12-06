@@ -546,7 +546,7 @@ const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ?
 
 /** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
 export function tokensOf(face: Face): readonly FaceToken[] {
-  if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, { text: face.unit }, { blank: face.blank }];
+  if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
   if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
   if (face.kind === "fields") return [{ text: face.prompt }, ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }])];
   return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
