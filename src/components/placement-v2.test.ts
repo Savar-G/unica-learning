@@ -4,10 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resume-client";
 import type { RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
-import { FACTS_READ_BACKOFF_MS, type ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
+import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
 import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
+import { FACTS_READ_BACKOFF_MS } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -341,6 +342,49 @@ describe("the facts warm-up", () => {
     expect(alertShown()).toBeNull();
   });
 
+  it("uses one 20-second budget for the failed submit and both recovery reads", async () => {
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => new Promise<Response>((_, reject) => setTimeout(() => reject(new TypeError("offline")), 10_000)),
+      () => json({ error: "busy" }, 503),
+      hang,
+      () => json(runningFacts(1, 65_000)),
+    );
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    await tick(10_000);
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    await tick(10_000 - FACTS_READ_BACKOFF_MS - 1);
+    expect(alertShown()).toBeNull();
+    await tick(1);
+    expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
+    expect(alertShown()).toBe("We couldn't confirm your answer. Try again.");
+    expect(buttons().filter((button) => !button.disabled).map((button) => button.textContent)).toEqual(["Try again →"]);
+    await tick(45_000);
+    expect(factsCalls()).toHaveLength(4);
+    expect(pad()).toBeNull();
+    await click("Try again →");
+    expect(factsCalls().at(-1)?.method).toBe("GET");
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    expect(alertShown()).toBeNull();
+  });
+
+  it("ends a hung submit at 20 seconds and leaves the next read to the retry button", async () => {
+    factsReplies.push(() => json(runningFacts()), hang);
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    await tick(20_000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST"]);
+    expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
+    expect(alertShown()).toBe("We couldn't confirm your answer. Try again.");
+    await click("Try again →");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(prompt()).toBe("Warm-up done.");
+  });
+
   it("drops a pending answer when the server advances past a skip without increasing the answered count", async () => {
     factsReplies.push(
       () => json(runningFacts()),
@@ -492,6 +536,25 @@ describe("the facts warm-up", () => {
     expect(text()).not.toContain("Try again");
   });
 
+  it("follows server progress found by a stop read without showing a false answer error", async () => {
+    const behind = () => json(runningFacts(0, FACTS_LIMIT - 1000));
+    factsReplies.push(behind, () => Promise.reject(new TypeError("offline")), behind, behind,
+      () => json(runningFacts(1, FACTS_LIMIT - 1)),
+      () => json({ ...stoppedFacts, position: 1, answered: 1 }));
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(alertShown()).toContain("confirm your answer");
+    await tick(1000);
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET", "GET"]);
+    expect(alertShown()).toBeNull();
+    expect(text()).toContain("Finishing the warm-up");
+    await tick(1);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(text()).not.toMatch(/confirm your|wasn't saved|Try again/);
+  });
+
   it("keeps End warm-up available when a read shows the dropped end was not applied", async () => {
     factsReplies.push(
       () => json(runningFacts()),
@@ -503,13 +566,31 @@ describe("the facts warm-up", () => {
     await press("8");
     await click("End warm-up");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
-    expect(alertShown()).toBe("The warm-up didn't end. You can try again.");
+    expect(alertShown()).toBe("The warm-up didn't end. Press End warm-up to try again.");
     expect(fact()?.textContent).toBe("2 + 6 =8");
     expect(enabledPadButtons()).toContain(submit());
     await click("End warm-up");
     expect(factsCalls().at(-1)).toMatchObject({ method: "POST", url: `${FACTS_URL}/end` });
     expect(prompt()).toBe("Warm-up done.");
     expect(alertShown()).toBeNull();
+  });
+
+  it("shows the End warm-up notice and button when the recovery read arrives just after cutoff", async () => {
+    factsReplies.push(
+      () => json(runningFacts(0, FACTS_LIMIT - 1000)),
+      () => Promise.reject(new TypeError("offline")),
+      () => new Promise<Response>((resolve) => setTimeout(() => resolve(json(runningFacts(0, FACTS_LIMIT - 100))), 200)),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await tick(900);
+    await click("End warm-up");
+    await tick(200);
+    expect(fact()).toBeNull();
+    expect(alertShown()).toBe("The warm-up didn't end. Press End warm-up to try again.");
+    await click("End warm-up");
+    expect(factsCalls().at(-1)).toMatchObject({ method: "POST", url: `${FACTS_URL}/end` });
+    expect(prompt()).toBe("Warm-up done.");
   });
 
   it("reloads into the current fact and remaining time from GET with this tab's attempt token", async () => {
@@ -947,6 +1028,14 @@ describe("resuming", () => {
   });
 
   it("shows the missing-link notice for an address with no token when this tab keeps none, asking nothing", async () => {
+    await resume({ kind: "tab", attemptId: ID });
+    expect(text()).toContain("This link does not open a test.");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("shows the missing-link notice on an anonymous reload when storage is blocked", async () => {
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => { throw new Error("Storage blocked"); });
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("Storage blocked"); });
     await resume({ kind: "tab", attemptId: ID });
     expect(text()).toContain("This link does not open a test.");
     expect(calls).toHaveLength(0);

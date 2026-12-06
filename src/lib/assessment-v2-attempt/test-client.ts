@@ -27,13 +27,15 @@ export type ResumeOpening =
   | { kind: "end"; attemptId: string }
   | { kind: "tab"; attemptId: string };
 
-async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null }): Promise<V2Reply<T>> {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), REQUEST_LIMIT_MS);
+async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal }): Promise<V2Reply<T>> {
+  const limit = init.signal ? null : new AbortController();
+  const signal = init.signal ?? limit?.signal;
+  const timer = limit ? setTimeout(() => limit.abort(), REQUEST_LIMIT_MS) : undefined;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   try {
-    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    signal?.throwIfAborted();
+    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
     if (res.ok && body && typeof body === "object") return { ok: true, body: body as T };
     const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown }) : {};
@@ -62,23 +64,13 @@ export interface AnswerBody { questionId: string; boxes: string[]; timeMs: numbe
 export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token });
 
 const factsUrl = (ref: AttemptRef) => `${attemptUrl(ref.attemptId)}/facts`;
-const readFacts = (ref: AttemptRef) => request<FactsStepV2View>(factsUrl(ref), { method: "GET", token: ref.token });
-export const startFacts = (ref: AttemptRef) => request<FactsStepV2View>(factsUrl(ref), { method: "POST", token: ref.token });
-export const endFacts = (ref: AttemptRef) => request<FactsStepV2View>(`${factsUrl(ref)}/end`, { method: "POST", token: ref.token });
+export const readFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(factsUrl(ref), { method: "GET", token: ref.token, signal });
+export const startFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(factsUrl(ref), { method: "POST", token: ref.token, signal });
+export const endFacts = (ref: AttemptRef, signal: AbortSignal) => request<FactsStepV2View>(`${factsUrl(ref)}/end`, { method: "POST", token: ref.token, signal });
 
 export interface FactAnswerBody { factId: string; response: string; browserMs: number; answerToken: string }
 
-export const submitFact = (ref: AttemptRef, body: FactAnswerBody) => request<FactsStepV2View>(`${factsUrl(ref)}/answers`, { method: "POST", body, token: ref.token });
-
-/** A stop read may race with a write or reach a server whose clock is behind. Give it one more try. */
-export const FACTS_READ_BACKOFF_MS = 250;
-export async function readFactsWithBackoff(ref: AttemptRef, waitForStop: boolean): Promise<V2Reply<FactsStepV2View>> {
-  const reply = await readFacts(ref);
-  const retry = reply.ok ? waitForStop && reply.body.status === "running" : reply.error === "busy";
-  if (!retry) return reply;
-  await new Promise<void>((resolve) => setTimeout(resolve, FACTS_READ_BACKOFF_MS));
-  return readFacts(ref);
-}
+export const submitFact = (ref: AttemptRef, body: FactAnswerBody, signal: AbortSignal) => request<FactsStepV2View>(`${factsUrl(ref)}/answers`, { method: "POST", body, token: ref.token, signal });
 
 export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
 
