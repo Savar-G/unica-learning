@@ -35,6 +35,8 @@ import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
 import { rationalize } from "./rationalize";
 import { lineIntersections } from "./line-intersections";
+import { lineXIntercept } from "./line-x-intercept";
+import { lineTriangleArea } from "./line-triangle-area";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
@@ -171,6 +173,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   pointSlope,
   lineIntercept,
   lineIntersections,
+  lineXIntercept,
+  lineTriangleArea,
   rationalize,
   completeSquare,
   squareTerm,
