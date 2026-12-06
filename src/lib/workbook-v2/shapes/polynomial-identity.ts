@@ -252,7 +252,7 @@ export const specialProduct: Shape<SpecialLimits, SpecialQuestion> = {
   },
   solveAgain(rows) {
     const ink = expressionOf(rows);
-    if (!ink || /\d\s+\d/.test(ink)) return null;
+    if (!ink || ink !== ink.trim() || /\d\s+\d/.test(ink)) return null;
     const text = ink.replaceAll("−", "-").replace(/\s+/g, "");
     const match = /^\(x\+([2-9]|1[0-8])\)/.exec(text);
     if (!match) return null;

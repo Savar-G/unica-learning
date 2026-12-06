@@ -25,7 +25,11 @@ export const specialProductFacts: ShapeRegistration = {
   working: "polynomial-identities",
   limits: { n: rangeLimit(2, 18) },
   space: fixtures.map(({ printed }) => line(printed)),
-  read: rows => facts.get(key(expressionIn(rows) ?? "")) ?? null,
+  read(rows) {
+    const printed = expressionIn(rows);
+    if (!printed || printed !== printed.trim() || /\d\s+\d/.test(printed)) return null;
+    return facts.get(key(printed)) ?? null;
+  },
   cases: [{ name: "all coefficients", limits: bounds(2, 18) }, { name: "two-digit coefficients", limits: bounds(11, 18) }],
   smallSpaces: [{
     name: "alternate a product and a square",
@@ -40,5 +44,7 @@ export const specialProductFacts: ShapeRegistration = {
     { name: "out of range", rows: line("(x + 20) (x − 20)") },
     { name: "incorrect parity", rows: line("(x + 12)^2") },
     { name: "unequal constants", rows: line("(x + 14) (x − 12)") },
+    { name: "padded expression", rows: line(" (x + 13)^2") },
+    { name: "split coefficient", rows: line("(x + 1 3)^2") },
   ],
 };
