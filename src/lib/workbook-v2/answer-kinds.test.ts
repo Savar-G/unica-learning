@@ -247,6 +247,11 @@ describe("algebra answer boxes", () => {
 });
 
 describe("upper-level exact answers", () => {
+  it("reads powers through six in a collected identity answer", () => {
+    const key = part("answer", "simplified-expression", "a^6-4b^4");
+    expect(read("-4b⁴+a⁶", key)?.result).toBe("right");
+    expect(read("a⁵-4b⁴", key)?.result).toBe("wrong");
+  });
   it("reads equivalent solution sets, including the plus-or-minus form", () => {
     const halves = part("answer", "quadratic-solutions", "-1/2, 1/2");
     expect(read("x = ±2⁄4", halves)).toMatchObject({ result: "right", note: "reduce" });

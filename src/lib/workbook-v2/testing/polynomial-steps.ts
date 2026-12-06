@@ -40,3 +40,22 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** A square or product in these identities has degree at most six in each
+ * letter. Checking the two sides at seven inputs per letter proves equality. */
+export function identityStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))];
+  if (sides.length !== 2 || letters.length > 2 || text.length > 160) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^([2-6])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  const inputs = ["(-3)", "(-2)", "(-1)", "0", "1", "2", "3"];
+  const grid = letters.length === 2 ? inputs.flatMap(x => inputs.map(y => [x, y])) : inputs.map(x => [x]);
+  for (const point of grid) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => point[letters.indexOf(letter)])));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}

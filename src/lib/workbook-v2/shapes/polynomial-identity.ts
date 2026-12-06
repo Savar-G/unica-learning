@@ -1,4 +1,8 @@
-import type { Notation } from "../contract";
+import type { Answer, Notation } from "../contract";
+import { expressionFace } from "./fraction";
+import { expressionOf, valueOf } from "./fraction-read";
+import { isRecord, type Shape } from "./shape";
+import { smallSpace } from "./small-space";
 
 interface Term {
   coefficient: number;
@@ -92,7 +96,123 @@ function identityNotation(identity: Identity): Notation {
   return row([...scale, addend ? group([power, ...termNotation(addend, false)]) : power]);
 }
 
-export function polynomialIdentityNotation(text: string): Notation | null {
-  const identity = readIdentity(text);
-  return identity && identityNotation(identity);
+
+interface Monomial { coefficient: number; letters: string }
+interface Question { expression: string }
+interface Limits { expressions: string[] }
+
+const toMonomial = ({ coefficient, letter, degree }: Term): Monomial => ({ coefficient, letters: letter.repeat(degree) });
+const times = (a: Term, b: Term, scalar = 1): Monomial => ({
+  coefficient: a.coefficient * b.coefficient * scalar,
+  letters: [...a.letter.repeat(a.degree) + b.letter.repeat(b.degree)].sort().join(""),
+});
+
+function identityTerms(identity: Identity): Monomial[] {
+  const { first, second } = identity;
+  if (identity.kind === "square") {
+    const { multiplier, addend } = identity;
+    return [
+      times(first, first, multiplier), times(first, second, 2 * multiplier), times(second, second, multiplier),
+      ...(addend ? [toMonomial({ ...addend, coefficient: multiplier * addend.coefficient })] : []),
+    ];
+  }
+  if (identity.kind === "conjugates") return [times(first, first), times(second, second, -1)];
+  const { third } = identity;
+  return [times(first, first), times(first, { ...second, coefficient: second.coefficient + third.coefficient }), times(second, third)];
 }
+
+function written(terms: readonly Monomial[]): string {
+  return terms.map(({ letters, coefficient }, index) => {
+    const sign = coefficient < 0 ? "-" : index === 0 ? "" : "+";
+    const variables = letters.replace(/([a-z])\1+/g, repeated => `${repeated[0]}^${repeated.length}`);
+    const magnitude = Math.abs(coefficient);
+    return sign + (variables && magnitude === 1 ? "" : String(magnitude)) + variables;
+  }).join("") || "0";
+}
+
+function collected(terms: readonly Monomial[]): string {
+  const coefficients = new Map<string, number>();
+  for (const { coefficient, letters } of terms) coefficients.set(letters, (coefficients.get(letters) ?? 0) + coefficient);
+  return written([...coefficients].filter(([, coefficient]) => coefficient !== 0)
+    .map(([letters, coefficient]) => ({ letters, coefficient }))
+    .sort((a, b) => b.letters.length - a.letters.length || (a.letters < b.letters ? -1 : a.letters > b.letters ? 1 : 0)));
+}
+
+const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
+const answer = ({ expression }: Question) => key(collected(identityTerms(readIdentity(expression)!)));
+
+/**
+ * Evaluate the printed expression exactly at large whole-number inputs. One
+ * letter uses exponent positions 0–6 and the other uses multiples of seven.
+ * Neither degree can exceed six, and no coefficient reaches half the base.
+ * Balanced digits of the result therefore recover the signed coefficients.
+ */
+function readAnswer(text: string): Answer | null {
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  const base = BigInt(4096);
+  const places = new Map(letters.map((letter, index) => [letter, String(base ** BigInt(7 ** index))]));
+  const numeric = text.replace(/\(([^()]+)\)\^2/g, "($1)×($1)").replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×").replace(/[a-z]/g, letter => places.get(letter)!);
+  const result = valueOf(numeric);
+  if (!result || result.bottom !== BigInt(1)) return null;
+  const terms: Monomial[] = [];
+  let n = result.top;
+  for (let position = 0; n !== BigInt(0); position++) {
+    const coefficient = (n % base + base + base / BigInt(2)) % base - base / BigInt(2);
+    n = (n - coefficient) / base;
+    if (coefficient === BigInt(0)) continue;
+    terms.push({ coefficient: Number(coefficient), letters: letters.map((letter, index) =>
+      letter.repeat(Math.floor(position / 7 ** index) % 7)).join("") });
+  }
+  return key(collected(terms));
+}
+
+export const polynomialIdentity: Shape<Limits, Question> = {
+  id: "poly.expand-identity",
+  version: 1,
+  answerKind: "simplified-expression",
+  readLimits(raw) {
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const extra = Object.keys(raw).find(name => name !== "expressions");
+    if (extra !== undefined) return { ok: false, problem: `unknown limit "${extra}"` };
+    if (!Array.isArray(raw.expressions) || raw.expressions.length < 1 || raw.expressions.length > 256) {
+      return { ok: false, problem: "expressions must list from 1 to 256 binomial identities" };
+    }
+    const expressions = new Set<string>();
+    for (const given of raw.expressions as unknown[]) {
+      if (typeof given !== "string" || !readIdentity(given) || expressions.has(given)) {
+        return { ok: false, problem: "expressions must be distinct binomial squares, conjugates or products with a shared term" };
+      }
+      expressions.add(given);
+    }
+    return { ok: true, limits: { expressions: [...expressions] } };
+  },
+  ...smallSpace({
+    list: ({ expressions }: Limits) => expressions.map(expression => ({ expression })),
+    item: question => ({ question, answer: answer(question) }),
+    width: question => answer(question).parts[0].value.length,
+    difficulty({ expression }) {
+      const identity = readIdentity(expression)!;
+      const extra = identity.kind === "square" ? Math.abs(identity.multiplier) - 1 + Number(Boolean(identity.addend)) * 10 : 12;
+      return Math.abs(identity.first.coefficient) + Math.abs(identity.second.coefficient) +
+        identity.first.degree + identity.second.degree + extra;
+    },
+  }),
+  answer,
+  face: ({ expression }) => expressionFace(identityNotation(readIdentity(expression)!)),
+  steps({ expression }) {
+    const terms = identityTerms(readIdentity(expression)!);
+    const expanded = written(terms.filter(({ coefficient }) => coefficient !== 0));
+    const final = collected(terms);
+    return [`${expression} = ${expanded}`, ...(expanded === final ? [] : [`${expanded} = ${final}`]), final]
+      .map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const printed = expressionOf(rows);
+    if (!printed || printed !== printed.trim() || /\d\s+\d/.test(printed)) return null;
+    const expression = printed.replaceAll("−", "-").replace(/\s+/g, "");
+    if (!readIdentity(expression)) return null;
+    const answer = readAnswer(expression);
+    return answer ? { question: { expression }, answer } : null;
+  },
+};

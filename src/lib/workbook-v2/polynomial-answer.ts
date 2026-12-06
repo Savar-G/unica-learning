@@ -6,7 +6,8 @@ interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: b
 
 function readPolynomial(raw: string): Polynomial | null {
   if (raw.length > 256) return null;
-  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/²/g, "^2").replace(/³/g, "^3");
+  const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
+  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);
   // Spaces can surround operations. A space must never join two digits into a number.
   if (/\d\s+\d/.test(text)) return null;
   // A numeric coefficient may also be an explicit factor after one or more letters.
