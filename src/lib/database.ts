@@ -218,6 +218,8 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
+  // UNI-377: replace with the generated RPC after the booking migration is applied.
+  record_report_call_booking: { Args: { p_key: string; p_booking_hash: string }; Returns: string };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
