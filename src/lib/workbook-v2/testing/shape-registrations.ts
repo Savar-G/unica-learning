@@ -6,6 +6,7 @@ import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numera
 import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
 import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { fracAddRegistration } from "./registrations/frac-add";
+import { fracAddCarryOrReduceRegistration } from "./registrations/frac-add-carry-or-reduce";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { mulColumnLadderRegistration } from "./registrations/mul-column-ladder";
 import { fracSubRegistration } from "./registrations/frac-sub";
@@ -179,6 +180,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedRewriteFacts,
   numberLineMoveFacts,
   fracAddRegistration,
+  fracAddCarryOrReduceRegistration,
   mulColumnTwoDigitRegistration,
   mulColumnLadderRegistration,
   fracSubRegistration,

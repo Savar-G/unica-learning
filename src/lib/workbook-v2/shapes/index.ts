@@ -6,6 +6,7 @@ import { signedFractionNumerator } from "./signed-fraction-numerator";
 import { signedRewrite } from "./signed-rewrite";
 import { numberLineMove } from "./number-line-move";
 import { fractionAdd } from "./fraction-add";
+import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
@@ -172,6 +173,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   signedRewrite,
   numberLineMove,
   fractionAdd,
+  fractionAddCarryOrReduce,
   mulColumnTwoDigit,
   mulColumnLadder,
   fractionSubtract,
