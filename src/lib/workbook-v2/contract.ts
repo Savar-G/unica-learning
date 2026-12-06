@@ -6,7 +6,7 @@ import { notationText, type Notation } from "./notation";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s20";
+export const ENGINE_VERSION = "2.0.0-s21";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
