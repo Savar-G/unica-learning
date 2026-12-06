@@ -73,7 +73,7 @@ it("fits notation in the prompt band above a coordinate grid", () => {
 });
 
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("typed notation on an equation face", () => {
-  it.each([["expressions-1x10", "center"], ["fractions-1x8", "right"]] as const)("prints and scans equations in %s", async (template, align) => {
+  it.each([["expressions-1x10", "center"], ["fractions-1x8", "left"]] as const)("prints and scans equations in %s", async (template, align) => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
       sheets: CONFORMANCE_SNAPSHOT.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {

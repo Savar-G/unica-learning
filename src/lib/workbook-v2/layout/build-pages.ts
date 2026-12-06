@@ -4,7 +4,6 @@ import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type 
 import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
-import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 
@@ -190,9 +189,8 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
 }
 
 /** The rectangles of one question that fits its place (`placeProblem`). */
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
+export function itemRegions(place: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
   const { number } = item;
-  const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
@@ -239,7 +237,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
-  const places = placesForPage(template, side, onSide.length);
+  const places = placesForPage(template, side, onSide.length, onSide.map(item => item.face));
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);

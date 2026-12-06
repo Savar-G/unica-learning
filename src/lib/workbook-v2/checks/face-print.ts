@@ -29,7 +29,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. */
 interface Print { text: string | null; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation; size?: number }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" }
+export interface EquationRoom { height: number; align: "left" | "center" | "right" }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, rect: { x, y, w, h }, align });

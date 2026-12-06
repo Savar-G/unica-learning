@@ -118,7 +118,7 @@ function panelProblems(page: PageModel, template: PageTemplate): { slot: string;
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[]): { slot: string; message: string }[] {
-  const places = placesForPage(template, page.side, onPage.length);
+  const places = placesForPage(template, page.side, onPage.length, onPage.map(item => item.face));
   const at = (name: string) => `${page.id}/${name}`;
   return [...panelProblems(page, template), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
