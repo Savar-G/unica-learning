@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlacementReportCard } from "@/components/report-v2-card";
+import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { describe, expect, it } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions } from "./findings";
@@ -108,6 +109,19 @@ describe("at-grade report view", () => {
     expect(grade11).toBeGreaterThan(0);
     expect(laterQuestion).toBeGreaterThan(grade11);
     expect(laterQuestion).toBeLessThan(grade12);
+  });
+
+  it("marks every section and opener the reading events know, and adds the tracker only when asked", () => {
+    const view = reportCardView(testData());
+    if (!view) throw new Error("Expected a redesigned report");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    const names = (attribute: string) => [...html.matchAll(new RegExp(`${attribute}="([^"]+)"`, "g"))].map(([, name]) => name);
+    expect(new Set(names("data-report-section"))).toEqual(new Set(REPORT_SECTIONS));
+    expect(names("data-report-open").length).toBeGreaterThan(0);
+    for (const name of names("data-report-open")) expect(REPORT_OPENERS).toContain(name);
+    expect(html).not.toContain("<span hidden");
+    const tracked = renderToStaticMarkup(createElement(PlacementReportCard, { view, reading: { status: "placed" } }));
+    expect(tracked).toContain("<span hidden=\"\"></span></article>");
   });
 
   it("keeps the unverified cause and missing plan wording honest", () => {
