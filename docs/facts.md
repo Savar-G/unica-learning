@@ -1,6 +1,6 @@
 # Facts file: true claims about Unica Learning
 
-Every agent that writes customer-facing words reads this file first: the weekly blog routine, ad copy, social posts, outreach, emails, and any page copy. Use only claims from the tables below. `scripts/policy-guard.mjs` enforces the banned phrases and competitor rules; this file is the list of claims we can prove.
+Every agent that writes customer-facing words reads this file first: the weekly blog routine, ad copy, social posts, outreach, emails, and any page copy. Use only claims from the tables below. `DESIGN.md` holds visual and copy judgment rules, `scripts/policy-guard.mjs` enforces automated bans, and this file is the list of claims we can prove.
 
 ## How to use this file
 

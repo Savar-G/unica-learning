@@ -11,6 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # Unica Learning
 
 - Work in a worktree on `site/<topic>` from `origin/main`; never merge to `main` unless the user asks.
+- UI and copy changes: follow `DESIGN.md` and `docs/facts.md`.
 - Local worktrees: cap concurrent local worktree subagents at 3-4, and never run parallel `npm ci` across worktrees (reuse a lockfile-matching `node_modules` via `node scripts/worktree-deps.mjs`).
 - Verify with `npm run check:fast` (inner loop) and `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` before pushing.
 - Production safety: never mutate real families, never enable production feature switches without approval, never type payment card data, never leave prod admin pages open polling.
