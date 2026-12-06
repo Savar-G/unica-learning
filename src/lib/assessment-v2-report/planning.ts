@@ -136,7 +136,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
     showProjection: enrolment === "none" && plan !== null,
   });
   const knownStartLevel = start && topicCodeParts(start.code)?.levelName;
-  const foundationGrade = committed?.fromAttempt && knownStartLevel && workingLevelName
+  const foundationGrade = (committed === null || committed.fromAttempt) && knownStartLevel && workingLevelName
     && (ladderPosition(knownStartLevel) ?? Infinity) < (ladderPosition(workingLevelName) ?? 0)
     ? reportGradeLabel(knownStartLevel) : null;
   return {

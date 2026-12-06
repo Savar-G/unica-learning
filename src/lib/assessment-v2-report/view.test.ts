@@ -676,6 +676,22 @@ describe("buildV2ReportFromStore", () => {
     });
   });
 
+  it("keeps the earlier report when the planning read fails", async () => {
+    const { store, id, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+    const problems: string[] = [];
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        state: async () => { throw new Error("planning is down"); },
+        planOnce: async () => ({ status: "failed" }), liveLevels: async () => [], snapshot: async () => null, interests: async () => [],
+        report: (problem) => { problems.push(problem); },
+      },
+    });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.card).toBeUndefined();
+    expect(problems).toContain("report_plan_failed");
+  });
+
   // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
   // get the region form, though their purchase step is "clear" or "report-only".
   it.each([

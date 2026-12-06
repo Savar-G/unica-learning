@@ -175,7 +175,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  if (card && regionKnown && planning) {
+  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
+  if (card && regionKnown && planning && planning.enrolment !== null) {
     try {
       const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
       const [read, findingsTitles] = await Promise.all([
