@@ -86,10 +86,11 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      // Use the wide expression sample for the integral sign with its bounds.
+      // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
+      const templates = shape === "limit.quotient-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
-        : [...TEMPLATES.values()].find((t) =>
+        : templates.find((t) =>
           fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
         );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };

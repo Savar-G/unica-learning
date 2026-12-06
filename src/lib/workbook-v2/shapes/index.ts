@@ -73,6 +73,7 @@ import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { linearIntegral } from "./linear-integral";
+import { quotientLimit } from "./quotient-limit";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
@@ -221,4 +222,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   commonBaseEquation,
   polynomialQuotient,
   linearIntegral,
+  quotientLimit,
 ]);
