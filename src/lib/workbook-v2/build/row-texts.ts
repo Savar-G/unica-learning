@@ -3,7 +3,7 @@
 import type { SnapshotRow } from "../bank/snapshot";
 import type { Answer, Face, Ink, Side } from "../contract";
 import { itemRegions } from "../layout/build-pages";
-import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
+import { fitProblem, needsOf, placesForPage, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
 import type { MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
 import { formsOf } from "../shapes/shape";
@@ -41,6 +41,11 @@ function fullest(face: Face, answer: Answer): Face {
   return face.kind === "column" && places > face.sign.length ? { ...face, top: "0".repeat(places), bottom: "0".repeat(places - face.sign.length) } : face;
 }
 
+/** Like the bank's full-side drawing of a candidate, use the places chosen for that face. */
+function placesOf(template: PageTemplate, side: Side, face: Face): readonly ItemPlace[] {
+  return placesForPage(template, side, template.sides[side].places.length, [face]);
+}
+
 /** The questions of the row: all of them when the shape has a list, or the widest of each form with every digit. */
 function groupsOf({ shape, limits }: SnapshotRow, template: PageTemplate, problems: string[]): Group[] {
   const listed = shape.list?.(limits).map((question): Asked => ({ face: shape.face(question), answer: shape.answer(question) }));
@@ -52,7 +57,7 @@ function groupsOf({ shape, limits }: SnapshotRow, template: PageTemplate, proble
       if (problems.length === 0) problems.push(`the question ${questionText(asked.face, asked.answer)} ${problem}.`);
       continue;
     }
-    const texts = printed(template.sides.front.places[0], asked, 1);
+    const texts = printed(placesOf(template, "front", asked.face)[0], asked, 1);
     const longest = needsOf(asked.face, asked.answer)["characters in a number"] ?? 0;
     const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "math" ? ink : ink.rect)));
     const group = groups.get(key) ?? { ...asked, texts: texts.map(() => new Set<string>()) };
@@ -70,7 +75,7 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
   const texts: RowText[] = [];
   for (const group of groupsOf(row, template, problems)) {
     for (const side of SIDES) {
-      template.sides[side].places.forEach((place, at) => {
+      placesOf(template, side, group.face).forEach((place, at) => {
         printed(place, group, at + 1).forEach(({ name, ink }, i) => {
           if (ink.kind === "math") {
             if (row.shape.list) texts.push({ side, name, ink });

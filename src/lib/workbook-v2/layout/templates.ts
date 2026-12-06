@@ -89,7 +89,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   open?: true;
   /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
   endBlankLayout?: EndBlankLayout;
-  /** Partial fraction sides keep both columns spread over the available rows. */
+  /** A fraction side with two or more questions uses two columns only when every question fits. */
   fractionLayout?: true;
 }
 

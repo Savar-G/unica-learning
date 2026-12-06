@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type Notation, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
 import { exampleSheetBook, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
+import { expressionFace, stackedFraction, stackedMixedNumber } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
 import { sheetItems } from "../build/items";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import factsRequest from "../fixtures/book-facts.json";
 import { buildPages } from "./build-pages";
-import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
+import { fitProblem, LAYOUTS, needsOf, placesForPage, questionText, TEMPLATES, type ItemPlace } from "./templates";
 
 const pages = () => goodPages();
 const regions = (page: PageModel, role: RegionRole) => page.regions.filter((r) => r.role === role);
@@ -636,6 +637,31 @@ describe("fraction responses", () => {
     }
   });
 
+  const sum = (left: Notation, right: Notation) =>
+    expressionFace({ kind: "row", items: [left, { kind: "sign", sign: "+" }, right] });
+  const narrowSums = [
+    sum(stackedFraction(2, 4), stackedMixedNumber(1, 1, 6)),
+    sum(stackedFraction(1, 3), stackedMixedNumber(2, 3, 8)),
+  ];
+  const wideSum = sum(stackedMixedNumber(5, 1, 4), stackedMixedNumber(3, 1, 9));
+
+  it.each([
+    { name: "eight narrow sums", count: 8, wideIndex: -1, columns: 2 },
+    { name: "one wide sum among narrow sums", count: 8, wideIndex: 4, columns: 1 },
+    { name: "five narrow sums", count: 5, wideIndex: -1, columns: 2 },
+    { name: "one narrow sum", count: 1, wideIndex: -1, columns: 1 },
+  ])("uses $columns places per row for $name", ({ count, wideIndex, columns }) => {
+    const template = TEMPLATES.get("fractions-1x8");
+    if (!template) throw new Error("missing fraction template");
+    const faces = Array.from({ length: count }, (_, i) => i === wideIndex ? wideSum : narrowSums[i % narrowSums.length]);
+    const slots = placesForPage(template, "front", count, faces).map(place => place.slot);
+    const width = columns === 2 ? 239 : 486;
+    const height = 616 / Math.ceil(count / columns);
+    expect(slots).toEqual(Array.from({ length: count }, (_, i) =>
+      r(90 + i % columns * (width + 8), 82 + Math.floor(i / columns) * height, width, height),
+    ));
+  });
+
   it("keeps a long expression from a saved fraction row in its original template", () => {
     const sheet = factsSnapshot.sheets[0];
     const expression = "(11/33 + 11/22) × (11/44 + 11/44) + 1/10";
@@ -661,13 +687,10 @@ describe("fraction responses", () => {
     const [front] = plan.pages;
     expect(front.template).toBe("fractions-1x4");
     const [long, short] = regions(front, "question");
-    const [wide, left, right] = regions(front, "slot").map(({ rect }) => rect);
-    expect(wide.x).toBe(left.x);
-    expect(wide.w).toBeCloseTo(right.x + right.w - left.x);
-    expect(left.y).toBeCloseTo(wide.y + wide.h);
-    expect(right.y).toBe(left.y);
+    const slots = regions(front, "slot").map(({ rect }) => rect);
+    expect(slots).toEqual(Array.from({ length: 3 }, (_, i) => r(90, 82 + i * (616 / 3), 486, 616 / 3)));
     expect(texts(long)).toEqual([expression, "="]);
-    expect(long.ink[0].rect.w).toBeGreaterThan(short.ink[0].rect.w);
+    expect(long.ink[0].rect.w).toBe(short.ink[0].rect.w);
     expect(answerLine(plan.items.find(item => item.id === long.item)!.answer)).toBe("31/60");
     expect(checkPage(front, plan.items, true)).toEqual([]);
   });

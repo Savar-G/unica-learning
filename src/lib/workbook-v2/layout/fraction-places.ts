@@ -21,8 +21,8 @@ function notationWidth(notation: Notation): number {
 }
 
 /** Compact cells have room for stacked fractions. Longer calculations need their own row. */
-function needsFullRow(face: Face | undefined, promptWidth: number): boolean {
-  if (face?.kind !== "equation") return false;
+function needsFullRow(face: Face, promptWidth: number): boolean {
+  if (face.kind !== "equation") return false;
   return face.tokens.some(token => {
     if ("blank" in token) return false;
     if (faceTokenText(token).length > COMPACT_PROMPT_CHARACTERS) return true;
@@ -33,24 +33,24 @@ function needsFullRow(face: Face | undefined, promptWidth: number): boolean {
   });
 }
 
-/** Pack the questions left to right, starting a fresh row for each wide prompt. */
+/** Choose one width for the side, then lay out questions in reading order. */
 export function fractionPlaces(
   band: Rect, count: number, faces: readonly Face[], place: (slot: Rect, align: "left" | "right") => TokenPlace,
 ): TokenPlace[] {
   if (count === 0) return [];
-  const width = (band.w - GUTTER) / 2;
-  const compact = place({ ...band, w: width }, "right");
+  const halfWidth = (band.w - GUTTER) / 2;
+  const compact = place({ ...band, w: halfWidth }, "right");
   const promptWidth = compact.forms[0][0].text?.w ?? 0;
-  const rows: { items: number; wide: boolean }[] = [];
-  for (let i = 0; i < count; i++) {
-    const wide = needsFullRow(faces[i], promptWidth);
-    const last = rows.at(-1);
-    if (!wide && last && !last.wide && last.items === 1) last.items++;
-    else rows.push({ items: 1, wide });
-  }
+  const fullWidth = count === 1 || faces.slice(0, count).some(face => needsFullRow(face, promptWidth));
+  const columns = fullWidth ? 1 : 2;
+  const w = fullWidth ? band.w : halfWidth;
+  const h = band.h / Math.ceil(count / columns);
 
-  const h = band.h / rows.length;
-  return rows.flatMap(({ items, wide }, row) => Array.from({ length: items }, (_, column) =>
-    place({ x: band.x + column * (width + GUTTER), y: band.y + row * h, w: wide ? band.w : width, h }, wide ? "left" : "right"),
-  ));
+  return Array.from({ length: count }, (_, i) =>
+    place({
+      x: band.x + (i % columns) * (w + GUTTER),
+      y: band.y + Math.floor(i / columns) * h,
+      w, h,
+    }, fullWidth ? "left" : "right"),
+  );
 }
