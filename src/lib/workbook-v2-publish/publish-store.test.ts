@@ -555,7 +555,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
+    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];

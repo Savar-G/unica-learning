@@ -5,7 +5,15 @@ import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
-import { factoringStepProblem, polynomialStepProblem } from "./polynomial-steps";
+import {
+  commonBracketStepProblem,
+  factoringStepProblem,
+  identityStepProblem,
+  integerFactorStepProblem,
+  polynomialStepProblem,
+  productStepProblem,
+  substitutionFactoringStepProblem,
+} from "./polynomial-steps";
 import { evaluate, fractionLinesProblem, fractionStepProblem, lowest, type Pair } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
@@ -26,6 +34,15 @@ export interface StepProblem { check: "steps-end" | "steps-true" | "steps-marks"
 
 /** Whether the readback has printable text after normalizing the blank, fraction separator and math minus. */
 export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-")));
+
+const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polynomialStepProblem>> = {
+  polynomial: polynomialStepProblem,
+  "polynomial-products": productStepProblem,
+  "polynomial-identities": identityStepProblem,
+  "common-bracket": commonBracketStepProblem,
+  "polynomial-substitution-factors": substitutionFactoringStepProblem,
+  "integer-quadratic-factors": integerFactorStepProblem,
+};
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
@@ -102,7 +119,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
     return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
   }
-  if (working === "fractions" || working === "signed-expressions" || working === "polynomial") return fractionLinesProblem(steps, answer, rows);
+  if (working === "fractions" || working === "signed-expressions" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
@@ -122,12 +139,13 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
-  const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
+  const checkPolynomialStep = polynomialSteps[question.working];
+  const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
   const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
-        : question.working === "polynomial" ? polynomialStepProblem(text) : fractionStepProblem(text, question.working === "signed-expressions");
+        : checkPolynomialStep ? checkPolynomialStep(text) : fractionStepProblem(text, question.working === "signed-expressions");
       if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
       else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
     }

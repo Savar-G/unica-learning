@@ -1004,13 +1004,16 @@ describe("reviews", () => {
     await importDraft(draft, store);
     const levelId = levelOf(draft);
     const rows = await store.readLevel(levelId);
-    const [first, second] = rows.sheets.map((s) => s.sheet_id).sort();
-    const review = (key: string, revision: number, decision: "approved" | "rejected") => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
+    const [first, second, third] = rows.sheets.map((s) => s.sheet_id).sort();
+    const review = (key: string, revision: number, decision: "approved" | "rejected" | "changes_requested") => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
     expect(await review(first, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "rejected")).toMatchObject({ ok: true });
+    expect(await review(third, 1, "approved")).toMatchObject({ ok: true });
+    expect(await review(third, 1, "changes_requested")).toMatchObject({ ok: true });
     const problems = approvalProblems(rows, await store.readReviews(levelId));
     expect(problems).toContain(`Sheet "${second}" (revision 1) was rejected by Ana: fix it, then approve revision 1.`);
+    expect(problems).toContain(`Sheet "${third}" (revision 1) needs changes, asked by Ana: fix it, then approve revision 1.`);
     expect(problems.some((p) => p.includes(`"${first}"`))).toBe(false);
     expect(problems).toContain(`Region pack "CA" (revision 1) is not approved.`);
   });
