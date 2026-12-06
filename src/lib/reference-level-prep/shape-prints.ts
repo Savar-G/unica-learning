@@ -42,6 +42,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
+  "frac.sub-mixed-then-whole": "subtract two stacked mixed numbers with unlike denominators, reduce, then subtract a whole number from a stacked mixed number",
   "frac.sub": "two ordered whole, proper-fraction or mixed operands with stacked fractions, subtracted to a nonnegative answer in simplest form",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
   "frac.div": "two ordered whole, proper fraction or mixed number operands, with stacked fractions, divided and answered in simplest form",

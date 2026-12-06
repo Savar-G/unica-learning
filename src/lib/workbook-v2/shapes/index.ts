@@ -1,6 +1,7 @@
 import { fractionAdd } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { fractionSubtract } from "./fraction-subtract";
+import { subtractMixedThenWhole } from "./subtract-mixed-then-whole";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { fractionMultiply } from "./fraction-multiply";
 import { signedExpression } from "./signed-expression";
@@ -149,6 +150,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionAdd,
   mulColumnTwoDigit,
   fractionSubtract,
+  subtractMixedThenWhole,
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
