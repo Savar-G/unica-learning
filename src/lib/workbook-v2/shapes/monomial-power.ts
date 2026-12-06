@@ -23,6 +23,8 @@ function readProduct(product: string): Product | null {
     const ratio = /^(-?[1-9])\/([2-9])([a-z].*)$/.exec(body);
     const monomial = readMonomial(ratio ? ratio[3] : body);
     if (!monomial || Math.abs(monomial.coefficient) > 9 || monomial.powers.some(([, p]) => p > 4)) return null;
+    // A fractional coefficient must be in lowest terms, as in monomial-division.
+    if (ratio && fraction(Number(ratio[1]), Number(ratio[2])).bottom !== Number(ratio[2])) return null;
     factors.push({
       top: ratio ? Number(ratio[1]) : monomial.coefficient,
       bottom: ratio ? Number(ratio[2]) : 1,

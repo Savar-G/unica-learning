@@ -1,6 +1,6 @@
-import { greatestCommonDivisor, type Answer, type Face, type Notation } from "../contract";
+import { greatestCommonDivisor, type Answer, type Face } from "../contract";
 import { fraction, lcm } from "./fraction";
-import { valueOf } from "./fraction-read";
+import { expressionOf, valueOf } from "./fraction-read";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -65,19 +65,15 @@ function answerFromPrint(equation: string): Answer | null {
   return solution([...terms, { label: "", coefficient: constant.top * (bottom / constant.bottom) }], bottom);
 }
 
-const number = (text: number): Notation => ({ kind: "num", text: String(text) });
-const variable = (name: string): Notation => ({ kind: "var", name });
-function face({ equation }: Question): Face {
+/** The equation as printed, then ", x" to ask for x, as eq.linear-exact prints its question. */
+function printed({ equation }: Question): string {
   const { multiplier, divisor, offset, sign, rhs } = readEquation(equation)!;
-  const terms: Notation[] = multiplier > 1 ? [number(multiplier), variable("x")] : [variable("x")];
-  if (offset) terms.push({ kind: "sign", sign: sign === 1 ? "+" : "−" }, variable(offset));
-  const sum: Notation = terms.length === 1 ? terms[0] : { kind: "row", items: terms };
-  const left: Notation = divisor > 1 ? { kind: "frac", form: "stacked", num: sum, den: number(divisor) } : sum;
-  const right = /^\d/.test(rhs) ? number(Number(rhs)) : variable(rhs);
-  return { kind: "equation", tokens: [
-    { notation: { kind: "row", items: [left, { kind: "sign", sign: "=" }, right] } },
-    { text: "x" }, { blank: "x" },
-  ] };
+  const sum = `${multiplier > 1 ? multiplier : ""}x${offset ? ` ${sign === 1 ? "+" : "-"} ${offset}` : ""}`;
+  const left = divisor > 1 ? `${offset ? `(${sum})` : sum}/${divisor}` : sum;
+  return `${left} = ${rhs}`;
+}
+function face(question: Question): Face {
+  return { kind: "equation", tokens: [{ text: `${printed(question)}, x` }, { text: "=" }, { blank: "x" }] };
 }
 
 export const literalEquation: Shape<Limits, Question> = {
@@ -108,7 +104,7 @@ export const literalEquation: Shape<Limits, Question> = {
       const complexity = multiplier > 1 ? 2 : divisor > 1 ? 1 : 0;
       return 100 * complexity + 10 * Number(Boolean(offset)) + multiplier + divisor + Number(sign === -1);
     },
-    width: question => answer(question).parts[0].value.length,
+    width: question => Math.max(printed(question).length + 3, answer(question).parts[0].value.length),
   }),
   answer,
   face,
@@ -117,10 +113,10 @@ export const literalEquation: Shape<Limits, Question> = {
     return [{ text: `${question.equation}, x = ${value}`, marks: [] }, { text: value, marks: [] }];
   },
   solveAgain(rows) {
-    const [row, ...more] = rows;
-    const printed = more.length === 0 && row?.endsWith("x□") ? row.slice(0, -2) : null;
-    if (!printed || printed !== printed.trim() || /\d\s+\d/.test(printed)) return null;
-    const equation = printed.replaceAll("−", "-").replaceAll("⁄", "/").replace(/\s+/g, "");
+    const row = expressionOf(rows);
+    const text = row?.endsWith(", x") ? row.slice(0, -3) : null;
+    if (!text || text !== text.trim() || /\d\s+\d/.test(text)) return null;
+    const equation = text.replaceAll("−", "-").replaceAll("⁄", "/").replace(/\s+/g, "");
     if (!readEquation(equation)) return null;
     const key = answerFromPrint(equation);
     return key ? { question: { equation }, answer: key } : null;

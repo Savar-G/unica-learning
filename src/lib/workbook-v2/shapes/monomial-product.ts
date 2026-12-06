@@ -15,7 +15,9 @@ function readFactors(product: string): Factors | null {
   const parts = grouped ? [...product.matchAll(/\(([^()]+)\)/g)].map(found => found[1]) : product.split("×");
   if (parts.length < 2 || parts.length > 3) return null;
   const terms: Monomial[] = [];
-  for (const part of parts) {
+  for (const [i, part] of parts.entries()) {
+    // Without brackets, a minus sign after a times sign would print "2a × −3b".
+    if (!grouped && i > 0 && /^[-−+]/.test(part)) return null;
     const term = readMonomial(part);
     if (!term) return null;
     terms.push(term);
@@ -71,7 +73,7 @@ function faceOf({ product }: Question) {
 
 export const monomialProduct: Shape<Limits, Question> = {
   id: "alg.multiply-monomials",
-  version: 2,
+  version: 1,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };

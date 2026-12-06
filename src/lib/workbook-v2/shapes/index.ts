@@ -236,11 +236,11 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   logarithmDomain,
   logarithmPowers,
   polynomialDerivative,
+  polynomialLimit,
   monomialProduct,
   monomialPower,
   distributeMonomial,
   monomialDivision,
   literalEquation,
   commonPolynomialFactor,
-  polynomialLimit,
 ]);

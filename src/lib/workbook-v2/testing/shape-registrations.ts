@@ -246,11 +246,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   logarithmDomainRegistration,
   logarithmPowersRegistration,
   polynomialDerivativeRegistration,
+  polynomialLimitRegistration,
   monomialProductFacts,
   monomialPowerFacts,
   distributeMonomialFacts,
   monomialDivisionFacts,
   literalEquationFacts,
   commonPolynomialFactorFacts,
-  polynomialLimitRegistration,
 ];

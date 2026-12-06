@@ -317,6 +317,34 @@ describe("algebra answer boxes", () => {
     expect(read("1÷0", key)).toBeNull();
   });
 
+  it("reads a fractional coefficient in brackets, as the powers of a monomial print it", () => {
+    const key = part("answer", "simplified-expression", "-3/5x^2");
+    for (const text of ["(-3/5)x^2", "(−3/5)x²", "-3/5x^2", "-(3/5)x^2"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(3/5)x^2", key)?.result).toBe("wrong");
+    expect(read("(-3/5)x^3", key)?.result).toBe("wrong");
+    const sum = part("answer", "simplified-expression", "4/9a^4-3/5x^2");
+    expect(read("(4/9)a^4+(-3/5)x^2", sum)?.result).toBe("right");
+    expect(read("(4/9)a^4-(3/5)x^2", sum)?.result).toBe("right");
+    expect(read("(4/9)a^4+(3/5)x^2", sum)?.result).toBe("wrong");
+  });
+
+  it("reads any superscript power outside a bracket in a factored product", () => {
+    const key = part("answer", "simplified-expression", "3x^4(2x+3)");
+    for (const text of ["3 x⁴(2x+3)", "3x⁴ × (2x+3)", "(2x+3) × 3x⁴", "3x^4(2x+3)"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("3x⁵(2x+3)", key)?.result).toBe("wrong");
+    expect(read("3x³(2x+3)", key)?.result).toBe("wrong");
+  });
+
+  it("reads a signed, bracketed or multiplied monomial quotient", () => {
+    const key = part("answer", "simplified-expression", "-3b^4/(5a^3)");
+    for (const text of ["-(3b^4)/(5a^3)", "-(3b^4/(5a^3))", "-3×b^4/(5×a^3)", "(−3b⁴)/(5a³)", "-3·b^4/(5·a^3)", "3b^4/-(5a^3)"]) {
+      expect(read(text, key)?.result).toBe("right");
+    }
+    expect(read("-3×b^4/(5×a^2)", key)?.result).toBe("wrong");
+    expect(read("(3b^4/(5a^3))", key)?.result).toBe("wrong");
+    expect(read("-(3b^4)/(5a^3", key)).toBeNull();
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");

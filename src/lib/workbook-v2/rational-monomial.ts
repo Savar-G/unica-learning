@@ -2,7 +2,7 @@ import { greatestCommonDivisor } from "./contract";
 
 const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 export function normalizeMonomialPowers(text: string): string {
-  return text.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
+  return text.replace(/([a-z)])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
     letter + "^" + [...digits].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""));
 }
 
@@ -29,7 +29,10 @@ export function writtenRationalMonomial({ top, bottom }: Coefficient, powers: re
 }
 
 function monomialSide(text: string) {
-  const body = /^\(([^()]+)\)$/.exec(text)?.[1] ?? text;
+  // A sign may sit outside the brackets, as in -(3b^4).
+  const wrapped = /^([+-]?)\(([^()]+)\)$/.exec(text);
+  const body = wrapped ? wrapped[2] : text;
+  const outside = wrapped?.[1] === "-" ? -1 : 1;
   const found = /^([+-]?)([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)$/.exec(body);
   if (!found || (!found[2] && !found[3])) return null;
   const [, sign, digits, letters] = found;
@@ -41,7 +44,19 @@ function monomialSide(text: string) {
     if (powers.has(letter)) collected = false;
     powers.set(letter, (powers.get(letter) ?? 0) + Number(exponent ?? 1));
   }
-  return { coefficient: (sign === "-" ? -1 : 1) * magnitude, powers, collected };
+  return { coefficient: outside * (sign === "-" ? -1 : 1) * magnitude, powers, collected };
+}
+
+/** Remove one pair of brackets that holds the whole quotient, keeping a sign in front of it: -(3b^4/(5a^3)). */
+function unwrapWhole(text: string): string {
+  const found = /^([+-]?)\((.*)\)$/.exec(text);
+  if (!found) return text;
+  let depth = 0;
+  for (const char of found[2]) {
+    if (char === "(") depth++;
+    if (char === ")" && --depth < 0) return text;
+  }
+  return depth === 0 ? found[1] + found[2] : text;
 }
 
 interface RationalMonomial { value: string; complete: boolean; reduce: boolean }
@@ -50,7 +65,9 @@ interface RationalMonomial { value: string; complete: boolean; reduce: boolean }
  * a letter stays outside the denominator unless parentheses group them. */
 export function readRationalMonomial(written: string): RationalMonomial | null {
   if (written.length > 256 || /\d\s+\d/.test(written)) return null;
-  const compact = normalizeMonomialPowers(written).replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/\s+/g, "");
+  const spaced = normalizeMonomialPowers(written).replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/\s+/g, "");
+  // A times sign between a number or letter and a letter is the same as writing them together.
+  const compact = unwrapWhole(spaced.replace(/(?<=[0-9a-z)])[×·*](?=[a-z])/g, ""));
   const [top, bottom, ...extra] = compact.split("/");
   if (!bottom || extra.length || !/[a-z]/.test(bottom) || /^[-+]?\d/.test(bottom)) return null;
   const numerator = monomialSide(top), denominator = monomialSide(bottom);

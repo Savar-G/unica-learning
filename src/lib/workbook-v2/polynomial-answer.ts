@@ -28,7 +28,10 @@ function readPolynomial(written: string): Polynomial | null {
   const raw = normalizeMonomialPowers(written);
   if (raw.length > 256) return null;
   const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
-  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);
+  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit])
+    // A bracketed rational coefficient such as (-3/5)x^2 is the same as -3/5x^2.
+    .replace(/(^|[+-])\s*\(([+-]?)(\d+\/\d+)\)(?=\s*[a-z])/g, (_, lead: string, inner: string, ratio: string) =>
+      ((lead === "-") !== (inner === "-") ? "-" : lead ? "+" : "") + ratio);
   // Spaces can surround operations. A space must never join two digits into a number.
   if (/\d\s+\d/.test(text)) return null;
   if (text.includes("(")) return commonDenominator(text);
@@ -123,7 +126,7 @@ interface FactoredProduct {
  * polynomial of the same value is unfinished when the key asks for factors. */
 function factoredProduct(text: string): FactoredProduct | null {
   if (text.length > 256 || /\d\s+\d/.test(text)) return null;
-  const compact = text.trim().replace(/[−–]/g, "-").replace(/²/g, "^2").replace(/³/g, "^3").replace(/\s+/g, "");
+  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
   let complete = true, previousWasGroup = false, leading = sign;
