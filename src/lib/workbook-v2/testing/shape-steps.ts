@@ -4,6 +4,7 @@ import { answerProblem } from "../checks/answer-form";
 import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
+import { complexStepProblem } from "./complex-steps";
 import { DERIVATIVE_OPERATOR } from "../shapes/polynomial-derivative-read";
 import { divisionProblem } from "./division-steps";
 import {
@@ -47,6 +48,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "integer-quadratic-factors": integerFactorStepProblem,
   "polynomial-quotients": quotientStepProblem,
   "polynomial-derivative": derivativeTermStepProblem,
+  "complex-arithmetic": complexStepProblem,
 };
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
