@@ -26,7 +26,7 @@ The weekly routine (`docs/blog-automation.md`) takes the first `todo` row from t
 | 5 | done 2026-11-15 `/blog/oxford-learning-cost-bc` | oxford learning cost per month | Oxford Learning cost per month in BC | Comparing options | any | tutor-cost-bc, kumon-alternatives |
 | 6 | done 2026-11-29 `/blog/is-mathnasium-worth-it` | is mathnasium worth it | Is Mathnasium worth it? What to check first | Comparing options | any | /blog/mathnasium-cost-bc, kumon-vs-mathnasium |
 | 7 | done 2026-11-29 `/blog/does-my-child-need-a-tutor` | does my child need a tutor | Does my child need a tutor, a learning centre or practice at home? | Math at home | any | bc-proficiency-scale, tutor-cost-bc, /compare |
-| 8 | todo | sylvan learning cost per month | Sylvan Learning cost in BC: Surrey, Vancouver, Victoria | Comparing options | any | /blog/sylvan-vs-kumon, tutor-cost-bc |
+| 8 | done 2026-12-06 `/blog/sylvan-learning-cost-bc` | sylvan learning cost per month | Sylvan Learning cost in BC: Surrey, Vancouver, Victoria | Comparing options | any | /blog/sylvan-vs-kumon, tutor-cost-bc |
 | 9 | todo | is tutoring tax deductible canada | Is tutoring tax deductible in Canada? What counts for a math program | Comparing options | Dec, Jan, Feb, Mar, Apr | tutor-cost-bc, kumon-cost-bc |
 | 10 | todo | grade 3 math workbook canada | Math workbooks for BC kids, grade by grade: how to choose one | Math at home | any | grade guides |
 | 11 | todo | oxford learning vs kumon | Oxford Learning vs Kumon: how they differ and what each costs in BC | Comparing options | any | kumon-cost-bc, is-kumon-worth-it |
