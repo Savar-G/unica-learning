@@ -585,6 +585,85 @@ export type Database = {
           },
         ]
       }
+      assessment_v2_pending_claims: {
+        Row: {
+          attempt_id: string
+          closed_at: string | null
+          country: string | null
+          created_at: string
+          email: string | null
+          first_name: string | null
+          learning_goal: string | null
+          link_expires_at: string
+          link_token_hash: string
+          math_feeling: string | null
+          math_help: string | null
+          province: string | null
+          send_count: number
+          subdivision: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          closed_at?: string | null
+          country?: string | null
+          created_at?: string
+          email?: string | null
+          first_name?: string | null
+          learning_goal?: string | null
+          link_expires_at: string
+          link_token_hash: string
+          math_feeling?: string | null
+          math_help?: string | null
+          province?: string | null
+          send_count?: number
+          subdivision?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          closed_at?: string | null
+          country?: string | null
+          created_at?: string
+          email?: string | null
+          first_name?: string | null
+          learning_goal?: string | null
+          link_expires_at?: string
+          link_token_hash?: string
+          math_feeling?: string | null
+          math_help?: string | null
+          province?: string | null
+          send_count?: number
+          subdivision?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_v2_pending_claims_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: true
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessment_v2_report_sends: {
+        Row: {
+          id: number
+          sent_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          sent_at?: string
+        }
+        Update: {
+          id?: number
+          sent_at?: string
+        }
+        Relationships: []
+      }
       assessment_v2_resume_sends: {
         Row: {
           claimed_at: string
@@ -1087,6 +1166,153 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "bank_levels"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_sheet_comment_resolutions: {
+        Row: {
+          comment_id: number
+          resolved_at: string
+          resolved_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id: number
+          resolved_at?: string
+          resolved_by: string
+        }
+        Update: {
+          comment_id?: number
+          resolved_at?: string
+          resolved_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_comment_resolutions_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: true
+            referencedRelation: "bank_sheet_comments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_sheet_comments: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          id: number
+          level_id: string
+          revision: number
+          seed: number | null
+          sheet_id: string
+          side: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          author: string
+          body: string
+          created_at?: string
+          id?: never
+          level_id: string
+          revision: number
+          seed?: number | null
+          sheet_id: string
+          side?: string | null
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          id?: never
+          level_id?: string
+          revision?: number
+          seed?: number | null
+          sheet_id?: string
+          side?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_comments_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_comments_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "bank_sheets"
+            referencedColumns: ["sheet_id"]
+          },
+        ]
+      }
+      bank_sheet_decisions: {
+        Row: {
+          comment: string | null
+          created_at: string
+          decision: string
+          id: number
+          inputs_hash: string
+          level_id: string
+          level_version: string
+          request_key: string
+          review_id: number | null
+          reviewer: string
+          revision: number
+          sheet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          decision: string
+          id?: never
+          inputs_hash: string
+          level_id: string
+          level_version: string
+          request_key: string
+          review_id?: number | null
+          reviewer: string
+          revision: number
+          sheet_id: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          decision?: string
+          id?: never
+          inputs_hash?: string
+          level_id?: string
+          level_version?: string
+          request_key?: string
+          review_id?: number | null
+          reviewer?: string
+          revision?: number
+          sheet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sheet_decisions_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "bank_levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_decisions_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: true
+            referencedRelation: "bank_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_sheet_decisions_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "bank_sheets"
+            referencedColumns: ["sheet_id"]
           },
         ]
       }
@@ -11432,6 +11658,19 @@ export type Database = {
         }
         Returns: Json
       }
+      assessment_v2_claim_by_link: {
+        Args: {
+          p_existing_child_id?: string
+          p_family_cap?: number
+          p_link_token_hash: string
+          p_max_children: number
+          p_now: string
+          p_parent_name?: string
+          p_user_email: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       assessment_v2_claim_resume_email: {
         Args: {
           p_attempt_id: string
@@ -11441,6 +11680,10 @@ export type Database = {
           p_window_minutes?: number
         }
         Returns: string
+      }
+      assessment_v2_drop_pending_claims_for_email: {
+        Args: { p_email: string }
+        Returns: number
       }
       assessment_v2_expire_if_due: {
         Args: { p_attempt_id: string; p_now: string }
@@ -11461,6 +11704,26 @@ export type Database = {
           p_right: boolean
           p_time_ms: number
           p_topic_id: string
+        }
+        Returns: string
+      }
+      assessment_v2_record_report_claim: {
+        Args: {
+          p_attempt_id: string
+          p_country: string
+          p_email: string
+          p_feeling: string
+          p_first_name: string
+          p_global_max?: number
+          p_goal: string
+          p_help: string
+          p_link_expires_at: string
+          p_link_token_hash: string
+          p_max_sends?: number
+          p_now: string
+          p_province: string
+          p_subdivision: string
+          p_window_minutes?: number
         }
         Returns: string
       }

@@ -38,6 +38,16 @@ describe("matchAnswer", () => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
   });
 
+  it("marks the square and both roots together", () => {
+    const key = part("answer", "square-and-roots", "64, ±8");
+    expect(read("64, ±8", key)).toEqual(right(key.value));
+    expect(read("64 and +8, −8", key)).toEqual(right(key.value));
+    expect(read("64; -8 or 8", key)).toEqual(right(key.value));
+    expect(read("65, ±8", key)).toEqual(wrong("65, ±8"));
+    expect(read("64, 8", key)).toBeNull();
+    expect(read("64, -8, 7", key)).toBeNull();
+  });
+
   it("reads a bare number before it cuts off a unit", () => {
     expect(read("24", part("answer", "quantity", "2", "4"))).toEqual({ value: "24", result: "wrong" });
     expect(read("14", part("answer", "quantity", "14", "4"))).toEqual({ value: "14", result: "right" });

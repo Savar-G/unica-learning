@@ -19,7 +19,7 @@ export interface V2PurchaseInput {
   status: PlacementStatus;
   /** A check-in for a child who already has a v2 book: the parent has bought already. */
   reportOnly: boolean;
-  /** children.country ("CA" or "US"); null for a child added before v2 regions or through Add child. */
+  /** children.country ("CA" or "US"); null for a child added before v2 regions (or through Add child before UNI-346). */
   country: string | null;
   /** children.province: the v1 value, which every child has. */
   province: string | null;
@@ -32,7 +32,7 @@ export type V2Purchase =
 /**
  * The family's currency: USD in the United States, CAD in Canada. CAD needs positive evidence (R6): `country = 'CA'`, or
  * no country and one of the five named Canadian provinces. A child with no country and "other" (or no province) may live
- * anywhere (the Add child form saves no country, UNI-346), so it has no region and no purchase step.
+ * anywhere (Add child saved no country before UNI-346), so it has no region and no purchase step until the parent sets one.
  */
 export function purchaseCurrency({ country, province }: Pick<V2PurchaseInput, "country" | "province">): PurchaseCurrency | null {
   if (country === "US") return "USD";
