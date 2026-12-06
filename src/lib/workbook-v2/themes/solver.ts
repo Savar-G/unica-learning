@@ -1,16 +1,16 @@
-// The formula of a defined question: a small tree of slots, whole numbers, printable fractions and the four operations.
+// The formula of a defined question: slots, whole numbers, printable fractions, arithmetic and division remainders.
 // It is data, never code: nothing here runs a text. Each operation is one worked step, and each step must give a whole
 // number of 0 or more, so that a child can write it.
 import { isRecord } from "../shapes/shape";
 
-export type Operation = "+" | "-" | "×" | "÷";
+export type Operation = "+" | "-" | "×" | "÷" | "remainder";
 export type Expr =
   | { slot: string }
   | { number: number }
   | { fraction: [number, number] }
   | { op: Operation; left: Expr; right: Expr };
 
-const OPERATIONS: readonly string[] = ["+", "-", "×", "÷"];
+const OPERATIONS: readonly string[] = ["+", "-", "×", "÷", "remainder"];
 /** The fractions that every bundled font holds as one character. */
 const FRACTIONS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
 const MAX_NUMBER = 1000;
@@ -40,7 +40,7 @@ function readNode(raw: unknown, slots: readonly string[], inProduct: boolean, co
     return inProduct ? { fraction: [n, d] } : "a fraction may only be multiplied";
   }
   if (!exactKeys(raw, ["op", "left", "right"])) return NOT_A_FORMULA;
-  if (typeof raw.op !== "string" || !OPERATIONS.includes(raw.op)) return `${JSON.stringify(raw.op)} is no operation: use +, -, × or ÷`;
+  if (typeof raw.op !== "string" || !OPERATIONS.includes(raw.op)) return `${JSON.stringify(raw.op)} is no operation: use +, -, ×, ÷ or remainder`;
   if (++count.operations > MAX_OPERATIONS) return `the formula has more than ${MAX_OPERATIONS} operations`;
   const op = raw.op as Operation;
   const [left, right] = [raw.left, raw.right].map((side) => readNode(side, slots, op === "×", count));
@@ -72,6 +72,15 @@ function work(expr: Expr, values: Readonly<Record<string, number>>, lines: strin
   if (typeof left === "string") return left;
   const right = work(expr.right, values, lines);
   if (typeof right === "string") return right;
+  if (expr.op === "remainder") {
+    const division = `${left.text} ÷ ${right.text}`;
+    if (right.n === 0) return `${division} divides by zero`;
+    if (left.d !== 1 || right.d !== 1 || left.n < 0 || right.n < 0) return `${division} needs nonnegative whole numbers`;
+    const remainder = left.n % right.n;
+    const quotient = (left.n - remainder) / right.n;
+    lines.push(`${division} = ${quotient} R${remainder}`);
+    return { n: remainder, d: 1, text: String(remainder) };
+  }
   const step = `${left.text} ${expr.op} ${right.text}`;
   const [n, d] = {
     "+": [left.n * right.d + right.n * left.d, left.d * right.d],

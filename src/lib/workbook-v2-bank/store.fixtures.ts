@@ -78,7 +78,7 @@ export interface FakeBankSupabase {
   /** Each call as "METHOD /path?offset". */
   calls: string[];
   /** Optional hook run before a request executes, for injecting concurrent writes between paged reads. */
-  onRequest?: (call: string) => Promise<void> | void;
+  onRequest?: (call: string, init?: RequestInit) => Promise<void> | void;
 }
 
 export function fakeBankSupabase(): FakeBankSupabase {
@@ -92,10 +92,16 @@ export function fakeBankSupabase(): FakeBankSupabase {
       bank_levels: rows([...t.levels.values()].map(({ row, version }) => ({ ...row, updated_at: version }))),
       bank_topics: rows(t.topics.values()), bank_sheets: rows(t.sheets.values()), bank_questions: rows(t.questions.values()),
       bank_scenarios: rows(t.scenarios.values()), bank_region_packs: rows(t.regionPacks.values()),
-      bank_reviews: rows(t.reviews), bank_snapshots: rows(t.snapshots.values()),
+      bank_reviews: rows(t.reviews.map((review) => Object.fromEntries(Object.entries(review).filter(([key]) => key !== "inputs_hash")))), bank_snapshots: rows(t.snapshots.values()),
+      bank_sheet_decisions: rows(t.reviews.filter((r) => r.inputs_hash).map((r) => decisionRow(r))),
       bank_snapshot_items: [...t.snapshotItems].flatMap(([snapshotId, items]) => rows(items.map((item) => ({ snapshot_id: snapshotId, ...item })))),
     };
   };
+  const keyOf = (reviewId: number) => [...memory.tables.decisionKeys].find(([, id]) => id === reviewId)?.[0] ?? null;
+  const decisionRow = (r: { id: number; level_id: string; item_key: string; revision: number; reviewer: string; decision: string; comment: string | null; inputs_hash?: string | null; created_at: string }): Row => ({
+    review_id: r.id, level_id: r.level_id, sheet_id: r.item_key, revision: r.revision, reviewer: r.reviewer, decision: r.decision, comment: r.comment,
+    inputs_hash: r.inputs_hash, request_key: keyOf(r.id), created_at: r.created_at,
+  });
   const fake: FakeBankSupabase = {
     db: null as unknown as ReturnType<typeof createClient<Database>>,
     memory,
@@ -107,7 +113,7 @@ export function fakeBankSupabase(): FakeBankSupabase {
     const path = decodeURIComponent(url.pathname);
     const call = `${method} ${path}?${url.searchParams.get("offset") ?? ""}`;
     calls.push(call);
-    if (fake.onRequest) await fake.onRequest(call);
+    if (fake.onRequest) await fake.onRequest(call, init);
     if (method === "POST" && path === "/rest/v1/rpc/bank_write_level") {
       const written = await memory.writeLevel(JSON.parse(String(init?.body)).p_write);
       if (written.ok) return json(200, { version: written.version });
@@ -121,6 +127,14 @@ export function fakeBankSupabase(): FakeBankSupabase {
         return json(400, { code: "23514", message: error instanceof Error ? error.message : String(error) });
       }
     }
+    if (method === "POST" && path === "/rest/v1/bank_sheet_decisions") {
+      // The trigger: a request key used already is 23505; then the level version and the revision (PT409).
+      const { sheet_id, ...decision } = JSON.parse(String(init?.body));
+      if (memory.tables.decisionKeys.has(decision.request_key)) return json(409, { code: "23505", message: "duplicate key value violates unique constraint \"bank_sheet_decisions_request_key_key\"" });
+      const added = await memory.addReview({ ...decision, item_kind: "sheet", item_key: sheet_id });
+      if (!added.ok) return json(400, { code: "PT409", message: added.problem });
+      return json(201, decisionRow(added.review));
+    }
     if (method === "POST" && path === "/rest/v1/bank_reviews") {
       const added = await memory.addReview(JSON.parse(String(init?.body)));
       if (!added.ok) return json(400, { code: "PT409", message: added.problem });
@@ -129,7 +143,11 @@ export function fakeBankSupabase(): FakeBankSupabase {
     const table = path.replace("/rest/v1/", "");
     const all = tables();
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
-    const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
+    const embedHash = table === "bank_reviews" && (url.searchParams.get("select") ?? "").includes("bank_sheet_decisions(inputs_hash)");
+    const hashes = new Map(all.bank_sheet_decisions.map((d) => [d.review_id, d.inputs_hash]));
+    const rows = select(all[table], url.searchParams)
+      .map((r) => (embedHash ? { ...r, bank_sheet_decisions: hashes.has(r.id) ? { inputs_hash: hashes.get(r.id) } : null } : r))
+      .map((r) => JSON.parse(JSON.stringify(r)));
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }
