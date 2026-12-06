@@ -74,13 +74,13 @@ describe("replay", () => {
     expect(await replayBook(input, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 8 });
   });
 
-  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22"])("names the archived engine before drawing a book saved with %s", async (version) => {
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22", "2.0.0-s23"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
     const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s23" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s24" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });
