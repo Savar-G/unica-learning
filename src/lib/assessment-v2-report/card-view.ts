@@ -108,6 +108,8 @@ export function reportCardView(input: ReportCardInput) {
 
   return {
     title: fill("header.title", { child }),
+    topTitle: fill("header.topReport", { child }),
+    help: word("header.topHelp"),
     schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
@@ -135,6 +137,8 @@ export function reportCardView(input: ReportCardInput) {
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
+      schoolGrade: { grade: W, label: fill("reach.schoolGrade", { child }) },
+      aheadOfSchool: word("reach.aheadOfSchool"),
       goalMarker: word("reach.goal"),
       // The next grade after Grade 12 is Calc, which the school-grade slot never takes: that child gets the plain line.
       afterGoal: difference < 0 && grade < 12
