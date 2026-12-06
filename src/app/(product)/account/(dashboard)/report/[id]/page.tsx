@@ -113,7 +113,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
-  const v2 = test?.data?.parent_id === parent && !ctx.asked
+  const v2 = test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled
     ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
