@@ -98,13 +98,13 @@ const over = (top: number, clearer: number, letters: string) => {
 for (let a = 1; a <= 4; a++) for (const r of nonzero.filter(n => Math.abs(n) <= 8)) for (const s of nonzero.filter(n => Math.abs(n) <= 8 && n > r)) {
   const [b, c] = [-a * (r + s), a * r * s];
   if (Math.abs(b) > 12 || Math.abs(c) > 12) continue;
-  for (let clearer = 2; clearer <= 12; clearer++) {
+  for (const clearer of [2, 3, 4, 5, 10]) {
     const bottoms = [a, b, c].map(top => clearer / Number(gcdOf(big(Math.abs(top)), big(clearer))));
     const lcm = bottoms.reduce((n, d) => n * d / Number(gcdOf(big(n), big(d))), 1);
     if (bottoms.every(d => d <= 5) && lcm === clearer) {
       record(`${lead([over(a, clearer, "x^2"), over(b, clearer, "x"), over(c, clearer, "")].join(""))}=0`, "cleared", clearer);
     }
-    if (clearer === 10 && [a, b, c].some(top => top % 10 !== 0)) {
+    if (clearer === 10 && [2, 5].every(factor => [a, b, c].some(top => top % factor !== 0))) {
       const decimal = (top: number, letters: string) => {
         if (top === 0) return "";
         const value = top / 10, sign = value < 0 ? "-" : "+", size = Math.abs(value);
@@ -115,7 +115,7 @@ for (let a = 1; a <= 4; a++) for (const r of nonzero.filter(n => Math.abs(n) <= 
   }
 }
 
-const all = { mode: "any", size: { min: 1, max: 12 } };
+const all = { mode: "any", size: { min: 1, max: 10 } };
 const entryRows = (text: string): Rows => line(text);
 
 function evidence(entry: Entry) {
@@ -132,7 +132,7 @@ const example = (name: string, text: string) => {
 export const quadraticSolveFacts: ShapeRegistration = {
   id: "quad.rational-solve",
   working: "quadratic-factor",
-  limits: { mode: choiceLimit(["rearranged", "leading", "cleared"], "any"), size: rangeLimit(1, 12) },
+  limits: { mode: choiceLimit(["rearranged", "leading", "cleared"], "any"), size: rangeLimit(1, 10) },
   space: [...entries.keys()].map(entryRows),
   read(rows) {
     const text = expressionIn(rows);
@@ -159,7 +159,7 @@ export const quadraticSolveFacts: ShapeRegistration = {
     example("a leading number", "2x^2+7x+3=0, x"),
     example("fractions to clear", "x^2/2-5x/2+3=0, x"),
   ],
-  refusedLimits: [{ name: "a size of zero", raw: { ...all, size: { min: 0, max: 3 } }, problem: "size must be from 1 to 12" }],
+  refusedLimits: [{ name: "a size of zero", raw: { ...all, size: { min: 0, max: 3 } }, problem: "size must be from 1 to 10" }],
   refusedRows: [
     { name: "no real solutions", rows: line("x^2+1=0, x") },
     { name: "irrational solutions", rows: line("x^2-2=0, x") },

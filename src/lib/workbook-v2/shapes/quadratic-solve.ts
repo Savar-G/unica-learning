@@ -6,14 +6,16 @@ import { smallSpace } from "./small-space";
 
 // A quadratic equation with whole or fractional solutions. "rearranged" is monic and written out of order or with a
 // term on the right, "leading" has a leading number of 2 to 5, and "cleared" has fraction or decimal coefficients that
-// the lowest common denominator clears. size is the largest solution, the leading number, or that denominator.
+// the lowest common denominator clears (2, 3, 4, 5, or 10 for decimals). The solutions are whole numbers there, so the
+// denominator of every term divides that of the leading one: no larger denominator can be the lowest common one.
+// size is the largest solution, the leading number, or that denominator.
 const modes = ["rearranged", "leading", "cleared"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { mode: Mode | "any"; size: Range }
 /** The whole-number equation a x^2 + b x + c = 0, how it is written, and (cleared) the number that cleared it. */
 interface Question { mode: Mode; a: number; b: number; c: number; style: "scrambled" | "sided" | "fractions" | "decimals" | "plain"; clearer: number }
 
-const bounds: Range = { min: 1, max: 12 };
+const bounds: Range = { min: 1, max: 10 };
 const gcd = (a: number, b: number) => greatestCommonDivisor(a, b) || 1;
 const lcm = (a: number, b: number) => (a / gcd(a, b)) * b;
 
@@ -91,10 +93,10 @@ for (const a of [1, 2, 3, 4]) for (const r of signedRoots.filter(n => Math.abs(n
   if (r >= s) continue;
   const [b, c] = [-a * (r + s), a * r * s];
   if (Math.abs(b) > 12 || Math.abs(c) > 12) continue;
-  for (let clearer = 2; clearer <= 12; clearer++) {
+  for (const clearer of [2, 3, 4, 5, 10]) {
     const denominators = [a, b, c].map(top => clearer / gcd(Math.abs(top), clearer));
     if (denominators.every(d => d <= 5) && denominators.reduce(lcm, 1) === clearer) add({ mode: "cleared", a, b, c, style: "fractions", clearer });
-    if (clearer === 10 && [a, b, c].some(top => top % 10 !== 0)) add({ mode: "cleared", a, b, c, style: "decimals", clearer });
+    if (clearer === 10 && gcd(gcd(gcd(Math.abs(a), Math.abs(b)), Math.abs(c)), 10) === 1) add({ mode: "cleared", a, b, c, style: "decimals", clearer });
   }
 }
 
@@ -149,7 +151,7 @@ function solveAgain(rows: readonly string[]) {
   const [a, b, c] = coefficients;
   const discriminant = b * b - 4 * a * c;
   const root = Math.round(Math.sqrt(discriminant));
-  if (discriminant < 0 || root * root !== discriminant) return null;
+  if (discriminant <= 0 || root * root !== discriminant) return null;
   const value = roots({ ...question, a, b, c });
   return { question, answer: key(value) };
 }
