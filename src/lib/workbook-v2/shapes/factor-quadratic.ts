@@ -192,3 +192,44 @@ export const factorQuadratic: Shape<Limits, Question> = {
     return answer ? { question: { polynomial }, answer } : null;
   },
 };
+
+function monicWorking(polynomial: string): { preparation: string[]; expression: string } | null {
+  const form = readQuadratic(polynomial);
+  if (!form || form.a !== 1 || form.scalar !== 1 || form.common || form.y) return null;
+  if (form.b === 0 && form.c < 0) {
+    const root = Math.sqrt(-form.c);
+    if (!Number.isInteger(root)) return null;
+    const expression = `${form.x}^2-${root}^2`;
+    return { preparation: [`${polynomial} = ${expression}`], expression };
+  }
+  if (form.b <= 0 || form.c <= 0) return null;
+  const factors = integerFactors(form);
+  if (!factors || factors[0].tail === factors[1].tail) return null;
+  const [first, second] = factors.map(({ tail }) => tail).sort((a, b) => a - b);
+  return {
+    preparation: [`${first} + ${second} = ${form.b}`, `${first} × ${second} = ${form.c}`],
+    expression: polynomial,
+  };
+}
+
+export const factorMonic: Shape<Limits, Question> = {
+  ...factorQuadratic,
+  id: "poly.factor-monic",
+  version: 1,
+  readLimits(raw) {
+    const parsed = factorQuadratic.readLimits(raw);
+    if (!parsed.ok) return parsed;
+    return parsed.limits.polynomials.every(polynomial => monicWorking(polynomial))
+      ? parsed
+      : { ok: false, problem: "polynomials must be differences of two squares or monic trinomials with distinct positive factor constants" };
+  },
+  steps(question) {
+    const work = monicWorking(question.polynomial)!;
+    const answer = factorQuadratic.answer(question).parts[0].value;
+    return [...work.preparation, `${work.expression} = ${answer}`, answer].map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const read = factorQuadratic.solveAgain(rows);
+    return read && monicWorking(read.question.polynomial) ? read : null;
+  },
+};

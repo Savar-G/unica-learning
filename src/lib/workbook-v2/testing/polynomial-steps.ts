@@ -155,6 +155,7 @@ export function integerFactorStepProblem(text: string) {
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
   if (sides.length !== 2 || letters.length > 2) return { unread: text };
   const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/(\d+)\^2/g, "($1×$1)")
     .replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
     .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
   const samples = [-1, 0, 1, 2];
