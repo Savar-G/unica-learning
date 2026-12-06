@@ -1,6 +1,7 @@
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
@@ -22,6 +23,8 @@ import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { isReportPrefetch } from "@/lib/report-events";
+import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -118,13 +121,20 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
-  const v2 = test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled
+  const showRedesign = !test?.error && test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled;
+  const v2 = showRedesign
     ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   const card = v2.status === "found" ? v2.report.card : undefined;
-  const preview = admin && card && v2.status === "found"
-    ? await workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null;
+  const [preview, reportKey] = await Promise.all([
+    admin && card && v2.status === "found"
+      ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
+    admin && showRedesign && v2.status === "found" ? reportEventKey(admin, parent, id) : null,
+  ]);
+  if (admin && reportKey && !isReportPrefetch(await headers())) {
+    after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
+  }
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
   if (admin && card && !preview && await previewRequestable(admin, parent, id)) after(() => queueWorkbookPreview(parent, id));
   return (
@@ -132,7 +142,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {v2.status === "found"
         ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} previewPages={preview} reading={{ status: v2.report.view.status }} />
+          ? <PlacementReportCard view={v2.report.card} previewPages={preview} reading={{ status: v2.report.view.status }}
+              reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
           : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>

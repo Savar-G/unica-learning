@@ -17,9 +17,18 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-r
   notFound: () => { throw new Error("NOT FOUND"); },
   redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); },
 }));
-vi.mock("next/server", () => ({ after: () => undefined }));
+const { afterResponse, requestHeaders, keyFor, recordEvent } = vi.hoisted(() => ({
+  afterResponse: vi.fn<(_callback: () => Promise<void>) => void>(),
+  requestHeaders: vi.fn<() => Promise<Headers>>(),
+  keyFor: vi.fn<() => Promise<string | null>>(),
+  recordEvent: vi.fn<() => Promise<boolean>>(),
+}));
+vi.mock("next/server", () => ({ after: afterResponse }));
+vi.mock("next/headers", () => ({ headers: requestHeaders }));
+vi.mock("@/lib/report-events-server", () => ({ reportEventKey: keyFor, recordReportEvent: recordEvent }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
+const REPORT_KEY = "33333333-3333-4333-8333-333333333333";
 const state = vi.hoisted(() => ({
   dashboard: null as ParentDashboard | null,
   report: null as (Omit<LoadedReport, "assessmentId"> & { assessmentId?: string }) | null,
@@ -28,6 +37,7 @@ const state = vi.hoisted(() => ({
   saved: false,
   joined: false,
   testAccount: false,
+  adminAvailable: false,
 }));
 const { planOffer, firstPages } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
@@ -45,8 +55,8 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.testAccount ? {
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { parent_id: "p1" } }) }) }) }),
+  adminClient: () => state.testAccount || state.adminAvailable ? {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
   } : null,
   parentId: async () => "p1",
   sessionClient: async () => ({
@@ -82,6 +92,11 @@ beforeEach(() => {
   state.saved = false;
   state.joined = false;
   state.testAccount = false;
+  state.adminAvailable = false;
+  afterResponse.mockReset();
+  requestHeaders.mockReset().mockResolvedValue(new Headers());
+  keyFor.mockReset().mockResolvedValue(null);
+  recordEvent.mockReset().mockResolvedValue(true);
 });
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
@@ -396,6 +411,28 @@ describe("a v2 attempt id", () => {
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null } });
     return open();
   }
+
+  it.each([
+    { flag: "on", testFamily: true, prefetch: false, tracks: true },
+    { flag: "on", testFamily: true, prefetch: true, tracks: false },
+    { flag: "on", testFamily: false, prefetch: false, tracks: false },
+    { flag: "off", testFamily: true, prefetch: false, tracks: false },
+  ])("records a full v2 report view only within the tracking cohort (%o)", async ({ flag, testFamily, prefetch, tracks }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", flag);
+    state.adminAvailable = true;
+    state.testAccount = testFamily;
+    keyFor.mockResolvedValue(REPORT_KEY);
+    requestHeaders.mockResolvedValue(new Headers(prefetch ? { "next-router-prefetch": "1" } : {}));
+
+    await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(keyFor).toHaveBeenCalledTimes(flag === "on" && testFamily ? 1 : 0);
+    expect(recordEvent).not.toHaveBeenCalled();
+    expect(afterResponse).toHaveBeenCalledTimes(tracks ? 1 : 0);
+    if (tracks) {
+      await afterResponse.mock.calls[0]?.[0]();
+      expect(recordEvent).toHaveBeenCalledWith(expect.anything(), "p1", REPORT_KEY, "report_viewed");
+    }
+  });
 
   it("uses the existing checkout step when a redesigned report returns from a cancelled card setup", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
