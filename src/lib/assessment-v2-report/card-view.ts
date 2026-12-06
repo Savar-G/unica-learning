@@ -1,5 +1,5 @@
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
-import { fillWording as fill, fixedWording as word, topicNames, type TopicName } from "@/lib/report-wording";
+import { fillWording as fill, fixedWording as word, topicNames, type ReportState, type TopicName } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
@@ -104,7 +104,14 @@ export function reportCardView(input: ReportCardInput) {
   const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
   const { callHref } = input;
 
+  const state: ReportState = {
+    status: clear ? "clear" : result.status === "early-sign" ? "early" : "placed",
+    fit: clear ? null : difference < 0 ? "behind" : difference > 0 ? "ahead" : "at",
+    start: enrolled ? "hasPlan" : start?.stillStarts ? "written" : "new",
+    rush: "none",
+  };
   return {
+    state,
     title: fill("header.title", { child }),
     schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
     date: fill("header.resultsFrom", { testDate: dateLabel }),

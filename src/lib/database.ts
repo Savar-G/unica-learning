@@ -238,6 +238,13 @@ type Functions = {
       p_saved_at: string; p_plan: string; p_price: number };
     Returns: Json;
   };
+  // Remove these signatures after the UNI-373 migration and db:types.
+  claim_report_v2_results_email: {
+    Args: { p_attempt: string; p_parent: string; p_child: string }; Returns: string | null;
+  };
+  settle_report_v2_results_email: {
+    Args: { p_attempt: string; p_parent: string; p_child: string; p_claimed_at: string; p_email_id?: string }; Returns: boolean;
+  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

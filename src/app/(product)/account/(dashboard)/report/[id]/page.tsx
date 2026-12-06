@@ -147,7 +147,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     if (report.card && key) {
       const tracked = `/r/call?key=${key}`;
       if (report.card.next.call) report.card.next.call = { ...report.card.next.call, href: tracked };
-      if (report.card.next.clear) report.card.next.clear = { ...report.card.next.clear, href: tracked };
+      if (report.card.next.clearCall) report.card.next.clearCall = { ...report.card.next.clearCall, href: tracked };
     }
 
     // Record only the full results. The rushed retake offer (UNI-372) belongs

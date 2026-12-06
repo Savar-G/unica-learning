@@ -295,7 +295,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const request = (headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
       new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers, body: JSON.stringify(goodBody) });
     const session = vi.fn(async () => ({ parentId: PARENT, emailVerified: true }));
-    const deps = () => ({ store: env.store, now: () => T0 });
+    const onClaim = vi.fn();
+    const deps = () => ({ store: env.store, now: () => T0, onClaim });
     const closed = await claimAttemptRoute(request(), id, async () => ({ open: false, parentId: null }), session, deps);
     expect(closed.status).toBe(404);
     expect(session).not.toHaveBeenCalled();
@@ -305,9 +306,11 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
+    expect(onClaim.mock.calls).toEqual([[{ attemptId: id, childId: json.childId, parentId: PARENT }]]);
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
+    expect(onClaim).toHaveBeenCalledTimes(1);
   });
 });
 

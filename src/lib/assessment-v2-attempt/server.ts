@@ -1,10 +1,12 @@
 // The attempt service's server dependencies: the Supabase attempt store and the frozen bank, both with the secret key.
 import "server-only";
 import { randomInt } from "node:crypto";
+import { after } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { adminClient } from "@/lib/supabase-admin";
 import { sessionClient } from "@/lib/supabase-auth";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-server";
 import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
@@ -15,10 +17,10 @@ import type { AttemptStartDeps } from "./start";
 import { isClearlyRushed } from "./report-reliability";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
-import type { ReportDamagedFacts } from "./service";
+import type { OnCompleted, ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps }
+export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
 /** One Sentry message with the attempt id only: the facts data never leaves the database. */
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
@@ -27,6 +29,12 @@ const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
 
 const rushDuringReportRollout: NonNullable<AttemptStartDeps["isRushed"]> = (stored) =>
   process.env.REPORT_V2_ENABLED === "on" && isClearlyRushed(stored);
+
+function scheduleResultsEmail(db: NonNullable<ReturnType<typeof adminClient>>): OnCompleted {
+  return (owner) => {
+    if (process.env.REPORT_V2_ENABLED === "on") after(() => sendV2ResultsEmail(db, owner));
+  };
+}
 
 /** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
@@ -39,6 +47,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     newSeed: () => randomInt(0, 2_147_483_647),
     newToken: generateAttemptToken,
     reportDamagedFacts,
+    onCompleted: scheduleResultsEmail(db),
     start: { store: workbookStartStore(db), isRushed: rushDuringReportRollout },
   };
 }
@@ -55,7 +64,11 @@ export function claimV2ServerDeps(): ClaimDeps | null {
   const db = adminClient();
   if (!db) return null;
   const attempts = supabaseAssessmentV2Store(db);
-  return { store: supabaseClaimV2Store(db, attempts), now: Date.now, start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout } };
+  return {
+    store: supabaseClaimV2Store(db, attempts), now: Date.now,
+    start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout },
+    onClaim: scheduleResultsEmail(db),
+  };
 }
 
 /** The signed-in parent from the verified session (getUser, not the cookie claims), with a parent row, and their email state. */

@@ -6,7 +6,7 @@ export function ReportRushNotice({ words, retake, seeAnyway }: {
   seeAnyway: () => Promise<void>;
 }) {
   const retakeForm = words.retake && <form action={retake}><button type="submit">{words.retake}</button></form>;
-  if (!words.gate) return <aside className="report-v2-section" aria-label={words.heading}>
+  if (!words.gate) return <aside id="report-rush-title" className="report-v2-section" aria-label={words.heading}>
     <p>{words.caution}</p>
     {retakeForm}
   </aside>;
