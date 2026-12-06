@@ -1,3 +1,4 @@
+import { completeSquareSurds } from "./complete-square-surds";
 import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
@@ -243,4 +244,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  completeSquareSurds,
 ]);

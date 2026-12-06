@@ -1,3 +1,4 @@
+import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
 import { wordExpressionFacts } from "./registrations/word-expression";
 
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
@@ -254,4 +255,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quadraticSolveFacts,
   wordExpressionFacts,
   monicSurdFormulaFacts,
+  completeSquareSurdsFacts,
 ];
