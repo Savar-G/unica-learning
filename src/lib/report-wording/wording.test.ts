@@ -150,7 +150,7 @@ function pageForbidden(state: ReportState): WordingKey[] {
 
 function emailRequired(state: ReportState): WordingKey[] {
   const keys: WordingKey[] = ["email.greeting", "email.greetingNoName", "email.reason"];
-  if (state.rush === "rushed") return [...keys, "email.subjectRushed", "rushed.body", "rushed.retake", "email.buttonPlain"];
+  if (state.rush === "rushed") return [...keys, "email.subjectRushed", "rushed.body", "rushed.bodyNoRetake", "rushed.retake", "email.buttonPlain"];
   keys.push("email.subject");
   if (state.status === "clear") return [...keys, "where.clearLine", "next.clearButton", "email.button", ...(has(state) ? ["email.dashboard" as const] : [])];
   keys.push("email.headline", ...comparisonLines(state), "email.strength", "found.causeOne", "found.causeChecked", "found.causeNotChecked");
@@ -165,7 +165,7 @@ function emailForbidden(state: ReportState): WordingKey[] {
   // The page's call strings and its dashboard button are page-only: the email has its own call line and buttons.
   const keys: WordingKey[] = ["header.print", "next.start", "found.wrote", "full.title", "included.title", "next.callAsk", "next.callLink", "next.clearHead", "next.dashboard"];
   if (state.rush === "rushed") keys.push("email.subject", "email.headline", "email.button", "reach.workbookStart", "email.callLine");
-  else keys.push("email.subjectRushed", "rushed.body");
+  else keys.push("email.subjectRushed", "rushed.body", "rushed.bodyNoRetake");
   if (has(state)) keys.push("reach.workbookStart", "reach.workbookStill", "email.callLine", "where.early");
   if (has(state) && state.status !== "clear") keys.push("email.button", "email.dashboard");
   if (state.status === "clear") keys.push("email.headline", "reach.workbookStart", "email.callLine", "email.buttonPlain");
@@ -268,6 +268,33 @@ describe("the sentences of each state", () => {
       expect(emailActions(rushed, { retakeAvailable: true, v2Book: false })).toEqual({ button: "rushed.retake", links: ["email.buttonPlain"] });
       expect(emailActions(rushed, { retakeAvailable: false, v2Book: false })).toEqual({ button: "email.buttonPlain", links: [] });
     }
+  });
+
+  it.each([
+    {
+      retakeAvailable: true,
+      body: "Sam answered a lot of questions very quickly, so this result may not show what they really know. A retake usually gives a clearer picture.",
+      button: "Retake the test",
+      links: ["See the report"],
+    },
+    {
+      retakeAvailable: false,
+      body: "Sam answered a lot of questions very quickly, so this result may not show what they really know.",
+      button: "See the report",
+      links: [],
+    },
+  ])("writes the rushed email when retakeAvailable is $retakeAvailable", ({ retakeAvailable, body, button, links }) => {
+    const state: ReportState = { status: "placed", fit: "behind", rush: "rushed", start: "new" };
+    const facts = { retakeAvailable, v2Book: false };
+    const content = wordingFor(state, "email", facts).slice(3, -1);
+    expect(content.map((key) => key === "rushed.body" || key === "rushed.bodyNoRetake"
+      ? fillWording(key, { child: "Sam" })
+      : fillAny(key, {}))).toEqual([body, button, ...links]);
+    const actions = emailActions(state, facts);
+    expect(actions && {
+      button: fillAny(actions.button, {}),
+      links: actions.links.map((key) => fillAny(key, {})),
+    }).toEqual({ button, links });
   });
 
   it("orders an early-sign, ahead, new-start email: headline, comparison, then the rest, with one call line", () => {
@@ -707,11 +734,14 @@ describe("Cedric's 2026-12-05 wording", () => {
     expect(fillWording("where.ahead", { ...base, S: "Grade 5" })).toBe("Level 6 matches Grade 6, a grade ahead of Sam's grade at school.");
     expect(fillWording("where.aheadMore", { ...base, k: 2, S: "Grade 4" })).toBe("Level 6 matches Grade 6, 2 grades ahead of Sam's grade at school.");
     expect(fillWording("where.aheadMore", { ...base, k: 3, S: "Grade 3" })).toBe("Level 6 matches Grade 6, 3 grades ahead of Sam's grade at school.");
-    expect(fillWording("where.aheadCalc", { level: "Calc 1", child: "Sam" })).toBe("Calc 1 is ahead of Sam's grade at school.");
     const { events, onMissing } = collect();
     expect(fillWording("where.aheadMore", { ...base, k: 1, S: "Grade 5" }, { onMissing })).toBeNull();
     expect(fillWording("where.aheadMore", { ...base, k: 2.5, S: "Grade 4" }, { onMissing })).toBeNull();
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["k", "bad-value"], ["k", "bad-value"]]);
+  });
+
+  it.each(["Calc 1", "Calc 2"])("writes the approved ahead line for %s", (level) => {
+    expect(fillWording("where.aheadCalc", { level, child: "Sam" })).toBe(`${level} is ahead of Sam's grade at school.`);
   });
 
   it.each(REPORT_STATES.filter((s) => s.fit !== null && s.rush !== "rushed").map((state) => [stateLabel(state), state] as const))("shows only its own level line: %s", (_label, state) => {
@@ -936,12 +966,6 @@ describe("round 5 checks", () => {
     expect(fillWording("reach.workbookStill", { start: real }, { allowPlaceholders: true })).toBe("Workbook 1 still starts with [Placeholder topic name: Level 6, topic 4].");
     // It cannot be changed after the seam made it.
     expect(() => { (real as { label: string }).label = "Adding three fractions"; }).toThrow();
-  });
-
-  it("keeps the rushed email's retake line flagged for Cedric, unchanged", () => {
-    // Open item: with no retake left, the rushed email still says "A retake usually gives a clearer picture.".
-    expect(WORDING["rushed.body"].text).toContain("A retake usually gives a clearer picture.");
-    expect(emailActions({ status: "placed", fit: "at", rush: "rushed", start: "new" }, { retakeAvailable: false, v2Book: false })).toEqual({ button: "email.buttonPlain", links: [] });
   });
 });
 
