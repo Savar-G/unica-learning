@@ -33,13 +33,13 @@ export type ResumeOpening =
   | { kind: "end"; attemptId: string; token: string | null }
   | { kind: "tab"; attemptId: string };
 
-async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null }): Promise<V2Reply<T>> {
+async function request<T>(url: string, init: { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal }): Promise<V2Reply<T>> {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), REQUEST_LIMIT_MS);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   try {
-    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: init.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
     if (res.ok && body && typeof body === "object") return { ok: true, body: body as T };
     const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown }) : {};
@@ -85,10 +85,14 @@ export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
 /** What the banner says about the report email (report-send.ts): sent, could not go, held back or refused, or none. */
-export type ReportEmailState = "sent" | "sending" | "failed" | "rate_limited" | "refused" | "none";
-export type SendReportReply =
-  | { path: "account"; attemptId: string; reportPath: string; email: ReportEmailState }
-  | { path: "link"; attemptId: string; email: ReportEmailState; view: V2ReportView | null };
+export type ReportEmailState = "sent" | "sending" | "failed" | "rate_limited" | "send_limit" | "refused" | "none";
+export type ReportEmailResult =
+  | { email: "sending"; deliveryId: string }
+  | { email: Exclude<ReportEmailState, "sending"> };
+export type SendReportReply = ReportEmailResult & (
+  | { path: "account"; attemptId: string; reportPath: string }
+  | { path: "link"; attemptId: string; view: V2ReportView | null }
+);
 
 /** The signed-in parent with a confirmed email, as the card shows it: the report goes to this account's address. */
 export interface ReportAccount { parentId: string; email: string }
@@ -105,6 +109,20 @@ export const reportBodyOf = (fields: ClaimFields, to: ReportDestination) =>
 /** Sends the report after the test (UNI-345): one request, never sent again by itself. */
 export const sendReport = (ref: AttemptRef, fields: ClaimFields, to: ReportDestination) =>
   request<SendReportReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: reportBodyOf(fields, to), token: ref.token });
+
+/** Check the receipt for this send. Polls are read-only and stop after the receipt's sending window. */
+export async function waitForReportDelivery(ref: AttemptRef, deliveryId: string, signal: AbortSignal): Promise<"sent" | "failed"> {
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_LIMIT_MS)]);
+  const url = `${attemptUrl(ref.attemptId)}/report?delivery=${encodeURIComponent(deliveryId)}`;
+  while (!limit.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    if (limit.aborted) break;
+    const reply = await request<{ email: "sending" | "sent" | "failed" }>(url, { method: "GET", token: ref.token, signal: limit });
+    if (reply.ok && (reply.body.email === "sent" || reply.body.email === "failed")) return reply.body.email;
+    if (!reply.ok && reply.status === 404) break;
+  }
+  return "failed";
+}
 
 export type TokenReportReply = { status: "found"; view: V2ReportView } | { status: "saved" | "needs_send"; message: string };
 

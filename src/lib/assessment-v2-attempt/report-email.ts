@@ -5,6 +5,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
+import type { PendingProfile } from "./report-claim-store";
 import { reportPathOf } from "./test-client";
 import { V2_UNCLAIMED_RETENTION_DAYS } from "./types";
 
@@ -22,10 +23,10 @@ export function reportLinkExpiresAt(nowMs: number, startedAt: string): string {
   return new Date(Math.min(nowMs + REPORT_LINK_DAYS * DAY_MS, Date.parse(startedAt) + V2_UNCLAIMED_RETENTION_DAYS * DAY_MS)).toISOString();
 }
 
-/** Resends to the same inbox use the same token. The database stores its SHA-256 hash. */
-export function reportClaimLinkToken(secret: string, attemptId: string, email: string): { token: string; hash: string } {
+/** Resends with the same address and profile use the same token. The database stores its SHA-256 hash. */
+export function reportClaimLinkToken(secret: string, attemptId: string, { email, firstName, province, country, subdivision, goals }: PendingProfile): { token: string; hash: string } {
   const token = createHmac("sha256", secret)
-    .update(JSON.stringify(["unica.assessment-v2.report-claim.v1", attemptId, email]))
+    .update(JSON.stringify(["unica.assessment-v2.report-claim.v2", attemptId, email, firstName, province, country, subdivision, goals.goal, goals.feeling, goals.help]))
     .digest("base64url");
   return { token, hash: createHash("sha256").update(token).digest("hex") };
 }
@@ -64,7 +65,7 @@ export function reportEmail({ view, childName, url, kind }: ReportEmailInput): {
   const button = kind === "link" ? "Save the report to your account" : "Open the report";
   const after = kind === "link"
     ? [
-      "Press the button to save the report to your account and see all of it. If you do not have an account yet, this makes one with this email address. You do not need a password or a code.",
+      "If you are new to Unica Learning, use the link to make a family account and save the report. If you already have an account, sign in with your email code on the device where your child took the test. Then go back to the test screen and save the report.",
       `The link works once. It stops working ${REPORT_LINK_DAYS} days after the test started, when we delete tests that are not saved.`,
       "If you did not ask for this report, you can ignore this email.",
     ]

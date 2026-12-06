@@ -2,6 +2,7 @@
 // in so they are tested without Next. POST sends the report (report-send.ts) and, on the link path, answers the report
 // built from the values it recorded; GET is the token view of the report before any account (the latest recorded send). The token rides in the Authorization header, never in the address; no response holds it, the address or
 // the flags.
+import { verifyAttemptToken } from "./token";
 import type { V2TokenReportLoad } from "@/lib/assessment-v2-report/server";
 import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import { sendAttemptReport, type ReportSendDeps, type ReportSession } from "./report-send";
@@ -27,9 +28,10 @@ export async function sendReportRoute(
   if (!d) return unavailable();
   const sent = await sendAttemptReport({ attemptId: id, token: attemptTokenOf(request.headers), session: await session(), body: body.value, origin: origin(request), ...d });
   if (!sent.ok) return v2Json({ error: sent.code, message: sent.message }, sent.status);
+  const delivery = sent.email === "sending" ? { email: sent.email, deliveryId: sent.deliveryId } : { email: sent.email };
   return v2Json(sent.path === "account"
-    ? { path: sent.path, attemptId: sent.attemptId, reportPath: sent.reportPath, email: sent.email }
-    : { path: sent.path, attemptId: sent.attemptId, email: sent.email, view: sent.view });
+    ? { path: sent.path, attemptId: sent.attemptId, reportPath: sent.reportPath, ...delivery }
+    : { path: sent.path, attemptId: sent.attemptId, view: sent.view, ...delivery });
 }
 
 /** The token view: the report while the test is unsaved with an open pending claim; `saved` once an account holds it. */
@@ -42,4 +44,18 @@ export async function readTokenReportRoute(request: Request, id: string, gate: V
   if (loaded.status === "saved") return v2Json({ status: "saved", message: "This report is saved to an account. Sign in to see it." });
   if (loaded.status === "unavailable") return v2Json({ error: "store_failed", message: "The report cannot be shown right now." }, 503);
   return notFound();
+}
+
+/** Delivery status is separate from the report view so a signed-in claim can still close the token view immediately. */
+export async function reportDeliveryRoute(request: Request, id: string, deliveryId: string, gate: V2Gate, deps: () => Pick<ReportSendDeps, "claimStore" | "deliveryStore"> | null): Promise<Response> {
+  if (!(await gate()).open) return v2Closed();
+  if (!isAttemptId(id) || !isAttemptId(deliveryId)) return notFound();
+  const token = attemptTokenOf(request.headers);
+  if (!token) return notFound();
+  const d = deps();
+  if (!d) return unavailable();
+  const attempt = await d.claimStore.readAttempt(id);
+  if (!attempt || !verifyAttemptToken(token, attempt.accessTokenHash)) return notFound();
+  const email = await d.deliveryStore.read(id, deliveryId);
+  return email ? v2Json({ email }) : notFound();
 }

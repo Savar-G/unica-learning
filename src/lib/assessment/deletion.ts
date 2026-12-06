@@ -37,9 +37,9 @@ export interface FamilyDeletionStore extends FamilyCopyStore {
   renew(): Promise<void>;
   /**
    * UNI-345, D-349: every address of the family, lower case: its parent row's and its Auth user's (they can differ when
-   * the parent changed the Auth address). Read before Auth goes; a family with no address left has none.
+   * the parent changed the Auth address). Stores the addresses on the deletion request before Auth goes.
    */
-  familyEmails(): Promise<string[]>;
+  snapshotReportClaimEmails(): Promise<string[]>;
   /**
    * Deletes the open pending report claims (assessment_v2_pending_claims) that hold any of these addresses, so no emailed
    * save link of the family outlives it. Idempotent.
@@ -91,8 +91,8 @@ export async function deleteFamily(store: FamilyDeletionStore, parentId: string)
   for (const bucket of FAMILY_BUCKETS) images += await removeDeletionImages(store, parentId, bucket);
   await store.renew();
   // The worker's durable deletion fence is already committed. Each drop shares the report send lock, so a send that
-  // already passed the fence commits before the drop. Read the addresses before deleting Auth and drop again afterward.
-  const emails = await store.familyEmails();
+  // already passed the fence commits before the drop. Save the addresses before deleting Auth so a retry can finish both drops.
+  const emails = await store.snapshotReportClaimEmails();
   await store.dropPendingClaims(emails);
   await store.removeAuth();
   await store.dropPendingClaims(emails);

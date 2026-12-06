@@ -4,6 +4,7 @@
 // will save (readSaveLink), and once when the parent presses the button (pressSaveLink). This module also holds the page's
 // states and words, and the parent's name rule, which counts characters as Postgres does. No server imports.
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
+import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { REQUEST_LIMIT_MS, reportPathOf } from "./test-client";
 
@@ -23,18 +24,19 @@ export function parentNameOf(value: unknown): string | null {
 /** Why the page shows what it shows after a refused press. */
 export type LinkPageError =
   | "unknown" | "used" | "link_expired" | "name_required" | "busy" | "unavailable" | "too_many_children" | "email_mismatch"
-  | "failed" | "signin_failed";
+  | "failed" | "signin_failed" | "sign_in_required" | "family_only";
 export const LINK_PAGE_ERRORS: readonly LinkPageError[] = [
-  "unknown", "used", "link_expired", "name_required", "busy", "unavailable", "too_many_children", "email_mismatch", "failed", "signin_failed",
+  "unknown", "used", "link_expired", "name_required", "busy", "unavailable", "too_many_children", "email_mismatch", "failed", "signin_failed", "sign_in_required", "family_only",
 ];
 
 /** Who is signed in on this device, as a used link's page needs it: the account that holds the report, another, or none. */
 export type SignedInHere = "owner" | "other" | "none";
 
 export type ClaimLinkPage =
-  | { kind: "open"; firstName: string; needsName: boolean; otherSignedIn: boolean }
+  | { kind: "open"; firstName: string; otherSignedIn: boolean }
   | { kind: "used"; attemptId: string; signedIn: SignedInHere }
-  | { kind: "link_expired" }
+  | { kind: "sign_in_required"; signedIn: SignedInHere }
+  | { kind: "link_expired" | "family_only" | "unavailable" }
   | { kind: "unknown" };
 
 /** The token in the page's fragment (`#t=<token>`), or null. */
@@ -65,7 +67,7 @@ const signInTo = (path: string) => `/sign-in?next=${encodeURIComponent(path)}`;
 /** What a refused press says above the button while the link still works. */
 const OPEN_ALERT: Partial<Record<LinkPageError, string>> = {
   name_required: `Enter your first name. It needs at least ${PARENT_NAME_MIN} letters.`,
-  busy: "We are busy. Try again in a few minutes.",
+  busy: "We could not save the report right now. Try again.",
   too_many_children: `Your account has the most children it can hold (${MAX_CHILDREN}).`,
   email_mismatch: "This link belongs to another email address. Open the newest email we sent.",
   failed: "Something went wrong on our side, and the report is not saved yet. Press the button to try again.",
@@ -76,15 +78,30 @@ const OPEN_ALERT: Partial<Record<LinkPageError, string>> = {
  * somewhere that works: the save form, the report, sign-in (after signing another account out), a new test, or us.
  */
 export function linkPageCopy(page: ClaimLinkPage, error: LinkPageError | null): LinkPageCopy {
+  if (page.kind === "family_only" || error === "family_only") {
+    return { title: "This report needs a family account", lead: FAMILY_ACCOUNT_ONLY, alert: null, form: false, action: null };
+  }
+  if (page.kind === "unavailable" || error === "unavailable") {
+    return {
+      title: "We could not save the report", form: false, action: WRITE_TO_US, alert: null,
+      lead: `If you need help saving the report, write to us at ${SUPPORT_EMAIL}.`,
+    };
+  }
+  if (page.kind === "sign_in_required" || error === "sign_in_required") {
+    const signedIn = page.kind === "sign_in_required" ? page.signedIn : "none";
+    const goBack = "Finish setting up your account if asked. Then go back to the test screen, reload it, and save the report.";
+    return {
+      title: "You already have an account", form: false, alert: null,
+      lead: signedIn === "owner" ? `Use the device where your child took the test. ${goBack}`
+        : `On the device where your child took the test, sign in with a code sent to the email address this report went to. ${goBack}`,
+      action: signedIn === "owner" ? null : signedIn === "other"
+        ? { kind: "sign_out", then: "/sign-in", label: "Sign out and sign in" }
+        : { kind: "link", href: "/sign-in", label: "Sign in" },
+    };
+  }
   if (page.kind === "open") {
     const name = page.firstName;
-    const lead = `This saves ${name}'s placement report to your account and signs you in on this device.${page.needsName ? " We make the account with the email address the report went to." : ""}`;
-    if (error === "unavailable") {
-      return {
-        title: `Save ${name}'s report`, lead, form: false, action: WRITE_TO_US,
-        alert: `This account is being deleted, so we cannot save the report to it. If you did not ask for that, write to us at ${SUPPORT_EMAIL}.`,
-      };
-    }
+    const lead = `This saves ${name}'s placement report and signs you in. We make your account with the email address the report went to.`;
     const problem = (error && OPEN_ALERT[error]) ?? (page.otherSignedIn ? "Another account is signed in on this device. This link signs it out." : null);
     return { title: `Save ${name}'s report`, lead, alert: problem, form: true, action: null };
   }

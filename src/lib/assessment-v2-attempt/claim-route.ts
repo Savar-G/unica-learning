@@ -6,7 +6,7 @@ import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error
 import type { V2Gate } from "./routes";
 
 /** The signed-in parent (null when signed out or without a parent row) and whether their email is confirmed. */
-export interface ClaimSession { parentId: string | null; emailVerified: boolean }
+export interface ClaimSession { parentId: string | null; emailVerified: boolean; restricted?: boolean }
 export interface ClaimDeps { store: ClaimV2Store; now: () => number }
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
@@ -18,7 +18,7 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
   const d = deps();
   if (!d) return v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
   const who = await session();
-  const done = await claimAttemptV2({ attemptId: id, token: attemptTokenOf(request.headers), parentId: who.parentId, emailVerified: who.emailVerified, body: body.value, ...d });
+  const done = await claimAttemptV2({ attemptId: id, token: attemptTokenOf(request.headers), parentId: who.parentId, emailVerified: who.emailVerified, restricted: who.restricted, body: body.value, ...d });
   if (!done.ok) return v2Json({ error: done.code, message: done.message }, done.status);
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
   return v2Json({ attemptId, childId, alreadyClaimed, reportOnly, reportPath });

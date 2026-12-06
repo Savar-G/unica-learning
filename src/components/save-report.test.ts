@@ -51,7 +51,7 @@ const type = (value: string) => act(async () => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 });
 const submit = () => act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-const OPEN_NEW = { page: { kind: "open", firstName: "Asha", needsName: true, otherSignedIn: false } };
+const OPEN_NEW = { page: { kind: "open", firstName: "Asha", otherSignedIn: false } };
 
 beforeEach(() => {
   server();
@@ -84,7 +84,7 @@ describe("the save page in the browser", () => {
     expect(host.querySelector("h1")?.textContent).toBe("Save Asha's report");
     await type("Priya");
     await submit();
-    expect(text()).toContain("We are busy. Try again in a few minutes.");
+    expect(text()).toContain("We could not save the report right now. Try again.");
     await submit();
     expect(assign).toHaveBeenCalledWith(`/account/report/${ATTEMPT}?ready=1`);
     expect(calls.map((c) => c.url)).toEqual(["/api/assessment-v2/claim-link/read", "/api/assessment-v2/claim-link/use", "/api/assessment-v2/claim-link/read", "/api/assessment-v2/claim-link/use"]);
@@ -93,7 +93,7 @@ describe("the save page in the browser", () => {
   });
 
   it("uses the displayed link even if the fragment changes before the button is pressed", async () => {
-    answers.read.push(() => json({ page: { ...OPEN_NEW.page, needsName: false } }));
+    answers.read.push(() => json(OPEN_NEW));
     answers.use.push(() => json({ status: "opened", path: `/account/report/${ATTEMPT}?ready=1` }));
     await open(`#t=${TOKEN}`);
     await act(async () => {
@@ -101,8 +101,9 @@ describe("the save page in the browser", () => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     expect(host.querySelector("h1")?.textContent).toBe("Save Asha's report");
+    await type("Priya");
     await submit();
-    expect(calls.map((call) => call.body)).toEqual([{ t: TOKEN }, { t: TOKEN }]);
+    expect(calls.map((call) => call.body)).toEqual([{ t: TOKEN }, { t: TOKEN, name: "Priya" }]);
   });
 
   it("refuses a name too short in characters (as Postgres counts them) before any request", async () => {
@@ -116,16 +117,17 @@ describe("the save page in the browser", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("sends no name for a known account, and shows a used link's state after the press", async () => {
-    answers.read.push(() => json({ page: { kind: "open", firstName: "Asha", needsName: false, otherSignedIn: true } }), () => json({ page: { kind: "used", attemptId: ATTEMPT, signedIn: "none" } }));
-    answers.use.push(() => json({ status: "refused", error: "used" }));
+  it.each([
+    ["sign_in_required", "You already have an account", "sign in with a code sent to the email address this report went to.", "/sign-in"],
+    ["family_only", "This report needs a family account", "This report can only be saved to a family account.", null],
+  ])("shows the %s page without a save form or a claim", async (kind, title, lead, href) => {
+    answers.read.push(() => json({ page: { kind, signedIn: "none" } }));
     await open(`#t=${TOKEN}`);
-    expect(text()).toContain("Another account is signed in on this device. This link signs it out.");
-    expect(host.querySelector("#save-name")).toBeNull();
-    await click("Save the report");
-    expect(calls[1].body).toEqual({ t: TOKEN });
-    expect(host.querySelector("h1")?.textContent).toBe("Already saved.");
-    expect(host.querySelector("a.btn")?.getAttribute("href")).toBe(`/sign-in?next=${encodeURIComponent(`/account/report/${ATTEMPT}`)}`);
+    expect(host.querySelector("h1")?.textContent).toBe(title);
+    expect(text()).toContain(lead);
+    expect(host.querySelector("form")).toBeNull();
+    expect(host.querySelector("a.btn")?.getAttribute("href") ?? null).toBe(href);
+    expect(calls).toHaveLength(1);
   });
 
   // Review finding 9: another account signed in here gets a sign-out step, not a sign-in that opens that account again.
@@ -160,7 +162,7 @@ describe("the save page in the browser", () => {
     await open(`#t=${TOKEN}`);
     await type("Priya");
     await submit();
-    expect(text()).toContain("This account is being deleted");
+    expect(text()).toContain("If you need help saving the report, write to us");
     expect(host.querySelector("form")).toBeNull();
     expect(host.querySelector("a.btn")?.getAttribute("href")).toMatch(/^mailto:/);
   });

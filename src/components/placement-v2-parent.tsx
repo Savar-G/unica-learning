@@ -13,24 +13,25 @@
 // itself: a failure waits for the parent's next press.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
-import { readTokenReport, reportPathOf, reportReadyPath, sendReport, type AttemptRef, type ReportAccount, type ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
+import { readTokenReport, reportPathOf, reportReadyPath, sendReport, waitForReportDelivery, type AttemptRef, type ReportAccount, type ReportEmailState } from "@/lib/assessment-v2-attempt/test-client";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { emailAddress, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
-import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
+import { reportEmailLine, V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
 export const CLAIM_FAILED = "Something went wrong, and the report is not sent yet. Press the button to try again.";
 export const REPORT_READ_FAILED = "The report did not open here. Try again.";
 const FIRST_NAME_MAX = 40;
 /** Email outcomes after which the report screen offers to send the email again. */
-const EMAIL_RETRY: ReadonlySet<ReportEmailState> = new Set(["sending", "failed", "rate_limited", "refused"]);
+const EMAIL_RETRY: ReadonlySet<ReportEmailState> = new Set(["failed", "rate_limited", "refused"]);
 
 type ReportDisplay =
   | { kind: "ready"; view: V2ReportView }
+  | { kind: "account"; reportPath: string }
   | { kind: "saved" | "needs_send" | "retry" };
 
 type Draft = { [K in GoalKey]: ChildGoals[K] | null };
@@ -65,6 +66,11 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   /** After the link path's send: the email's outcome, and the report once the token view read it. */
   const [sent, setSent] = useState<{ email: ReportEmailState; report: ReportDisplay } | null>(null);
 
+  const deliveryCheck = useRef<AbortController | null>(null);
+  const reportRoot = useCallback((node: HTMLElement | null) => {
+    if (node) return () => deliveryCheck.current?.abort();
+  }, []);
+
   const kept = name?.trim() || null;
   const childName = kept ?? typedName.trim();
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
@@ -97,10 +103,24 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
     const done = await sendReport({ attemptId: attempt.attemptId, token }, { firstName: childName, region: { country, subdivision }, goals: all }, account ? { account } : { email });
     if (done.ok) {
       const reply = done.body;
-      if (reply.path === "account") return router.push(reportReadyPath(attempt.attemptId));
-      if (!reply.view) return show(reply.email);
+      if (reply.path === "account" && (reply.email === "sent" || reply.email === "none")) {
+        return router.push(reportReadyPath(attempt.attemptId));
+      }
+      if (reply.email !== "sending" && reply.path === "link" && !reply.view) return show(reply.email);
+      const report: ReportDisplay = reply.path === "account" ? { kind: "account", reportPath: reply.reportPath }
+        : reply.view ? { kind: "ready", view: reply.view } : { kind: "retry" };
+      setSent({ email: reply.email, report });
+      if (reply.email === "sending") {
+        const controller = new AbortController();
+        deliveryCheck.current = controller;
+        const delivered = await waitForReportDelivery({ attemptId: attempt.attemptId, token }, reply.deliveryId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (reply.path === "account" && delivered === "sent") return router.push(reportReadyPath(attempt.attemptId));
+        if (reply.path === "link" && !reply.view) return show(delivered);
+        setSent({ email: delivered, report });
+      }
       setSaving(false);
-      return setSent({ email: reply.email, report: { kind: "ready", view: reply.view } });
+      return;
     }
     setSaving(false);
     setStale(done.error === "session_changed");
@@ -110,24 +130,32 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
 
   if (sent) {
     const { report, email } = sent;
-    const resend = sentGoals && (stale ? reload : (
+    const resend = email !== "send_limit" && sentGoals && (stale ? reload : (
       <button type="button" className="pv2-btn" disabled={saving} onClick={() => void save(sentGoals)}>Send the email again →</button>
     ));
     return (
       <>
         <DeskTop />
-        <main className="pv2-desk-main pv2-report-main">
+        <main ref={reportRoot} className="pv2-desk-main pv2-report-main">
           {report.kind === "ready" ? (
             <>
               <V2ReportReady childName={report.view.childName} inbox={email} />
               {(error || EMAIL_RETRY.has(email)) && resend && (
                 <div className="pv2-ask pv2-resend">
                   {error && <p className="pv2-error" role="alert">{error}</p>}
-                  {resend}
+                  {email !== "sending" && resend}
                 </div>
               )}
               <V2ReportCard view={report.view} />
             </>
+          ) : report.kind === "account" ? (
+            <div className="pv2-ask">
+              <h1 className="pv2-ask-h">Placement report ready</h1>
+              <p role="status">{reportEmailLine(email)}</p>
+              {error && <p className="pv2-error" role="alert">{error}</p>}
+              {(error || EMAIL_RETRY.has(email)) && resend}
+              <Link className="pv2-btn" href={report.reportPath}>Open the report →</Link>
+            </div>
           ) : (
             <div className="pv2-ask">
               {error && <p className="pv2-error" role="alert">{error}</p>}
@@ -138,7 +166,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                   {report.kind === "retry" && !stale && (
                     <button type="button" className="pv2-btn" disabled={saving} onClick={() => { setSaving(true); setError(null); void show(email); }}>Show the report →</button>
                   )}
-                  {resend}
+                  {email !== "sending" && resend}
                 </>
               )}
             </div>

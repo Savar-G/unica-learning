@@ -134,8 +134,9 @@ describe("the copy without names before a deletion", () => {
             workbookRemoved = true;
             return json([{ name: `${parent}/book/page-1.png` }]);
           // UNI-345: the open pending report claims of every family address go before Auth, and again after it.
-          case "GET /rest/v1/parents": return json([{ email: "Family@Example.ca" }]);
-          case `GET /auth/v1/admin/users/${parent}`: return json({ id: parent, email: "family.new@example.ca" });
+          case "snapshot_family_report_claim_emails":
+            expect(args).toEqual({ p: parent, token: expect.any(String) });
+            return json(["family@example.ca", "family.new@example.ca"]);
           case "assessment_v2_drop_pending_claims_for_email": dropped.push(args.p_email); return json(1);
           case `DELETE /auth/v1/admin/users/${parent}`: return json({});
           case "complete_family_deletion": return json(true);

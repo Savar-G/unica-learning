@@ -3,6 +3,7 @@
 // state) and the three goal answers arrive only here. Every check runs before any write, and the write is one atomic
 // claim (assessment_v2_claim_attempt): a second parent with the token is refused and learns nothing of the first, the
 // same parent claiming again gets the same answer, and a losing claim changes no child. The result never holds the flags.
+import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
@@ -15,7 +16,7 @@ import { V2_MAX_GRADE, V2_MIN_GRADE } from "./types";
 export const CLAIM_FIRST_NAME_MAX = 40;
 
 const STATUS = {
-  bad_request: 400, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
+  bad_request: 400, family_only: 403, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
   not_completed: 409, already_claimed: 409, too_many_children: 409, expired: 410,
 } as const;
 export type ClaimV2ErrorCode = keyof typeof STATUS;
@@ -59,6 +60,7 @@ export interface ClaimV2Input {
   /** The signed-in parent, or null. */
   parentId: string | null;
   emailVerified: boolean;
+  restricted?: boolean;
   body: Record<string, unknown>;
   store: ClaimV2Store;
   now: () => number;
@@ -68,6 +70,7 @@ const isError = (value: object): value is ClaimV2Error => (value as { ok?: unkno
 
 /** The answer to each refusal of the atomic claim. */
 const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"], () => ClaimV2Error> = {
+  family_only: () => refuse("family_only", FAMILY_ACCOUNT_ONLY),
   parent_not_found: () => refuse("signed_out", "Sign in to save this test."),
   not_found: () => refuse("not_found", "No test was found."),
   expired: () => refuse("expired", "This test has expired. Start a new one."),
@@ -79,6 +82,7 @@ const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"
 
 export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | ClaimV2Error> {
   const { attemptId, token, parentId, store } = input;
+  if (input.restricted) return CLAIM_REFUSED.family_only();
   if (!parentId) return refuse("signed_out", "Sign in to save this test.");
   if (!input.emailVerified) return refuse("unconfirmed", "Confirm your email first, then save this test.");
   let attempt = isUuid(attemptId) && token ? await store.readAttempt(attemptId) : null;

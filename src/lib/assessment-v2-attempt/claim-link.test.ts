@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHILDREN } from "@/lib/account";
 import { referrerPolicyFor } from "@/lib/referrer-policy";
 import { claimLinkPage, claimLinkReadRoute, claimLinkUseRoute, redeemClaimLink, type ClaimLinkDeps, type FinishHold, type LinkAuth, type LinkAuthUser } from "./claim-link";
-import { BC, DAY, GOALS, LINK_SECRET, reportClaimEnv } from "./report-claim.fixtures";
+import { BC, DAY, GOALS, LINK_SECRET, reportClaimEnv, reportProfile } from "./report-claim.fixtures";
 import { supabaseReportClaimStore } from "./report-claim-store";
 import { reportClaimLinkToken } from "./report-email";
 import { sendAttemptReport } from "./report-send";
@@ -34,11 +34,12 @@ function fakeAuth(reports: ReturnType<typeof reportClaimEnv>["reports"]) {
   const byId = (id: string) => [...users.values()].find((u) => u.id === id && reports.authEmails.has(id)) ?? null;
   const auth: LinkAuth = {
     signedIn: async () => state.session && byId(state.session.id) ? state.session : null,
-    async createConfirmedUser(email) {
+    async createConfirmedUser(email, hash) {
       const previous = users.get(email);
       if (previous && reports.authEmails.has(previous.id)) return "exists";
       log.push("create");
       const user = add(email);
+      reports.linkCreated.set(user.id, hash);
       return { id: user.id, email };
     },
     async takeFinish(id): Promise<FinishHold> {
@@ -76,11 +77,11 @@ let deps: ClaimLinkDeps;
 /** A finished test whose report went to `email` with a save link; the link's token. */
 async function emailed(email = EMAIL, firstName = "Asha") {
   const attempt = env.seed();
-  const { token } = reportClaimLinkToken(LINK_SECRET, attempt.id, email.toLowerCase());
+  const { token } = reportClaimLinkToken(LINK_SECRET, attempt.id, reportProfile(email.toLowerCase(), firstName));
   const done = await sendAttemptReport({
     attemptId: attempt.id, token: attempt.token, session: { parentId: null, emailVerified: false, email: null },
     body: { email, firstName, region: BC, goals: GOALS }, origin: ORIGIN,
-    claimStore: env.reports.claimStore, reportStore: env.reports, tokenView: async () => null, accountView: async () => null, now: () => env.clock.now,
+    claimStore: env.reports.claimStore, reportStore: env.reports, deliveryStore: env.deliveries, liveAccountEmail: async () => null, tokenView: async () => null, accountView: async () => null, now: () => env.clock.now,
     linkSecret: LINK_SECRET, afterResponse: () => {},
     send: async () => ({ status: "sent", emailId: "e" }),
   });
@@ -112,7 +113,6 @@ describe("the save page", () => {
   it("RC-17: opening the page changes nothing, in every state", async () => {
     const { token } = await emailed();
     const used = await emailed("other@family.ca");
-    fake.add("other@family.ca");
     await redeemClaimLink({ token: used.token, name: "Ravi" }, deps);
     fake.state.session = null;
     for (const t of [token, used.token, "x".repeat(43), "not a token", undefined]) {
@@ -124,12 +124,12 @@ describe("the save page", () => {
 
   it("asks the parent's name only when no account has the email, and warns when another account is signed in here", async () => {
     const { token } = await emailed();
-    expect(await claimLinkPage(token, deps)).toEqual({ kind: "open", firstName: "Asha", needsName: true, otherSignedIn: false });
+    expect(await claimLinkPage(token, deps)).toEqual({ kind: "open", firstName: "Asha", otherSignedIn: false });
     const { user } = family(EMAIL);
     fake.state.session = fake.add("someone@else.ca");
-    expect(await claimLinkPage(token, deps)).toEqual({ kind: "open", firstName: "Asha", needsName: false, otherSignedIn: true });
+    expect(await claimLinkPage(token, deps)).toEqual({ kind: "sign_in_required", signedIn: "other" });
     fake.state.session = { ...user, email: "Priya@Family.ca" };
-    expect(await claimLinkPage(token, deps)).toMatchObject({ otherSignedIn: false });
+    expect(await claimLinkPage(token, deps)).toEqual({ kind: "sign_in_required", signedIn: "owner" });
   });
 
   it("says a link expired after its time, and does not know a malformed or replaced link", async () => {
@@ -140,7 +140,7 @@ describe("the save page", () => {
     env.clock.now -= 7 * DAY;
     await sendAttemptReport({
       attemptId: attempt.id, token: attempt.token, session: { parentId: null, emailVerified: false, email: null }, body: { email: "fixed@family.ca", firstName: "Asha", region: BC, goals: GOALS },
-      origin: ORIGIN, claimStore: env.reports.claimStore, reportStore: env.reports, tokenView: async () => null, accountView: async () => null, now: () => env.clock.now,
+      origin: ORIGIN, claimStore: env.reports.claimStore, reportStore: env.reports, deliveryStore: env.deliveries, liveAccountEmail: async () => null, tokenView: async () => null, accountView: async () => null, now: () => env.clock.now,
       linkSecret: LINK_SECRET, afterResponse: () => {},
       send: async () => ({ status: "sent", emailId: "e" }),
     });
@@ -163,31 +163,36 @@ describe("the save page", () => {
 describe("the save page's next step", () => {
   const ATTEMPT = randomUUID();
   const PAGES: ClaimLinkPage[] = [
-    { kind: "open", firstName: "Asha", needsName: true, otherSignedIn: false },
-    { kind: "open", firstName: "Asha", needsName: false, otherSignedIn: true },
+    { kind: "open", firstName: "Asha", otherSignedIn: false },
+    { kind: "open", firstName: "Asha", otherSignedIn: true },
     { kind: "used", attemptId: ATTEMPT, signedIn: "owner" },
     { kind: "used", attemptId: ATTEMPT, signedIn: "other" },
     { kind: "used", attemptId: ATTEMPT, signedIn: "none" },
     { kind: "link_expired" },
+    { kind: "sign_in_required", signedIn: "none" },
+    { kind: "sign_in_required", signedIn: "other" },
+    { kind: "sign_in_required", signedIn: "owner" },
+    { kind: "family_only" },
     { kind: "unknown" },
   ];
   const ERRORS: (LinkPageError | null)[] = [null, "unknown", "used", "link_expired", "name_required", "busy", "unavailable", "too_many_children", "email_mismatch", "failed", "signin_failed"];
-  const WORKING = [/^\/start\/test$/, new RegExp(`^/account/report/${ATTEMPT}$`), new RegExp(`^/sign-in\\?next=${encodeURIComponent(`/account/report/${ATTEMPT}`)}$`), /^mailto:/];
+  const WORKING = [/^\/sign-in$/, /^\/start\/test$/, new RegExp(`^/account/report/${ATTEMPT}$`), new RegExp(`^/sign-in\\?next=${encodeURIComponent(`/account/report/${ATTEMPT}`)}$`), /^mailto:/];
 
   it.each(PAGES.flatMap((page) => ERRORS.map((error) => [page, error] as const)))("%j after %s leads somewhere that works", (page, error) => {
     const copy = linkPageCopy(page, error);
-    expect(copy.form || copy.action !== null).toBe(true);
+    const guidanceOnly = (page.kind === "sign_in_required" && page.signedIn === "owner" && error !== "unavailable") || page.kind === "family_only";
+    expect(copy.form || copy.action !== null).toBe(!guidanceOnly);
     if (copy.action?.kind === "link") {
       const href = copy.action.href;
       expect(WORKING.some((re) => re.test(href))).toBe(true);
     }
-    if (page.kind === "used" && page.signedIn === "other") {
+    if (page.kind === "used" && page.signedIn === "other" && error !== "unavailable") {
       expect(copy.action).toEqual({ kind: "sign_out", then: `/sign-in?next=${encodeURIComponent(`/account/report/${ATTEMPT}`)}`, label: "Sign out and sign in" });
     }
-    if (page.kind === "used" && page.signedIn === "none") expect(copy.action).toMatchObject({ kind: "link", label: "Sign in" });
+    if (page.kind === "used" && page.signedIn === "none" && error !== "unavailable") expect(copy.action).toMatchObject({ kind: "link", label: "Sign in" });
     if (page.kind === "open" && error === "unavailable") {
       expect(copy).toMatchObject({ form: false, action: { kind: "link", label: "Write to us" } });
-      expect(copy.alert).toContain("This account is being deleted");
+      expect(copy.lead).toContain("write to us");
     }
     if (page.kind === "open" && error !== "unavailable") expect(copy.form).toBe(true);
   });
@@ -199,16 +204,7 @@ describe("the save page's next step", () => {
       .toEqual({ status: "unavailable" });
   });
 
-  it("answers unavailable for a known family being deleted, with nothing written and the link open", async () => {
-    const { user } = family(EMAIL, ["Kai"]);
-    // The link went out before the deletion request (a send after it is refused, finding 6).
-    const { token, attempt } = await emailed();
-    env.reports.deletions.add(user.id);
-    const before = snapshot();
-    expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "refused", error: "unavailable" });
-    expect(snapshot()).toBe(before);
-    expect((await env.reports.openClaim(attempt.id))?.email).toBe(EMAIL);
-  });
+
 });
 
 describe("the save button", () => {
@@ -227,36 +223,36 @@ describe("the save button", () => {
     expect(fake.held.size).toBe(0);
   });
 
-  // Review finding 7 (class: a choice made from a read taken before the lock that the write needs). The child is chosen
-  // inside the claim, under the parent's lock, so a child added or renamed between the page read and the claim counts.
-  it.each([
-    { children: [" asha "], typed: "Asha", reuse: 0, note: "one match, trimmed and in any case" },
-    { children: ["Kai"], typed: "Asha", reuse: null, note: "no match" },
-    { children: ["Asha", "ASHA"], typed: "Asha", reuse: null, note: "two matches" },
-    { children: ["Kai", "asha"], typed: " ASHA ", reuse: 1, note: "one match among others" },
-    { children: [], typed: "Asha", reuse: null, note: "no children" },
-    { children: ["Kai"], typed: "Asha", reuse: "added", note: "an Asha added after the page read" },
-    { children: ["Asha"], typed: "Asha", reuse: null, note: "a second Asha added after the page read", addSecond: true },
-  ] as const)("decision 3: $note → reuse $reuse", async ({ children, typed, reuse, ...rest }) => {
-    const { user, kids } = family(EMAIL, children);
-    const { token, attempt } = await emailed(EMAIL, typed);
-    let added: string | null = null;
-    const read = env.reports.parentExists;
-    env.reports.parentExists = async (id) => {
-      const found = await read(id);
-      if (reuse === "added") added = env.addChild(user.id, "Asha");
-      if ("addSecond" in rest) env.addChild(user.id, "asha");
-      return found;
+  it.each(["confirmed half signup", "unconfirmed half signup", "existing parent", "team member", "admin with a parent row"] as const)(
+    "leaves Auth and report data untouched for a %s", async (kind) => {
+      const isTeam = kind === "team member" || kind === "admin with a parent row";
+      const user = kind === "existing parent" || kind === "admin with a parent row"
+        ? family(EMAIL, ["Asha"]).user : fake.add(EMAIL, kind !== "unconfirmed half signup");
+      if (isTeam) env.reports.team.add(user.id);
+      const { token, attempt } = await emailed();
+      const before = snapshot();
+      expect(await claimLinkPage(token, deps)).toMatchObject({ kind: isTeam ? "family_only" : "sign_in_required" });
+      expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: isTeam ? "family_only" : "sign_in_required" });
+      expect(snapshot()).toBe(before);
+      expect(await env.reports.openClaim(attempt.id)).toMatchObject({ email: EMAIL });
+      const row = env.reports.pending.get(attempt.id)!;
+      expect(await env.reports.claimByLink({
+        linkTokenHash: row.linkTokenHash, userId: user.id, userEmail: EMAIL,
+        now: new Date(env.clock.now).toISOString(), maxChildren: MAX_CHILDREN, parentName: "Priya", familyCap: 20,
+      })).toEqual({ status: isTeam ? "family_only" : "sign_in_required" });
+      expect(snapshot()).toBe(before);
+    },
+  );
+
+  it("checks for a team identity when account creation loses a signup race", async () => {
+    const { token } = await emailed();
+    deps.auth.createConfirmedUser = async () => {
+      env.reports.team.add(fake.add(EMAIL).id);
+      return "exists";
     };
-    const before = env.claims.children.size + (reuse === "added" || "addSecond" in rest ? 1 : 0);
-    expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    const childId = env.attempts.attempts.get(attempt.id)!.childId!;
-    const expected = reuse === null ? null : reuse === "added" ? added : kids[reuse];
-    if (expected) expect(childId).toBe(expected);
-    else expect([...kids, ...(added ? [added] : [])]).not.toContain(childId);
-    expect(env.claims.children.size).toBe(before + (expected ? 0 : 1));
-    expect(env.claims.children.get(childId)).toMatchObject({ subdivision: "BC", learning_goal: "catch_up" });
-    expect(fake.log).not.toContain("create");
+    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "family_only" });
+    expect(env.reports.parents.size).toBe(0);
+    expect(fake.log).toEqual([]);
   });
 
   it("RC-10: a new email without a name answers name_required and makes no Auth user, no parent and no child", async () => {
@@ -301,14 +297,6 @@ describe("the save button", () => {
     expect(fake.state.session).toEqual({ id: owner.id, email: EMAIL });
   });
 
-  it("keeps the session when the link's own account is already signed in here", async () => {
-    const { user } = family(EMAIL);
-    fake.state.session = { id: user.id, email: EMAIL };
-    const { token, attempt } = await emailed();
-    expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    expect(fake.log).toEqual([]);
-  });
-
   // Review finding 4 (class: a second lookup by a mutable address drops the verified user id). The session starts only
   // as the user id the claim used; an address that moved to another user since signs no one in and makes no user.
   describe("the session after the claim", () => {
@@ -350,41 +338,34 @@ describe("the save button", () => {
     });
   });
 
-  it("finding 7: a family found only by its Auth address (its parent row holds an older one) keeps its password and gets its child matched", async () => {
-    const user = fake.add(EMAIL);
-    env.reports.parents.set(user.id, { id: user.id, name: "Priya", email: "old@family.ca", createdAt: new Date(env.clock.now - DAY).toISOString() });
-    const asha = env.addChild(user.id, "Asha");
-    const { token, attempt } = await emailed();
-    expect(await claimLinkPage(token, deps)).toMatchObject({ kind: "open", needsName: false });
-    expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    expect(fake.log).not.toContain("lock");
-    expect(env.attempts.attempts.get(attempt.id)).toMatchObject({ parentId: user.id, childId: asha });
-    expect(env.claims.children.size).toBe(1);
+  it("uses the live Auth email even when a parent row holds a different address", async () => {
+    const { user } = family(EMAIL);
+    env.reports.parents.set(user.id, { ...env.reports.parents.get(user.id)!, email: "old@family.ca" });
+    const { token } = await emailed();
+    expect(await claimLinkPage(token, deps)).toMatchObject({ kind: "sign_in_required" });
+    const before = snapshot();
+    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "sign_in_required" });
+    expect(snapshot()).toBe(before);
   });
 
   it("does not use a parent row that is the only match for the address", async () => {
     const { user } = family("new@family.ca", ["Asha"]);
     env.reports.parents.set(user.id, { ...env.reports.parents.get(user.id)!, email: EMAIL });
     const { token } = await emailed();
-    expect(await claimLinkPage(token, deps)).toMatchObject({ kind: "open", needsName: true });
+    expect(await claimLinkPage(token, deps)).toMatchObject({ kind: "open" });
     expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "refused", error: "name_required" });
   });
 
-  it.each([true, false])("refuses a stale Auth email at the write (existing parent: %s)", async (existing) => {
-    const user = existing ? family(EMAIL).user : fake.add(EMAIL);
+  it("refuses a stale Auth email at the new account write", async () => {
     const { token, attempt } = await emailed();
     const claim = deps.store.claimByLink;
-    const nowEmail = `moved.${EMAIL}`;
     deps.store = { ...env.reports, claimByLink: async (request) => {
-      fake.users.delete(EMAIL);
-      fake.users.set(nowEmail, { ...user, email: nowEmail });
-      env.reports.authEmails.set(user.id, nowEmail);
+      env.reports.authEmails.set(request.userId, `moved.${EMAIL}`);
       return claim(request);
     } };
     expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "email_mismatch" });
-    expect(env.reports.parents.size).toBe(existing ? 1 : 0);
+    expect(env.reports.parents.size).toBe(0);
     expect(env.claims.children.size).toBe(0);
-    expect(env.attempts.attempts.get(attempt.id)?.parentId).toBeNull();
     expect(await env.reports.openClaim(attempt.id)).toMatchObject({ email: EMAIL });
   });
 
@@ -429,58 +410,10 @@ describe("the save button", () => {
     // Left behind, as a signup refused by create_family's cap leaves it: a confirmed Auth user with no password and no family.
     expect(fake.users.get(EMAIL)).toMatchObject({ confirmed: true });
     expect(fake.state.session).toBeNull();
-    // A later click reuses that confirmed Auth user and saves the report.
+    // The next click is now an existing account. It must use the regular sign-in flow.
     env.clock.now += 11 * 60_000;
-    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    expect(fake.log).toEqual(["create", `session ${EMAIL}`]);
-  });
-
-  it("RC-12: a family at the child limit is refused with nothing written", async () => {
-    family(EMAIL, Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid${i}`));
-    const { token } = await emailed();
-    const before = snapshot();
-    expect(await redeemClaimLink({ token, name: undefined }, deps)).toEqual({ kind: "refused", error: "too_many_children" });
-    expect(snapshot()).toBe(before);
-  });
-
-  it("RC-12: a family being deleted is refused for a new parent row", async () => {
-    const half = fake.add(EMAIL, false);
-    const { token, attempt } = await emailed();
-    env.reports.deletions.add(half.id);
-    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "unavailable" });
-    expect(env.reports.parents.size).toBe(0);
-    expect((await env.reports.openClaim(attempt.id))?.email).toBe(EMAIL);
-  });
-
-  it("RC-23: retires the unconfirmed Auth id before creating a family; a busy finish changes nothing", async () => {
-    const half = fake.add(EMAIL, false);
-    const earlierSession = { id: half.id, email: half.email };
-    fake.state.session = earlierSession;
-    const { token, attempt } = await emailed();
-    fake.state.finishBusy = true;
-    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "busy" });
-    expect(env.reports.parents.size).toBe(0);
-    fake.state.finishBusy = false;
-    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    const owner = fake.users.get(EMAIL);
-    expect(owner).toMatchObject({ confirmed: true });
-    expect(owner?.id).not.toBe(half.id);
-    expect(env.reports.authEmails.has(half.id)).toBe(false);
-    expect(env.reports.parents.has(half.id)).toBe(false);
-    expect(env.attempts.attempts.get(attempt.id)?.parentId).toBe(owner?.id);
-    expect(fake.state.session?.id).toBe(owner?.id);
-    fake.state.session = earlierSession;
-    expect(await fake.auth.signedIn()).toBeNull();
-    expect(fake.held.size).toBe(0);
-  });
-
-  it("keeps the Auth id for a confirmed half signup", async () => {
-    const half = fake.add(EMAIL);
-    const { token, attempt } = await emailed();
-    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "opened", attemptId: attempt.id });
-    expect(fake.users.get(EMAIL)?.id).toBe(half.id);
-    expect(env.attempts.attempts.get(attempt.id)?.parentId).toBe(half.id);
-    expect(fake.state.session?.id).toBe(half.id);
+    expect(await redeemClaimLink({ token, name: "Priya" }, deps)).toEqual({ kind: "refused", error: "sign_in_required" });
+    expect(fake.log).toEqual(["create"]);
   });
 
   it("answers signin_failed when the claim saved the report but the session did not start", async () => {
@@ -564,7 +497,7 @@ describe("the page's posts", () => {
     expect(answers.every((r) => r.headers.get("location") === null)).toBe(true);
     expect(bodies.join("\n")).not.toContain(token);
     expect(bodies.map((b) => JSON.parse(b))).toEqual([
-      { page: { kind: "open", firstName: "Asha", needsName: true, otherSignedIn: false } },
+      { page: { kind: "open", firstName: "Asha", otherSignedIn: false } },
       { status: "refused", error: "name_required" },
       { status: "opened", path: expect.stringMatching(/^\/account\/report\/[0-9a-f-]+\?ready=1$/) },
       { status: "refused", error: "used" },

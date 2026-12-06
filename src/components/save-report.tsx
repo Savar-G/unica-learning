@@ -47,9 +47,9 @@ export function SaveReport() {
     const token = linkToken.current;
     if (busy || !token) return;
     // The name rule of the database (characters as Postgres counts them), before any request.
-    if (page.needsName && !parentNameOf(name)) return setState({ step: "page", page, error: "name_required" });
+    if (!parentNameOf(name)) return setState({ step: "page", page, error: "name_required" });
     setBusy(true);
-    const answer = await pressSaveLink(token, page.needsName ? name : null);
+    const answer = await pressSaveLink(token, name);
     if (answer?.status === "opened") return window.location.assign(answer.path);
     await read(answer?.status === "refused" ? answer.error : "failed");
     setBusy(false);
@@ -91,13 +91,11 @@ export function SaveReport() {
       {copy.alert && <p role={error ? "alert" : "status"} className="acct-alert">{copy.alert}</p>}
       {copy.form && page.kind === "open" && (
         <form className="acct-form" onSubmit={(e) => { e.preventDefault(); void press(page); }}>
-          {page.needsName && (
-            <div className={`fld${error === "name_required" ? " bad" : ""}`}>
-              <label htmlFor="save-name">Your first name</label>
-              <input id="save-name" name="name" type="text" autoComplete="given-name" required value={name} onChange={(e) => setName(e.target.value)} aria-describedby="save-name-help" />
-              <span id="save-name-help" className="small">At least {PARENT_NAME_MIN} letters.</span>
-            </div>
-          )}
+          <div className={`fld${error === "name_required" ? " bad" : ""}`}>
+            <label htmlFor="save-name">Your first name</label>
+            <input id="save-name" name="name" type="text" autoComplete="given-name" required value={name} onChange={(e) => setName(e.target.value)} aria-describedby="save-name-help" />
+            <span id="save-name-help" className="small">At least {PARENT_NAME_MIN} letters.</span>
+          </div>
           <button className="btn" type="submit" disabled={busy}>Save the report <span className="arr">→</span></button>
         </form>
       )}

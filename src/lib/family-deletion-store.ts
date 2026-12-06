@@ -273,14 +273,9 @@ function deletionStore(db: SupabaseClient<Database>, parent: string, token: stri
       const { error } = await db.storage.from(bucket).remove(paths);
       if (error) throw new Error("Storage removal failed");
     },
-    async familyEmails() {
+    async snapshotReportClaimEmails() {
       timeRemaining(deadline, execution);
-      const { data: row, error } = await db.from("parents").select("email").eq("id", parent).maybeSingle();
-      if (error) throw new Error("Parent email unreadable");
-      const { data, error: authError } = await db.auth.admin.getUserById(parent);
-      if (authError && authError.code !== "user_not_found" && authError.status !== 404) throw new Error("Auth email unreadable");
-      const all = [row?.email, data?.user?.email].filter((e): e is string => typeof e === "string" && e.trim() !== "");
-      return [...new Set(all.map((e) => e.trim().toLowerCase()))];
+      return rpc(db, "snapshot_family_report_claim_emails", args);
     },
     async dropPendingClaims(emails) {
       let dropped = 0;

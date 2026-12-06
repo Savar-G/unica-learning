@@ -68,6 +68,7 @@ function server() {
       return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
+    if (url.includes("/report?delivery=")) return json({ email: "failed" });
     if (url.endsWith("/report") && call.method === "GET") return reportReads.shift() ?? json({ status: "found", view: REPORT_VIEW });
     if (url.endsWith("/report")) {
       const next = claims.shift();
@@ -749,10 +750,9 @@ describe("the parent after the test (UNI-345)", () => {
   });
 
   it.each([
-    ["sending", "We are sending a copy by email."],
-    ["failed", "We could not send the email. Try again in a few minutes."],
+    ["failed", "We could not send the email."],
     ["rate_limited", "We could not send the email right now. Try again in a few minutes."],
-    ["refused", "We could not send the email right now. Try again in a few minutes."],
+    ["refused", "We could not send the email right now."],
   ])("RC-21, finding 8: shows the report when the send answered %s, says the email could not go, and offers to send it again", async (email, line) => {
     await finishTest();
     await toGoals();
@@ -770,7 +770,34 @@ describe("the parent after the test (UNI-345)", () => {
     expect(buttons().some((b) => b.textContent === "Send the email again →")).toBe(false);
   });
 
-  const postOutcomes = ["rate_limited", "refused", "failed", "sent", "sending"] as const;
+  it("updates a pending email to failed and offers a resend without a timed wait message", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ path: "link", attemptId: ID, email: "sending", deliveryId: "receipt", view: REPORT_VIEW }),
+      () => json({ path: "link", attemptId: ID, email: "sent", view: REPORT_VIEW }));
+    await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+    expect(banner()).toContain("We are sending a copy by email.");
+    expect(buttons().some((b) => b.textContent === "Send the email again →")).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(banner()).toContain("We could not send the email.");
+    expect(banner()).not.toContain("Try again in a few minutes.");
+    expect(calls.find((c) => c.url.endsWith("?delivery=receipt"))).toMatchObject({ method: "GET", auth: `Bearer ${TOKEN}` });
+    await click("Send the email again →");
+    expect(claimCalls()).toHaveLength(2);
+    expect(banner()).toContain("We sent a copy by email.");
+  });
+
+  it("shows the attempt email limit without a time estimate or a resend button", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ path: "link", attemptId: ID, email: "send_limit", view: REPORT_VIEW }));
+    await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+    expect(banner()).toContain("We reached the email limit for this report.");
+    expect(banner()).not.toContain("Try again in a few minutes.");
+    expect(buttons().some((b) => b.textContent === "Send the email again →")).toBe(false);
+  });
+
+  const postOutcomes = ["rate_limited", "refused", "failed", "sent"] as const;
   const readOutcomes = ["found", "needs_send", "unavailable", "saved"] as const;
   it.each(postOutcomes.flatMap((email) => readOutcomes.map((read) => ({ email, read }))))(
     "offers working actions after a $email send and a $read report read", async ({ email, read }) => {
@@ -838,7 +865,15 @@ describe("the parent after the test (UNI-345)", () => {
       claims.push(() => json({ path: "account", attemptId: ID, reportPath: `/account/report/${ID}`, email }));
       await answerGoals("Catch up to grade level", "Finds it hard", "Only school");
       expect(claimCalls().map((c) => c.body)).toEqual([{ firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" }, account }]);
-      // Review finding 12: the address says nothing about the email.
+      if (email === "failed") {
+        expect(nav.push).not.toHaveBeenCalled();
+        expect(host.textContent).toContain("We could not send the email.");
+        expect(host.querySelector(`a[href="/account/report/${ID}"]`)).not.toBeNull();
+        claims.push(() => json({ path: "account", attemptId: ID, reportPath: `/account/report/${ID}`, email: "sent" }));
+        await click("Send the email again →");
+        expect(claimCalls()).toHaveLength(2);
+      }
+      // The address says nothing about the email.
       expect(nav.push.mock.calls).toEqual([[`/account/report/${ID}?ready=1`]]);
       await act(async () => root.unmount());
       root = createRoot(host);

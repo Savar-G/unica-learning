@@ -130,8 +130,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     env = make();
   });
 
-  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean } = {}) =>
-    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, body, store: env.store, now: () => T0 });
+  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean; restricted?: boolean } = {}) =>
+    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, restricted: who.restricted, body, store: env.store, now: () => T0 });
   const attempt = async (id: string) => env.store.readAttempt(id);
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
 
@@ -239,6 +239,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   });
 
   it.each([
+    { name: "a team account", who: { restricted: true }, code: "family_only", status: 403 },
+    { name: "a team account without a family", who: { parentId: null, restricted: true }, code: "family_only", status: 403 },
     { name: "signed out", who: { parentId: null }, code: "signed_out", status: 401 },
     { name: "unconfirmed email", who: { emailVerified: false }, code: "unconfirmed", status: 403 },
     { name: "wrong token", token: "wrong-token", code: "not_found", status: 404 },

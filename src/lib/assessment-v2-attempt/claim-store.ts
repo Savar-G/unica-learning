@@ -23,7 +23,7 @@ export interface ClaimV2Request {
   profile: ClaimChildProfile;
 }
 
-const CLAIM_REFUSALS = ["parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "child_not_found", "too_many_children"] as const;
+const CLAIM_REFUSALS = ["family_only", "parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "child_not_found", "too_many_children"] as const;
 /** What the atomic claim did. Only `claimed` changed anything. */
 export type ClaimV2Result =
   | { status: "claimed" | "already_claimed_by_self"; childId: string; reportOnly: boolean }

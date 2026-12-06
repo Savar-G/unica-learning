@@ -20,10 +20,10 @@ export function supabaseLinkAuth(admin: NonNullable<ReturnType<typeof adminClien
       const { data: { user } } = await (await sessionClient()).auth.getUser();
       return userOf(user);
     },
-    async createConfirmedUser(email) {
-      const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    async createConfirmedUser(email, linkTokenHash) {
+      const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, app_metadata: { assessment_v2_report_claim: linkTokenHash } });
       if (error) {
-        if (error.code === "email_exists" || error.status === 422) return "exists";
+        if (error.code === "email_exists" || error.code === "user_already_exists") return "exists";
         throw new Error(`assessment v2 link: create user failed (${error.code ?? error.status})`);
       }
       return userOf(data.user);

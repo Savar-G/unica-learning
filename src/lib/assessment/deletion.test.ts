@@ -44,6 +44,7 @@ function system(count = 1007) {
   let failCopy = false;
   const pendingClaims = new Set(["family@example.ca", "family.new@example.ca", "someone@else.ca"]);
   let raceSend: string | null = null;
+  let savedAddresses: string[] = [];
   const store: FamilyDeletionStore = {
     async copySources() { log.push("copy"); return auth ? [{ ...test, copied: copies.length > 0 }] : []; },
     async saveCopy(id, copy) {
@@ -66,7 +67,10 @@ function system(count = 1007) {
     },
     async renew() {},
     // UNI-345: the family's addresses (its parent row's and a newer Auth one) and the open pending report claims by address.
-    async familyEmails() { return auth ? ["family@example.ca", "family.new@example.ca"] : []; },
+    async snapshotReportClaimEmails() {
+      if (auth) savedAddresses = ["family@example.ca", "family.new@example.ca"];
+      return savedAddresses;
+    },
     async dropPendingClaims(emails) {
       log.push("pending");
       const before = pendingClaims.size;
@@ -76,10 +80,10 @@ function system(count = 1007) {
     async removeAuth() {
       if ([...images].some((p) => p.startsWith("family/"))) throw new Error("images remain");
       if (failAuth) { failAuth = false; throw new Error("auth unavailable"); }
-      // A report send racing the deletion: recorded after the first drop, before Auth goes.
-      if (raceSend) pendingClaims.add(raceSend);
       log.push("auth");
       auth = false;
+      // An older sender can still record in the gap after Auth goes and before the final drop.
+      if (raceSend) { pendingClaims.add(raceSend); raceSend = null; }
     },
     async complete() { pending = false; },
   };
@@ -145,7 +149,7 @@ describe("delete a frozen family", () => {
         return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(offset, offset + Math.min(limit, pageCap));
       },
       async removeImages(paths) { paths.forEach((p) => { expect(images.delete(p)).toBe(true); removed.push(p); }); },
-      async familyEmails() { return []; },
+      async snapshotReportClaimEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { expect([...images]).toEqual(["foreign/test/keep.png"]); authRemoved = true; },
       async complete() { complete = true; },
@@ -188,7 +192,7 @@ describe("delete a frozen family", () => {
         return [...names].sort().slice(offset, offset + limit).map(([name, folder]) => ({ name, folder }));
       },
       async removeImages(paths, bucket) { paths.forEach((p) => expect(files.delete(`${bucket}/${p}`)).toBe(true)); },
-      async familyEmails() { return []; },
+      async snapshotReportClaimEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { expect([...files]).toEqual(["workbook-pages/foreign/book/page-1.png"]); authRemoved = true; },
       async complete() {},
@@ -208,7 +212,7 @@ describe("delete a frozen family", () => {
       async renew() {},
       async listImages(prefix) { return images.has(`${prefix}/work.png`) ? [{ name: "work.png", folder: false }] : []; },
       async removeImages(paths) { paths.forEach((p) => images.delete(p)); },
-      async familyEmails() { return []; },
+      async snapshotReportClaimEmails() { return []; },
       async dropPendingClaims() { return 0; },
       async removeAuth() { if (images.size) throw new Error("Storage remains"); authRemoved = true; },
       async complete() {},
@@ -248,13 +252,32 @@ describe("delete a frozen family", () => {
     expect([...s.pendingClaims]).toEqual(["someone@else.ca"]);
     expect(s.state()).toEqual({ auth: false, pending: false });
   });
-  it.each(["family@example.ca", "family.new@example.ca"])("RC-15: a send of %s racing the deletion (after the first drop, before Auth) is dropped after Auth", async (email) => {
+  it.each(["family@example.ca", "family.new@example.ca"])("RC-15: a send of %s racing the deletion (after Auth, before the final drop) is dropped after Auth", async (email) => {
     const s = system(1);
     s.raceSend(email);
     s.pendingClaims.clear();
     await deleteFamily(s.store, "family");
     expect(s.pendingClaims.size).toBe(0);
   });
+  it("RC-15: retries the final report drop using addresses saved before Auth deletion", async () => {
+    const s = system(1);
+    const email = "family.new@example.ca";
+    s.raceSend(email);
+    const drop = s.store.dropPendingClaims;
+    let drops = 0;
+    s.store.dropPendingClaims = async (emails) => {
+      if (++drops === 2) throw new Error("final drop failed");
+      return drop(emails);
+    };
+
+    await expect(deleteFamily(s.store, "family")).rejects.toThrow("final drop failed");
+    expect(s.state()).toEqual({ auth: false, pending: true });
+    expect(s.pendingClaims.has(email)).toBe(true);
+    await deleteFamily(s.store, "family");
+    expect(s.state()).toEqual({ auth: false, pending: false });
+    expect([...s.pendingClaims]).toEqual(["someone@else.ca"]);
+  });
+
   it.each(["parent", "auth"])("RC-15: deletion waits for a send already past the %s address fence", async (address) => {
     const passedFence = Promise.withResolvers<void>();
     const insert = Promise.withResolvers<void>();

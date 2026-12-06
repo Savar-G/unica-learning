@@ -217,6 +217,10 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
       : Fns[F]
 } & {
+  start_assessment_v2_report_delivery: { Args: { p_attempt_id: string; p_parent_id?: string }; Returns: Json };
+  finish_assessment_v2_report_delivery: { Args: { p_id: string; p_state: string }; Returns: undefined };
+  read_assessment_v2_report_delivery: { Args: { p_attempt_id: string; p_id: string }; Returns: string | null };
+  snapshot_family_report_claim_emails: { Args: { p: string; token: string }; Returns: string[] };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

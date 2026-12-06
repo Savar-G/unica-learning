@@ -11,6 +11,7 @@ import { supabaseClaimV2Store } from "./claim-store";
 import { loadV2ReportView, loadV2TokenReport } from "@/lib/assessment-v2-report/server";
 import { sendEmail } from "@/lib/email-delivery";
 import type { ParentStartV2Deps } from "./parent-start";
+import { supabaseReportDeliveryStore } from "./report-delivery-store";
 import { supabaseReportClaimStore } from "./report-claim-store";
 import type { ReportSendDeps, ReportSession } from "./report-send";
 import type { ReportAccount } from "./test-client";
@@ -55,6 +56,11 @@ export function reportSendServerDeps(): ReportSendDeps | null {
   return {
     claimStore: supabaseClaimV2Store(db, supabaseAssessmentV2Store(db)),
     reportStore: supabaseReportClaimStore(db),
+    deliveryStore: supabaseReportDeliveryStore(db),
+    liveAccountEmail: async (parentId) => {
+      const { data, error } = await db.auth.admin.getUserById(parentId);
+      return !error && data.user?.email_confirmed_at ? data.user.email ?? null : null;
+    },
     tokenView: async (attemptId, token, child) => { const loaded = await loadV2TokenReport(db, attemptId, token, child); return loaded.status === "found" ? loaded.view : null; },
     accountView: async (parentId, attemptId) => { const loaded = await loadV2ReportView(db, parentId, attemptId); return loaded.status === "found" ? loaded.report.view : null; },
     now: Date.now,
@@ -70,13 +76,16 @@ export function reportSendServerDeps(): ReportSendDeps | null {
  */
 export async function claimV2Session(): Promise<ClaimSession & ReportSession> {
   const { data: { user } } = await (await sessionClient()).auth.getUser();
-  if (!user?.email) return { parentId: null, emailVerified: false, email: null };
-  const emailVerified = !!user.email_confirmed_at;
+  if (!user) return { parentId: null, emailVerified: false, email: null };
+  const emailVerified = !!user.email && !!user.email_confirmed_at;
   const db = adminClient();
   if (!db) throw new Error("assessment v2 claim: the secret key is not set");
-  const { data, error } = await db.from("parents").select("id").eq("id", user.id).maybeSingle();
-  if (error) throw new Error(`assessment v2 claim read parent: ${error.message}`);
-  return { parentId: data ? user.id.toLowerCase() : null, emailVerified, email: user.email };
+  const [parent, team] = await Promise.all([
+    db.from("parents").select("id").eq("id", user.id).maybeSingle(),
+    db.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle(),
+  ]);
+  if (parent.error || team.error) throw new Error("assessment v2 claim: account could not be read");
+  return { parentId: parent.data ? user.id.toLowerCase() : null, emailVerified, email: user.email ?? null, restricted: !!team.data };
 }
 
 /**
@@ -87,7 +96,7 @@ export async function claimV2Session(): Promise<ClaimSession & ReportSession> {
 export async function reportAccount(): Promise<ReportAccount | null> {
   try {
     const who = await claimV2Session();
-    return who.parentId && who.emailVerified && who.email ? { parentId: who.parentId, email: who.email } : null;
+    return !who.restricted && who.parentId && who.emailVerified && who.email ? { parentId: who.parentId, email: who.email } : null;
   } catch {
     return null;
   }

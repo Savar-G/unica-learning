@@ -3,9 +3,9 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import type { EmailMessage, SendResult } from "@/lib/email-delivery";
-import { BC, DAY, GOALS, HOUR, LINK_SECRET, T0, reportClaimEnv } from "./report-claim.fixtures";
+import { BC, DAY, GOALS, HOUR, LINK_SECRET, T0, reportClaimEnv, reportProfile } from "./report-claim.fixtures";
 import { reportClaimLinkToken, reportEmail, reportLinkExpiresAt, reportSummary, V2_GLOBAL_REPORT_EMAIL_MAX, V2_MAX_REPORT_EMAILS } from "./report-email";
-import { readTokenReportRoute, sendReportRoute } from "./report-route";
+import { readTokenReportRoute, reportDeliveryRoute, sendReportRoute } from "./report-route";
 import { pendingEmailOf, sendAttemptReport, SESSION_CHANGED_MESSAGE, type ReportSendDeps, type ReportSession } from "./report-send";
 import { hashAttemptToken } from "./token";
 
@@ -29,6 +29,8 @@ function deps(over: Partial<ReportSendDeps> = {}): ReportSendDeps {
   return {
     claimStore: env.reports.claimStore,
     reportStore: env.reports,
+    deliveryStore: env.deliveries,
+    liveAccountEmail: async (id) => env.reports.authEmails.get(id) ?? null,
     // The view names the child and region it was given, so a test sees which send's values built it.
     tokenView: async (_id, _token, child) => ({ ...VIEW, childName: child.firstName, regionLabel: child.subdivision }),
     accountView: async () => VIEW,
@@ -59,7 +61,7 @@ describe("the report email of a signed-out parent", () => {
     expect(message.to).toBe("priya@family.ca");
     expect(message.log).toEqual({ kind: "assessment_v2_report", parentId: null, childId: null });
     // The token rides in the fragment, which no request carries (review finding 2).
-    const { token, hash } = reportClaimLinkToken(LINK_SECRET, attempt.id, EMAIL.toLowerCase());
+    const { token, hash } = reportClaimLinkToken(LINK_SECRET, attempt.id, reportProfile(EMAIL.toLowerCase()));
     expect(message.text).toContain(`${ORIGIN}/start/save#t=${token}`);
     expect(`${message.text}${message.html}`).not.toMatch(/[?&]t=/);
     // The claim link is never the attempt token, and the database keeps only its hash.
@@ -75,8 +77,8 @@ describe("the report email of a signed-out parent", () => {
     for (let i = 0; i < 50; i++) {
       const attemptId = i % 2 ? attempt.id : crypto.randomUUID();
       const email = `parent-${i}@example.ca`;
-      const { token, hash } = reportClaimLinkToken(LINK_SECRET, attemptId, email);
-      expect(reportClaimLinkToken(LINK_SECRET, attemptId, email)).toEqual({ token, hash });
+      const { token, hash } = reportClaimLinkToken(LINK_SECRET, attemptId, reportProfile(email));
+      expect(reportClaimLinkToken(LINK_SECRET, attemptId, reportProfile(email))).toEqual({ token, hash });
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(hash).toBe(createHash("sha256").update(token).digest("hex"));
       expect(token).not.toBe(attempt.token);
@@ -113,15 +115,15 @@ describe("the report email of a signed-out parent", () => {
     const attempt = env.seed();
     await send(attempt);
     await send(attempt, SIGNED_OUT, { ...BODY, email: "fixed@family.ca" });
-    expect(await env.reports.linkByHash(reportClaimLinkToken(LINK_SECRET, attempt.id, EMAIL.toLowerCase()).hash)).toBeNull();
-    expect(await env.reports.linkByHash(reportClaimLinkToken(LINK_SECRET, attempt.id, "fixed@family.ca").hash)).toMatchObject({ attemptId: attempt.id, open: { email: "fixed@family.ca" } });
+    expect(await env.reports.linkByHash(reportClaimLinkToken(LINK_SECRET, attempt.id, reportProfile(EMAIL.toLowerCase())).hash)).toBeNull();
+    expect(await env.reports.linkByHash(reportClaimLinkToken(LINK_SECRET, attempt.id, reportProfile("fixed@family.ca")).hash)).toMatchObject({ attemptId: attempt.id, open: { email: "fixed@family.ca" } });
   });
 
   it("RC-5: sends at most 3 emails an attempt; a refused send writes and sends nothing and the report still shows", async () => {
     const attempt = env.seed();
     for (let i = 1; i <= V2_MAX_REPORT_EMAILS; i++) expect(await send(attempt)).toMatchObject({ ok: true, email: "sent" });
     const before = structuredClone(env.reports.pending.get(attempt.id));
-    expect(await send(attempt)).toMatchObject({ ok: true, path: "link", attemptId: attempt.id, email: "rate_limited", view: { childName: "Asha" } });
+    expect(await send(attempt)).toMatchObject({ ok: true, path: "link", attemptId: attempt.id, email: "send_limit", view: { childName: "Asha" } });
     expect(env.reports.pending.get(attempt.id)).toEqual(before);
     expect(sent).toHaveLength(V2_MAX_REPORT_EMAILS);
   });
@@ -199,6 +201,51 @@ describe("the report email of a signed-in parent", () => {
     expect(env.reports.pending.size).toBe(0);
     expect(await send(attempt, session, { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email: "owner@family.ca" } })).toMatchObject({ ok: true, path: "account", email: "none" });
     expect(sent).toHaveLength(1);
+  });
+
+  it.each(["changed", "missing", "unchanged"] as const)("rechecks the live Auth address just before sending when it is %s", async (state) => {
+    const email = "owner@family.ca";
+    const parentId = env.addParent(email);
+    const attempt = env.seed();
+    const session = { parentId, emailVerified: true, email };
+    const body = { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email } };
+    const accountView = async () => {
+      if (state === "changed") env.reports.authEmails.set(parentId, "new@family.ca");
+      if (state === "missing") env.reports.authEmails.delete(parentId);
+      return VIEW;
+    };
+    expect(await send(attempt, session, body, { accountView })).toMatchObject({ path: "account", email: state === "unchanged" ? "sent" : "failed" });
+    expect(sent.map((message) => message.to)).toEqual(state === "unchanged" ? [email] : []);
+    expect(env.attempts.attempts.get(attempt.id)?.parentId).toBe(parentId);
+  });
+
+  it("retries signed-in delivery after refusal without creating a second child", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const email = "owner@family.ca";
+    const parentId = env.addParent(email);
+    const attempt = env.seed();
+    const session = { parentId, emailVerified: true, email };
+    const body = { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email } };
+    outcome = { status: "refused", error: "down" };
+    expect(await send(attempt, session, body)).toMatchObject({ path: "account", email: "failed" });
+    outcome = { status: "sent", emailId: "retry" };
+    expect(await send(attempt, session, body)).toMatchObject({ path: "account", email: "sent" });
+    expect(await send(attempt, session, body)).toMatchObject({ path: "account", email: "none" });
+    expect(sent.map((message) => message.to)).toEqual([email, email]);
+    expect(env.claims.children.size).toBe(1);
+  });
+
+  it.each([true, false])("refuses a team session before writing (has a parent row: %s)", async (isParent) => {
+    const email = "team@family.ca";
+    const parentId = isParent ? env.addParent(email) : null;
+    const attempt = env.seed();
+    const session = { parentId, emailVerified: true, email, restricted: true };
+    const body = isParent ? { firstName: "Asha", region: BC, goals: GOALS, account: { parentId, email } } : BODY;
+    expect(await send(attempt, session, body)).toMatchObject({ ok: false, code: "family_only" });
+    expect(env.attempts.attempts.get(attempt.id)?.parentId).toBeNull();
+    expect(env.reports.pending.size).toBe(0);
+    expect(env.claims.children.size).toBe(0);
+    expect(sent).toHaveLength(0);
   });
 
   it("RC-20: a signed-in parent with an unconfirmed email takes the link path to the typed address", async () => {
@@ -294,20 +341,50 @@ describe("overlapping sends", () => {
     }
   });
 
-  it("returns the POST report while the transport is paused, with the email still sending", async () => {
-    vi.useFakeTimers();
+  it.each([
+    { field: "name", change: { firstName: "Bo" } },
+    { field: "region", change: { region: { country: "US", subdivision: "WA" } } },
+    { field: "goals", change: { goals: { ...GOALS, feeling: "enjoys" } } },
+  ])("replaces the earlier link when the same inbox resends with different $field", async ({ change }) => {
     const attempt = env.seed();
-    let release!: (value: SendResult) => void;
-    const transport = new Promise<SendResult>((resolve) => { release = resolve; });
-    const replies: unknown[] = [];
-    const request = new Request(`${ORIGIN}/report`, { method: "POST", body: JSON.stringify(BODY), headers: { Authorization: `Bearer ${attempt.token}` } });
-    const response = sendReportRoute(request, attempt.id, async () => ({ open: true, parentId: null }), async () => SIGNED_OUT,
-      () => deps({ send: () => transport }), () => ORIGIN).then(async (reply) => { replies.push(await reply.json()); });
+    await send(attempt);
+    const earlier = env.reports.pending.get(attempt.id)!.linkTokenHash;
+    expect(await send(attempt, SIGNED_OUT, { ...BODY, ...change })).toMatchObject({ ok: true, email: "sent" });
+    const current = env.reports.pending.get(attempt.id)!.linkTokenHash;
+    expect(sent).toHaveLength(2);
+    expect(current).not.toBe(earlier);
+    expect(await env.reports.linkByHash(earlier)).toBeNull();
+    expect(await env.reports.linkByHash(current)).toMatchObject({ attemptId: attempt.id });
+  });
+
+  it("registers after() at 750 ms and records a late refusal for the status route and resend", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const attempt = env.seed();
+    const transport = Promise.withResolvers<SendResult>();
+    const afterResponse = vi.fn<(work: () => Promise<void>) => void>();
+    const replies: { email: string; deliveryId: string }[] = [];
+    const gate = async () => ({ open: true, parentId: null });
+    const headers = { Authorization: `Bearer ${attempt.token}` };
+    const request = new Request(`${ORIGIN}/report`, { method: "POST", body: JSON.stringify(BODY), headers });
+    const response = sendReportRoute(request, attempt.id, gate, async () => SIGNED_OUT,
+      () => deps({ afterResponse, send: () => transport.promise }), () => ORIGIN).then(async (reply) => { replies.push(await reply.json()); });
     try {
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(replies).toEqual([expect.objectContaining({ email: "sending", view: expect.objectContaining({ childName: "Asha" }) })]);
+      await vi.advanceTimersByTimeAsync(749);
+      expect(replies).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(replies).toEqual([expect.objectContaining({ email: "sending", deliveryId: expect.any(String), view: expect.objectContaining({ childName: "Asha" }) })]);
+      expect(afterResponse).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+      const { deliveryId } = replies[0];
+      const poll = (headers?: HeadersInit) => reportDeliveryRoute(new Request(`${ORIGIN}/report?delivery=${deliveryId}`, { headers }), attempt.id, deliveryId, gate, deps);
+      expect(await (await poll(headers)).json()).toEqual({ email: "sending" });
+      expect((await poll()).status).toBe(404);
+      transport.resolve({ status: "refused", error: "down" });
+      await afterResponse.mock.calls[0][0]();
+      expect(await (await poll(headers)).json()).toEqual({ email: "failed" });
+      expect(await send(attempt)).toMatchObject({ email: "sent" });
     } finally {
-      release(outcome);
+      transport.resolve(outcome);
       await response;
       vi.useRealTimers();
     }
@@ -340,7 +417,7 @@ describe("overlapping sends", () => {
 describe("limits and failures", () => {
   it.each([
     { label: "the global window is full on the first send", setup: async () => { for (let i = 0; i < V2_GLOBAL_REPORT_EMAIL_MAX; i++) env.reports.sends.push(new Date(env.clock.now).toISOString()); }, email: "rate_limited", row: "none", emails: 0 },
-    { label: "the attempt already sent 3", setup: async (a: { id: string; token: string }) => { for (let i = 0; i < 3; i++) await send(a); sent.length = 0; }, email: "rate_limited", row: "old link works", emails: 0 },
+    { label: "the attempt already sent 3", setup: async (a: { id: string; token: string }) => { for (let i = 0; i < 3; i++) await send(a); sent.length = 0; }, email: "send_limit", row: "old link works", emails: 0 },
     { label: "the first delivery fails", setup: async () => { outcome = { status: "refused", error: "down" }; }, email: "failed", row: "new link", emails: 1 },
     { label: "a resend's delivery fails", setup: async (a: { id: string; token: string }) => { await send(a); sent.length = 0; outcome = { status: "refused", error: "down" }; }, email: "failed", row: "old link works", emails: 1 },
     { label: "the address is a family's being deleted", setup: async () => { const id = env.addParent(EMAIL); env.reports.deletions.add(id); }, email: "refused", row: "none", emails: 0 },
@@ -354,7 +431,7 @@ describe("limits and failures", () => {
     const open = await env.reports.openClaim(attempt.id);
     if (row === "none") expect(open).toBeNull();
     else {
-      const { hash } = reportClaimLinkToken(LINK_SECRET, attempt.id, EMAIL.toLowerCase());
+      const { hash } = reportClaimLinkToken(LINK_SECRET, attempt.id, reportProfile(EMAIL.toLowerCase()));
       expect(await env.reports.linkByHash(hash)).toMatchObject({ open: { email: EMAIL.toLowerCase() } });
     }
   });
