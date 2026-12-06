@@ -220,6 +220,12 @@ describe("algebra answer boxes", () => {
     expect(read("3/0xy - 2", key)).toBeNull();
   });
 
+  it("reads a handwritten multi-digit exponent in a monomial", () => {
+    const key = part("answer", "simplified-expression", "-6a^10b^9");
+    expect(read("-6b⁹a¹⁰", key)?.result).toBe("right");
+    expect(read("-6b⁹a¹", key)?.result).toBe("wrong");
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
