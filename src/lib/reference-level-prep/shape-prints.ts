@@ -37,6 +37,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
