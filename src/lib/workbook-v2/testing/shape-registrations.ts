@@ -86,6 +86,7 @@ import { fromFractionRegistration } from "./registrations/decimal-from-fraction"
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
 import { fracDivRegistration } from "./registrations/frac-div";
 import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-review";
+import { fracMulDivReviewRegistration } from "./registrations/frac-mul-div-review";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -112,6 +113,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   figureBarRegistration,
   toMixedRegistration,
   toImproperRegistration,
+  fracMulDivReviewRegistration,
   reduceStepsRegistration,
   reduceOnceRegistration,
   decimalPlaceRegistration,

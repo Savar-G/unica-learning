@@ -51,6 +51,7 @@ import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
+import { fractionMulDivReview } from "./fraction-mul-div-review";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { fractionAddSubReview } from "./fraction-add-sub-review";
@@ -106,6 +107,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   figureBar,
   toMixed,
   toImproper,
+  fractionMulDivReview,
   reduce,
   reduceOnce,
   decimalPlaceName,
