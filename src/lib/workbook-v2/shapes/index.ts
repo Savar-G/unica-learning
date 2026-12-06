@@ -37,6 +37,7 @@ import { divFact } from "./div-fact";
 import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
 import { divTwoDigit } from "./div-two-digit";
+import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
@@ -86,6 +87,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   divRemainder,
   divLong,
   divTwoDigit,
+  fractionDivide,
   placeValue,
   figureBar,
   toMixed,
