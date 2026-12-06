@@ -37,6 +37,7 @@ import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
 import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, decimalColumn, decimalFromFraction, fractionExpression } from "./expression-shapes";
 import { reduce, reduceOnce } from "./fraction-reduce";
+import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
@@ -87,6 +88,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   toImproper,
   reduce,
   reduceOnce,
+  fractionMixedAlternation,
   decimalPlaceName,
   decimalPlace,
   decimalToFraction,

@@ -32,6 +32,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
+  "frac.mixed-alternation": "mixed-number multiplication and division alternating on a row, with stacked fractions",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
