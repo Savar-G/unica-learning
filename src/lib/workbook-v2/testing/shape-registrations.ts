@@ -8,6 +8,7 @@ import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { fracAddRegistration } from "./registrations/frac-add";
 import { fracAddCarryOrReduceRegistration } from "./registrations/frac-add-carry-or-reduce";
 import { addWholeThenFractionsRegistration } from "./registrations/frac-add-whole-then-fractions";
+import { fracAddFractionsThenMixedRegistration } from "./registrations/frac-add-fractions-then-mixed";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { mulColumnLadderRegistration } from "./registrations/mul-column-ladder";
 import { fracSubRegistration } from "./registrations/frac-sub";
@@ -185,6 +186,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   numberLineMoveFacts,
   fracAddRegistration,
   fracAddCarryOrReduceRegistration,
+  fracAddFractionsThenMixedRegistration,
   mulColumnTwoDigitRegistration,
   mulColumnLadderRegistration,
   fracSubRegistration,

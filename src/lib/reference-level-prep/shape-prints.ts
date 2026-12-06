@@ -32,6 +32,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "div.mental-bracket": "a dividend of 12 to 999 divided by 2 to 9 in a bracket with no written work lines",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
+  "frac.add-fractions-then-mixed": "alternate a stacked proper-fraction sum and a stacked mixed-number sum, with lesson-specific carrying and reduction",
   "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
   "frac.add-carry-or-reduce": "stacked fraction sums that carry into another whole or require reduction",
   "frac.add-whole-then-fractions": "a whole number plus a mixed number, followed by two proper fractions with unlike denominators",

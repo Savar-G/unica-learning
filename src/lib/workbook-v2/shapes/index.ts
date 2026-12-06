@@ -8,6 +8,7 @@ import { numberLineMove } from "./number-line-move";
 import { fractionAdd } from "./fraction-add";
 import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
 import { addWholeThenFractions } from "./add-whole-then-fractions";
+import { addFractionsThenMixed } from "./add-fractions-then-mixed";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
@@ -179,6 +180,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionAdd,
   fractionAddCarryOrReduce,
   addWholeThenFractions,
+  addFractionsThenMixed,
   mulColumnTwoDigit,
   mulColumnLadder,
   fractionSubtract,
