@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like workbook_start_once_locks.cjs */
 // Run with node on a disposable PostgreSQL cluster. No connection URL is used.
-// This fixture loads the real attempt table, R2, R7 and R8. All
+// This fixture loads the real attempt table, R2, R7, R8 and R15. All
 // writes occur in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -416,6 +416,28 @@ async function run() {
   assert.deepEqual(rows.map(({status, reports_viewed, plans_started}) => ({status, reports_viewed, plans_started})),
     [{ status: "placed", reports_viewed: "4", plans_started: "2" }]);
   console.log("PASS exact attribution, current-view fallback, 14-day limit, and Clear/already-has-plan cohort exclusions");
+
+  await db.query(migration("20261206052454_report_call_bookings.sql"));
+  const booking = (key, hash, client = db) => read(
+    "select record_report_call_booking($1,$2) as value", [key, hash], client,
+  );
+  const bookingHash = "12".repeat(32);
+  assert.equal(await booking(randomUUID(), bookingHash), "unmatched");
+  assert.equal(await booking(staffKey, bookingHash), "unmatched");
+  assert.deepEqual((await Promise.all([
+    booking(key, bookingHash),
+    booking(key, bookingHash, other),
+  ])).sort(), ["duplicate", "recorded"]);
+  assert.equal(await booking(recent, bookingHash), "duplicate");
+  assert.equal((await events(key)).filter((name) => name === "report_call_booked").length, 1);
+  assert.deepEqual(await events(recent), ["report_viewed", "report_plan_started"]);
+  assert.equal(await read("select has_table_privilege('authenticated','report_call_bookings','select') as value"), false);
+  assert.equal(await read("select has_function_privilege('anon','record_report_call_booking(uuid,text)','execute') as value"), false);
+  await db.query("delete from assessment_v2_attempts where id = $1", [tracked.attempt]);
+  assert.equal(await read("select count(*)::int as value from report_call_bookings"), 0);
+  assert.deepEqual(await events(key), []);
+  assert.equal(await booking(key, bookingHash), "unmatched");
+  console.log("PASS concurrent booking replays, staff and unknown keys, permissions, and cascade cleanup");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {

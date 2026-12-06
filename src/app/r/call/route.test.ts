@@ -26,10 +26,10 @@ beforeEach(() => {
 });
 
 describe("report call links", () => {
-  it("records a click before redirecting to the configured booking page", async () => {
+  it("records a click and forwards only the report key to the configured booking page", async () => {
     const response = await call(`key=${KEY}&next=https://elsewhere.example`);
     expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toBe("https://cal.com/unicalearning/15min");
+    expect(response.headers.get("Location")).toBe(`https://cal.com/unicalearning/15min?metadata%5Breport_key%5D=${KEY}`);
     expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(record).toHaveBeenCalledWith(expect.anything(), "signed-in-parent", KEY, "report_call_clicked");
   });
@@ -40,5 +40,12 @@ describe("report call links", () => {
     expect((await call("key=invalid")).status).toBe(303);
     expect((await call(`key=${KEY}`, { "sec-purpose": "prefetch" })).status).toBe(303);
     expect(record).not.toHaveBeenCalled();
+  });
+
+  it("does not forward a key the database could not attribute to the signed-in parent", async () => {
+    record.mockResolvedValue(false);
+    const response = await call(`key=${KEY}`);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe("https://cal.com/unicalearning/15min");
   });
 });

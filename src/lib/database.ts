@@ -238,6 +238,8 @@ type Functions = {
       p_saved_at: string; p_plan: string; p_price: number };
     Returns: Json;
   };
+  // Remove this declaration when the UNI-377 migration is applied and db:types runs.
+  record_report_call_booking: { Args: { p_key: string; p_booking_hash: string }; Returns: string };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
