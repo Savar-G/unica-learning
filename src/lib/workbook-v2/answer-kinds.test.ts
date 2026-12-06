@@ -317,6 +317,20 @@ describe("algebra answer boxes", () => {
     expect(read("1÷0", key)).toBeNull();
   });
 
+  it.each([
+    ["3/a × b", "3/(ab)"],
+    ["3/a * b", "3/(ab)"],
+    ["1/a · b", "1/(ab)"],
+  ])("does not extend the denominator across an explicit product in %s", (written, value) => {
+    expect(read(written, part("answer", "simplified-expression", value))).toBeNull();
+  });
+
+  it("accepts an explicitly grouped denominator product", () => {
+    const key = part("answer", "simplified-expression", "3b/(ac)");
+    expect(read("3 × b/(a × c)", key)?.result).toBe("right");
+    expect(read("(3b/ac)", key)?.result).toBe("right");
+  });
+
   it("reads a fractional coefficient in brackets, as the powers of a monomial print it", () => {
     const key = part("answer", "simplified-expression", "-3/5x^2");
     for (const text of ["(-3/5)x^2", "(−3/5)x²", "-3/5x^2", "-(3/5)x^2"]) expect(read(text, key)?.result).toBe("right");
@@ -359,6 +373,20 @@ describe("algebra answer boxes", () => {
     expect(read("-3x^4(-2x-3)", power)?.result).toBe("right");
     expect(read("3x^3(2x^2+3x)", power)?.result).toBe("wrong");
     expect(read("6x^5+9x^4", power)?.result).toBe("wrong");
+  });
+
+  it.each([
+    ["(2x+3)+3x^4", "3x^4(2x+3)"],
+    ["(-2x-3)-3x^4", "3x^4(2x+3)"],
+    ["(x-1)-x", "x(-x+1)"],
+  ])("does not treat an additive sign after a bracket as multiplication in %s", (written, value) => {
+    expect(read(written, part("answer", "simplified-expression", value))).toBeNull();
+  });
+
+  it("accepts a trailing unsigned factor or an explicit signed product", () => {
+    const key = part("answer", "simplified-expression", "3x^4(2x+3)");
+    expect(read("(2x+3)3x^4", key)?.result).toBe("right");
+    expect(read("(-2x-3) × -3x^4", key)?.result).toBe("right");
   });
 
   it("accepts a common numeric denominator or the equivalent distributed coefficients", () => {

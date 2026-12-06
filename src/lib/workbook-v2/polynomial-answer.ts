@@ -87,7 +87,8 @@ export function matchPolynomial(text: string, expected: string) {
 // The same two factors can be written in either order.
 const outerFactor = String.raw`([+-]?(?:\d+(?:x(?:\^[2-9])?)?|x(?:\^[2-9])?))`;
 const leftFactor = new RegExp(String.raw`^${outerFactor}\s*[×·*]?\s*\(([^()]+)\)$`);
-const rightFactor = new RegExp(String.raw`^\(([^()]+)\)\s*[×·*]?\s*${outerFactor}$`);
+// A trailing sign belongs to a factor only after an explicit times sign.
+const rightFactor = new RegExp(String.raw`^\(([^()]+)\)\s*(?:[×·*]\s*|(?![+-]))${outerFactor}$`);
 const canonicalFactor = new RegExp(String.raw`^${outerFactor}(\([^()]+\))$`);
 
 function factorization(text: string) {

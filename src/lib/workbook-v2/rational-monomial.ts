@@ -28,12 +28,14 @@ export function writtenRationalMonomial({ top, bottom }: Coefficient, powers: re
   return `${heading}${numerator}/${below.length === 1 && bottom === 1 ? denominator : "(" + denominator + ")"}`;
 }
 
-function monomialSide(text: string) {
+function monomialSide(text: string, allowUngroupedProduct = true) {
   // A sign may sit outside the brackets, as in -(3b^4).
   const wrapped = /^([+-]?)\(([^()]+)\)$/.exec(text);
   const body = wrapped ? wrapped[2] : text;
   const outside = wrapped?.[1] === "-" ? -1 : 1;
-  const found = /^([+-]?)([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)$/.exec(body);
+  // An explicit product belongs in the denominator only when it is grouped.
+  const compact = wrapped || allowUngroupedProduct ? body.replace(/(?<=[0-9a-z])[×·*](?=[a-z])/g, "") : body;
+  const found = /^([+-]?)([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)$/.exec(compact);
   if (!found || (!found[2] && !found[3])) return null;
   const [, sign, digits, letters] = found;
   const magnitude = Number(digits ?? 1);
@@ -66,11 +68,9 @@ interface RationalMonomial { value: string; complete: boolean; reduce: boolean }
 export function readRationalMonomial(written: string): RationalMonomial | null {
   if (written.length > 256 || /\d\s+\d/.test(written)) return null;
   const spaced = normalizeMonomialPowers(written).replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/\s+/g, "");
-  // A times sign between a number or letter and a letter is the same as writing them together.
-  const compact = unwrapWhole(spaced.replace(/(?<=[0-9a-z)])[×·*](?=[a-z])/g, ""));
-  const [top, bottom, ...extra] = compact.split("/");
+  const [top, bottom, ...extra] = unwrapWhole(spaced).split("/");
   if (!bottom || extra.length || !/[a-z]/.test(bottom) || /^[-+]?\d/.test(bottom)) return null;
-  const numerator = monomialSide(top), denominator = monomialSide(bottom);
+  const numerator = monomialSide(top), denominator = monomialSide(bottom, false);
   if (!numerator || !denominator) return null;
   const g = greatestCommonDivisor(numerator.coefficient, denominator.coefficient);
   const sign = denominator.coefficient < 0 ? -1 : 1;
