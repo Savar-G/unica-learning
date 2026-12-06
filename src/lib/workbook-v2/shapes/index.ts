@@ -1,3 +1,8 @@
+import { fractionAdd } from "./fraction-add";
+import { mulColumnTwoDigit } from "./mul-column-two-digit";
+import { fractionSubtract } from "./fraction-subtract";
+import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
+import { fractionMultiply } from "./fraction-multiply";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -25,13 +30,17 @@ import { addColumn } from "./add-column";
 import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
 import { mulColumn } from "./mul-column";
+import { mulLine } from "./mul-line";
 import { subColumn } from "./sub-column";
 import { repeatedAdd } from "./repeated-add";
 import { skipCount } from "./skip-count";
+import { lcmPair } from "./lcm-pair";
 import { divFact } from "./div-fact";
 import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
+import { divMentalBracket } from "./div-mental-bracket";
 import { divTwoDigit } from "./div-two-digit";
+import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
 import { toImproper, toMixed } from "./fraction-convert";
@@ -69,18 +78,22 @@ export function shapeLibrary(shapes: readonly Shape[]): ShapeLibrary {
 export const SHAPES: ShapeLibrary = shapeLibrary([
   addColumn,
   mulColumn,
+  mulLine,
   subColumn,
   factAdd,
   factSub,
   factMul,
   repeatedAdd,
   skipCount,
+  lcmPair,
   missingFactor,
   missingAddend,
   divFact,
   divRemainder,
   divLong,
+  divMentalBracket,
   divTwoDigit,
+  fractionDivide,
   placeValue,
   figureBar,
   toMixed,
@@ -133,4 +146,10 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialRemainder,
   signedExpression,
   linearRemainder,
+  fractionAdd,
+  mulColumnTwoDigit,
+  fractionSubtract,
+  reduceSelected,
+  reduceSelectedOnce,
+  fractionMultiply,
 ]);
