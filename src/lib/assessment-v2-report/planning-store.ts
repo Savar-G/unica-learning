@@ -110,8 +110,9 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
       if (existing && current(existing)) return { status: "ready", plan: existing };
       if (previous !== null && !existing) monitorProduct("report_plan_failed");
 
+      const scope = { p_attempt: attemptId, p_parent: parentId, p_child: childId };
       const { data: claimedAt, error } = await db.rpc("claim_report_workbook_1_plan", {
-        p_attempt: attemptId, p_parent: parentId, p_child: childId,
+        ...scope,
         ...(previous === null ? {} : { p_previous: previous }),
       });
       if (error) throw new Error("v2 report plan: claim");
@@ -122,19 +123,21 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
       };
       if (!claimedAt) return readWinner();
 
-      const update = (patch: { workbook_1_plan_claimed_at: null; workbook_1_plan?: ReturnType<typeof toJson> }) =>
-        table().update(patch).eq("id", attemptId).eq("parent_id", parentId).eq("child_id", childId)
-          .eq("status", "completed").is("workbook_1_plan", null).eq("workbook_1_plan_claimed_at", claimedAt);
+      const finish = (plan?: Workbook1Plan) => db.rpc("finish_report_workbook_1_plan", {
+        ...scope, p_claimed_at: claimedAt, ...(plan ? { p_plan: toJson(plan) } : {}),
+      });
+      let held = true;
       try {
         const plan = await build();
         if (!plan) return { status: "failed" };
-        const write = await update({ workbook_1_plan: toJson(plan), workbook_1_plan_claimed_at: null }).select("id").maybeSingle();
+        const write = await finish(plan);
         if (write.error) throw new Error("v2 report plan: write");
+        held = false;
         if (write.data) return { status: "ready", plan };
         return readWinner();
       } finally {
         // Release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
-        await update({ workbook_1_plan_claimed_at: null });
+        if (held) await finish();
       }
     },
     liveLevels: () => liveReportLevels(db, bank),

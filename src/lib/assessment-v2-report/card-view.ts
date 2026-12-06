@@ -10,7 +10,7 @@ import type { V2ReportInput } from "./view";
 interface ReportCardInput {
   attempt: Pick<V2ReportInput, "grade" | "levels" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
-  regionLabel: string;
+  regionLabel: string | null;
   dateLabel: string;
   schoolGrade: string;
   planning: ReportPlanning;

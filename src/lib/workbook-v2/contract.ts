@@ -6,7 +6,7 @@ import { notationText, type Notation } from "./notation";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s21";
+export const ENGINE_VERSION = "2.0.0-s22";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -20,7 +20,7 @@ export type Side = "front" | "back";
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
  * may be below 0, stored with a hyphen-minus and no plus sign (-7, 0, 7).
  */
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical"] as const;
+export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */
