@@ -129,8 +129,9 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
 }
 
 /** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
-export function PlacementReportCard({ view, previewPages, reading, reportCallHref }: {
+export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref }: {
   view: ReportCardView;
+  notice?: ReactNode;
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
@@ -155,6 +156,7 @@ export function PlacementReportCard({ view, previewPages, reading, reportCallHre
         <ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />
       </div>
     </header>
+    {notice}
     <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div className="report-v2-placement-start">

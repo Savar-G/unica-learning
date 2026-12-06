@@ -173,7 +173,7 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
   return [
     make("question", place.question, [
       { kind: "flow", rect: place.flow, color: BLACK, tokens: face.tokens, size: STORY.flow.size, weight: STORY.flow.weight, leading: STORY.flow.leading },
-      text(place.unit, face.unit, STORY.unit.size, STORY.unit.weight, "left"),
+      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, STORY.unit.size, STORY.unit.weight, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
     make("work", place.work),
