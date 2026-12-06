@@ -287,6 +287,13 @@ test("a scanner or publish contract change runs the workbook scan conformance jo
   }
 });
 
+test("a sheet review render change runs the engine job, which has Typst", () => {
+  for (const file of ["src/lib/workbook-v2-review/render-cache.ts", "src/lib/workbook-v2-review/render-cache.test.ts"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runEngine, true, file);
+  }
+  assert.equal(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2-review/view.ts"] }).runEngine, false);
+});
+
 test("workbook-v2 has no DYNAMIC_READ_RULES entry now that engine owns its tests", () => {
   const hits = DYNAMIC_READ_RULES.filter((rule) =>
     rule.match("src/lib/workbook-v2/render/page.typ") || rule.match("src/lib/workbook-v2/build/build-book.ts"));
