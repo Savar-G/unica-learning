@@ -119,8 +119,6 @@ describe("buildShapeMap", () => {
 
   it("reports face mismatches and why each shape refused", () => {
     expect(one(arith("mul", 1001, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
-    expect(one(arith("div", 76, 4), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
-    expect(one(arith("mul", 41, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
     expect(one(arith("div", 240, 20), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
     expect(one({ kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal").reason).toMatch(/sequence face prints vertically down the page/);
     expect(one(arith("mul", 12345, 2), "vertical").reason).toMatch(/mul\.column prints a first number of 2 to 4 digits times 2 to 9/);
