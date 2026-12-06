@@ -40,7 +40,7 @@ function notation({ whole, top, bottom }: Operand): Notation {
 
 function operandOkay(x: Operand, whole: Range, bottom: Range) {
   if (x.whole !== 0 && !within(x.whole, whole)) return false;
-  return x.top === 0 ? x.whole > 0 && x.bottom === 1 : x.top > 0 && x.top < x.bottom && within(x.bottom, bottom);
+  return x.top === 0 ? x.whole > 0 && x.bottom === 1 : x.top > 0 && x.top < x.bottom && within(x.bottom, bottom) && gcd(x.top, x.bottom) === 1;
 }
 
 function readOperand(text: string) {
@@ -71,6 +71,7 @@ function choices(form: Form, limits: Limits): Choice[] {
   const anyMixed = permits(form, "mixed");
   if (anyWhole) for (let whole = limits.whole.min; whole <= limits.whole.max; whole++) list.push(asChoice({ whole, top: 0, bottom: 1 }));
   for (let bottom = limits.bottom.min; bottom <= limits.bottom.max; bottom++) for (let top = 1; top < bottom; top++) {
+    if (gcd(top, bottom) !== 1) continue;
     if (anyFraction) list.push(asChoice({ whole: 0, top, bottom }));
     if (anyMixed) for (let whole = limits.whole.min; whole <= limits.whole.max; whole++) list.push(asChoice({ whole, top, bottom }));
   }
@@ -150,7 +151,7 @@ function pool(limits: Limits) {
 
 export const fractionMultiply: Shape<Limits, Question> = {
   id: "frac.mul",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     const fields = readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE }, {

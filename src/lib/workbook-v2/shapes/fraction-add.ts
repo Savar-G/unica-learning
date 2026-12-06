@@ -1,5 +1,4 @@
-// Binary sums of ordered whole numbers, proper fractions and mixed numbers. The printed denominator is part of the
-// question, even when the operand could be reduced. Keys use the simplest whole, proper or mixed form.
+// Binary sums of ordered whole numbers, proper fractions and mixed numbers. Printed operands use lowest terms.
 import type { Notation, NumberNode } from "../notation";
 import { pick } from "../hash";
 import { expressionFace, fractionAnswer, fractionText, gcd, lcm, mixedText, simplestText } from "./fraction";
@@ -37,7 +36,7 @@ interface Question {
   operands: [Operand, Operand];
 }
 
-const proper = (top: number, bottom: number) => top > 0 && top < bottom && within(bottom, BOTTOM);
+const proper = (top: number, bottom: number) => top > 0 && top < bottom && within(bottom, BOTTOM) && gcd(top, bottom) === 1;
 const kind = (a: Operand): OperandKind => a.top === 0 ? "whole" : a.whole === 0 ? "fraction" : "mixed";
 const allows = (limit: Limits["left"], form: OperandKind) =>
   limit === "any" || limit === form || (limit === "fraction-or-mixed" && form !== "whole");
@@ -163,6 +162,7 @@ function pool(limits: Limits) {
     const tops: number[] = [];
     for (let i = 0; i < topCount(a); i++) for (let j = 0; j < topCount(b); j++) {
       const left = i + topStart(a), right = j + topStart(b);
+      if (gcd(left, a.bottom) !== 1 || gcd(right, b.bottom) !== 1) continue;
       const sum = left * (bottom / a.bottom) + right * (bottom / b.bottom);
       if (!fractionPartsFit(sum, bottom, limits)) continue;
       tops.push(i * topCount(b) + j);
@@ -227,7 +227,7 @@ function readOperand(text: string): Operand | null {
 
 export const fractionAdd: Shape<Limits, Question> = {
   id: "frac.add",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     return readLimitsThat<Limits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE, common: COMMON }, {

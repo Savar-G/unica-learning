@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { evaluate, expressionIn, fractionAnswer, line as printedLine, lowest, said, simplest } from "../fraction-facts";
+import { evaluate, expressionIn, fractionAnswer, line as printedLine, isLowest, lowest, said, simplest } from "../fraction-facts";
 import { choiceLimit, hasFeatures, oftenWide, rangeLimit, type LimitRule, type Limits, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const line = (expression: string) => printedLine(expression.replaceAll("/", "⁄"));
@@ -49,7 +49,7 @@ function literal(text: string) {
   const m = /^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d*)$/.exec(text);
   if (m) {
     const [whole, top, bottom] = [Number(m[1] ?? 0), Number(m[2]), Number(m[3])];
-    return whole <= 12 && top < bottom && bottom <= 20 ? { whole, top, bottom } : null;
+    return whole <= 12 && top < bottom && bottom <= 20 && isLowest(top, bottom) ? { whole, top, bottom } : null;
   }
   return /^[1-9]\d*$/.test(text) && Number(text) <= 12 ? { whole: Number(text), top: 0, bottom: 1 } : null;
 }
@@ -105,7 +105,9 @@ function read(rows: Rows) {
 function* parts(min: number, max: number, whole: number) {
   if (whole) yield { whole, top: 0, bottom: 1 };
   for (let bottom = min; bottom <= max; bottom++) {
-    for (let top = 1; top < bottom; top++) yield { whole, top, bottom };
+    for (let top = 1; top < bottom; top++) {
+      if (isLowest(top, bottom)) yield { whole, top, bottom };
+    }
   }
 }
 const sameRows = (a: NumberPart, b: NumberPart) => line(`${textOf(a)} + ${textOf(b)}`);
@@ -162,7 +164,11 @@ export const fracAddRegistration: ShapeRegistration = {
     { name: "unlike denominators", limits: { ...WIDE, left: "fraction", right: "fraction", relation: "unlike", bottom: range(2, 10) } },
     { name: "mixed numbers with regrouping", limits: { ...WIDE, left: "mixed", right: "mixed", bottom: range(3, 12), whole: range(1, 4), common: range(2, 36), regroup: "above" } },
   ],
-  smallSpaces: [{ name: "halves make one whole", limits: tiny, questions: [line("1/2 + 1/2")] }],
+  smallSpaces: [
+    { name: "halves make one whole", limits: tiny, questions: [line("1/2 + 1/2")] },
+    { name: "quarters in lowest terms", limits: { ...tiny, bottom: range(4, 4) },
+      questions: ["1/4 + 1/4", "1/4 + 3/4", "3/4 + 1/4", "3/4 + 3/4"].map(line) },
+  ],
   witnesses: [
     { limit: "bottom", limits: { ...WIDE, bottom: range(2, 3) }, inside: line("1/2 + 1/3"), outside: line("1/2 + 1/4") },
     { limit: "whole", limits: { ...WIDE, whole: range(1, 2) }, inside: line("2 1/2 + 1/3"), outside: line("3 1/2 + 1/3") },
@@ -172,15 +178,16 @@ export const fracAddRegistration: ShapeRegistration = {
     { limit: "relation", limits: { ...WIDE, relation: "double" }, inside: line("1/2 + 1/4"), outside: line("1/2 + 1/6") },
     { limit: "pairs", limits: { ...WIDE, pairs: [[2, 3]] }, inside: line("1/3 + 1/2"), outside: line("1/2 + 1/4") },
     { limit: "regroup", limits: { ...WIDE, regroup: "exact" }, inside: line("1/3 + 2/3"), outside: line("2/3 + 2/3") },
-    { limit: "reduction", limits: { ...WIDE, reduction: "required" }, inside: line("1/6 + 1/6"), outside: line("1/4 + 2/4") },
+    { limit: "reduction", limits: { ...WIDE, reduction: "required" }, inside: line("1/6 + 1/6"), outside: line("1/4 + 1/2") },
   ],
-  harder: [{ name: "add and regroup mixed numbers", easier: line("1/4 + 2/4"), harder: line(demo) }],
+  harder: [{ name: "add and regroup mixed numbers", easier: line("1/4 + 1/2"), harder: line(demo) }],
   examples: [{
     name: "unlike mixed terms with regrouping", rows: line(demo), answer: fractionAnswer("fraction", "4 5/12"),
     steps: [`${demo} = 2 9/12 + 1 8/12`, "2 9/12 + 1 8/12 = 3 + 17/12", "3 + 17/12 = 4 5/12", "4 5/12"].map(said),
   }],
   refusedLimits: [{ name: "unavailable below one at halves", raw: { ...tiny, regroup: "below" }, problem: "no question meets these limits" }],
   refusedRows: [
+    { name: "operand outside lowest terms", rows: line("2/4 + 1 1/6") },
     { name: "whole numbers alone", rows: line("2 + 3") },
     { name: "subtraction", rows: line("1/2 - 1/3") },
     { name: "improper operand", rows: line("4/3 + 1/3") },

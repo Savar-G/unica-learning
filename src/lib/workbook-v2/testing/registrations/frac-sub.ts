@@ -1,4 +1,4 @@
-import { evaluate, expressionIn, fractionAnswer, line as printedLine, lowest, said, simplest } from "../fraction-facts";
+import { evaluate, expressionIn, fractionAnswer, line as printedLine, isLowest, lowest, said, simplest } from "../fraction-facts";
 import { choiceLimit, oftenWide, onlyLimit, rangeLimit, type LimitRule, type Limits, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const line = (expression: string): Rows => printedLine(expression.replaceAll("/", "⁄").replace(" - ", " − "));
@@ -37,7 +37,7 @@ function operandFrom(text: string): Part | null {
   const match = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(text);
   if (!match) return /^[1-9]\d*$/.test(text) && Number(text) <= 12 ? { whole: Number(text), top: 0, bottom: 1 } : null;
   const [whole, top, bottom] = [Number(match[1] ?? 0), Number(match[2]), Number(match[3])];
-  return top > 0 && top < bottom && bottom <= 20 && whole <= 12 ? { whole, top, bottom } : null;
+  return top > 0 && top < bottom && bottom <= 20 && whole <= 12 && isLowest(top, bottom) ? { whole, top, bottom } : null;
 }
 
 function details(left: Part, right: Part) {
@@ -91,6 +91,7 @@ function templates(min: number, max: number, minWhole: number) {
   const list: Part[] = [];
   if (minWhole) list.push({ whole: minWhole, top: 0, bottom: 1 });
   for (let d = min; d <= max; d++) for (let n = 1; n < d; n++) {
+    if (!isLowest(n, d)) continue;
     list.push({ whole: 0, top: n, bottom: d }, { whole: minWhole, top: n, bottom: d });
   }
   return list;
@@ -200,6 +201,7 @@ export const fracSubRegistration: ShapeRegistration = {
   refusedLimits: [{ name: "subtract a mixed number from a whole without borrowing",
     raw: { ...WIDE, left: "whole", right: "mixed", borrow: "never" }, problem: "no question meets these limits" }],
   refusedRows: [
+    { name: "operand outside lowest terms", rows: line("1 4/8 - 1 4/9") },
     { name: "negative difference", rows: line("1/3 - 2/3") },
     { name: "whole numbers alone", rows: line("4 - 1") },
     { name: "adding", rows: printedLine("1⁄2 + 1⁄2") },

@@ -19,6 +19,11 @@ export function lowest([top, bottom]: Pair): Pair {
   const c = cut(top, bottom) || big(1);
   return [top / c, bottom / c];
 }
+/** Whether the fraction part of a printed operand is already reduced. */
+export function isLowest(top: number, bottom: number): boolean {
+  return lowest([big(top), big(bottom)])[1] === big(bottom);
+}
+
 export const same = (a: Pair, b: Pair): boolean => a[0] * b[1] === b[0] * a[1];
 
 const OPERATIONS: Readonly<Record<string, { rank: number; apply(a: Pair, b: Pair): Pair | null }>> = {

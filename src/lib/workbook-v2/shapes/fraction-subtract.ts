@@ -136,7 +136,9 @@ function makePool(limits: Limits) {
       if (!low || !high || !large) continue;
       const tops: number[] = [];
       for (let i = 0; i < topCount(left); i++) for (let j = 0; j < topCount(right); j++) {
-        const delta = (firstTop(left) + i) * bottom / left.bottom - (firstTop(right) + j) * bottom / right.bottom;
+        const a = firstTop(left) + i, b = firstTop(right) + j;
+        if (gcd(a, left.bottom) !== 1 || gcd(b, right.bottom) !== 1) continue;
+        const delta = a * bottom / left.bottom - b * bottom / right.bottom;
         if (Math.sign(delta) !== sign || !modeAllows(limits.reduces, reduces(delta, bottom))) continue;
         tops.push(i * topCount(right) + j);
         easiest = Math.min(easiest, score(low.left + low.right, bottom, delta));
@@ -181,7 +183,7 @@ function pool(limits: Limits) {
 
 function operandOkay(x: Operand, whole: Range, bottom: Range) {
   if (x.whole !== 0 && !within(x.whole, whole)) return false;
-  return x.top === 0 ? x.whole > 0 && x.bottom === 1 : x.top > 0 && x.top < x.bottom && within(x.bottom, bottom);
+  return x.top === 0 ? x.whole > 0 && x.bottom === 1 : x.top > 0 && x.top < x.bottom && within(x.bottom, bottom) && gcd(x.top, x.bottom) === 1;
 }
 
 function readOperand(text: string) {
@@ -199,7 +201,7 @@ function notation({ whole, top, bottom }: Operand): Notation {
 
 export const fractionSubtract: Shape<Limits, Question> = {
   id: "frac.sub",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     const fields = readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE, common: COMMON }, {

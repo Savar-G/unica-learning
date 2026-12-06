@@ -1,4 +1,4 @@
-import { evaluate, expressionIn, fractionAnswer, line as printedLine, lowest, said, simplest } from "../fraction-facts";
+import { evaluate, expressionIn, fractionAnswer, line as printedLine, isLowest, lowest, said, simplest } from "../fraction-facts";
 import { choiceLimit, oftenWide, rangeLimit, type LimitRule, type Limits, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const line = (expression: string) => printedLine(expression.replaceAll("/", "⁄"));
@@ -32,7 +32,7 @@ function readPart(part: string): Part | null {
   const found = /^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d*)$/.exec(part);
   if (found) {
     const [whole, top, bottom] = [Number(found[1] ?? 0), Number(found[2]), Number(found[3])];
-    return whole <= 12 && top < bottom && bottom <= 20 ? { whole, top, bottom } : null;
+    return whole <= 12 && top < bottom && bottom <= 20 && isLowest(top, bottom) ? { whole, top, bottom } : null;
   }
   return /^[1-9]\d*$/.test(part) && Number(part) <= 12 ? { whole: Number(part), top: 0, bottom: 1 } : null;
 }
@@ -76,6 +76,7 @@ function read(rows: Rows) {
 function* parts(bottom: typeof WIDE.bottom, whole: typeof WIDE.whole) {
   for (let p = whole.min; p <= whole.max; p++) yield { whole: p, top: 0, bottom: 1 };
   for (let d = bottom.min; d <= bottom.max; d++) for (let n = 1; n < d; n++) {
+    if (!isLowest(n, d)) continue;
     yield { whole: 0, top: n, bottom: d };
     for (let p = whole.min; p <= whole.max; p++) yield { whole: p, top: n, bottom: d };
   }
@@ -151,8 +152,13 @@ export const fracMulRegistration: ShapeRegistration = {
     { name: "a whole factor and a mixed result", rows: line("2 × 3/5"), answer: fractionAnswer("fraction", "1 1/5"),
       steps: ["2 × 3/5 = 2/1 × 3/5", "2/1 × 3/5 = 6/5", "6/5 = 1 1/5", "1 1/5"].map(said) },
   ],
-  refusedLimits: [{ name: "both cancellations for two halves", raw: { ...halves, cancel: "both" }, problem: "no question meets these limits" }],
+  refusedLimits: [
+    { name: "both cancellations for two halves", raw: { ...halves, cancel: "both" }, problem: "no question meets these limits" },
+    { name: "both cancellations for two quarters", raw: { ...halves, bottom: range(4, 4), cancel: "both" },
+      problem: "no question meets these limits" },
+  ],
   refusedRows: [
+    { name: "operand outside lowest terms", rows: line("1 2/6 × 3 2/9") },
     { name: "dividing", rows: line("1/3 ÷ 2/3") },
     { name: "whole operands alone", rows: line("4 × 1") },
     { name: "improper operand", rows: line("7/4 × 1/4") },
