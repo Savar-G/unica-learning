@@ -20,7 +20,7 @@ import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
-import { queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
+import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
@@ -125,7 +125,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = v2.status === "found" ? v2.report.card : undefined;
   const preview = admin && card && v2.status === "found"
     ? await workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null;
-  if (card && !preview) after(() => queueWorkbookPreview(parent, id));
+  // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
+  if (admin && card && !preview && await previewRequestable(admin, parent, id)) after(() => queueWorkbookPreview(parent, id));
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
