@@ -101,6 +101,7 @@ import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
+import { bracketEquationFacts } from "./registrations/eq-brackets";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
@@ -162,6 +163,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedRegistration,
   substituteRegistration,
   linearRegistration,
+  bracketEquationFacts,
   polynomialRegistration,
   pairRegistration,
   squareRootRegistration,
