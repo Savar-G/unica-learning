@@ -1,5 +1,6 @@
 import { fracAddRegistration } from "./registrations/frac-add";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
+import { fracSubRegistration } from "./registrations/frac-sub";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -143,4 +144,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linearRemainderFacts,
   fracAddRegistration,
   mulColumnTwoDigitRegistration,
+  fracSubRegistration,
 ];

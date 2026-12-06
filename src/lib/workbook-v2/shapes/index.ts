@@ -1,5 +1,6 @@
 import { fractionAdd } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
+import { fractionSubtract } from "./fraction-subtract";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -137,4 +138,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   fractionAdd,
   mulColumnTwoDigit,
+  fractionSubtract,
 ]);
