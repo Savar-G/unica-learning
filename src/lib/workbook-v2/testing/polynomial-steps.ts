@@ -83,8 +83,10 @@ export function identityStepProblem(text: string) {
 export function commonBracketStepProblem(text: string) {
   const sides = text.split(" = ");
   if (sides.length !== 2 || !/^[0-9x()^+\- =]+$/.test(text)) return { unread: text };
-  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
-    .replace(/x\^2/g, "x×x").replace(/([0-9x)])(?=[x(])/g, "$1×"));
+  const explicit = sides.map(side => side
+    .replace(/\(([^()]+)\)\^([23])/g, (_, body: string, power: string) => Array(Number(power)).fill(`(${body})`).join("×"))
+    .replace(/x\^([23])/g, (_, power: string) => Array(Number(power)).fill("x").join("×"))
+    .replace(/([0-9x)])(?=[x(])/g, "$1×"));
   for (const x of [-1, 0, 1, 2]) {
     const [left, right] = explicit.map(side => evaluate(side.replaceAll("x", `(${x})`)));
     if (!left || !right) return { unread: text };

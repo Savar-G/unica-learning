@@ -16,6 +16,7 @@ import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
 import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
+import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
@@ -110,6 +111,35 @@ describe("decimal conversion", () => {
     const [part] = item.answer.parts;
     expect(part.value).toBe("302 9/1000");
     expect(matchAnswer("302 18/2000", part)).toMatchObject({ result: "right", note: "reduce" });
+  });
+});
+
+describe("Level 8 polynomial and systems shapes", () => {
+  it("round-trips an exact system whose printed arithmetic exceeds safe-number intermediates", () => {
+    const shape = SHAPES.get("sys2.two-variable")!;
+    const system = "0.001(0.001(0.001(x-1)))=0; y=0";
+    const limits = shape.readLimits({ systems: [system] });
+    expect(limits.ok).toBe(true);
+    if (!limits.ok) return;
+    const item = shape.generate(limits.limits, "nested-decimals");
+    expect(item.answer.parts[0].value).toBe("(1, 0)");
+    expect(shape.solveAgain([`${system}:□`])).toStrictEqual(item);
+  });
+
+  it.each(["x^2x+2x^2+x", "xyx+2xy+y"])("refuses uncollected powers in %s", polynomial => {
+    const shape = SHAPES.get("poly.factor-quadratic")!;
+    expect(shape.readLimits({ polynomials: [polynomial] }).ok).toBe(false);
+    expect(shape.solveAgain([`${polynomial}=□`])).toBeNull();
+  });
+
+  it("checks the cubic worked equality after extracting a shared bracket", () => {
+    const shape = SHAPES.get("poly.factor-common-bracket")!;
+    const expression = "(x+1)^2+x(x+1)^2";
+    const item = shape.generate({ expressions: [expression] }, "shared-square");
+    expect(item.answer.parts[0].value).toBe("(x+1)^3");
+    const [equality] = shape.steps(item.question);
+    expect(commonBracketStepProblem(equality.text)).toBeNull();
+    expect(commonBracketStepProblem(`${expression} = (x+2)^3`)).toMatchObject({ wrong: expect.any(String) });
   });
 });
 

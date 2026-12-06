@@ -102,31 +102,34 @@ function factoredProduct(text: string): FactoredProduct | null {
   let complete = true, previousWasGroup = false, leading = sign;
   const monomialPowers = new Map<string, number>();
   const factors: string[] = [], normalized: string[] = [];
-  const bareMonomial = /([+-]?)([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
+  const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
   let position = sign.length;
   while (position < compact.length) {
     const first = position === sign.length;
     const explicitProduct = !first && /[×·*]/.test(compact[position]);
     if (explicitProduct) position++;
+    // A sign after an explicit multiplication belongs to the next factor.
+    const factorSign = explicitProduct && /[+-]/.test(compact[position] ?? "") ? compact[position++] : "";
+    if (factorSign === "-") coefficient = -coefficient;
     const group = /^\(([^()]+)\)(?:\^([2-9])(?!\d))?/.exec(compact.slice(position));
     if (!group) {
       if (!first && !previousWasGroup && !explicitProduct) return null;
       bareMonomial.lastIndex = position;
       const bare = bareMonomial.exec(compact);
-      if (!bare || (!bare[2] && !bare[3]) || (bare[1] && !explicitProduct)) return null;
-      const monomial = bare[3] ? readPolynomial(bare[3]) : null;
+      if (!bare || (!bare[1] && !bare[2])) return null;
+      const monomial = bare[2] ? readPolynomial(bare[2]) : null;
       if (monomial && !monomial.collected) return null;
-      coefficient *= BigInt(bare[2] ?? 1) * BigInt(bare[1] === "-" ? -1 : 1);
+      coefficient *= BigInt(bare[1] ?? 1);
       for (const key of monomial?.terms.keys() ?? []) addMonomialPowers(monomialPowers, key, 1);
       if (first) leading += bare[0];
-      else factors.push(bare[0]);
+      else factors.push(factorSign + bare[0]);
       position = bareMonomial.lastIndex;
       previousWasGroup = false;
       continue;
     }
     position += group[0].length;
     previousWasGroup = true;
-    factors.push(group[0]);
+    factors.push(factorSign + group[0]);
     const polynomial = readPolynomial(group[1]);
     if (!polynomial) return null;
     const terms = [...polynomial.terms].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

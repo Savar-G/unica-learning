@@ -61,37 +61,36 @@ const answer = ({ system }: Question) => {
   return key(signed(x), signed(y));
 };
 const quoted = ({ top, bottom }: Exact) => `(${top}/${bottom})`;
-const calc = (text: string) => valueOf(text, true);
 const zero = BigInt(0);
 
-/** Read the two printed equations by evaluating each on three points, then eliminate and verify by substitution. */
+/** Interpolate each printed equation with exact arithmetic, then eliminate and verify by substitution. */
 function fromPrint(system: string): Answer | null {
   const sides = splitSystem(system);
   if (!sides) return null;
   const [a, b, c, d] = sides.flat().map(explicit);
   if (!a || !b || !c || !d) return null;
   function at(left: string, right: string, x: string, y: string): Exact | null {
-    const values = [left, right].map(text => calc(text.replaceAll("x", x).replaceAll("y", y)));
+    const values = [left, right].map(text => valueOf(text.replaceAll("x", x).replaceAll("y", y)));
     const [lhs, rhs] = values;
-    return lhs && rhs ? calc(`${quoted(lhs)} - ${quoted(rhs)}`) : null;
+    return lhs && rhs ? valueOf(`${quoted(lhs)} - ${quoted(rhs)}`) : null;
   }
   function coefficients(left: string, right: string) {
     const constant = at(left, right, "(0)", "(0)");
     const x = at(left, right, "(1)", "(0)"), y = at(left, right, "(0)", "(1)");
     if (!constant || !x || !y) return null;
-    const xCoefficient = calc(`${quoted(x)} - ${quoted(constant)}`);
-    const yCoefficient = calc(`${quoted(y)} - ${quoted(constant)}`);
+    const xCoefficient = valueOf(`${quoted(x)} - ${quoted(constant)}`);
+    const yCoefficient = valueOf(`${quoted(y)} - ${quoted(constant)}`);
     return xCoefficient && yCoefficient ? [quoted(xCoefficient), quoted(yCoefficient), quoted(constant)] as const : null;
   }
   const first = coefficients(a, b), second = coefficients(c, d);
   if (!first || !second) return null;
   const [ax, ay, u] = first, [bx, by, v] = second;
-  const denominator = calc(`${ax} × ${by} - ${bx} × ${ay}`);
+  const denominator = valueOf(`${ax} × ${by} - ${bx} × ${ay}`);
   if (!denominator || denominator.top === zero) return null;
-  const y = calc(`(${bx} × ${u} - ${ax} × ${v}) ÷ ${quoted(denominator)}`);
+  const y = valueOf(`(${bx} × ${u} - ${ax} × ${v}) ÷ ${quoted(denominator)}`);
   if (!y) return null;
-  const [coefficient, other, constant] = calc(ax)?.top === zero ? [bx, by, v] : [ax, ay, u];
-  const x = calc(`(-${constant} - ${other} × ${quoted(y)}) ÷ ${coefficient}`);
+  const [coefficient, other, constant] = valueOf(ax)?.top === zero ? [bx, by, v] : [ax, ay, u];
+  const x = valueOf(`(-${constant} - ${other} × ${quoted(y)}) ÷ ${coefficient}`);
   if (!x || at(a, b, quoted(x), quoted(y))?.top !== zero || at(c, d, quoted(x), quoted(y))?.top !== zero) return null;
   const text = (value: Exact) => (value.top < zero ? "-" : "") + simplestOf({ top: value.top < zero ? -value.top : value.top, bottom: value.bottom });
   return key(text(x), text(y));

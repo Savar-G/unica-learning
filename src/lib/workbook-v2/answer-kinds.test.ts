@@ -238,13 +238,19 @@ describe("algebra answer boxes", () => {
     ["x·x(x+1)", "x^2(x+1)"],
     ["(2x)^2(x+1)", "4x^2(x+1)"],
     ["(x-2) × -x × (x+1)", "-x(x-2)(x+1)"],
+    ["x(x-2)×-(x+1)", "-x(x-2)(x+1)"],
+    ["x(x-2)·+(x+1)", "x(x-2)(x+1)"],
+    ["(x-1)×-(x+2)^2", "-(x-1)(x+2)^2"],
     ["(3)(x+1)", "3(x+1)"],
   ])("accepts %s for the factored key %s", (text, key) => {
     expect(read(text, part("answer", "simplified-expression", key))?.result).toBe("right");
   });
 
-  it("does not read addition as a factor separator", () => {
-    expect(read("(x-2)+x(x+1)", part("answer", "simplified-expression", "x(x-2)(x+1)"))).toBeNull();
+  it("does not read addition or subtraction as factor separators", () => {
+    const key = part("answer", "simplified-expression", "x(x-2)(x+1)");
+    expect(read("(x-2)+x(x+1)", key)).toBeNull();
+    expect(read("x(x-2)-(x+1)", key)).toBeNull();
+    expect(read("x(x-2)×--(x+1)", key)).toBeNull();
   });
 
   it("reads fourth powers in collected polynomials", () => {

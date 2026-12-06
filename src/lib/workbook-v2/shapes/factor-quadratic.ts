@@ -32,8 +32,10 @@ function monomials(text: string): Term[] | null {
     const [, sign, digits, written] = matched;
     if ((!digits && !written) || (digits === "1" && written) ||
         (position > 0 ? !sign : sign === "+")) return null;
+    const variables = written.match(/[a-z]/g) ?? [];
+    if (new Set(variables).size !== variables.length) return null;
     const letters = written.replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)));
-    if (letters.length > 3 || written.replace(/([a-z])\1+/g, "") !== written) return null;
+    if (letters.length > 3) return null;
     const index = [...letters].sort().join("");
     if (seen.has(index)) return null;
     seen.add(index);
