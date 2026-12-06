@@ -1,3 +1,5 @@
+import { complexOperationsFacts } from "./registrations/complex-operations";
+import { complexImaginaryProductFacts } from "./registrations/complex-imaginary-product";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -243,4 +245,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialDerivativeRegistration,
   polynomialLimitRegistration,
   quadraticSolveFacts,
+  complexImaginaryProductFacts,
+  complexOperationsFacts,
 ];
