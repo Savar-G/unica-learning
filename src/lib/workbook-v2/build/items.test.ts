@@ -4,6 +4,8 @@ import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
 import { answerLine } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { lcm } from "../shapes/fraction";
+import { fractionAdd } from "../shapes/fraction-add";
 import { SHAPES, type Shape } from "../shapes";
 import { stackOf } from "../testing/sample";
 import { historyFromBooks } from "../assemble/plan-book";
@@ -625,4 +627,32 @@ describe("a repeat with the history of the child", () => {
       expect(front.map((item) => (item.question as { b: number }).b)).toEqual([2, 3]);
     }
   });
+});
+
+it("keeps a no-carry example and three carrying sums under the common-denominator cap", () => {
+  const base = {
+    bottom: { min: 3, max: 10 }, whole: { min: 1, max: 4 }, common: { min: 3, max: 30 },
+    relation: "unlike", reduction: "any", pairs: "any",
+  };
+  const rows = [
+    { id: "without-carry", items: 1, limits: { ...base, left: "fraction", right: "fraction", regroup: "below" } },
+    { id: "with-carry", items: 3, limits: { ...base, left: "mixed", right: "mixed", regroup: "above" } },
+  ].map(({ id, items, limits }) => {
+    const parsed = fractionAdd.readLimits(limits);
+    if (!parsed.ok) throw new Error(parsed.problem);
+    return { id, items, shape: fractionAdd, limits: parsed.limits };
+  });
+  const sheet = { ...SHEET, front: { ...SHEET.front, rows }, back: { ...SHEET.back, rows: [] } };
+  for (let seed = 0; seed < 32; seed++) {
+    const items = sheetItems(sheet, "carry-" + seed, 1);
+    expect(items.map((item) => item.rowId)).toEqual(["without-carry", "with-carry", "with-carry", "with-carry"]);
+    for (const item of items) {
+      const row = rows.find((candidate) => candidate.id === item.rowId);
+      if (!row || !fractionAdd.contains?.(item.question, row.limits)) throw new Error("Generated sum outside its limits");
+      const { operands: [left, right] } = item.question as Parameters<typeof fractionAdd.answer>[0];
+      const bottom = lcm(left.bottom, right.bottom);
+      expect(bottom).toBeLessThanOrEqual(30);
+      expect(left.top * right.bottom + right.top * left.bottom > left.bottom * right.bottom).toBe(item.rowId === "with-carry");
+    }
+  }
 });
