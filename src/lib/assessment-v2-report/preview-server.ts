@@ -15,6 +15,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { supabaseV2ChildReader } from "./child-reader";
 import type { ReportPlanningInput } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
+import { readReportRetake } from "./rush-server";
 import { planWorkbook1, type Workbook1Plan } from "./workbook-plan";
 
 type DB = SupabaseClient<Database>;
@@ -40,7 +41,12 @@ async function currentPreview(db: DB, parentId: string, attemptId: string): Prom
   const childId = attempt.childId;
   const result = attempt.result;
   if (attempt.parentId !== parentId || !childId || attempt.status !== "completed" || attempt.reportOnly
-    || !result?.start || result.status === "clear" || isClearlyRushed(stored)) return null;
+    || !result?.start || result.status === "clear") return null;
+  if (isClearlyRushed(stored)) {
+    if (!attempt.rushedSeenAt) return null;
+    const retake = await readReportRetake(db, parentId, attemptId);
+    if (!retake?.seen || retake.latest !== attemptId || retake.openId) return null;
+  }
   const bank = supabaseBankStore(db);
   const store = supabaseReportPlanningStore(db, bank);
   const child = await supabaseV2ChildReader(db)(parentId, childId);
