@@ -28,6 +28,7 @@ Use **simplifying** for the skill in Levels 4 and 5. From Level 4 up, mark an eq
 
 - The product spec and the architecture spec are in Linear (parent issue UNI-130). They are the source of truth.
 - The architecture spec describes the engine modules, the checks and the build plan. The [engine document](workbook-v2-engine.md) says how to run the engine, what each module does and which rules it keeps.
+- The [sheet review](workbook-v2-sheet-review.md) page is where every sheet of a level is reviewed, commented on and approved before the freeze.
 - The seven decisions below are in `docs/adr/`. Read them before you change the engine.
 
 ## Algebra answers

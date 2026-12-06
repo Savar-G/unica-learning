@@ -50,6 +50,8 @@ export interface Shape<L = unknown, Q = unknown> {
   forms?(limits: L): Item<Q>[];
   /** Every row of this length in the order of its table, for limits that ask for one. Null for limits that mix the questions. The shape lists questions or provides indexed access. */
   orderedRuns?(limits: L, items: number): Q[][] | null;
+  /** Set when all rows use ordered runs, to classify rows without building the run list. */
+  alwaysOrdered?: true;
   /** The swapped form and whether the limits allow it, or null for a question that has none. */
   swapped?(question: Q, limits: L): Swapped<Q> | null;
   /**

@@ -169,7 +169,8 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
 }
 
-const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean => (shape.orderedRuns?.(limits, items) ?? null) !== null;
+const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean =>
+  shape.alwaysOrdered === true || (shape.orderedRuns?.(limits, items) ?? null) !== null;
 
 /**
  * A question of the last attempt prints in its swapped form (7 × 5 for 5 × 7) when the limits of its row allow that form,

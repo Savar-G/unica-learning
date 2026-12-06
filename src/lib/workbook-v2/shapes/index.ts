@@ -81,6 +81,12 @@ import { substitute } from "./substitute";
 import { signed } from "./signed";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
+import { polynomialProduct } from "./polynomial-product";
+import { polynomialIdentity } from "./polynomial-identity";
+import { commonBracket } from "./common-bracket";
+import { twoVariableSystem } from "./two-variable-system";
+import { factorSubstitution } from "./factor-substitution";
+import { factorQuadratic } from "./factor-quadratic";
 
 export type { Item, Shape } from "./shape";
 
@@ -102,8 +108,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   addColumn,
   mulColumn,
   mulLine,
-  mulLineTenPairs,
-  mulLineTensFirst,
   subColumn,
   factAdd,
   factSub,
@@ -123,10 +127,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   figureBar,
   toMixed,
   toImproper,
-  fractionMulDivReview,
   reduce,
   reduceOnce,
-  fractionMixedAlternation,
   decimalPlaceName,
   decimalPlace,
   decimalToFraction,
@@ -134,7 +136,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalColumn,
   decimalFromFraction,
   fractionExpression,
-  fractionAddSubReview,
   signed,
   substitute,
   linearEquation,
@@ -182,18 +183,29 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   signedRewrite,
   numberLineMove,
   fractionAdd,
+  mulColumnTwoDigit,
+  fractionSubtract,
+  reduceSelected,
+  reduceSelectedOnce,
+  fractionMultiply,
+  polynomialProduct,
+  polynomialIdentity,
+  commonBracket,
+  twoVariableSystem,
+  factorSubstitution,
+  factorQuadratic,
+  mulLineTenPairs,
+  mulLineTensFirst,
+  fractionMulDivReview,
+  fractionMixedAlternation,
+  fractionAddSubReview,
   fractionAddCarryOrReduce,
   addWholeThenFractions,
   addFractionsThenMixed,
   addLargestDenominatorLast,
-  mulColumnTwoDigit,
   mulColumnLadder,
-  fractionSubtract,
   subtractMixedThenWhole,
   subtractLargestDenominatorLast,
-  reduceSelected,
-  reduceSelectedOnce,
-  fractionMultiply,
   fractionProductMix,
   fractionMixedProductsLast,
   addMostlyCarryingReview,

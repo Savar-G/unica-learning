@@ -40,3 +40,116 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** Check the distributive steps at five values of each letter. Degree four is
+ * the most each letter can have, so agreement on this grid proves equality. */
+export function productStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))];
+  if (sides.length !== 2 || letters.length > 4) return { unread: text };
+  const explicit = sides.map(side => side.replace(/([a-z])\^([2-4])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z])(?=[a-z])/g, "$1×").replaceAll(")(", ")×("));
+  const assignments = letters.reduce<readonly string[][]>((points) =>
+    points.flatMap(point => ["(-2)", "(-1)", "0", "1", "2"].map(value => [...point, value])), [[]]);
+  for (const point of assignments) {
+    const lookup = new Map(letters.map((letter, i) => [letter, point[i]]));
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => lookup.get(letter)!)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** A square or product in these identities has degree at most six in each
+ * letter. Checking the two sides at seven inputs per letter proves equality. */
+export function identityStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))];
+  if (sides.length !== 2 || letters.length > 2 || text.length > 160) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^([2-6])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  const inputs = ["(-3)", "(-2)", "(-1)", "0", "1", "2", "3"];
+  const grid = letters.length === 2 ? inputs.flatMap(x => inputs.map(y => [x, y])) : inputs.map(x => [x]);
+  for (const point of grid) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => point[letters.indexOf(letter)])));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** Bound the degree before sampling. Products add degrees and sums take the
+ * maximum. Cancellation can lower the exact degree, but cannot raise it. */
+function hasCubicDegreeBound(expression: string): boolean {
+  const groups: { degree: number; term: number }[] = [];
+  let group = { degree: 0, term: 0 };
+  for (const token of expression) {
+    if (token === "x") {
+      group.term++;
+    } else if (token === "+" || token === "-") {
+      group.degree = Math.max(group.degree, group.term);
+      group.term = 0;
+    } else if (token === "(") {
+      groups.push(group);
+      group = { degree: 0, term: 0 };
+    } else if (token === ")") {
+      const outer = groups.pop();
+      if (!outer) return false;
+      outer.term += Math.max(group.degree, group.term);
+      group = outer;
+    }
+  }
+  return groups.length === 0 && Math.max(group.degree, group.term) <= 3;
+}
+
+/** The common bracket and the remainder together have degree at most three. */
+export function commonBracketStepProblem(text: string) {
+  const sides = text.split(" = ");
+  if (sides.length !== 2 || !/^[0-9x()^+\- =]+$/.test(text)) return { unread: text };
+  const explicit = sides.map(side => side
+    .replace(/\(([^()]+)\)\^([23])/g, (_, body: string, power: string) => Array(Number(power)).fill(`(${body})`).join("×"))
+    .replace(/x\^([23])/g, (_, power: string) => Array(Number(power)).fill("x").join("×"))
+    .replace(/([0-9x)])(?=[x(])/g, "$1×"));
+  if (!explicit.every(hasCubicDegreeBound)) return { unread: text };
+  for (const x of [-1, 0, 1, 2]) {
+    const [left, right] = explicit.map(side => evaluate(side.replaceAll("x", `(${x})`)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** Check factoring a quadratic in a linear bracket at three values of each
+ * letter. Its degree in any letter is at most two. */
+export function substitutionFactoringStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 2) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^2/g, "$1×$1").replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  for (const x of [-1, 0, 1]) for (const y of letters.length === 2 ? [-1, 0, 1] : [0]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, l => `(${l === letters[0] ? x : y})`)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** A quadratic may have one common letter in front. Values at four inputs
+ * per letter distinguish the resulting polynomials of degree at most three. */
+export function integerFactorStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 2) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  const samples = [-1, 0, 1, 2];
+  for (const x of samples) for (const y of letters.length === 2 ? samples : [0]) {
+    const [a, b] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => `(${letter === letters[0] ? x : y})`)));
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
