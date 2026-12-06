@@ -12,6 +12,7 @@ Complete reference for application, worker, and script environment variables. Co
 | `CRON_SECRET` | Protects `/api/keepalive`, `/api/reminders`, `/api/scan-marking`, `/api/child-deletions`, and workbook resume routes. Production and Preview. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Set by Vercel. Sent by internal follow-up requests (workbook run resume, report retry, first pages) to reach protected deployments. |
 | `NEXT_PUBLIC_BOOKING_URL` | Cal.com link for the free 15-minute results call (`src/lib/contact.ts`). Optional: unset defaults to `https://cal.com/unicalearning/15min`; empty string hides both report card and email link. Accepts only `cal.com` and `calendly.com` URLs. |
+| `CAL_WEBHOOK_SECRET` | Server-only signing secret for the results-call `BOOKING_CREATED` webhook at `/api/cal-webhook`. See [Report conversion](report-conversion.md). |
 | `ONBOARDING_WALKTHROUGH_URL` | Optional HTTPS dispatch video link; blank omits it from dispatch emails. |
 
 ## Email (Resend)
