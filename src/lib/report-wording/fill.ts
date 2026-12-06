@@ -2,10 +2,11 @@
 // slot holds a value of the slot's type; otherwise it is hidden (null) and `report_text_missing` goes to the sink.
 // The event carries the key, the slot and the reason, never a slot's value, so no child's name or answer leaves here; a
 // key that is not in the table is logged as UNKNOWN_KEY, never as given. A filled sentence that breaks a copy rule
-// (./copy-rules.ts) is hidden too, and a placeholder topic name is refused on the production deployment whatever the
-// caller asks.
+// (./copy-rules.ts) is hidden too. The placeholder marker is checked on every slot whatever the caller asks: only a
+// placeholder the topic-name seam flagged may print, only when the caller allows it and never on the production
+// deployment; the marker anywhere else (a topic name not flagged, a plain string) is always refused.
 import { sentenceProblems, type SentencePiece } from "./copy-rules";
-import { exemptFromRule, holdsPlaceholder, renderSlot, SLOT_TYPES, type SlotName, type SlotNamesIn, type SlotValue } from "./slots";
+import { exemptFromRule, placeholderKind, renderSlot, SLOT_TYPES, type SlotName, type SlotNamesIn, type SlotValue } from "./slots";
 import { WORDING, type WordingKey } from "./table";
 import { isProductionRuntime } from "./topic-names";
 
@@ -24,13 +25,24 @@ export interface TextMissingEvent {
 
 export type TextMissingSink = (event: TextMissingEvent) => void;
 
-/** The slots of one entry, typed from its template. */
-export type SlotsOf<K extends WordingKey> = { readonly [N in SlotNamesIn<(typeof WORDING)[K]["text"]>]?: SlotValue<N> | null };
+/**
+ * The slots of one entry, typed from its template. A key with no slots takes no field at all (`{}`), so a stray field
+ * is a compile error there too.
+ */
+export type SlotsOf<K extends WordingKey> = [SlotNamesIn<(typeof WORDING)[K]["text"]>] extends [never]
+  ? { readonly [field: string]: never }
+  : { readonly [N in SlotNamesIn<(typeof WORDING)[K]["text"]>]?: SlotValue<N> | null };
+
+/**
+ * The arguments of `fillWording`: one tuple per key, so the slots always belong to the key given. A key whose type is
+ * a union of keys matches no tuple and is a compile error, as its slots could belong to either.
+ */
+export type FillArgs = { [K in WordingKey]: [key: K, slots: SlotsOf<K>, options?: FillOptions] }[WordingKey];
 
 export interface FillOptions {
   /** Where `report_text_missing` goes; the server logger by default. */
   onMissing?: TextMissingSink;
-  /** Lets a marked placeholder topic name through on test data. Ignored on the production deployment. */
+  /** Lets a placeholder the topic-name seam flagged through on test data. Ignored on the production deployment. */
   allowPlaceholders?: boolean;
 }
 
@@ -58,8 +70,8 @@ function countsHold(key: string, values: Readonly<Record<string, unknown>>): boo
  * The sentence `key` with its slots filled, or null when it must be hidden (an unknown key, a missing or malformed
  * slot, a placeholder topic name where none is allowed). Each hidden sentence sends one `report_text_missing`.
  */
-export function fillWording<K extends WordingKey>(key: K, slots: SlotsOf<K>, options: FillOptions = {}): string | null {
-  return fill(key, slots, options);
+export function fillWording(...[key, slots, options]: FillArgs): string | null {
+  return fill(key, slots as Readonly<Record<string, unknown>>, options ?? {});
 }
 
 function fill(key: string, slots: Readonly<Record<string, unknown>>, options: FillOptions): string | null {
@@ -77,7 +89,8 @@ function fill(key: string, slots: Readonly<Record<string, unknown>>, options: Fi
     if (!Object.hasOwn(SLOT_TYPES, name)) return missing("no-template", name);
     const value = Object.hasOwn(values, name) ? values[name] : undefined;
     if (value === undefined || value === null) return missing("no-value", name);
-    if (!placeholdersAllowed && holdsPlaceholder(value)) return missing("placeholder", name);
+    const placeholder = placeholderKind(value);
+    if (placeholder === "forged" || (placeholder === "flagged" && !placeholdersAllowed)) return missing("placeholder", name);
   }
   if (!countsHold(key, values)) return missing("bad-counts");
   const pieces: SentencePiece[] = [];
@@ -90,7 +103,7 @@ function fill(key: string, slots: Readonly<Record<string, unknown>>, options: Fi
     last = m.index + m[0].length;
   }
   pieces.push({ text: text.slice(last) });
-  const broken = sentenceProblems(pieces, (slot, rule) => exemptFromRule(slot as SlotName, rule))[0];
+  const broken = sentenceProblems(pieces, (slot, rule, words) => exemptFromRule(slot as SlotName, rule, words))[0];
   if (broken) return missing("copy-rule", broken.slot);
   return pieces.map((p) => p.text).join("");
 }

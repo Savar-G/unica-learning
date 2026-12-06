@@ -113,6 +113,9 @@ const PLACED: StateRule = { status: MEASURED, rush: NOT_CARD };
 /** A measured level with a Workbook 1 being started: no book or plan yet. */
 const STARTING: StateRule = { ...PLACED, start: ["new", "written"] };
 const at = (fit: GradeFit[], rule: StateRule = PLACED): StateRule => ({ ...rule, fit });
+/** Section 3 (the road): a measured level, hidden when the child already has a plan (spec v18.1: the saved start is
+ * where the level began, so a path from it would count finished topics). */
+const ROAD: StateRule = STARTING;
 /** The rushed card. */
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
@@ -136,26 +139,25 @@ export const WORDING = {
   "where.label": entry("Math placement", "where", REPORT, "v11"),
   "where.level": entry("[level]", "where", PLACED, "v11", "The big label: Level 6, or Calc 1."),
   "where.line": entry("The right place for [child] to start.", "where", PLACED, "v11"),
-  "where.behind": entry("That's [W] work. [child] is in [S].", "where", at(["behind"]), "v11", "In the email, right after the headline.", "both"),
-  "where.at": entry("That's [W] work, which matches [child]'s school grade.", "where", at(["at"]), "v11", "In the email, right after the headline.", "both"),
-  "where.ahead": entry("That's [W] work, which is ahead of [child]'s school grade.", "where", at(["ahead"]), "v11", "In the email, right after the headline.", "both"),
+  "where.behind": entry("[level] matches [W]. [child] is in [S] at school.", "where", at(["behind"]), "spec", "Cedric's wording (2026-12-05). In the email, right after the headline.", "both"),
+  "where.at": entry("[level] matches [W], [child]'s grade at school.", "where", at(["at"]), "spec", "Cedric's wording (2026-12-05). In the email, right after the headline.", "both"),
+  "where.ahead": entry("[level] matches [W], a grade ahead of [child]'s grade at school.", "where", at(["ahead"]), "spec", "One grade ahead. Cedric's wording (2026-12-05). In the email, right after the headline.", "both"),
+  "where.aheadMore": entry("[level] matches [W], [k] grades ahead of [child]'s grade at school.", "where", at(["ahead"]), "spec", "Two or more grades ahead. Cedric's wording (2026-12-05). In the email, right after the headline.", "both"),
+  "where.aheadCalc": entry("[level] is ahead of [child]'s grade at school.", "where", at(["ahead"]), "new", "Calc 1 and Calc 2, which have no grade to match. In the email, right after the headline.", "both"),
   "where.early": entry("Workbook 1 starts with a quick review of the foundations to make sure they're solid.", "where", { ...STARTING, status: ["early"] }, "v11", "Early sign, only when a Workbook 1 is being started.", "both"),
   "where.caution": entry("Taken quickly; this result may be lower than [child]'s real level.", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11"),
   "where.retakeLink": entry("Retake the test", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11", "Only while a retake is available."),
   "where.goalLabel": entry("Goal", "where", PLACED, "v11"),
   "where.goal": entry("[G]", "where", PLACED, "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12)."),
-  "where.goalBehind": entry("Master [W], then catch up in [S], [child]'s school grade.", "where", at(["behind"]), "v11"),
-  "where.goalAt": entry("Master [W], then start [next].", "where", at(["at"]), "v11"),
-  "where.goalAhead": entry("Master [W], then keep going into [next].", "where", at(["ahead"]), "v11"),
-  "where.goalMonths": entry("In about [months], at [child]'s own pace.", "where", PLACED, "v11", "M is 6 or less."),
-  "where.goalPace": entry("At [child]'s own pace.", "where", PLACED, "spec", "M is above 6, or planning failed."),
+  "where.goalMonths": entry("In about [months], [child] can master [W] and move on to [G].", "where", PLACED, "spec", "The one goal line, Cedric's wording (2026-12-05). M is 6 or less. [G] as the big goal label."),
+  "where.goalPace": entry("At their own pace, [child] can master [W] and move on to [G].", "where", PLACED, "spec", "The one goal line, Cedric's wording (2026-12-05). M is above 6, or unknown (planning failed)."),
   "where.clearLevel": entry("Top level", "where", CLEAR, "v11"),
   "where.clearLine": entry("[child] passed the test's highest level ([W] work).", "where", CLEAR, "v11", "[W] reads Calc 2, or Grade 12 until the Calc questions exist.", "both"),
 
   // 2. What the test found
   "found.title": entry("What the test found", "found", REPORT, "v11"),
-  "found.strong": entry("Strong at", "found", REPORT, "v11"),
-  "found.work": entry("Needs work", "found", REPORT, "v11"),
+  "found.strong": entry("[child]'s strengths", "found", REPORT, "spec", "Column heading, with no topic count (Cedric, 2026-12-05)."),
+  "found.work": entry("What [child] needs to work on", "found", REPORT, "spec", "Column heading, with no topic count (Cedric, 2026-12-05)."),
   "found.addition": entry("Addition facts", "found", REPORT, "v11"),
   "found.subtraction": entry("Subtraction facts", "found", REPORT, "v11"),
   "found.multiplication": entry("Multiplication facts", "found", REPORT, "v11"),
@@ -187,30 +189,27 @@ export const WORDING = {
   "found.emptyWork": entry("Nothing the test checked needs work.", "found", REPORT, "v11"),
 
   // 3. Where [child] can get to
-  "reach.title": entry("Where [child] can get to", "reach", PLACED, "v11"),
-  "reach.head": entry("In about [months], [child] can master [W] and start [next].", "reach", at(["at", "ahead"]), "v11", "M is 6 or less."),
-  "reach.headBehind": entry("In about [months], [child] can master [W] and start [S], [child]'s school grade.", "reach", at(["behind"]), "v11", "M is 6 or less."),
-  "reach.headPace": entry("[child] can master [W] and start [next], at [child]'s own pace.", "reach", at(["at", "ahead"]), "spec", "M is above 6, or planning failed."),
-  "reach.headPaceBehind": entry("[child] can master [W] and start [S], [child]'s school grade, at [child]'s own pace.", "reach", at(["behind"]), "new", "Behind, M is above 6, or planning failed."),
-  "reach.steps": entry("In [steps].", "reach", PLACED, "spec", "Hidden when planning failed."),
-  "reach.startsHere": entry("[child] starts here", "reach", PLACED, "v11"),
-  "reach.goal": entry("Goal", "reach", PLACED, "v11"),
-  "reach.schoolGrade": entry("[child]'s school grade", "reach", PLACED, "v11"),
-  "reach.aheadOfSchool": entry("Ahead of school grade", "reach", PLACED, "v11"),
-  "reach.then": entry("Keep getting ahead, at [child]'s own pace.", "reach", at(["at", "ahead"]), "v11"),
-  "reach.thenBehind": entry("Then keep going through [afterS], at [child]'s own pace.", "reach", at(["behind"]), "v11"),
-  "reach.stepMeta": entry("[W] · [topics]", "reach", PLACED, "v11"),
-  "reach.workbookStart": entry("Workbook 1 starts with [start], topic [i] of [N] in [W].", "reach", { ...PLACED, start: ["new"] }, "v11", "The start line in the email too.", "both"),
-  "reach.workbookStill": entry("Workbook 1 still starts with [start].", "reach", { ...PLACED, start: ["written"] }, "spec", "A start was already written. The start line in the email too.", "both"),
-  "reach.workbookBelow": entry("That's [L] work, to make sure the basics are solid.", "reach", { ...PLACED, start: ["new"] }, "spec", "Only when the start is this attempt's and below the working level."),
-  "reach.seeEvery": entry("See every topic", "reach", PLACED, "v11"),
-  "reach.hideEvery": entry("Hide the topics", "reach", PLACED, "v11"),
-  "reach.restOf": entry("Rest of [W]", "reach", PLACED, "v11"),
-  "reach.restSteps": entry("Steps 1 to [n], up to the goal", "reach", PLACED, "v11"),
-  "reach.afterGoal": entry("After the goal: [next]", "reach", PLACED, "v11"),
-  "reach.topicCount": entry("[topics]", "reach", PLACED, "v11"),
-  "reach.nextLevel": entry("Then on to the next level", "reach", PLACED, "spec", "A level with no live snapshot ends the list."),
-  "reach.curriculum": entry("See the full curriculum →", "reach", PLACED, "v11"),
+  "reach.title": entry("Where [child] can get to", "reach", ROAD, "v11"),
+  "reach.head": entry("[child]'s road to [G]: [topics].", "reach", ROAD, "spec", "Cedric's wording (2026-12-05). [G] as the goal; [topics]: the topics the steps cover (the ones counted for M). Hidden when planning failed."),
+  "reach.steps": entry("In [steps].", "reach", ROAD, "spec", "Hidden when planning failed."),
+  "reach.startsHere": entry("[child] starts here", "reach", ROAD, "v11"),
+  "reach.goal": entry("Goal", "reach", ROAD, "v11"),
+  "reach.schoolGrade": entry("[child]'s school grade", "reach", ROAD, "v11"),
+  "reach.aheadOfSchool": entry("Ahead of school grade", "reach", ROAD, "v11"),
+  "reach.then": entry("Keep getting ahead, at [child]'s own pace.", "reach", at(["at", "ahead"], ROAD), "v11"),
+  "reach.thenBehind": entry("Then keep going through [afterS], at [child]'s own pace.", "reach", at(["behind"], ROAD), "v11"),
+  "reach.stepMeta": entry("[W] · [topics]", "reach", ROAD, "v11"),
+  "reach.workbookStart": entry("Workbook 1 starts with [start], topic [i] of [N] in [W].", "reach", { ...ROAD, start: ["new"] }, "v11", "The start line in the email too.", "both"),
+  "reach.workbookStill": entry("Workbook 1 still starts with [start].", "reach", { ...ROAD, start: ["written"] }, "spec", "A start was already written. The start line in the email too.", "both"),
+  "reach.workbookBelow": entry("That's [L] work, to make sure the basics are solid.", "reach", { ...ROAD, start: ["new"] }, "spec", "Only when the start is this attempt's and below the working level."),
+  "reach.seeEvery": entry("See every topic", "reach", ROAD, "v11"),
+  "reach.hideEvery": entry("Hide the topics", "reach", ROAD, "v11"),
+  "reach.restOf": entry("Rest of [W]", "reach", ROAD, "v11"),
+  "reach.restSteps": entry("Steps 1 to [n], up to the goal", "reach", ROAD, "v11"),
+  "reach.afterGoal": entry("After the goal: [next]", "reach", ROAD, "v11"),
+  "reach.topicCount": entry("[topics]", "reach", ROAD, "v11"),
+  "reach.nextLevel": entry("Then on to the next level", "reach", ROAD, "spec", "A level with no live snapshot ends the list."),
+  "reach.curriculum": entry("See the full curriculum →", "reach", ROAD, "v11"),
 
   // 4. Next step
   "next.band": entry("Next step", "next", REPORT, "v11"),
@@ -280,7 +279,7 @@ export const WORDING = {
   "email.strength": entry("Strong at [strength]: every question right.", "email", { status: MEASURED, rush: ["none"] }, "spec", "One strength, if any.", "email"),
   "email.button": entry("See [child]'s report", "email", [{ status: MEASURED, rush: ["none"], start: ["new", "written"] }, { ...CLEAR, rush: ["none"] }], "spec", "The main button; in the Clear email, a secondary link under 'Book a call'.", "email"),
   "email.buttonPlain": entry("See the report", "email", [CARD, { status: MEASURED, rush: ["none"], start: ["hasPlan"] }], "spec", "Already has a plan: the main button. Rushed: a link under the retake button.", "email"),
-  "email.dashboard": entry("Continue in [child]'s dashboard", "email", { ...CLEAR, rush: ["none"], start: ["hasPlan"] }, "spec", "Clear, only when a v2 book exists: a link under 'See [child]'s report'.", "email"),
+  "email.dashboard": entry("Continue in [child]'s dashboard", "email", { ...CLEAR, rush: ["none"], start: ["hasPlan"] }, "spec", "Clear, only when a v2 book exists (not v1 books, a v1 card or a plan alone): a link under 'See [child]'s report'.", "email"),
   "email.callLine": entry("Want to go over the results? Book a free call with our founders: [callLink]", "email", { status: MEASURED, rush: ["none"], start: ["new", "written"] }, "spec", "The email's one call line. Not when the child already has a plan.", "email"),
   "email.reason": entry("You asked for [child]'s free math placement report on Unica Learning.", "email", EVERY, "new", undefined, "email"),
 } as const satisfies Record<string, WordingEntry>;
@@ -313,7 +312,7 @@ export const EMAIL_ORDER = [
   "email.subject", "email.subjectRushed",
   "email.greeting", "email.greetingNoName",
   "email.headline",
-  "where.behind", "where.at", "where.ahead",
+  "where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc",
   "where.clearLine",
   "rushed.body",
   "email.strength",
@@ -341,15 +340,24 @@ export interface EmailActions {
   readonly links: readonly WordingKey[];
 }
 
+/** What the email's actions depend on beyond the state. */
+export interface EmailFacts {
+  /** The test's one finished retake is still unused (spec "Rushed and retake"). */
+  readonly retakeAvailable: boolean;
+  /** The child has a v2 book. A pending v1 card, v1 books or a plan alone is not one. */
+  readonly v2Book: boolean;
+}
+
 /**
  * The email's main button and links (spec "Email"), or null for a state that sends no email. Rushed: "Retake the test",
- * then "See the report". Clear: "Book a call", then "See [child]'s report" (and the dashboard when a v2 book exists).
- * Already has a plan: "See the report", with no Workbook 1 line and no call line. Otherwise "See [child]'s report".
+ * then "See the report"; with no retake left, "See the report" alone. Clear: "Book a call", then "See [child]'s report",
+ * and the dashboard only when a v2 book exists. Already has a plan: "See the report", with no Workbook 1 line and no
+ * call line. Otherwise "See [child]'s report".
  */
-export function emailActions(state: ReportState): EmailActions | null {
+export function emailActions(state: ReportState, facts: EmailFacts): EmailActions | null {
   if (state.rush === "seenAnyway") return null;
-  if (state.rush === "rushed") return { button: "rushed.retake", links: ["email.buttonPlain"] };
-  if (state.status === "clear") return { button: "next.clearButton", links: state.start === "hasPlan" ? ["email.button", "email.dashboard"] : ["email.button"] };
+  if (state.rush === "rushed") return facts.retakeAvailable ? { button: "rushed.retake", links: ["email.buttonPlain"] } : { button: "email.buttonPlain", links: [] };
+  if (state.status === "clear") return { button: "next.clearButton", links: state.start === "hasPlan" && facts.v2Book ? ["email.button", "email.dashboard"] : ["email.button"] };
   if (state.start === "hasPlan") return { button: "email.buttonPlain", links: [] };
   return { button: "email.button", links: [] };
 }

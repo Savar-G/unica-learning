@@ -5,6 +5,9 @@
 // child's school grade in the region's words ("Grade 7", "Secondary 3"; never Calc), and the goal, which is either.
 import { PLACEHOLDER_PREFIX, type TopicName } from "./topic-names";
 
+/** The one way the topic-name seam writes a placeholder: "[Placeholder topic name: Level 6, topic 4]". */
+const PLACEHOLDER_LABEL = /^\[Placeholder topic name: [^[\]{}]+\]$/;
+
 /** What each slot holds, and how the review page explains it. */
 export const SLOT_TYPES = {
   child: { type: "name", about: "The child's first name." },
@@ -28,10 +31,11 @@ export const SLOT_TYPES = {
   r: { type: "count", about: "Questions right." },
   a: { type: "count", about: "Questions asked, at least 1." },
   count: { type: "count", about: "A whole number." },
+  k: { type: "gradesAhead", about: "How many grades the working level is ahead of the school grade, 2 or more (1 has its own line)." },
   by: { type: "byList", about: "The times-table numbers with wrong answers: \"8 and by 9\"." },
   wrote: { type: "answer", about: "What the child wrote, as the question shows it." },
   start: { type: "topic", about: "The topic name Workbook 1 starts with (or the test's start topic)." },
-  strength: { type: "topic", about: "A row's name from \"Strong at\"." },
+  strength: { type: "topic", about: "A row's name from \"[child]'s strengths\"." },
   gaps: { type: "topics", about: "The gap topics, one or two, joined with \"and\"." },
   weak: { type: "topics", about: "The weak topics the gaps explain, one or two." },
   planLink: { type: "link", about: "The plan link printed on paper: \"unicalearning.com/…\"." },
@@ -55,6 +59,7 @@ interface SlotValueByType {
   steps: number;
   topicCount: number;
   count: number;
+  gradesAhead: number;
   byList: readonly number[];
   answer: string;
   topic: TopicName;
@@ -69,8 +74,14 @@ export type SlotNamesIn<S extends string> = S extends `${string}[${infer N}]${in
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
-const isLine = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.trim().length <= max && !/[\n\r]/.test(v);
+/** A template's own slot ("[child]") or a raw token ("{topic}", "{{ name }}"): a value holding one was never filled. */
+const RAW_TOKEN = /[{}]|\[[A-Za-z]+\]/;
+/** One line of words: no line break, tab or other control character, and no unfilled token. */
+const isLine = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.trim() !== "" && v.trim().length <= max && !/[\u0000-\u001f\u007f]/.test(v) && !RAW_TOKEN.test(v);
 const isTopic = (v: unknown): v is TopicName => typeof v === "object" && v !== null && (v as TopicName).kind === "topic-name" && isLine((v as TopicName).label, 120);
+/** An array with no holes: `Array(1)` has a length but no value, and `every` would skip it. */
+const isDense = (v: unknown): v is readonly unknown[] => Array.isArray(v) && Array.from({ length: v.length }, (_, i) => Object.hasOwn(v, i)).every(Boolean);
 
 const WORK_GRADE = /^(Grade (?:[1-9]|1[0-2])|Calc [12])$/;
 const SCHOOL_GRADE = /^(Kindergarten|Grade (?:[1-9]|1[0-2])|Secondary [1-5])$/;
@@ -115,11 +126,12 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
     case "steps": return isCount(value) && value >= 1 && value <= 3 ? plural(value, "step", "steps") : null;
     case "topicCount": return isCount(value) && value >= 1 ? plural(value, "topic", "topics") : null;
     case "count": return isCount(value) ? String(value) : null;
-    case "byList": return Array.isArray(value) && value.length >= 1 && value.length <= 12 && value.every((n) => isCount(n) && n >= 1 && n <= 12) && new Set(value).size === value.length ? byWords(value) : null;
+    case "gradesAhead": return isCount(value) && value >= 2 && value <= 13 ? String(value) : null;
+    case "byList": return isDense(value) && value.length >= 1 && value.length <= 12 && value.every((n) => isCount(n) && n >= 1 && n <= 12) && new Set(value).size === value.length ? byWords(value as readonly number[]) : null;
     case "answer": return isLine(value, 40) ? value.trim() : null;
     case "topic": return isTopic(value) ? (atStart ? value.label.trim() : midSentence(value)) : null;
     case "topics": {
-      if (!Array.isArray(value) || value.length < 1 || value.length > 2 || !value.every(isTopic)) return null;
+      if (!isDense(value) || value.length < 1 || value.length > 2 || !value.every(isTopic)) return null;
       return value.map((topic, i) => (atStart && i === 0 ? topic.label.trim() : midSentence(topic))).join(" and ");
     }
     case "link": return typeof value === "string" && LINK.test(value) ? value : null;
@@ -128,30 +140,47 @@ export function renderSlot(name: SlotName, value: unknown, atStart: boolean): st
 
 /**
  * The copy rules a slot's words are exempt from (./copy-rules.ts); every other slot keeps them all. The test date and
- * the copyright year are the only dates allowed. What the child wrote may be a fraction ("2/10"); a topic name may
- * not, as "12/05" reads as a date. A name may read like a month or be "Maya" ("June", "April"). A link is an address,
- * not words.
+ * the copyright year are the only dates allowed. What the child wrote may be a bare fraction ("2/10", "12/05"), never a
+ * fraction inside other words ("Review on 12/05"); a topic name may not hold one, as "12/05" reads as a date. A name may
+ * read like a month or be "Maya" ("June", "April"), but holds no digit ("June 5, 2026" is a date). A link is an
+ * address, not words.
  */
-export const COPY_RULE_EXEMPTIONS: Readonly<Partial<Record<SlotName, readonly string[] | "all">>> = {
-  testDate: ["no-dates"],
-  year: ["no-dates"],
-  wrote: ["no-short-dates"],
-  child: ["no-dates", "maya-named"],
-  parent: ["no-dates", "maya-named"],
+type Exemption = { rule: string; when?: (words: string) => boolean };
+const BARE_FRACTION = /^-?\d{1,4}\s*\/\s*\d{1,4}$/;
+const NO_DIGIT = (words: string) => !/\d/.test(words);
+export const COPY_RULE_EXEMPTIONS: Readonly<Partial<Record<SlotName, readonly Exemption[] | "all">>> = {
+  testDate: [{ rule: "no-dates" }],
+  year: [{ rule: "no-dates" }],
+  wrote: [{ rule: "no-short-dates", when: (words) => BARE_FRACTION.test(words.trim()) }],
+  child: [{ rule: "no-dates", when: NO_DIGIT }, { rule: "maya-named" }],
+  parent: [{ rule: "no-dates", when: NO_DIGIT }, { rule: "maya-named" }],
   planLink: "all",
   callLink: "all",
 };
 
 /** Whether a slot's words are exempt from the copy rule `ruleId`. */
-export function exemptFromRule(name: SlotName, ruleId: string): boolean {
+export function exemptFromRule(name: SlotName, ruleId: string, words: string): boolean {
   const exempt = COPY_RULE_EXEMPTIONS[name];
-  return exempt === "all" || (exempt?.includes(ruleId) ?? false);
+  if (exempt === "all") return true;
+  const found = exempt?.find((e) => e.rule === ruleId);
+  return found !== undefined && (found.when?.(words) ?? true);
 }
 
-/** A placeholder topic name: flagged as one, or carrying the placeholder marker whatever its flag says. */
-const isPlaceholder = (v: unknown) => isTopic(v) && (v.placeholder || v.label.trim().includes(PLACEHOLDER_PREFIX));
-
-/** Whether a slot value is a placeholder topic name, or a list holding one (only test data ever has one). */
-export function holdsPlaceholder(value: unknown): boolean {
-  return isPlaceholder(value) || (Array.isArray(value) && value.some(isPlaceholder));
+/**
+ * Whether a slot value is a placeholder, and of which kind. "flagged": a topic name the seam marked, written exactly as
+ * the seam writes it; it may print only on test data off production. "forged": the placeholder marker anywhere else (a
+ * topic name not flagged, a flagged one written another way, a plain string such as a region, or a list holding one);
+ * it never prints. "none" otherwise.
+ */
+export function placeholderKind(value: unknown): "none" | "flagged" | "forged" {
+  const one = (v: unknown): "none" | "flagged" | "forged" => {
+    if (typeof v === "string") return v.includes(PLACEHOLDER_PREFIX) ? "forged" : "none";
+    if (!isTopic(v)) return "none";
+    const marked = v.label.includes(PLACEHOLDER_PREFIX);
+    if (v.placeholder === true) return PLACEHOLDER_LABEL.test(v.label) ? "flagged" : "forged";
+    return marked ? "forged" : "none";
+  };
+  if (!Array.isArray(value)) return one(value);
+  const kinds = Array.from({ length: value.length }, (_, i) => one(value[i]));
+  return kinds.includes("forged") ? "forged" : kinds.includes("flagged") ? "flagged" : "none";
 }
