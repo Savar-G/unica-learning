@@ -85,6 +85,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
+  "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "alg.substitute-exact": "replace the variable with the given value and evaluate the expression exactly",
   "int.expression": "evaluate an expression of signed numbers",

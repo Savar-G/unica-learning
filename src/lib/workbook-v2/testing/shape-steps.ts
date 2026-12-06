@@ -25,7 +25,7 @@ export interface WorkedQuestion {
 export interface StepProblem { check: "steps-end" | "steps-true" | "steps-marks" | "steps-reader"; detail: string }
 
 /** Whether the readback has printable text after normalizing the blank, fraction separator and math minus. */
-export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-")));
+export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-").replaceAll("√", "sqrt")));
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
@@ -57,6 +57,10 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "quadratic-factor") {
     return steps.length === 2 && steps.every(step => step.marks.length === 0)
       ? null : "show the factorization and its roots";
+  }
+  if (working === "common-base") {
+    return steps.length === 4 && steps.every(step => step.marks.length === 0)
+      ? null : "show the common base, the equal exponents and the solution";
   }
   if (working === "pythagoras") {
     const length = Number(answer.parts[0].value);
@@ -123,7 +127,8 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
   const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
-  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
+  // Common-base working is checked against the independent power table in its registration.
+  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
