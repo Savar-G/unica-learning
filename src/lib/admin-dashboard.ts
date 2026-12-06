@@ -177,6 +177,7 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   plan_start: { label: "Plan start email", subject: "Welcome to Unica Learning: how {child}'s free month works", to: "Parent", trigger: "You started the plan after the first workbook arrived" },
   referral_reward: { label: "Referral reward email", subject: "You earned a referral reward", to: "Parent", trigger: "A family the parent referred paid its first month" },
   assessment_v2_resume_link: { label: "Finish-later test link", subject: "Finish the math test later", to: "Parent", trigger: "A visitor pressed \"Email me a link to finish later\" in the new test (no copy or address kept)" },
+  assessment_v2_report: { label: "Placement report email", subject: "{child}'s placement report", to: "Parent", trigger: "A parent finished the parent questions after the new test (holds a link to save the test: no copy or address kept)" },
   workbook_welcome: { label: "Workbook welcome", subject: "Your first workbook with Unica Learning", to: "Parent", trigger: "Card saved: the first workbook is being made" },
   workbook_ready: { label: "Workbook ready", subject: "{child}'s workbook is ready", to: "Parent", trigger: "A workbook is ready to go out" },
   workbook_dispatch: { label: "Workbook on its way", subject: "{child}'s workbook is on its way", to: "Parent", trigger: "You marked a workbook as sent" },

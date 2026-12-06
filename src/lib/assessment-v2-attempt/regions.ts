@@ -59,3 +59,14 @@ export function legacyProvinceForRegion(region: Region): CurriculumId {
   if (region.country !== "CA") return "other";
   return LEGACY_PROVINCES.find((p) => p === region.subdivision) ?? "other";
 }
+
+/** The three children columns a region sets: its country and subdivision, and the v1 province of that region. */
+export interface RegionColumns { country: RegionCountry; subdivision: string; province: CurriculumId }
+
+/**
+ * What every write of a child's region stores (UNI-346): the v2 claim, Add child and the region route. The three
+ * columns always come from one region, so children.province (what v1 tests and v1 reports read) never names another
+ * province than children.country and children.subdivision.
+ */
+export const regionColumns = (region: Region): RegionColumns =>
+  ({ country: region.country, subdivision: region.subdivision, province: legacyProvinceForRegion(region) });
