@@ -53,7 +53,7 @@ export function approvalProblems(rows: LevelRows, reviews: readonly ReviewRow[])
     const all = byItem.get(itemKey(item.kind, item.key)) ?? [];
     const latest = all.find((r) => r.revision === item.revision);
     if (latest?.decision === "approved") return [];
-    if (latest) return [`${name} (revision ${item.revision}) was rejected by ${latest.reviewer}: fix it, then approve revision ${item.revision}.`];
+    if (latest) return [`${name} (revision ${item.revision}) ${latest.decision === "rejected" ? "was rejected" : "needs changes, asked"} by ${latest.reviewer}: fix it, then approve revision ${item.revision}.`];
     const older = all.find((r) => r.revision < item.revision && r.decision === "approved");
     if (older) return [`${name} was approved at revision ${older.revision} and changed to revision ${item.revision} since: approve revision ${item.revision}.`];
     return [`${name} (revision ${item.revision}) is not approved.`];
@@ -67,7 +67,7 @@ export function approvalProblems(rows: LevelRows, reviews: readonly ReviewRow[])
  */
 export async function reviewItem(store: BankStore, review: NewReview): Promise<ReviewResult> {
   if (!(REVIEW_KINDS as readonly string[]).includes(review.item_kind)) return { ok: false, problem: `"${review.item_kind}" is not a kind of item that is reviewed.` };
-  if (!(REVIEW_DECISIONS as readonly string[]).includes(review.decision)) return { ok: false, problem: `A review is "approved" or "rejected", not "${review.decision}".` };
+  if (!(REVIEW_DECISIONS as readonly string[]).includes(review.decision)) return { ok: false, problem: `A review is "approved", "changes_requested" or "rejected", not "${review.decision}".` };
   if (!ITEM_KEY.test(review.item_key)) return { ok: false, problem: `"${review.item_key}" is not the id of an item.` };
   const reviewer = review.reviewer.trim();
   if (reviewer.length === 0 || reviewer.length > 200) return { ok: false, problem: "A review names its reviewer, in 1 to 200 characters." };

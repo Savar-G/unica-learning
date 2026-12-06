@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({}));
 const { claimAttemptV2 } = await import("./claim");
 const { memoryClaimV2Store } = await import("./claim-store");
 const { memoryAssessmentV2Store } = await import("./memory-store");
-const { readAttempt } = await import("./service");
+const { readAttempt, submitAttemptAnswer } = await import("./service");
 const { settleAttemptStart } = await import("./start");
 const { generateAttemptToken, hashAttemptToken } = await import("./token");
 type AttemptV2Row = import("./types").AttemptV2Row;
@@ -97,6 +97,31 @@ describe("a parent's own finished test", () => {
     fail = false;
     await read(id, { parentId: PARENT });
     expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+  });
+
+  it("settles a failed start write when the parent repeats the saved final answer", async () => {
+    const childId = crypto.randomUUID();
+    const { id } = seed(PLACED, { parentId: PARENT, childId });
+    const answer = {
+      position: 0, levelId: LEVEL, topicId: "3-7", questionId: "last-question", boxes: ["3"], right: true,
+      timeMs: 4000, awayCount: 0, awayMs: 0, answeredAt: new Date(T0).toISOString(),
+    };
+    attempts.answers.set(id, [answer]);
+    const submit = () => submitAttemptAnswer({
+      attemptId: id, parentId: PARENT, questionId: answer.questionId, boxes: answer.boxes, timeMs: answer.timeMs,
+      store: attempts, bankStore: memoryBankStore(), now: () => T0, start: { store: startStore() },
+    });
+
+    fail = true;
+    expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(await db.decision(id)).toBeNull();
+    fail = false;
+    expect(await submit()).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+    expect(await submit()).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(commits).toBe(2);
+    expect((await attempts.readAttempt(id))?.answers).toEqual([answer]);
+    expect(db.rows).toHaveLength(1);
   });
 
   it("reports a refused start (no live snapshot) and decides nothing", async () => {
