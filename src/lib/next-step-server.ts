@@ -20,6 +20,7 @@ import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import { supabaseV2ChildReader } from "@/lib/assessment-v2-report/child-reader";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 
@@ -156,6 +157,10 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   }
   const option = REPORT_PLANS.find((p) => p.plan === plan);
   if (!option || (report.v2 && plan !== "one")) return fail("invalid", 400);
+  const eventKey = report.v2 ? await reportEventKey(admin, parentId, report.id) : null;
+  const planFailed = () => {
+    if (eventKey) after(async () => { await recordReportEvent(admin, parentId, eventKey, "report_plan_failed"); });
+  };
 
   // A saved card stays on the plan it was saved for, and a second card is never asked for. Stripe is the record: a
   // card saved without a visit to /thank-you is found there, before this click changes the plan. When the site cannot
@@ -166,7 +171,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     if (report.v2) {
       // Claim a save only when this read confirms it. Anything else is retryable and claims nothing.
       const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
-      if (!decision) return fail("store_failed", 502);
+      if (!decision) { planFailed(); return fail("store_failed", 502); }
       if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
       if (decision.status !== "saved") return { ok: true, state: "unknown" };
     }
@@ -174,6 +179,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   }
   if (chosen.state === "unknown" || chosen.state === "absent") return { ok: true, state: "unknown" };
   if (chosen.state === "failed") {
+    planFailed();
     console.error("[next-step] card row save failed", report.child_id);
     return fail("store_failed", 502);
   }
@@ -194,6 +200,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     assessmentId: report.assessment_id,
     reportId: report.v2 ? null : report.id,
     v2AttemptId: report.v2 ? report.id : null,
+    ...(eventKey && { reportEventKey: eventKey }),
     customerId: row.stripe_customer_id,
     origin,
     cancelPath: `${reportPath(report.id)}?card=cancelled#rpt-next`,
@@ -201,6 +208,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   const alert = (reason: string) => after(() => alertSavar(cardAlert(setup, report, option, src, reason, origin), { kind: "card_link_alert", parentId, childId: report.child_id }));
 
   if (!s) {
+    planFailed();
     alert("STRIPE_SECRET_KEY is not set");
     return { ok: true, state: "later" };
   }
@@ -213,6 +221,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     }
     const session = await reportCardCheckout(s, customer, setup);
     if (!session.url) {
+      planFailed();
       alert("Stripe returned no Checkout page");
       return { ok: true, state: "later" };
     }
@@ -224,7 +233,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     } catch (e) {
       // The database answered and refused, so the link was never issued. Close it and settle with a retryable error.
       // A lost answer is uncertain: the fence stays.
-      if (e instanceof ReportCheckoutRefused && await closeUnissued(s, session.id)) return fail("store_failed", 502);
+      if (e instanceof ReportCheckoutRefused && await closeUnissued(s, session.id)) { planFailed(); return fail("store_failed", 502); }
       throw e;
     }
     if (registered.status !== "eligible") {
@@ -236,6 +245,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     }
     return { ok: true, state: "stripe", cardUrl: session.url };
   } catch (e) {
+    planFailed();
     const message = e instanceof Error ? e.message : String(e);
     console.error("[next-step] stripe failed", row.id, message);
     alert(`Stripe failed: ${message.slice(0, 200)}`);

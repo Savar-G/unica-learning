@@ -56,6 +56,7 @@ export interface LoadedV2Report {
   purchase: V2Purchase;
   province: string | null;
   regionKnown: boolean;
+  missingText?: true;
   planning?: ReportPlanning;
   card?: ReportCardView;
 }
@@ -152,6 +153,10 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     && pins.some(({ levelId, levelName }) => levelId === attempt.result?.workingLevel && levelName === String(attempt.grade));
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
+  const shownTopics = attempt.result.status !== "clear" && attempt.result.start
+    ? [attempt.result.start, ...attempt.result.gapTopics.flatMap((gap) => gap.source === "hole" ? [gap] : [gap, gap.explains])]
+    : [];
+  const missingText = shownTopics.some((topic) => !topicTitles[topic.topicId]?.trim());
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -195,7 +200,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned, ...(missingText && { missingText: true }) } };
 }
 
 /** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */

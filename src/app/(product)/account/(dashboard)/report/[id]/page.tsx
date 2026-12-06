@@ -1,6 +1,7 @@
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
@@ -22,6 +23,8 @@ import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -122,13 +125,39 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
+  let next = null;
+  if (v2.status === "found") {
+    const { report } = v2;
+    // The redesigned card carries its own next step, so only the older card reads the plan offer and checkout status.
+    const [card, key] = await Promise.all([
+      report.card ? null : v2CardStep(db, parent, report, ctx),
+      admin ? reportEventKey(admin, parent, id) : null,
+    ]);
+    const booking = safeBookingUrl(BOOKING_URL);
+    const call = !report.card && booking && ((report.regionKnown && card) || report.view.status === "clear")
+      ? <a href={key ? `/r/call?key=${key}` : booking} target="_blank" rel="noreferrer">Book a call</a>
+      : null;
+    next = (card || call) ? <>{card}{call && <p>{call}</p>}</> : null;
+
+    // Record only the full results. The rushed retake offer (UNI-372) belongs
+    // before this point. Next may request the report even before a real visit.
+    if (admin && key) {
+      const request = await headers();
+      const prefetch = request.get("next-router-prefetch") === "1"
+        || request.get("purpose") === "prefetch" || request.get("sec-purpose")?.includes("prefetch");
+      if (!prefetch) after(async () => {
+        await recordReportEvent(admin, parent, key, "report_viewed");
+        if (report.missingText) await recordReportEvent(admin, parent, key, "report_text_missing");
+      });
+    }
+  }
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {v2.status === "found"
         ? v2.report.card
           ? <PlacementReportCard view={v2.report.card} />
-          : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
+          : <V2ReportCard view={v2.report.view} next={next} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
