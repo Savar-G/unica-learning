@@ -100,6 +100,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "geometry.right-triangle": "find a missing leg or hypotenuse using right or similar triangles",
   "geometry.triangle-distance": "find a distance using perpendicular lengths, coordinates or a line intersection",
   "inequality.linear": "solve a linear inequality",
+  "inequality.greatest-integer": "find the greatest integer below a strict nonintegral linear bound",
   "inequality.intersection": "find the values satisfying both bounds",
   "root.combine": "combine products and sums of square roots",
   "quadratic.square-term": "find the constant that completes a perfect square",

@@ -29,6 +29,7 @@ import { fracMulRegistration } from "./registrations/frac-mul";
 import { fracMulFractionWholeMixedRegistration } from "./registrations/frac-mul-fraction-whole-mixed";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
+import { inequalityGreatestIntegerRegistration } from "./registrations/inequality-greatest-integer";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
 import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
@@ -195,6 +196,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   squareTermFacts,
   combineRadicalsFacts,
   linearInequalityFacts,
+  inequalityGreatestIntegerRegistration,
   inequalityIntersectionFacts,
   solidDistanceFacts,
   rightTriangleFacts,
