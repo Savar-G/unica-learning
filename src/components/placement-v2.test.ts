@@ -3,7 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resume-client";
-import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
+import type { RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
+import { FACTS_READ_BACKOFF_MS, type ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
 import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
@@ -30,7 +31,21 @@ let calls: Call[];
 /** The server's next answers to an answer, in order; with none left, the next question of `forms`. */
 let answers: ((call: Call) => Promise<Response> | Response)[];
 let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
+let factsReplies: ((call: Call) => Promise<Response> | Response)[];
 let forms: Form[];
+const FACTS_URL = `/api/assessment-v2/attempts/${ID}/facts`;
+const FACTS_LIMIT = 120_000;
+const stoppedFacts = { status: "ended", seconds: 120, elapsedMs: FACTS_LIMIT, answered: 0, endedBy: "time" };
+const facts = [
+  { id: "f0-2p6", a: 2, op: "+", b: 6 },
+  { id: "f1-3x7", a: 3, op: "×", b: 7 },
+  { id: "f2-3p8", a: 3, op: "+", b: 8 },
+] satisfies RunningFactsV2View["facts"];
+
+const runningFacts = (position = 0, elapsedMs = 0): RunningFactsV2View => ({
+  status: "running", seconds: 120, elapsedMs, remainingMs: FACTS_LIMIT - elapsedMs, answered: position,
+  answerToken: `answer-token-${position}`, facts: facts.slice(position),
+});
 
 /** Question n of a test whose question forms are `forms`. */
 const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n - 1).filter(isTwoBox).length);
@@ -39,11 +54,13 @@ function server() {
   calls = [];
   answers = [];
   reads = [];
+  factsReplies = [];
   forms = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     const call: Call = { url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : null, auth: (init.headers as Record<string, string>)?.Authorization ?? null, signal: init.signal };
     calls.push(call);
     if (url === "/api/assessment-v2/attempts") return json({ ...nth(1), token: TOKEN }, 201);
+    if (url.startsWith(FACTS_URL)) return factsReplies.shift()?.(call) ?? json(stoppedFacts);
     if (url.endsWith("/answers")) {
       const next = answers.shift();
       if (next) return next(call);
@@ -51,7 +68,7 @@ function server() {
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
     const read = reads.shift();
-    return typeof read === "function" ? read(call) : json(read);
+    return typeof read === "function" ? read(call) : json(read ?? nth(1));
   }));
 }
 
@@ -83,18 +100,24 @@ const keydown = async (key: string, target: HTMLElement = document.body) => {
 const submit = () => button(/Submit/);
 const prompt = () => host.querySelector(".pv2-question")?.textContent;
 const boxValues = () => [...host.querySelectorAll(".pv2-box")].map((b) => b.textContent);
-const answerCalls = () => calls.filter((c) => c.url.endsWith("/answers"));
+const answerCalls = () => calls.filter((c) => c.url === `/api/assessment-v2/attempts/${ID}/answers`);
+const factsCalls = () => calls.filter((c) => c.url.startsWith(FACTS_URL));
 const resume = (opening: ResumeOpening, phone = false) => render({ mode: "resume", phone, opening });
 const activeBox = () => host.querySelector(".pv2-box.is-on")?.getAttribute("aria-label");
 const alertShown = () => host.querySelector('[role="alert"]')?.textContent ?? null;
 
-/** A new test through Start and Rules to its first question. */
-async function startTest({ phone = false, name = "Asha" } = {}) {
+/** A new test through Start and Rules to the warm-up. */
+async function startWarmup({ phone = false, name = "Asha" } = {}) {
   await render({ mode: "new", phone });
   await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, name);
   await click("5");
   await click(/^Continue/);
   await click(/I understand/);
+}
+
+async function startTest(options?: Parameters<typeof startWarmup>[0]) {
+  await startWarmup(options);
+  await click("Continue →");
 }
 
 beforeEach(() => {
@@ -129,7 +152,7 @@ describe("Start and Rules", () => {
     const steps = [...host.querySelectorAll(".pv2-steps li")].map((li) => [...li.querySelectorAll("strong, span:not(.pv2-num)")].map((n) => n.textContent));
     expect(steps).toEqual([["2-minute warm-up", "Quick facts like 7 × 8 to get started"], ["Adaptive math questions"], ["Parent placement report"]]);
     expect(text()).toContain("Best on a computer or tablet.");
-    expect(text()).not.toMatch(/Calm fact warm-up|\d+\s*minutes|\d+\s*min\b/);
+    expect(host.querySelector(".pv2-lead")?.textContent).not.toMatch(/Calm fact warm-up|\d+\s*minutes|\d+\s*min\b/);
   });
 
   it.each([
@@ -187,6 +210,181 @@ describe("Start and Rules", () => {
     await keydown("ArrowRight", button(last!));
     expect(checked()).toBe(first);
     expect((await keydown("a", button(first!))).defaultPrevented).toBe(false);
+  });
+});
+
+describe("the facts warm-up", () => {
+  const timer = () => host.querySelector('[role="timer"]');
+  const pad = () => host.querySelector('[data-part="answer-pad"]');
+  const fact = () => host.querySelector('[data-part="fact-prompt"]');
+  const tick = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+
+  it("has one warm-up pill with a ring and one inline fact on a phone", async () => {
+    factsReplies.push(() => json(runningFacts()));
+    await startWarmup({ phone: true });
+    expect([...host.querySelectorAll('header [class*="pill"]')]).toEqual([timer()]);
+    expect(timer()?.querySelector("svg circle")).toBeTruthy();
+    expect(timer()?.textContent).toBe("Warm-up · 2:00");
+    expect(host.querySelector(".pv2-eyebrow")?.textContent).toBe("Quick facts");
+    expect(host.querySelector(".pv2-facts-prompt")?.textContent).toBe("Answer as many as you can. Steady is better than fast.");
+    expect(host.querySelectorAll('[data-part="fact-prompt"]')).toHaveLength(1);
+    expect(fact()?.firstElementChild?.textContent).toBe("2 + 6 =");
+    await press("1", "2", "3", "4");
+    expect(fact()?.lastElementChild?.textContent).toBe("123");
+    expect(pad()?.querySelector('[aria-label="Decimal point"], [aria-label="Minus sign"]')).toBeNull();
+    expect(text()).not.toMatch(/keyboard|press enter/i);
+  });
+
+  it.each([["early", 17_500, "1:43"], ["time", FACTS_LIMIT, "0:00"]])(
+    "freezes at the server's %s stop, removes the pad after 180 ms, and offers Continue",
+    async (endedBy, elapsedMs, clock) => {
+      factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), () => json({ ...stoppedFacts, endedBy, elapsedMs }));
+      await startWarmup();
+      const promptClass = host.querySelector(".pv2-facts-prompt")?.className;
+      if (endedBy === "early") await click("End warm-up");
+      else await tick(1000);
+      expect(factsCalls().at(-1)).toMatchObject({ method: endedBy === "early" ? "POST" : "GET", url: endedBy === "early" ? `${FACTS_URL}/end` : FACTS_URL });
+      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      expect(host.querySelector(".pv2-check svg path")).toBeTruthy();
+      expect(document.activeElement?.textContent).toBe("Warm-up done.");
+      const donePrompt = host.querySelector(`.${promptClass}`);
+      expect(donePrompt?.textContent).toBe("Next come the placement questions. Take your time with each one.");
+      expect(pad()?.classList.contains("is-leaving")).toBe(true);
+      expect(pad()?.getAttribute("aria-hidden")).toBe("true");
+      expect(pad()?.querySelector("button:enabled")).toBeNull();
+      await keydown("7");
+      await keydown("Enter");
+      expect(factsCalls()).toHaveLength(2);
+      await tick(179);
+      expect(pad()).toBeTruthy();
+      await tick(1);
+      expect(pad()).toBeNull();
+      await tick(5_000);
+      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      await click("Continue →");
+      expect(prompt()).toBe("Question 1");
+    },
+  );
+
+  it("keeps the pad locked on a slow save and uses each new reply's answer token", async () => {
+    let release = () => {};
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => new Promise<Response>((resolve) => { release = () => resolve(json(runningFacts(1, 4500))); }),
+      () => json(runningFacts(2, 4700)),
+    );
+    await startWarmup();
+    await press("8");
+    await tick(500);
+    await click(/Submit/);
+    expect(factsCalls()[1]).toMatchObject({ url: `${FACTS_URL}/answers`, method: "POST", auth: `Bearer ${TOKEN}`, body: {
+      factId: facts[0].id, response: "8", browserMs: 500, answerToken: "answer-token-0",
+    } });
+    await press("9", "Delete");
+    await click(/Submit/);
+    await keydown("3");
+    await keydown("Enter");
+    await tick(4000);
+    expect(pad()?.querySelector("button:enabled")).toBeNull();
+    expect(fact()?.textContent).toBe("2 + 6 =8");
+    expect(factsCalls()).toHaveLength(2);
+    await act(async () => release());
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    await press("2", "1");
+    await tick(200);
+    await click(/Submit/);
+    expect(factsCalls()[2].body).toEqual({ factId: facts[1].id, response: "21", browserMs: 200, answerToken: "answer-token-1" });
+  });
+
+  it.each(["not_current_fact", "already_answered"])("recovers %s by reading the current fact and token once", async (error) => {
+    factsReplies.push(() => json(runningFacts()), () => json({ error }, 409), () => json(runningFacts(1, 5000)), () => json(runningFacts(2, 6000)));
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    await press("2", "1");
+    await click(/Submit/);
+    expect(factsCalls().at(-1)?.body).toMatchObject({ factId: facts[1].id, response: "21", answerToken: "answer-token-1" });
+  });
+
+  it.each(["step_ended", "step_full"])("recovers %s with the stored stop", async (error) => {
+    factsReplies.push(() => json(runningFacts()), () => json({ error }, 409), () => json(stoppedFacts));
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(factsCalls().at(-1)).toMatchObject({ method: "GET", url: FACTS_URL });
+    expect(text()).toContain("Warm-up done.");
+  });
+
+  it.each([
+    ["attempt_finished", 409, "Great job, Asha. You did it!"],
+    ["attempt_expired", 410, "This test has expired."],
+    ["facts_damaged", 500, "We couldn't open the warm-up."],
+  ])("gives %s a plain recovery", async (error, status, message) => {
+    factsReplies.push(() => json(runningFacts()), () => json({ error }, status));
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(text()).toContain(message);
+    expect(factsCalls()).toHaveLength(2);
+    if (error === "facts_damaged") {
+      await click("Continue →");
+      expect(prompt()).toBe("Question 1");
+    }
+  });
+
+  it("backs off once on a busy timeout read and waits for the child after a second busy reply", async () => {
+    const busy = () => json({ error: "busy" }, 503);
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), busy, busy, () => json(stoppedFacts));
+    await startWarmup();
+    await tick(1000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
+    await tick(FACTS_READ_BACKOFF_MS - 1);
+    expect(factsCalls()).toHaveLength(2);
+    await tick(1);
+    expect(factsCalls()).toHaveLength(3);
+    expect(alertShown()).toContain("Try again");
+    await tick(60_000);
+    expect(factsCalls()).toHaveLength(3);
+    expect(pad()).toBeNull();
+    await click("Try again →");
+    expect(text()).toContain("Warm-up done.");
+  });
+
+  it("reloads into the current fact and remaining time from GET with this tab's attempt token", async () => {
+    factsReplies.push(() => json(runningFacts()));
+    await startWarmup();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    reads.push(asking(1));
+    factsReplies.push(() => json(runningFacts(1, 51_000)));
+    await resume({ kind: "tab", attemptId: ID });
+    expect(factsCalls().map(({ method, auth }) => [method, auth])).toEqual([["POST", `Bearer ${TOKEN}`], ["GET", `Bearer ${TOKEN}`]]);
+    expect(timer()?.textContent).toBe("Warm-up · 1:09");
+    expect(fact()?.textContent).toBe("3 × 7 =");
+  });
+
+  it("closes the pad at zero and lets an in-flight answer finish inside the server's late margin", async () => {
+    let release = () => {};
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)),
+      () => new Promise<Response>((resolve) => { release = () => resolve(json({ ...stoppedFacts, answered: 1 })); }));
+    await startWarmup();
+    await press("8");
+    await tick(900);
+    await click(/Submit/);
+    await tick(100);
+    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(pad()?.querySelector("button:enabled")).toBeNull();
+    await tick(180);
+    expect(pad()).toBeNull();
+    expect(text()).toContain("Finishing the warm-up");
+    expect(buttons()).toHaveLength(0);
+    await act(async () => release());
+    expect(text()).toContain("Warm-up done.");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST"]);
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
   });
 });
 
@@ -386,7 +584,7 @@ describe("saving an answer (S1)", () => {
     expect(alertShown()).toBeNull();
     await act(async () => vi.advanceTimersByTime(1_000));
     expect(alertShown()).toBe(SAVE_FAILED);
-    expect(calls.map((c) => `${c.method} ${c.url.replace(/.*attempts/, "")}`)).toEqual(["POST ", `POST /${ID}/answers`, `GET /${ID}`]);
+    expect(calls.slice(-2).map((c) => `${c.method} ${c.url.replace(/.*attempts/, "")}`)).toEqual([`POST /${ID}/answers`, `GET /${ID}`]);
     expect(submit().disabled).toBe(false);
     await tryEdits();
     expect(boxValues()).toEqual(["9"]);
@@ -411,7 +609,7 @@ describe("saving an answer (S1)", () => {
     expect(boxValues()).toEqual(["42"]);
     await act(async () => vi.advanceTimersByTime(120_000));
     expect(answerCalls()).toHaveLength(1);
-    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2); // Continue and the failed answer's read.
   });
 
   it("ignores edits while a save that succeeds is pending, and stores the answer as first submitted", async () => {
@@ -464,7 +662,7 @@ describe("saving an answer (S1)", () => {
     await act(async () => refuse());
     expect(alertShown()).toBe("Write a number.");
     expect(boxValues()).toEqual(["3"]);
-    expect(calls.filter((c) => c.method === "GET")).toHaveLength(0);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1); // Continue only.
     await press("4");
     expect(boxValues()).toEqual(["34"]);
   });
@@ -562,6 +760,7 @@ describe("resuming", () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}`);
     await resume({ kind: "test", attemptId: ID, token: null, view: asking(1) });
+    await click("Continue →");
     expect(prompt()).toBe("Question 1");
     expect(text()).not.toContain("Email me a link to finish later");
     await press("5");

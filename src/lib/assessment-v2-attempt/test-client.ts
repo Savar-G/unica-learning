@@ -1,6 +1,6 @@
 // The browser side of the v2 attempt routes (UNI-321): start, read, answer and "email me a link to finish later". Every
-// request has a time limit and none is ever sent again by itself: a failure goes back to the screen, and only the
-// child's next press tries again. No server imports: safe for the browser and for tests.
+// request has a time limit. Saves are never retried automatically. No server imports: safe for the browser and for tests.
+import type { FactsStepV2View } from "./facts-step";
 import type { AttemptV2ErrorCode, AttemptV2View } from "./types";
 
 /** The longest the screen waits for one request, so a server that hangs never holds Submit with no way forward. */
@@ -60,6 +60,24 @@ export const readAttemptView = (ref: AttemptRef) => request<AttemptV2View>(attem
 export interface AnswerBody { questionId: string; boxes: string[]; timeMs: number; awayCount: number; awayMs: number }
 
 export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token });
+
+const factsUrl = (ref: AttemptRef) => `${attemptUrl(ref.attemptId)}/facts`;
+const readFacts = (ref: AttemptRef) => request<FactsStepV2View>(factsUrl(ref), { method: "GET", token: ref.token });
+export const startFacts = (ref: AttemptRef) => request<FactsStepV2View>(factsUrl(ref), { method: "POST", token: ref.token });
+export const endFacts = (ref: AttemptRef) => request<FactsStepV2View>(`${factsUrl(ref)}/end`, { method: "POST", token: ref.token });
+
+export interface FactAnswerBody { factId: string; response: string; browserMs: number; answerToken: string }
+
+export const submitFact = (ref: AttemptRef, body: FactAnswerBody) => request<FactsStepV2View>(`${factsUrl(ref)}/answers`, { method: "POST", body, token: ref.token });
+
+/** A read may race while storing the timeout. Give it one more try, then leave the next try to the child. */
+export const FACTS_READ_BACKOFF_MS = 250;
+export async function readFactsWithBackoff(ref: AttemptRef): Promise<V2Reply<FactsStepV2View>> {
+  const reply = await readFacts(ref);
+  if (reply.ok || reply.error !== "busy") return reply;
+  await new Promise<void>((resolve) => setTimeout(resolve, FACTS_READ_BACKOFF_MS));
+  return readFacts(ref);
+}
 
 export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
 
