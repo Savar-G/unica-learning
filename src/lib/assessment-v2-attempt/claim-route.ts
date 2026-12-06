@@ -7,7 +7,7 @@ import type { V2Gate } from "./routes";
 
 /** The signed-in parent (null when signed out or without a parent row) and whether their email is confirmed. */
 export interface ClaimSession { parentId: string | null; emailVerified: boolean }
-export interface ClaimDeps { store: ClaimV2Store; now: () => number }
+export interface ClaimDeps { store: ClaimV2Store; now: () => number; onClaim?: (parentId: string, attemptId: string) => void }
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
@@ -21,5 +21,6 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
   const done = await claimAttemptV2({ attemptId: id, token: attemptTokenOf(request.headers), parentId: who.parentId, emailVerified: who.emailVerified, body: body.value, ...d });
   if (!done.ok) return v2Json({ error: done.code, message: done.message }, done.status);
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
+  if (who.parentId && !reportOnly) d.onClaim?.(who.parentId, attemptId);
   return v2Json({ attemptId, childId, alreadyClaimed, reportOnly, reportPath });
 }
