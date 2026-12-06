@@ -13,6 +13,7 @@ import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
+import { copyToken } from "./bank-check";
 import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
 import { shortTopics, snapshotKeys } from "./ladder-level";
@@ -38,6 +39,23 @@ export interface FreezeLevelOptions {
    * to them (TestOptions). The frozen levels below in the store always say it for their own topics.
    */
   testedElsewhere?: ReadonlyMap<string, boolean>;
+  /**
+   * The version that the caller showed as the next one. The freeze refuses when the next version is another one, so a
+   * retry after a lost answer cannot save a second version. The command line leaves it out.
+   */
+  expectedVersion?: number;
+  /**
+   * The token of the working copy that the caller checked (copyToken). The freeze refuses, before it draws anything, when
+   * the rows it reads give another token, so it never saves content that was not checked. The command line leaves it out.
+   */
+  expectedCopy?: string;
+  /**
+   * The level name (display_name) that the caller confirmed. The freeze refuses, before it draws anything, when the level
+   * has another name now, so it never saves a level that the person did not confirm. The command line leaves it out.
+   */
+  expectedName?: string;
+  /** Called with the content hash of the snapshot just before the write, so a caller whose answer is lost can match it. */
+  onWrite?: (contentHash: string) => void;
 }
 
 export type FreezeLevelResult =
@@ -127,12 +145,23 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
 }
 
 /** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere }: FreezeLevelOptions): Promise<FreezeLevelResult> {
+export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion, expectedCopy, expectedName, onWrite }: FreezeLevelOptions): Promise<FreezeLevelResult> {
   const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
   const rows = await store.readLevel(levelId);
   if (!rows.level || rows.version === null) return refuse([`There is no bank level "${levelId}".`]);
+  if (expectedName !== undefined && rows.level.display_name !== expectedName) {
+    return refuse([`You confirmed a freeze of ${levelLabel(expectedName)}, and this level is ${levelLabel(rows.level.display_name)} now. Reload the page, check the level again, and then freeze.`]);
+  }
+  if (expectedCopy !== undefined && copyToken(rows) !== expectedCopy) {
+    return refuse(["The level changed since the page read it, so this freeze would save content that was not checked. Reload the page, run the check again, and then freeze."]);
+  }
+  const snapshots = await store.readSnapshots(levelId);
+  const version = nextVersion(snapshots);
+  if (expectedVersion !== undefined && version !== expectedVersion) {
+    return refuse([`The next version of this level is ${version}, not version ${expectedVersion}: ${version > expectedVersion ? `version ${expectedVersion} is frozen already` : "the versions changed"}. Reload the page before you freeze again.`]);
+  }
   const levelName = rows.level.display_name;
   if (!isLevelName(levelName)) return refuse([`Level "${levelId}" is named "${levelName}", and a level name must be ${LEVEL_NAME_RULE}.`]);
   const regionProblem = storyRegionProblem(rows);
@@ -140,8 +169,6 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const unapproved = approvalProblems(rows, await store.readReviews(levelId));
   if (unapproved.length > 0) return refuse(unapproved);
 
-  const snapshots = await store.readSnapshots(levelId);
-  const version = nextVersion(snapshots);
   const name = snapshotName(levelId, version);
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
   const draft = draftFromRows(rows);
@@ -173,6 +200,7 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const again = assembleSnapshot(meta, items);
   if (!again.ok) throw new Error(`freeze ${levelId}: ${again.problem}`);
 
+  onWrite?.(frozen.hash);
   const written = await store.writeSnapshot({
     levelId, expected: rows.version, version, name, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: frozen.hash, manifestHash: manifest, items,
     expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId, position }) => ({ levelId: id, snapshotId, position })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),

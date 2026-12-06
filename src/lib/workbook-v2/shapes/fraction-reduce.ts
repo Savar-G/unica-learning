@@ -2,7 +2,7 @@
 // prime a step, the smallest first (24/36 = 12/18 = 6/9 = 2/3); `frac.reduce-once` divides them by the greatest common
 // factor at once. `bottom` is the printed bottom number and `factor` the greatest common factor of the two numbers.
 import type { Step } from "../contract";
-import { expressionFace, fractionAnswer, fractionText, gcd, smallestCommonPrime } from "./fraction";
+import { expressionFace, fractionAnswer, fractionText, gcd, smallestCommonPrime, stackedFraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, within, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -26,7 +26,7 @@ function list({ bottom, factor }: ReduceLimits): ReduceQuestion[] {
 function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<ReduceLimits, ReduceQuestion> {
   return {
     id,
-    version: 1,
+    version: 2,
     answerKind: "fraction",
     readLimits: (raw) => readLimitsThat<ReduceLimits>(readLimitFields(raw, { bottom: BOTTOM, factor: FACTOR }, {}), (l) => list(l).length),
     ...smallSpace({
@@ -38,7 +38,7 @@ function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<Re
     }),
     answer: answerOf,
     solveAgain(rows) {
-      const found = /^([1-9]\d*)\/([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
+      const found = /^([1-9]\d*)[\/⁄]([1-9]\d*)$/.exec(expressionOf(rows) ?? "");
       const [top, bottom] = found ? [Number(found[1]), Number(found[2])] : [0, 0];
       if (!found || !within(bottom, BOTTOM) || top >= bottom) return null;
       const value = valueOf(found[0]), text = value && simplestOf(value);
@@ -47,7 +47,7 @@ function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<Re
       return { question: { top, bottom }, answer: fractionAnswer("fraction", text) };
     },
     steps,
-    face: ({ top, bottom }) => expressionFace(fractionText(top, bottom)),
+    face: ({ top, bottom }) => expressionFace(stackedFraction(top, bottom)),
   };
 }
 

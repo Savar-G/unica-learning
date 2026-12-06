@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
+import type { ReportPlanningStore } from "./planning";
 
 vi.mock("server-only", () => ({}));
 
@@ -58,7 +59,7 @@ function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
 const JARGON = /not-assessed|not-asked|not-reached|not-finished|not-passed|passed-test-questions|builds-on|cutStep|rootCause|\bhole\b|lvl-|v2-test|Pagewise|undefined|null|NaN/;
 /** Every string a parent can read in the view. */
 const textsOf = (view: V2ReportView): string[] => [
-  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel,
+  view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel ?? "",
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
   ...view.gaps.flatMap((gap) => [gap.title, gap.levelLabel, gap.reason]),
   ...view.levelFacts.flatMap((fact) => [fact.label, fact.badge, fact.text, fact.bar?.caption ?? ""]),
@@ -400,7 +401,11 @@ describe("regionLabelOf", () => {
     [{ province: "other", country: "US", subdivision: "NS" }, "United States"],
     [{ province: "BC", country: "CA", subdivision: "TX" }, "British Columbia"],
     [{ province: "other", country: "US", subdivision: null }, "United States"],
-    [{ province: "other", country: null, subdivision: null }, "Canada"],
+    [{ province: "other", country: "CA", subdivision: null }, "Canada"],
+    // No country and no named province: the country is not known, so no region is named (the report asks for it).
+    [{ province: "other", country: null, subdivision: null }, null],
+    [{ province: null, country: null, subdivision: null }, null],
+    [{ province: "other", country: null, subdivision: "BC" }, null],
   ])("names %o as %s", (child, label) => {
     expect(regionLabelOf(child)).toBe(label);
   });
@@ -645,11 +650,49 @@ describe("buildV2ReportFromStore", () => {
     expect(opensCardPage(loaded.report.purchase)).toBe(purchase.kind === "purchase");
   });
 
+  // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
+  // get the region form, though their purchase step is "clear" or "report-only".
+  it.each([
+    [{ country: null, province: null }, false], [{ country: null, province: "other" }, false],
+    [{ country: null, province: "ON" }, true], [{ country: "CA", province: "other" }, true], [{ country: "US", province: "other" }, true],
+  ] as const)("knows the region of child %j (%s) apart from the result", async (region, known) => {
+    for (const [outcome, reportOnly] of [["clear", false], ["placed", true]] as const) {
+      const { store, id, childReader } = await seeded({ reportOnly, outcome, child: { ...region, subdivision: null } });
+      const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      expect(loaded.report.purchase).toEqual({ kind: "none", reason: reportOnly ? "report-only" : "clear" });
+      expect(loaded.report.regionKnown).toBe(known);
+    }
+  });
+
   it("gives a check-in for a child who has a v2 book no purchase step", async () => {
     const { store, id, childReader } = await seeded({ reportOnly: true });
     const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
     expect(loaded.report.purchase).toEqual({ kind: "none", reason: "report-only" });
+  });
+
+  it("keeps a saved Workbook 1 plan while asking for the child's unknown region", async () => {
+    const { store, id, childReader, high } = await seeded({ reportOnly: false, child: { country: null, province: "other" } });
+    const topic = { code: "3-8", title: "Test start topic" };
+    const plan = {
+      snapshotHash: "test-snapshot", start: { ...topic, levelId: high.levelId, levelName: high.levelName, index: 8, total: 20 },
+      topics: [topic], region: null, scenario: null, books: [{ sheets: [{ sheetId: "test-sheet", attempt: 1 }], volume: null }],
+    };
+    const planningStore: ReportPlanningStore = {
+      async state() { return { alreadyEnrolled: false, committed: null }; },
+      async planOnce() { return { status: "ready", plan }; },
+      async liveLevels() { return []; },
+      async snapshot() { throw new Error("A saved plan needs no snapshot rebuild"); },
+      async interests() { return []; },
+      report: vi.fn(),
+    };
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, planningStore });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.regionKnown).toBe(false);
+    expect(loaded.report.view.regionLabel).toBeNull();
+    expect(loaded.report.purchase).toEqual({ kind: "none", reason: "no-region" });
+    expect(loaded.report.planning?.plan).toEqual(plan);
   });
 
   it.each([
