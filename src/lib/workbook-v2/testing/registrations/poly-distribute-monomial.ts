@@ -31,6 +31,8 @@ fixtures.set("x(x-x^2+1)", { value: "-x^3+x^2+x", printed: "x (x − x^2 + 1)" }
 fixtures.set("x(x+x^2-1)", { value: "x^3+x^2-x", printed: "x (x + x^2 − 1)" });
 fixtures.set("-x(x+x^2+1)", { value: "-x^3-x^2-x", printed: "− x (x + x^2 + 1)" });
 const all = [...fixtures.keys()];
+fixtures.set("-2m(m+2)", { value: "-2m^2-4m", printed: "− 2 m (m + 2)" });
+fixtures.set("2m(m-2)", { value: "2m^2-4m", printed: "2 m (m − 2)" });
 
 const line = (expression: string) => withBlank(fixtures.get(expression)?.printed ?? expression);
 const limits = (expressions: readonly string[]) => ({ expressions: [...expressions] });
