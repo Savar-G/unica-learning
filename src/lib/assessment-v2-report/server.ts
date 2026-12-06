@@ -47,7 +47,14 @@ export interface V2ReportDeps {
 }
 
 /** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null }
+export interface LoadedV2Report {
+  view: V2ReportView;
+  childId: string;
+  attemptId: string;
+  purchase: V2Purchase;
+  province: string | null;
+  missingText?: true;
+}
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -132,6 +139,11 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
+  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins));
+  const shownTopics = attempt.result.status !== "clear" && attempt.result.start
+    ? [attempt.result.start, ...attempt.result.gapTopics.flatMap((gap) => gap.source === "hole" ? [gap] : [gap, gap.explains])]
+    : [];
+  const missingText = shownTopics.some((topic) => !topicTitles[topic.topicId]?.trim());
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -144,11 +156,14 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     reportOnly: attempt.reportOnly,
     result: attempt.result,
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
-    topicTitles: await readTopicTitles(titledSnapshotIds(attempt.result, pins)),
+    topicTitles,
     questionLimit: attempt.rules.safetyNetQuestions,
   });
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province } };
+  return { status: "found", report: {
+    view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province,
+    ...(missingText && { missingText: true }),
+  } };
 }
 
 /** Reads the child (filtered on this parent) and the parent's postal code and time zone. */

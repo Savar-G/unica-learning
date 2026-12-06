@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like workbook_start_once_locks.cjs */
 // Run with node on a disposable PostgreSQL cluster. No connection URL is used.
-// This fixture loads the real attempt table, R2 start writer and R7 SQL. All
+// This fixture loads the real attempt table, R2, R7 and R8. All
 // writes occur in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -32,6 +32,7 @@ const fixture = `
   create table parents (id uuid primary key, deletion_requested_at timestamptz);
   create table children (id uuid primary key, parent_id uuid references parents, province text, country text, unique (id, parent_id));
   create table test_accounts (parent_id uuid primary key);
+  create table admin_users (user_id uuid primary key);
   create table child_deletions (child_id uuid primary key);
   create table reports (id uuid primary key, parent_id uuid, child_id uuid);
   create table workbooks (id uuid default gen_random_uuid() primary key, parent_id uuid, child_id uuid, generator text, number int);
@@ -177,6 +178,99 @@ async function run() {
     assert.deepEqual(await billing(mixed), { status: first === "v1" ? "legacy" : "refused" });
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
+  await db.query(migration("20261206051518_report_conversion_events.sql"));
+  const keyFor = (f, client = db) => read("select report_event_key_for($1,$2) as value", [f.parent, f.attempt], client);
+  const event = (f, key, name, client = db) => read("select record_report_event($1,$2,$3) as value", [f.parent, key, name], client);
+  const events = async (key) => (await db.query(
+    "select event from report_events where report_key = $1 order by id", [key],
+  )).rows.map((row) => row.event);
+  const accepted = (f, session, metadata = {}) => read(
+    "select record_report_checkout_with_events($1,$2,$3,$4,'pm_event',now(),'one',79.99) as value",
+    [f.card, f.customer, session, { source: "report", checkout_version: "v2", report_key: f.attempt,
+      v2_attempt_id: f.attempt, parent_id: f.parent, child_id: f.child, ...metadata }],
+  );
+
+  const tracked = await family();
+  const [key, sameKey] = await Promise.all([keyFor(tracked), keyFor(tracked, other)]);
+  assert(key && key !== tracked.attempt);
+  assert.equal(key, sameKey);
+  assert.equal(await keyFor({ ...tracked, parent: real.parent }), null);
+  assert.equal(await event(real, key, "report_viewed"), false);
+  assert.equal(await event(tracked, key, "report_plan_started"), false);
+  const views = await Promise.all([event(tracked, key, "report_viewed"), event(tracked, key, "report_viewed", other)]);
+  assert.deepEqual(views.sort(), [false, true]);
+  await event(tracked, key, "report_call_clicked");
+  await event(tracked, key, "report_text_missing");
+  await register(tracked, "tracked");
+  assert.deepEqual(await accepted(tracked, "tracked", { report_event_key: key }), { status: "saved", plan: "one", recorded: true });
+  assert.deepEqual(await accepted(tracked, "tracked", { report_event_key: key }), { status: "saved", plan: "one", recorded: false });
+  assert.deepEqual(await events(key), ["report_viewed", "report_call_clicked", "report_text_missing", "report_plan_started"]);
+
+  // Set this after a key exists to prove a newly promoted admin is excluded too.
+  const staff = await family();
+  const staffKey = await keyFor(staff);
+  await db.query("insert into admin_users values ($1)", [staff.parent]);
+  assert.equal(await keyFor(staff), null);
+  assert.equal(await event(staff, staffKey, "report_viewed"), false);
+  assert.equal(await read("select has_table_privilege('authenticated','report_events','select') as value"), false);
+  assert.equal(await read("select has_function_privilege('anon','record_report_event(uuid,uuid,text)','execute') as value"), false);
+  console.log("PASS opaque concurrent keys, owner and staff gates, duplicate views and replayed accepted setup");
+
+  const fallback = await family();
+  const recent = await keyFor(fallback);
+  await event(fallback, recent, "report_viewed");
+  const latestPlaced = { ...fallback, attempt: await completeAttempt(fallback, "placed") };
+  const latestKey = await keyFor(latestPlaced);
+  await register(latestPlaced, "fallback");
+  await accepted(latestPlaced, "fallback");
+  assert.deepEqual(await events(recent), ["report_viewed", "report_plan_started"]);
+  assert.deepEqual(await events(latestKey), []);
+
+  const wrong = await family();
+  const wrongKey = await keyFor(wrong);
+  await event(wrong, wrongKey, "report_viewed");
+  await register(wrong, "wrong-key");
+  await accepted(wrong, "wrong-key", { report_event_key: key });
+  assert.deepEqual(await events(wrongKey), ["report_viewed"]);
+
+  const expired = await family();
+  const expiredKey = await keyFor(expired);
+  await event(expired, expiredKey, "report_viewed");
+  await db.query("update report_events set created_at = now() - interval '15 days' where report_key = $1", [expiredKey]);
+  await register(expired, "expired");
+  await accepted(expired, "expired");
+  assert.deepEqual(await events(expiredKey), ["report_viewed"]);
+
+  const rejected = await family();
+  const rejectedKey = await keyFor(rejected);
+  await register(rejected, "rejected");
+  const clear = { ...rejected, attempt: await completeAttempt(rejected, "clear") };
+  const clearKey = await keyFor(clear);
+  await event(clear, clearKey, "report_viewed");
+  assert.deepEqual(await accepted(rejected, "rejected"), { status: "rejected", reportId: clear.attempt });
+  assert.deepEqual(await events(rejectedKey), ["report_plan_failed"]);
+
+  const withPlan = await family();
+  const withPlanKey = await keyFor(withPlan);
+  await book(withPlan, "v1");
+  await event(withPlan, withPlanKey, "report_viewed");
+  const movedStart = await family();
+  const movedKey = await keyFor(movedStart);
+  // A report pinned a different first sheet. Checkout commits the live topic's start.
+  const oldSnapshot = randomUUID();
+  await db.query("insert into bank_snapshot_items values ($1,'topic1','topic',$2)",
+    [oldSnapshot, { code: "topic1", sheets: ["old-sheet"] }]);
+  await db.query("update assessment_v2_attempts set ladder_versions = $2 where id = $1",
+    [movedStart.attempt, JSON.stringify([{ levelId: "level1", snapshotId: oldSnapshot }])]);
+  await register(movedStart, "moved-start");
+  await accepted(movedStart, "moved-start", { report_event_key: movedKey });
+  assert.deepEqual(await events(movedKey), ["report_plan_started", "report_start_mismatch"]);
+
+  const summary = readFileSync(path.join(__dirname, "../queries/report_conversion.sql"), "utf8");
+  const { rows } = await db.query(summary);
+  assert.deepEqual(rows.map(({status, reports_viewed, plans_started}) => ({status, reports_viewed, plans_started})),
+    [{ status: "placed", reports_viewed: "4", plans_started: "2" }]);
+  console.log("PASS exact attribution, current-view fallback, 14-day limit, and Clear/already-has-plan cohort exclusions");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {

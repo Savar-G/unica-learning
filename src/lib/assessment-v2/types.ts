@@ -110,7 +110,8 @@ export type GapTopic = TopicRef & ({ source: "hole" } | { source: "builds-on"; e
  * placed: a start topic. clear: past the top level (no start). early-sign: the safety net stopped step 2 or 3, so the
  * start is the safe one the first stop decided, never a Clear.
  */
-export type PlacementStatus = "placed" | "early-sign" | "clear";
+export const PLACEMENT_STATUSES = ["placed", "early-sign", "clear"] as const;
+export type PlacementStatus = (typeof PLACEMENT_STATUSES)[number];
 
 /**
  * checked: step 4 ran to the end. not-checked: the safety net stopped it. not-needed: a Clear, two holes already fill

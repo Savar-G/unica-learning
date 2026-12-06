@@ -17,7 +17,15 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-r
   notFound: () => { throw new Error("NOT FOUND"); },
   redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); },
 }));
-vi.mock("next/server", () => ({ after: () => undefined }));
+const { afterResponse, requestHeaders, reportEvent, eventKey } = vi.hoisted(() => ({
+  afterResponse: vi.fn(),
+  requestHeaders: vi.fn(() => new Headers()),
+  reportEvent: vi.fn(),
+  eventKey: vi.fn<() => Promise<string | null>>(async () => null),
+}));
+vi.mock("next/server", () => ({ after: afterResponse }));
+vi.mock("next/headers", () => ({ headers: requestHeaders }));
+vi.mock("@/lib/report-events-server", () => ({ reportEventKey: eventKey, recordReportEvent: reportEvent }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const state = vi.hoisted(() => ({
@@ -68,6 +76,10 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
+  afterResponse.mockClear();
+  reportEvent.mockClear();
+  requestHeaders.mockReset().mockImplementation(() => new Headers());
+  eventKey.mockReset().mockResolvedValue(null);
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
@@ -424,6 +436,25 @@ describe("a v2 attempt id", () => {
     expect(out).not.toContain("Checking your card");
   });
 
+  it("uses the opaque key for the call and records a signed-in view after the report response", async () => {
+    const key = "33333333-3333-4333-8333-333333333333";
+    eventKey.mockResolvedValue(key);
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(out).toContain(`href="/r/call?key=${key}"`);
+    expect(reportEvent).not.toHaveBeenCalled();
+    expect(afterResponse).toHaveBeenCalledTimes(1);
+    const work = afterResponse.mock.calls[0][0];
+    await work();
+    expect(reportEvent).toHaveBeenCalledWith(expect.anything(), "p1", key, "report_viewed");
+  });
+
+  it("skips prefetch views", async () => {
+    eventKey.mockResolvedValue("33333333-3333-4333-8333-333333333333");
+    requestHeaders.mockReturnValue(new Headers({ "next-router-prefetch": "1" }));
+    await v2Report("early-sign", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(afterResponse).not.toHaveBeenCalled();
+  });
+
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
     expect(out).toContain("Level 4 looks like the right place for Kai to start.");
@@ -438,7 +469,7 @@ describe("a v2 attempt id", () => {
   ] as const)("gives a Clear child in %s no purchase step and no sample pages", async (place, region) => {
     const out = await v2Report("clear", region, place);
     expect(out).toContain("Kai cleared the top of this math test.");
-    expect(out).not.toContain('id="rpt-next"');
+    expect(out).toContain("Book a call");
     expect(out).not.toMatch(/CAD|Start Kai|plan|rpt-first-pages|Join the waitlist/i);
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();

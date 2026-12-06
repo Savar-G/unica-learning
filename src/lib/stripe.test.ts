@@ -54,14 +54,17 @@ describe("card setup metadata", () => {
     expect(body.get("metadata[assessment_id]")).toBe("assessment");
     expect(body.get("metadata[report_id]")).toBe("report");
     expect(body.get("metadata[v2_attempt_id]")).toBeNull();
+    expect(body.get("metadata[report_event_key]")).toBeNull();
   });
 
   it("names a v2 attempt (UNI-324), never as a v1 report or test", async () => {
-    const body = await checkoutOf({ ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1" });
+    const key = "33333333-3333-4333-8333-333333333333";
+    const body = await checkoutOf({ ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1", reportEventKey: key });
     expect(body.get("metadata[v2_attempt_id]")).toBe("attempt-1");
     expect(body.get("metadata[report_key]")).toBe("attempt-1");
     expect(body.get("metadata[checkout_version]")).toBe("v2");
     expect(body.get("setup_intent_data[metadata][report_key]")).toBe("attempt-1");
+    expect(body.get("metadata[report_event_key]")).toBe(key);
     expect(body.get("metadata[report_id]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBeNull();
     expect(body.get("currency")).toBe("cad");

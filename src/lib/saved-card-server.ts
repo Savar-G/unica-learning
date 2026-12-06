@@ -115,7 +115,9 @@ export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
     },
     async record(evidence) {
       if (evidence.metadata.source !== REPORT_SOURCE || !evidence.sessionId) return null;
-      const { data, error } = await db.rpc("record_report_checkout", {
+      const rpc = evidence.metadata.checkout_version === "v2" || evidence.metadata.v2_attempt_id
+        ? "record_report_checkout_with_events" : "record_report_checkout";
+      const { data, error } = await db.rpc(rpc, {
         p_card: evidence.ref, p_customer: evidence.customer, p_session: evidence.sessionId,
         p_metadata: evidence.metadata, p_payment_method: evidence.paymentMethod ?? "",
         p_saved_at: evidence.savedAt, p_plan: evidence.savedFor?.plan ?? "", p_price: evidence.savedFor?.price ?? 0,
