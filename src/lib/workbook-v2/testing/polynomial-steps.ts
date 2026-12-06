@@ -40,3 +40,19 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** Check factoring a quadratic in a linear bracket at three values of each
+ * letter. Its degree in any letter is at most two. */
+export function substitutionFactoringStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 2) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^2/g, "$1×$1").replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  for (const x of [-1, 0, 1]) for (const y of letters.length === 2 ? [-1, 0, 1] : [0]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, l => `(${l === letters[0] ? x : y})`)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
