@@ -29,9 +29,10 @@ const state = vi.hoisted(() => ({
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
 }));
-const { planOffer, firstPages } = vi.hoisted(() => ({
+const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
   firstPages: vi.fn<() => Promise<import("@/components/report-first-pages").FirstPagesView["pages"] | null>>(async () => null),
+  checkoutRpc: vi.fn(async () => ({ data: state.checkout, error: null })),
 }));
 vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffer }));
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
@@ -45,7 +46,7 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.checkout && { rpc: async () => ({ data: state.checkout, error: null }) },
+  adminClient: () => state.checkout && { rpc: checkoutRpc },
   parentId: async () => "p1",
   sessionClient: async () => ({
     from: (table: string) => ({
@@ -68,6 +69,7 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
+  checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
   planOffer.mockClear();
@@ -427,8 +429,23 @@ describe("a v2 attempt id", () => {
     expect(out).toContain('id="child-region-' + CHILD + '-country"');
     expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
     expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(planOffer).not.toHaveBeenCalled();
     const named = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
     expect(named).toContain("<dt>Region</dt><dd>British Columbia</dd>");
+  });
+
+  it("loads the plan offer while checkout eligibility is still pending for a candidate card page", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof checkoutRpc>>>();
+    checkoutRpc.mockReturnValueOnce(pending.promise);
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    try {
+      await vi.waitFor(() => expect(planOffer).toHaveBeenCalledWith("p1", CHILD));
+      expect(checkoutRpc).toHaveBeenCalledTimes(1);
+    } finally {
+      pending.resolve({ data: { status: "eligible" }, error: null });
+    }
+    expect(await rendered).toContain("Start Sam&#x27;s plan");
   });
 
   // UNI-346: the region form shows whenever the child's region is not known, apart from the purchase step: every result

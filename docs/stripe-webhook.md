@@ -65,6 +65,10 @@ One acceptance can be active for a child. The first accepted session records the
 
 The admin start still requires the delivery receipt. V2 billing also requires a final acceptance and uses its winning method or a later signed-in card update. An uncertain subscription response keeps the existing generation and its acceptance-based key, and the subscription metadata carries the same key for webhook and sweep recovery. A confirmed card decline allows a new billing generation.
 
+Before applying R7, run `node scripts/report-checkout-preflight.mjs` against the hosted project and the matching live Stripe account. Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and a live `STRIPE_SECRET_KEY` with Customers and Checkout Sessions read access. The script scans saved cards with Stripe customers and prints only aggregate counts. It checks both the current Customer marker and matching completed setups because Customer metadata can change later. The database alone cannot rule out older Stripe metadata.
+
+Hold rollout if the preflight cannot run, finds legacy v2 evidence, or leaves any candidate unverified. Resolve legacy v2 saves through an acceptance-preserving recovery before enabling R7. Run the check again immediately before applying the migration.
+
 ## The card comparison (#554)
 
 On `customer.subscription.created` and `customer.subscription.updated`, for a customer with a row in `public.child_card_updates`, the route compares the Customer's default and each running plan's default with the row's newest card, and writes what differs (`checkCustomerCard`, `src/lib/card-reconcile.ts`). It runs apart from the plan state, so a failure of one does not stop the other.

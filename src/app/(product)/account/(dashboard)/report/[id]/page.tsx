@@ -19,6 +19,7 @@ import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
+import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
@@ -134,9 +135,13 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   }
   const admin = adminClient();
   if (!admin) return null;
-  const status = await reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null);
+  const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const [status, prefetched] = await Promise.all([
+    reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null),
+    opensCardPage(report.purchase) ? details() : null,
+  ]);
   if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const [start, offer] = prefetched ?? await details();
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}

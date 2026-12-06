@@ -111,6 +111,20 @@ async function run() {
   assert.deepEqual(await register(real, "prelaunch"), { status: "redirect", reportId: real.attempt });
   console.log("PASS v2 checkout remains limited to test families before launch");
 
+  const markedLater = await family({ test: false });
+  const decided = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [markedLater.attempt]);
+  assert.equal(decided.outcome, "not-test-family");
+  await db.query("insert into test_accounts values ($1)", [markedLater.parent]);
+  const redirect = { status: "redirect", reportId: markedLater.attempt };
+  assert.deepEqual(await status(markedLater), redirect);
+  assert.deepEqual(await register(markedLater, "marked-later"), redirect);
+  // Even a stale registered session cannot reopen the immutable start decision.
+  await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('marked-later',$1,'v2',$2)",
+    [markedLater.card, markedLater.attempt]);
+  assert.deepEqual(await record(markedLater, "marked-later", "pm_late"), { status: "rejected", reportId: markedLater.attempt });
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [markedLater.card]), null);
+  console.log("PASS marking a family as test cannot reopen the saved start decision");
+
   const f = await family();
   assert.deepEqual(await status(f), { status: "eligible" });
   await register(f, "tab-one");

@@ -78,7 +78,8 @@ returns boolean language sql immutable set search_path = '' as $$
 $$;
 
 -- Resolve the committed start first. Otherwise resolve the first sheet of
--- this result's start topic in the current live snapshot, like R2.
+-- this result's start topic in the current live snapshot only when R2 can
+-- still decide the attempt. Marking a family as test never reopens a decision.
 create function public.report_checkout_start(p_attempt public.assessment_v2_attempts)
 returns table(level_id text, sheet_id text, snapshot_hash text)
 language sql set search_path = '' as $$
@@ -93,7 +94,8 @@ language sql set search_path = '' as $$
   left join public.bank_snapshot_items topic on b.start_sheet_id is null and topic.snapshot_id = s.id
     and topic.kind = 'topic' and topic.content->>'code' = p_attempt.result->'start'->>'topicId'
   join public.bank_snapshot_items sheet on sheet.snapshot_id = s.id and sheet.kind = 'sheet'
-    and sheet.key = coalesce(b.start_sheet_id, topic.content->'sheets'->>0);
+    and sheet.key = coalesce(b.start_sheet_id, topic.content->'sheets'->>0)
+  where b.start_sheet_id is not null or p_attempt.start_outcome is null;
 $$;
 
 create function public.report_checkout_status(p_parent uuid, p_attempt uuid)
@@ -214,7 +216,7 @@ begin
     if not exists (select 1 from public.child_bank_state where child_id = c.child_id
       and start_sheet_id is not null and level_test_state <> 'passed') then
       committed := public.assessment_v2_commit_start(a.id, start.sheet_id, start.snapshot_hash);
-      if committed->>'outcome' is distinct from 'written' then return result; end if;
+      if committed->>'outcome' is distinct from 'written' or committed->>'already' is distinct from 'false' then return result; end if;
     end if;
 
     insert into public.report_checkout_acceptance(child_id, attempt_id, report_key, card_setup_id, session_id, payment_method_id, plan_inputs_hash)
