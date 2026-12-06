@@ -44,6 +44,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
+  "frac.sub-with-and-without-borrowing": "ordered subtraction of stacked mixed numbers with unlike denominators, alternating non-borrowing and borrowing",
   "frac.sub": "two ordered whole, proper-fraction or mixed operands with stacked fractions, subtracted to a nonnegative answer in simplest form",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
   "frac.div": "two ordered whole, proper fraction or mixed number operands, with stacked fractions, divided and answered in simplest form",
