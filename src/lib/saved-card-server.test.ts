@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
-import { findSavedCard, recordSavedCard } from "@/lib/saved-card";
+import { findSavedCard, recordSavedCard, recoverSavedCard } from "@/lib/saved-card";
 import { memorySavedCards } from "@/lib/saved-card-memory";
 
 // The Stripe side of the saved-card module (#66): which Checkout Session proves a saved card, and how the provider
@@ -33,7 +33,7 @@ function fakeStripe(pages: { data: Stripe.Checkout.Session[]; has_more?: boolean
 describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
-      ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
+      ref: "card-a", customer: "cus_1", sessionId: "cs_1", paymentMethod: null, savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
       metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
     });
   });
@@ -126,4 +126,18 @@ describe("Stripe as the card provider", () => {
       metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t", v2_attempt_id: "" },
     }]);
   });
+});
+
+
+it("recovers a later eligible session when the database rejects the older report", async () => {
+  const first = session({ id: "cs_old" });
+  const second = session({ id: "cs_current", created: CREATED + 10 }, { payment_method: "pm_winner" });
+  const { client, update } = fakeStripe([{ data: [second, first] }]);
+  const store = memorySavedCards().store;
+  const record = vi.spyOn(store, "record")
+    .mockResolvedValueOnce({ state: "rejected", reportId: "current" })
+    .mockResolvedValueOnce({ state: "saved", plan: "one", recorded: true });
+  expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(client) })).toEqual({ state: "saved", plan: "one" });
+  expect(record.mock.calls.map(([evidence]) => evidence.sessionId)).toEqual(["cs_old", "cs_current"]);
+  expect(update).toHaveBeenCalledOnce();
 });

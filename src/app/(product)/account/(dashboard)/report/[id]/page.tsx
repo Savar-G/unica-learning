@@ -17,7 +17,7 @@ import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { V2ReportCard } from "@/components/report-v2";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
-import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -120,10 +120,15 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 
 /** The card step of a v2 report, or nothing when the report offers no Workbook 1 (or no card page for its currency). */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
-  if (!opensCardPage(report.purchase)) return null;
+  const admin = adminClient();
+  if (!admin) return null;
+  const status = await reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null);
+  if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
-  return <ReportNextActions reportId={report.attemptId} step={cardStep(name, offer)} childName={name} province={curriculumOf(report.province)}
+  const step = cardStep(name, offer);
+  return <ReportNextActions reportId={report.attemptId}
+    step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
     src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
 }
 

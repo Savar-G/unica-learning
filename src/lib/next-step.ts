@@ -30,13 +30,14 @@ export type CardResult =
   | { ok: true; state: "stripe"; cardUrl: string }
   | { ok: true; state: "later" | "unknown" }
   | { ok: true; state: "saved"; plan: PlanId }
+  | { ok: true; state: "redirect"; reportUrl: string }
   | { ok: false; error: NextStepError };
 
 /**
  * The card check when the report opens without a stored saved card. saved: with its plan. absent: Stripe has no card
  * for this child, so the plan buttons work. unknown: the site could not tell, so the buttons stay off until a retry.
  */
-export type CardCheckResult = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
+export type CardCheckResult = { state: "redirect"; reportUrl: string } | { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
 
 /** joined: this click added the child. already: the child was on the waitlist before, so nothing new was stored. */
 export type WaitlistResult = { ok: true; state: "joined" | "already" } | { ok: false; error: NextStepError };

@@ -215,6 +215,20 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
       : Fns[F]
 } & {
+  // UNI-367 is stacked on an unapplied migration. These signatures move to the
+  // generated schema when the migration is applied and db:types is run.
+  report_checkout_status: { Args: { p_parent: string; p_attempt: string }; Returns: Json };
+  register_report_checkout: {
+    Args: { p_card: string; p_customer: string; p_session: string; p_version: string; p_report: string };
+    Returns: Json;
+  };
+  record_report_checkout: {
+    Args: { p_card: string; p_customer: string; p_session: string; p_metadata: Json; p_payment_method: string;
+      p_saved_at: string; p_plan: string; p_price: number };
+    Returns: Json;
+  };
+  report_checkout_billing: { Args: { p_card: string }; Returns: Json };
+  due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

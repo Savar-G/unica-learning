@@ -53,6 +53,16 @@ Stripe tries a failed event again for up to three days in live mode. A customer 
 - `fillChildPlan` fills a missing row from Stripe. It never replaces a row. An event replaces a filled row unless the fill took later.
 - `customerSubscriptions` (`src/lib/stripe-subscriptions.ts`) reads all pages of the customer's subscriptions, at most 10 pages of 100. `customerPlan`, `cancelPlan` and `startPlan` all use it. If it cannot read the whole list, it throws: the webhook answers 500, the plan page shows `unknown`, the cancel route answers 502 and the plan start route answers 502, with nothing cancelled and nothing started.
 
+## Report checkout (UNI-367)
+
+For the report checkout rollout, add `checkout.session.completed` to the existing snapshot destination after deploying the handler. This adds one event to the current set. The handler retrieves the finished setup session with its SetupIntent, then sends the same evidence to the database as the return page, the report's card check and the `/api/workbook-emails` sweep. A transient failure returns 500 so Stripe retries. Refused and repeated sessions are acknowledged.
+
+Apply the R2 start migrations before the report checkout migration, then regenerate the database types before deploying. New setup sessions carry the checkout version and the report key. The v2 key is the attempt ID. The database binds the session before the URL is returned and rechecks ownership, the newest result, eligibility and the start when accepting the card. A stale return opens the current report. A failed or abandoned setup session starts no subscription.
+
+One acceptance can be active for a child. The first accepted session records the winning payment method, the live start inputs and the card in the same transaction as any new start commitment. A Clear result or lost eligibility voids the acceptance until v2 Workbook 1 is published. Publishing from report checkout requires an acceptance and finalizes it with the book row. Test children who have never opened v2 Checkout can still use the workbook tools.
+
+The admin start still requires the delivery receipt. V2 billing also requires a final acceptance and uses its winning method or a later signed-in card update. An uncertain subscription response keeps the existing generation and its acceptance-based key, and the subscription metadata carries the same key for webhook and sweep recovery. A confirmed card decline allows a new billing generation.
+
 ## The card comparison (#554)
 
 On `customer.subscription.created` and `customer.subscription.updated`, for a customer with a row in `public.child_card_updates`, the route compares the Customer's default and each running plan's default with the row's newest card, and writes what differs (`checkCustomerCard`, `src/lib/card-reconcile.ts`). It runs apart from the plan state, so a failure of one does not stop the other.

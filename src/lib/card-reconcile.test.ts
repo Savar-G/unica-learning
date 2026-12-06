@@ -34,7 +34,7 @@ type StripeWrite = { kind: "customer" | "subscription"; card: string; subscripti
  * `land()`. Each subscription change that lands raises an event, as Stripe does; a write to the Customer raises none we listen to.
  * The same key always answers the same subscription, as Stripe's idempotency does, until `forgetKeys()`.
  */
-function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean } = {}) {
+function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse, decline }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean; decline?: (write: StripeWrite) => boolean } = {}) {
   const state = { customerDefault, plans: Object.fromEntries(plans.map((id) => [id, { default: "pm_old", status: "active", startKey: null as string | null }])) };
   const events: { type: string; customer: string }[] = [];
   const log: StripeWrite[] = [];
@@ -83,6 +83,7 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
       };
     } else throw new Error(`Unexpected POST ${url.pathname}`);
     log.push(write);
+    if (decline?.(write)) return json({ error: { type: "card_error", code: "card_declined", message: "Synthetic decline" } }, 402);
     if (refuse?.(write)) return json({ error: { type: "invalid_request_error", message: "Synthetic refusal" } }, 400);
     if (lose?.(write)) {
       out.push(() => { land(); });
@@ -949,5 +950,42 @@ describe("the memory store and the provider's rules", () => {
     expect(await finishCardUpdate("p1", "cs_1", b)).toBe("stale");
     expect(b.subscriptions[0].defaultCard).toBe("pm_good");
     expect(b.updates.get("c1")).toMatchObject({ sessionId: "cs_2", needsRepair: false });
+  });
+});
+
+
+describe("initial billing for an accepted report", () => {
+  const terms = {
+    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true,
+    acceptance: { id: "acceptance", paymentMethod: "pm_winner" },
+  };
+
+  it("recovers a lost subscription response by its generation key and keeps the accepted card", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_winner" });
+    f.stripe.land();
+    expect(await start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+  });
+
+  it("keeps a generation open on an inconclusive provider rejection", async () => {
+    const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" }) });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)).toMatchObject({ state: "open", generation: 1 });
+  });
+
+  it("uses a signed-in card update and a new generation after a card decline", async () => {
+    const f = family({ stripe: stripeFake({ decline: (write) => write.kind === "create" && write.card === "pm_winner" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "payment_refused" });
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    expect(await start()).toMatchObject({ ok: true, generation: 2 });
+    expect(f.stripe.creates()).toEqual([
+      { kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" },
+      { kind: "create", card: "pm_b", key: "report-plan-acceptance-2" },
+    ]);
   });
 });

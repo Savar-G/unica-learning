@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn() }));
+const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn() }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: f.session }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: f.receipt }) }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: f.books }) }));
@@ -17,7 +17,7 @@ import { sweepPlanReads } from "@/lib/card-reconcile";
 import { planAccessRule } from "@/lib/plan-access";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
-const service = { service: true, rpc: f.activity };
+const service = { service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : f.activity(name, args) };
 const id = "00000000-0000-4000-8000-000000000001";
 const book = { id, childId: "child", parentId: "parent", number: 1, status: "shipped" };
 const receipt = { workbookId: id, childId: "child", parentId: "parent", number: 1 };
@@ -26,6 +26,7 @@ const context = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   vi.resetAllMocks();
   f.activity.mockResolvedValue({ data: "saved", error: null });
+  f.billing.mockResolvedValue({ data: { status: "legacy" }, error: null });
   planStates.value = null;
   const chain = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: { id, child_id: "child", parent_id: "parent", card_saved_at: "2026-10-01", stripe_customer_id: "customer", price: 79.99, plan: "one" } }) };
   chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain);
@@ -218,4 +219,20 @@ it("keeps successful access and confirmation when activity rejects", async () =>
   f.activity.mockRejectedValue(new Error("activity offline"));
   expect(await (await POST(request(), context)).json()).toMatchObject({ ok: true, confirmation: "sent" });
   expect(f.release).toHaveBeenCalledExactlyOnceWith(service, id);
+});
+
+
+it("refuses v2 billing without a final acceptance even with a delivery receipt", async () => {
+  f.billing.mockResolvedValueOnce({ data: { status: "refused" }, error: null });
+  const response = await POST(request(), context);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ ok: false, error: "report_acceptance_required" });
+  expect(f.start).not.toHaveBeenCalled();
+});
+
+it("sends the final acceptance and its winning payment method to initial billing", async () => {
+  const acceptance = { status: "final", id: "acceptance", paymentMethod: "pm_winner" };
+  f.billing.mockResolvedValueOnce({ data: acceptance, error: null });
+  expect((await POST(request(), context)).status).toBe(200);
+  expect(f.start.mock.calls[0][1]).toMatchObject({ acceptance });
 });

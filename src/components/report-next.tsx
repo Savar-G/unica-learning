@@ -84,6 +84,11 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
         }
         const result = res.ok ? ((await res.json()) as CardCheckResult) : null;
         if (!active) return;
+        if (result?.state === "redirect") {
+          if (result.reportUrl !== location.pathname) router.replace(result.reportUrl);
+          else router.refresh();
+          return;
+        }
         if (result?.state === "saved") {
           setSavedPlan(result.plan);
           setCard("saved");
@@ -129,6 +134,10 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     if (referral.current && !await referral.current.confirm()) { sending.current = false; setBusy(null); return; }
     const { status, result } = await post<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
     if (status === 401) return signInAgain();
+    if (result?.ok && result.state === "redirect") {
+      window.location.assign(result.reportUrl);
+      return;
+    }
     const state = result?.ok ? result.state : "error";
     // The click to the payment page. Leaving the page drops a queued event, so it goes out at once.
     track("card_start", { plan: option.plan, price: option.price, src, status: state }, { beacon: state === "stripe" });

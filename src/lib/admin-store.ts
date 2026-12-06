@@ -1591,7 +1591,9 @@ async function confirmCardsInStripe(cards: RawCard[]): Promise<void> {
   const provider = stripeCardProvider(s);
   await Promise.all(open.map(async (c) => {
     const answer = await findSavedCard(c, provider);
-    if (answer.state === "saved") Object.assign(c, { card_saved_at: answer.evidence.savedAt, saved_in_stripe_only: true });
+    if (answer.state === "saved" && !answer.evidence.metadata.v2_attempt_id && answer.evidence.metadata.checkout_version !== "v2") {
+      Object.assign(c, { card_saved_at: answer.evidence.savedAt, saved_in_stripe_only: true });
+    }
     else if (answer.state === "unknown") console.error("[admin] stripe saved card check failed", c.id);
   }));
 }
