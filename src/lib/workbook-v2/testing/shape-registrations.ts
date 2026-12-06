@@ -1,4 +1,5 @@
 import { fracAddRegistration } from "./registrations/frac-add";
+import { fracAddFractionsThenMixedRegistration } from "./registrations/frac-add-fractions-then-mixed";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { fracSubRegistration } from "./registrations/frac-sub";
 import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
@@ -154,6 +155,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedExpressionFacts,
   linearRemainderFacts,
   fracAddRegistration,
+  fracAddFractionsThenMixedRegistration,
   mulColumnTwoDigitRegistration,
   fracSubRegistration,
   reduceSelectedRegistration,
