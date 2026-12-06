@@ -154,6 +154,7 @@
     "src/ds/basics.tsx": 1,
     "src/ds/blocks.tsx": 2,
     "src/lib/ad-tags.ts": 1,
+    "src/lib/report-wording/wording.test.ts": 1,
     "worker/maya-voice/src/speech-scope.types.ts": 17
   },
   "sprawlTests": [

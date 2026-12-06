@@ -102,6 +102,16 @@ describe("a good bank", () => {
 
   it("asks for 200 seeds", () => expect(BANK_SEEDS).toBe(200));
 
+  it.each([0, 3])("rejects unused space in strict mode with %i generation seeds", async (seeds) => {
+    const report = await checkBank(snapshotWith(), fakeRenderer(), { ...FEW, seeds, requireFullPage: true });
+    expect(report.coverageFindings).toEqual(expect.arrayContaining([
+      expect.stringMatching(/template "columns-2x4", seed 1: .*unused band/),
+    ]));
+    expect(report.coverageFindings.every((finding) => finding.includes(", seed 1:"))).toBe(true);
+    expect(report.problems).toEqual(report.coverageFindings);
+    expect(report.checked).toMatchObject({ seeds, questions: seeds * 4 });
+  });
+
   it("draws a question alone one time, also when two rows have the same widest question", async () => {
     const same = snapshotWith((s) => { s.sheets[0].back.rows = [{ ...s.sheets[0].front.rows[0], id: "again" }]; });
     expect(await checkBank(same, fakeRenderer(), FEW)).toMatchObject({ problems: [], checked: { alone: 4, pages: 4 } });

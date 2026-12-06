@@ -3,6 +3,7 @@
 import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
+import { pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
@@ -473,7 +474,7 @@ export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = [])
 }
 
 /** The problems of one page, in plain words. `items` may hold the items of other pages too. */
-export function checkPage(page: PageModel, items: readonly BookItem[]): string[] {
+export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions"): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {
     const text = `Page ${page.page}: ${problem}.`;
@@ -484,6 +485,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[]): string[]
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   checkColumns(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
+  if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");

@@ -33,7 +33,7 @@ The snapshot file holds the content of one level. The book file holds the book i
 | Render | the only module that calls Typst; fonts, pins, install | `render/` |
 | Results | `sheetResult(items, marks, { masteryPercent })`: the result of one attempt of a sheet | `results/` |
 | Assemble | `position(state, issued, receipts, results, snapshot)`: the queue of a child, never stored; `planNextBook(input)`: the request of the next book; `historyFromBooks(books)` | `assemble/` |
-| Build | `buildBook(input, renderer)`: the book with its notices, or a list of problems; `planBook(input)`: the pages and items of the book before the drawing, as `{ ok: true, ... }`, or `{ ok: false, problems }`; `checkBank(snapshot, renderer)`: the problems of a level, with sheet, side and row; `freezeBank(draft, renderer)`: the snapshot of a draft with its capacity, or every problem | `build/` |
+| Build | `buildBook(input, renderer)`: the book with its notices, or a list of problems; `planBook(input)`: the pages and items of the book before the drawing, as `{ ok: true, ... }`, or `{ ok: false, problems }`; `checkBank(snapshot, renderer)`: the problems of a level, with sheet, side and row; `freezeContent(draft, options)`: every check of the freeze that draws nothing; `freezeBank(draft, renderer)`: the snapshot of a draft with its capacity, or every problem | `build/` |
 
 ## Rules
 
@@ -85,6 +85,7 @@ A square of 1 point is found at each place of a zone, also in the grey of 244 an
 **The bank check** (`build/check-bank.ts`, which the freeze runs) reads a snapshot and lists its problems with sheet, side and row:
 
 - 200 seeds make each sheet, with every check that needs no drawing. The first seed that fails is named, and the rows that fail alone.
+- The bank command reports pages whose questions and writing areas leave a large unused margin or band. Its estimate uses text anchors and the geometry of boxes and diagrams. Pass `--require-full-page` to make these findings fail the command. Fraction pages also enforce coverage in the page rules.
 - **Every text that the limits of a row admit is measured in its place**, at each place of both sides of its template (`build/row-texts.ts`), and not only what the seeds print. The widest question of a shape has the most digits and not the widest digits: "20" is wider than "10".
   - A shape with a list: the texts of every question of the list. A question that does not fit the template is a problem. Limits that a row in order never reaches count too, because the limits admit them.
   - A shape with no list: the texts of the widest question of each form, with every digit 0 to 9 in the place of its digits, and with as many digits as the longest number of that question, plus 0.021 of the size between two digits (the most that the fonts add). A stack fills all of its digit places in both lines; a bracket prints as many digits as its widest question. This is at least as wide as each question of the limits, as long as the shape gives each form and no question needs more than the widest one of its form; the shape harness checks both with its seeds.
@@ -386,7 +387,7 @@ The harness (`testing/shape-harness.ts`, with the step checks in `shape-steps.ts
 
 ## Tests
 
-`npx vitest run src/lib/workbook-v2` takes about 10 seconds with 3 workers and needs no browser, network or database. The tests that draw pages use the real Typst. In CI they run in the `engine` job (`Workbook engine` in `.github/workflows/ci.yml`), which installs the pinned Typst, runs `npm run check:guard`, runs `npm run engine:typecheck`, runs the engine tests, and reports the test time against the 15 s budget. In CI those tests fail when Typst is absent; on a laptop without it they are skipped and print the reason.
+The tests under `src/lib/workbook-v2/` need no browser, network or database. The tests that draw pages use the real Typst. In CI the `engine` job in `.github/workflows/ci.yml` runs two Vitest shards in parallel. Each runner installs the pinned Typst and reports its own test time against the 15 s budget. Shard 1 also runs `npm run check:guard` and `npm run engine:typecheck`. In CI those tests fail when Typst is absent; on a laptop without it they are skipped and print the reason.
 
 ## In a Vercel function
 
@@ -394,7 +395,7 @@ The harness (`testing/shape-harness.ts`, with the step checks in `shape-steps.ts
 
 - **Program:** it must be a regular file with the pinned SHA-256. `npm run typst:stage` puts the verified program (53 MB) in `.workbook-v2/`, which Git ignores. `workbookV2TraceFiles()` lists the files that the bundle of the function must hold.
 - **No permission to run:** the bundle can only be read. When the program in it may not run, each drawing copies the verified bytes into its private temp folder.
-- **Connected:** these functions build v2 books: `/api/workbook-v2-publish` (see "Publishing"), `/api/workbook-v2-book-checks`, and, for the next book of a test family, `/api/admin/children/[id]/workbook-runs` and `/api/next-book-prepare` (see "The next book of a child"). `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment. `next.config.ts` gives `workbookV2TraceFiles()` to these routes only (`WORKBOOK_V2_ROUTES`). The admin route also keeps its Chromium files for the v1 run.
+- **Connected:** these functions build v2 books: `/api/workbook-v2-publish` (see "Publishing"), `/api/workbook-v2-book-checks`, and, for the next book of a test family, `/api/admin/children/[id]/workbook-runs` and `/api/next-book-prepare` (see "The next book of a child"). `/api/admin/bank-check` draws the bank's sheets for the admin check and freeze (`docs/workbook-v2-bank.md`, "The admin tool"). `vercel.json` runs `npm run typst:stage && npm run build`, so a failed download fails the deployment. `next.config.ts` gives `workbookV2TraceFiles()` to these routes only (`WORKBOOK_V2_ROUTES`). The admin route also keeps its Chromium files for the v1 run.
 
 ## Publishing
 
