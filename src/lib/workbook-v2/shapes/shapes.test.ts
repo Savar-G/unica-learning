@@ -305,3 +305,19 @@ describe("figure.bar", () => {
     ["a limit it does not know", { ...WIDE, colour: "red" }, 'unknown limit "colour"'],
   ])("refuses limits with %s", (_name, raw, problem) => expect(figureBar.readLimits(raw)).toEqual({ ok: false, problem }));
 });
+
+describe("clearing denominators before collecting like terms", () => {
+  it.each([
+    ["12((3x+5)/3-(x-3)/4)", "9x+29"],
+    ["15((2x-6)/3+(x+4)/5)", "13x-18"],
+    ["2((3x+5)/3-(x-3)/4)", "3/2x+29/6"],
+    ["-12((3x+5)/3-(x-3)/4)", "-9x-29"],
+  ])("round-trips %s as %s", (expression, value) => {
+    const shape = SHAPES.get("alg.collect-terms")!;
+    const limits = shape.readLimits({ expressions: [expression] });
+    if (!limits.ok) throw new Error(limits.problem);
+    const item = shape.generate(limits.limits, "distribute-scalar");
+    expect(item.answer.parts[0].value).toBe(value);
+    expect(shape.solveAgain([`${expression}=□`])).toStrictEqual(item);
+  });
+});
