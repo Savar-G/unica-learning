@@ -111,7 +111,7 @@ import { polynomialIdentity } from "./polynomial-identity";
 import { commonBracket } from "./common-bracket";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
-import { factorQuadratic } from "./factor-quadratic";
+import { factorMonic, factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
 
 export type { Item, Shape } from "./shape";
@@ -225,6 +225,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   twoVariableSystem,
   factorSubstitution,
   factorQuadratic,
+  factorMonic,
   mulLineTenPairs,
   mulLineTensFirst,
   fractionMulDivReview,
