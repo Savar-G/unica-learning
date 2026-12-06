@@ -1,7 +1,7 @@
 {
   "maxLinesDefault": 600,
   "maxLines": {
-    "src/components/account.tsx": 1133,
+    "src/components/account.tsx": 1085,
     "src/components/admin-maya.tsx": 623,
     "src/components/admin-workbook-runs.tsx": 607,
     "src/components/maya-voice-room.ts": 734,

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useReportPrintExpansion } from "@/lib/use-report-print-expansion";
 
 type PrintMode = "summary" | "full";
 
@@ -8,29 +9,7 @@ export function ReportPrintMenu({ label, summary, full }: { label: string; summa
   const menu = useRef<HTMLDetailsElement>(null);
   const preparing = useRef(false);
 
-  useEffect(() => {
-    const report = menu.current?.closest<HTMLElement>(".report-v2-card");
-    if (!report) return;
-    const folded: HTMLDetailsElement[] = [];
-    function expand() {
-      for (const details of report?.querySelectorAll<HTMLDetailsElement>("details[data-report-print-expand]:not([open])") ?? []) {
-        folded.push(details);
-        details.open = true;
-      }
-    }
-    function restore() {
-      for (const details of folded) details.open = false;
-      folded.length = 0;
-      if (report) delete report.dataset.printMode;
-    }
-    window.addEventListener("beforeprint", expand);
-    window.addEventListener("afterprint", restore);
-    return () => {
-      window.removeEventListener("beforeprint", expand);
-      window.removeEventListener("afterprint", restore);
-      restore();
-    };
-  }, []);
+  useReportPrintExpansion(menu);
 
   async function print(mode: PrintMode) {
     const control = menu.current;

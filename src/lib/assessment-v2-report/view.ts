@@ -14,7 +14,8 @@ export interface V2ReportInput {
   childName?: string | null;
   /** School grade, 3 to 12. */
   grade: number;
-  regionLabel: string;
+  /** Null when the child's country is not known: the report names no region. */
+  regionLabel: string | null;
   /** ISO time the test finished. */
   completedAt: string;
   timeZone?: FamilyZone;
@@ -53,7 +54,8 @@ export interface V2ReportView {
   childName: string | null;
   grade: number;
   dateLabel: string;
-  regionLabel: string;
+  /** Null when the child's country is not known: the report names no region. */
+  regionLabel: string | null;
   status: PlacementStatus;
   verdict: V2Verdict;
   headline: string;

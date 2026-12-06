@@ -717,7 +717,8 @@ describe("a full-size book of 120 pages", () => {
 
   it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
     const { input, plan } = await fullSizeCheckInput(fakeRenderer());
-    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
+    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
+    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
     expect(input.pages).toHaveLength(2 * MAX_SHEETS);
     expect(input.pages.length + COVER_PAGES).toBe(MAX_TOTAL_PAGES);
