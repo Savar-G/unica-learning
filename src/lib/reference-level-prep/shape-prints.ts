@@ -67,6 +67,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
   "poly.remainder": "find the integer remainder of a cubic divided by a linear polynomial",
+  "poly.divide-monomial": "divide each term of a polynomial by the same monomial and collect the quotient",
   "poly.expand-product": "expand the product of two binomials or trinomials and collect like terms",
   "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
   "poly.expand-identity": "expand a binomial square, a conjugate product, or factors with a shared term",

@@ -12,6 +12,7 @@ import {
   integerFactorStepProblem,
   polynomialStepProblem,
   productStepProblem,
+  quotientStepProblem,
   substitutionFactoringStepProblem,
 } from "./polynomial-steps";
 import { evaluate, fractionLinesProblem, fractionStepProblem, lowest, type Pair } from "./fraction-facts";
@@ -42,6 +43,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "common-bracket": commonBracketStepProblem,
   "polynomial-substitution-factors": substitutionFactoringStepProblem,
   "integer-quadratic-factors": integerFactorStepProblem,
+  "polynomial-quotients": quotientStepProblem,
 };
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
@@ -119,6 +121,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
     return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
   }
+  if (working === "polynomial-quotients") return steps.every(step => step.marks.length === 0) ? null : "quotient terms should not draw marks";
   if (working === "fractions" || working === "signed-expressions" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
