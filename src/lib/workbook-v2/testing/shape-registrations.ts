@@ -85,6 +85,12 @@ import { decimalColumnRegistration } from "./registrations/decimal-column";
 import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
 
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
+import { polynomialProductFacts } from "./registrations/poly-expand-product";
+import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
+import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
+import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
+import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
 import { fracDivRegistration } from "./registrations/frac-div";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
@@ -174,5 +180,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
+  polynomialProductFacts,
+  polynomialIdentityFacts,
+  commonBracketFacts,
+  twoVariableSystemFacts,
+  factorSubstitutionFacts,
+  factorQuadraticFacts,
   commonBaseEquationFacts,
 ];

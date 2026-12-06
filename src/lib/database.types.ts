@@ -502,6 +502,7 @@ export type Database = {
           access_token_hash: string
           child_id: string | null
           claimed_at: string | null
+          committed_start: boolean | null
           completed_at: string | null
           facts: Json | null
           flags: Json | null
@@ -517,6 +518,8 @@ export type Database = {
           rules: NonNullable<Json>
           rules_version: string
           seed: number
+          start_decided_at: string | null
+          start_outcome: string | null
           started_at: string
           status: string
           team_notified_at: string | null
@@ -526,6 +529,7 @@ export type Database = {
           access_token_hash: string
           child_id?: string | null
           claimed_at?: string | null
+          committed_start?: boolean | null
           completed_at?: string | null
           facts?: Json | null
           flags?: Json | null
@@ -541,6 +545,8 @@ export type Database = {
           rules: NonNullable<Json>
           rules_version: string
           seed: number
+          start_decided_at?: string | null
+          start_outcome?: string | null
           started_at?: string
           status?: string
           team_notified_at?: string | null
@@ -549,6 +555,7 @@ export type Database = {
           access_token_hash?: string
           child_id?: string | null
           claimed_at?: string | null
+          committed_start?: boolean | null
           completed_at?: string | null
           facts?: Json | null
           flags?: Json | null
@@ -564,6 +571,8 @@ export type Database = {
           rules?: NonNullable<Json>
           rules_version?: string
           seed?: number
+          start_decided_at?: string | null
+          start_outcome?: string | null
           started_at?: string
           status?: string
           team_notified_at?: string | null
@@ -11680,6 +11689,14 @@ export type Database = {
           p_window_minutes?: number
         }
         Returns: string
+      }
+      assessment_v2_commit_start: {
+        Args: {
+          p_attempt_id: string
+          p_snapshot_hash: string
+          p_start_sheet: string
+        }
+        Returns: Json
       }
       assessment_v2_drop_pending_claims_for_email: {
         Args: { p_email: string }
