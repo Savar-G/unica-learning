@@ -367,6 +367,54 @@ describe("upper-level exact answers", () => {
     expect(read("-3 ≥ x", key)?.result).toBe("right");
     expect(read("-3 > x", key)?.result).toBe("wrong");
   });
+  it("marks an inequality with a whole or fractional endpoint, in either order, and keeps the sign and strictness", () => {
+    const key = part("answer", "linear-inequality", "x<=3/2");
+    expect(answerPartProblem(key, key.kind)).toBeNull();
+    for (const written of ["x ≤ 3/2", "x<=3/2", "3/2 ≥ x", "x ≤ 3⁄2"]) expect([written, read(written, key)]).toEqual([written, { result: "right", value: "x<=3/2" }]);
+    for (const written of ["x ≥ 3/2", "x < 3/2", "3/2 ≤ x", "x ≤ 2/3", "x ≤ -3/2"]) expect([written, read(written, key)?.result]).toEqual([written, "wrong"]);
+    for (const written of ["x ≤ 1.5", "x ≤ 3/0", "x ≤ 3/", "3/2", "x ≤ 1 1/"]) expect([written, read(written, key)]).toEqual([written, null]);
+    expect(read("x > -7/3", part("answer", "linear-inequality", "x>-7/3"))?.result).toBe("right");
+    expect(answerPartProblem(part("answer", "linear-inequality", "x<=6/4"), "linear-inequality")).not.toBeNull();
+    expect(answerPartProblem(part("answer", "linear-inequality", "x<=1 1/2"), "linear-inequality")).not.toBeNull();
+  });
+  it("marks an endpoint in another form of the same value right, with the note that says what to change", () => {
+    const fractional = part("answer", "linear-inequality", "x<=3/2");
+    expect(read("x ≤ 6/4", fractional)).toEqual({ result: "right", value: "x<=3/2", note: "reduce" });
+    expect(read("3/2 ≥ x", fractional)).toEqual({ result: "right", value: "x<=3/2" });
+    expect(read("x ≤ 1 1/2", fractional)).toEqual({ result: "right", value: "x<=3/2", note: "mixed" });
+    expect(read("x ≤ 1 2/4", fractional)).toEqual({ result: "right", value: "x<=3/2", note: "mixed" });
+    expect(read("x ≤ 1 1/3", fractional)?.result).toBe("wrong");
+    expect(read("1 1/2 ≥ x", fractional)).toEqual({ result: "right", value: "x<=3/2", note: "mixed" });
+    const negative = part("answer", "linear-inequality", "x>-7/3");
+    expect(read("x > -14/6", negative)).toEqual({ result: "right", value: "x>-7/3", note: "reduce" });
+    expect(read("x > −2 1/3", negative)).toEqual({ result: "right", value: "x>-7/3", note: "mixed" });
+    expect(read("x > 2 1/3", negative)?.result).toBe("wrong");
+    const whole = part("answer", "linear-inequality", "x<=2");
+    expect(read("x ≤ 6/3", whole)).toEqual({ result: "right", value: "x<=2", note: "whole" });
+    expect(read("x ≤ 2", whole)).toEqual({ result: "right", value: "x<=2" });
+  });
+  it("keeps the canonical text of a whole endpoint, so stored books do not change", () => {
+    const key = part("answer", "linear-inequality", "x<=0");
+    for (const written of ["x ≤ 0", "x ≤ -0", "x ≤ +0", "0 ≥ x"]) expect([written, read(written, key)]).toEqual([written, { result: "right", value: "x<=0" }]);
+    expect(read("x ≥ +3", part("answer", "linear-inequality", "x>=3"))).toEqual({ result: "right", value: "x>=3" });
+  });
+  it("reads every growth-base endpoint of the authored range, whole or fractional, with all four comparisons", () => {
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    let fractional = 0;
+    for (const exponent of [2, 3, 4, 5, 6]) for (let coefficient = 1; coefficient <= 4; coefficient++) for (let constant = -4; constant <= 4; constant++) {
+      const top = exponent - constant, divisor = gcd(Math.abs(top), coefficient) || 1;
+      const endpoint = coefficient / divisor === 1 ? String(top / divisor) : `${top / divisor}/${coefficient / divisor}`;
+      if (endpoint.includes("/")) fractional++;
+      for (const [sign, flipped] of [["<", ">"], ["<=", ">="], [">", "<"], [">=", "<="]]) {
+        const key = part("answer", "linear-inequality", `x${sign}${endpoint}`);
+        expect(answerPartProblem(key, key.kind)).toBeNull();
+        expect(read(`x ${sign} ${top}/${coefficient}`, key)?.result).toBe("right");
+        expect(read(`${endpoint} ${flipped} x`, key)?.result).toBe("right");
+        expect(read(`x ${flipped} ${endpoint}`, key)?.result).toBe("wrong");
+      }
+    }
+    expect(fractional).toBeGreaterThan(0);
+  });
   it("checks radical simplification when the question requires it", () => {
     const rational = part("answer", "radical", "3/2");
     expect(read("√9/2", rational)).toMatchObject({ result: "right", note: "simplify" });

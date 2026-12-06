@@ -74,6 +74,11 @@ import { fractionAddSubReview } from "./fraction-add-sub-review";
 import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { linearIntegral } from "./linear-integral";
+import { quotientLimit } from "./quotient-limit";
+import { logarithmDomain } from "./logarithm-domain";
+import { logarithmPowers } from "./logarithm-powers";
+import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
@@ -223,6 +228,11 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalRoot,
   commonBaseEquation,
   polynomialQuotient,
+  linearIntegral,
+  quotientLimit,
+  logarithmDomain,
+  logarithmPowers,
+  polynomialDerivative,
   monomialProduct,
   monomialPower,
   distributeMonomial,
