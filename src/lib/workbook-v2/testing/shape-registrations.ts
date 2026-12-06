@@ -1,5 +1,7 @@
 import { wordExpressionFacts } from "./registrations/word-expression";
 
+import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
+import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -246,4 +248,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  intersectionDistanceFacts,
+  intersectionAreaFacts,
 ];
