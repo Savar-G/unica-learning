@@ -55,7 +55,7 @@ vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undef
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.testAccount || state.checkout ? {
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { parent_id: "p1" } }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
     rpc: async (name: string) => ({ data: name === "report_retake_status" ? null : state.checkout, error: null }),
   } : null,
   parentId: async () => "p1",
