@@ -152,7 +152,7 @@ describe("applyReviewAction", () => {
 
 // The page keeps the request key of a decision until it is saved, also across a reload (sessionStorage).
 describe("requestKeyFor", () => {
-  const ask = { revision: 1, inputs: HASH, decision: "approved" as const, note: null };
+  const ask = { revision: 1, inputs: HASH, engine: ENGINE_VERSION, decision: "approved" as const, note: null };
   let made = 0;
   const newKey = () => `key-${++made}`;
 
@@ -161,6 +161,7 @@ describe("requestKeyFor", () => {
     const first = requestKeyFor(store, SYNTH_SHEETS.columns, ask, newKey);
     expect(requestKeyFor(memoryKeyStore(store), SYNTH_SHEETS.columns, ask, newKey)).toBe(first);
     expect(requestKeyFor(store, SYNTH_SHEETS.columns, { ...ask, note: "Seen." }, newKey)).not.toBe(first);
+    expect(requestKeyFor(memoryKeyStore(store), SYNTH_SHEETS.columns, { ...ask, engine: `${ENGINE_VERSION}-next` }, newKey)).not.toBe(first);
     expect(requestKeyFor(store, SYNTH_SHEETS.bars, ask, newKey)).not.toBe(first);
     const again = requestKeyFor(store, SYNTH_SHEETS.columns, ask, newKey);
     store.removeItem(`sheet-review-request:${SYNTH_SHEETS.columns}`);

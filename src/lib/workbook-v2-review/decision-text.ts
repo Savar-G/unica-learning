@@ -9,7 +9,7 @@ export const DECISION_TEXT: Record<ReviewDecision, { button: string; done: strin
 };
 
 /** A decision as the page sends it, without its request key. */
-export interface DecisionAsk { revision: number; inputs: string; decision: ReviewDecision; note: string | null }
+export interface DecisionAsk { revision: number; inputs: string; engine: string; decision: ReviewDecision; note: string | null }
 /** The part of sessionStorage that the page uses. */
 export type KeyStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -22,12 +22,13 @@ export function memoryKeyStore(from?: KeyStore): KeyStore & { items: Map<string,
 }
 
 /**
- * The request key of a decision. The same decision (revision, pages, decision and note) sent again before it is saved
+ * The request key of a decision. The same decision (revision, pages, engine, decision and note) sent again before it is saved
  * gets the key of the first send, also after a reload of the page, so a retry after a lost answer stores one decision.
  * Another decision gets a new key. A store that throws gives a new key and keeps nothing.
  */
 export function requestKeyFor(store: KeyStore, sheetId: string, ask: DecisionAsk, newKey: () => string): string {
-  const same = JSON.stringify([ask.revision, ask.inputs, ask.decision, ask.note]);
+  // The engine is part of it: after an engine update the same decision is a new decision on new pages, never a retry.
+  const same = JSON.stringify([ask.revision, ask.inputs, ask.engine, ask.decision, ask.note]);
   try {
     const pending: unknown = JSON.parse(store.getItem(requestKeyName(sheetId)) ?? "null");
     if (Array.isArray(pending) && pending[0] === same && typeof pending[1] === "string") return pending[1];
