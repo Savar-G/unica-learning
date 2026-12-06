@@ -222,6 +222,13 @@ begin
     insert into public.report_checkout_acceptance(child_id, attempt_id, report_key, card_setup_id, session_id, payment_method_id, plan_inputs_hash)
     values (c.child_id, a.id, session.report_key, c.id, session.session_id, p_payment_method,
       encode(sha256(convert_to(jsonb_build_array(start.level_id, start.sheet_id, start.snapshot_hash)::text, 'UTF8')), 'hex'));
+    -- The accepted card is now the child's newest card. A card from an earlier signed-in update must not win the card
+    -- comparison (#554) after the plan starts, in the start, the webhook or the sweep. Same cut-off as report_checkout_billing:
+    -- only an update that began at or after the acceptance replaces it. The comparison then brings Stripe to this card.
+    update public.child_card_updates u set session_id = p_session, session_created_at = p_saved_at,
+      payment_method_id = p_payment_method, applied_at = null, needs_repair = true, updated_at = now()
+    where u.child_id = c.child_id and u.payment_method_id is not null
+      and u.session_created_at < date_trunc('second', now());
   elsif c.card_saved_at is not null then
     return jsonb_build_object('status', 'saved', 'plan', c.plan, 'recorded', false);
   end if;
@@ -406,3 +413,55 @@ returns table(id uuid, stripe_customer_id text) language sql security definer se
 $$;
 revoke all on function public.due_report_checkouts(integer) from public, anon, authenticated;
 grant execute on function public.due_report_checkouts(integer) to service_role;
+
+-- A signed-in card update records only when it began at or after a live acceptance. One that began earlier, whenever it
+-- returns, cannot replace the accepted card; it answers as not recorded. Otherwise as before (migration card_row_reconcile).
+create or replace function public.record_card_update(
+  p_parent uuid,
+  p_card uuid,
+  p_session text,
+  p_session_created_at timestamptz,
+  p_payment_method text
+)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_child uuid;
+  v_row public.child_card_updates;
+  v_recorded boolean := false;
+begin
+  select c.child_id into v_child from public.card_setups c where c.id = p_card and c.parent_id = p_parent;
+  if not found then
+    return jsonb_build_object('state', 'no_match');
+  end if;
+  if exists (
+    select 1 from public.report_checkout_acceptance a
+    where a.child_id = v_child and a.voided_at is null and p_session_created_at < date_trunc('second', a.accepted_at)
+  ) then
+    select * into v_row from public.child_card_updates s where s.child_id = v_child;
+    return jsonb_build_object(
+      'state', 'row', 'session', v_row.session_id, 'payment_method', v_row.payment_method_id,
+      'needs_repair', false, 'recorded', false
+    );
+  end if;
+  insert into public.child_card_updates (child_id, parent_id) values (v_child, p_parent) on conflict (child_id) do nothing;
+  select * into strict v_row from public.child_card_updates s where s.child_id = v_child for update;
+  if v_row.session_id is null
+    or p_session_created_at > v_row.session_created_at
+    or (p_session_created_at = v_row.session_created_at and p_session collate "C" > v_row.session_id collate "C") then
+    update public.child_card_updates s set
+      session_id = p_session, session_created_at = p_session_created_at, payment_method_id = p_payment_method,
+      applied_at = null, needs_repair = true, updated_at = now()
+      where s.child_id = v_child returning * into v_row;
+    v_recorded := true;
+  elsif v_row.session_id = p_session and v_row.payment_method_id is null then
+    -- A row from before migration card_update_lock: its session is known, its card only now.
+    update public.child_card_updates s set
+      payment_method_id = p_payment_method, needs_repair = (s.applied_at is null), updated_at = now()
+      where s.child_id = v_child returning * into v_row;
+  end if;
+  return jsonb_build_object(
+    'state', 'row', 'session', v_row.session_id, 'payment_method', v_row.payment_method_id,
+    'needs_repair', v_row.needs_repair, 'recorded', v_recorded
+  );
+end $$;
