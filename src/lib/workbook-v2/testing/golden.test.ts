@@ -22,11 +22,20 @@ import { drawPage, toColourPng, toPng } from "./raster";
 import { skipTypstTests, testAssets } from "./typst";
 
 let folder = "";
-let builds: GoldenBuild[] = [];
-beforeAll(async () => {
+const builds: GoldenBuild[] = [];
+beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), "workbook-v2-golden-"));
-  builds = await buildGoldenBooks(SYNTHETIC_LEVELS, fakeRenderer());
 });
+
+// Bound setup work per golden book so runner contention cannot consume a single hook's budget for every fixture.
+for (const level of SYNTHETIC_LEVELS) {
+  for (const child of GOLDEN_CHILDREN) {
+    const name = goldenBookName(levelId(level), child);
+    beforeAll(async () => {
+      builds.push(...await buildGoldenBooks([level], fakeRenderer(), name));
+    });
+  }
+}
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const bookOf = (name: string) => builds.find((b) => b.book === name)!;
