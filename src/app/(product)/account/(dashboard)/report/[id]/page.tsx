@@ -7,7 +7,7 @@ import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-
 import { pageMetadata } from "@/lib/metadata";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
-import { reportReturnPath } from "@/lib/report-view";
+import { reportPath, reportReturnPath } from "@/lib/report-view";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
@@ -15,12 +15,16 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
+import { ReportRushNotice } from "@/components/report-rush-notice";
+import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
+import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
 import { PlacementReportCard } from "@/components/report-v2-card";
 import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import type { ReportSrc } from "@/lib/next-step";
 import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
@@ -117,37 +121,59 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
-  const v2 = test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled
-    ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
+  const redesigned = test?.data?.parent_id === parent;
+  const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
+  if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
+  // Behind the rushed card nothing is planned or stored: the attempt may be retaken, so its report plan waits.
+  const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
+  const v2 = rush?.unavailable ? { status: "unavailable" as const }
+    : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : redesigned && !ctx.asked && !ctx.cancelled ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
+  const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
+  const notice = words && <ReportRushNotice words={words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {v2.status === "found"
-        ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} reading={{ status: v2.report.view.status }} />
-          : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
-        : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
+      {words?.gate ? <div className="report-v2-card">{notice}</div>
+        : v2.status === "found"
+          ? v2.report.card
+            ? <PlacementReportCard view={v2.report.card} notice={notice} reading={{ status: v2.report.view.status }} />
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} /></>
+          : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
 }
 
 /**
- * The next step of a v2 report: the region form while the child's region is not known (apart from the purchase step,
- * which stays as it is); else the card step, or nothing when the report offers no Workbook 1 (or no card page for its
- * currency).
+ * Ask for a region independently of purchase eligibility. With a known region, checkout
+ * decides whether the report can offer a card step or show an already-saved card.
  */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
-  if (!opensCardPage(report.purchase)) return null;
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const admin = adminClient();
+  if (!admin) return null;
+  const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  // A failed read is not a refusal: Checkout stays off, and the parent can ask again.
+  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  // The checkout decision can leave the speculative read unused.
+  void prefetched?.catch(() => undefined);
+  const status = await checkout;
+  if (status === "failed") {
+    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: null })}>Try again</a></p>;
+  }
+  if (status.status !== "eligible" && status.status !== "saved") return null;
+  const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
-  return <ReportNextActions reportId={report.attemptId} step={cardStep(name, offer)} childName={name} province={curriculumOf(report.province)}
-    src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+  const step = cardStep(name, offer);
+  return <ReportNextActions reportId={report.attemptId}
+    step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
+    src={ctx.src} asked={ctx.asked} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 
 // Saved cards from the report (#66). Stripe is the record of a saved card; card_setups.card_saved_at is the site's copy
 // of it. Once the copy is written it stays: a later confirmation never changes its plan, price or time, and a Stripe
@@ -9,7 +9,7 @@ import type { PlanId } from "@/lib/site";
 /** One child's row of public.card_setups. */
 export interface CardRecord {
   id: string;
-  plan: PlanId;
+  plan: SavedPlanId;
   price: number;
   stripe_customer_id: string | null;
   card_saved_at: string | null;
@@ -20,6 +20,8 @@ export interface CardEvidence {
   /** card_setups.id, from the session's metadata. */
   ref: string;
   customer: string;
+  sessionId?: string;
+  paymentMethod?: string | null;
   /** The plan and price the card was saved for, or null when the session's metadata has no plan from the site. */
   savedFor: { plan: PlanId; price: number } | null;
   /** ISO time. */
@@ -29,7 +31,7 @@ export interface CardEvidence {
 }
 
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
-export type CardCheck = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
+export type CardCheck = { state: "saved"; plan: SavedPlanId } | { state: "absent" } | { state: "unknown" };
 
 /** A plan click: a saved card, an unknown answer, a write that failed, or the unsaved row with this choice on it. */
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
@@ -63,8 +65,13 @@ export interface CardStore {
    * when it has one. Returns that row after the write and whether this call marked it, or null when no row has that
    * ref and customer. Throws when the write fails.
    */
-  record(evidence: CardEvidence): Promise<{ row: CardRecord; recorded: boolean } | null>;
+  record(evidence: CardEvidence): Promise<CardRecordResult | null>;
 }
+
+export type CardRecordResult =
+  | { row: CardRecord; recorded: boolean }
+  | { state: "saved"; plan: SavedPlanId; recorded: boolean }
+  | { state: "rejected"; reportId: string | null };
 
 export interface CardProvider {
   /**
@@ -72,6 +79,11 @@ export interface CardProvider {
    * when it cannot tell: a failed or unfinished read, or a finished setup that it cannot match to the row.
    */
   find(row: { id: string; customer: string }): Promise<CardEvidence | null>;
+  /**
+   * All matching completed report sessions, oldest first, so recovery can skip rejected reports. `unclear`: a finished
+   * setup that does not add up, or a card Stripe is still saving, so no rejection of the others proves there is no card.
+   */
+  candidates?(row: { id: string; customer: string }): Promise<{ found: CardEvidence[]; unclear: boolean }>;
   /** The customer's plan in Stripe follows the card it saved, for the subscription that starts when the first workbook arrives at your home. */
   keepPlan(evidence: CardEvidence): Promise<void>;
 }
@@ -105,25 +117,64 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
   }
   if (!row) return { state: "absent" };
   if (row.card_saved_at) return { state: "saved", plan: row.plan };
-  const answer = await findSavedCard(row, cards.provider);
-  return answer.state === "saved" ? recordSavedCard(answer.evidence, cards) : answer;
+  return recoverSavedCard(row, cards);
 }
 
 /**
  * Stripe confirmed a card: the thank-you page, or a check that found it. The first record wins, and only that one
  * moves the customer's plan in Stripe. A record that cannot be written or read back is unknown.
  */
+export async function completeSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<
+  | { state: "saved"; plan: SavedPlanId; recorded: boolean }
+  | { state: "rejected"; reportId: string | null }
+  | { state: "unknown" }
+> {
+  const result = await cards.store.record(evidence).catch(() => null);
+  if (result && "state" in result && result.state === "rejected") return result;
+  const saved = result && ("state" in result ? result : result.row.card_saved_at
+    ? { state: "saved" as const, plan: result.row.plan, recorded: result.recorded }
+    : null);
+  if (!saved) return { state: "unknown" };
+  if (saved.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
+  return saved;
+}
+
 export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<CardCheck> {
-  let result: Awaited<ReturnType<CardStore["record"]>>;
+  const result = await completeSavedCard(evidence, cards);
+  if (result.state === "saved") return { state: "saved", plan: result.plan };
+  return { state: result.state === "rejected" ? "absent" : "unknown" };
+}
+
+/** Both a report read and the sweep recover a completed session through the same write. */
+export async function recoverSavedCard(row: Pick<CardRecord, "id" | "stripe_customer_id">, cards: SavedCards, readTimeoutMs?: number): Promise<CardCheck> {
+  if (!row.stripe_customer_id) return { state: "absent" };
   try {
-    result = await cards.store.record(evidence);
+    if (!cards.provider.candidates) {
+      const answer = await boundedRead(findSavedCard(row, cards.provider), readTimeoutMs);
+      return answer.state === "saved" ? recordSavedCard(answer.evidence, cards) : answer;
+    }
+    const { found, unclear } = await boundedRead(cards.provider.candidates({ id: row.id, customer: row.stripe_customer_id }), readTimeoutMs);
+    for (const evidence of found) {
+      if (evidence.ref !== row.id || evidence.customer !== row.stripe_customer_id) return { state: "unknown" };
+      const result = await recordSavedCard(evidence, cards);
+      if (result.state !== "absent") return result;
+    }
+    // Every completed candidate was rejected. An unresolved session may still save a card, so do not open another Checkout.
+    return { state: unclear ? "unknown" : "absent" };
   } catch {
     return { state: "unknown" };
   }
-  if (!result?.row.card_saved_at) return { state: "unknown" };
-  // The card is saved either way; a customer that keeps an old plan is for Savar to fix by hand.
-  if (result.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
-  return { state: "saved", plan: result.row.plan };
+}
+
+/** A timed-out Stripe read cannot later record a card. */
+async function boundedRead<T>(work: Promise<T>, timeoutMs: number | undefined): Promise<T> {
+  if (timeoutMs === undefined) return work;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Card read timed out")), timeoutMs);
+  });
+  try { return await Promise.race([work, expired]); }
+  finally { clearTimeout(timer); }
 }
 
 /**

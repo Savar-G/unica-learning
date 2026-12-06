@@ -1,5 +1,8 @@
 import { REFERRAL_EVENTS, handleReferralEvent } from "@/lib/referral-server";
 import Stripe from "stripe";
+import { checkoutEvidence } from "@/lib/saved-card-server";
+import { REPORT_SOURCE, stripe } from "@/lib/stripe";
+import { recordCardSaved } from "@/lib/next-step-server";
 import { checkCustomerCard } from "@/lib/card-reconcile";
 import { liveCardChecks } from "@/lib/card-sweep-server";
 import { PLAN_EVENT_TYPES, applyPlanEvent, type PlanEvent, type PlanEventType } from "@/lib/plan-state";
@@ -38,6 +41,21 @@ export async function POST(request: Request): Promise<Response> {
     signed = Stripe.webhooks.constructEvent(body, request.headers.get("stripe-signature") ?? "", secret);
   } catch {
     return new Response(null, { status: 400 });
+  }
+  if (signed.type === "checkout.session.completed") {
+    const { id, mode, metadata } = signed.data.object;
+    if (mode !== "setup" || metadata?.source !== REPORT_SOURCE) return new Response(null, { status: 204 });
+    const client = stripe();
+    if (!client) return new Response(null, { status: 503 });
+    try {
+      const session = await client.checkout.sessions.retrieve(id, { expand: ["setup_intent"] });
+      const evidence = checkoutEvidence(session);
+      if (!evidence) return new Response(null, { status: 500 });
+      const result = await recordCardSaved(evidence);
+      return new Response(null, { status: result.state === "unknown" ? 500 : 204 });
+    } catch {
+      return new Response(null, { status: 500 });
+    }
   }
   // A type the site does not keep: taken, so Stripe does not send it again.
   if (!planType(signed.type) && !REFERRAL_EVENTS.has(signed.type)) return new Response(null, { status: 204 });
