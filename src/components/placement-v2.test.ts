@@ -35,15 +35,15 @@ let factsReplies: ((call: Call) => Promise<Response> | Response)[];
 let forms: Form[];
 const FACTS_URL = `/api/assessment-v2/attempts/${ID}/facts`;
 const FACTS_LIMIT = 120_000;
-const stoppedFacts = { status: "ended", seconds: 120, elapsedMs: FACTS_LIMIT, answered: 0, endedBy: "time" };
+const stoppedFacts = { status: "ended", seconds: 120, elapsedMs: FACTS_LIMIT, answered: 0, endedBy: "time", position: 0 };
 const facts = [
   { id: "f0-2p6", a: 2, op: "+", b: 6 },
   { id: "f1-3x7", a: 3, op: "×", b: 7 },
   { id: "f2-3p8", a: 3, op: "+", b: 8 },
 ] satisfies RunningFactsV2View["facts"];
 
-const runningFacts = (position = 0, elapsedMs = 0): RunningFactsV2View => ({
-  status: "running", seconds: 120, elapsedMs, remainingMs: FACTS_LIMIT - elapsedMs, answered: position,
+const runningFacts = (position = 0, elapsedMs = 0, answered = position): RunningFactsV2View => ({
+  status: "running", seconds: 120, elapsedMs, remainingMs: FACTS_LIMIT - elapsedMs, answered, position,
   answerToken: `answer-token-${position}`, facts: facts.slice(position),
 });
 
@@ -341,6 +341,24 @@ describe("the facts warm-up", () => {
     expect(alertShown()).toBeNull();
   });
 
+  it("drops a pending answer when the server advances past a skip without increasing the answered count", async () => {
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(1, 700, 0)),
+      () => json(runningFacts(2, 1200, 1)),
+    );
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    expect(alertShown()).toBeNull();
+    await press("2", "1");
+    await click(/Submit/);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "POST"]);
+    expect(factsCalls().at(-1)?.body).toMatchObject({ factId: facts[1].id, response: "21", answerToken: "answer-token-1" });
+  });
+
   it.each(["not_current_fact", "already_answered"])("recovers %s by reading the current fact and token once", async (error) => {
     factsReplies.push(() => json(runningFacts()), () => json({ error }, 409), () => json(runningFacts(1, 5000)), () => json(runningFacts(2, 6000)));
     await startWarmup();
@@ -353,14 +371,35 @@ describe("the facts warm-up", () => {
     expect(factsCalls().at(-1)?.body).toMatchObject({ factId: facts[1].id, response: "21", answerToken: "answer-token-1" });
   });
 
-  it.each(["step_ended", "step_full"])("says the last answer wasn't saved when the server returns %s", async (error) => {
-    factsReplies.push(() => json(runningFacts()), () => json({ error }, 409), () => json(stoppedFacts));
+  it("says the last answer wasn't saved when a read confirms an early stop without it", async () => {
+    factsReplies.push(() => json(runningFacts()), () => json({ error: "step_ended" }, 409),
+      () => json({ ...stoppedFacts, endedBy: "early", elapsedMs: 1000 }));
     await startWarmup();
     await press("8");
     await click(/Submit/);
     expect(factsCalls().at(-1)).toMatchObject({ method: "GET", url: FACTS_URL });
     expect(text()).toContain("Warm-up done.");
     expect(text()).toContain("Your last answer wasn't saved.");
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
+  });
+
+  it.each(["step_ended", "step_full"])("trusts a stopped read that includes the answer after a retry returns %s", async (error) => {
+    factsReplies.push(
+      () => json(runningFacts(1, 700, 0)),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(1, 1000, 0)),
+      () => json({ error }, 409),
+      () => json({ ...stoppedFacts, position: 2, answered: 1 }),
+    );
+    await startWarmup();
+    await press("2", "1");
+    await click(/Submit/);
+    await click("Try again →");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "POST", "GET"]);
+    expect(factsCalls()[3].body).toEqual(factsCalls()[1].body);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(text()).not.toMatch(/last answer|Try again/);
     await click("Continue →");
     expect(prompt()).toBe("Question 1");
   });
@@ -416,6 +455,63 @@ describe("the facts warm-up", () => {
     expect(text()).toContain("Warm-up done.");
   });
 
+  it("bounds stop polling when the server keeps returning a running view", async () => {
+    const behind = () => json(runningFacts(0, FACTS_LIMIT - 1000));
+    factsReplies.push(behind, behind, behind, () => json(stoppedFacts));
+    await startWarmup();
+    await tick(1000);
+    expect(factsCalls()).toHaveLength(2);
+    await tick(FACTS_READ_BACKOFF_MS - 1);
+    expect(factsCalls()).toHaveLength(2);
+    await tick(1);
+    expect(factsCalls()).toHaveLength(3);
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again.");
+    await tick(120_000);
+    expect(factsCalls()).toHaveLength(3);
+    expect(buttons().map((button) => button.textContent)).toEqual(["Try again →"]);
+    await click("Try again →");
+    expect(factsCalls()).toHaveLength(4);
+    expect(prompt()).toBe("Warm-up done.");
+  });
+
+  it("checks for a stop without resending a locked answer when the timer expires", async () => {
+    factsReplies.push(
+      () => json(runningFacts(0, FACTS_LIMIT - 1000)),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(0, FACTS_LIMIT - 1000)),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(button("Try again →").disabled).toBe(false);
+    await tick(1000);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(text()).toContain("We couldn't confirm your last answer.");
+    expect(text()).not.toContain("Try again");
+  });
+
+  it("keeps End warm-up available when a read shows the dropped end was not applied", async () => {
+    factsReplies.push(
+      () => json(runningFacts()),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(runningFacts(0, 700)),
+      () => json({ ...stoppedFacts, endedBy: "early", elapsedMs: 1000 }),
+    );
+    await startWarmup();
+    await press("8");
+    await click("End warm-up");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(alertShown()).toBe("The warm-up didn't end. You can try again.");
+    expect(fact()?.textContent).toBe("2 + 6 =8");
+    expect(enabledPadButtons()).toContain(submit());
+    await click("End warm-up");
+    expect(factsCalls().at(-1)).toMatchObject({ method: "POST", url: `${FACTS_URL}/end` });
+    expect(prompt()).toBe("Warm-up done.");
+    expect(alertShown()).toBeNull();
+  });
+
   it("reloads into the current fact and remaining time from GET with this tab's attempt token", async () => {
     factsReplies.push(() => json(runningFacts()));
     await startWarmup();
@@ -454,7 +550,7 @@ describe("the facts warm-up", () => {
   it("closes the pad at zero and lets an in-flight answer finish inside the server's late margin", async () => {
     let release = () => {};
     factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)),
-      () => new Promise<Response>((resolve) => { release = () => resolve(json({ ...stoppedFacts, answered: 1 })); }));
+      () => new Promise<Response>((resolve) => { release = () => resolve(json({ ...stoppedFacts, answered: 1, position: 1 })); }));
     await startWarmup();
     await press("8");
     await tick(900);
@@ -803,12 +899,21 @@ describe("resuming", () => {
     expect(answerCalls()).toHaveLength(0);
   });
 
-  it("continues to Question 1 when session storage throws", async () => {
+  it("asks for Continue again on reload before the first placement answer when session storage throws", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => { throw new Error("Storage blocked"); });
-    await resume({ kind: "test", attemptId: ID, token: null, view: asking(1) });
+    const opening: ResumeOpening = { kind: "test", attemptId: ID, token: null, view: asking(1) };
+    await resume(opening);
     await click("Continue →");
     expect(prompt()).toBe("Question 1");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await resume(opening);
+    expect(prompt()).toBe("Warm-up done.");
+    expect(factsCalls().map(({ method }) => method)).toEqual(["GET", "GET"]);
+    await click("Continue →");
+    expect(prompt()).toBe("Question 1");
+    expect(answerCalls()).toHaveLength(0);
   });
 
   it("goes straight to the next question when this device keeps the name", async () => {

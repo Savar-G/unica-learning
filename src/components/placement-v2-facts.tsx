@@ -1,29 +1,45 @@
 "use client";
 
+// If sessionStorage throws, a reload before the first placement answer shows "Warm-up done." and asks for Continue again.
 import { useCallback, useRef, useState } from "react";
-import type { FactsStepV2View, RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
+import type { FactsStepV2View } from "@/lib/assessment-v2-attempt/facts-step";
 import { markFactsContinued } from "@/lib/assessment-v2-attempt/resume-client";
 import {
-  endFacts, readAttemptView, readFactsWithBackoff, startFacts, submitFact, type AttemptRef, type FactAnswerBody, type V2Reply,
+  endFacts, readAttemptView, readFactsWithBackoff, startFacts, submitFact, type AttemptRef, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import { applyPadKey, type PadKey } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { CheckDisc, focusOnShow, Wordmark } from "./placement-v2-desk";
+import { recoverFacts, type FactsRecovery, type PendingFacts } from "./placement-v2-facts-recovery";
 import { AnswerPad, useAnswerKeys } from "./placement-v2-question";
 
 export type ClosedStage = { name: "end" } | { name: "expired" } | { name: "missing" };
-type PendingFact = { answer: FactAnswerBody; position: number };
-type Retry = "start" | "read" | "continue" | { kind: "answer" | "recover"; pending: PendingFact };
-type Action = Retry | "resume" | "end";
-type Running = { view: RunningFactsV2View; shownAt: number; deadline: number; checkAt: number };
-type Stopped = Extract<FactsStepV2View, { status: "ended" }>;
+type ReadFacts = { kind: "read"; pending: PendingFacts | null; waitForStop: boolean };
+type FactsAction = "start" | "resume" | PendingFacts | ReadFacts;
+type Screen = FactsRecovery | { kind: "opening" } | { kind: "damaged" };
+type Timing = { factKey: string; shownAt: number; deadline: number; checkAt: number };
 
 const PAD_FADE_MS = 180;
 const WARMUP_ERROR = "Something went wrong opening the warm-up. Try again.";
 const CONTINUE_ERROR = "Something went wrong opening the placement questions. Try again.";
 const SAVE_ERROR = "We couldn't confirm your answer. Try again.";
+const STOP_ERROR = "We couldn't check if the warm-up ended. Try again.";
+const answerNotices = {
+  "answer-not-saved": "Your last answer wasn't saved.",
+  "answer-unconfirmed": "We couldn't confirm your last answer.",
+};
 const monotonicNow = () => performance.now();
 const digits = { decimal: false, minus: false };
+
+const factKeyOf = ({ view, fact }: Extract<FactsRecovery, { kind: "current" | "retry-answer" }>) => `${view.position}:${view.answerToken}:${fact.id}`;
+
+function recoveryError(screen: Screen, checkingStop: boolean): string | null {
+  if (screen.kind === "retry-start") return WARMUP_ERROR;
+  if (screen.kind === "retry-answer") return SAVE_ERROR;
+  if (screen.kind !== "retry-read") return null;
+  if (screen.pending?.kind === "answer") return SAVE_ERROR;
+  return screen.pending?.kind === "end" || checkingStop ? STOP_ERROR : WARMUP_ERROR;
+}
 
 const closed = (failure: string): ClosedStage | null => {
   if (failure === "attempt_finished") return { name: "end" };
@@ -32,16 +48,28 @@ const closed = (failure: string): ClosedStage | null => {
   return null;
 };
 
-async function requestFacts(attempt: AttemptRef, action: "read" | "resume" | "start" | "end" | FactAnswerBody, now: () => number) {
+async function requestFacts(attempt: AttemptRef, action: FactsAction, now: () => number) {
   const sample = async (request: () => Promise<V2Reply<FactsStepV2View>>) => {
     const sentAt = now();
     return { sentAt, reply: await request() };
   };
-  if (action === "read" || action === "resume") {
-    const read = await sample(() => readFactsWithBackoff(attempt));
-    if (action !== "resume" || !read.reply.ok || read.reply.body.status !== "not_started") return read;
+  const read = async (pending: PendingFacts | null, waitForStop = false) => ({
+    ...await sample(() => readFactsWithBackoff(attempt, waitForStop)), pending, waitForStop,
+  });
+  if (typeof action === "object" && action.kind === "read") return read(action.pending, action.waitForStop);
+  if (action === "resume") {
+    const initial = await read(null);
+    if (!initial.reply.ok || initial.reply.body.status !== "not_started") return initial;
   }
-  return sample(() => typeof action === "object" ? submitFact(attempt, action) : action === "end" ? endFacts(attempt) : startFacts(attempt));
+
+  const write = await sample(() => {
+    if (typeof action === "string") return startFacts(attempt);
+    return action.kind === "answer" ? submitFact(attempt, action.answer) : endFacts(attempt);
+  });
+  if (write.reply.ok || closed(write.reply.error) || write.reply.error === "facts_damaged") {
+    return { ...write, pending: null, waitForStop: false };
+  }
+  return read(typeof action === "object" ? action : null);
 }
 
 function WarmupTimer({ milliseconds, total }: { milliseconds: number; total: number }) {
@@ -68,22 +96,20 @@ interface Props {
 }
 
 export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = monotonicNow }: Props) {
-  const [running, setRunning] = useState<Running | null>(null);
-  const [stopped, setStopped] = useState<Stopped | "damaged" | null>(null);
-  const [answerNotice, setAnswerNotice] = useState<string | null>(null);
+  const [screen, setScreen] = useState<Screen>({ kind: "opening" });
+  const [timing, setTiming] = useState<Timing | null>(null);
   const [time, setTime] = useState(0);
-  const [draft, setDraft] = useState({ factId: "", value: "" });
+  const [draft, setDraft] = useState({ factKey: "", value: "" });
   const [padMounted, setPadMounted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [retry, setRetry] = useState<Retry | null>(null);
+  const [continueFailed, setContinueFailed] = useState(false);
   const inFlight = useRef(false);
   const opened = useRef(false);
 
-  const run = useCallback(async (action: Action) => {
+  const run = useCallback(async (action: FactsAction | "continue") => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setRetry(null);
     try {
       if (action === "continue") {
         markFactsContinued(attempt.attemptId);
@@ -91,56 +117,37 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
         if (reply.ok) return onPlacement(reply.body);
         const terminal = closed(reply.error);
         if (terminal) return onClosed(terminal);
-        return setRetry("continue");
+        return setContinueFailed(true);
       }
 
-      const pending = typeof action === "object" ? action.pending : null;
-      const request = typeof action === "object" ? (action.kind === "answer" ? action.pending.answer : "read") : action;
-      let { reply, sentAt } = await requestFacts(attempt, request, now);
-      // A failed write may have reached the server. Read before deciding whether the same answer needs a retry.
-      if (!reply.ok && request !== "read" && request !== "resume" && !closed(reply.error) && reply.error !== "facts_damaged") {
-        if (pending && (reply.error === "step_ended" || reply.error === "step_full")) {
-          setAnswerNotice("Your last answer wasn't saved.");
-        }
-        ({ reply, sentAt } = await requestFacts(attempt, "read", now));
-      }
-      const retryRead: Retry = pending ? { kind: "recover", pending } : "read";
+      const { reply, pending, sentAt, waitForStop } = await requestFacts(attempt, action, now);
       if (!reply.ok) {
         const terminal = closed(reply.error);
         if (terminal) return onClosed(terminal);
-        if (reply.error === "facts_damaged") {
-          setRunning(null);
-          return setStopped("damaged");
-        }
-        return setRetry(retryRead);
+        if (reply.error === "facts_damaged") return setScreen({ kind: "damaged" });
       }
-      const view = reply.body;
-      if (view.status === "not_started") return setRetry(pending ? retryRead : "start");
-      if (view.status === "ended") {
-        if (pending && view.answered <= pending.position) {
-          setAnswerNotice((notice) => notice ?? "We couldn't confirm your last answer.");
-        }
-        setRunning(null);
-        return setStopped(view);
-      }
-      if (pending && view.answered <= pending.position) setRetry({ kind: "answer", pending });
+      const view = reply.ok && (!waitForStop || reply.body.status === "ended") ? reply.body : null;
+      const next = recoverFacts(view, pending);
+      setScreen(next);
+      if (next.kind !== "current" && next.kind !== "retry-answer") return;
+
       const receivedAt = now();
-      const deadline = Math.min(running?.deadline ?? Infinity, sentAt + view.remainingMs);
+      const factKey = factKeyOf(next);
+      const deadline = Math.min(timing?.deadline ?? Infinity, sentAt + next.view.remainingMs);
       setTime(receivedAt);
-      setRunning({
-        view,
-        shownAt: running?.view.answered === view.answered ? running.shownAt : receivedAt,
-        // The server sampled between send and receipt. Close the pad at the earliest deadline and check for the
-        // stored stop at the latest, when the server's remaining time has elapsed even with a slow reply.
+      // The server sampled between send and receipt. Close the pad at the earliest deadline and check at the latest.
+      setTiming({
+        factKey,
+        shownAt: timing?.factKey === factKey ? timing.shownAt : receivedAt,
         deadline,
-        checkAt: receivedAt + view.remainingMs,
+        checkAt: Math.min(timing?.checkAt ?? Infinity, receivedAt + next.view.remainingMs),
       });
       if (receivedAt < deadline) setPadMounted(true);
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
-  }, [attempt, now, onClosed, onPlacement, running]);
+  }, [attempt, now, onClosed, onPlacement, timing]);
 
   const open = useCallback((node: HTMLDivElement | null) => {
     if (!node || opened.current) return;
@@ -148,8 +155,10 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     void run(mode);
   }, [mode, run]);
 
-  const deadline = running?.deadline;
-  const checkAt = running?.checkAt;
+  const running = screen.kind === "current" || screen.kind === "retry-answer" ? screen : null;
+  const pendingAnswer = screen.kind === "retry-answer" ? screen.pending : null;
+  const deadline = running ? timing?.deadline : undefined;
+  const checkAt = running ? timing?.checkAt : undefined;
   const clockRef = useCallback((node: HTMLElement | null) => {
     if (!node || deadline === undefined || checkAt === undefined) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -161,16 +170,17 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       const at = now();
       setTime(at);
       if (at < deadline) schedule();
-      else if (!busy && !retry) {
+      else if (!busy) {
         if (at < checkAt) timer = setTimeout(tick, checkAt - at);
-        else void run("read");
+        else void run({ kind: "read", pending: pendingAnswer, waitForStop: true });
       }
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [busy, checkAt, deadline, now, retry, run]);
+  }, [busy, checkAt, deadline, now, pendingAnswer, run]);
 
-  const remaining = running ? Math.max(0, running.deadline - time) : stopped && stopped !== "damaged" ? stopped.seconds * 1000 - stopped.elapsedMs : 0;
+  const stopped = screen.kind === "stopped" ? screen.view : null;
+  const remaining = deadline !== undefined ? Math.max(0, deadline - time) : stopped ? stopped.seconds * 1000 - stopped.elapsedMs : 0;
   const leaving = !running || remaining === 0;
   const padRef = useCallback((node: HTMLDivElement | null) => {
     if (!node || !leaving) return;
@@ -178,28 +188,38 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     return () => clearTimeout(timer);
   }, [leaving]);
 
-  const fact = running?.view.facts[0];
-  const value = fact?.id === draft.factId ? draft.value : "";
-  const editable = !!fact && !leaving && !busy && !retry;
+  const fact = running?.fact;
+  const factKey = running ? factKeyOf(running) : "";
+  const value = pendingAnswer?.answer.response ?? (factKey === draft.factKey ? draft.value : "");
+  const editable = screen.kind === "current" && !leaving && !busy;
   const press = useCallback((key: PadKey) => {
-    if (!editable || !fact || deadline === undefined || inFlight.current || now() >= deadline) return;
+    if (!editable || deadline === undefined || inFlight.current || now() >= deadline) return;
     setDraft((draft) => {
-      const value = draft.factId === fact.id ? draft.value : "";
-      return { factId: fact.id, value: value.length < 3 || key === "del" ? applyPadKey(value, key, digits) : value };
+      const value = draft.factKey === factKey ? draft.value : "";
+      return { factKey, value: value.length < 3 || key === "del" ? applyPadKey(value, key, digits) : value };
     });
-  }, [deadline, editable, fact, now]);
+  }, [deadline, editable, factKey, now]);
   const submit = useCallback(() => {
-    if (!editable || !value || !running || !fact || now() >= running.deadline) return;
+    if (!editable || !value || !running || !timing || now() >= timing.deadline) return;
     void run({
       kind: "answer",
-      pending: {
-        position: running.view.answered,
-        answer: { factId: fact.id, response: value, answerToken: running.view.answerToken, browserMs: Math.round(now() - running.shownAt) },
-      },
+      position: running.view.position,
+      answer: { factId: running.fact.id, response: value, answerToken: running.view.answerToken, browserMs: Math.round(now() - timing.shownAt) },
     });
-  }, [editable, fact, now, run, running, value]);
+  }, [editable, now, run, running, timing, value]);
   const keysRef = useAnswerKeys(press, submit, null);
-  const seconds = running?.view.seconds ?? (stopped && stopped !== "damaged" ? stopped.seconds : null);
+  const seconds = running?.view.seconds ?? stopped?.seconds ?? null;
+
+  const tryAgain = () => {
+    if (continueFailed) return run("continue");
+    if (screen.kind === "retry-start") return run("start");
+    if (screen.kind === "retry-answer" && timing && now() < timing.deadline) return run(screen.pending);
+    if (screen.kind === "retry-read" || screen.kind === "retry-answer") {
+      return run({ kind: "read", pending: screen.pending, waitForStop: timing !== null && now() >= timing.checkAt });
+    }
+  };
+  const retryMessage = continueFailed ? CONTINUE_ERROR : recoveryError(screen, timing !== null && time >= timing.deadline);
+  const answerNotice = screen.kind === "stopped" && screen.notice ? answerNotices[screen.notice] : null;
 
   return (
     <div className="pv2-spot" ref={open}>
@@ -210,34 +230,35 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage">
-          {stopped ? (
+          {stopped || screen.kind === "damaged" ? (
             <>
               <CheckDisc />
               <h1 className="pv2-question" tabIndex={-1} ref={focusOnShow}>Warm-up done.</h1>
-              {stopped === "damaged" && <p className="pv2-question-note">We couldn&apos;t open the warm-up.</p>}
+              {screen.kind === "damaged" && <p className="pv2-question-note">We couldn&apos;t open the warm-up.</p>}
               {answerNotice && <p className="pv2-question-note" role="status">{answerNotice}</p>}
               <p className="pv2-question">Next come the placement questions. Take your time with each one.</p>
-              {!retry && <button type="button" className="pv2-btn pv2-facts-continue" disabled={busy} onClick={() => void run("continue")}>Continue →</button>}
+              {!continueFailed && <button type="button" className="pv2-btn pv2-facts-continue" disabled={busy} onClick={() => void run("continue")}>Continue →</button>}
             </>
           ) : fact && !leaving ? (
             <>
               <span className="pv2-eyebrow">Quick facts</span>
               <p className="pv2-facts-prompt">Answer as many as you can. Steady is better than fast.</p>
-              <div className="pv2-answer pv2-fact" key={fact.id} data-part="fact-prompt" tabIndex={-1} ref={focusOnShow}>
+              <div className="pv2-answer pv2-fact" key={factKey} data-part="fact-prompt" tabIndex={-1} ref={focusOnShow}>
                 <span>{fact.a} {fact.op === "-" ? "−" : fact.op} {fact.b} =</span>
                 <span className="pv2-box pv2-fact-box is-on" role="status" aria-label="Your answer">{value}</span>
               </div>
+              {screen.kind === "current" && screen.notice === "end-not-applied" && <p className="pv2-error" role="alert">The warm-up didn&apos;t end. You can try again.</p>}
             </>
-          ) : !retry && <p className="pv2-facts-prompt" role="status">{running ? "Finishing the warm-up…" : "Opening the warm-up…"}</p>}
-          {retry && (
+          ) : !retryMessage && <p className="pv2-facts-prompt" role="status">{running ? "Finishing the warm-up…" : "Opening the warm-up…"}</p>}
+          {retryMessage && (
             <>
-              <p className="pv2-error" role="alert">{retry === "continue" ? CONTINUE_ERROR : typeof retry === "object" ? SAVE_ERROR : WARMUP_ERROR}</p>
-              <button type="button" className="pv2-btn" onClick={() => void run(retry)}>Try again →</button>
+              <p className="pv2-error" role="alert">{retryMessage}</p>
+              <button type="button" className="pv2-btn" disabled={busy} onClick={() => void tryAgain()}>Try again →</button>
             </>
           )}
         </main>
         {padMounted && <AnswerPad ref={padRef} digitsOnly leaving={leaving} frozen={!editable} press={press} submit={submit} canSubmit={editable && !!value} allowed={() => editable} />}
-        {!leaving && !retry && <div className="pv2-under"><button type="button" className="pv2-quiet" disabled={busy} onClick={() => void run("end")}>End warm-up</button></div>}
+        {screen.kind === "current" && !leaving && <div className="pv2-under"><button type="button" className="pv2-quiet" disabled={busy} onClick={() => void run({ kind: "end" })}>End warm-up</button></div>}
       </div>
     </div>
   );

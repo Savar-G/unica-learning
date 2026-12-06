@@ -70,11 +70,12 @@ export interface FactAnswerBody { factId: string; response: string; browserMs: n
 
 export const submitFact = (ref: AttemptRef, body: FactAnswerBody) => request<FactsStepV2View>(`${factsUrl(ref)}/answers`, { method: "POST", body, token: ref.token });
 
-/** A read may race while storing the timeout. Give it one more try, then leave the next try to the child. */
+/** A stop read may race with a write or reach a server whose clock is behind. Give it one more try. */
 export const FACTS_READ_BACKOFF_MS = 250;
-export async function readFactsWithBackoff(ref: AttemptRef): Promise<V2Reply<FactsStepV2View>> {
+export async function readFactsWithBackoff(ref: AttemptRef, waitForStop: boolean): Promise<V2Reply<FactsStepV2View>> {
   const reply = await readFacts(ref);
-  if (reply.ok || reply.error !== "busy") return reply;
+  const retry = reply.ok ? waitForStop && reply.body.status === "running" : reply.error === "busy";
+  if (!retry) return reply;
   await new Promise<void>((resolve) => setTimeout(resolve, FACTS_READ_BACKOFF_MS));
   return readFacts(ref);
 }
