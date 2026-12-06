@@ -133,6 +133,7 @@ import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { factorMonicFacts } from "./registrations/poly-factor-monic";
 import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
 import { fracDivRegistration } from "./registrations/frac-div";
 import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-review";
@@ -237,6 +238,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   factorSubstitutionFacts,
   factorCompletelyFacts,
   factorQuadraticFacts,
+  factorMonicFacts,
   fracAddSubReviewRegistration,
   fracMulDivReviewRegistration,
   fracMixedAlternationRegistration,
