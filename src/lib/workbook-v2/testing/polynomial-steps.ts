@@ -79,6 +79,30 @@ export function identityStepProblem(text: string) {
   return null;
 }
 
+/** Bound the degree before sampling. Products add degrees and sums take the
+ * maximum. Cancellation can lower the exact degree, but cannot raise it. */
+function hasCubicDegreeBound(expression: string): boolean {
+  const groups: { degree: number; term: number }[] = [];
+  let group = { degree: 0, term: 0 };
+  for (const token of expression) {
+    if (token === "x") {
+      group.term++;
+    } else if (token === "+" || token === "-") {
+      group.degree = Math.max(group.degree, group.term);
+      group.term = 0;
+    } else if (token === "(") {
+      groups.push(group);
+      group = { degree: 0, term: 0 };
+    } else if (token === ")") {
+      const outer = groups.pop();
+      if (!outer) return false;
+      outer.term += Math.max(group.degree, group.term);
+      group = outer;
+    }
+  }
+  return groups.length === 0 && Math.max(group.degree, group.term) <= 3;
+}
+
 /** The common bracket and the remainder together have degree at most three. */
 export function commonBracketStepProblem(text: string) {
   const sides = text.split(" = ");
@@ -87,6 +111,7 @@ export function commonBracketStepProblem(text: string) {
     .replace(/\(([^()]+)\)\^([23])/g, (_, body: string, power: string) => Array(Number(power)).fill(`(${body})`).join("×"))
     .replace(/x\^([23])/g, (_, power: string) => Array(Number(power)).fill("x").join("×"))
     .replace(/([0-9x)])(?=[x(])/g, "$1×"));
+  if (!explicit.every(hasCubicDegreeBound)) return { unread: text };
   for (const x of [-1, 0, 1, 2]) {
     const [left, right] = explicit.map(side => evaluate(side.replaceAll("x", `(${x})`)));
     if (!left || !right) return { unread: text };

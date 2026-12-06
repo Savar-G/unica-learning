@@ -141,6 +141,11 @@ describe("Level 8 polynomial and systems shapes", () => {
     expect(commonBracketStepProblem(equality.text)).toBeNull();
     expect(commonBracketStepProblem(`${expression} = (x+2)^3`)).toMatchObject({ wrong: expect.any(String) });
   });
+
+  it("declines a quartic equality that agrees at all four cubic sample points", () => {
+    const text = "(x+1)^2+x(x+1)^2 = (x+1)^3+x(x-1)(x-2)(x+1)";
+    expect(commonBracketStepProblem(text)).toEqual({ unread: text });
+  });
 });
 
 describe("linear polynomial remainders", () => {
