@@ -74,6 +74,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "int.expression": "evaluate an expression of signed numbers",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
+  "int.number-line-move": "use a signed start and move on a number line to find the landing number",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 
