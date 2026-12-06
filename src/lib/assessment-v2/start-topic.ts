@@ -9,6 +9,12 @@ export interface Placed {
   start: number;
   /** Line numbers of the hole candidates below the start, in the order found. */
   holes: number[];
+  /**
+   * The working level's rung: the last one step 2 settled on (again after a re-climb when every key topic of a level
+   * is mastered), before the boundary and confirm checks move the start down. Capped at the top level, so a Clear
+   * candidate that is pulled back keeps the top level.
+   */
+  workingRung: number;
 }
 
 /** Steps 2 and 3: the working level, then the start topic and the holes below it. */
@@ -27,12 +33,14 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
     if (search.cut !== null) start = line.first(rung);
   }
   start ??= line.end;
+  // `rung` does not change after this point.
+  const workingRung = Math.min(rung, line.rungs);
   if (search.cut === null) start = yield* boundary(search, line, rung, start, holes);
   // Stopped before a Clear is confirmed: the last tested topic of the top level, never a Clear.
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
   if (search.cut === null) start = yield* confirm(search, line, start, holes);
   if (start < line.end) start = line.walkDownUntested(start);
-  return { start, holes: holes.filter((t) => t < start) };
+  return { start, holes: holes.filter((t) => t < start), workingRung };
 }
 
 const check = (search: Search, line: TopicLine, at: number, fresh = false) => search.check(line.id(at), fresh);

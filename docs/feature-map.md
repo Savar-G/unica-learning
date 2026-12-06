@@ -114,6 +114,7 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Curriculum Review | `/admin/curriculum` | Level topics, missing opening sheets & founder sign-off (UNI-284) |
 | Sheet Review List | `/admin/bank/sheets` | Bank sheets of a level with decision & open comments (UNI-268) |
 | Sheet Review | `/admin/bank/sheets/[sheetId]` | Both pages of 3 seeds, comments, approve / ask for changes / reject one revision (UNI-268) |
+| Bank Check | `/admin/bank-check` | v2 bank check of a level, topic or sheet, freeze, and compare of two frozen versions (UNI-270) |
 | Templates List | `/admin/templates` | Curriculum templates |
 | Template Detail | `/admin/templates/[id]` | Template stats & QA |
 | Skill Map | `/admin/skill-map` | Curriculum skill graph |

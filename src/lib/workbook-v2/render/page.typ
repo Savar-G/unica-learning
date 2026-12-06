@@ -169,8 +169,10 @@
 #set document(date: none)
 #set text(font: "Geist", fallback: false, lang: "en", overhang: false, top-edge: "cap-height", bottom-edge: "baseline")
 #show math.equation: set text(font: math-font)
-// Notation reports itself as a whole, so the letters inside it are not texts of their own.
-#show text: it => if reports { context if text.font == lower(math-font) { it } else { report-text(it) } } else { it }
+// Notation reports itself as a whole, so the letters inside it are not texts of their own. Each text is in a context in
+// both runs: in notation a context changes how Typst sets a text (the size of a bracket, the height of an exponent), so the
+// run that reports must set notation as the run that prints does.
+#show text: it => context if text.font == lower(math-font) { it } else if reports { report-text(it) } else { it }
 
 #for (i, sheet) in model.pages.enumerate() {
   set page(width: points(sheet.size.w), height: points(sheet.size.h), margin: 0pt, fill: white)

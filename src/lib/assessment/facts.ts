@@ -257,7 +257,7 @@ export interface FactsResult {
   byFamily?: Partial<Record<FactFamilyId, Pick<FactsResult, "answered" | "correct" | "skipped" | "medianMs" | "accuracy" | "speed">>>;
 }
 
-function median(values: number[]): number | null {
+export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((x, y) => x - y);
   const mid = Math.floor(sorted.length / 2);

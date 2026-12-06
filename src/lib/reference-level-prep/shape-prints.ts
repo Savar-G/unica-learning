@@ -20,13 +20,14 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
   "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",
   "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
+  "div.two-digit-bracket": "a dividend divided by a two-digit divisor in a bracket, with room to work and an optional remainder box",
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
-  "frac.to-mixed": "an improper fraction a/b = □ on one line, a bottom of 2 to 16 and a whole number of 1 to 12, answered as a mixed or a whole number",
-  "frac.to-improper": "a mixed number w a/b = □ on one line in lowest terms, a bottom of 2 to 16 and a whole number of 1 to 12, answered as an improper fraction",
-  "frac.reduce": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
-  "frac.reduce-once": "a proper fraction a/b = □ on one line that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "frac.to-mixed": "a stacked improper fraction, a bottom of 2 to 20 and a whole number of 1 to 12, answered as a mixed or a whole number",
+  "frac.to-improper": "a mixed number with a stacked fraction in lowest terms, a bottom of 2 to 20 and a whole number of 1 to 12, answered as an improper fraction",
+  "frac.reduce": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
+  "frac.reduce-once": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
@@ -71,6 +72,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.square": "the nonnegative square root of a perfect square",
   "eq.linear": "solve a linear equation for x",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
+  "int.expression": "evaluate an expression of signed numbers",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
@@ -117,7 +119,7 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     if (nums.length !== 2) return [];
     const blanks = parts === 2 ? "□R□" : "□";
     const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
-    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder"] : ["div.fact", "div.remainder", "div.long"];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
   const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];

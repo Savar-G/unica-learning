@@ -78,7 +78,7 @@ describe.concurrent("the command, before it builds", () => {
 
 describe.concurrent("the bank check command, before it checks", () => {
   it.each<[string, string[], RegExp]>([
-    ["no argument", [], /^Usage: npm run workbook:v2:check -- --snapshot FILE\n$/],
+    ["no argument", [], /^Usage: npm run workbook:v2:check -- --snapshot FILE \[--require-full-page\]\n$/],
     ["a file that is not JSON", ["--snapshot", "README.md"], /^README\.md is not JSON\.\n$/],
   ])("stops on %s", async (_name, args, message) => {
     const { code, output } = await command(args, {}, "", bundledCheck);
@@ -175,11 +175,18 @@ describe.skipIf(skipTypstTests()).concurrent("the freeze command, with the real 
 });
 
 describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the real Typst", () => {
+  // A template with two places on each side, and one form: each place and each form costs drawings.
+  const counts = factsSnapshot.sheets[4];
+  const sideOf = (side: typeof counts.front, id: string, items: number) => ({
+    ...side, rows: [{ ...side.rows[0], id, items, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }],
+  });
+  const snapshotOf = (items: number) => ({
+    ...factsSnapshot, topics: [{ ...factsSnapshot.topics[0], sheets: [counts.id] }],
+    sheets: [{ ...counts, front: sideOf(counts.front, "one", items), back: sideOf(counts.back, "two", items) }],
+  });
+
   it("says what it checked, and stops with the list of problems", async () => {
-    // A template with two places on each side, and one form: each place and each form costs drawings.
-    const counts = factsSnapshot.sheets[4];
-    const sideOf = (side: typeof counts.front, id: string) => ({ ...side, rows: [{ ...side.rows[0], id, items: 1, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }] });
-    const snapshot = { ...factsSnapshot, topics: [{ ...factsSnapshot.topics[0], sheets: [counts.id] }], sheets: [{ ...counts, front: sideOf(counts.front, "one"), back: sideOf(counts.back, "two") }] };
+    const snapshot = snapshotOf(1);
     const [few, wrong] = [join(folder, "few.json"), join(folder, "wrong-template.json")];
     writeFileSync(few, JSON.stringify(snapshot));
     writeFileSync(wrong, JSON.stringify(snapshot).replaceAll('"sequences-2x1"', '"columns-9x9"'));
@@ -187,6 +194,18 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
     expect(good).toMatchObject({ code: 0, output: expect.stringMatching(/^No problem in 1 sheets and 2 rows: 200 seeds, 400 questions, \d+ texts, 4 full pages and \d questions drawn alone, in \d+\.\d s\.\n$/) });
     expect(bad.code).toBe(1);
     expect(bad.output).toBe(["front", "back"].map((side) => `Sheet "long-counts", ${side} side: there is no template "columns-9x9".\n`).join("") + "2 problems.\n");
+  });
+
+  it("reports legacy layout findings and fails the command when full-page coverage is required", async () => {
+    const file = join(folder, "sequence-coverage.json");
+    writeFileSync(file, JSON.stringify(snapshotOf(2)));
+
+    const audit = await command(["--snapshot", file], {}, "", bundledCheck);
+    expect(audit).toMatchObject({ code: 0, output: expect.stringContaining("Model-based page coverage findings") });
+    expect(audit.output).toMatch(/template "sequences-2x1".*unused side margin/);
+
+    const strict = await command(["--snapshot", file, "--require-full-page"], {}, "", bundledCheck);
+    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x1".*unused side margin/) });
   });
 });
 
