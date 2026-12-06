@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   saved: false,
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
+  testAccount: false,
 }));
 const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
@@ -46,7 +47,10 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.checkout && { rpc: checkoutRpc },
+  adminClient: () => state.checkout || state.testAccount ? {
+    rpc: checkoutRpc,
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { parent_id: "p1" } }) }) }) }),
+  } : null,
   parentId: async () => "p1",
   sessionClient: async () => ({
     from: (table: string) => ({
@@ -66,7 +70,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 const open = async (query: Record<string, string> = {}) =>
   renderToStaticMarkup(createElement("div", null, await ReportPage({ params: Promise.resolve({ id: ID }), searchParams: Promise.resolve(query) })));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
@@ -82,6 +86,7 @@ beforeEach(() => {
   state.saved = false;
   state.checkout = null;
   state.joined = false;
+  state.testAccount = false;
 });
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
@@ -399,6 +404,19 @@ describe("a v2 attempt id", () => {
     } });
     return open();
   }
+
+  it("uses the existing checkout step when a redesigned report returns from a cancelled card setup", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    loadV2.mockClear();
+    const nextActions = vi.spyOn(await import("@/components/report-next"), "ReportNextActions");
+    const location = new URL(`https://unica.test/account/report/${ID}?card=cancelled#rpt-next`);
+    const output = await open(Object.fromEntries(location.searchParams));
+    expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID);
+    expect(nextActions.mock.calls[0]?.[0].start.cancelled).toBe(true);
+    expect(output).toContain(`id="${location.hash.slice(1)}"`);
+  });
 
   it("names a child with no first name \"your child\" on the card step", async () => {
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", null);
