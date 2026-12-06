@@ -55,6 +55,7 @@ import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, d
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { logarithmPowers } from "./logarithm-powers";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
@@ -178,4 +179,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   twoVariableSystem,
   factorSubstitution,
   factorQuadratic,
+  logarithmPowers,
 ]);

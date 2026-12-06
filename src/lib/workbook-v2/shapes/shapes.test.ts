@@ -148,6 +148,18 @@ describe("Level 8 polynomial and systems shapes", () => {
   });
 });
 
+describe("reciprocal and square-root logarithms", () => {
+  it.each([
+    { mode: "reciprocal-square", written: "−2", wrong: "2" },
+    { mode: "square-root", written: "1/2", wrong: "2" },
+  ])("marks the exponent for $mode", ({ mode, written, wrong }) => {
+    const shape = SHAPES.get("log.evaluate")!;
+    const item = shape.generate({ base: { min: 7, max: 7 }, mode }, "logarithm");
+    expect(matchAnswer(written, item.answer.parts[0])).toMatchObject({ result: "right" });
+    expect(matchAnswer(wrong, item.answer.parts[0])).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
