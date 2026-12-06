@@ -1,3 +1,4 @@
+import { fracMulMixedProductsLastRegistration } from "./registrations/frac-mul-mixed-products-last";
 import { fracAddRegistration } from "./registrations/frac-add";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { fracSubRegistration } from "./registrations/frac-sub";
@@ -159,4 +160,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
+  fracMulMixedProductsLastRegistration,
 ];

@@ -1,3 +1,4 @@
+import { fractionMixedProductsLast } from "./fraction-mixed-products-last";
 import { fractionAdd } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { fractionSubtract } from "./fraction-subtract";
@@ -152,4 +153,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
+  fractionMixedProductsLast,
 ]);
