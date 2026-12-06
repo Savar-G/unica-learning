@@ -124,6 +124,14 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(report.workbook1).toMatchObject({ stillStarts: !fromAttempt, foundationGrade: fromAttempt ? "Grade 2" : null });
   });
 
+  it("shows the below-grade explanation for a new attempt with no saved start", async () => {
+    const deps = store();
+    const report = await buildReportPlanning(deps, {
+      ...input, result: { ...input.result, workingLevel: "level-3", start: topicRef("2", 19) },
+    });
+    expect(report.workbook1).toMatchObject({ stillStarts: false, foundationGrade: "Grade 2" });
+  });
+
   it("falls back to the committed topic after a planner failure, keeping the goal and hiding projections", async () => {
     const deps = store();
     deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt: false } });
