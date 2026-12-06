@@ -4,12 +4,15 @@
 // changes nothing. Responses never hold an expected answer or the team-only flags. Before a parent claims an attempt
 // it holds no name and no email (D-348).
 import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, publicFactsResult, result, start, type FactsResultV2, type PlacementState } from "@/lib/assessment-v2";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { isClearlyRushed } from "./report-reliability";
+import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
@@ -42,7 +45,8 @@ const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
 /** Tells the team that an attempt's facts column is damaged: the attempt id only, never its data. */
 export type ReportDamagedFacts = (attemptId: string) => void | Promise<void>;
-interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts }
+/** `start`: where Workbook 1 starts is decided once an attempt is finished and claimed (UNI-364); without it, never. */
+interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts; start?: AttemptStartDeps }
 export interface StartDeps extends Deps { newSeed: () => number; newToken: () => string }
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
 export interface Caller { attemptId: string; token?: string | null; parentId?: string | null }
@@ -155,8 +159,9 @@ const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
  * A damaged facts column never stops the placement: the result holds no facts, and the completion whose write is
  * stored tells the team (only that one: two completions that read the same damaged row never both tell; a failing
  * report never stops it either).
+ * A claimed attempt then decides where Workbook 1 starts (UNI-364), before the view is given.
  */
-async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now" | "start">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const { store } = deps;
   const placement = result(state);
   const flags = computeAttemptV2Flags(answers);
@@ -168,12 +173,18 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, 
     const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
     if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
       if (isFactsDamaged(attempt.facts)) reportSafely(deps.reportDamagedFacts, attempt.id);
+      const finished = { attempt: { ...attempt, status: "completed" as const, completedAt, result: record, flags }, answers };
+      if (attempt.retakeOf && isClearlyRushed(finished)) monitorProduct("report_rushed_retake");
+      await settleAttemptStart(deps.start, finished);
       return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
     }
     const again = await store.readAttempt(attempt.id);
     if (!again) return NOT_FOUND();
     const view = closedView(again);
-    if (view) return { ok: true, view };
+    if (view) {
+      await settleAttemptStart(deps.start, again);
+      return { ok: true, view };
+    }
     if (again.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is no longer open.");
     attempt = again.attempt;
     nowMs = Math.max(nowMs, deps.now());
@@ -201,7 +212,11 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   const stored = await current(input.store, found, nowMs);
   if (!stored) return NOT_FOUND();
   const closed = closedView(stored);
-  if (closed) return { ok: true, view: closed };
+  if (closed) {
+    // A finished attempt whose start a lost response left undecided decides it now; a decided one is only read.
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   const read = await pinnedLadder(input.bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);

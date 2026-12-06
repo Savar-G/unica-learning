@@ -4,10 +4,15 @@ import { memoryBilling } from "@/lib/billing-memory";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 
-const f = vi.hoisted(() => ({ seams: vi.fn(), cards: vi.fn(), referrals: vi.fn() }));
+const f = vi.hoisted(() => ({ seams: vi.fn(), cards: vi.fn(), referrals: vi.fn(), retrieve: vi.fn(), completed: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/plan-state-server", () => ({ livePlanStates: f.seams }));
 vi.mock("@/lib/referral-server", () => ({ REFERRAL_EVENTS: new Set(["invoice.created","invoice.paid"]), handleReferralEvent: f.referrals }));
+vi.mock("@/lib/stripe", async (original) => ({
+  ...await original<typeof import("@/lib/stripe")>(),
+  stripe: () => ({ checkout: { sessions: { retrieve: f.retrieve } } }),
+}));
+vi.mock("@/lib/next-step-server", () => ({ recordCardSaved: f.completed }));
 vi.mock("@/lib/card-sweep-server", () => ({ liveCardChecks: f.cards }));
 import { POST } from "./route";
 
@@ -203,4 +208,20 @@ it("retries a draft-invoice referral failure without requiring a plan event", as
   f.referrals.mockRejectedValue(new Error("Referral provider unavailable"));
   expect((await POST(signed(payload({ type: "invoice.created" })))).status).toBe(500);
   expect(f.seams).not.toHaveBeenCalled();
+});
+
+
+it("recovers a report card from the signed webhook before the parent returns", async () => {
+  const metadata = { source: "report", ref: "card-1", checkout_version: "v2", report_key: "attempt-1" };
+  const session = { id: "cs_test_report", mode: "setup", status: "complete", created, metadata, customer: "cus_1",
+    client_reference_id: "card-1", setup_intent: { status: "succeeded", customer: "cus_1", payment_method: "pm_winner" } };
+  f.retrieve.mockResolvedValue(session);
+  f.completed.mockResolvedValue({ state: "saved" });
+  const event = payload({ type: "checkout.session.completed" }, { id: session.id, mode: "setup", metadata });
+  expect((await POST(signed(event))).status).toBe(204);
+  expect(f.retrieve).toHaveBeenCalledWith(session.id, { expand: ["setup_intent"] });
+  expect(f.completed).toHaveBeenCalledWith(expect.objectContaining({ sessionId: session.id, paymentMethod: "pm_winner", metadata }));
+  expect(f.seams).not.toHaveBeenCalled();
+  f.completed.mockResolvedValue({ state: "unknown" });
+  expect((await POST(signed(event))).status).toBe(500);
 });
