@@ -40,7 +40,9 @@ describe("registered shapes", () => {
     const report = reports.find((r) => r.shape === id);
     expect(report?.failures.map((f) => f.message)).toEqual([]);
     expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    // Seven possible right sides give 28 distinct nonempty ranges.
+    if (id === "eq.fraction") expect(report?.evidence.spaces).toBe(28);
+    else expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
     expect(SEEDS).toBe(1000);
   });
 
