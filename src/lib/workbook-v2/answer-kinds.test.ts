@@ -226,6 +226,15 @@ describe("algebra answer boxes", () => {
     expect(read("-6b⁹a¹", key)?.result).toBe("wrong");
   });
 
+  it("keeps variable factors in the denominator of a monomial quotient", () => {
+    const key = part("answer", "simplified-expression", "-3b^4/(5a^3)");
+    expect(read("6b⁴/(−10a³)", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("3b⁴/(−5a³)", key)?.result).toBe("right");
+    expect(read("-3/5a^3b^4", key)?.result).toBe("wrong");
+    expect(read("-3b^4x/(5a^3x)", key)?.result).toBe("wrong");
+    expect(read("1÷0", key)).toBeNull();
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
