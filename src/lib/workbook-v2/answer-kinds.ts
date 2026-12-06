@@ -117,15 +117,27 @@ function signedValue(text: string): string | null {
   return value === null ? null : String(value === 0 ? 0 : value);
 }
 
+/** Canonicalize an integer or a written fraction inside a coordinate pair. */
+function rationalCoordinate(text: string): string | null {
+  const integer = signedValue(text);
+  if (integer !== null) return integer;
+  const found = /^([+-]?)\s*(.+)$/.exec(text.trim());
+  if (!found) return null;
+  const [, sign, magnitude] = found;
+  const written = writtenFraction(magnitude);
+  if (!written?.fraction) return null;
+  return (sign === "-" && written.value.top !== 0 ? "-" : "") + simplestText(written.value);
+}
+
 /** An ordered pair, or both labelled coordinates in either order. */
 function solutionPair(text: string): string | null {
   const value = text.trim().replace(/[−–]/g, "-");
-  const ordered = /^\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)$/.exec(value);
-  const labelled = /^([xy])\s*=\s*([+-]?\d+)\s*,\s*([xy])\s*=\s*([+-]?\d+)$/.exec(value);
+  const ordered = /^\(\s*([^,]+)\s*,\s*([^,]+)\s*\)$/.exec(value);
+  const labelled = /^([xy])\s*=\s*([^,]+)\s*,\s*([xy])\s*=\s*([^,]+)$/.exec(value);
   const coordinates = ordered ? ordered.slice(1) : labelled && labelled[1] !== labelled[3]
     ? (labelled[1] === "x" ? [labelled[2], labelled[4]] : [labelled[4], labelled[2]]) : null;
   if (!coordinates) return null;
-  const [x, y] = coordinates.map(signedValue);
+  const [x, y] = coordinates.map(rationalCoordinate);
   return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
@@ -213,7 +225,7 @@ export const ANSWER_RULES = {
     match: (text, part) => exactly(solutionKind(text), part),
   },
   "solution-pair": {
-    isValue: v => solutionPair(v) === v, name: "ordered integer pair", unit: false, region: "box", reading: "text",
+    isValue: v => solutionPair(v) === v, name: "ordered number pair", unit: false, region: "box", reading: "text",
     acceptedForms: part => {
       const [x, y] = part.value.slice(1, -1).split(", ");
       return [part.value, `x = ${x}, y = ${y}`, `y = ${y}, x = ${x}`];
