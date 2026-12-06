@@ -86,6 +86,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
   "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
   "parabola.coefficient": "find the coefficient in y=ax^2 from its given intersection with a line",
+  "parabola.vertex-form-values": "find the vertex or y-intercept of a quadratic in vertex form as an ordered pair",
   "graph.vertex-form": "read the vertex of a scaled and translated parabola",
   "line.point-slope": "write a line from its slope and one point",
   "line.intercept": "find the intercept from a slope and a point",
