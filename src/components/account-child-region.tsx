@@ -4,7 +4,7 @@
 // /api/account/children/<id>/region. On the Account tab for each child, and on a v2 report whose child's region is not
 // known (a child added before Add child asked for it), where a saved region reloads the report.
 // Form state follows useFormSave (form-save.tsx): the newest stored region shows until the parent edits it; the whole
-// form is locked while a save is on its way; after a save the form shows the region the route answers it saved; Save
+// form is locked while a save, and the page refresh after it, is on its way; after a save the form shows the region the route answers it saved; Save
 // always sends; "Saved." shows from a successful save until the next edit, Save or page data that differs.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -28,7 +28,8 @@ const sameRegion = (a: RegionChoice, b: RegionChoice) => a.country === b.country
 
 export function ChildRegionForm({ childId, region, snapshot, hint }: { childId: string; region: Region | null; snapshot: string; hint?: ReactNode }) {
   const router = useRouter();
-  const form = useFormSave({ snapshot, value: regionChoice(region) }, sameRegion);
+  // The refresh after a save keeps the form locked until it is shown: on a v2 report it removes this form.
+  const form = useFormSave({ snapshot, value: regionChoice(region) }, sameRegion, () => router.refresh());
   const { value } = form;
   const [bad, setBad] = useState(false);
   const [error, setError] = useState<SaveError | null>(null);
@@ -41,7 +42,7 @@ export function ChildRegionForm({ childId, region, snapshot, hint }: { childId: 
     setBad(!chosen);
     setError(null);
     if (!chosen) return void document.getElementById(regionFieldToFix(prefix, value) ?? `${prefix}-country`)?.focus();
-    const saved = await form.run(chosen, async () => {
+    await form.run(chosen, async () => {
       let status = 0;
       let result: unknown;
       try {
@@ -62,17 +63,16 @@ export function ChildRegionForm({ childId, region, snapshot, hint }: { childId: 
       }
       return null;
     });
-    if (saved) router.refresh();
   };
 
   return (
     <form className="acd-region" onSubmit={(e) => void submit(e)} noValidate>
       <FormLock busy={form.busy}>
-        <RegionFields prefix={prefix} value={value} onChange={form.edit} bad={bad} hint={hint} />
+        <RegionFields prefix={prefix} value={value} onChange={(next) => { setError(null); form.edit(next); }} bad={bad} hint={hint} />
         <button className="btn ghost" type="submit" aria-busy={form.busy}>{form.busy ? <span className="spin" aria-label="Saving" /> : "Save"}</button>
       </FormLock>
       {error && <p role="alert" className="acct-alert">{failure(error)}</p>}
-      <p className="small acd-saved" role="status">{form.saved ? "Saved." : ""}</p>
+      <p className="small acd-saved" role="status">{form.saved && !form.busy ? "Saved." : ""}</p>
     </form>
   );
 }

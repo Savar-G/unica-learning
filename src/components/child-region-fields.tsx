@@ -39,7 +39,7 @@ function Select({ id, label, value, options, placeholder, onChange, bad, error, 
   return (
     <div className={`fld${bad ? " bad" : ""}`}>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad} aria-describedby={described}>
+      <select id={id} required value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad} aria-describedby={described}>
         {!value && <option value="" disabled>{placeholder}</option>}
         {Object.entries(options).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </select>

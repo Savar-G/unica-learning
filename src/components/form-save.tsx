@@ -4,8 +4,9 @@
 // parent's edit, else its base: the newest page data or save reply. While a save is out the form is locked, shows what
 // it sent, and holds page data until the reply. "Saved." is an event flag: a successful reply sets it; an edit, Cancel,
 // Save, or page data that differs from the base clears it. The server's snapshot token identifies new page data even
-// when a refresh brings back the region from before the save.
-import { useRef, useState, type ReactNode } from "react";
+// when a refresh brings back the region from before the save. With `refresh`, a successful save starts it in a transition
+// and the form stays locked until the refreshed page is shown, so no second save can race the first save's page data.
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import "./form-save.css";
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -19,17 +20,19 @@ export interface FormSave<T> {
   edit: (value: T) => void;
   /** Cancel: drops the parent's edit and shows the page's value. */
   reset: () => void;
-  /** Sends `value`. `send` answers the value the server saved, or null when the save failed. Null while a save is out. */
+  /** Sends `value`. `send` answers the value the server saved, or null when the save failed. Null while the form is locked. */
   run: (value: T, send: () => Promise<T | null>) => Promise<T | null>;
 }
 
-export function useFormSave<T>(stored: { snapshot: string; value: T }, same: (a: T, b: T) => boolean = sameJson): FormSave<T> {
+export function useFormSave<T>(stored: { snapshot: string; value: T }, same: (a: T, b: T) => boolean = sameJson, refresh?: () => void): FormSave<T> {
   const [seen, setSeen] = useState(stored.snapshot);
   const [base, setBase] = useState(() => stored.value);
   const [draft, setDraft] = useState<{ value: T } | null>(null);
   const [sending, setSending] = useState<{ value: T } | null>(null);
   const [saved, setSaved] = useState(false);
   const inFlight = useRef(false);
+  const [refreshing, startRefresh] = useTransition();
+  const locked = () => inFlight.current || refreshing;
 
   // Page data that arrives while a save is out is held: this runs again after the reply.
   if (stored.snapshot !== seen && !sending) {
@@ -42,22 +45,22 @@ export function useFormSave<T>(stored: { snapshot: string; value: T }, same: (a:
 
   return {
     value: sending ? sending.value : draft ? draft.value : base,
-    busy: !!sending,
+    busy: !!sending || refreshing,
     saved,
     edit: (next) => {
-      if (inFlight.current) return;
+      if (locked()) return;
       setDraft({ value: next });
       setSaved(false);
     },
     reset: () => {
-      if (inFlight.current) return;
+      if (locked()) return;
       setDraft(null);
       setSaved(false);
       setSeen(stored.snapshot);
       setBase(() => stored.value);
     },
     run: async (next, send) => {
-      if (inFlight.current) return null;
+      if (locked()) return null;
       inFlight.current = true;
       setSaved(false);
       setSending({ value: next });
@@ -73,6 +76,7 @@ export function useFormSave<T>(stored: { snapshot: string; value: T }, same: (a:
           setDraft(null);
           setBase(() => reply);
           setSaved(true);
+          if (refresh) startRefresh(refresh);
         }
       }
       return result;
