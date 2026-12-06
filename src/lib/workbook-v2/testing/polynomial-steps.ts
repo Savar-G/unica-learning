@@ -193,3 +193,27 @@ export function monomialStepProblem(text: string) {
   }
   return null;
 }
+
+/** The coefficient is the value at all ones. Setting each letter to two
+ * in turn checks the exponent of that letter on both sides. */
+export function monomialPowerStepProblem(text: string) {
+  const [left, right, ...extra] = text.split(" = ");
+  const monomial = String.raw`-?(?:[1-9]\d*(?:\/[1-9]\d*)?)?(?:[a-z](?:\^[1-9]\d?)?){1,3}`;
+  const group = String.raw`\(${monomial}\)(?:\^[2-5])?`;
+  if (extra.length || !new RegExp(`^-?(?:[2-9])?(?:${group}){1,3}$`).test(left) || !new RegExp(`^${monomial}$`).test(right)) {
+    return { unread: text };
+  }
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (letters.length > 3) return { unread: text };
+  const expand = (side: string) => side.replace(/\(([^()]+)\)\^([2-5])/g, (_, inner: string, p: string) =>
+    Array<string>(Number(p)).fill(`(${inner})`).join("×"))
+    .replace(/([a-z])\^([1-9]\d?)/g, (_, letter: string, p: string) => letter.repeat(Number(p)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×");
+  const sides = [expand(left), expand(right)];
+  for (const active of ["", ...letters]) {
+    const [a, b] = sides.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
