@@ -15,6 +15,16 @@ export interface PauseQuote {
 /** A family may pause its plan this many weeks in a calendar year. The SQL side holds the same number. */
 export const PAUSE_WEEKS_PER_YEAR = 8;
 
+/** Whole pause weeks still available this year, matching `pauseQuote`'s `used + weeks <= PAUSE_WEEKS_PER_YEAR` rule. */
+export function pauseWeeksRemaining(used: number): number {
+  if (!Number.isFinite(used)) return 0;
+  const clamped = Math.max(0, used);
+  for (let w = PAUSE_WEEKS_PER_YEAR; w >= 1; w--) {
+    if (clamped + w <= PAUSE_WEEKS_PER_YEAR) return w;
+  }
+  return 0;
+}
+
 export type PauseRefusal = "invalid_weeks" | "allowance" | "not_delivered" | "unavailable" | "stale" | "pending" | "unsupported" | "not_found";
 
 /** Whole local calendar weeks retain the charge's local clock time through seasonal changes and dated overrides. */

@@ -211,3 +211,40 @@ export interface RetryTime {
   retryWhen?: string;
   retryTime?: string;
 }
+
+const STRICT_ISO_TS_RE = /^\s*(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)\s*$/i;
+
+/**
+ * Parses an ISO-8601 / PostgreSQL timestamp with an explicit UTC offset (`Z` or `±HH[:MM]`), rejecting impossible
+ * calendar dates (e.g. `2026-02-30`) and offset-less timestamps whose value would depend on the worker time zone.
+ */
+export function parseIsoTimestamp(value: string | null | undefined): number | null {
+  if (typeof value !== "string") return null;
+  const match = STRICT_ISO_TS_RE.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  const fracMs = match[7] ? Number(match[7].slice(0, 3).padEnd(3, "0")) : 0;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return null;
+  const zone = match[8];
+  let offsetMs = 0;
+  if (zone !== "Z" && zone !== "z") {
+    const sign = zone[0] === "-" ? -1 : 1;
+    const digits = zone.slice(1).replace(":", "");
+    const tzH = Number(digits.slice(0, 2));
+    const tzM = digits.length === 4 ? Number(digits.slice(2, 4)) : 0;
+    if (tzH > 23 || tzM > 59) return null;
+    offsetMs = sign * (tzH * 60 + tzM) * 60_000;
+  }
+  const utc = new Date(0);
+  utc.setUTCFullYear(year, month - 1, day);
+  utc.setUTCHours(hour, minute, second, fracMs);
+  const ms = utc.getTime() - offsetMs;
+  return Number.isFinite(ms) ? ms : null;
+}
