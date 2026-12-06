@@ -6,7 +6,7 @@ import { notationText, type Notation } from "./notation";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s23";
+export const ENGINE_VERSION = "2.0.0-s25";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -145,8 +145,8 @@ export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel
 export type FigureData = BarModelFigure;
 /** A drawn figure, and below it a prompt and the answer area of the part with the name `blank`. */
 export interface FigureFace { kind: "figure"; figure: FigureData; prompt: string; blank: string }
-/** A word problem: flow text of words and math, an answer area with the unit beneath it, and a work area below the text. */
-export interface StoryFace { kind: "story"; tokens: FlowToken[]; unit: string; blank: string }
+/** A word problem with flow text, a work area, and an answer box with a unit caption when the answer has a unit. */
+export interface StoryFace { kind: "story"; tokens: FlowToken[]; unit?: string; blank: string }
 export type Face = ColumnFace | EquationFace | SequenceFace | BracketFace | FieldsFace | FigureFace | StoryFace;
 
 /**

@@ -1,4 +1,10 @@
 import { radicalConjugatesFacts } from "./registrations/rad-conjugate";
+import { monomialPowerFacts } from "./registrations/alg-power-monomials";
+import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
+import { literalEquationFacts } from "./registrations/eq-literal";
+import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { wordExpressionFacts } from "./registrations/word-expression";
+
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -34,17 +40,21 @@ import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
+import { monicSurdFormulaFacts } from "./registrations/quadratic-formula-monic-surds";
 import { quadraticFactorFacts } from "./registrations/quadratic-factor";
 import { squareTermFacts } from "./registrations/quadratic-square-term";
 import { completeSquareFacts } from "./registrations/quadratic-complete-square";
 import { rationalizeFacts } from "./registrations/root-rationalize";
 import { lineIntersectionFacts } from "./registrations/line-intersections";
+import { xInterceptRegistration } from "./registrations/line-x-intercept";
+import { lineTriangleAreaRegistration } from "./registrations/line-triangle-area";
 import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
+import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
 import { lineModelFacts } from "./registrations/line-model";
@@ -97,6 +107,8 @@ import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
+import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -178,10 +190,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   parabolaGridRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
+  parabolaCoefficientRegistration,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
   lineIntersectionFacts,
+  xInterceptRegistration,
+  lineTriangleAreaRegistration,
   rationalizeFacts,
   completeSquareFacts,
   squareTermFacts,
@@ -244,5 +259,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialDerivativeRegistration,
   polynomialLimitRegistration,
   quadraticSolveFacts,
+  wordExpressionFacts,
+  monicSurdFormulaFacts,
+  monomialProductFacts,
+  monomialPowerFacts,
+  distributeMonomialFacts,
+  monomialDivisionFacts,
+  literalEquationFacts,
+  commonPolynomialFactorFacts,
   radicalConjugatesFacts,
 ];

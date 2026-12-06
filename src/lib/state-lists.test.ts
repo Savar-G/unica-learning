@@ -31,6 +31,7 @@ import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/types";
+import { REPORT_EVENTS, REPORT_EVENT_STATUSES } from "@/lib/report-events";
 import { START_OUTCOMES } from "@/lib/workbook-v2-publish/workbook-start";
 import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
 
@@ -105,6 +106,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
   // UNI-364: the attempt's start decision (migration 20261205230338_workbook_start_once).
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
+  { name: "REPORT_EVENTS", list: REPORT_EVENTS, table: "report_events", column: "event" },
+  { name: "REPORT_EVENT_STATUSES", list: REPORT_EVENT_STATUSES, table: "report_events", column: "status" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { answerLine, type Answer, type BookItem, type ColumnFace, type Ink, type PageModel, type Region } from "../contract";
+import { planBook } from "../build/build-book";
 import { SHAPES, shapeLibrary, type Shape, type ShapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { bookOf, divisionBook, factsBook, goodBook, inventedBook, stackOf, type GoodBook } from "../testing/sample";
@@ -23,6 +24,35 @@ const questionOf = (page: PageModel, item: BookItem): Region => {
 
 it("the example book answers what it prints", () => {
   expect(problemsOf(goodBook())).toEqual([]);
+});
+
+it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
+  const side = (id: string) => ({
+    template: "stories-1x3", instruction: "Write an expression.",
+    rows: [{ id, shape: "word.expression", items: 1, limits: { changes: [[9, -4], [-11, 2]] } }],
+  });
+  const planned = planBook({
+    snapshot: {
+      format: 1, id: "comparison", level: { id: "level", name: "8" },
+      topics: [{ id: "topic", code: "8-1", title: "Comparisons", sheets: ["sheet"] }],
+      sheets: [{ id: "sheet", firstPage: 1, front: side("front"), back: side("back") }],
+    },
+    book: { bookId: "book", childId: "child", sheets: [{ sheetId: "sheet", attempt: 1, qr: { front: "front", back: "back" } }] },
+  });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const [item] = planned.items;
+  const region = questionOf(planned.pages[0], item);
+  expect(region.ink.map(ink => ink.kind)).toEqual(["flow"]);
+  const [flow] = region.ink;
+  if (flow.kind !== "flow") throw new Error("no prose");
+  expect(flow.tokens.flatMap(token => token.pieces).join(" ")).not.toContain(item.answer.parts[0].value);
+  expect(checkPrintedAnswers(planned.pages, planned.items, SHAPES)).toEqual([]);
+  const comparison = flow.tokens.find(token => /^\d+$/.test(token.pieces[0]));
+  if (!comparison) throw new Error("no comparison");
+  comparison.pieces[0] = String(Number(comparison.pieces[0]) + 1);
+  expect(checkPrintedAnswers(planned.pages, planned.items, SHAPES)).toEqual([
+    expect.stringMatching(/by one computation and ".+" by another/),
+  ]);
 });
 
 describe("a display function that shows another question stops the book", () => {

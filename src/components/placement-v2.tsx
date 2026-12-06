@@ -1,19 +1,19 @@
 "use client";
 
-// The child's v2 placement test (UNI-321): Start, Rules, one question per screen, then the End screen. It talks to the
+// The child's v2 placement test: Start, Rules, warm-up, one question per screen, then the End screen. It talks to the
 // attempt routes (src/lib/assessment-v2-attempt/test-client.ts). The first name stays in this browser (D-348): the start
 // sends the grade only. The address shows /start/resume?attempt=<id> while the test runs, never the token: the token
 // stays in this tab's sessionStorage (S2), so a reload opens the attempt again. A signed-in parent's own attempt needs
-// no token (D11). Every request has a time limit, and a failed save waits for the child's next press: nothing is
-// retried by itself.
-import { useRef, useState, useSyncExternalStore } from "react";
-import { readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
+// no token (D11). Every request has a time limit, and a failed answer is never sent again automatically.
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
   attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { EndScreen, NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
+import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
 
@@ -23,17 +23,15 @@ export const OPEN_FAILED = "Something went wrong, and the test did not open. Pre
 export const TAB_NOT_KEPT = `This browser cannot keep the test open after a reload. To stop for now, use "${FINISH_LATER}".`;
 
 /**
- * Where the test is. The timed facts step (UNI-322) goes between "rules" and the first "question": `begin` is the seam.
- * The parent's card after "end" comes with UNI-343. "opening": the attempt is read with the token this tab keeps.
+ * Where the test is. "opening": the attempt is read with the token this tab keeps.
  */
 type Stage =
   | { name: "start" }
   | { name: "rules" }
   | { name: "opening" }
+  | { name: "facts"; mode: "start" | "resume" }
   | { name: "question"; view: InProgressView }
-  | { name: "end" }
-  | { name: "expired" }
-  | { name: "missing" };
+  | ClosedStage;
 
 /** An answer sent for a question, kept until the server has it: a retry sends the same boxes and the first-submit time (S1). */
 interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
@@ -66,9 +64,16 @@ function stageOf(view: AttemptV2View): Stage {
 }
 
 function firstStage(opening: ResumeOpening): Stage {
-  if (opening.kind === "test") return { name: "question", view: opening.view };
+  if (opening.kind === "test" && opening.view.answeredCount > 0) return stageOf(opening.view);
   if (opening.kind === "end") return { name: "end" };
   return { name: "opening" };
+}
+
+function resumedStage(view: AttemptV2View): Stage {
+  // Attempts already answering placement questions can resume without a facts record.
+  return view.status === "in_progress" && view.answeredCount === 0 && !hasContinuedFacts(view.attemptId)
+    ? { name: "facts", mode: "resume" }
+    : stageOf(view);
 }
 
 /** The answer has a definite outcome: stored (ok), refused as written (bad_request), or the test expired. Anything else is uncertain. */
@@ -92,7 +97,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const [tabKept, setTabKept] = useState(true);
   const name = nameDone || !opening ? typedName.trim() : storedName;
 
-  const show = (view: AttemptV2View) => setStage(stageOf(view));
+  const show = useCallback((view: AttemptV2View) => setStage(stageOf(view)), []);
 
   /** Opens a reloaded attempt with the token this tab keeps; with none, the link opens no test. One read, no retry by itself. */
   const openFromTab = async (attemptId: string) => {
@@ -106,7 +111,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (read.ok) {
       setAttempt(ref);
       setGrade(read.body.grade);
-      return show(read.body);
+      return setStage(resumedStage(read.body));
     }
     if (read.error === "expired") return setStage({ name: "expired" });
     if (read.error === "not_found") return setStage({ name: "missing" });
@@ -122,9 +127,10 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening.kind === "test" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
+    else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
   };
 
-  /** Rules said "I understand": the attempt starts with the grade only, then its first question shows. */
+  /** Rules said "I understand": the attempt starts with the grade only, then the warm-up begins. */
   const begin = async () => {
     if (grade === null || busy) return;
     setBusy(true);
@@ -138,7 +144,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
-    show(view);
+    setStage({ name: "facts", mode: "start" });
   };
 
   /**
@@ -191,6 +197,9 @@ export function PlacementTestV2(props: PlacementTestProps) {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
     if (stage.name === "end") return <EndScreen name={name ?? null} />;
+    if (stage.name === "facts") {
+      return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
+    }
     const questionId = stage.view.question.question.id;
     return (
       <QuestionScreen

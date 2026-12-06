@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
+import type { Database } from "@/lib/database";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -11,7 +12,7 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles } = await import("./server");
+const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
 const { supabaseV2ChildReader } = await import("./child-reader");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
@@ -558,6 +559,15 @@ describe("the report of a real engine run", () => {
     expect(view.levelFacts.some((f) => f.badge === "Skipped")).toBe(true);
     expect(textsOf(view).join(" ")).not.toMatch(/every level|all levels/i);
     expectPlain(textsOf(view));
+  });
+});
+
+describe("v2ReportDeps", () => {
+  const admin = createClient<Database>("https://fixture.invalid", "fixture", { auth: { persistSession: false } });
+
+  it("gives the report a planning store, and none when the page asks for no planning", () => {
+    expect(v2ReportDeps(admin, "parent-1", "attempt").planningStore).toBeDefined();
+    expect(v2ReportDeps(admin, "parent-1", "attempt", { src: "account" }, { plan: false }).planningStore).toBeUndefined();
   });
 });
 

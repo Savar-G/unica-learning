@@ -39,10 +39,11 @@ import type { AssessmentV2Store, AttemptV2Error, AttemptV2Outcome, AttemptV2Row,
 
 export interface FactsDeps { store: AssessmentV2Store; now: () => number }
 
-/** A running step's view, with the token the answer to its current fact must carry. */
-export type RunningFactsV2View = Extract<FactsStepView, { status: "running" }> & { answerToken: string };
+/** Position counts consumed fact slots, including skips. The token belongs to that position. */
+export type RunningFactsV2View = Extract<FactsStepView, { status: "running" }> & { position: number; answerToken: string };
+type StoppedFactsV2View = FactsEndedView & { position: number | null };
 /** What the facts screen gets: "not_started" before the step starts, then the step's view. */
-export type FactsStepV2View = { status: "not_started"; seconds: number } | RunningFactsV2View | FactsEndedView;
+export type FactsStepV2View = { status: "not_started"; seconds: number } | RunningFactsV2View | StoppedFactsV2View;
 export type FactsStepOutcome = AttemptV2Outcome<{ facts: FactsStepV2View }>;
 
 const MAX_FACT_ID = 20;
@@ -63,19 +64,25 @@ const NOT_STARTED_VIEW: FactsStepV2View = { status: "not_started", seconds: DEFA
 /**
  * A finished or expired test with no facts step to show (the step never started, or its column was damaged): the step
  * reads as ended before it ran, with nothing answered and its clock at 0. It never reads as not started (a start is
- * refused once the test is finished or expired) and never as damaged (the test closed without the step).
+ * refused once the test is finished or expired) and never as damaged (the test closed without the step). A null
+ * position tells recovery there is no readable record of which slots the step consumed.
  */
-const NO_STEP_VIEW: FactsStepV2View = { status: "ended", seconds: DEFAULT_FACTS_RULES.seconds, elapsedMs: 0, answered: 0, endedBy: "early" };
+const NO_STEP_VIEW: StoppedFactsV2View = { status: "ended", seconds: DEFAULT_FACTS_RULES.seconds, elapsedMs: 0, answered: 0, endedBy: "early", position: null };
 
 const ok = (facts: FactsStepV2View): FactsStepOutcome => ({ ok: true, facts });
 /** The step's view at the server's time; a running one carries the token of the fact it is on. */
 function viewOf(facts: FactsStepRecord, attemptId: string, nowMs: number): FactsStepV2View {
   const view = factsView(facts.session, factsAtMs(facts, nowMs));
-  return view.status === "running" ? { ...view, answerToken: factsAnswerToken(facts, attemptId, facts.session.answers.length) } : view;
+  const position = facts.session.answers.length;
+  return view.status === "running" ? { ...view, position, answerToken: factsAnswerToken(facts, attemptId, position) } : { ...view, position };
+}
+
+function frozenView(result: ReturnType<typeof factsResult>): StoppedFactsV2View {
+  return { ...factsResultView(result), position: result.answers.length };
 }
 
 /** The step frozen where the attempt closed (`closedMs`), or where its stop was stored. */
-const frozenAt = (facts: FactsStepRecord, closedMs: number): FactsEndedView => factsResultView(factsResult(facts.session, factsAtMs(facts, closedMs)));
+const frozenAt = (facts: FactsStepRecord, closedMs: number): StoppedFactsV2View => frozenView(factsResult(facts.session, factsAtMs(facts, closedMs)));
 
 /**
  * The step stopped at its time limit when its time is up at `nowMs` and no stop is stored, or null. The caller stores it,
@@ -147,7 +154,7 @@ export async function readFactsStep(input: Caller & FactsDeps): Promise<FactsSte
   const { facts } = attempt;
   if (attempt.status !== "in_progress") {
     const final = attempt.status === "completed" ? attempt.result?.facts : null;
-    if (final) return ok(factsResultView(final));
+    if (final) return ok(frozenView(final));
     if (facts === null || isFactsDamaged(facts)) return ok(NO_STEP_VIEW);
     const closedAt = attempt.status === "completed" ? attempt.completedAt ?? attempt.resumeUntil : attempt.resumeUntil;
     return ok(frozenAt(facts, Date.parse(closedAt)));
