@@ -2,6 +2,7 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
@@ -72,6 +73,7 @@ import { fractionAddSubReview } from "./fraction-add-sub-review";
 import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { polynomialLimit } from "./polynomial-limit";
 import { linearIntegral } from "./linear-integral";
 import { quotientLimit } from "./quotient-limit";
 import { logarithmDomain } from "./logarithm-domain";
@@ -229,4 +231,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   logarithmDomain,
   logarithmPowers,
   polynomialDerivative,
+  polynomialLimit,
+  quadraticSolve,
 ]);
