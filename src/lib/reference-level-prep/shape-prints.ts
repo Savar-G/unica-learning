@@ -114,6 +114,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "root.fraction": "find the square root of a fraction",
+  "root.absolute-square": "find the principal root of a squared negative number, fraction, or difference",
+  "root.correct-negative-square": "correct a negative answer to a principal square root",
   "root.negative-square": "find the principal root after squaring a negative number",
   "root.decimal": "find the exact square root of a decimal",
   "eq.linear": "solve a linear equation for x",
