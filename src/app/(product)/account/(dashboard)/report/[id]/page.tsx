@@ -127,16 +127,18 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   const card = v2.status === "found" ? v2.report.card : undefined;
+  const track = admin && showRedesign && card && !isReportPrefetch(await headers());
   const [preview, reportKey] = await Promise.all([
     admin && card && v2.status === "found"
       ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
-    admin && showRedesign && v2.status === "found" ? reportEventKey(admin, parent, id) : null,
+    admin && track ? reportEventKey(admin, parent, id) : null,
   ]);
-  if (admin && reportKey && !isReportPrefetch(await headers())) {
+  // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
+  const requestPreview = admin && card && !preview && await previewRequestable(admin, parent, id);
+  if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
-  // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
-  if (admin && card && !preview && await previewRequestable(admin, parent, id)) after(() => queueWorkbookPreview(parent, id));
+  if (requestPreview) after(() => queueWorkbookPreview(parent, id));
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>

@@ -5459,6 +5459,66 @@ export type Database = {
           },
         ]
       }
+      report_event_keys: {
+        Row: {
+          attempt_id: string
+          report_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          report_key?: string
+        }
+        Update: {
+          attempt_id?: string
+          report_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_event_keys_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: true
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          modifiers: string[]
+          report_key: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          modifiers: string[]
+          report_key: string
+          status: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          modifiers?: string[]
+          report_key?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_events_report_key_fkey"
+            columns: ["report_key"]
+            isOneToOne: false
+            referencedRelation: "report_event_keys"
+            referencedColumns: ["report_key"]
+          },
+        ]
+      }
       report_retries: {
         Row: {
           alert_email_id: string | null
@@ -12887,6 +12947,15 @@ export type Database = {
         Args: { p_rows: Json }
         Returns: undefined
       }
+      insert_report_event: {
+        Args: {
+          p_event: string
+          p_key: string
+          p_parent: string
+          p_time: string
+        }
+        Returns: boolean
+      }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       issue_sign_in_link: {
         Args: {
@@ -13274,6 +13343,10 @@ export type Database = {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
       }
+      record_report_event: {
+        Args: { p_event: string; p_key: string; p_parent: string }
+        Returns: boolean
+      }
       record_skill_state_changes: {
         Args: {
           p_build: string
@@ -13460,6 +13533,10 @@ export type Database = {
           p_token: string
           p_width: number
         }
+        Returns: string
+      }
+      report_event_key_for: {
+        Args: { p_attempt: string; p_parent: string }
         Returns: string
       }
       report_retries_due: {

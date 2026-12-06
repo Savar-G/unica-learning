@@ -2,7 +2,7 @@
 
 When `REPORT_V2_ENABLED=on`, an owning parent in a marked test family can record a report view or a call click from their v2 report. The ledger excludes staff, including staff marked as tests. It rechecks ownership, completion and test membership on every write. The private key table maps attempts to random UUIDs. The ledger records only that UUID, an event name, the report status, cohort flags and a timestamp.
 
-A view is recorded after the full report response, once per report per UTC day. Prefetches, visits to the plan or waitlist step, and returns from a cancelled card setup do not count. The on-screen call link records intentional clicks through `/r/call` and then redirects to the configured booking page. The destination receives no report key. Clicking again records a new click.
+A view is recorded after the redesigned report response, once per report per UTC day. The existing report fallback does not count. Prefetches, visits to the plan or waitlist step, and returns from a cancelled card setup do not count. The on-screen call link records intentional clicks through `/r/call` and then redirects to the configured booking page. The destination receives no report key. Clicking again records a new click.
 
 For later conversion measurement, use the first view as the cohort snapshot. Exclude Clear and reports where the child already had a workbook, plan or saved card when viewed. Before the new checkout schema lands, every saved card counts toward the existing-plan exclusion.
 

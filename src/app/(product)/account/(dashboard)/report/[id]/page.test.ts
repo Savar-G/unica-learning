@@ -10,6 +10,7 @@ import * as preview from "@/lib/progress-preview";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 import { sampleReportView } from "@/lib/sample-children";
 import type { LoadedReport } from "@/lib/report-loading";
+import { reportCardView } from "@/lib/assessment-v2-report/card-view";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/account/report/sample-report",
@@ -26,6 +27,11 @@ const { afterResponse, requestHeaders, keyFor, recordEvent } = vi.hoisted(() => 
 vi.mock("next/server", () => ({ after: afterResponse }));
 vi.mock("next/headers", () => ({ headers: requestHeaders }));
 vi.mock("@/lib/report-events-server", () => ({ reportEventKey: keyFor, recordReportEvent: recordEvent }));
+vi.mock("@/lib/assessment-v2-report/preview-server", () => ({
+  workbookPreviewFor: async () => null,
+  previewRequestable: async () => false,
+  queueWorkbookPreview: async () => undefined,
+}));
 const ID = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const REPORT_KEY = "33333333-3333-4333-8333-333333333333";
@@ -395,7 +401,7 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false) {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false) {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
@@ -408,24 +414,36 @@ describe("a v2 attempt id", () => {
     });
     state.report = null;
     // regionKnown by the loader's rule (server.ts): the purchase step's region evidence, apart from the purchase step.
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null } });
+    const card = withCard ? reportCardView({
+      attempt: { result, grade: 4, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-1": "Place value" } },
+      childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
+      startPlanHref: null, callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
+      planning: {
+        enrolment: "none", workbook1: null, plan: null, liveSnapshotMatches: false,
+        path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
+      },
+      questions: new Map(),
+    }) : null;
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined } });
     return open();
   }
 
   it.each([
-    { flag: "on", testFamily: true, prefetch: false, tracks: true },
-    { flag: "on", testFamily: true, prefetch: true, tracks: false },
-    { flag: "on", testFamily: false, prefetch: false, tracks: false },
-    { flag: "off", testFamily: true, prefetch: false, tracks: false },
-  ])("records a full v2 report view only within the tracking cohort (%o)", async ({ flag, testFamily, prefetch, tracks }) => {
+    { flag: "on", testFamily: true, prefetch: false, card: true, tracks: true },
+    { flag: "on", testFamily: true, prefetch: true, card: true, tracks: false },
+    { flag: "on", testFamily: true, prefetch: false, card: false, tracks: false },
+    { flag: "on", testFamily: false, prefetch: false, card: true, tracks: false },
+    { flag: "off", testFamily: true, prefetch: false, card: true, tracks: false },
+  ])("records a redesigned v2 report view only within the tracking cohort (%o)", async ({ flag, testFamily, prefetch, card, tracks }) => {
     vi.stubEnv("REPORT_V2_ENABLED", flag);
     state.adminAvailable = true;
     state.testAccount = testFamily;
     keyFor.mockResolvedValue(REPORT_KEY);
     requestHeaders.mockResolvedValue(new Headers(prefetch ? { "next-router-prefetch": "1" } : {}));
 
-    await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam");
-    expect(keyFor).toHaveBeenCalledTimes(flag === "on" && testFamily ? 1 : 0);
+    const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, card);
+    expect(output.includes(`/r/call?key=${REPORT_KEY}`)).toBe(tracks);
+    expect(keyFor).toHaveBeenCalledTimes(tracks ? 1 : 0);
     expect(recordEvent).not.toHaveBeenCalled();
     expect(afterResponse).toHaveBeenCalledTimes(tracks ? 1 : 0);
     if (tracks) {

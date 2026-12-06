@@ -204,7 +204,7 @@ type NullableResultColumns = {
   place_review_on_page: "old_photo_id";
 };
 type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
-  | "claim_report_workbook_preview" | "read_report_workbook_preview_page";
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for";
 type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
@@ -218,9 +218,6 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
-  // UNI-369: replace with the generated RPCs after the ledger migration is applied.
-  report_event_key_for: { Args: { p_parent: string; p_attempt: string }; Returns: string | null };
-  record_report_event: { Args: { p_parent: string; p_key: string; p_event: string }; Returns: boolean };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
