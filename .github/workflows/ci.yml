@@ -78,14 +78,15 @@ jobs:
           fi
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
-      # This job always runs and has the base, which the engine tests do not.
+      # This job always runs and has the base, which the engine tests do not. A pull request's sync event also sets
+      # event.before (the PR's previous head), so only a push passes it; a PR compares with HEAD^1, main.
       - name: Stored shape fingerprints are unchanged
         env:
-          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/shape-fingerprint-base.mjs
       - name: Golden baselines match base or accepted changes
         env:
-          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/golden-baseline-base.mjs
 
   # Full 8-shard unit suite (runs on main pushes, workflow_dispatch, and high-blast-radius PRs).
