@@ -11,6 +11,7 @@ const V1 = {
   assessment_id: uuid(4), report_id: uuid(5),
 };
 const V2 = { source: "report", ref: CARD.id, parent_id: CARD.parent_id, child_id: CARD.child_id, v2_attempt_id: uuid(6) };
+const UPDATE = { source: "card_update", ref: CARD.id, parent_id: CARD.parent_id, child_id: CARD.child_id };
 const session = (metadata = V1, fields = {}) => ({
   id: "cs_live_Fixture", status: "complete", mode: "setup", customer: CARD.stripe_customer_id,
   livemode: true, client_reference_id: CARD.id, metadata, ...fields,
@@ -183,3 +184,42 @@ test("an ambiguous open report link or incomplete open enumeration holds rollout
   assert.equal(incomplete.clear, false);
   assert.equal(incomplete.failure, "open-session-scan-unverified");
 });
+
+test("a signed-in card update is neither report evidence nor a blocker, open or complete", async () => {
+  const update = (fields = {}, metadata = UPDATE) => session(metadata, { id: "cs_live_Update", ...fields });
+  const history = await fixture({ customers: [session(), update(), update({ id: "cs_live_Open", status: "open" })], open: [update({ status: "open" })] }).run();
+  assert.equal(history.clear, true);
+  assert.equal(history.openUnverified, 0);
+  // It cannot stand in for the saved card's report setup.
+  const alone = await fixture({ customers: [update()] }).run();
+  assert.equal(alone.clear, false);
+  assert.equal(alone.stripeUnverified, 1);
+});
+
+for (const [label, metadata, fields] of [
+  ["a foreign row", { ...UPDATE, ref: uuid(9) }, {}],
+  ["foreign family metadata", { ...UPDATE, parent_id: uuid(9) }, {}],
+  ["a foreign client reference", UPDATE, { client_reference_id: uuid(9) }],
+  ["a v2 marker", { ...UPDATE, v2_attempt_id: uuid(6) }, {}],
+]) {
+  test(`card-update history with ${label} holds rollout`, async () => {
+    const result = await fixture({ customers: [session(), session(metadata, { id: "cs_live_Update", ...fields })] }).run();
+    assert.equal(result.clear, false);
+    assert.equal(result.stripeUnverified, 1);
+  });
+}
+
+// The open scan has no card yet, so it holds only a link whose own shape is wrong.
+for (const [label, metadata, fields] of [
+  ["a mismatched client reference", UPDATE, { client_reference_id: uuid(9) }],
+  ["a v2 marker", { ...UPDATE, v2_attempt_id: uuid(6) }, {}],
+  ["a missing family", { source: "card_update", ref: CARD.id }, {}],
+  ["no references", { source: "card_update" }, { client_reference_id: null }],
+  ["a payment-mode session", UPDATE, { mode: "payment" }],
+]) {
+  test(`an open card-update link with ${label} holds rollout`, async () => {
+    const result = await fixture({ open: [session(metadata, { id: "cs_live_Update", status: "open", ...fields })] }).run();
+    assert.equal(result.clear, false);
+    assert.equal(result.openV2Sessions + result.openUnverified, 1);
+  });
+}

@@ -27,8 +27,20 @@ const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
 };
 
-const rushDuringReportRollout: NonNullable<AttemptStartDeps["isRushed"]> = (stored) =>
-  process.env.REPORT_V2_ENABLED === "on" && isClearlyRushed(stored);
+/**
+ * Only a test family's rushed attempt waits for a retake: the report page shows the retake to test families alone, so a
+ * real family's rushed attempt records its start as before.
+ */
+function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): NonNullable<AttemptStartDeps["isRushed"]> {
+  return async (stored) => {
+    const parent = stored.attempt.parentId;
+    if (process.env.REPORT_V2_ENABLED !== "on" || !parent || !isClearlyRushed(stored)) return false;
+    const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle();
+    // A failed lookup throws into the start's own error boundary: the next read of the attempt tries again.
+    if (error) throw error;
+    return data?.parent_id === parent;
+  };
+}
 
 function scheduleResultsEmail(db: NonNullable<ReturnType<typeof adminClient>>): OnCompleted {
   return (owner) => {
@@ -48,7 +60,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     newToken: generateAttemptToken,
     reportDamagedFacts,
     onCompleted: scheduleResultsEmail(db),
-    start: { store: workbookStartStore(db), isRushed: rushDuringReportRollout },
+    start: { store: workbookStartStore(db), isRushed: rushDuringReportRollout(db) },
   };
 }
 
@@ -66,7 +78,7 @@ export function claimV2ServerDeps(): ClaimDeps | null {
   const attempts = supabaseAssessmentV2Store(db);
   return {
     store: supabaseClaimV2Store(db, attempts), now: Date.now,
-    start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout },
+    start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
     onClaim: scheduleResultsEmail(db),
   };
 }

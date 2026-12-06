@@ -87,6 +87,12 @@ describe("a parent's own finished test", () => {
     expect(commits).toBe(1);
   });
 
+  it("waits for an async rushed check, and records the start when it says no", async () => {
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    await read(id, { parentId: PARENT }, { store: startStore(), isRushed: async () => false });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+  });
+
   it("commits a finished retake even when it was rushed", async () => {
     const childId = crypto.randomUUID();
     const { id } = seed(PLACED, { parentId: PARENT, childId });

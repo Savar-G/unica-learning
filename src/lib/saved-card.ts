@@ -79,8 +79,11 @@ export interface CardProvider {
    * when it cannot tell: a failed or unfinished read, or a finished setup that it cannot match to the row.
    */
   find(row: { id: string; customer: string }): Promise<CardEvidence | null>;
-  /** All matching completed sessions, oldest first. Recovery can skip rejected reports. */
-  candidates?(row: { id: string; customer: string }): Promise<CardEvidence[]>;
+  /**
+   * All matching completed report sessions, oldest first, so recovery can skip rejected reports. `unclear`: a finished
+   * setup that does not add up, or a card Stripe is still saving, so no rejection of the others proves there is no card.
+   */
+  candidates?(row: { id: string; customer: string }): Promise<{ found: CardEvidence[]; unclear: boolean }>;
   /** The customer's plan in Stripe follows the card it saved, for the subscription that starts when the first workbook arrives at your home. */
   keepPlan(evidence: CardEvidence): Promise<void>;
 }
@@ -150,13 +153,14 @@ export async function recoverSavedCard(row: Pick<CardRecord, "id" | "stripe_cust
       const answer = await boundedRead(findSavedCard(row, cards.provider), readTimeoutMs);
       return answer.state === "saved" ? recordSavedCard(answer.evidence, cards) : answer;
     }
-    const candidates = await boundedRead(cards.provider.candidates({ id: row.id, customer: row.stripe_customer_id }), readTimeoutMs);
-    for (const evidence of candidates) {
+    const { found, unclear } = await boundedRead(cards.provider.candidates({ id: row.id, customer: row.stripe_customer_id }), readTimeoutMs);
+    for (const evidence of found) {
       if (evidence.ref !== row.id || evidence.customer !== row.stripe_customer_id) return { state: "unknown" };
       const result = await recordSavedCard(evidence, cards);
       if (result.state !== "absent") return result;
     }
-    return { state: "absent" };
+    // Every completed candidate was rejected. An unresolved session may still save a card, so do not open another Checkout.
+    return { state: unclear ? "unknown" : "absent" };
   } catch {
     return { state: "unknown" };
   }

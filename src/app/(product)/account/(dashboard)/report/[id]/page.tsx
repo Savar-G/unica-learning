@@ -128,7 +128,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const redesigned = test?.data?.parent_id === parent;
   const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
-  const v2 = rush?.unavailable ? { status: "unavailable" as const } : redesigned && !ctx.asked && !ctx.cancelled
+  // Behind the rushed card nothing is planned or stored: the attempt may be retaken, so its report plan waits.
+  const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
+  const v2 = rush?.unavailable ? { status: "unavailable" as const } : redesigned && !gated && !ctx.asked && !ctx.cancelled
     ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
@@ -213,7 +215,7 @@ async function v2CardStep(
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
-    src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+    src={ctx.src} asked={ctx.asked} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
 function v2CardDetails(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, childId: string) {

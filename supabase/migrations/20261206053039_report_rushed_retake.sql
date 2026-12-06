@@ -49,6 +49,7 @@ declare
   open_test public.assessment_v2_attempts;
   now_at timestamptz;
   started uuid;
+  retake_report_only boolean;
 begin
   select * into source from public.assessment_v2_attempts
   where id = p_attempt and parent_id = p_parent and status = 'completed';
@@ -78,11 +79,15 @@ begin
     return null;
   end if;
 
+  -- Same rule as starting a test: a child who has since got a v2 book or a plan gets a report only, whatever the source said.
+  retake_report_only := exists (select 1 from public.workbooks where parent_id = p_parent and child_id = source.child_id and generator = 'v2')
+    or exists (select 1 from public.child_bank_state where parent_id = p_parent and child_id = source.child_id);
+
   insert into public.assessment_v2_attempts (
     parent_id, child_id, claimed_at, report_only, access_token_hash, grade, seed, rules_version, rules,
     ladder_versions, started_at, resume_until, retake_of
   ) values (
-    p_parent, source.child_id, now_at, source.report_only, p_access_token_hash, source.grade, p_seed, p_rules_version,
+    p_parent, source.child_id, now_at, retake_report_only, p_access_token_hash, source.grade, p_seed, p_rules_version,
     p_rules, p_ladder_versions, now_at, now_at + interval '24 hours', source.id
   ) returning id into started;
   return started;

@@ -216,8 +216,8 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
       : Fns[F]
 } & {
-  // TODO(UNI-367): Remove these checkout RPC signatures after the R2 and R7
-  // migrations are applied and npm run db:types regenerates them.
+  // TODO(UNI-367): Deferred regeneration. Generated types cannot include a migration that is not applied yet. After the live apply
+  // of 20261206015500_report_checkout_acceptance.sql, run npm run db:types and delete the checkout RPC signatures below.
   report_checkout_status: { Args: { p_parent: string; p_attempt: string }; Returns: Json };
   register_report_checkout: {
     Args: { p_card: string; p_customer: string; p_session: string; p_version: string; p_report: string };

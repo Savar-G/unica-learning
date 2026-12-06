@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { REPORT_PLANS } from "@/lib/report-view";
 import type { CardEvidence, CardProvider, CardStore, SavedCards } from "@/lib/saved-card";
-import { keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
+import { CARD_UPDATE_SOURCE, keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
 // with the secret key, and Stripe's Checkout Sessions.
@@ -57,6 +57,8 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
         { customer, limit: 100, expand: ["data.setup_intent"], ...(cursor && { starting_after: cursor }) }, READ);
       for (const session of sessions.data) {
         if (session.mode !== "setup") continue;
+        // A signed-in card update reuses the customer and the row's ref. It is billing history, never report consent.
+        if (session.metadata?.source === CARD_UPDATE_SOURCE) continue;
         const evidence = checkoutEvidence(session);
         if (evidence?.ref === id) {
           found.push(evidence);
@@ -70,12 +72,15 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
       if (!cursor) throw new Error("Checkout Session pages did not advance");
       if (page === PAGES - 1) throw new Error("Too many Checkout Sessions to read");
     }
-    if (!found.length && unclear) throw new Error("A finished card setup does not match the row");
-    return found.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+    return { found: found.sort((a, b) => a.savedAt.localeCompare(b.savedAt)), unclear };
   };
   return {
     candidates,
-    async find(row) { return (await candidates(row))[0] ?? null; },
+    async find(row) {
+      const { found, unclear } = await candidates(row);
+      if (!found.length && unclear) throw new Error("A finished card setup does not match the row");
+      return found[0] ?? null;
+    },
     async keepPlan(evidence) {
       if (!client) return;
       try {
