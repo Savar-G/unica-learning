@@ -143,14 +143,14 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   let saved = null;
   if (v2.status === "found" && !words?.gate) {
     const { report } = v2;
-    const checkoutStatus = admin && report.regionKnown ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null;
-    const prefetched = checkoutStatus && !report.card && opensCardPage(report.purchase)
-      ? v2CardDetails(db, parent, report.childId) : null;
-    // The checkout decision can leave this read unused.
-    void prefetched?.catch(() => undefined);
-    const [checkout, key] = await Promise.all([
-      checkoutStatus,
+    // The redesigned card with a known region reads the checkout decision here, for its plan button and a saved card. Any
+    // other report asks for its region or shows the card step, as v2CardStep does for every report.
+    const own = Boolean(report.card && report.regionKnown);
+    const started = admin && own ? v2Checkout(db, admin, parent, report, false) : null;
+    const [checkout, key, step] = await Promise.all([
+      started?.status ?? null,
       admin ? reportEventKey(admin, parent, id) : null,
+      own ? null : v2CardStep(db, parent, report, ctx),
     ]);
     const booking = safeBookingUrl(BOOKING_URL);
     const callHref = key ? `/r/call?key=${key}` : booking;
@@ -160,24 +160,24 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
         ...report.card,
         next: {
           ...actions,
-          plan: checkout?.status === "eligible" ? actions.plan : null,
+          plan: checkout && checkout !== "failed" && checkout.status === "eligible" ? actions.plan : null,
           call: actions.call && { ...actions.call, href: callHref },
           clearCall: actions.clearCall && { ...actions.clearCall, href: callHref },
         },
       };
     }
-    const card = !redesignedCard || !report.regionKnown
-      ? await v2CardStep(db, parent, report, ctx, checkout, prefetched)
-      : null;
+    const card = step;
     const call = booking && ((report.regionKnown && card) || report.view.status === "clear")
       ? <a href={callHref} target="_blank" rel="noreferrer">Book a call</a>
       : null;
     next = (card || call) ? <>{card}{call && <p>{call}</p>}</> : null;
     // A saved card before the workbook is delivered: the redesigned card has no plan to start and no dashboard yet, so say it is saved.
-    if (redesignedCard && report.regionKnown && checkout?.status === "saved") {
+    // A checkout read that failed offers a retry and no plan button.
+    if (redesignedCard && started && checkout === "failed") saved = await v2StepFor(db, parent, report, ctx, checkout, null);
+    else if (redesignedCard && started && checkout?.status === "saved") {
       const child = report.view.childName ?? "your child";
       saved = <>
-        {await v2CardStep(db, parent, report, ctx, checkout, null)}
+        {await v2StepFor(db, parent, report, ctx, checkout, null)}
         <p><Link href={childSwitchPath(report.childId)}>Go to {child}&apos;s dashboard</Link></p>
       </>;
     }
@@ -211,16 +211,37 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
  * Ask for a region independently of purchase eligibility. With a known region, checkout
  * decides whether the report can offer a card step or show an already-saved card.
  */
-async function v2CardStep(
-  db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report,
-  ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }, status: Awaited<ReturnType<typeof reportCheckoutStatus>> | null,
-  prefetched: ReturnType<typeof v2CardDetails> | null,
-) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
-  if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
+  const admin = adminClient();
+  if (!admin) return null;
+  const { status, prefetched } = v2Checkout(db, admin, parent, report, true);
+  return v2StepFor(db, parent, report, ctx, await status, prefetched);
+}
+
+/**
+ * The checkout decision, with the offer read started beside it for a candidate card page. A failed read is not a refusal:
+ * checkout stays off and the parent can ask again.
+ */
+function v2Checkout(db: Awaited<ReturnType<typeof sessionClient>>, admin: NonNullable<ReturnType<typeof adminClient>>, parent: string, report: LoadedV2Report, speculate: boolean) {
+  const status = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const prefetched = speculate && opensCardPage(report.purchase) ? v2CardDetails(db, parent, report.childId) : null;
+  // The checkout decision can leave the speculative read unused.
+  void prefetched?.catch(() => undefined);
+  return { status, prefetched };
+}
+
+async function v2StepFor(
+  db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean },
+  status: Awaited<ReturnType<typeof reportCheckoutStatus>> | "failed", prefetched: ReturnType<typeof v2CardDetails> | null,
+) {
+  if (status === "failed") {
+    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: null })}>Try again</a></p>;
+  }
+  if (status.status !== "eligible" && status.status !== "saved") return null;
   const [start, offer] = await (prefetched ?? v2CardDetails(db, parent, report.childId));
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
   const step = cardStep(name, offer);
