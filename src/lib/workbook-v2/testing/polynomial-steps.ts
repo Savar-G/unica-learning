@@ -40,3 +40,21 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** A quadratic may have one common letter in front. Values at four inputs
+ * per letter distinguish the resulting polynomials of degree at most three. */
+export function integerFactorStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 2) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
+  const samples = [-1, 0, 1, 2];
+  for (const x of samples) for (const y of letters.length === 2 ? samples : [0]) {
+    const [a, b] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => `(${letter === letters[0] ? x : y})`)));
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
