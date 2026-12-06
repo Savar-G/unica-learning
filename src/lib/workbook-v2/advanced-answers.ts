@@ -53,20 +53,41 @@ export function quadraticSolutions(raw: string): { value: string; reduce: boolea
 }
 
 const reverse: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
-/** The one canonical text of a whole number or of a fraction (not a mixed number or a decimal) in lowest terms. */
-function boundText(top: string, bottom = "1"): string {
-  const [n, d] = [Number(top), Number(bottom)];
+const BOUND = "([+-]?)(?:(\\d{1,9})\\s+)?(\\d{1,9})(?:\\s*/\\s*([1-9]\\d{0,5}))?";
+interface Bound { sign: string; whole: string | undefined; top: string; bottom: string | undefined }
+/** One comparison with one endpoint, as written: the comparison read with x first, and the endpoint's parts. */
+function singleInequality(raw: string): { relation: string; bound: Bound } | null {
+  const text = normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/");
+  const right = new RegExp(`^x\\s*(<=|>=|<|>)\\s*${BOUND}$`).exec(text);
+  const left = new RegExp(`^${BOUND}\\s*(<=|>=|<|>)\\s*x$`).exec(text);
+  const found = right ? { relation: right[1], bound: right.slice(2, 6) } : left ? { relation: reverse[left[5]], bound: left.slice(1, 5) } : null;
+  if (!found) return null;
+  const [sign, whole, top, bottom] = found.bound;
+  return whole !== undefined && bottom === undefined ? null : { relation: found.relation, bound: { sign, whole, top, bottom } };
+}
+/** The canonical text of an endpoint: a whole number, or a fraction in lowest terms (an improper one stays improper). */
+function boundText({ sign, whole, top, bottom }: Bound): string {
+  const d = Number(bottom ?? 1);
+  const n = (sign === "-" ? -1 : 1) * (Number(whole ?? 0) * d + Number(top));
   const common = greatestCommonDivisor(Math.abs(n), d) || 1;
   const [reducedTop, reducedBottom] = [n / common, d / common];
   return reducedBottom === 1 ? String(reducedTop + 0) : `${reducedTop}/${reducedBottom}`;
 }
-const BOUND = "([+-]?\\d{1,9})(?:\\s*/\\s*([1-9]\\d{0,5}))?";
 export function inequalityValue(raw: string): string | null {
-  const text = normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/");
-  const right = new RegExp(`^x\\s*(<=|>=|<|>)\\s*${BOUND}$`).exec(text);
-  const left = new RegExp(`^${BOUND}\\s*(<=|>=|<|>)\\s*x$`).exec(text);
-  if (right) return `x${right[1]}${boundText(right[2], right[3])}`;
-  return left ? `x${reverse[left[3]]}${boundText(left[1], left[2])}` : compoundInequality(text);
+  const single = singleInequality(raw);
+  return single ? `x${single.relation}${boundText(single.bound)}` : compoundInequality(normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/"));
+}
+/**
+ * Why a right endpoint is not in the form of the key: "whole" (a fraction where a whole number was expected), "mixed"
+ * (a mixed number where an improper fraction was expected) or "reduce" (not in lowest terms). A whole number keeps no note.
+ */
+export function inequalityNote(raw: string, key: string): "reduce" | "mixed" | "whole" | null {
+  const written = singleInequality(raw), expected = singleInequality(key);
+  if (!written || !expected || written.bound.bottom === undefined) return null;
+  const { whole, top, bottom } = written.bound;
+  if (expected.bound.bottom === undefined) return "whole";
+  if (whole !== undefined) return "mixed";
+  return greatestCommonDivisor(Number(top), Number(bottom)) > 1 ? "reduce" : null;
 }
 
 interface Radical { coefficient: number; radicand: number; denominator: number }
