@@ -31,6 +31,7 @@ import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
 import { rightTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
+import { monicSurdFormula } from "./monic-surd-formula";
 import { quadraticFactor } from "./quadratic-factor";
 import { squareTerm } from "./square-term";
 import { completeSquare } from "./complete-square";
@@ -188,6 +189,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rightTriangle,
   triangleDistance,
   quadraticFormula,
+  monicSurdFormula,
   quadraticFactor,
   polynomialRemainder,
   signedExpression,

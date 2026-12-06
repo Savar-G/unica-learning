@@ -93,6 +93,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
   "poly.expand-identity": "expand a binomial square, a conjugate product, or factors with a shared term",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
+  "quadratic.formula-monic-surds": "use the quadratic formula and give both exact irrational roots",
   "quadratic.factor": "solve a quadratic equation by factoring",
   "poly.factor-common-bracket": "factor a shared binomial from two terms, including a common number or letter",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
