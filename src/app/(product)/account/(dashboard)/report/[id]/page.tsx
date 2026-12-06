@@ -174,7 +174,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     // A saved card before the workbook is delivered: the redesigned card has no plan to start and no dashboard yet, so say it is saved.
     // A checkout read that failed offers a retry and no plan button.
     if (redesignedCard && started && checkout === "failed") saved = await v2StepFor(db, parent, report, ctx, checkout, null);
-    else if (redesignedCard && started && checkout?.status === "saved") {
+    else if (redesignedCard && started && checkout && checkout !== "failed" && checkout.status === "saved") {
       const child = report.view.childName ?? "your child";
       saved = <>
         {await v2StepFor(db, parent, report, ctx, checkout, null)}
