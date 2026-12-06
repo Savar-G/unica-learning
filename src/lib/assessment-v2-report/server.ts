@@ -19,10 +19,10 @@ import type { AssessmentV2Store } from "@/lib/assessment-v2-attempt/types";
 import { readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
-import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { v2ReportView, type V2ReportView } from "./view";
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
@@ -112,12 +112,12 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
     schoolGrade: attempt.grade, postal: child.postal,
   });
-  // A checkout deep link bypasses the redesigned card. Its legacy card step
-  // still needs to respect enrolment that happened after this test finished.
+  // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  if (card && planning) {
+  if (card && regionKnown && planning) {
     try {
       const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
       const [read, findingsTitles] = await Promise.all([
@@ -139,8 +139,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning, card: redesigned,
-    regionKnown: purchaseCurrency(child) !== null, ...(missingText && { missingText: true }), } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province,
+    regionKnown, planning, card: redesigned, ...(missingText && { missingText: true }) } };
 }
 
 /** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */

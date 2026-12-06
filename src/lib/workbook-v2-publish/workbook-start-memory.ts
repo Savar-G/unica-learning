@@ -92,8 +92,12 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
     },
 
     freeze(levelId, snapshot) {
+      const previous = newest(levelId);
+      const before = previous ? sheetIds(previous) : new Set<string>();
       const kept = sheetIds(snapshot);
-      const dropped = [...new Set(rows.filter((r) => r.levelId === levelId && isOpen(r) && !kept.has(r.startSheetId ?? "")).map((r) => r.startSheetId))];
+      const dropped = [...new Set(rows
+        .filter((r) => r.levelId === levelId && isOpen(r) && before.has(r.startSheetId ?? "") && !kept.has(r.startSheetId ?? ""))
+        .map((r) => r.startSheetId))];
       if (dropped.length > 0) return { ok: false, problem: `The snapshot drops the start sheet of a child's open start: ${dropped.join(", ")}.` };
       snapshots.set(levelId, [...(snapshots.get(levelId) ?? []), structuredClone(snapshot)]);
       return { ok: true };

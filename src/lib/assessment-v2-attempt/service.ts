@@ -265,8 +265,8 @@ function answerFields(input: AnswerInputV2): { questionId: string; boxes: string
  * test: the same question and the same boxes, normalised as the stored ones were (markAnswerV2 on the pinned key). A
  * finish refused as busy after that answer was saved is then made again (or the finished test is given as it stands),
  * and no answer is stored again. Another answer to that question is already_answered, and the stored one stays. On a
- * finished test whose pinned ladder cannot be read, a repeat gives the test as it stands (nothing is written either way),
- * so a retry never answers bank_unavailable for a result that is already saved.
+ * finished test whose pinned ladder cannot be read, a repeat still gives the saved result. Either completed retry
+ * can settle an undecided workbook start without writing the answer again.
  */
 async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { questionId: string; boxes: string[] }, nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const alreadyAnswered = () => refuse("already_answered", "This question is already answered.");
@@ -275,11 +275,18 @@ async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { qu
   if (stored.attempt.status !== "in_progress" && stored.attempt.status !== "completed") return alreadyAnswered();
   const read = await pinnedLadder(input.bankStore, stored);
   const closed = closedView(stored);
-  if (isError(read)) return closed ? { ok: true, view: closed } : read;
+  if (isError(read)) {
+    if (!closed) return read;
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   const key = read.answers[fields.questionId];
   const marked = key ? markAnswerV2(fields.boxes, key) : null;
   if (!marked?.ok || marked.normalized.length !== last.boxes.length || marked.normalized.some((box, i) => box !== last.boxes[i])) return alreadyAnswered();
-  if (closed) return { ok: true, view: closed };
+  if (closed) {
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   if (stored.attempt.status !== "in_progress") return alreadyAnswered();
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
   return step === "finished" ? finish(input, stored, state, stored.answers, nowMs) : alreadyAnswered();

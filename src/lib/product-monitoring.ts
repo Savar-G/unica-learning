@@ -33,13 +33,13 @@ export const PRODUCT_EVENTS = {
   "workbook.alert_check_failed": { failure: true, alert: false },
   // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
   "workbook.v2_book_failed": { failure: true, alert: true },
+  // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
+  "workbook.v2_start_failed": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
   "report_text_missing": { failure: true, alert: false },
   "report_plan_failed": { failure: true, alert: false },
   "report_rushed_retake": { failure: false, alert: true },
   "report_start_mismatch": { failure: true, alert: false },
-  // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
-  "workbook.v2_start_failed": { failure: true, alert: true },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }

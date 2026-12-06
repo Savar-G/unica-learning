@@ -22,7 +22,9 @@ const input: ReportPlanningInput = {
 
 const clock = "2026-12-05T18:00:00.123456Z";
 const expiresBefore = "2026-12-05T17:59:00.123456Z";
+const scope = { p_attempt: input.attemptId, p_parent: input.parentId, p_child: input.childId };
 function planStore() {
+  const finishes: ("save" | "release")[] = [];
   const row: { workbook_1_plan: Json; workbook_1_plan_claimed_at: string | null } = {
     workbook_1_plan: null, workbook_1_plan_claimed_at: null,
   };
@@ -32,7 +34,7 @@ function planStore() {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (url.pathname.endsWith("/rpc/claim_report_workbook_1_plan")) {
         expect(body).toEqual({
-          p_attempt: input.attemptId, p_parent: input.parentId, p_child: input.childId,
+          ...scope,
           ...(row.workbook_1_plan === null ? {} : { p_previous: row.workbook_1_plan }),
         });
         if (row.workbook_1_plan_claimed_at && row.workbook_1_plan_claimed_at > expiresBefore) return Response.json(null);
@@ -40,25 +42,30 @@ function planStore() {
         row.workbook_1_plan_claimed_at = clock;
         return Response.json(clock);
       }
+      if (url.pathname.endsWith("/rpc/finish_report_workbook_1_plan")) {
+        finishes.push("p_plan" in body ? "save" : "release");
+        expect(init?.method).toBe("POST");
+        expect(body).toMatchObject(scope);
+        if ("p_plan" in body) expect(body.p_plan).toEqual(plan);
+        if (row.workbook_1_plan !== null || body.p_claimed_at !== row.workbook_1_plan_claimed_at) return Response.json(false);
+        row.workbook_1_plan = body.p_plan ?? null;
+        row.workbook_1_plan_claimed_at = null;
+        return Response.json(true);
+      }
       const filters = url.searchParams;
       expect(filters.get("id")).toBe("eq.test-attempt");
       expect(filters.get("child_id")).toBe("eq.test-child");
       expect(filters.get("parent_id")).toBe("eq.test-parent");
       expect(filters.get("status")).toBe("eq.completed");
-      if (init?.method === "GET") return Response.json([{ workbook_1_plan: row.workbook_1_plan }]);
-      expect(init?.method).toBe("PATCH");
-      expect(filters.get("workbook_1_plan")).toBe("is.null");
-      const owns = filters.get("workbook_1_plan_claimed_at") === `eq.${row.workbook_1_plan_claimed_at}`;
-      if (row.workbook_1_plan || !owns) return Response.json([]);
-      Object.assign(row, body);
-      return Response.json([{ id: input.attemptId }]);
+      expect(init?.method).toBe("GET");
+      return Response.json([{ workbook_1_plan: row.workbook_1_plan }]);
     } },
   });
-  return { store: supabaseReportPlanningStore(db, memoryBankStore()), row };
+  return { store: supabaseReportPlanningStore(db, memoryBankStore()), row, finishes };
 }
 
 it("claims the first build once across overlapping report reads and reuses the winner", async () => {
-  const { store } = planStore();
+  const { store, finishes } = planStore();
   let startBuild = () => {};
   let finishBuild = () => {};
   const started = new Promise<void>((resolve) => { startBuild = resolve; });
@@ -78,12 +85,21 @@ it("claims the first build once across overlapping report reads and reuses the w
   await expect(first).resolves.toEqual({ status: "ready", plan });
   await expect(store.planOnce(input, build)).resolves.toEqual({ status: "ready", plan });
   expect(build).toHaveBeenCalledTimes(1);
+  expect(finishes).toEqual(["save"]);
 });
 
 it("reclaims an expired lease and releases a failed build for retry", async () => {
-  const { store, row } = planStore();
+  const { store, row, finishes } = planStore();
   row.workbook_1_plan_claimed_at = "2020-01-01T00:00:00.000Z";
   await expect(store.planOnce(input, async () => null)).resolves.toEqual({ status: "failed" });
+  expect(row.workbook_1_plan_claimed_at).toBeNull();
+  await expect(store.planOnce(input, async () => plan)).resolves.toEqual({ status: "ready", plan });
+  expect(finishes).toEqual(["release", "save"]);
+});
+
+it("releases the lease even when the planner throws", async () => {
+  const { store, row } = planStore();
+  await expect(store.planOnce(input, async () => { throw new Error("planner failed"); })).rejects.toThrow("planner failed");
   expect(row.workbook_1_plan_claimed_at).toBeNull();
   await expect(store.planOnce(input, async () => plan)).resolves.toEqual({ status: "ready", plan });
 });

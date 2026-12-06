@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
+import type { ReportPlanningStore } from "./planning";
 
 vi.mock("server-only", () => ({}));
 
@@ -697,6 +698,29 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.purchase).toEqual({ kind: "none", reason: "report-only" });
   });
 
+  it("keeps a saved Workbook 1 plan while asking for the child's unknown region", async () => {
+    const { store, id, childReader, high } = await seeded({ reportOnly: false, child: { country: null, province: "other" } });
+    const topic = { code: "3-8", title: "Test start topic" };
+    const plan = {
+      snapshotHash: "test-snapshot", start: { ...topic, levelId: high.levelId, levelName: high.levelName, index: 8, total: 20 },
+      topics: [topic], region: null, scenario: null, books: [{ sheets: [{ sheetId: "test-sheet", attempt: 1 }], volume: null }],
+    };
+    const planningStore: ReportPlanningStore = {
+      async state() { return { enrolment: "none", committed: null }; },
+      async planOnce() { return { status: "ready", plan }; },
+      async liveLevels() { return []; },
+      async snapshot() { throw new Error("A saved plan needs no snapshot rebuild"); },
+      async interests() { return []; },
+      report: vi.fn(),
+    };
+    const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, planningStore });
+    if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+    expect(loaded.report.regionKnown).toBe(false);
+    expect(loaded.report.view.regionLabel).toBeNull();
+    expect(loaded.report.purchase).toEqual({ kind: "none", reason: "no-region" });
+    expect(loaded.report.planning?.plan).toEqual(plan);
+  });
+
   it.each([
     ["another parent's attempt", { parentId: "parent-2", childId: "child-9" }],
     ["an unclaimed attempt", { parentId: null, childId: null }],
@@ -741,8 +765,10 @@ describe("buildV2ReportFromStore", () => {
     expect(asked[2]).toEqual([]);
   });
 
-  it("keeps the existing report readable when only the redesign's extra snapshot is missing", async () => {
-    const { store, id, childReader, low, high } = await seeded({ reportOnly: false, child: { firstName: "Sam" } });
+  it.each([true, false])("keeps the existing report readable when findings are unavailable or the region is unknown (known region: %s)", async (regionKnown) => {
+    const { store, id, childReader, low, high } = await seeded({
+      reportOnly: false, child: { firstName: "Sam", ...(regionKnown ? {} : { country: null, province: "other" }) },
+    });
     const row = store.attempts.get(id);
     if (!row?.result) throw new Error("Expected a completed test");
     store.attempts.set(id, { ...row, result: {
@@ -764,8 +790,8 @@ describe("buildV2ReportFromStore", () => {
         report: () => {},
       },
     });
-    expect(readTopicTitles.mock.calls).toEqual([[[high.snapshotId]], [[low.snapshotId]]]);
-    expect(loaded).toMatchObject({ status: "found", report: { view: { childName: "Sam", startTopicLabel: "Reading fractions" } } });
+    expect(readTopicTitles.mock.calls).toEqual(regionKnown ? [[[high.snapshotId]], [[low.snapshotId]]] : [[[high.snapshotId]]]);
+    expect(loaded).toMatchObject({ status: "found", report: { regionKnown, view: { childName: "Sam", startTopicLabel: "Reading fractions" } } });
     if (loaded.status === "found") expect(loaded.report.card).toBeUndefined();
   });
 
