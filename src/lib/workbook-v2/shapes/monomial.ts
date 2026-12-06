@@ -26,9 +26,10 @@ export function monomialNotation({ coefficient, powers }: Monomial): Notation {
     const base: Notation = { kind: "var", name };
     return exponent === 1 ? base : { kind: "power", base, exponent: number(exponent) };
   });
-  return { kind: "row", items: [
+  const items: Notation[] = [
     ...(coefficient < 0 ? [{ kind: "sign" as const, sign: "−" as const }] : []),
     ...(magnitude === 1 && powers.length > 0 ? [] : [number(magnitude)]),
     ...letters,
-  ] };
+  ];
+  return items.length === 1 ? items[0] : { kind: "row", items };
 }
