@@ -33,7 +33,7 @@ type Revisable = { level_id: string; revision: number };
 export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } = {}): MemoryBankStore {
   const tables: MemoryBankTables = {
     levels: new Map(), topics: new Map(), sheets: new Map(), questions: new Map(), scenarios: new Map(), regionPacks: new Map(),
-    reviews: [], snapshots: new Map(), snapshotItems: new Map(),
+    reviews: [], decisionKeys: new Map(), snapshots: new Map(), snapshotItems: new Map(),
   };
   let writes = 0;
 

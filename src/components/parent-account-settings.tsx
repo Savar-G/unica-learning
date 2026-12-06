@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { ReferralCard } from "@/components/referral-card";
 import type { ReactNode } from "react";
-import { AddChild, SignOut } from "@/components/account";
+import { SignOut } from "@/components/account";
+import { AddChild } from "@/components/account-add-child";
 import { FamilyDelete } from "@/components/family-delete";
 import { SupportPage } from "@/components/support-page";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import type { CurriculumId } from "@/lib/signup";
+import type { Region } from "@/lib/assessment-v2-attempt/regions";
 
 function CardNote({ card }: { card: unknown }) {
   if (card === "updated") return <p role="status" className="acct-alert">Your new card is saved. We use it for your plan&apos;s next charge.</p>;
@@ -15,8 +16,8 @@ function CardNote({ card }: { card: unknown }) {
   return null;
 }
 
-export function ParentAccountSettings({ card, billing, details, hasCard, province, note }: {
-  card: unknown; billing: ReactNode; details: ReactNode; hasCard: boolean; province: CurriculumId; note?: ReactNode;
+export function ParentAccountSettings({ card, billing, details, hasCard, region, snapshot, note }: {
+  card: unknown; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
 }) {
   return (
     <SupportPage label="Your account" title="Account">
@@ -32,7 +33,7 @@ export function ParentAccountSettings({ card, billing, details, hasCard, provinc
         <li><Link href="/account/maya-notice">Maya notice</Link></li>
       </ul>
       {details}
-      <AddChild province={province} />
+      <AddChild region={region} snapshot={snapshot} accountTab />
       <p className="small acct-out">Signed in. <SignOut /></p>
       <FamilyDelete />
     </SupportPage>

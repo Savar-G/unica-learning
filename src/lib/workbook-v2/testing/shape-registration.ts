@@ -135,12 +135,19 @@ export interface ShapeRegistration {
    * nothing, by places: the value of each place of a printed number, then their sum, or in fractions: lines that draw
    * nothing, each a true chain of exact values (testing/fraction-facts.ts).
    */
-  working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "monomial-powers" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor";
+  working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "collect-terms" | "polynomial-products" | "polynomial-identities" | "common-bracket" | "polynomial-substitution-factors" | "integer-quadratic-factors" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor" | "common-base" | "monomial-powers";
   limits: Readonly<Record<string, LimitRule>>;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;
   /** Only a shape that prints rows in the order of a table: whether limits ask for one, and what comes after a question. */
-  ordered?: { asked(limits: Limits): boolean; next(rows: Rows, limits: Limits): Rows | null };
+  ordered?: {
+    asked(limits: Limits): boolean;
+    next(rows: Rows, limits: Limits): Rows | null;
+    /** The supported row lengths to exercise for these limits. */
+    lengths?(count: number, limits: Limits): readonly number[];
+    /** The longest legal row under these limits in a generated test book. */
+    capacity?(limits: Limits): number;
+  };
   /** Only a shape with swapped forms: the printed swapped form, or null for a question that has none. */
   swapped?(rows: Rows): Rows | null;
   /** Whether a swapped form has another answer (35 ÷ 5 for 35 ÷ 7). Without it, it has the same one (5 × 7 for 7 × 5). */
@@ -181,7 +188,7 @@ const LISTS = ["cases", "smallSpaces", "witnesses", "harder", "examples", "refus
 function listProblems(registration: ShapeRegistration): string[] {
   const names = Object.keys(registration.limits);
   const found: string[] = [...LISTS.filter((list) => registration[list].length === 0), ...(names.length === 0 ? ["limits"] : [])].map((list) => `${list} must not be empty`);
-  if (names.some((n) => registration.limits[n].printsOnly) !== (registration.ordered !== undefined)) found.push("a limit that only says how a row prints needs the order of a row, and no order is without such a limit");
+  if (names.some((n) => registration.limits[n].printsOnly) && !registration.ordered) found.push("a limit that only says how a row prints needs the order of a row");
   if (Array.isArray(registration.space) && registration.space.length === 0) found.push("space must not be empty");
   for (const name of names.filter((n) => !registration.limits[n].printsOnly && !registration.witnesses.some((w) => w.limit === n))) found.push(`the limit "${name}" has no witness`);
   for (const name of names.filter((n) => registration.limits[n].bad.length === 0)) found.push(`the limit "${name}" has no bad value`);

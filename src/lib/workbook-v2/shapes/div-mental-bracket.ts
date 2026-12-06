@@ -1,0 +1,92 @@
+import { answerLine } from "../contract";
+import { pick } from "../hash";
+import { answerOf, faceOf, identity, partsOf, readRemainder, remainderRange, type DivisionQuestion, type RemainderLimit } from "./division";
+import { solveDivision } from "./division-rows";
+import { isExactly, readLimitFields, readLimitsThat, wholeFields, within, type Range, type Shape } from "./shape";
+
+const bounds = { dividend: { min: 12, max: 999 }, divisor: { min: 2, max: 9 } };
+interface Limits { dividend: Range; divisor: Range; remainder: RemainderLimit }
+
+function question(dividend: number, divisor: number, parts: 1 | 2): DivisionQuestion {
+  return { dividend, divisor, form: "bracket", parts };
+}
+
+const item = (q: DivisionQuestion) => ({ question: { ...q }, answer: answerOf(q) });
+// Quotient and remainder use the same mental calculation even when the remainder is zero. Rank by dividend size.
+const difficulty = ({ dividend }: DivisionQuestion) => dividend;
+function width({ dividend, divisor }: DivisionQuestion) {
+  return 10 * String(dividend).length + String(Math.floor(dividend / divisor)).length;
+}
+
+function buildSpace(limits: Limits) {
+  const remainder = remainderRange(limits.remainder), parts = partsOf(limits.remainder);
+  const questions: DivisionQuestion[] = [];
+  let widest: DivisionQuestion | undefined;
+  let easiest = Infinity, hardest = -Infinity;
+  for (let dividend = limits.dividend.min; dividend <= limits.dividend.max; dividend++) {
+    for (let divisor = limits.divisor.min; divisor <= limits.divisor.max; divisor++) {
+      if (!within(dividend % divisor, remainder)) continue;
+      const q = question(dividend, divisor, parts);
+      questions.push(q);
+      if (!widest || width(q) > width(widest)) widest = q;
+      const score = difficulty(q);
+      easiest = Math.min(easiest, score);
+      hardest = Math.max(hardest, score);
+    }
+  }
+  return { count: questions.length, at: (index: number) => item(questions[index]), widest, easiest, hardest };
+}
+
+const spaces = new WeakMap<Limits, ReturnType<typeof buildSpace>>();
+function space(limits: Limits) {
+  const known = spaces.get(limits);
+  if (known) return known;
+  const made = buildSpace(limits);
+  spaces.set(limits, made);
+  return made;
+}
+
+export const divMentalBracket: Shape<Limits, DivisionQuestion> = {
+  id: "div.mental-bracket",
+  version: 1,
+  answerKind: "whole-number",
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}, {}, { remainder: readRemainder }), limits => space(limits).count),
+  count: limits => space(limits).count,
+  space,
+  generate(limits, seed) {
+    const allowed = space(limits);
+    return allowed.at(pick(seed, allowed.count));
+  },
+  contains(given, limits) {
+    const numbers = wholeFields(given, ["dividend", "divisor"]);
+    if (!numbers) return false;
+    const { dividend, divisor } = numbers;
+    return within(dividend, limits.dividend) && within(divisor, limits.divisor) &&
+      within(dividend % divisor, remainderRange(limits.remainder)) &&
+      isExactly(given, question(dividend, divisor, partsOf(limits.remainder)));
+  },
+  difficulty,
+  difficultyRange(limits) {
+    const { easiest, hardest } = space(limits);
+    return { easiest, hardest };
+  },
+  worstCase(limits) {
+    const { widest } = space(limits);
+    if (!widest) throw Error("No mental bracket division meets the limits");
+    return item(widest);
+  },
+  answer: answerOf,
+  solveAgain: rows => rows.length === 2
+    ? solveDivision(rows, ({ dividend, divisor }) => within(dividend, bounds.dividend) && within(divisor, bounds.divisor))
+    : null,
+  face: q => faceOf(q, 0),
+  identity,
+  steps(q) {
+    const { dividend, divisor, parts } = q;
+    const quotient = Math.floor(dividend / divisor);
+    const used = quotient * divisor;
+    const lines = [`${divisor} × ${quotient} = ${used}`, `${used} ÷ ${divisor} = ${quotient}`];
+    if (parts === 2) lines.push(`${dividend} - ${used} = ${dividend - used}`);
+    return [...lines, answerLine(answerOf(q))].map(text => ({ text, marks: [] }));
+  },
+};
