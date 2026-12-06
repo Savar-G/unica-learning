@@ -253,5 +253,17 @@ describe("recordWorkbookStart", () => {
       db.rows[0].levelTestState = "passed";
       expect(db.freeze(LEVEL, without)).toEqual({ ok: true });
     });
+
+    it("keeps a level with an open start live until the child passes it, so the next book still has a live snapshot", async () => {
+      await recordWorkbookStart(store(), attempt(placed("3-7")));
+      expect(db.setStatus(LEVEL, "retired")).toMatchObject({ ok: false, problem: expect.stringContaining("open") });
+      expect(db.setStatus(LEVEL, "draft")).toMatchObject({ ok: false });
+      expect(await db.liveSnapshot(LEVEL)).toMatchObject({ ok: true });
+      // Another level, with no start on it, can be retired.
+      expect(db.setStatus("level-4", "retired")).toEqual({ ok: true });
+      db.rows[0].levelTestState = "passed";
+      expect(db.setStatus(LEVEL, "retired")).toEqual({ ok: true });
+      expect(await db.liveSnapshot(LEVEL)).toEqual({ ok: false, problem: "The child's level has no live snapshot." });
+    });
   });
 });

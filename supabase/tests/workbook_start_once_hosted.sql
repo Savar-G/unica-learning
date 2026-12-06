@@ -1,8 +1,10 @@
--- Hosted assertions for UNI-364 (migration 20261205230338_workbook_start_once). Every synthetic family, child, attempt,
+-- Hosted assertions for UNI-364 (migrations 20261205230300_child_bank_state_one_open_start, then
+-- 20261205230338_workbook_start_once). Every synthetic family, child, attempt,
 -- level and snapshot rolls back. Run it through the Management API query endpoint after the migration; it answers one row
 -- of named checks or an error. One session cannot run two calls at the same moment, so the probe checks the rules the
 -- locks make atomic: the commit holds the bank lock to the end of its transaction, every later call sees the first row, the one-open-start index refuses a second open row, a freeze that
--- drops an open start sheet is refused, and a legacy start whose sheet is already absent blocks no freeze. The lock
+-- drops an open start sheet is refused, a legacy start whose sheet is already absent blocks no freeze, and a level with
+-- an open start cannot leave live through bank_write_level until the child passes it. The lock
 -- order itself (no deadlock with a claim retry, no freeze delayed by a waiting start) needs two sessions and committed
 -- rows, which a rolled-back probe cannot have: node supabase/tests/workbook_start_once_locks.cjs checks it on a local
 -- cluster with the production functions.
@@ -21,6 +23,8 @@ declare
   fn constant text := 'public.assessment_v2_commit_start(uuid,text,text)';
   old_fn constant text := 'public.record_workbook_start(uuid,uuid,text,text,text,text)';
   trigger_fn constant text := 'public.bank_snapshot_keeps_open_starts()';
+  level_fn constant text := 'public.bank_level_keeps_open_starts()';
+  lvl_row public.bank_levels;
   k bigint; r jsonb; role_name text; v_state text; checks text[] := '{}';
 begin
   -- Grants: only the service role calls the commit; nobody calls the old writer any more.
@@ -31,11 +35,18 @@ begin
   if not has_function_privilege('service_role', fn, 'EXECUTE') then raise exception 'service_grant_missing'; end if;
   if not (select prosecdef from pg_proc where oid = fn::regprocedure) then raise exception 'not_security_definer'; end if;
   if has_function_privilege('service_role', old_fn, 'EXECUTE') then raise exception 'old_writer_still_granted'; end if;
-  -- The freeze guard is a trigger function: no browser role and not PUBLIC may call it.
-  foreach role_name in array array['anon', 'authenticated'] loop
-    if has_function_privilege(role_name, trigger_fn, 'EXECUTE') then raise exception 'trigger_browser_grant %', role_name; end if;
+  -- The freeze guard and the live-level guard are trigger functions: no role and not PUBLIC may call them (Supabase's
+  -- default privileges grant EXECUTE to service_role, which the migration revokes).
+  foreach role_name in array array['anon', 'authenticated', 'service_role'] loop
+    if has_function_privilege(role_name, trigger_fn, 'EXECUTE') then raise exception 'trigger_grant %', role_name; end if;
+    if has_function_privilege(role_name, level_fn, 'EXECUTE') then raise exception 'level_trigger_grant %', role_name; end if;
   end loop;
   if has_function_privilege('public', trigger_fn, 'EXECUTE') then raise exception 'trigger_public_grant'; end if;
+  if has_function_privilege('public', level_fn, 'EXECUTE') then raise exception 'level_trigger_public_grant'; end if;
+  if not exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'child_bank_state'
+      and indexname = 'child_bank_state_one_open_start' and indexdef like 'CREATE UNIQUE INDEX%') then
+    raise exception 'one_open_start_index_missing';
+  end if;
   checks := array_append(checks, 'grants'::text);
 
   -- A live probe level with one snapshot: topic P-7 holds ps-7a then ps-7b.
@@ -155,6 +166,29 @@ begin
     (s3, 'topic', 'probe-topic-7', 0, jsonb_set(topic, '{title}', '"Probe renamed"'), h1), (s3, 'sheet', 'ps-7a', 0, '{"id":"ps-7a"}', h1), (s3, 'sheet', 'ps-7b', 1, '{"id":"ps-7b"}', h1);
   perform set_config('unica.in_bank_freeze_level', '', true);
   checks := array_append(checks, 'freeze keeps open start sheets, legacy start blocks nothing'::text);
+
+  -- A level with an open start cannot leave live through bank_write_level (to retired or to draft); once the child has
+  -- passed it, it can. The probe level has no builds-on links, so the write's own checks pass and only the guard refuses.
+  execute 'set local role service_role';
+  foreach role_name in array array['retired', 'draft'] loop
+    select * into lvl_row from public.bank_levels where id = lvl;
+    begin
+      perform public.bank_write_level(jsonb_build_object('level', to_jsonb(lvl_row) || jsonb_build_object('status', role_name), 'expected', lvl_row.updated_at));
+      raise exception 'leave_live_with_open_start_accepted %', role_name;
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      if v_state is distinct from 'PT409' then raise; end if;
+    end;
+    if (select status from public.bank_levels where id = lvl) is distinct from 'live' then raise exception 'level_left_live'; end if;
+  end loop;
+  execute 'reset role';
+  update public.child_bank_state set level_test_state = 'passed' where level_id = lvl and start_sheet_id is not null;
+  execute 'set local role service_role';
+  select * into lvl_row from public.bank_levels where id = lvl;
+  perform public.bank_write_level(jsonb_build_object('level', to_jsonb(lvl_row) || '{"status":"retired"}'::jsonb, 'expected', lvl_row.updated_at));
+  if (select status from public.bank_levels where id = lvl) is distinct from 'retired' then raise exception 'passed_level_not_retired'; end if;
+  execute 'reset role';
+  checks := array_append(checks, 'a level with an open start stays live'::text);
 
   perform set_config('probe.checks', array_to_string(checks, ', '), true);
 end $$;

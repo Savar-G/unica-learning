@@ -1,11 +1,13 @@
 -- UNI-364 (report v2, start commitment): where Workbook 1 starts is written once per child, by the attempt that finished
--- first, in one transaction with that attempt's record of it. Additive: new nullable columns, a new partial unique index,
--- a new function, a new statement trigger (its function callable by no role), and record_workbook_start (20261205035842, no caller) loses its grant.
+-- first, in one transaction with that attempt's record of it. Step 2 of 2: 20261205230300_child_bank_state_one_open_start
+-- (the one-open-start index) must be applied and committed first; this migration refuses to run without it. Additive: new
+-- nullable columns, a new function, a statement trigger on bank_snapshot_items and a row trigger on bank_levels (their
+-- functions callable by no role), and record_workbook_start (20261205035842, no caller) loses its grant. Every lock wait
+-- is bounded (lock_timeout 5s): past it the migration fails and changes nothing.
 --   * assessment_v2_attempts.committed_start / start_outcome / start_decided_at: the attempt's start decision. Null until
 --     decided. committed_start is true only when this attempt inserted the child's start row. A retry after a lost
 --     response reads the decision and never decides again.
---   * child_bank_state_one_open_start: at most one open start row per child (a start sheet on a level the child has not
---     passed), so two writers at different levels can never give a child two open levels; the first write wins.
+--   * child_bank_state_one_open_start (built by 20261205230300): at most one open start row per child; the first write wins.
 --   * assessment_v2_commit_start(attempt, start sheet, snapshot hash): service role only. It reads the attempt's owner
 --     without a lock, then takes its locks in the order the claim (assessment_v2_claim_attempt) and the workbook-run
 --     functions use: the family write lock (the parent row FOR SHARE, as assert_family_writable takes it), then the
@@ -30,6 +32,19 @@
 --     sheet is in the level's current snapshot (the newest before this one) and missing from the new one. A start that
 --     already points to a sheet the current snapshot lacks (a legacy row) never blocks a freeze; audit those with
 --     supabase/tests/workbook_start_stale_audit.sql before applying.
+--   * bank_level_keeps_open_starts: a level cannot leave 'live' (to 'draft' or 'retired', through bank_write_level or any
+--     other update) while an open start of a child points into it, under the same bank lock as the start write and the
+--     freeze: make-book reads a child's open level only when it is live, so a retired level would leave that child with
+--     no book (no-live-snapshot). The start write checks 'live' under that lock, so the two never cross. Once the child
+--     passes the level (or the row is gone), the level can be retired.
+
+set local lock_timeout = '5s';
+do $$
+begin
+  if to_regclass('public.child_bank_state_one_open_start') is null then
+    raise exception 'apply 20261205230300_child_bank_state_one_open_start first: the one-open-start index is missing';
+  end if;
+end $$;
 
 -- 1. The attempt's start decision.
 alter table public.assessment_v2_attempts
@@ -42,9 +57,7 @@ alter table public.assessment_v2_attempts add constraint assessment_v2_attempts_
   or (committed_start is not null and start_outcome is not null and start_decided_at is not null and committed_start = (start_outcome = 'written'))
 );
 
--- 2. One open start per child.
-create unique index if not exists child_bank_state_one_open_start on public.child_bank_state (child_id)
-  where start_sheet_id is not null and level_test_state <> 'passed';
+-- 2. One open start per child: the index child_bank_state_one_open_start, built by 20261205230300 (checked above).
 
 -- 3. The one start writer.
 create function public.assessment_v2_commit_start(p_attempt_id uuid, p_start_sheet text, p_snapshot_hash text)
@@ -156,9 +169,29 @@ begin
 end $$;
 create trigger bank_snapshot_keeps_open_starts after insert on public.bank_snapshot_items
   referencing new table as new_items for each statement execute function public.bank_snapshot_keeps_open_starts();
--- A trigger function: no role calls it directly.
-revoke all on function public.bank_snapshot_keeps_open_starts() from public, anon, authenticated;
+-- A trigger function: no role calls it directly (Supabase's default privileges grant EXECUTE to service_role too).
+revoke all on function public.bank_snapshot_keeps_open_starts() from public, anon, authenticated, service_role;
 
--- 5. record_workbook_start has no caller and takes neither the per-child row lock nor the bank lock: no role may call it.
+-- 5. A level an open start depends on stays live. bank_write_level takes the bank lock before its row lock whenever the
+-- status changes, so this trigger's lock is already held there; the start write holds the same lock while it checks
+-- 'live' and inserts, so the count below sees every start that committed before this change.
+create function public.bank_level_keeps_open_starts()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_open integer;
+begin
+  perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
+  select count(*) into v_open from public.child_bank_state b
+  where b.level_id = old.id and b.start_sheet_id is not null and b.level_test_state <> 'passed';
+  if v_open > 0 then
+    raise exception 'bank level %: it cannot leave live while % child start(s) on it are open', old.id, v_open using errcode = 'PT409';
+  end if;
+  return new;
+end $$;
+create trigger bank_level_keeps_open_starts before update of status on public.bank_levels
+  for each row when (old.status = 'live' and new.status is distinct from 'live') execute function public.bank_level_keeps_open_starts();
+revoke all on function public.bank_level_keeps_open_starts() from public, anon, authenticated, service_role;
+
+-- 6. record_workbook_start has no caller and takes neither the per-child row lock nor the bank lock: no role may call it.
 -- It stays in the database, to drop in a later migration.
 revoke execute on function public.record_workbook_start(uuid, uuid, text, text, text, text) from service_role;
