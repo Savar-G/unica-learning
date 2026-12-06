@@ -76,7 +76,7 @@ export function reportFindings(
 ) {
   const strong: Finding[] = [];
   const work: Finding[] = [];
-  const later: Finding[] = [];
+  const later = new Map<string, Finding[]>();
   const full: Finding[] = [];
   const seenMistakes = new Set<string>();
   for (const item of result.facts?.operations ?? []) {
@@ -112,7 +112,9 @@ export function reportFindings(
       note: null, questions: questions.get(topic.topicId) ?? [],
     };
     if (aboveStart(topic.topicId, result.start)) {
-      later.push(row);
+      const rows = later.get(topic.levelId) ?? [];
+      rows.push(row);
+      later.set(topic.levelId, rows);
       continue;
     }
     full.push(row);
