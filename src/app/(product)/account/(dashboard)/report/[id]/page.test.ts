@@ -460,6 +460,22 @@ describe("a v2 attempt id", () => {
     expect(await rendered).toContain("Start Sam&#x27;s plan");
   });
 
+  it("renders a checkout denial while the speculative offer is pending, even if the offer later rejects", async () => {
+    const offer = Promise.withResolvers<Awaited<ReturnType<typeof planOffer>>>();
+    planOffer.mockReturnValueOnce(offer.promise);
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    const settled = vi.fn();
+    void rendered.then(settled, settled);
+    try {
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledWith(expect.any(String)));
+      expect(planOffer).toHaveBeenCalledWith("p1", CHILD);
+      expect(await rendered).not.toContain("Start Sam&#x27;s plan");
+    } finally {
+      offer.reject(new Error("Offer read failed"));
+    }
+  });
+
   // UNI-346: the region form shows whenever the child's region is not known, apart from the purchase step: every result
   // (a start topic with gaps, Clear, a report-only check-in) by every region (none, legacy "other", Canada, the US).
   const regions = { none: { country: null, province: null }, "legacy other": { country: null, province: "other" }, CA: { country: "CA", province: "BC" }, US: { country: "US", province: "other" } } as const;
