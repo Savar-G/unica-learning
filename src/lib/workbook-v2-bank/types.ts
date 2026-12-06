@@ -131,8 +131,11 @@ export type WriteResult = { ok: true; version: string } | { ok: false; problem: 
 /** The kinds of an item that has a revision, and so needs an approval of that revision before a freeze. */
 export const REVIEW_KINDS = ["sheet", "question", "scenario", "region_pack"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
-export const REVIEW_DECISIONS = ["approved", "rejected"] as const;
+/** "changes_requested" is "Ask for changes" on the sheet review page (UNI-268): like a rejection, it is no approval. */
+export const REVIEW_DECISIONS = ["approved", "changes_requested", "rejected"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+/** The side of a sheet that a review comment names (bank_sheet_comments.side, migration 20261205230126_bank_sheet_review). */
+export const SHEET_COMMENT_SIDES = ["front", "back"] as const;
 
 /** A review of one exact revision of one item (bank_reviews). The latest review of a revision decides. */
 export interface NewReview {
@@ -143,8 +146,20 @@ export interface NewReview {
   reviewer: string;
   decision: ReviewDecision;
   comment: string | null;
+  /**
+   * Only for a sheet decided on the review page (bank_sheet_decisions): the hash of the page inputs the reviewer saw
+   * (sheet-inputs.ts). An approval with a hash counts only while the inputs still give that hash.
+   */
+  inputs_hash?: string | null;
+  /**
+   * With `inputs_hash`: the level version that the hash was checked against (reviewItem sets it). The store refuses the
+   * decision when the level has another version at the write, so a decision on an old level state is never stored.
+   */
+  level_version?: string | null;
+  /** With `inputs_hash`: the key of the request. A retry with the same key stores nothing new and answers the stored decision. */
+  request_key?: string | null;
 }
-export interface ReviewRow extends NewReview {
+export interface ReviewRow extends Omit<NewReview, "level_version" | "request_key"> {
   /** Rises with each review: the latest review of a revision has the largest id. */
   id: number;
   created_at: string;

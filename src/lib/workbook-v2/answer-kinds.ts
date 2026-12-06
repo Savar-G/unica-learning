@@ -183,6 +183,17 @@ function matchSolutionPair(text: string, part: AnswerPart): Matched | null {
   return { value: `(${x.value}, ${y.value})`, right, note: right ? x.note ?? y.note : undefined };
 }
 
+/** A square followed by both opposite whole-number roots, in either order or with ±. */
+function squareAndRootsValue(text: string): string | null {
+  const written = /^(\d{1,9})\s*(?:[,;]|\band\b)\s*(.+)$/.exec(text.trim());
+  if (!written) return null;
+  const roots = quadraticSolutions(written[2]);
+  if (!roots) return null;
+  const pair = /^-([1-9]\d*), ([1-9]\d*)$/.exec(roots.value);
+  if (!pair || pair[1] !== pair[2] || roots.reduce) return null;
+  return `${Number(written[1])}, ±${pair[2]}`;
+}
+
 function exactWrittenRule(name: string, canonical: (v: string) => string | null): AnswerRule {
   return { name, unit: false, region: "box", reading: "text", isValue: value => canonical(value) === value,
     acceptedForms: part => [part.value], match: (text, part) => exactly(canonical(text), part) };
@@ -258,6 +269,7 @@ export const ANSWER_RULES = {
       return { value: roots.value, right, ...(right && roots.reduce && { note: "reduce" as const }) };
     },
   },
+  "square-and-roots": exactWrittenRule("square and both roots", squareAndRootsValue),
   "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
   radical: radicalRule(false),
   "simplest-radical": radicalRule(true),
