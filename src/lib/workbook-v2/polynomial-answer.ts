@@ -1,15 +1,40 @@
 // A collected polynomial with rational coefficients. Compare monomials exactly, and keep
 // form errors separate from value: a repeated like term still needs collecting.
 import { greatestCommonDivisor } from "./contract";
+import { normalizeMonomialPowers, readRationalMonomial } from "./rational-monomial";
 
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
-function readPolynomial(raw: string): Polynomial | null {
+function commonDenominator(text: string): Polynomial | null {
+  const quotient = /^([+-]?)\s*\(([^()]+)\)\s*\/\s*([1-9]\d*)$/.exec(text);
+  if (!quotient) return null;
+  const [, sign, written, divisor] = quotient;
+  const denominator = Number(divisor);
+  const numerator = readPolynomial(written);
+  if (!numerator || !Number.isSafeInteger(denominator)) return null;
+  const terms = new Map<string, string>();
+  let common = denominator;
+  for (const [term, coefficient] of numerator.terms) {
+    const [top, bottom] = coefficient.split("/").map(Number);
+    if (bottom !== 1) return null;
+    common = greatestCommonDivisor(common, top);
+    const reduce = greatestCommonDivisor(top, denominator);
+    terms.set(term, `${(sign === "-" ? -top : top) / reduce}/${denominator / reduce}`);
+  }
+  return { terms, collected: numerator.collected, reduce: numerator.reduce || common > 1 };
+}
+
+function readPolynomial(written: string): Polynomial | null {
+  const raw = normalizeMonomialPowers(written);
   if (raw.length > 256) return null;
   const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
-  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);
+  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit])
+    // A bracketed rational coefficient such as (-3/5)x^2 is the same as -3/5x^2.
+    .replace(/(^|[+-])\s*\(([+-]?)(\d+\/\d+)\)(?=\s*[a-z])/g, (_, lead: string, inner: string, ratio: string) =>
+      ((lead === "-") !== (inner === "-") ? "-" : lead ? "+" : "") + ratio);
   // Spaces can surround operations. A space must never join two digits into a number.
   if (/\d\s+\d/.test(text)) return null;
+  if (text.includes("(")) return commonDenominator(text);
   // A numeric coefficient may also be an explicit factor after one or more letters.
   // Move only a single written coefficient; arithmetic left between numbers is unfinished.
   const ordered = text.replace(/\s+/g, "").replace(
@@ -58,17 +83,22 @@ export function matchPolynomial(text: string, expected: string) {
   return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
 }
 
-// A greatest common integer factor times a collected primitive polynomial.
+// A greatest common monomial factor times a collected primitive polynomial.
 // The same two factors can be written in either order.
+const outerFactor = String.raw`([+-]?(?:\d+(?:x(?:\^[2-9])?)?|x(?:\^[2-9])?))`;
+const leftFactor = new RegExp(String.raw`^${outerFactor}\s*[×·*]?\s*\(([^()]+)\)$`);
+const rightFactor = new RegExp(String.raw`^\(([^()]+)\)\s*[×·*]?\s*${outerFactor}$`);
+const canonicalFactor = new RegExp(String.raw`^${outerFactor}(\([^()]+\))$`);
+
 function factorization(text: string) {
-  const raw = text.trim().replace(/[−–]/g, "-");
+  const raw = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-");
   if (raw.length > 256) return null;
-  const left = /^([+-]?(?:\d+x?|x))\s*[×·*]?\s*\(([^()]+)\)$/.exec(raw);
-  const right = /^\(([^()]+)\)\s*[×·*]?\s*([+-]?(?:\d+x?|x))$/.exec(raw);
+  const left = leftFactor.exec(raw);
+  const right = rightFactor.exec(raw);
   if (!left && !right) return null;
   const outside = left ? left[1] : right![2];
-  const variable = outside.endsWith("x");
-  const digits = variable ? outside.slice(0, -1) : outside;
+  const [digits, power = ""] = outside.split("x");
+  const variable = outside.includes("x");
   const factor = digits === "-" ? -1 : Number(digits === "+" || !digits ? 1 : digits);
   const polynomial = readPolynomial(left ? left[2] : right![1]);
   if (!polynomial || !Number.isSafeInteger(factor) || !factor || (!variable && Math.abs(factor) < 2)) return null;
@@ -80,7 +110,7 @@ function factorization(text: string) {
     gcd = greatestCommonDivisor(gcd, top);
     // Keep the external power separate. A leftover common x in the bracket
     // makes the factorization incomplete even when the product is equal.
-    terms.set((variable ? "x:" : ":") + monomial, BigInt(factor) * BigInt(top));
+    terms.set((variable ? `x${power}:` : ":") + monomial, BigInt(factor) * BigInt(top));
   }
   return { terms, reduce: polynomial.reduce, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
 }
@@ -96,7 +126,7 @@ interface FactoredProduct {
  * polynomial of the same value is unfinished when the key asks for factors. */
 function factoredProduct(text: string): FactoredProduct | null {
   if (text.length > 256 || /\d\s+\d/.test(text)) return null;
-  const compact = text.trim().replace(/[−–]/g, "-").replace(/²/g, "^2").replace(/³/g, "^3").replace(/\s+/g, "");
+  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
   let complete = true, previousWasGroup = false, leading = sign;
@@ -168,10 +198,18 @@ function addMonomialPowers(powers: Map<string, number>, monomial: string, multip
 }
 
 export function validExpression(value: string): boolean {
-  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true;
+  const quotient = readRationalMonomial(value);
+  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);
 }
 
 export function matchExpression(text: string, expected: string) {
+  const quotient = readRationalMonomial(expected);
+  if (quotient) {
+    const actual = readRationalMonomial(text);
+    if (!actual && !readPolynomial(text)) return null;
+    const right = actual?.complete === true && actual.value === quotient.value;
+    return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+  }
   const key = factorization(expected);
   if (key) {
     const actual = factorization(text);
@@ -189,7 +227,7 @@ export function matchExpression(text: string, expected: string) {
 
 /** Representative alternatives for the stored key. The reader checks all term and factor orders. */
 export function expressionForms(value: string): string[] {
-  const factored = /^([+-]?(?:\d+x?|x))(\([^()]+\))$/.exec(value);
+  const factored = canonicalFactor.exec(value);
   if (factored) return [value, `${factored[2]} × ${factored[1]}`];
   const product = factoredProduct(value);
   if (product && product.factors.length > 1 && product.factors.every(factor => factor.startsWith("("))) {

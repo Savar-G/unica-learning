@@ -255,7 +255,7 @@ export const ANSWER_RULES = {
   "simplified-expression": {
     isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
     acceptedForms: part => expressionForms(part.value),
-    match: (text, part) => matchExpression(text, part.value),
+    match: (text, part) => matchExpression(part.name === "x" ? text.replace(/^\s*x\s*=\s*/, "") : text, part.value),
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
   "quadratic-solutions": {
