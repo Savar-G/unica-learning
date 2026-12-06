@@ -1,3 +1,4 @@
+import { fractionMultiply } from "./fraction-multiply";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -133,4 +134,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialRemainder,
   signedExpression,
   linearRemainder,
+  fractionMultiply,
 ]);
