@@ -148,6 +148,22 @@ describe("Level 8 polynomial and systems shapes", () => {
   });
 });
 
+describe("monic trinomial factoring", () => {
+  it.each([
+    ["x^2+11x+24", "(x+8)(x+3)"],
+    ["x^2-11x+28", "(x−4)(x−7)"],
+    ["x^2-3x-28", "(x+4)(x-7)"],
+  ])("reads and marks the complete factorization of %s", (polynomial, factored) => {
+    const shape = SHAPES.get("poly.factor-quadratic");
+    if (!shape) throw new Error("Quadratic factoring shape is missing");
+    const item = shape.generate({ polynomials: [polynomial] }, "factor");
+    expect(shape.solveAgain([`${polynomial}=□`])).toStrictEqual(item);
+    const [answer] = item.answer.parts;
+    expect(matchAnswer(factored, answer)).toMatchObject({ result: "right" });
+    expect(matchAnswer(polynomial, answer)).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
