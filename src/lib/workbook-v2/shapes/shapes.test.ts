@@ -71,11 +71,15 @@ describe("registered shapes", () => {
 });
 
 describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
-  // A page is drawn only when it is the first one of its shape or of its template: divisions and one paired place-value
-  // sheet (places-2x3 front, places-2x2 back) cover every template of those shapes.
-  it("is built, with the example books of divisions and of place value", async () => {
+  // Keep explicit examples for shapes that use a particular template. Their real drawing is part of this check.
+  it("is built with examples of division, place values and exponential equations", async () => {
     const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
-    const examples = [...divisionSnapshot.sheets, placeSheet];
+    const commonBaseSide = (form: "power" | "root") => ({
+      instruction: "Write both sides as powers of one base. Solve.", template: "expressions-wide-1x10",
+      rows: [{ id: form, shape: "eq.common-base", items: 4, limits: { form, solution: "fraction", rightExponent: { min: 2, max: 5 } } }],
+    });
+    const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
+    const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
     const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
     const side = (name: string, shape: string, limits: unknown) => {
       const found = SHAPES.get(shape);

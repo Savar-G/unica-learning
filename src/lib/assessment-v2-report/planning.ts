@@ -1,0 +1,140 @@
+import type { PlacementResult } from "@/lib/assessment-v2";
+import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
+import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
+import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { reportGradeLabel, reportPath, type ReportPath } from "./path";
+import { planWorkbook1, type ReportStart, type ReportTopic, type Workbook1Plan } from "./workbook-plan";
+
+export interface CommittedStart {
+  levelId: string;
+  sheetId: string;
+  /** R2 records whether this particular attempt wrote the start. */
+  fromAttempt: boolean;
+}
+
+export interface LiveReportLevel {
+  levelId: string;
+  levelName: string;
+  snapshotId: string;
+  hash: string;
+  topics: readonly (ReportTopic & { sheets: readonly string[] })[];
+}
+
+export type ReportPlanEvent = "report_plan_failed" | "report_plan_busy" | "report_start_mismatch" | "report_text_missing";
+
+export interface ReportPlanningStore {
+  state(input: ReportPlanningInput): Promise<{ alreadyEnrolled: boolean; committed: CommittedStart | null }>;
+  /** Reuse a saved plan or claim the attempt before building. A concurrent read can use the fallback while it runs. */
+  planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>): Promise<
+    { status: "ready"; plan: Workbook1Plan } | { status: "busy" | "failed" }
+  >;
+  liveLevels(): Promise<readonly LiveReportLevel[]>;
+  snapshot(snapshotId: string): Promise<unknown>;
+  interests(input: ReportPlanningInput): Promise<readonly string[]>;
+  report(event: ReportPlanEvent): void;
+}
+
+export interface ReportPlanningInput {
+  attemptId: string;
+  parentId: string;
+  childId: string;
+  result: Pick<PlacementResult, "start" | "status" | "workingLevel">;
+  pins: readonly Pick<PinnedLevel, "levelId" | "levelName">[];
+  topicTitles: Readonly<Record<string, string>>;
+  schoolGrade: number;
+  postal: string | null;
+}
+
+export interface ReportPlanning {
+  path: ReportPath;
+  workbook1: (ReportStart & { stillStarts: boolean; foundationGrade: string | null }) | null;
+  plan: Workbook1Plan | null;
+  /** The preview still needs to match the current render inputs. This checks the live snapshot hash only. */
+  liveSnapshotMatches: boolean;
+}
+
+export async function buildReportPlanning(store: ReportPlanningStore, input: ReportPlanningInput): Promise<ReportPlanning> {
+  const { result, pins, schoolGrade } = input;
+  const workingLevelName = result.status === "clear" ? null : pins.find(({ levelId }) => result.workingLevel === levelId)?.levelName ?? null;
+  let fallback: ReportStart | null = null;
+  let committed: CommittedStart | null = null;
+  let committedTopic: ReportStart | null = null;
+  let alreadyEnrolled = false;
+  let plan: Workbook1Plan | null = null;
+  let failed = false;
+  let levels: readonly LiveReportLevel[] = [];
+  const attemptStart = result.start;
+
+  if (result.status !== "clear") {
+    const parts = topicCodeParts(attemptStart?.topicId);
+    const title = attemptStart && input.topicTitles[attemptStart.topicId]?.trim();
+    if (attemptStart && parts && title) {
+      fallback = {
+        code: attemptStart.topicId, levelId: attemptStart.levelId, levelName: parts.levelName,
+        title,
+        index: parts.topic, total: null,
+      };
+    }
+
+    try {
+      ({ alreadyEnrolled, committed } = await store.state(input));
+      if (!alreadyEnrolled) {
+        const levelId = committed?.levelId ?? attemptStart?.levelId;
+        // Keep an already saved plan readable when the live catalogue cannot be read.
+        levels = await store.liveLevels().catch(() => []);
+        const level = levels.find((one) => one.levelId === levelId);
+        const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
+        const topic = level?.topics[index];
+        if (level && topic) {
+          fallback = {
+            code: topic.code, title: committed ? topic.title : fallback?.title ?? topic.title, levelId: level.levelId, levelName: level.levelName,
+            index: index + 1, total: level.topics.length,
+          };
+          if (committed) committedTopic = fallback;
+        }
+
+        const requestedStart = committed ?? attemptStart;
+        const stored = await store.planOnce(input, async () => {
+          if (!level || !requestedStart) return null;
+          const read = validateSnapshot(await store.snapshot(level.snapshotId));
+          if (!read.ok || read.snapshot.level.id !== level.levelId) return null;
+          return planWorkbook1({
+            childId: input.childId, snapshot: read.snapshot, snapshotHash: level.hash,
+            start: requestedStart, postal: input.postal,
+            interests: read.snapshot.stories ? await store.interests(input) : [],
+          });
+        });
+        if (stored.status === "ready") plan = stored.plan;
+        if (stored.status === "busy") store.report("report_plan_busy");
+        failed = stored.status === "failed";
+      }
+    } catch {
+      failed = true;
+    }
+    if (failed) store.report("report_plan_failed");
+    const comparison = committed ? committedTopic : fallback;
+    if (plan && comparison && (plan.start.levelId !== comparison.levelId || plan.start.code !== comparison.code)) {
+      store.report("report_start_mismatch");
+    }
+  }
+
+  // A saved start that cannot be matched to a live topic hides the line rather than naming this test's topic.
+  const start = plan?.start ?? (committed ? committedTopic : fallback);
+  if (attemptStart && result.status !== "clear" && !alreadyEnrolled && !start) store.report("report_text_missing");
+  const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));
+  const stillStarts = committed !== null && !committed.fromAttempt;
+  const path = reportPath({
+    schoolGrade, workingLevelName, start, topicsByLevel,
+    showProjection: !alreadyEnrolled && plan !== null,
+  });
+  const knownStartLevel = start && topicCodeParts(start.code)?.levelName;
+  const foundationGrade = !stillStarts && knownStartLevel && workingLevelName
+    && (ladderPosition(knownStartLevel) ?? Infinity) < (ladderPosition(workingLevelName) ?? 0)
+    ? reportGradeLabel(knownStartLevel) : null;
+  return {
+    path,
+    workbook1: start && !alreadyEnrolled ? { ...start, stillStarts, foundationGrade } : null,
+    plan,
+    liveSnapshotMatches: levels.some(({ levelId, hash }) => levelId === plan?.start.levelId && hash === plan.snapshotHash),
+  };
+}
