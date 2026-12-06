@@ -68,7 +68,9 @@ export function reportCardView(input: ReportCardInput) {
   const start = planning.workbook1;
   const startName = topicNames({ [start.code]: start.title }, { testData: false }).name(start.code);
   const assessed = result.start ? names.name(result.start.topicId) : null;
-  const gaps = result.gapTopics.map((gap) => names.name(gap.topicId));
+  // The cause line names at most two gaps (lowest first); the wording has no form for more.
+  const shownGaps = result.gapTopics.slice(0, 2);
+  const gaps = shownGaps.map((gap) => names.name(gap.topicId));
   const namedGaps = gaps.filter((name): name is TopicName => name !== null);
   if (namedGaps.length !== gaps.length) onMissingTopic();
   const cause = namedGaps.length !== gaps.length
@@ -77,7 +79,7 @@ export function reportCardView(input: ReportCardInput) {
     : namedGaps.length === 1 ? fill("found.causeOne", { gaps: namedGaps })
     : result.rootCauseStatus === "checked" ? fill("found.causeChecked", { start: assessed })
     : result.rootCauseStatus === "not-checked" ? word("found.causeNotChecked") : null;
-  const weak = result.gapTopics.every((gap) => gap.source === "builds-on" && gap.explains.topicId === start.code)
+  const weak = shownGaps.every((gap) => gap.source === "builds-on" && gap.explains.topicId === start.code)
     && namedGaps.length === gaps.length && startName ? [startName] : null;
   const causeDetail = result.rootCauseStatus === "not-checked" && namedGaps.length
     ? word("found.causeNotCheckedRest")
@@ -88,6 +90,8 @@ export function reportCardView(input: ReportCardInput) {
 
   return {
     title: fill("header.title", { child }),
+    topTitle: fill("header.topReport", { child }),
+    help: word("header.topHelp"),
     schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
@@ -114,6 +118,8 @@ export function reportCardView(input: ReportCardInput) {
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
+      schoolGrade: { grade: W, label: fill("reach.schoolGrade", { child }) },
+      aheadOfSchool: word("reach.aheadOfSchool"),
       goalMarker: word("reach.goal"),
       afterGoal: fill("reach.then", { child }),
       start: start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })

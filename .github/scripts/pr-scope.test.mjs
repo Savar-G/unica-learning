@@ -165,6 +165,7 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
     "src/lib/workbook-v2/answer-kinds.ts",
     "src/lib/workbook-v2/advanced-answers.ts",
     "src/lib/workbook-v2/interval-answer.ts",
+    "src/lib/workbook-v2/polynomial-answer.ts",
     "src/lib/print-engine-chromium.ts",
     "src/lib/assessment/adaptive.ts",
     "src/lib/assessment/grades.ts",
@@ -285,6 +286,13 @@ test("a scanner or publish contract change runs the workbook scan conformance jo
     const scope = classifyScope({ eventName: "pull_request", changedFiles: [file] });
     assert.equal(scope.runEngine, true, file);
   }
+});
+
+test("a sheet review render change runs the engine job, which has Typst", () => {
+  for (const file of ["src/lib/workbook-v2-review/render-cache.ts", "src/lib/workbook-v2-review/render-cache.test.ts"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runEngine, true, file);
+  }
+  assert.equal(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2-review/view.ts"] }).runEngine, false);
 });
 
 test("workbook-v2 has no DYNAMIC_READ_RULES entry now that engine owns its tests", () => {

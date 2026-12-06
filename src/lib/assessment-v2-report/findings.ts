@@ -88,13 +88,16 @@ export function reportFindings(
       right: item.correct, asked: answered.length,
       caption: fillWording("found.right", { r: item.correct, a: answered.length }),
       note: item.tablesMissed?.length && operation === "multiplication" ? fillWording("found.noteMultiplying", { by: item.tablesMissed })
-        : item.tablesMissed?.length && operation === "division" ? fillWording("found.noteDividing", { by: item.tablesMissed }) : null,
+        : item.tablesMissed?.length && operation === "division" ? fillWording("found.noteDividing", { by: item.tablesMissed })
+        : item.line === "slow" && (operation === "multiplication" || operation === "division") ? fixedWording("found.noteSlower") : null,
       questions: answered.map((fact) => ({
         id: fact.factId, prompt: `${fact.a} ${fact.op} ${fact.b}`, wrote: fact.response, answer: String(fact.answer), right: fact.correct, note: null,
       })),
     };
     full.push(row);
-    (row.right === row.asked ? strong : work).push(row);
+    // The facts line decides the column: secure is a strength; gaps and slow are work; too few answers stay in the full list only.
+    if (item.line === "secure") strong.push(row);
+    else if (item.line === "gaps" || item.line === "slow") work.push(row);
   }
   for (const topic of result.topicStates) {
     if (!topic.answers.length) continue;
