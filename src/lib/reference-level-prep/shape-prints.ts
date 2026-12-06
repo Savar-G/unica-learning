@@ -111,6 +111,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "inequality.intersection": "find the values satisfying both bounds",
   "root.combine": "combine products and sums of square roots",
   "quadratic.square-term": "find the constant that completes a perfect square",
+  "quadratic.complete-square-surds": "complete the square and write the two exact irrational roots",
   "quadratic.complete-square": "find both roots by completing the square",
   "poly.factor-substitution": "factor a quadratic in a repeated linear bracket and put the bracket back in each factor",
   "root.rationalize": "write a radical quotient with a rational denominator",

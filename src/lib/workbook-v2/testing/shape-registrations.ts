@@ -1,3 +1,4 @@
+import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
 import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
@@ -274,4 +275,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   intersectionDistanceFacts,
   intersectionAreaFacts,
   bracketEquationFacts,
+  completeSquareSurdsFacts,
 ];

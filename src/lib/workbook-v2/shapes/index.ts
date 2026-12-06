@@ -1,3 +1,4 @@
+import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
 import { distributeMonomial } from "./distribute-monomial";
 import { literalEquation } from "./literal-equation";
@@ -262,4 +263,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   intersectionDistance,
   intersectionArea,
   bracketEquation,
+  completeSquareSurds,
 ]);
