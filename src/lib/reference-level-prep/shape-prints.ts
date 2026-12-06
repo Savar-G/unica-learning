@@ -11,6 +11,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
   "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
+  "mul.line-ten-pairs": "adjacent multiplication pairs with the same two-digit first factor, times 2 to 9 and then ten times that factor",
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",

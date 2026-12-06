@@ -31,6 +31,7 @@ import { productRootRegistration } from "./registrations/root-product";
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
+import { mulLineTenPairsRegistration } from "./registrations/mul-line-ten-pairs";
 import { subColumnRegistration } from "./registrations/sub-column";
 import { factAddRegistration } from "./registrations/fact-add";
 import { factSubRegistration } from "./registrations/fact-sub";
@@ -75,6 +76,7 @@ import { fractionExpressionRegistration } from "./registrations/frac-expression"
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
+  mulLineTenPairsRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,
