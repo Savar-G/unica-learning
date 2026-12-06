@@ -1,5 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { fractionAdd } from "../shapes/fraction-add";
+import { gcd, lcm } from "../shapes/fraction";
 import { valueOf } from "../shapes/fraction-read";
 import { evaluate, fractionLinesProblem, fractionStepProblem, lowest, said, simplest } from "./fraction-facts";
 
@@ -52,4 +54,24 @@ describe("fraction steps", () => {
       }
     }), { seed: 274, numRuns: 300 });
   });
+});
+
+it("can author separate divisor-pair and reducing common-denominator practice", () => {
+  const limits = {
+    bottom: { min: 4, max: 18 }, whole: { min: 1, max: 4 }, common: { min: 4, max: 72 },
+    left: "fraction", right: "fraction", regroup: "any",
+  };
+  const divisorPairs = fractionAdd.readLimits({ ...limits, relation: "multiple", reduction: "any", pairs: [[4, 16], [5, 15]] });
+  const reducingPairs = fractionAdd.readLimits({ ...limits, relation: "unlike", reduction: "required", pairs: [[6, 14], [9, 15]] });
+  const coprimePairs = fractionAdd.readLimits({ ...limits, relation: "coprime", reduction: "required", pairs: [[5, 7], [7, 9]] });
+  if (!divisorPairs.ok || !reducingPairs.ok) throw new Error("Expected two nonempty practice pools");
+  expect(coprimePairs).toMatchObject({ ok: false });
+  for (const seed of Array.from({ length: 32 }, (_, index) => "practice-" + index)) {
+    const { operands: [first, second] } = fractionAdd.generate(divisorPairs.limits, seed).question;
+    expect(Math.max(first.bottom, second.bottom) % Math.min(first.bottom, second.bottom)).toBe(0);
+    const { operands: [left, right] } = fractionAdd.generate(reducingPairs.limits, seed).question;
+    const bottom = lcm(left.bottom, right.bottom);
+    const top = left.top * (bottom / left.bottom) + right.top * (bottom / right.bottom);
+    expect(gcd(top, bottom)).toBeGreaterThan(1);
+  }
 });
