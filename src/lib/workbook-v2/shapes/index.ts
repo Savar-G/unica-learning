@@ -31,6 +31,7 @@ import { skipCount } from "./skip-count";
 import { divFact } from "./div-fact";
 import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
+import { divMentalBracket } from "./div-mental-bracket";
 import { divTwoDigit } from "./div-two-digit";
 import { placeValue } from "./place-value";
 import { figureBar } from "./figure-bar";
@@ -80,6 +81,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   divFact,
   divRemainder,
   divLong,
+  divMentalBracket,
   divTwoDigit,
   placeValue,
   figureBar,
