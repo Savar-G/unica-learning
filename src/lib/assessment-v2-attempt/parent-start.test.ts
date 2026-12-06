@@ -15,6 +15,7 @@ const { readAttemptRoute, resumePageState, submitAnswerRoute } = await import(".
 const { submitAttemptAnswer } = await import("./service");
 type ParentStartV2Store = import("./parent-start-store").ParentStartV2Store;
 type AttemptV2Row = import("./types").AttemptV2Row;
+type StoredAttemptV2 = import("./types").StoredAttemptV2;
 
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-04T17:00:00.000Z");
@@ -85,7 +86,13 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
   let store: ParentStartV2Store;
   let clock: number;
   let parent: string;
-  const deps = () => ({ store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${randomUUID()}` });
+  // The start of Workbook 1 (UNI-364) is decided once the test finishes: the rushed hook sees each finished attempt first.
+  let settled: StoredAttemptV2[];
+  const startStore = { decision: async () => null, liveSnapshot: async () => ({ ok: false as const, problem: "unused" }), commit: async () => ({ status: "not-ready" as const }) };
+  const deps = () => ({
+    store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${randomUUID()}`,
+    start: { store: startStore, isRushed: (stored: StoredAttemptV2) => { settled.push(stored); return true; } },
+  });
   const start = (childId: string, parentId = parent) => startParentAttemptV2({ parentId, childId, ...deps() });
   const rows = async (): Promise<AttemptV2Row[]> => Promise.all(family.attemptIds().map(async (id) => (await store.readAttempt(id))!.attempt));
 
@@ -100,6 +107,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     store = family.store;
     clock = T0;
     parent = randomUUID();
+    settled = [];
   });
 
   it("starts an attempt owned by the family and child from its first row, for every grade from 3 to 12", async () => {
@@ -147,6 +155,8 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
       view = JSON.parse(text);
     }
     expect(view.status).toBe("completed");
+    expect(settled.map((s) => [s.attempt.id, s.attempt.status, s.attempt.childId, s.attempt.result])).toEqual([[id, "completed", childId, view.result]]);
+    expect(settled[0].answers).toHaveLength(bodies.length);
     const stored = (await store.readAttempt(id))!;
     expect(stored.attempt).toMatchObject({ status: "completed", result: view.result, parentId: parent, childId });
     expect(stored.attempt.flags).toEqual(computeAttemptV2Flags(stored.answers));

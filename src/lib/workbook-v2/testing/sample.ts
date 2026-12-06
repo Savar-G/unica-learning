@@ -62,6 +62,7 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
 export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
+export const factsSnapshotFile = () => structuredClone(factsSnapshot);
 
 /** The checked snapshot of the invented topic: three invented sheets in one topic, for tests of results and position. */
 export function inventedTopicSnapshot(): Snapshot {

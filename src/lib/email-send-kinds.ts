@@ -6,7 +6,7 @@
 /** The emails to a parent. */
 export const PARENT_SEND_KINDS = [
   "signup_welcome", "phone_welcome", "sign_in_link", "family_delete_code", "child_delete_code", "waitlist_note",
-  "scan_link", "plan_start", "referral_reward", "assessment_v2_resume_link",
+  "scan_link", "plan_start", "referral_reward", "assessment_v2_resume_link", "assessment_v2_report",
 ] as const;
 /** The emails to the team (SIGNUP_NOTIFY_EMAIL). */
 export const TEAM_SEND_KINDS = [
@@ -24,7 +24,7 @@ export const isSendKind = (v: unknown): v is SendKind => SEND_KINDS.includes(v a
  * from the public (the contact form).
  * Their row keeps the kind, the time, the family, the outcome and Resend's id only: no subject, address, child or copy.
  */
-export const SECRET_SEND_KINDS: readonly SendKind[] = ["sign_in_link", "phone_welcome", "family_delete_code", "child_delete_code", "contact_message", "assessment_v2_resume_link"];
+export const SECRET_SEND_KINDS: readonly SendKind[] = ["sign_in_link", "phone_welcome", "family_delete_code", "child_delete_code", "contact_message", "assessment_v2_resume_link", "assessment_v2_report"];
 export const isSecretSendKind = (kind: SendKind) => SECRET_SEND_KINDS.includes(kind);
 /**
  * The kinds whose row keeps no copy, subject or address: the secret kinds, and the team digest, whose body names many
