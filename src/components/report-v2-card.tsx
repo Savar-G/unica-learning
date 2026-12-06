@@ -1,5 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ReportWorkbookPreview } from "@/components/report-workbook-preview";
+import { fillWording } from "@/lib/report-wording";
 import type { CSSProperties, ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
@@ -118,7 +120,10 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
   </li>)}</ul>;
 }
 
-export function PlacementReportCard({ view }: { view: ReportCardView }) {
+export function PlacementReportCard({ view, previewPages }: {
+  view: ReportCardView;
+  previewPages?: readonly { href: string; title: string }[] | null;
+}) {
   const { placement, found, reach, next, included, full, question } = view;
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
     <nav className="report-v2-bar" aria-labelledby="report-v2-title">
@@ -197,6 +202,14 @@ export function PlacementReportCard({ view }: { view: ReportCardView }) {
       <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
         <h3>{title}</h3><p>{description}</p>
         <IncludedVisual item={id} />
+        {id === "workbook" && (previewPages?.length && included.previewLabel
+          ? <ReportWorkbookPreview view={{
+            label: included.previewLabel, close: included.close, previous: included.previous, next: included.next,
+            pages: previewPages.map((page, i) => ({
+              ...page, caption: fillWording("included.viewerPage", { i: i + 1, n: previewPages.length }) ?? "",
+            })),
+          }} />
+          : null)}
       </li>)}</ul>
     </Section>
     <Section id="report-v2-full" title={full.title} tone="quiet">

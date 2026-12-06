@@ -97,7 +97,7 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
       if (error || !data) throw new Error("v2 report plan: start decision read");
       return { alreadyEnrolled: false, committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
     },
-    async planOnce({ attemptId, parentId, childId }, build) {
+    async planOnce({ attemptId, parentId, childId }, build, current = () => true) {
       const owned = () => table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
         .eq("child_id", childId).eq("status", "completed").maybeSingle();
       const saved = async () => {
@@ -107,8 +107,8 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
       };
       const previous = await saved();
       const existing = readPlan(previous);
-      if (existing) return { status: "ready", plan: existing };
-      if (previous !== null) monitorProduct("report_plan_failed");
+      if (existing && current(existing)) return { status: "ready", plan: existing };
+      if (previous !== null && !existing) monitorProduct("report_plan_failed");
 
       const { data: claimedAt, error } = await db.rpc("claim_report_workbook_1_plan", {
         p_attempt: attemptId, p_parent: parentId, p_child: childId,
@@ -118,7 +118,7 @@ export function supabaseReportPlanningStore(db: SupabaseClient<Database>, bank: 
 
       const readWinner = async () => {
         const winner = readPlan(await saved());
-        return winner ? { status: "ready", plan: winner } as const : { status: "busy" } as const;
+        return winner && current(winner) ? { status: "ready", plan: winner } as const : { status: "busy" } as const;
       };
       if (!claimedAt) return readWinner();
 

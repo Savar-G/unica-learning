@@ -92,7 +92,7 @@ it("bundles the pinned Typst with every route that builds a v2 book only, keeps 
   const { default: config } = await import("../../../../next.config");
   const includes = config.outputFileTracingIncludes ?? {};
   const withTypst = Object.entries(includes).filter(([, files]) => files.some((file) => file.includes(".workbook-v2/typst/"))).map(([route]) => route);
-  expect(withTypst.sort()).toEqual(["/api/admin/bank-check", "/api/admin/children/\\[id\\]/workbook-runs", "/api/next-book-prepare", "/api/workbook-v2-book-checks", "/api/workbook-v2-publish"]);
+  expect(withTypst.sort()).toEqual(["/api/admin/bank-check", "/api/admin/children/\\[id\\]/workbook-runs", "/api/next-book-prepare", "/api/report-preview/\\[id\\]/run", "/api/workbook-v2-book-checks", "/api/workbook-v2-publish"]);
   for (const route of withTypst) expect(includes[route]).toEqual(expect.arrayContaining([...workbookV2TraceFiles()]));
   expect(includes["/api/workbook-v2-publish"]).toEqual([...workbookV2TraceFiles()]);
   // The admin route builds v1 books with Chromium and v2 books with Typst: one entry holds both sets.

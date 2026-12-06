@@ -135,6 +135,10 @@ export function reportCardView(input: ReportCardInput) {
     },
     included: {
       title: word("included.title"),
+      previewLabel: fill("included.workbooksLink", { child }),
+      close: word("included.viewerClose"),
+      previous: word("included.viewerBack"),
+      next: word("included.viewerNext"),
       items: [
         { id: "workbook", title: word("included.workbooks"), description: word("included.workbooksText") },
         { id: "marking", title: word("included.marking"), description: word("included.markingText") },
