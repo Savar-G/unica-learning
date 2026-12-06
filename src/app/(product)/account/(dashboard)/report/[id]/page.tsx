@@ -126,7 +126,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {v2.status === "found"
         ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} />
+          ? <PlacementReportCard view={v2.report.card} reading={{ status: v2.report.view.status }} />
           : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
