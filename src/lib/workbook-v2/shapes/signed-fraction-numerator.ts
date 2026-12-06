@@ -39,7 +39,7 @@ export const signedFractionNumerator: Shape<Limits, Question> = {
     list,
     item: question => ({ question, answer: answer(question) }),
     difficulty: q => factor(q) * 100 + q.bottom,
-    width: q => prompt(q).length,
+    width: q => prompt(q).length * 10 + answer(q).parts[0].value.length,
   }),
   answer,
   face: q => expressionFace(prompt(q)),
