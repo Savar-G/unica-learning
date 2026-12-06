@@ -308,7 +308,7 @@ describe("a plan creation lands late (the review's second case)", () => {
     expect(f.announced).toEqual(["sub_made_1"]);
   });
 
-  it("before 24 hours: a sweep that finds nothing keeps the record, and a retry sends the same key and the same card", async () => {
+  it("before 24 hours: a sweep that finds nothing keeps the record, and a retry after a card change creates nothing on the old card", async () => {
     let lost = true;
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" && lost }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
@@ -316,18 +316,30 @@ describe("a plan creation lands late (the review's second case)", () => {
     later(PLAN_RETRY_MS - 1000);
     expect(await f.sweep()).toMatchObject({ plans: 0, failed: 0 });
     expect(record(f)).toMatchObject({ key: first, state: "open" });
-    // The parent changes the card meanwhile. The retry still sends the first card, as Stripe refuses a key with other fields, and the plan is then corrected.
+    // The parent changes the card meanwhile. No new request goes to the superseded card, a trial included. The record and its key stay.
     expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
     lost = false;
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    expect(record(f)).toMatchObject({ key: first, state: "open" });
+    // The request already sent lands, is recovered under its key, and the plan is corrected to the newer card.
+    f.stripe.land();
     expect((await f.start()).ok).toBe(true);
-    const creates = f.stripe.creates();
-    expect(creates).toHaveLength(2);
-    expect(creates[1]).toEqual(creates[0]);
-    expect(creates[0]).toMatchObject({ card: "pm_old" });
+    expect(f.stripe.creates()).toHaveLength(1);
     expect(plans(f).map((p) => p.default)).toEqual(["pm_b"]);
     expect(record(f)).toMatchObject({ key: first, state: "started" });
     expect(await f.start()).toEqual({ ok: false, error: "already" });
-    expect(f.stripe.creates()).toHaveLength(2);
+  });
+
+  it("an open immediate start with no acceptance does not charge a card a later update replaced", async () => {
+    const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    // The family's free window had ended when this record was admitted: its request charges at once.
+    record(f)!.trialEnd = null;
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_old" });
   });
 
   it("before 24 hours: a retry after the creation landed answers that plan's start and creates nothing, so the route can send the email", async () => {
@@ -984,6 +996,16 @@ describe("initial billing for an accepted report", () => {
     f.stripe.land();
     expect(await start("pm_b")).toMatchObject({ ok: true, subscription: "sub_made_1" });
     expect(f.stripe.creates()).toHaveLength(1);
+  });
+
+  it("does not start a trial on a superseded card when a later update changed the accepted method", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
+    expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)?.trialEnd).toBeTruthy();
+    expect(await start("pm_b")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_winner", generation: 1 });
   });
 
   it("closes the generation when Stripe rejects the accepted card request with a 400", async () => {

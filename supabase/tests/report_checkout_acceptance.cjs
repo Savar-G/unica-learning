@@ -208,6 +208,48 @@ async function run() {
   assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [race.child]), "pm_race");
   console.log("PASS a card update that started earlier cannot overwrite an acceptance that was in flight");
 
+  // A Checkout Session is stamped in whole seconds. An update created in the acceptance's own second began at or after it, so it
+  // wins the row check too: the acceptance stores its own time truncated and just below that second.
+  const sameSec = await family();
+  await register(sameSec, "tab-second");
+  await record(sameSec, "tab-second", "pm_second");
+  const stored = (await db.query(`select session_created_at < date_trunc('second', a.accepted_at) as below,
+      session_created_at >= date_trunc('second', a.accepted_at) - interval '1 second' as near
+    from child_card_updates u join report_checkout_acceptance a on a.child_id = u.child_id where u.child_id = $1`, [sameSec.child])).rows[0];
+  assert.deepEqual(stored, { below: true, near: true });
+  // A Checkout saved earlier keeps its own second, truncated.
+  const earlierSave = await family();
+  await register(earlierSave, "tab-earlier-save");
+  await record(earlierSave, "tab-earlier-save", "pm_earlier_save", db, "v2", earlierSave.attempt, 2);
+  assert.equal(await read(`select session_created_at = date_trunc('second', session_created_at) and session_created_at < now() - interval '1 hour' as value
+    from child_card_updates where child_id = $1`, [earlierSave.child]), true);
+  const sameSecond = await read(`select record_card_update($1,$2,'cs_same_second',
+    (select date_trunc('second', accepted_at) from report_checkout_acceptance where child_id=$3),'pm_same_second') as value`,
+  [sameSec.parent, sameSec.card, sameSec.child]);
+  assert.deepEqual({ recorded: sameSecond.recorded, card: sameSecond.payment_method }, { recorded: true, card: "pm_same_second" });
+  await book(sameSec);
+  assert.equal((await billing(sameSec)).paymentMethod, "pm_same_second");
+  console.log("PASS a card update created in the acceptance's own second is recorded");
+
+  // A family deletion holds the parent and then waits for the checkout lock. A card update takes the parent first, so it
+  // never holds the checkout lock while it waits for the parent.
+  const lockOrder = await family();
+  const updaterPid = await read("select pg_backend_pid() as value", [], other);
+  await db.query("begin");
+  await db.query("select 1 from parents where id = $1 for update", [lockOrder.parent]);
+  const blocked = read("select record_card_update($1,$2,'cs_lock_order',now(),'pm_lock_order') as value", [lockOrder.parent, lockOrder.card], other);
+  const parked = await Promise.race([blocked.then(() => "returned"), new Promise((resolve) => setTimeout(() => resolve("waiting"), 300))]);
+  assert.equal(parked, "waiting", "the update waits for the parent");
+  assert.equal(await read("select count(*)::int as value from pg_locks where locktype = 'advisory' and pid = $1", [updaterPid]), 0,
+    "the update holds no checkout lock while it waits for the parent");
+  await db.query("select pg_advisory_xact_lock(hashtextextended('report-checkout:' || $1::text, 0))", [lockOrder.child]);
+  await db.query("commit");
+  assert.equal((await blocked).recorded, true);
+  const orphan = randomUUID();
+  await db.query("insert into card_setups(id,parent_id,child_id,stripe_customer_id) values ($1,$2,$3,$4)", [orphan, lockOrder.parent, randomUUID(), `cus_${orphan}`]);
+  assert.deepEqual(await read("select record_card_update($1,$2,'cs_orphan',now(),'pm_orphan') as value", [lockOrder.parent, orphan]), { state: "no_match" });
+  console.log("PASS a card update takes the parent and child locks before the checkout lock");
+
   // The winning session's browser return after a newer report was placed keeps the card and opens the newer report.
   const newer = await completeAttempt(h, "placed");
   assert.deepEqual(await record(h, "tab-h", "pm_h"), { status: "rejected", reportId: newer });
@@ -222,6 +264,16 @@ async function run() {
   await db.query("delete from test_accounts where parent_id=$1", [pending.parent]);
   assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [pending.child]), 0);
   assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [pending.card]), null);
+  // The voided acceptance's card leaves the card row, so the sweep and a later start cannot bring it back.
+  assert.equal(await read("select count(*)::int as value from child_card_updates where child_id=$1", [pending.child]), 0);
+  // A signed-in update made after the acceptance replaced the row, and stays through a void.
+  const keeps = await family();
+  await register(keeps, "tab-keeps");
+  await record(keeps, "tab-keeps", "pm_keeps");
+  await read("select record_card_update($1,$2,'cs_keeps_later',now() + interval '1 hour','pm_keeps_later') as value", [keeps.parent, keeps.card]);
+  await db.query("delete from test_accounts where parent_id=$1", [keeps.parent]);
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [keeps.child]), 0);
+  assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [keeps.child]), "pm_keeps_later");
   await db.query("delete from test_accounts where parent_id=$1", [g.parent]);
   assert.equal((await billing(g)).status, "final");
   console.log("PASS unmarking a test family voids a pending acceptance and leaves a finalized one");

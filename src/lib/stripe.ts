@@ -322,9 +322,10 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   // Do not convert an expired, possibly dispatched trial request into an immediate charge under the same key.
   if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
   // An open generation keeps its card so a request already sent can still be recovered under its key. If a later signed-in update
-  // changed the applicable method, an immediate charge must not go to the superseded card, and the key cannot carry another card.
-  // Keep the record: the request lands (recovered above) or the team closes it. A trial start is safe: the settle step moves the default.
-  if (acceptance && trialEnd === null && held.card !== acceptance.paymentMethod) return { ok: false, error: "unconfirmed" };
+  // changed the applicable method, no new request may go to the superseded card, whether it charges at once or starts a trial,
+  // and the key cannot carry another card. Keep the record: the request lands (recovered above) or the team closes it.
+  const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
+  if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
   const item = await monthlyPrice(s, monthlyCents);
   // Freeze the referral choice under the durable plan-start key before an immediate charge.
   const referral = trialEnd === null && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
