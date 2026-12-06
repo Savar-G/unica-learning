@@ -247,6 +247,26 @@ export function monomialPowerStepProblem(text: string) {
   return null;
 }
 
+/** A symbolic solution must preserve the original equation when substituted
+ * for x. Each side is affine, so the origin and each unit input suffice. */
+export function literalEquationStepProblem(text: string) {
+  const match = /^([\dabcx+\-/()]+)=([abc]|\d+), x = ([\dabc+\-/()]+)$/.exec(text);
+  if (!match) return { unread: text };
+  const [, source, expected, written] = match;
+  const substituted = source.replace(/(\d)?x/, (_, coefficient?: string) =>
+    (coefficient === undefined ? "" : `${coefficient}×`) + `(${written})`);
+  const at = (expression: string, active: string) => evaluate(
+    expression.replace(/(\d)(?=[abc])/g, "$1×").replaceAll("/", "÷")
+      .replace(/[abc]/g, letter => letter === active ? "1" : "0"),
+  );
+  for (const active of ["", "a", "b", "c"]) {
+    const a = at(substituted, active), b = at(expected, active);
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
+
 /** Two expanded polynomials agree if their coefficients agree. Substituting
  * large, separate powers of a single base puts every coefficient in a
  * distinct digit, with room for the full signed difference. */

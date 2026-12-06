@@ -119,6 +119,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.fraction": "find the square root of a fraction",
   "root.negative-square": "find the principal root after squaring a negative number",
   "root.decimal": "find the exact square root of a decimal",
+  "eq.literal": "solve for x with other letters given, using an offset, a divisor, or a multiplier with an offset",
   "eq.linear": "solve a linear equation for x",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",

@@ -5,6 +5,25 @@ import { normalizeMonomialPowers, readRationalMonomial } from "./rational-monomi
 
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
+function commonDenominator(text: string): Polynomial | null {
+  const quotient = /^([+-]?)\s*\(([^()]+)\)\s*\/\s*([1-9]\d*)$/.exec(text);
+  if (!quotient) return null;
+  const [, sign, written, divisor] = quotient;
+  const denominator = Number(divisor);
+  const numerator = readPolynomial(written);
+  if (!numerator || !Number.isSafeInteger(denominator)) return null;
+  const terms = new Map<string, string>();
+  let common = denominator;
+  for (const [term, coefficient] of numerator.terms) {
+    const [top, bottom] = coefficient.split("/").map(Number);
+    if (bottom !== 1) return null;
+    common = greatestCommonDivisor(common, top);
+    const reduce = greatestCommonDivisor(top, denominator);
+    terms.set(term, `${(sign === "-" ? -top : top) / reduce}/${denominator / reduce}`);
+  }
+  return { terms, collected: numerator.collected, reduce: numerator.reduce || common > 1 };
+}
+
 function readPolynomial(written: string): Polynomial | null {
   const raw = normalizeMonomialPowers(written);
   if (raw.length > 256) return null;
@@ -12,6 +31,7 @@ function readPolynomial(written: string): Polynomial | null {
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);
   // Spaces can surround operations. A space must never join two digits into a number.
   if (/\d\s+\d/.test(text)) return null;
+  if (text.includes("(")) return commonDenominator(text);
   // A numeric coefficient may also be an explicit factor after one or more letters.
   // Move only a single written coefficient; arithmetic left between numbers is unfinished.
   const ordered = text.replace(/\s+/g, "").replace(

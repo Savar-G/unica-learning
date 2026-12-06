@@ -1,5 +1,6 @@
 import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
+import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
 import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-mixed-addition-pairs";
@@ -247,4 +248,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   monomialPowerFacts,
   distributeMonomialFacts,
   monomialDivisionFacts,
+  literalEquationFacts,
 ];

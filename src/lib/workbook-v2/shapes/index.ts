@@ -1,5 +1,6 @@
 import { monomialPower } from "./monomial-power";
 import { distributeMonomial } from "./distribute-monomial";
+import { literalEquation } from "./literal-equation";
 import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
@@ -237,4 +238,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   monomialPower,
   distributeMonomial,
   monomialDivision,
+  literalEquation,
 ]);

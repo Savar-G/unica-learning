@@ -328,6 +328,15 @@ describe("algebra answer boxes", () => {
     expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
   });
 
+  it("accepts a common numeric denominator or the equivalent distributed coefficients", () => {
+    const key = part("answer", "simplified-expression", "(a-b)/3");
+    for (const text of ["(a-b)⁄3", "a/3-b/3", "-(b-a)/3"]) expect(read(text, key)?.result).toBe("right");
+    expect(read("(2a-2b)/6", key)).toMatchObject({ result: "right", note: "reduce" });
+    expect(read("(a+b)/3", key)?.result).toBe("wrong");
+    expect(read("(a-b)/0", key)).toBeNull();
+    expect(read("x = (a-b)/3", { ...key, name: "x" })?.result).toBe("right");
+  });
+
   it("reads the optional label in the box for x", () => {
     const key = part("x", "signed-number", "-3");
     expect(read("x = −3", key)).toEqual({ result: "right", value: "-3" });
