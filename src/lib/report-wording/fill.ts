@@ -29,11 +29,11 @@ export interface TextMissingEvent {
 export type TextMissingSink = (event: TextMissingEvent) => void;
 
 /**
- * Slots a sentence needs to be checked but does not print: the level lines of "at" and "ahead" name no school grade,
- * yet [W] must be that grade (at), one above it (ahead) or [k] above it (k grades ahead).
+ * These sentences need the school grade [S] for validation even when they print only the work grade [W].
  */
 export const CHECK_SLOTS = {
   "where.at": ["S"],
+  "where.startAt": ["S"],
   "where.ahead": ["S"],
   "where.aheadMore": ["S"],
 } as const satisfies Partial<Record<WordingKey, readonly SlotName[]>>;
@@ -89,6 +89,12 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
   if (key === "where.clearLine") return values.W === "Calc 2" || values.W === "Grade 12";
+  if (key === "where.startAt" || key === "where.startDifferent") {
+    const w = gradeNumber(String(values.W));
+    const s = gradeNumber(String(values.S));
+    return String(values.W).startsWith("Grade ") && w !== null && s !== null
+      && (key === "where.startAt" ? w === s : w !== s);
+  }
   if (key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
     const work = gradeNumber(String(values.W));
     const goal = gradeNumber(String(values.G));

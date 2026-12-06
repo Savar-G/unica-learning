@@ -146,7 +146,13 @@ export function PlacementReportCard({ view, previewPages, reading }: {
           <div className="report-v2-placement-value-row">
             <p className="report-v2-value">{placement.level}</p>
             {placement.goal && <span className="report-v2-connector-space" aria-hidden="true">
-              <span className="report-v2-connector" />
+              <svg className="report-v2-connector" height="14" fill="none" stroke="currentColor"
+                strokeLinecap="round" strokeLinejoin="round">
+                <line x1="0" y1="7" x2="100%" y2="7" />
+                <svg x="100%" width="1" height="14" overflow="visible">
+                  <path d="M-5 3 0 7-5 11" />
+                </svg>
+              </svg>
             </span>}
           </div>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}

@@ -549,10 +549,12 @@ describe("every template, filled", () => {
 
   // The level lines need a school grade that fits them; the Calc lines take only a Calc level, the others only a
   // numbered one, so each sample refuses the other's lines as a mismatch.
-  const FITTING_S: Partial<Record<WordingKey, string>> = { "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4" };
+  const FITTING_S: Partial<Record<WordingKey, string>> = {
+    "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4", "where.startAt": "Grade 6",
+  };
   const NOT_FOR: Record<"a level" | "Calc", readonly WordingKey[]> = {
     "a level": ["where.aheadCalc", "full.levelCalc"],
-    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "full.level"],
+    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startAt", "where.startDifferent", "full.level"],
   };
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (name, sample) => {
     for (const key of WORDING_KEYS) {
@@ -740,6 +742,16 @@ describe("Cedric's 2026-12-05 wording", () => {
     expect(fillWording("where.aheadMore", { ...base, k: 1, S: "Grade 5" }, { onMissing })).toBeNull();
     expect(fillWording("where.aheadMore", { ...base, k: 2.5, S: "Grade 4" }, { onMissing })).toBeNull();
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["k", "bad-value"], ["k", "bad-value"]]);
+  });
+
+  it("checks the grades behind the compact placement sublines", () => {
+    const { events, onMissing } = collect();
+    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 7", S: "Secondary 1" }, { onMissing }))
+      .toBe("Grade 7 work, Sam's grade at school");
+    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 6", S: "Grade 7" }, { onMissing })).toBeNull();
+    expect(fillWording("where.startDifferent", { W: "Grade 7", S: "Secondary 1" }, { onMissing })).toBeNull();
+    expect(fillWording("where.startDifferent", { W: "Calc 1", S: "Grade 12" }, { onMissing })).toBeNull();
+    expect(events.map(({ reason }) => reason)).toEqual(["mismatch", "mismatch", "mismatch"]);
   });
 
   it.each(["Calc 1", "Calc 2"])("writes the approved ahead line for %s", (level) => {

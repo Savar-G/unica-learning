@@ -79,7 +79,7 @@ export function reportCardView(input: ReportCardInput) {
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const subline = clear ? null
     : level.startsWith("Calc ") ? fill("where.startCalc", { child })
-    : difference === 0 ? fill("where.startAt", { child, W })
+    : difference === 0 ? fill("where.startAt", { child, W, S })
     : fill("where.startDifferent", { W, S });
   const names = topicNames(topicTitles, { testData: false });
   const findings = reportFindings(result, names, questions, onMissingTopic);
