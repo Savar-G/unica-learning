@@ -4,6 +4,7 @@ import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
 import { signedFractionNumerator } from "./signed-fraction-numerator";
 import { signedRewrite } from "./signed-rewrite";
+import { numberLineMove } from "./number-line-move";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -145,4 +146,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   exactSubstitution,
   signedFractionNumerator,
   signedRewrite,
+  numberLineMove,
 ]);

@@ -4,6 +4,7 @@ import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
 import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
 import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
 import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
+import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -151,4 +152,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   exactSubstitutionFacts,
   signedFractionNumeratorFacts,
   signedRewriteFacts,
+  numberLineMoveFacts,
 ];
