@@ -80,7 +80,10 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const template = [...TEMPLATES.values()].find((t) => fitProblem(t, face, worst.answer) === null);
+      // Use the wide expression sample for the integral sign with its bounds.
+      const template = shape === "integral.linear-definite"
+        ? TEMPLATES.get("expressions-wide-1x10")
+        : [...TEMPLATES.values()].find((t) => fitProblem(t, face, worst.answer) === null);
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
     const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
@@ -91,7 +94,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
     const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK);
-    expect(result).toMatchObject({ status: "built" });
+    expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);

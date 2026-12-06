@@ -55,6 +55,7 @@ import { decimalPlaceName, decimalPlace, decimalToFraction, decimalExpression, d
 import { reduce, reduceOnce } from "./fraction-reduce";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { linearIntegral } from "./linear-integral";
 import { squareRoot } from "./square-root";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
@@ -166,4 +167,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
+  linearIntegral,
 ]);
