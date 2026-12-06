@@ -99,7 +99,7 @@ function Comments({ view }: { view: SheetReviewView }) {
 
 export function SheetReview({ view, seeds, drawn }: { view: SheetReviewView; seeds: readonly SeedPlan[]; drawn: DrawnReview }) {
   return (
-    <div className="sr">
+    <div className="sr-review">
       <Pages seeds={seeds} drawn={drawn} firstPage={view.header.firstPage} />
       <div className="sr-side">
         <Decision view={view} drawn={drawn} />
