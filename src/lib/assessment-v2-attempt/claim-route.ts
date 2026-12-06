@@ -1,13 +1,13 @@
 // The handler behind POST /api/assessment-v2/attempts/[id]/claim, with the gate, the session and the deps passed in so
 // it is tested without Next. The parent comes from the session, never from the body; the attempt from its token.
 import type { ClaimV2Store } from "./claim-store";
-import { claimAttemptV2 } from "./claim";
+import { claimAttemptV2, type ClaimStartDeps } from "./claim";
 import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import type { V2Gate } from "./routes";
 
 /** The signed-in parent (null when signed out or without a parent row) and whether their email is confirmed. */
 export interface ClaimSession { parentId: string | null; emailVerified: boolean }
-export interface ClaimDeps { store: ClaimV2Store; now: () => number }
+export interface ClaimDeps { store: ClaimV2Store; now: () => number; start?: ClaimStartDeps }
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
   if (!(await gate()).open) return v2Closed();

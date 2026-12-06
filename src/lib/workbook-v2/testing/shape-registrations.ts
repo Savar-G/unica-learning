@@ -1,3 +1,29 @@
+import { commonBaseEquationFacts } from "./registrations/eq-common-base";
+import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
+import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-mixed-addition-pairs";
+import { fracSubWithAndWithoutBorrowingRegistration } from "./registrations/frac-sub-with-and-without-borrowing";
+import { lcmThreeFacts } from "./registrations/lcm-three";
+import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
+import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
+import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
+import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
+import { numberLineMoveFacts } from "./registrations/int-number-line-move";
+import { fracMulMixedProductsLastRegistration } from "./registrations/frac-mul-mixed-products-last";
+import { fracAddRegistration } from "./registrations/frac-add";
+import { fracAddCarryOrReduceRegistration } from "./registrations/frac-add-carry-or-reduce";
+import { addWholeThenFractionsRegistration } from "./registrations/frac-add-whole-then-fractions";
+import { fracAddFractionsThenMixedRegistration } from "./registrations/frac-add-fractions-then-mixed";
+import { fracAddLargestDenominatorLastRegistration } from "./registrations/frac-add-largest-denominator-last";
+import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
+import { mulColumnLadderRegistration } from "./registrations/mul-column-ladder";
+import { fracSubRegistration } from "./registrations/frac-sub";
+import { fracSubMixedThenWholeRegistration } from "./registrations/frac-sub-mixed-then-whole";
+import { fracSubLargestDenominatorLastRegistration } from "./registrations/frac-sub-largest-denominator-last";
+import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
+import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
+import { fracMulRegistration } from "./registrations/frac-mul";
+import { fracMulFractionWholeMixedRegistration } from "./registrations/frac-mul-fraction-whole-mixed";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -31,17 +57,22 @@ import { productRootRegistration } from "./registrations/root-product";
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
+import { mulLineRegistration } from "./registrations/mul-line";
+import { mulLineTenPairsRegistration } from "./registrations/mul-line-ten-pairs";
+import { mulLineTensFirstRegistration } from "./registrations/mul-line-tens-first";
 import { subColumnRegistration } from "./registrations/sub-column";
 import { factAddRegistration } from "./registrations/fact-add";
 import { factSubRegistration } from "./registrations/fact-sub";
 import { factMulRegistration } from "./registrations/fact-mul";
 import { repeatedAddRegistration } from "./registrations/add-repeated";
 import { skipCountRegistration } from "./registrations/count-skip";
+import { lcmPairRegistration } from "./registrations/lcm-pair";
 import { missingFactorRegistration } from "./registrations/missing-factor";
 import { missingAddendRegistration } from "./registrations/missing-addend";
 import { divFactRegistration } from "./registrations/div-fact";
 import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
+import { divMentalBracketRegistration } from "./registrations/div-mental-bracket";
 import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
@@ -52,6 +83,9 @@ import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
+import { fractionRootFacts } from "./registrations/root-fraction";
+import { negativeSquareRootFacts } from "./registrations/root-negative-square";
+import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
@@ -69,6 +103,16 @@ import { decimalColumnRegistration } from "./registrations/decimal-column";
 import { fromFractionRegistration } from "./registrations/decimal-from-fraction";
 
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
+import { polynomialProductFacts } from "./registrations/poly-expand-product";
+import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
+import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
+import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
+import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { fracDivRegistration } from "./registrations/frac-div";
+import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-review";
+import { fracMulDivReviewRegistration } from "./registrations/frac-mul-div-review";
+import { fracMixedAlternationRegistration } from "./registrations/frac-mixed-alternation";
 
 // Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
 // Adding a shape on two branches inserts one line in each block without conflict or hand edits.
@@ -76,17 +120,20 @@ import { fractionExpressionRegistration } from "./registrations/frac-expression"
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
+  mulLineRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,
   factMulRegistration,
   repeatedAddRegistration,
   skipCountRegistration,
+  lcmPairRegistration,
   missingFactorRegistration,
   missingAddendRegistration,
   divFactRegistration,
   divRemainderRegistration,
   divLongRegistration,
+  divMentalBracketRegistration,
   divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
@@ -101,6 +148,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fromFractionRegistration,
   decimalPlaceNameRegistration,
   fractionExpressionRegistration,
+  fracDivRegistration,
   signedRegistration,
   substituteRegistration,
   linearRegistration,
@@ -140,5 +188,45 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  lcmThreeFacts,
+  collectTermsFacts,
+  exactLinearEquationFacts,
+  exactSubstitutionFacts,
+  signedFractionNumeratorFacts,
+  signedRewriteFacts,
+  numberLineMoveFacts,
+  fracAddRegistration,
+  mulColumnTwoDigitRegistration,
+  fracSubRegistration,
+  reduceSelectedRegistration,
+  reduceSelectedOnceRegistration,
+  fracMulRegistration,
+  polynomialProductFacts,
+  polynomialIdentityFacts,
+  commonBracketFacts,
+  twoVariableSystemFacts,
+  factorSubstitutionFacts,
+  factorQuadraticFacts,
+  fracAddSubReviewRegistration,
+  fracMulDivReviewRegistration,
+  fracMixedAlternationRegistration,
+  mulLineTenPairsRegistration,
+  mulLineTensFirstRegistration,
+  mulColumnLadderRegistration,
+  fracAddCarryOrReduceRegistration,
+  addWholeThenFractionsRegistration,
+  fracSubMixedThenWholeRegistration,
+  fracMulFractionWholeMixedRegistration,
+  fracSubLargestDenominatorLastRegistration,
+  fracAddFractionsThenMixedRegistration,
+  fracAddLargestDenominatorLastRegistration,
+  fracMulMixedProductsLastRegistration,
+  fracAddMostlyCarryingReviewRegistration,
+  fracAddMixedAdditionPairsRegistration,
+  fracSubWithAndWithoutBorrowingRegistration,
+  fractionRootFacts,
+  negativeSquareRootFacts,
+  decimalRootFacts,
+  commonBaseEquationFacts,
   monomialProductFacts,
 ];

@@ -11,33 +11,64 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
   "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
+  "mul.column-two-digit": "a two- or three-digit number times a two-digit multiplier, in columns",
+  "mul.line-ten-pairs": "adjacent multiplication pairs with the same two-digit first factor, times 2 to 9 and then ten times that factor",
+  "mul.line-tens-first": "a multiple of ten from 20 to 90 first, followed by a two- or three-digit factor on the same line",
+  "mul.column-ladder": "two-digit factors in columns, with a fixed first factor and increasing multipliers across the row",
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",
+  "mul.line": "a two- or three-digit number times a one-digit or whole tens factor, with one answer on the line",
   "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
   "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",
+  "lcm.pair": "the least common multiple of two distinct numbers from 2 to 20",
   "missing.factor": "□ × b = c or a × □ = c, the known factor 1 to 10, the missing one 0 to 10 and the product up to 100",
   "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
+  "lcm.three": "find the least common multiple of three positive whole numbers",
   "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",
   "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
   "div.two-digit-bracket": "a dividend divided by a two-digit divisor in a bracket, with room to work and an optional remainder box",
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
+  "div.mental-bracket": "a dividend of 12 to 999 divided by 2 to 9 in a bracket with no written work lines",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
+  "frac.add-fractions-then-mixed": "alternate a stacked proper-fraction sum and a stacked mixed-number sum, with lesson-specific carrying and reduction",
+  "frac.add-largest-denominator-last": "ordered sums of stacked proper fractions and mixed numbers, with the largest denominators last",
+  "frac.add-mostly-carrying-review": "ordered unlike-denominator proper and mixed sums, three carrying in each four-question row",
+  "frac.add-mixed-addition-pairs": "ordered addition review pairing stacked proper-fraction, mixed-number and whole-number forms",
+  "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
+  "frac.add-carry-or-reduce": "stacked fraction sums that carry into another whole or require reduction",
+  "frac.add-whole-then-fractions": "a whole number plus a mixed number, followed by two proper fractions with unlike denominators",
   "frac.to-mixed": "a stacked improper fraction, a bottom of 2 to 20 and a whole number of 1 to 12, answered as a mixed or a whole number",
   "frac.to-improper": "a mixed number with a stacked fraction in lowest terms, a bottom of 2 to 20 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "frac.signed-numerator": "fill in the numerator of a fraction equivalent to a fraction with a negative numerator",
+  "frac.reduce-selected": "a stacked proper fraction with a selected greatest common factor, reduced one common prime a step",
+  "frac.reduce-selected-once": "a stacked proper fraction with a selected greatest common factor, simplified in one step",
+  "frac.mul-fraction-whole-mixed": "ordered products of stacked fractions, mixed numbers and whole numbers, with cross-cancellation practice",
+  "frac.mul-mixed-products-last": "ordered products of stacked proper fractions and mixed numbers, ending with two mixed factors",
+  "frac.mul": "two ordered whole, proper-fraction or mixed operands multiplied with stacked fractions and answered in simplest form",
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
+  "frac.mul-div-review": "multiplication or division of two stacked proper fractions, answered in simplest form",
   "decimal.expression": "an expression with decimals and fractions, answered in simplest form",
+  "frac.mixed-alternation": "mixed-number multiplication and division alternating on a row, with stacked fractions",
   "decimal.column": "decimal addition, subtraction or multiplication with an exact decimal answer",
   "decimal.from-fraction": "a fraction converted to a terminating decimal",
+  "frac.sub-mixed-then-whole": "subtract two stacked mixed numbers with unlike denominators, reduce, then subtract a whole number from a stacked mixed number",
+  "frac.sub-largest-denominator-last": "ordered subtraction of whole numbers and stacked fractions or mixed numbers, with the largest denominators last",
+  "frac.sub-with-and-without-borrowing": "ordered subtraction of stacked mixed numbers with unlike denominators, alternating non-borrowing and borrowing",
+  "frac.sub": "two ordered whole, proper-fraction or mixed operands with stacked fractions, subtracted to a nonnegative answer in simplest form",
   "frac.expression": "whole and fractional operands in an expression with optional grouping, answered as a whole number, fraction or mixed number",
+  "frac.div": "two ordered whole, proper fraction or mixed number operands, with stacked fractions, divided and answered in simplest form",
+  "frac.add-sub-review": "addition or subtraction of two stacked proper fractions with unlike denominators",
   "alg.multiply-monomials": "multiply two or three signed monomials and combine powers of the same letter",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
+  "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
@@ -54,9 +85,12 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.intercept": "find the intercept from a slope and a point",
   "line.intersections": "find the meeting point of two lines",
   "poly.remainder": "find the integer remainder of a cubic divided by a linear polynomial",
+  "poly.expand-product": "expand the product of two binomials or trinomials and collect like terms",
   "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
+  "poly.expand-identity": "expand a binomial square, a conjugate product, or factors with a shared term",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
   "quadratic.factor": "solve a quadratic equation by factoring",
+  "poly.factor-common-bracket": "factor a shared binomial from two terms, including a common number or letter",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
   "geometry.right-triangle": "find a missing leg or hypotenuse using right or similar triangles",
   "geometry.triangle-distance": "find a distance using perpendicular lengths, coordinates or a line intersection",
@@ -65,16 +99,26 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.combine": "combine products and sums of square roots",
   "quadratic.square-term": "find the constant that completes a perfect square",
   "quadratic.complete-square": "find both roots by completing the square",
+  "poly.factor-substitution": "factor a quadratic in a repeated linear bracket and put the bracket back in each factor",
   "root.rationalize": "write a radical quotient with a rational denominator",
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
+  "poly.factor-quadratic": "factor a quadratic into primitive integer binomials, with a common number or letter when present",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
+  "root.fraction": "find the square root of a fraction",
+  "root.negative-square": "find the principal root after squaring a negative number",
+  "root.decimal": "find the exact square root of a decimal",
   "eq.linear": "solve a linear equation for x",
+  "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
+  "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
+  "alg.substitute-exact": "replace the variable with the given value and evaluate the expression exactly",
   "int.expression": "evaluate an expression of signed numbers",
+  "int.signed-rewrite": "write a signed whole number after removing a leading sign or a pair of signs",
   "int.signed": "signed whole numbers on one line, with negatives in brackets, e.g. (-3) + 5 = □. For +, - and × both operands have magnitude 1 to 20. For exact division the divisor and quotient have magnitude 1 to 20, e.g. (-24) ÷ (-6) = □",
+  "int.number-line-move": "use a signed start and move on a number line to find the landing number",
   [STORY_SHAPE_ID]: "a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank",
 };
 
@@ -120,14 +164,19 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     if (nums.length !== 2) return [];
     const blanks = parts === 2 ? "□R□" : "□";
     const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
-    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket", "div.mental-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
-  const columnShape = { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
+  const columnShape = op === "mul" && b >= 10
+    ? "mul.column-two-digit"
+    : { add: "add.column", sub: "sub.column", mul: "mul.column" }[op];
   const factShape = { add: "fact.add", sub: "fact.sub", mul: "fact.mul" }[op];
   if (nums.length > 2) return op === "add" && form === "horizontal" ? [line("add.repeated")] : [];
   if (form === "vertical") return [column(columnShape), line(factShape)];
-  if (form === "horizontal") return [line(factShape), ...(op === "add" ? [line("add.repeated")] : []), column(columnShape)];
+  if (form === "horizontal") {
+    if (op === "mul") return [line(factShape), line("mul.line"), column(columnShape)];
+    return [line(factShape), ...(op === "add" ? [line("add.repeated")] : []), column(columnShape)];
+  }
   return [];
 }
 
