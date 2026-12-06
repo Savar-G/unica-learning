@@ -13,8 +13,8 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: () => ({ auth: { getClaims
 
 const locked = (path: string, method = "POST") => new NextRequest(`https://unicalearning.com${path}`, { method, headers: { Cookie: "unica_desk=00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000002" } });
 
-it("answers 423 to a name change and a learning card save while the desk is open", async () => {
-  for (const [path, method] of [["/api/account/children/00000000-0000-4000-8000-000000000002", "PATCH"], ["/api/account/learning", "POST"]]) {
+it("answers 423 to a name change, a region change and a learning card save while the desk is open", async () => {
+  for (const [path, method] of [["/api/account/children/00000000-0000-4000-8000-000000000002", "PATCH"], ["/api/account/children/00000000-0000-4000-8000-000000000002/region", "POST"], ["/api/account/learning", "POST"]]) {
     const response = await proxy(locked(path, method));
     expect(response.status, path).toBe(423);
     expect(await response.json()).toEqual({ ok: false, error: "desk_open" });

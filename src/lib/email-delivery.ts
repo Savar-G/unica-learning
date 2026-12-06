@@ -244,8 +244,8 @@ async function recordOutcome<K, H>(ledger: SendLedger<K, H>, handle: H, key: K, 
 }
 
 /** Sends one email that has its own guard or needs none (the sign-in link, alerts to Savar). Never answers busy. */
-export async function sendEmail(message: EmailMessage, { transport = resendTransport() }: { transport?: MailTransport } = {}): Promise<SendResult> {
-  const result = await sendThrough(transport, message);
+export async function sendEmail(message: EmailMessage, { transport = resendTransport(), options }: { transport?: MailTransport; options?: SendOptions } = {}): Promise<SendResult> {
+  const result = await sendThrough(transport, message, options);
   await logAttempt(message, result);
   return result;
 }

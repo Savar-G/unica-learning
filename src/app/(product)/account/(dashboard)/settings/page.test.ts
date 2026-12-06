@@ -13,7 +13,8 @@ vi.mock("@/components/plan-closed-note", () => ({
 vi.mock("@/components/account-billing-section", () => ({ BillingSection: ({ closed }: { closed?: { reason: string } | null }) => `Update card and invoices, note: ${closed?.reason ?? "none"}` }));
 vi.mock("@/components/account-child-details", () => ({ childDetails: async () => "Child details and delete" }));
 vi.mock("@/components/family-delete", () => ({ FamilyDelete: () => "Delete this family" }));
-vi.mock("@/components/account", () => ({ AddChild: () => null, SignOut: () => null }));
+vi.mock("@/components/account", () => ({ SignOut: () => null }));
+vi.mock("@/components/account-add-child", () => ({ AddChild: () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",
   sessionClient: async () => ({

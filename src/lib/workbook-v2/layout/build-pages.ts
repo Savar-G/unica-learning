@@ -4,6 +4,7 @@ import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type 
 import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 
@@ -105,12 +106,14 @@ function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }
 function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "bracket") throw new Error("a bracket has two numbers");
   const { ink, areas } = tokenInk(make, place.above, face.above, 18);
+  // Keep divisor and dividend on one baseline. Two-digit divisors need more room in the same box.
+  const digitSize = Number(face.outside) > 10 ? 20 : 22;
   return [
     make("question", place.question, [
       ...ink,
-      text(place.outside, face.outside, 22, REGULAR, "right"),
+      text(place.outside, face.outside, digitSize, REGULAR, "right"),
       text(place.sign, BRACKET_SIGN, 30, REGULAR, "center"),
-      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, 22, REGULAR, "center")),
+      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, digitSize, REGULAR, "center")),
       fill(place.line),
     ]),
     ...areas,
@@ -170,7 +173,7 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
   return [
     make("question", place.question, [
       { kind: "flow", rect: place.flow, color: BLACK, tokens: face.tokens, size: STORY.flow.size, weight: STORY.flow.weight, leading: STORY.flow.leading },
-      text(place.unit, face.unit, STORY.unit.size, STORY.unit.weight, "left"),
+      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, STORY.unit.size, STORY.unit.weight, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
     make("work", place.work),
@@ -187,8 +190,9 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
 }
 
 /** The rectangles of one question that fits its place (`placeProblem`). */
-export function itemRegions(place: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
   const { number } = item;
+  const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);

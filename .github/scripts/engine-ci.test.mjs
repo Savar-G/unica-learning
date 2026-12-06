@@ -87,7 +87,7 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   const unitExcludes = extractExcludes(unitTestLine);
   const prUnitExcludes = extractExcludes(prUnitTestLine);
   // Vitest takes this argument as a part of a path, so it must end at the folder.
-  const engineTarget = engineTestLine.trim().split(" ").at(-1);
+  const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"$/)?.[1];
   assert.equal(engineTarget, "src/lib/workbook-v2/");
   const inEngineJob = (file) => file.includes(engineTarget);
 
@@ -327,7 +327,7 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
       writeFileSync(npmStub, `#!/usr/bin/env bash\nexit ${exitCode}\n`);
       chmodSync(npmStub, 0o755);
       return spawnSync("bash", ["-e", "-c", testStepScript], {
-        env: { PATH: `${binDir}:${process.env.PATH}`, GITHUB_OUTPUT: outFile },
+        env: { PATH: `${binDir}:${process.env.PATH}`, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2" },
         encoding: "utf8",
       });
     };
@@ -380,7 +380,12 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   const engineJob = getJobBlock(workflow, "engine");
   assert.ok(engineJob);
   assert.match(engineJob, /runs-on: ubuntu-24\.04/);
-  assert.equal(engineJob.includes("matrix:"), false, "engine runs on one machine");
+  assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/);
+  assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/3/);
+  assert.match(engineJob, /exit "\$status"\n {8}timeout-minutes: 4\n/);
+  for (const step of ["Architectural guardrails", "Engine type check", "Committed bug fixtures (with pinned Typst)", "Workbook scan conformance"]) {
+    assert.ok(engineJob.includes(`- name: ${step}\n        if: matrix.shard == 1\n`), `${step} must run once`);
+  }
   assert.equal(engineJob.includes("services:"), false, "engine needs no database");
   assert.equal(engineJob.includes("chromium"), false, "engine must not unpack Chromium");
   assert.match(engineJob, /fetch-depth: 1/);

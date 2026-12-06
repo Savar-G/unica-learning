@@ -4,7 +4,7 @@ import type { SnapshotRow } from "../bank/snapshot";
 import type { Answer, Face, Ink, Side } from "../contract";
 import { itemRegions } from "../layout/build-pages";
 import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
-import type { MathInk, TextInk } from "../checks/texts";
+import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
 import { formsOf } from "../shapes/shape";
 
@@ -22,10 +22,10 @@ const DIGITS = [..."0123456789"];
 export const DIGIT_KERNING = 0.021;
 
 /** The texts of one question at one place, with the names of their rectangles. Its number is not one of them. */
-function printed(place: ItemPlace, asked: Asked, number: number): { name: string; ink: TextInk | MathInk }[] {
+function printed(place: ItemPlace, asked: Asked, number: number): { name: string; ink: TextInk | MathInk | FlowInk }[] {
   return itemRegions(place, { id: "", number, ...asked }, (name) => name)
     .filter((r) => r.role !== "label")
-    .flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" || ink.kind === "math" ? [{ name: r.id, ink }] : [])));
+    .flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" || ink.kind === "math" || ink.kind === "flow" ? [{ name: r.id, ink }] : [])));
 }
 
 /** A text with each digit in the place of its digits. A number can have as many digits as the longest one of its question. */
@@ -54,11 +54,11 @@ function groupsOf({ shape, limits }: SnapshotRow, template: PageTemplate, proble
     }
     const texts = printed(template.sides.front.places[0], asked, 1);
     const longest = needsOf(asked.face, asked.answer)["characters in a number"] ?? 0;
-    const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "math" ? ink : ink.rect)));
+    const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "text" ? ink.rect : ink)));
     const group = groups.get(key) ?? { ...asked, texts: texts.map(() => new Set<string>()) };
     groups.set(key, group);
     texts.forEach(({ ink }, i) => {
-      if (ink.kind === "math") return;
+      if (ink.kind !== "text") return;
       for (const text of listed ? [ink.text] : withEachDigit(ink.text, longest)) group.texts[i].add(text);
     });
   }
@@ -72,6 +72,10 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
     for (const side of SIDES) {
       template.sides[side].places.forEach((place, at) => {
         printed(place, group, at + 1).forEach(({ name, ink }, i) => {
+          if (ink.kind === "flow") {
+            texts.push({ side, name, ink });
+            return;
+          }
           if (ink.kind === "math") {
             if (row.shape.list) texts.push({ side, name, ink });
             else for (const digit of DIGITS) {

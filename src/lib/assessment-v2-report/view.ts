@@ -3,7 +3,7 @@
 // (src/lib/report-view.ts) is separate and unchanged; the report page shows this one only for a v2 attempt id.
 import { levelAnswerCounts, type GapTopic, type LevelAnswerCount, type LevelEvidenceState, type PlacementResult, type PlacementStatus, type TopicRef } from "@/lib/assessment-v2";
 import { formatInZone, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
-import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
+import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
 /** The question limit of the default placement rules (DEFAULT_PLACEMENT_RULES.safetyNetQuestions). */
 export const DEFAULT_QUESTION_LIMIT = 40;
@@ -14,7 +14,8 @@ export interface V2ReportInput {
   childName?: string | null;
   /** School grade, 3 to 12. */
   grade: number;
-  regionLabel: string;
+  /** Null when the child's country is not known: the report names no region. */
+  regionLabel: string | null;
   /** ISO time the test finished. */
   completedAt: string;
   timeZone?: FamilyZone;
@@ -34,7 +35,7 @@ export interface V2ReportInput {
 /** Where the starting level sits against the school grade; null for a Clear. */
 export type V2Verdict = "behind" | "on" | "ahead";
 
-export interface V2Gap { title: string; levelLabel: string; reason: string }
+export interface V2Gap { title: string; levelLabel: string; reason: string | null }
 
 export type V2Badge = "Mastered" | "Checked" | "Not passed" | "Started (early sign)" | "Skipped" | "Spot-checked" | "Not tested";
 
@@ -53,7 +54,8 @@ export interface V2ReportView {
   childName: string | null;
   grade: number;
   dateLabel: string;
-  regionLabel: string;
+  /** Null when the child's country is not known: the report names no region. */
+  regionLabel: string | null;
   status: PlacementStatus;
   verdict: V2Verdict;
   headline: string;
@@ -63,9 +65,9 @@ export interface V2ReportView {
   startTopicLabel: string | null;
   earlySignNote: string | null;
   /** The text of the "Where to start" row. */
-  whereText: string;
+  whereText: string | null;
   gaps: V2Gap[];
-  gapsNote: string;
+  gapsNote: string | null;
   levelFacts: V2LevelFact[];
   factsLine: string;
   reportOnlyNote: string | null;
@@ -119,14 +121,6 @@ function levelOf(input: V2ReportInput, levelId: string): string {
   return name ? levelLabel(name) : levelId;
 }
 
-/** A topic's title, or "Level 4, topic 7" when its snapshot gave none. */
-function topicTitle(input: V2ReportInput, topic: TopicRef): string {
-  const title = input.topicTitles[topic.topicId]?.trim();
-  if (title) return title;
-  const parts = topicCodeParts(topic.topicId);
-  return parts ? `${levelLabel(parts.levelName)}, topic ${parts.topic}` : `${levelOf(input, topic.levelId)}, one topic`;
-}
-
 function verdictOf(input: V2ReportInput, start: TopicRef | null): V2Verdict {
   const name = start ? input.levels.find((level) => level.levelId === start.levelId)?.levelName : null;
   const place = name ? ladderPosition(name) : null;
@@ -140,9 +134,13 @@ function comparison(name: string, level: string, grade: number, verdict: V2Verdi
   return `${level} is above ${name}'s school grade (Grade ${grade}).`;
 }
 
-function gapOf(input: V2ReportInput, gap: GapTopic): V2Gap {
-  const reason = gap.source === "hole" ? "A skill earlier in this level to review first." : `An earlier skill that helps with ${topicTitle(input, gap.explains)}.`;
-  return { title: topicTitle(input, gap), levelLabel: levelOf(input, gap.levelId), reason };
+function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef) => string | null): V2Gap | null {
+  const title = topicTitle(gap);
+  if (!title) return null;
+  const explains = gap.source === "builds-on" ? topicTitle(gap.explains) : null;
+  const reason = gap.source === "hole" ? "A skill earlier in this level to review first."
+    : explains ? `An earlier skill that helps with ${explains}.` : null;
+  return { title, levelLabel: levelOf(input, gap.levelId), reason };
 }
 
 function levelFacts(input: V2ReportInput): V2LevelFact[] {
@@ -161,7 +159,7 @@ function levelFacts(input: V2ReportInput): V2LevelFact[] {
   return facts.map(({ label, state, badge, text, bar }) => ({ label, state, badge, text, bar }));
 }
 
-export function v2ReportView(input: V2ReportInput): V2ReportView {
+export function v2ReportView(input: V2ReportInput, onMissingTopic?: () => void): V2ReportView {
   const { result } = input;
   const name = childNameOf(input.childName);
   const who = name ?? "your child";
@@ -169,11 +167,18 @@ export function v2ReportView(input: V2ReportInput): V2ReportView {
   const start = result.status === "clear" ? null : result.start;
   const verdict = verdictOf(input, start);
   const level = start ? levelOf(input, start.levelId) : null;
-  const topic = start ? topicTitle(input, start) : null;
+  let missingTitle = false;
+  const topicTitle = ({ topicId }: TopicRef) => {
+    const title = input.topicTitles[topicId]?.trim();
+    if (!title) missingTitle = true;
+    return title || null;
+  };
+  const topic = start ? topicTitle(start) : null;
   const top = input.levels.length > 0 ? levelLabel(input.levels[input.levels.length - 1].levelName) : null;
   const limit = input.questionLimit ?? DEFAULT_QUESTION_LIMIT;
-  const gaps = start ? result.gapTopics.map((gap) => gapOf(input, gap)) : [];
-  const placed = level !== null && topic !== null;
+  const gaps = start ? result.gapTopics.map((gap) => gapOf(input, gap, topicTitle)).filter((gap) => gap !== null) : [];
+  if (missingTitle) onMissingTopic?.();
+  const placed = level !== null;
   const headline = placed ? `${level} looks like the right place for ${who} to start.` : `${Who} cleared the top of this math test.`;
   const subline = placed
     ? comparison(who, level, input.grade, verdict)
@@ -194,14 +199,15 @@ export function v2ReportView(input: V2ReportInput): V2ReportView {
       ? `The test reached its ${limit}-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`
       : null,
     whereText: placed
-      ? result.status === "early-sign"
+      ? topic && (result.status === "early-sign"
         ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin before every topic was checked.`
-        : `${Who} starts at ${level} with ${topic}. It is the first topic the test found that still needs practice.`
+        : `${Who} starts at ${level} with ${topic}. It is the first topic the test found that still needs practice.`)
       : `${Who} is past the top of this test, so there is no starting topic to show here.`,
     gaps,
     gapsNote: gaps.length > 0
       ? `${gaps.length === 1 ? "One earlier skill" : "Two earlier skills"} to strengthen alongside the starting point.`
-      : placed ? "No earlier gaps stood out below this starting point." : "No gaps stood out at any level this test checked.",
+      : placed && result.gapTopics.length > 0 ? null
+        : placed ? "No earlier gaps stood out below this starting point." : "No gaps stood out at any level this test checked.",
     levelFacts: levelFacts(input),
     factsLine: `${input.answeredCount} question${input.answeredCount === 1 ? "" : "s"} answered · about ${input.minutes} min`,
     reportOnlyNote: input.reportOnly ? `This check-in is for your records and does not change ${who}'s current workbook plan.` : null,

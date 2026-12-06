@@ -25,12 +25,14 @@ import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
 import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
-import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
+import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SHEET_COMMENT_SIDES, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
 import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/types";
+import { REPORT_EVENTS, REPORT_EVENT_STATUSES } from "@/lib/report-events";
+import { START_OUTCOMES } from "@/lib/workbook-v2-publish/workbook-start";
 import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
 
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
@@ -85,6 +87,9 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-242: reviews and snapshots of the bank (migration 20261127205833_bank_freeze_snapshots).
   { name: "REVIEW_KINDS", list: REVIEW_KINDS, table: "bank_reviews", column: "item_kind" },
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
+  { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_sheet_decisions", column: "decision" },
+  // UNI-268: the side a sheet review comment names (migration 20261205230126_bank_sheet_review).
+  { name: "SHEET_COMMENT_SIDES", list: SHEET_COMMENT_SIDES, table: "bank_sheet_comments", column: "side" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
@@ -99,6 +104,10 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-316: the v2 placement test attempt and the child's region (migration 20261204171000_assessment_v2_attempts).
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
+  // UNI-364: the attempt's start decision (migration 20261205230338_workbook_start_once).
+  { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
+  { name: "REPORT_EVENTS", list: REPORT_EVENTS, table: "report_events", column: "event" },
+  { name: "REPORT_EVENT_STATUSES", list: REPORT_EVENT_STATUSES, table: "report_events", column: "status" },
 ];
 
 // Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.

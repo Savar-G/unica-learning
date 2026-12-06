@@ -1,6 +1,7 @@
 // Exact fractions for the shapes that make fraction questions, their answers and their worked steps. The second
 // computation of those shapes reads the printed rows with its own arithmetic (fraction-read.ts), never with this one.
 import { greatestCommonDivisor, type Answer, type AnswerKind, type Face, type Notation } from "../contract";
+import type { NumberNode } from "../notation";
 
 /** A fraction with a bottom of 1 or more. `fraction` gives it in lowest terms. */
 export interface Fraction { top: number; bottom: number }
@@ -30,6 +31,12 @@ export const divide = (a: Fraction, b: Fraction): Fraction => fraction(safe(a.to
 export const fractionText = (top: number, bottom: number): string => `${top}/${bottom}`;
 /** A whole number and a fraction: 2 3/4. */
 export const mixedText = (whole: number, top: number, bottom: number): string => `${whole} ${fractionText(top, bottom)}`;
+
+const numberNode = (value: number): NumberNode => ({ kind: "num", text: String(value) });
+export const stackedFraction = (top: number, bottom: number): Notation =>
+  ({ kind: "frac", form: "stacked", num: numberNode(top), den: numberNode(bottom) });
+export const stackedMixedNumber = (whole: number, top: number, bottom: number): Notation =>
+  ({ kind: "mixed", whole: numberNode(whole), num: numberNode(top), den: numberNode(bottom) });
 
 /** The simplest form of a value of 0 or more: a whole number, a proper fraction or a mixed number, all in lowest terms. */
 export function simplestText(value: Fraction): string {

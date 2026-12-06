@@ -12,6 +12,7 @@ Complete reference for application, worker, and script environment variables. Co
 | `CRON_SECRET` | Protects `/api/keepalive`, `/api/reminders`, `/api/scan-marking`, `/api/child-deletions`, and workbook resume routes. Production and Preview. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Set by Vercel. Sent by internal follow-up requests (workbook run resume, report retry, first pages) to reach protected deployments. |
 | `NEXT_PUBLIC_BOOKING_URL` | Cal.com link for the free 15-minute results call (`src/lib/contact.ts`). Optional: unset defaults to `https://cal.com/unicalearning/15min`; empty string hides both report card and email link. Accepts only `cal.com` and `calendly.com` URLs. |
+| `CAL_WEBHOOK_SECRET` | Server-only signing secret for the results-call `BOOKING_CREATED` webhook at `/api/cal-webhook`. See [Report conversion](report-conversion.md). |
 | `ONBOARDING_WALKTHROUGH_URL` | Optional HTTPS dispatch video link; blank omits it from dispatch emails. |
 
 ## Email (Resend)
@@ -76,6 +77,7 @@ All switches fail closed unless set to the exact value documented below. Do not 
 | `MAYA_TUTOR_FAMILIES` | Exact `on` enables the tutor core for family desk chat and voice calls (`docs/maya-tutor.md`, `src/lib/maya-call-seams.ts`). On in Production and voice worker secrets since 2026-11-15. Admin test calls always use tutor core. |
 | `MAYA_CHAT_ENABLED` | Unset: open-plan children + test families. Exact `on`: also families on the admin chat list with a running plan. Exact `off`: emergency stop for all non-test families (`docs/maya-chat.md`). |
 | `ASSESSMENT_V2_ENABLED` | The Assessment v2 placement test API (`/api/assessment-v2/*`, `src/lib/assessment-v2-attempt/switch.ts`). Exact `on`: open to every visitor and family. Exact `off`: closed to everyone (emergency stop). Unset or `test-only` (the Production default, off for families): open only to signed-in `test_accounts` and `admin_users`. Never touches the v1 test (`/api/account/assessments/*`, `/start`, `/account/test/*`). Needs migration `20261204171000_assessment_v2_attempts`. |
+| `REPORT_V2_ENABLED` | Exact `on` opens the redesigned at-grade report to signed-in test families. Unset or any other value serves the existing report. Older assessments always use the existing report. |
 | `RENDER_CHECK` | Exact `on` opens `/api/workbook-render-check` in production (`docs/workbook-rendering.md`). Off otherwise. |
 | `ASSESSMENT_COMPARISON_EXCLUDED_EMAILS` | Comma-separated test emails excluded from assessment comparison (`docs/assessment-comparison.md`). |
 

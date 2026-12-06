@@ -2026,6 +2026,7 @@ it("uses the v2 registry for each supported kind and keeps undecidable readings 
     { kind: "quadratic-solutions", value: "-5/4, 3/4", right: "3/4 or -5/4", wrong: "-5/4, -3/4", unclear: "-5/4, ?"},
     { kind: "quadratic-solutions", value: "-2, 6", right: "2±4", wrong: "2, 6", unclear: "2±" },
     { kind: "quadratic-solutions", value: "-3, 3", right: "±3", wrong: "3", unclear: "±" },
+    { kind: "quadratic-solutions", value: "(5±√33)/2", right: "x=(5±√33)/2", wrong: "(5±√37)/2", unclear: "(5±√)/2" },
   ] as const;
   for (const sample of examples) {
     const f = frame("registry-photo", [999]);

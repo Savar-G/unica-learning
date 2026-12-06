@@ -184,7 +184,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s16", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s24", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -1419,4 +1419,28 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(Buffer.compare(one.pdf, other.pdf)).not.toBe(0);
     expect(one.pages.map((p, i) => Buffer.compare(p.image, other.pages[i].image) === 0)).toEqual([false, false]);
   });
+});
+
+it("keeps the authored sign order in a fraction review with harder questions at the end", () => {
+  const { snapshot, book } = input();
+  const front = snapshot.sheets[0].front;
+  put(front, "template", "expressions-wide-1x10");
+  const common = { whole: { min: 1, max: 4 }, common: { min: 2, max: 100 }, left: "fraction", right: "fraction", relation: "unlike" };
+  const addition = { ...common, regroup: "any", reduction: "any", pairs: "any" };
+  const subtraction = { ...common, borrow: "never", reduces: "allowed", equalWholes: "allowed", zero: "never" };
+  const early = { min: 3, max: 5 };
+  const late = { min: 7, max: 10 };
+  put(front, "rows", [
+    { id: "small-sum", shape: "frac.add", items: 1, limits: { ...addition, bottom: early } },
+    { id: "small-difference", shape: "frac.sub", items: 1, limits: { ...subtraction, bottom: early } },
+    { id: "large-sum", shape: "frac.add", items: 1, limits: { ...addition, bottom: late } },
+    { id: "large-difference", shape: "frac.sub", items: 1, limits: { ...subtraction, bottom: late } },
+  ]);
+  const plan = planBook({ snapshot, book });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  expect(plan.items.filter((item) => item.sheetId === snapshot.sheets[0].id && item.side === "front")
+    .map((item) => [item.number, item.rowId, item.shape])).toEqual([
+    [1, "small-sum", "frac.add"], [2, "small-difference", "frac.sub"],
+    [3, "large-sum", "frac.add"], [4, "large-difference", "frac.sub"],
+  ]);
 });

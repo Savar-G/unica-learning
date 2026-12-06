@@ -18,9 +18,13 @@ const CHROMIUM_FILES = [
 // The v2 book job (UNI-141) draws with the pinned Typst that `npm run typst:stage` puts in .workbook-v2/ at build time
 // (vercel.json buildCommand), with its drawing file and fonts, and so does the timing check of the three checks of each
 // book (UNI-259). The next book of a test family (UNI-260) runs the same job from the admin "Prepare next workbook" route
-// and the day-7 cron. No other route gets Typst. A route in both lists gets both sets of files.
+// and the day-7 cron. The admin bank check and freeze (UNI-270) draw the bank's sheets. No other route gets Typst. A route
+// in both lists gets both sets of files.
 const WORKBOOK_V2_ROUTES = [
   "/api/workbook-v2-publish", "/api/workbook-v2-book-checks", "/api/admin/children/[id]/workbook-runs", "/api/next-book-prepare",
+  // UNI-268: the sheet review draws the pages of a sheet that the render cache does not have yet.
+  "/admin/bank/sheets/[sheetId]", "/api/admin/bank/sheets/[sheetId]/review",
+  "/api/admin/bank-check", "/api/report-preview/[id]/run",
 ];
 
 const nextConfig: NextConfig = {

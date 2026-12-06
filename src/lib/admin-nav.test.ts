@@ -9,7 +9,7 @@ describe("the admin sidebar", () => {
       "Home",
       "What to fix",
       ["Families", ["Families", "Customer activity", "Tests", "Feedback"]],
-      ["Workbooks", ["Production", "Curriculum", "Plans and delivery", "Marking"]],
+      ["Workbooks", ["Production", "Curriculum", "Bank check", "Plans and delivery", "Marking"]],
       ["Maya", ["Calls"]],
       ["Marketing", ["Traffic", "Flyers", "Emails"]],
       ["Quality", ["Templates", "Skill map", "AI reviews", "AI usage"]],
@@ -19,7 +19,7 @@ describe("the admin sidebar", () => {
 
   it("keeps every old address", () => {
     expect(ADMIN_NAV_ITEMS.map((i) => i.href)).toEqual([
-      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/tests", "/admin/feedback", "/admin/workbooks", "/admin/curriculum", "/admin/next-steps", "/admin/scans",
+      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/tests", "/admin/feedback", "/admin/workbooks", "/admin/curriculum", "/admin/bank-check", "/admin/next-steps", "/admin/scans",
       "/admin/maya", "/admin/traffic", "/admin/flyers", "/admin/emails", "/admin/templates", "/admin/skill-map", "/admin/reviews", "/admin/ai", "/admin/dashboard", "/admin/budget", "/admin/export",
     ]);
   });
@@ -46,6 +46,7 @@ describe("the admin sidebar", () => {
     ["/admin/maya/abc", "calls"],
     ["/admin/emails/abc:report", "emails"],
     ["/admin/templates/add-within-10", "templates"],
+    ["/admin/bank/sheets/synth-review-t1-s1", "curriculum"],
     ["/admin/parent-dashboard", "preview"],
     ["/admin/dashboard?view=account", "preview"],
   ])("highlights the right item on %s", (path, key) => {

@@ -47,7 +47,8 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | Assessment Start Screen | `/account/start/[child]` | `src/lib/assessment/attempt.ts` (`AS2`) |
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
 | Child Placement Test v2 | `/start/test`, `/start/resume` | Start, Rules, warm-up, one question per screen with the answer pad, End (UNI-321); `src/components/placement-v2.tsx`, `src/lib/assessment-v2-attempt/test-screen.ts`; `/start/resume` opens a resume link (token moved from the address into the tab's sessionStorage), a reload, or a signed-in parent's own attempt; `/start/*` sends no referrer; `ASSESSMENT_V2_ENABLED` (not found unless open). After a lost warm-up reply, an advanced slot does not tell the child whose answer or skip was stored if another tab or device used it. Whenever the warm-up cannot be opened, saved or checked, Go to Question 1 shows beside Try again; the warm-up clock keeps running on those screens, and a stop check never waits past one 20-second budget. |
-| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`) |
+| Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`), or the region form whenever the child's region is not known |
+| Report Call Redirect | `/r/call` | Redirects to the configured booking page and records an eligible test-family report click. [Event ledger](report-conversion.md) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 
@@ -70,7 +71,7 @@ Primary docs: `docs/parent-dashboard.md`, `docs/plan-controls.md`, `docs/scan-pa
 | Weekly Schedule | `/account/schedule` | Practice schedule settings |
 | Parent PIN Setup | `/account/pin` | `src/lib/parent-pin.ts` (`DK4`–`DK5`) |
 | Password Settings | `/account/password` | Password management |
-| Account Settings & Deletion | `/account/settings` | Family/child deletion (`MO11`–`MO13`) |
+| Account Settings & Deletion | `/account/settings` | Family/child deletion (`MO11`–`MO13`); add a child and set where a child lives (`/api/account/children`, `/api/account/children/[id]/region`) |
 | Parent Feedback | `/account/feedback` | `docs/parent-feedback.md` |
 
 ## Child Desk & Maya Tutor (`src/app/(product)/tutor`)
@@ -112,6 +113,9 @@ Primary docs: `docs/maya-tutor.md`, `docs/maya-chat.md`, `docs/maya-voice.md`.
 | Workbook Detail | `/admin/workbooks/[id]` | Comments, edits, print & ship |
 | Workbook Run Detail | `/admin/workbooks/runs/[id]` | Live/completed generation run (`docs/workbook-worker.md`) |
 | Curriculum Review | `/admin/curriculum` | Level topics, missing opening sheets & founder sign-off (UNI-284) |
+| Sheet Review List | `/admin/bank/sheets` | Bank sheets of a level with decision & open comments (UNI-268) |
+| Sheet Review | `/admin/bank/sheets/[sheetId]` | Both pages of 3 seeds, comments, approve / ask for changes / reject one revision (UNI-268) |
+| Bank Check | `/admin/bank-check` | v2 bank check of a level, topic or sheet, freeze, and compare of two frozen versions (UNI-270) |
 | Templates List | `/admin/templates` | Curriculum templates |
 | Template Detail | `/admin/templates/[id]` | Template stats & QA |
 | Skill Map | `/admin/skill-map` | Curriculum skill graph |

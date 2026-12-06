@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
+import { workbookRegionForPostal } from "./input";
 import { readPaceHistory } from "./pace-history";
 import { historyFold, issuedVersion } from "./printed-history";
 import { readIssuedBooks, verifiedAnswers } from "./verify-history";
@@ -95,8 +96,7 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
       if (!test) return { status: "not-test" };
       const { data: parent, error: parentError } = await db.from("parents").select("postal").eq("id", child.parent_id).single();
       if (parentError) throw new Error(`v2 family region: ${parentError.message}`);
-      const postal = parent.postal?.trim();
-      const region = postal && /^[ABCEGHJ-NPRSTVXY][0-9][A-Z] ?[0-9][A-Z][0-9]$/i.test(postal) ? "CA" : postal && /^\d{5}(?:-\d{4})?$/.test(postal) ? "US" : undefined;
+      const region = workbookRegionForPostal(parent.postal);
       return { status: "test", parentId: child.parent_id, ...(region ? { region } : {}) };
     },
 

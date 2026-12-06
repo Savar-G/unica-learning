@@ -78,14 +78,15 @@ jobs:
           fi
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
-      # This job always runs and has the base, which the engine tests do not.
+      # This job always runs and has the base, which the engine tests do not. A pull request's sync event also sets
+      # event.before (the PR's previous head), so only a push passes it; a PR compares with HEAD^1, main.
       - name: Stored shape fingerprints are unchanged
         env:
-          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/shape-fingerprint-base.mjs
       - name: Golden baselines match base or accepted changes
         env:
-          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/golden-baseline-base.mjs
 
   # Full 8-shard unit suite (runs on main pushes, workflow_dispatch, and high-blast-radius PRs).
@@ -161,14 +162,18 @@ jobs:
           npm test -- "${files[@]}" --testTimeout=60000
         timeout-minutes: 8
 
-  # Workbook v2 engine tests and type check on one machine, with no browser, database, or network after install.
+  # Workbook v2 engine tests on two runners, with no browser, database, or network after install.
   # Runs on every full run and on every PR that changes files under src/lib/workbook-v2/.
   engine:
-    name: Workbook engine
+    name: Workbook engine (${{ matrix.shard }}/3)
     needs: [scope]
     if: needs.scope.outputs.run_engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -186,17 +191,21 @@ jobs:
         run: npm run typst:install
         timeout-minutes: 2
       - name: Architectural guardrails
+        if: matrix.shard == 1
         run: npm run check:guard
         timeout-minutes: 1
       - name: Engine type check
+        if: matrix.shard == 1
         run: npm run engine:typecheck
         timeout-minutes: 2
       - name: Engine tests
         id: engine_tests
+        env:
+          ENGINE_SHARD: ${{ matrix.shard }}/3
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
-          npm test -- src/lib/workbook-v2/
+          npm test -- src/lib/workbook-v2/ --shard="$ENGINE_SHARD"
           status=$?
           set -e
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
@@ -211,14 +220,23 @@ jobs:
         run: node .github/scripts/engine-summary.mjs
         timeout-minutes: 1
       - name: Committed bug fixtures (with pinned Typst)
+        if: matrix.shard == 1
         env:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-publish/bug-fixture.test.ts
         timeout-minutes: 3
       - name: Workbook scan conformance
+        if: matrix.shard == 1
         env:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-publish/{contract-writer,equation-notation}.test.ts --sequence.shuffle
+        timeout-minutes: 3
+      - name: Sheet review pages (with pinned Typst)
+        # Shard 2: shard 1 already runs the other Typst checks outside the engine folder.
+        if: matrix.shard == 2
+        env:
+          WORKBOOK_V2_REQUIRE_TYPST: '1'
+        run: npx vitest run src/lib/workbook-v2-review/render-cache.test.ts
         timeout-minutes: 3
 
   maya-behaviour:

@@ -10,6 +10,7 @@ import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { testAssets } from "@/lib/workbook-v2/testing/typst";
+import { copyToken } from "./bank-check";
 import { freezeLevel, snapshotName } from "./freeze-level";
 import { approveAll, editSheet, fullLevelDraft, groupsFor, LINKS, LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT, TEST_ROWS, withOwnPrompts, withSentinelNotes } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
@@ -21,7 +22,7 @@ import { readBookSnapshot, readSnapshot } from "./snapshot-read";
 import { testReport, withTestedFlags } from "./test-topics";
 import { fakeBankSupabase, named as renamed, withExtraQuestions } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
-import type { BankStore, LevelRows, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
+import type { BankStore, LevelRows, ReviewDecision, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
 
 /**
  * freezeBank gives the same result for the same draft and options (freeze-bank.ts), and its drawings take seconds for a
@@ -895,6 +896,28 @@ describe("the checks of a freeze", () => {
     expect(renderer.drawn.render).toEqual([]);
   });
 
+  it("refuses, before it draws, a working copy other than the one the caller checked, and freezes the checked one", async () => {
+    const store = memoryBankStore();
+    const levelId = levelOf(await importedLevel(store, freshTag()));
+    const checked = copyToken(await store.readLevel(levelId));
+    if (!checked) throw new Error("no level");
+    const rows = await store.readLevel(levelId);
+    const written = await store.writeLevel({ expected: rows.version, level: rows.level!, topics: [{ ...rows.topics[0], title: "A new title" }], sheets: [], questions: [], scenarios: [], regionPacks: [] });
+    expect(written.ok).toBe(true);
+    const renderer = fakeRenderer();
+    expect(await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE, expectedCopy: checked })).toEqual({
+      ok: false, problems: ["The level changed since the page read it, so this freeze would save content that was not checked. Reload the page, run the check again, and then freeze."],
+    });
+    expect(renderer.drawn.render).toEqual([]);
+    expect(await store.readSnapshots(levelId)).toEqual([]);
+
+    const sent: string[] = [];
+    const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, expectedCopy: copyToken(await store.readLevel(levelId))!, onWrite: (hash) => sent.push(hash) });
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    expect(sent).toEqual([frozen.hash]);
+    expect((await store.readSnapshots(levelId)).map((s) => s.content_hash)).toEqual([frozen.hash]);
+  }, 60_000);
+
   it("refuses a reference to a question that the level does not have", async () => {
     const store = memoryBankStore();
     const tag = freshTag();
@@ -974,20 +997,23 @@ describe("the checks of a freeze", () => {
 });
 
 describe("reviews", () => {
-  it("names a missing approval, a rejection and a stale approval in plain words", async () => {
+  it("names a missing approval, a rejection, a request for changes and a stale approval in plain words", async () => {
     const store = memoryBankStore();
     const tag = freshTag();
     const draft = withSentinelNotes(fullLevelDraft(tag, { topics: 1 }));
     await importDraft(draft, store);
     const levelId = levelOf(draft);
     const rows = await store.readLevel(levelId);
-    const [first, second] = rows.sheets.map((s) => s.sheet_id).sort();
-    const review = (key: string, revision: number, decision: "approved" | "rejected") => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
+    const [first, second, third] = rows.sheets.map((s) => s.sheet_id).sort();
+    const review = (key: string, revision: number, decision: ReviewDecision) => reviewItem(store, { level_id: levelId, item_kind: "sheet", item_key: key, revision, reviewer: "Ana", decision, comment: null });
     expect(await review(first, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "approved")).toMatchObject({ ok: true });
     expect(await review(second, 1, "rejected")).toMatchObject({ ok: true });
+    expect(await review(third, 1, "approved")).toMatchObject({ ok: true });
+    expect(await review(third, 1, "changes_requested")).toMatchObject({ ok: true });
     const problems = approvalProblems(rows, await store.readReviews(levelId));
     expect(problems).toContain(`Sheet "${second}" (revision 1) was rejected by Ana: fix it, then approve revision 1.`);
+    expect(problems).toContain(`Sheet "${third}" (revision 1) needs changes, asked by Ana: fix it, then approve revision 1.`);
     expect(problems.some((p) => p.includes(`"${first}"`))).toBe(false);
     expect(problems).toContain(`Region pack "CA" (revision 1) is not approved.`);
   });
