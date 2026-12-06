@@ -10,6 +10,7 @@ import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
@@ -42,7 +43,8 @@ const resumeUntilFrom = (ms: number) => iso(ms + V2_RESUME_HOURS * HOUR_MS);
 
 /** Tells the team that an attempt's facts column is damaged: the attempt id only, never its data. */
 export type ReportDamagedFacts = (attemptId: string) => void | Promise<void>;
-interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts }
+/** `start`: where Workbook 1 starts is decided once an attempt is finished and claimed (UNI-364); without it, never. */
+interface Deps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; reportDamagedFacts?: ReportDamagedFacts; start?: AttemptStartDeps }
 export interface StartDeps extends Deps { newSeed: () => number; newToken: () => string }
 /** Who is asking: the attempt token, or the signed-in parent who owns the attempt. */
 export interface Caller { attemptId: string; token?: string | null; parentId?: string | null }
@@ -155,8 +157,9 @@ const finalFacts = (facts: FactsColumn, nowMs: number): FactsResultV2 | null =>
  * A damaged facts column never stops the placement: the result holds no facts, and the completion whose write is
  * stored tells the team (only that one: two completions that read the same damaged row never both tell; a failing
  * report never stops it either).
+ * A claimed attempt then decides where Workbook 1 starts (UNI-364), before the view is given.
  */
-async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
+async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now" | "start">, stored: StoredAttemptV2, state: PlacementState, answers: AttemptV2AnswerRow[], firstMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const { store } = deps;
   const placement = result(state);
   const flags = computeAttemptV2Flags(answers);
@@ -168,12 +171,16 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now">, 
     const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
     if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
       if (isFactsDamaged(attempt.facts)) reportSafely(deps.reportDamagedFacts, attempt.id);
+      await settleAttemptStart(deps.start, { attempt: { ...attempt, status: "completed", completedAt, result: record, flags }, answers });
       return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
     }
     const again = await store.readAttempt(attempt.id);
     if (!again) return NOT_FOUND();
     const view = closedView(again);
-    if (view) return { ok: true, view };
+    if (view) {
+      await settleAttemptStart(deps.start, again);
+      return { ok: true, view };
+    }
     if (again.attempt.status !== "in_progress") return refuse("not_in_progress", "This test is no longer open.");
     attempt = again.attempt;
     nowMs = Math.max(nowMs, deps.now());
@@ -201,7 +208,11 @@ export async function readAttempt(input: Caller & Deps): Promise<AttemptV2Outcom
   const stored = await current(input.store, found, nowMs);
   if (!stored) return NOT_FOUND();
   const closed = closedView(stored);
-  if (closed) return { ok: true, view: closed };
+  if (closed) {
+    // A finished attempt whose start a lost response left undecided decides it now; a decided one is only read.
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   const read = await pinnedLadder(input.bankStore, stored);
   if (isError(read)) return read;
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
@@ -243,8 +254,8 @@ function answerFields(input: AnswerInputV2): { questionId: string; boxes: string
  * test: the same question and the same boxes, normalised as the stored ones were (markAnswerV2 on the pinned key). A
  * finish refused as busy after that answer was saved is then made again (or the finished test is given as it stands),
  * and no answer is stored again. Another answer to that question is already_answered, and the stored one stays. On a
- * finished test whose pinned ladder cannot be read, a repeat gives the test as it stands (nothing is written either way),
- * so a retry never answers bank_unavailable for a result that is already saved.
+ * finished test whose pinned ladder cannot be read, a repeat still gives the saved result. Either completed retry
+ * can settle an undecided workbook start without writing the answer again.
  */
 async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { questionId: string; boxes: string[] }, nowMs: number): Promise<AttemptV2Outcome<{ view: AttemptV2View }>> {
   const alreadyAnswered = () => refuse("already_answered", "This question is already answered.");
@@ -253,11 +264,18 @@ async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { qu
   if (stored.attempt.status !== "in_progress" && stored.attempt.status !== "completed") return alreadyAnswered();
   const read = await pinnedLadder(input.bankStore, stored);
   const closed = closedView(stored);
-  if (isError(read)) return closed ? { ok: true, view: closed } : read;
+  if (isError(read)) {
+    if (!closed) return read;
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   const key = read.answers[fields.questionId];
   const marked = key ? markAnswerV2(fields.boxes, key) : null;
   if (!marked?.ok || marked.normalized.length !== last.boxes.length || marked.normalized.some((box, i) => box !== last.boxes[i])) return alreadyAnswered();
-  if (closed) return { ok: true, view: closed };
+  if (closed) {
+    await settleAttemptStart(input.start, stored);
+    return { ok: true, view: closed };
+  }
   if (stored.attempt.status !== "in_progress") return alreadyAnswered();
   const { state, step } = replayAttempt(read, stored.attempt, stored.answers);
   return step === "finished" ? finish(input, stored, state, stored.answers, nowMs) : alreadyAnswered();

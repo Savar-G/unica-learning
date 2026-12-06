@@ -88,16 +88,20 @@ function denominatorsFit(a: number, b: number, limits: Limits): boolean {
   return limits.pairs === "any" || limits.pairs.some(([first, second]) => first === low && second === high);
 }
 
-function fractionPartsFit(top: number, bottom: number, limits: Limits): boolean {
+type ResultLimits = Pick<Limits, "regroup" | "reduction">;
+const ANY_RESULT: ResultLimits = { regroup: "any", reduction: "any" };
+
+function fractionPartsFit(top: number, bottom: number, limits: ResultLimits, carryOrReduce: boolean): boolean {
   const regroup = top < bottom ? "below" : top === bottom ? "exact" : "above";
   const reduction = top % bottom !== 0 && gcd(top, bottom) > 1 ? "required" : "none";
-  return (limits.regroup === "any" || limits.regroup === regroup || (limits.regroup === "at-least-one" && regroup !== "below")) &&
+  return (!carryOrReduce || regroup === "above" || reduction === "required") &&
+    (limits.regroup === "any" || limits.regroup === regroup || (limits.regroup === "at-least-one" && regroup !== "below")) &&
     (limits.reduction === "any" || limits.reduction === reduction);
 }
 
-function fits(a: Operand, b: Operand, limits: Limits): boolean {
+function fits(a: Operand, b: Operand, limits: Limits, carryOrReduce: boolean): boolean {
   const { top, bottom } = sumOf(a, b);
-  return denominatorsFit(a.bottom, b.bottom, limits) && fractionPartsFit(top, bottom, limits);
+  return denominatorsFit(a.bottom, b.bottom, limits) && fractionPartsFit(top, bottom, limits, carryOrReduce);
 }
 
 const show = ({ whole, top, bottom }: Operand) =>
@@ -149,7 +153,7 @@ interface Group {
 }
 
 // Regrouping and reduction depend on the fraction parts. Index the whole-number choices inside each matching pair.
-function pool(limits: Limits) {
+function pool(limits: Limits, carryOrReduce: boolean) {
   const groups: Group[] = [];
   let count = 0;
   let easiest = Infinity, hardest = -Infinity;
@@ -164,7 +168,7 @@ function pool(limits: Limits) {
       const left = i + topStart(a), right = j + topStart(b);
       if (gcd(left, a.bottom) !== 1 || gcd(right, b.bottom) !== 1) continue;
       const sum = left * (bottom / a.bottom) + right * (bottom / b.bottom);
-      if (!fractionPartsFit(sum, bottom, limits)) continue;
+      if (!fractionPartsFit(sum, bottom, limits, carryOrReduce)) continue;
       tops.push(i * topCount(b) + j);
       const low: Question = { operands: [number(a, left, a.whole.min), number(b, right, b.whole.min)] };
       const high: Question = { operands: [number(a, left, a.whole.max), number(b, right, b.whole.max)] };
@@ -199,11 +203,13 @@ function pool(limits: Limits) {
   };
 }
 
-const pools = new WeakMap<Limits, ReturnType<typeof pool>>();
-function spaceFor(limits: Limits) {
+const ordinaryPools = new WeakMap<Limits, ReturnType<typeof pool>>();
+const carryOrReducePools = new WeakMap<Limits, ReturnType<typeof pool>>();
+function spaceFor(limits: Limits, carryOrReduce: boolean) {
+  const pools = carryOrReduce ? carryOrReducePools : ordinaryPools;
   const existing = pools.get(limits);
   if (existing) return existing;
-  const space = pool(limits);
+  const space = pool(limits, carryOrReduce);
   pools.set(limits, space);
   return space;
 }
@@ -225,71 +231,80 @@ function readOperand(text: string): Operand | null {
   return /^[1-9]\d*$/.test(text) && within(whole, WHOLE) ? { whole, top: 0, bottom: 1 } : null;
 }
 
-export const fractionAdd: Shape<Limits, Question> = {
-  id: "frac.add",
-  version: 2,
-  answerKind: "fraction",
-  readLimits(raw) {
-    return readLimitsThat<Limits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE, common: COMMON }, {
-      left: OPERANDS, right: OPERANDS, relation: RELATIONS, regroup: REGROUP, reduction: REDUCTION,
-    }, {}, { pairs: denominatorPairs }), (limits) => spaceFor(limits).count);
-  },
-  count: (limits) => spaceFor(limits).count,
-  space: (limits) => spaceFor(limits),
-  generate(limits, seed) {
-    const space = spaceFor(limits);
-    return space.at(pick(seed, space.count));
-  },
-  contains(given, limits) {
-    if (typeof given !== "object" || given === null || !("operands" in given) || !Array.isArray(given.operands) || given.operands.length !== 2) return false;
-    const read = (operand: unknown): Operand | null => {
-      if (typeof operand !== "object" || operand === null || !("whole" in operand) || !("top" in operand) || !("bottom" in operand)) return null;
-      const { whole, top, bottom } = operand;
-      if (typeof whole !== "number" || typeof top !== "number" || typeof bottom !== "number" || ![whole, top, bottom].every(Number.isSafeInteger)) return null;
-      if (whole !== 0 && !within(whole, limits.whole)) return null;
-      if (!(top === 0 ? whole > 0 && bottom === 1 : proper(top, bottom) && within(bottom, limits.bottom))) return null;
-      return { whole, top, bottom };
-    };
-    const a = read(given.operands[0]), b = read(given.operands[1]);
-    return !!a && !!b && allows(limits.left, kind(a)) && allows(limits.right, kind(b)) &&
-      fits(a, b, limits) && isExactly(given, { operands: [a, b] });
-  },
-  difficulty,
-  difficultyRange(limits) {
-    const { easiest, hardest } = spaceFor(limits);
-    return { easiest, hardest };
-  },
-  worstCase(limits) {
-    const { widest } = spaceFor(limits);
-    if (!widest) throw new Error("No fraction sum meets the limits");
-    return item(widest);
-  },
-  answer,
-  solveAgain(rows) {
-    const expression = expressionOf(rows)?.trim();
-    if (!expression) return null;
-    const parts = expression.split(/ *\+ */);
-    if (parts.length !== 2) return null;
-    const a = readOperand(parts[0]), b = readOperand(parts[1]);
-    if (!a || !b || (a.top === 0 && b.top === 0)) return null;
-    const value = valueOf(expression), text = value && simplestOf(value);
-    return text === null ? null : { question: { operands: [a, b] }, answer: fractionAnswer("fraction", text) };
-  },
-  steps(q) {
-    const [a, b] = q.operands;
-    const { top, bottom, left, right } = sumOf(a, b);
-    const start = `${show(a)} + ${show(b)}`;
-    const rewrite = (x: Operand, n: number) => x.top === 0 ? show(x) : show({ whole: x.whole, top: n, bottom });
-    const common = `${rewrite(a, left)} + ${rewrite(b, right)}`;
-    const whole = a.whole + b.whole;
-    const total = top >= bottom && whole > 0
-      ? `${whole} + ${fractionText(top, bottom)}`
-      : whole > 0 ? mixedText(whole, top, bottom) : fractionText(top, bottom);
-    const result = answer(q).parts[0].value;
-    const lines = [...(start === common ? [] : [`${start} = ${common}`]), `${common} = ${total}`, ...(total === result ? [] : [`${total} = ${result}`]), result];
-    return lines.map(text => ({ text, marks: [] }));
-  },
-  face({ operands: [a, b] }) {
-    return expressionFace({ kind: "row", items: [notation(a), { kind: "sign", sign: "+" }, notation(b)] });
-  },
-};
+function shapeOf(id: string, version: number, carryOrReduce: boolean): Shape<Limits, Question> {
+  return {
+    id,
+    version,
+    answerKind: "fraction",
+    readLimits(raw) {
+      return readLimitsThat<Limits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE, common: COMMON }, {
+        left: OPERANDS, right: OPERANDS, relation: RELATIONS, regroup: REGROUP, reduction: REDUCTION,
+      }, {}, { pairs: denominatorPairs }), (limits) => spaceFor(limits, carryOrReduce).count);
+    },
+    count: (limits) => spaceFor(limits, carryOrReduce).count,
+    space: (limits) => spaceFor(limits, carryOrReduce),
+    generate(limits, seed) {
+      const space = spaceFor(limits, carryOrReduce);
+      return space.at(pick(seed, space.count));
+    },
+    contains(given, limits) {
+      if (typeof given !== "object" || given === null || !("operands" in given) || !Array.isArray(given.operands) || given.operands.length !== 2) return false;
+      const read = (operand: unknown): Operand | null => {
+        if (typeof operand !== "object" || operand === null || !("whole" in operand) || !("top" in operand) || !("bottom" in operand)) return null;
+        const { whole, top, bottom } = operand;
+        if (typeof whole !== "number" || typeof top !== "number" || typeof bottom !== "number" || ![whole, top, bottom].every(Number.isSafeInteger)) return null;
+        if (whole !== 0 && !within(whole, limits.whole)) return null;
+        if (!(top === 0 ? whole > 0 && bottom === 1 : proper(top, bottom) && within(bottom, limits.bottom))) return null;
+        return { whole, top, bottom };
+      };
+      const a = read(given.operands[0]), b = read(given.operands[1]);
+      return !!a && !!b && allows(limits.left, kind(a)) && allows(limits.right, kind(b)) &&
+        fits(a, b, limits, carryOrReduce) && isExactly(given, { operands: [a, b] });
+    },
+    difficulty,
+    difficultyRange(limits) {
+      const { easiest, hardest } = spaceFor(limits, carryOrReduce);
+      return { easiest, hardest };
+    },
+    worstCase(limits) {
+      const { widest } = spaceFor(limits, carryOrReduce);
+      if (!widest) throw new Error("No fraction sum meets the limits");
+      return item(widest);
+    },
+    answer,
+    solveAgain(rows) {
+      const expression = expressionOf(rows)?.trim();
+      if (!expression) return null;
+      const parts = expression.split(/ *\+ */);
+      if (parts.length !== 2) return null;
+      const a = readOperand(parts[0]), b = readOperand(parts[1]);
+      if (!a || !b || (a.top === 0 && b.top === 0)) return null;
+      if (carryOrReduce) {
+        const { top, bottom } = sumOf(a, b);
+        if (!fractionPartsFit(top, bottom, ANY_RESULT, true)) return null;
+      }
+      const value = valueOf(expression), text = value && simplestOf(value);
+      return text === null ? null : { question: { operands: [a, b] }, answer: fractionAnswer("fraction", text) };
+    },
+    steps(q) {
+      const [a, b] = q.operands;
+      const { top, bottom, left, right } = sumOf(a, b);
+      const start = `${show(a)} + ${show(b)}`;
+      const rewrite = (x: Operand, n: number) => x.top === 0 ? show(x) : show({ whole: x.whole, top: n, bottom });
+      const common = `${rewrite(a, left)} + ${rewrite(b, right)}`;
+      const whole = a.whole + b.whole;
+      const total = top >= bottom && whole > 0
+        ? `${whole} + ${fractionText(top, bottom)}`
+        : whole > 0 ? mixedText(whole, top, bottom) : fractionText(top, bottom);
+      const result = answer(q).parts[0].value;
+      const lines = [...(start === common ? [] : [`${start} = ${common}`]), `${common} = ${total}`, ...(total === result ? [] : [`${total} = ${result}`]), result];
+      return lines.map(text => ({ text, marks: [] }));
+    },
+    face({ operands: [a, b] }) {
+      return expressionFace({ kind: "row", items: [notation(a), { kind: "sign", sign: "+" }, notation(b)] });
+    },
+  };
+}
+
+export const fractionAdd = shapeOf("frac.add", 2, false);
+export const fractionAddCarryOrReduce = shapeOf("frac.add-carry-or-reduce", 1, true);

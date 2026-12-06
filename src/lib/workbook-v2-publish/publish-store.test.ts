@@ -2,13 +2,17 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
+import { pageContentFingerprint, printedRevision } from "@/lib/workbook-print-contract";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
+import { sha256 } from "@/lib/workbook-v2/hash";
+import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
 import { fakeBookSupabase } from "@/lib/workbook-v2-results/book-store.fixtures";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
 import { childMarksFrom } from "@/lib/workbook-v2-results/marks";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import { workbookStore } from "@/lib/workbook-store";
+import { answerFingerprint, payloadProblem } from "./contract-writer";
 import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
@@ -47,6 +51,53 @@ const candidate = (o: Partial<AllocationCandidate> = {}): AllocationCandidate =>
   };
 };
 
+// Keep the seed's page geometry and questions. Rebind the issued rows and their fingerprints to each repeat attempt.
+function historyRepeat(seed: PublishPayload, parentId: string, attempt: number, templates: readonly string[]): PublishPayload {
+  const id = `00000000-0000-4000-9000-${String(attempt).padStart(12, "0")}`;
+  const inputHash = sha256(id);
+  const pdfPath = `${parentId}/${id}/${seed.workbook.pdfSha256}.pdf`;
+  const atAttempt = (key: string) => key.replace("/1/", `/${attempt}/`);
+  const sheets = seed.sheets.map((sheet) => ({ ...sheet, attempt, reason: "repeat" as const }));
+  const itemAnswers = seed.itemAnswers.map((answer) => ({ ...answer, attempt, itemId: atAttempt(answer.itemId) }));
+  const questions = seed.questions.map((question) => ({
+    ...question,
+    package: {
+      ...question.package,
+      id: atAttempt(question.package.id),
+      ref: { source: "workbook" as const, workbookId: id, page: question.pageNumber, question: question.number },
+    },
+  }));
+  const pages = seed.pages.map((page, i) => {
+    const { number, printContract } = page;
+    if (!printContract.label) throw new Error("The history seed has an unlabelled page");
+    const label = atAttempt(printContract.label);
+    const qrToken = `history-probe-${attempt}-page-${number}`;
+    const pageQuestions = questions.filter((question) => question.pageNumber === number);
+    return {
+      ...page, qrToken, questions: pageQuestions,
+      image: { ...page.image, path: `${parentId}/${id}/${printContract.fingerprints.image}.png` },
+      printContract: {
+        ...printContract, workbookId: id, label,
+        captures: printContract.captures?.map((capture) => ({ ...capture, id: atAttempt(capture.id) })),
+        fingerprints: {
+          ...printContract.fingerprints,
+          content: pageContentFingerprint({ ...page, qrToken, questions: pageQuestions, content: { model: label, template: templates[i] } }),
+          items: answerFingerprint(itemAnswers.filter((answer) => answer.pageNumber === number)),
+        },
+      },
+    };
+  });
+  const revision = printedRevision({ ...seed.workbook, id, pdfPath, pages });
+  if (!revision) throw new Error("The history repeat has no printed revision");
+  return {
+    ...seed, sheets, itemAnswers, questions, pages: pages.map(({ questions: _questions, ...page }) => page),
+    workbook: {
+      ...seed.workbook, id, number: seed.workbook.number + attempt - 1, pdfPath, printedRevision: revision,
+      inputHash, inputPath: `${parentId}/${id}/${inputHash}.json`,
+    },
+  };
+}
+
 describe("the Supabase issued history reader", () => {
   const pageSizes = new Map([
     ["workbooks", 3], ["workbook_pages", 4], ["workbook_sheets", 2], ["workbook_questions", 39], ["workbook_item_answers", 39],
@@ -73,14 +124,18 @@ describe("the Supabase issued history reader", () => {
   const { store, files } = fake.memory;
   const issued: typeof store.tables.books = [];
   beforeAll(async () => {
-    for (let i = 0; i < 12; i++) {
-      const seeded = request({
-        requestKey: `history-probe-${i}`, sheets: request().sheets.map((s) => ({ ...s, attempt: i + 1, reason: i === 0 ? "new" : "repeat" })),
-      });
-      const result = await publishV2Book(deps(store, files, { seed: i.toString(16) }), seeded);
-      expect(result).toMatchObject({ status: "published" });
+    const renderer = fakeRenderer();
+    const result = await publishV2Book(deps(store, files, { seed: "0", renderer: async () => renderer }), request({ requestKey: "history-probe-0" }));
+    expect(result).toMatchObject({ status: "published" });
+    const [seed] = store.tables.books;
+    const [rendered] = renderer.drawn.render;
+    const templates = rendered.map((page) => page.template);
+    issued.push(seed);
+    for (let attempt = 2; attempt <= 12; attempt++) {
+      const payload = historyRepeat(seed.payload, seed.parentId, attempt, templates);
+      expect(payloadProblem(payload, seed.parentId)).toBeNull();
+      issued.push({ parentId: seed.parentId, payload });
     }
-    issued.push(...store.tables.books);
   });
 
   async function readHistory(count: number, delay: typeof delayFor = () => 10) {
@@ -555,7 +610,8 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind")));
+    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];

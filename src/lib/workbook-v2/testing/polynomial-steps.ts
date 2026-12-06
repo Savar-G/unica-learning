@@ -153,6 +153,7 @@ export function integerFactorStepProblem(text: string) {
   }
   return null;
 }
+
 /** Both sides are signed monomials after division. Evaluating at 1 gives
  * the coefficient. Tripling each letter separately determines its power. */
 export function quotientStepProblem(text: string) {

@@ -231,6 +231,13 @@ jobs:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-publish/{contract-writer,equation-notation}.test.ts --sequence.shuffle
         timeout-minutes: 3
+      - name: Sheet review pages (with pinned Typst)
+        # Shard 2: shard 1 already runs the other Typst checks outside the engine folder.
+        if: matrix.shard == 2
+        env:
+          WORKBOOK_V2_REQUIRE_TYPST: '1'
+        run: npx vitest run src/lib/workbook-v2-review/render-cache.test.ts
+        timeout-minutes: 3
 
   maya-behaviour:
     name: Maya behaviour and word limits
