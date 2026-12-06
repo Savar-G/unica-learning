@@ -244,6 +244,14 @@ describe("algebra answer boxes", () => {
     expect(read("(-2, 3)", key)?.result).toBe("wrong");
     expect(read("x=3, x=-2", key)).toBeNull();
   });
+
+  it("reads exact fractional coordinates within an ordered pair", () => {
+    const key = part("answer", "solution-pair", "(-1/2, 1 1/4)");
+    expect(read("(-2/4, 5/4)", key)).toEqual({ result: "right", value: "(-1/2, 1 1/4)" });
+    expect(read("y = 5⁄4, x = −1/2", key)?.result).toBe("right");
+    expect(read("(5/4, -1/2)", key)?.result).toBe("wrong");
+    expect(read("(-1/0, 5/4)", key)).toBeNull();
+  });
 });
 
 describe("upper-level exact answers", () => {
