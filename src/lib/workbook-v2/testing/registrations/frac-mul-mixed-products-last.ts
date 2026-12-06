@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { expressionIn, isLowest, line as printedLine } from "../fraction-facts";
 import { hasFeatures, rangeLimit, type LimitRule, type Limits, type Rows, type ShapeRegistration } from "../shape-registration";
 import { fracMulRegistration } from "./frac-mul";
@@ -60,9 +61,17 @@ function read(rows: Rows) {
   const parsed = features && fracMulRegistration.read(rows);
   return parsed && features ? { ...parsed, features } : null;
 }
-function allWithin(min: number, max: number): LimitRule {
+function allWithin(min: number, max: number, inside: readonly [number, number]): LimitRule {
   const rule = rangeLimit(min, max);
-  return { ...rule, allows: (feature, bound) => Array.isArray(feature) && feature.every(value => rule.allows(value, bound)) };
+  const [first, last] = inside;
+  // Sample varied intervals that contain a full practice group, along with unrestricted limits.
+  const withPractice = fc.tuple(fc.integer({ min, max: first }), fc.integer({ min: last, max }))
+    .map(([low, high]) => range(low, high));
+  return {
+    ...rule,
+    values: fc.oneof({ weight: 16, arbitrary: withPractice }, { weight: 1, arbitrary: rule.values }),
+    allows: (feature, bound) => Array.isArray(feature) && feature.every(value => rule.allows(value, bound)),
+  };
 }
 
 const known = new WeakMap<Limits, ReadonlyMap<string, Rows>>();
@@ -89,7 +98,7 @@ function outside(limit: "bottom" | "whole", above: number): Rows {
 
 export const fracMulMixedProductsLastRegistration: ShapeRegistration = {
   id: "frac.mul-mixed-products-last", working: "fractions", read,
-  limits: { bottom: allWithin(2, 20), whole: allWithin(1, 12) },
+  limits: { bottom: allWithin(2, 20, [2, 3]), whole: allWithin(1, 12, [1, 7]) },
   ordered: {
     asked: () => true,
     next: (rows, limits) => successors(limits).get(key(rows)) ?? null,
