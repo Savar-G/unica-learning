@@ -32,6 +32,9 @@ export interface V2ReportInput {
   questionLimit?: number;
 }
 
+/** The report input with no name: what the on-device preview receives before any claim (D-348). */
+export type V2PreviewInput = Omit<V2ReportInput, "childName">;
+
 /** Where the starting level sits against the school grade; null for a Clear. */
 export type V2Verdict = "behind" | "on" | "ahead";
 

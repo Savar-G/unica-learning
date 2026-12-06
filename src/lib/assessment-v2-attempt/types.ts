@@ -206,6 +206,10 @@ export interface ClaimChildChoice {
   unavailable: boolean;
 }
 
+/** A child row as the save screen's chooser lists it (deletion state is the database's to add). */
+export const claimChildChoiceOf = ({ id, first_name, grade, created_at }: { id: string; first_name: string; grade: number; created_at: string }): ClaimChildChoice =>
+  ({ id, firstName: first_name, grade, createdAt: created_at, unavailable: false });
+
 export function isClaimChildChoice(value: unknown): value is ClaimChildChoice {
   return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
     && "firstName" in value && typeof value.firstName === "string"

@@ -1,5 +1,6 @@
 // The session owns the claim. The attempt token only identifies the test to save.
 import { claimAttemptV2, type ClaimedV2 } from "./claim";
+import { reportPathOf } from "./test-client";
 import type { ClaimV2Store } from "./claim-store";
 import { attemptTokenOf, hasNul, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import type { V2Gate } from "./routes";
@@ -36,7 +37,12 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
     parentName: typeof parentName === "string" ? parentName.trim() : undefined,
     createNewChild: createNewChild === true, ...d,
   });
-  if (!done.ok) return v2Json({ error: done.code, message: done.message, ...(done.children && { children: done.children }) }, done.status);
+  if (!done.ok) {
+    return v2Json({
+      error: done.code, message: done.message, ...(done.children && { children: done.children }),
+      ...(done.savedChildName && { savedChildName: done.savedChildName, reportPath: reportPathOf(id.toLowerCase()) }),
+    }, done.status);
+  }
   if (!done.alreadyClaimed && who.parentId && who.email) d.afterSave?.(done, { parentId: who.parentId, email: who.email });
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
   return v2Json({ attemptId, childId, alreadyClaimed, reportOnly, reportPath });

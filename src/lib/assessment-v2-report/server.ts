@@ -20,7 +20,7 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { V2_UNCLAIMED_RETENTION_DAYS } from "@/lib/assessment-v2-attempt/types";
 import { verifyAttemptToken } from "@/lib/assessment-v2-attempt/token";
 import { attemptPurchase, purchaseCurrency, type V2Purchase } from "./purchase";
-import { childNameOf, v2ReportView, type V2ReportView } from "./view";
+import { childNameOf, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
 
 /** The child and family facts the report needs, read for this parent only. */
 export interface V2ReportChild {
@@ -135,13 +135,12 @@ export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTi
 
 type StoredAttempt = NonNullable<Awaited<ReturnType<AssessmentV2Store["readAttempt"]>>>;
 
-/** The view of a completed attempt with its result, for one child's facts. */
-async function viewOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: V2ReportChild, readTopicTitles: V2TopicTitleReader, reportOnly: boolean): Promise<V2ReportView> {
+/** The report input of a completed attempt with its result, for one child's facts other than the name. */
+async function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: Omit<V2ReportChild, "firstName">, readTopicTitles: V2TopicTitleReader, reportOnly: boolean): Promise<V2PreviewInput> {
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  return v2ReportView({
+  return {
     attemptId: attempt.id,
-    childName: child.firstName,
     grade: attempt.grade,
     regionLabel: regionLabelOf(child),
     completedAt,
@@ -153,7 +152,7 @@ async function viewOf({ attempt, answers }: StoredAttempt, result: PlacementResu
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
     topicTitles: await readTopicTitles(titledSnapshotIds(result, pins)),
     questionLimit: attempt.rules.safetyNetQuestions,
-  });
+  };
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
@@ -164,14 +163,17 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (attempt.parentId !== parentId || attempt.childId === null || attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
   const child = await childReader(parentId, attempt.childId);
   if (!child) return NOT_FOUND;
-  const view = await viewOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, attempt.reportOnly);
+  const view = v2ReportView({ ...await inputOf(stored, attempt.result, attempt.completedAt, child, readTopicTitles, attempt.reportOnly), childName: child.firstName });
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown: purchaseCurrency(child) !== null } };
 }
 
-/** A read-only report for an unsaved test on the device holding its attempt token. */
-export type V2TokenChildFacts = Pick<V2ReportChild, "firstName" | "province" | "country" | "subdivision">;
-export type V2TokenReportLoad = { status: "found"; view: V2ReportView } | { status: "saved" | "not_found" | "unavailable" };
+/**
+ * A read-only report for an unsaved test on the device holding its attempt token. It carries no name (D-348): the
+ * device adds the child's first name it keeps when it renders the view.
+ */
+export type V2TokenChildFacts = Pick<V2ReportChild, "province" | "country" | "subdivision">;
+export type V2TokenReportLoad = { status: "found"; input: V2PreviewInput } | { status: "saved" | "not_found" | "unavailable" };
 
 export interface V2TokenReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
@@ -190,9 +192,7 @@ export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTit
   if (attempt.status !== "completed" || attempt.result === null || attempt.completedAt === null) return NOT_FOUND;
   if (attempt.parentId !== null) return { status: "saved" };
   if (now() >= Date.parse(attempt.startedAt) + V2_UNCLAIMED_RETENTION_DAYS * 86_400_000) return NOT_FOUND;
-  return { status: "found", view: await viewOf(stored, attempt.result, attempt.completedAt, {
-    ...child, firstName: childNameOf(child.firstName), postal: null, timeZone: null,
-  }, readTopicTitles, false) };
+  return { status: "found", input: await inputOf(stored, attempt.result, attempt.completedAt, { ...child, postal: null, timeZone: null }, readTopicTitles, false) };
 }
 
 export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child: V2TokenChildFacts): Promise<V2TokenReportLoad> {

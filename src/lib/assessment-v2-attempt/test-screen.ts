@@ -110,3 +110,7 @@ export const parentEyebrow = (n: number): string => `For parents · Question ${n
 
 /** A goal question with the child's first name in it, or "your child" when this device has none. */
 export const goalQuestionText = (question: string, name: string | null): string => question.replace("{name}", name?.trim() || "your child");
+
+/** The placement flow's answer words. DESIGN.md keeps "tutor" out of parent UI; the stored id stays `tutor`. */
+const V2_ANSWER_LABELS: Readonly<Record<string, string>> = { tutor: "1-on-1 lessons or a learning centre" };
+export const goalOptionLabel = (option: { id: string; label: string }): string => V2_ANSWER_LABELS[option.id] ?? option.label;

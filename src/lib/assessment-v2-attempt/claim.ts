@@ -19,10 +19,10 @@ const STATUS = {
   bad_request: 400, family_only: 403, signed_out: 401, unconfirmed: 403, not_found: 404, child_not_found: 404,
   not_completed: 409, already_claimed: 409, too_many_children: 409, expired: 410,
   choose_child: 409, parent_name_required: 409, session_changed: 409, unavailable: 409, busy: 503,
-  child_unavailable: 409,
+  child_unavailable: 409, saved_for_other_child: 409,
 } as const;
 export type ClaimV2ErrorCode = keyof typeof STATUS;
-export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string; children?: ClaimChildChoice[] }
+export interface ClaimV2Error { ok: false; code: ClaimV2ErrorCode; status: number; message: string; children?: ClaimChildChoice[]; savedChildName?: string }
 export interface ClaimedV2 { ok: true; attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
 const refuse = (code: ClaimV2ErrorCode, message: string): ClaimV2Error => ({ ok: false, code, status: STATUS[code], message });
@@ -118,6 +118,11 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   const result = await store.claimAttempt({ attemptId: attempt.id, parentId, email: input.email, parentName: input.parentName, createNewChild: input.createNewChild, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
     return { ok: true, attemptId: attempt.id, childId: result.childId, alreadyClaimed: result.status === "already_claimed_by_self", reportOnly: result.reportOnly, reportPath: reportPathOf(attempt.id) };
+  }
+  if (result.status === "saved_for_other_child") {
+    // The other tab's save stands; this tab says so instead of opening that child's report as if its own choice won.
+    const name = result.firstName.trim() || "another child";
+    return { ...refuse("saved_for_other_child", `This report was already saved for ${name}.`), savedChildName: name };
   }
   const refusal = CLAIM_REFUSED[result.status]();
   return "children" in result && result.children ? { ...refusal, children: result.children } : refusal;

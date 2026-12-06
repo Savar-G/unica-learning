@@ -8,7 +8,7 @@ import type { ChildGoals } from "@/lib/child-goals";
 import type { CurriculumId } from "@/lib/signup";
 import type { MemoryAssessmentV2Store } from "./memory-store";
 import type { AssessmentV2Db } from "./supabase-store";
-import { isClaimChildChoice, type ClaimChildChoice, type AttemptV2Row, type RegionCountry, type AssessmentV2Store } from "./types";
+import { claimChildChoiceOf, isClaimChildChoice, type ClaimChildChoice, type AttemptV2Row, type RegionCountry, type AssessmentV2Store } from "./types";
 
 /** The region and goal answers a claim saves on the child. */
 export interface ClaimChildProfile { province: CurriculumId; country: RegionCountry; subdivision: string; goals: ChildGoals }
@@ -33,6 +33,8 @@ export type ClaimV2Result =
   | { status: "choose_child"; children: ClaimChildChoice[] }
   | { status: "child_not_found" | "child_unavailable"; children?: ClaimChildChoice[] }
   | { status: "claimed" | "already_claimed_by_self"; childId: string; reportOnly: boolean }
+  /** A stale tab chose another child (or a new one) after the attempt was saved to a child that already existed. */
+  | { status: "saved_for_other_child"; childId: string; firstName: string }
   | { status: (typeof CLAIM_REFUSALS)[number] };
 
 export interface ClaimV2Store {
@@ -80,10 +82,15 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
       if (row.status === "expired") return { status: "expired" };
       if (row.status !== "completed") return { status: "not_completed" };
       if (row.parentId !== null) {
-        return row.parentId === parentId && row.childId ? { status: "already_claimed_by_self", childId: row.childId, reportOnly: row.reportOnly } : { status: "already_claimed" };
+        if (row.parentId !== parentId || !row.childId) return { status: "already_claimed" };
+        const saved = children.get(row.childId);
+        const other = "existingChildId" in child ? child.existingChildId !== row.childId
+          : createNewChild && !!saved && !!row.completedAt && Date.parse(saved.created_at) < Date.parse(row.completedAt);
+        if (other && saved) return { status: "saved_for_other_child", childId: row.childId, firstName: saved.first_name };
+        return { status: "already_claimed_by_self", childId: row.childId, reportOnly: row.reportOnly };
       }
       const family = [...children.values()].filter((c) => c.parent_id === parentId);
-      const choices = () => family.map(({ id, first_name, grade, created_at }) => ({ id, firstName: first_name, grade, createdAt: created_at, unavailable: false }));
+      const choices = () => family.map(claimChildChoiceOf);
       let childId: string;
       let reportOnly = false;
       if ("existingChildId" in child) {
@@ -119,6 +126,7 @@ function claimResultOf(value: unknown): ClaimV2Result {
   const rec = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const { status, childId, reportOnly } = rec;
   if ((status === "claimed" || status === "already_claimed_by_self") && typeof childId === "string" && typeof reportOnly === "boolean") return { status, childId, reportOnly };
+  if (status === "saved_for_other_child" && typeof childId === "string" && typeof rec.firstName === "string") return { status, childId, firstName: rec.firstName.trim() };
   if (status === "choose_child" || status === "child_not_found" || status === "child_unavailable") {
     const { children } = rec;
     if (Array.isArray(children) && children.every(isClaimChildChoice)) return { status, children };

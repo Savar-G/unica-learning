@@ -106,6 +106,17 @@ begin
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'repeat save: %', v_result; end if;
+  -- A stale tab that chose Leo, or a new child, learns the report is already saved for Kai.
+  v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, v_other_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'saved_for_other_child' or (v_result->>'childId')::uuid is distinct from v_child
+    or btrim(v_result->>'firstName', E' \t') is distinct from 'kAi' then raise exception 'stale tab other child: %', v_result; end if;
+  v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
+  if v_result->>'status' is distinct from 'saved_for_other_child' then raise exception 'stale tab new child: %', v_result; end if;
+  v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, v_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'repeat same child: %', v_result; end if;
 
   if public.assessment_v2_report_email(v_a2, v_family) is distinct from v_family_email then raise exception 'delivery before child deletion'; end if;
   insert into public.child_deletions (child_id, parent_id) values (v_child, v_family);
@@ -135,6 +146,10 @@ begin
     or (select count(*) from public.children where parent_id = v_family and first_name = 'Leo') <> 2 then
     raise exception 'explicit new child with the same name: %', v_result;
   end if;
+  -- Retrying the new-child save opens the child that save created.
+  v_result := public.assessment_v2_save_report(v_a4, v_family, v_now, 5, null, 'Leo',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
+  if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'new child retry: %', v_result; end if;
 
   if public.assessment_v2_report_email(v_a1, v_new) is distinct from v_new_email
     or public.assessment_v2_report_email(v_a1, v_family) is not null

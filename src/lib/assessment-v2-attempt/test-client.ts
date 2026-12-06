@@ -2,7 +2,7 @@
 // parent's report preview and account save (UNI-345). Every request has a time limit and none is ever sent again by itself: a
 // failure goes back to the screen, and only the next press tries again. No server imports: safe for the browser and tests.
 import type { ChildGoals } from "@/lib/child-goals";
-import type { V2ReportView } from "@/lib/assessment-v2-report/view";
+import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
 import type { Region } from "./regions";
 import { isClaimChildChoice, type ClaimChildChoice, type AttemptV2ErrorCode, type AttemptV2View } from "./types";
@@ -14,7 +14,7 @@ export const REQUEST_LIMIT_MS = 45_000;
 export interface AttemptRef { attemptId: string; token: string | null }
 
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
-export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; children?: ClaimChildChoice[] };
+export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; children?: ClaimChildChoice[]; savedChildName?: string };
 /** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), or "network". */
 export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited";
 
@@ -42,13 +42,14 @@ async function request<T>(url: string, init: { method: "GET" | "POST"; body?: un
     const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal: limit.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
     if (res.ok && body && typeof body === "object") return { ok: true, body: body as T };
-    const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown; children?: unknown }) : {};
+    const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown; children?: unknown; savedChildName?: unknown }) : {};
     return {
       ok: false,
       status: res.status,
       error: typeof error.error === "string" ? (error.error as V2ReplyError) : "store_failed",
       message: typeof error.message === "string" ? error.message : null,
       ...(Array.isArray(error.children) && { children: error.children.filter(isClaimChildChoice) }),
+      ...(typeof error.savedChildName === "string" && { savedChildName: error.savedChildName }),
     };
   } catch {
     return { ok: false, status: 0, error: "network", message: null };
@@ -87,8 +88,9 @@ export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ fir
 
 export interface ReportAccount { parentId: string; email: string }
 
-export const previewReport = (ref: AttemptRef, fields: ClaimFields) =>
-  request<{ status: "found"; view: V2ReportView }>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: claimBodyOf(fields), token: ref.token });
+/** The preview sends only the region (D-348): the device keeps the first name and adds it when it renders the view. */
+export const previewReport = (ref: AttemptRef, region: Region) =>
+  request<{ status: "found"; input: V2PreviewInput }>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: { region }, token: ref.token });
 
 export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
 

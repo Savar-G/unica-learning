@@ -712,7 +712,7 @@ describe("buildV2ReportFromStore", () => {
   });
 
   describe("RC-18: the read-only preview before any account (buildV2TokenReport)", () => {
-    const child = { firstName: " Maya ", province: "other", country: "US", subdivision: "WA" };
+    const child = { province: "other", country: "US", subdivision: "WA" };
     const now = () => Date.parse("2026-12-05T19:00:00Z");
     async function unclaimed(over: Parameters<typeof seeded>[0] = {}) {
       const seed = await seeded({ parentId: null, childId: null, reportOnly: false, ...over });
@@ -721,13 +721,16 @@ describe("buildV2ReportFromStore", () => {
       return { ...seed, token };
     }
 
-    it("shows a completed unsaved test with the supplied child facts and no flags", async () => {
+    it("gives a completed unsaved test's nameless input, which the device names, with no flags", async () => {
       const { store, id, token } = await unclaimed();
       const loaded = await buildV2TokenReport({ attemptStore: store, bankStore: bank, child, now, attemptId: id, token });
       if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
-      expect(loaded.view).toMatchObject({ attemptId: id, childName: "Maya", regionLabel: "Washington", reportOnlyNote: null });
-      expect(JSON.stringify(loaded.view)).not.toMatch(/tooFast|awayCount|totalAwayMs|flags/);
-      expect(JSON.stringify(loaded.view)).not.toContain("priya@family.ca");
+      expect(loaded.input).not.toHaveProperty("childName");
+      expect(JSON.stringify(loaded.input)).not.toMatch(/tooFast|awayCount|totalAwayMs|flags|priya@family.ca/);
+      expect(v2ReportView(loaded.input)).toMatchObject({ attemptId: id, childName: null, regionLabel: "Washington", reportOnlyNote: null });
+      const named = v2ReportView({ ...loaded.input, childName: " Maya " });
+      expect(named.childName).toBe("Maya");
+      expect(named.headline).toContain("Maya");
     });
 
     it("distinguishes saved, expired, and inaccessible attempts", async () => {

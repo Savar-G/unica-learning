@@ -18,6 +18,7 @@ export async function emailSavedReport(claim: ClaimedV2, account: { parentId: st
     const saved = await deps.loadReport(parentId, attemptId);
     if (!saved || saved.childId !== childId) return;
     const message = reportEmail(saved.view, origin);
+    // The recipient check is the last await before the send. Once the provider has the message it can still arrive.
     const email = await deps.confirmedEmail(parentId, attemptId);
     if (!email || email.toLowerCase() !== account.email.toLowerCase()) return;
     const result = await deps.send({ sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...message, log: { kind: "assessment_v2_report", parentId, childId } });

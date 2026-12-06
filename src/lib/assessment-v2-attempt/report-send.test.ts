@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadedV2Report } from "@/lib/assessment-v2-report/server";
+import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
 import { previewReportRoute } from "./report-route";
 import { emailSavedReport, type SavedReportEmailDeps } from "./report-send";
 
@@ -24,20 +25,27 @@ const saved: LoadedV2Report = {
 };
 
 describe("the read-only report preview", () => {
-  it("refuses the old typed-email and account delivery bodies", async () => {
+  const { attemptId, grade, regionLabel } = saved.view;
+  const input = { attemptId, grade, regionLabel, completedAt: "2026-12-05T19:00:00Z", answeredCount: 20, minutes: 9, reportOnly: false,
+    result: { status: "clear" as const }, levels: [], topicTitles: {} } as unknown as V2PreviewInput;
+
+  it("refuses the child's first name, the goals, and the old delivery fields before any claim (D-348)", async () => {
     const load = vi.fn();
-    for (const to of [{ email: "typo@example.test" }, { account: { parentId, email } }]) {
-      const res = await previewReportRoute(request({ ...profile, ...to }), id, opened, load);
+    for (const extra of [{ firstName: "Asha" }, { goals: profile.goals }, { email: "typo@example.test" }, { account: { parentId, email } }]) {
+      const res = await previewReportRoute(request({ region: profile.region, ...extra }), id, opened, load);
       expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe(`Unknown field: ${Object.keys(extra)[0]}.`);
     }
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("returns the preview by token using the supplied name and region", async () => {
-    const load = vi.fn(async () => ({ status: "found" as const, view: saved.view }));
-    const res = await previewReportRoute(request(profile), id, opened, load);
-    expect(load).toHaveBeenCalledWith(id, "attempt-token", { firstName: "Asha", country: "CA", subdivision: "BC", province: "BC" });
-    expect(await res.json()).toEqual({ status: "found", view: saved.view });
+  it("returns the nameless report input by token from the region alone", async () => {
+    const load = vi.fn(async () => ({ status: "found" as const, input }));
+    const res = await previewReportRoute(request({ region: profile.region }), id, opened, load);
+    expect(load).toHaveBeenCalledWith(id, "attempt-token", { country: "CA", subdivision: "BC", province: "BC" });
+    const body = await res.json();
+    expect(body).toEqual({ status: "found", input });
+    expect(JSON.stringify(body)).not.toContain("childName");
   });
 });
 

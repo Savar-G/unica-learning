@@ -5,5 +5,5 @@ import { adminClient } from "@/lib/supabase-admin";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/assessment-v2/attempts/[id]/report">) {
   const { id } = await ctx.params;
-  return previewReportRoute(request, id, assessmentV2Access, (attemptId, token, child) => loadV2TokenReport(adminClient(), attemptId, token, child));
+  return previewReportRoute(request, id, assessmentV2Access, (attemptId, token, region) => loadV2TokenReport(adminClient(), attemptId, token, region));
 }

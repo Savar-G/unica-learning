@@ -50,10 +50,12 @@ interface EmailCodeProps {
   intro?: string;
   before?: ReactNode;
   onPassword?: () => void;
+  /** False where the screen's heading keeps focus (the placement End screen, D12). */
+  focusOnShow?: boolean;
 }
 
 /** Shared by normal sign-in and report save. The code is verified on the device that requested it. */
-export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword }: EmailCodeProps) {
+export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true }: EmailCodeProps) {
   const instanceId = useId();
   const id = allowNewAccount ? instanceId : "s";
   const hint = intro ?? "We email you a code. Enter it here to sign in. No password needed.";
@@ -67,7 +69,8 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const codeInput = useRef<HTMLInputElement>(null);
   const focusCode = useCallback((node: HTMLInputElement | null) => { codeInput.current = node; node?.focus(); }, []);
   const emailInput = useRef<HTMLInputElement>(null);
-  const focusEmail = useCallback((node: HTMLInputElement | null) => { emailInput.current = node; node?.focus(); }, []);
+  const returning = useRef(false);
+  const focusEmail = useCallback((node: HTMLInputElement | null) => { emailInput.current = node; if (focusOnShow || returning.current) node?.focus(); }, [focusOnShow]);
 
   const send = async (again: boolean) => {
     if (busy) return;
@@ -151,7 +154,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
         <p className="small">
           No email? Check your spam folder, or{" "}
           <button className="acct-link" type="button" onClick={() => void send(true)} disabled={busy}>send a new code</button>.{" "}
-          <button className="acct-link" type="button" disabled={busy} onClick={() => { setEnter(false); setNote(null); }}>Use a different email</button>
+          <button className="acct-link" type="button" disabled={busy} onClick={() => { returning.current = true; setEnter(false); setNote(null); }}>Use a different email</button>
         </p>
         {!allowNewAccount && <p className="small">New here? <Link href="/start">Create an account</Link></p>}
       </form>

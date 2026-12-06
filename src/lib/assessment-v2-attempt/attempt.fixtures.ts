@@ -13,6 +13,7 @@ import { approveAll, fullLevelDraft, QUICK_FREEZE, withOwnPrompts } from "@/lib/
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { named } from "@/lib/workbook-v2-bank/store.fixtures";
+import { claimChildChoiceOf } from "./types";
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
@@ -267,13 +268,20 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       }
       if (row.status === "expired") return { status: "expired" };
       if (row.status !== "completed") return { status: "not_completed" };
-      if (row.parent_id !== null) return row.parent_id === parentId ? { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only } : { status: "already_claimed" };
+      if (row.parent_id !== null) {
+        if (row.parent_id !== parentId) return { status: "already_claimed" };
+        const saved = children.find((c) => c.id === row.child_id);
+        const other = args.p_existing_child_id !== null ? args.p_existing_child_id !== row.child_id
+          : args.p_create_new_child && saved && before(saved.created_at, row.completed_at);
+        if (other) return { status: "saved_for_other_child", childId: row.child_id, firstName: saved?.first_name };
+        return { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only };
+      }
       const profile = {
         province: args.p_province, country: args.p_country, subdivision: args.p_subdivision,
         learning_goal: args.p_goal, math_feeling: args.p_feeling, math_help: args.p_help,
       };
       const family = children.filter((c) => c.parent_id === parentId);
-      const choices = () => family.map(({ id, first_name, grade, created_at }) => ({ id, firstName: first_name, grade, createdAt: created_at, unavailable: false }));
+      const choices = () => family.map((c) => claimChildChoiceOf(c as Parameters<typeof claimChildChoiceOf>[0]));
       const selected = args.p_existing_child_id;
       if (selected === null && family.length && !args.p_create_new_child) {
         return { status: "choose_child", children: choices() };

@@ -1,14 +1,15 @@
 "use client";
 
-// The parent gives the child's region and goals, then sees the report on this device.
+// Code-first (D-350): the parent verifies an email on the End screen card, gives the region and goals, then sees the
+// report on this device. The preview request carries no name; the device adds the first name it keeps (D-348).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { previewReport, reportPathOf, reportReadyPath, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
-import type { V2ReportView } from "@/lib/assessment-v2-report/view";
-import { goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
+import { v2ReportView, type V2ReportView } from "@/lib/assessment-v2-report/view";
+import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type ClaimChildChoice, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
@@ -25,6 +26,7 @@ type SaveStep =
   | { kind: "parent-name"; account: ReportAccount }
   | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[]; selected: string }
   | { kind: "retry"; account: ReportAccount; options: SaveOptions; children: ClaimChildChoice[] }
+  | { kind: "saved-elsewhere"; name: string }
   | { kind: "family-only" };
 
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
@@ -40,8 +42,27 @@ const regionOptions = (country: RegionCountry) =>
 const possessive = (name: string) => `${name}'s`;
 const comparableName = (name: string) => name.trim().toLowerCase();
 const dateAdded = new Intl.DateTimeFormat("en-CA", { dateStyle: "long" });
-const timeAdded = new Intl.DateTimeFormat("en-CA", { timeStyle: "medium" });
+const timeAdded = new Intl.DateTimeFormat("en-CA", { timeStyle: "short" });
 const childLabel = (child: ClaimChildChoice) => `${child.firstName.trim()}, ${gradeLabel(child.grade)}, added ${dateAdded.format(new Date(child.createdAt))}`;
+
+/**
+ * Each chooser line. Children whose lines read the same, ignoring case (name, grade and day), also show the time added,
+ * then their order of creation when that is the same too (the list comes oldest first). Never an id.
+ */
+export function childChoiceLabels(choices: ClaimChildChoice[]): string[] {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const twins = (labels: string[], i: number) => labels.filter((label) => same(label, labels[i])).length > 1;
+  const base = choices.map(childLabel);
+  const timed = base.map((label, i) => twins(base, i) ? `${label} at ${timeAdded.format(new Date(choices[i].createdAt))}` : label);
+  return timed.map((label, i) => twins(timed, i) ? `${label} (#${timed.slice(0, i + 1).filter((other) => same(other, label)).length})` : label);
+}
+
+/** The child to preselect: the only available child whose trimmed name matches the test's, ignoring case. Never a guess. */
+export function preselectedChild(choices: ClaimChildChoice[], firstName: string): string {
+  const matches = choices.filter((child) => !child.unavailable && comparableName(child.firstName) === comparableName(firstName));
+  if (matches.length === 1) return matches[0].id;
+  return choices.length === 0 ? "new" : "";
+}
 
 /**
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
@@ -62,9 +83,11 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   const [report, setReport] = useState<{ view: V2ReportView | null; fields: ClaimFields } | null>(null);
   const [saveStep, setSaveStep] = useState<SaveStep>({ kind: "sign-in" });
   const [parentName, setParentName] = useState("");
+  const [verified, setVerified] = useState<ReportAccount | null>(null);
 
   const kept = name?.trim() || null;
   const childName = kept ?? typedName.trim();
+  const current = verified ?? account;
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
   if (!attempt.token) return <EndScreen name={kept}><OwnerCard attemptId={attempt.attemptId} name={kept} /></EndScreen>;
 
@@ -80,9 +103,10 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
     const previousChildren = saveStep.kind === "choose-child" || saveStep.kind === "retry" ? saveStep.children : [];
     if (done.error === "parent_name_required") {
       setSaveStep({ kind: "parent-name", account: confirmed });
-    } else if (done.error === "choose_child" && done.children?.length) {
-      const match = done.children.find((child) => !child.unavailable && comparableName(child.firstName) === comparableName(fields.firstName));
-      setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: match?.id ?? "" });
+    } else if (done.error === "choose_child" && done.children) {
+      setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: preselectedChild(done.children, fields.firstName) });
+    } else if (done.error === "saved_for_other_child") {
+      setSaveStep({ kind: "saved-elsewhere", name: done.savedChildName ?? "another child" });
     } else if (done.error === "child_not_found" || done.error === "child_unavailable") {
       const failedChild = options.child && "existingChildId" in options.child ? options.child.existingChildId : null;
       const children = done.children ?? previousChildren.filter((child) => child.id !== failedChild);
@@ -106,20 +130,20 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
     setReportSaved(false);
     setError(null);
     const fields = { firstName: childName, region: { country, subdivision }, goals: all };
-    const result = await previewReport(attempt, fields);
+    const result = await previewReport(attempt, fields.region);
     if (!result.ok) {
       setSaving(false);
-      if (result.error === "already_claimed" && account) {
+      if (result.error === "already_claimed" && current) {
         setReport({ view: null, fields });
-        await claim(fields, account);
+        await claim(fields, current);
         return;
       }
       setReportSaved(result.error === "already_claimed");
       setError(result.message ?? REPORT_READ_FAILED);
       return;
     }
-    setReport({ view: result.body.view, fields });
-    if (account) await claim(fields, account);
+    setReport({ view: v2ReportView({ ...result.body.input, childName }), fields });
+    if (current) await claim(fields, current);
     else setSaving(false);
   };
 
@@ -136,7 +160,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
               saveStep.kind === "sign-in" ? (
                 <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount
                   intro="Enter your email. We will send you a code to save this report."
-                  onVerified={(confirmed) => void claim(report.fields, confirmed)} />
+                  onVerified={(confirmed) => { setVerified(confirmed); void claim(report.fields, confirmed); }} />
               ) : saveStep.kind === "sign-in-again" ? (
                 <button className="pv2-btn" type="button" onClick={() => { setError(null); setSaveStep({ kind: "sign-in" }); }}>Sign in</button>
               ) : saveStep.kind === "parent-name" ? (
@@ -151,6 +175,11 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
                 <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected}
                   onSelect={(selected) => setSaveStep({ ...saveStep, selected })}
                   onSave={(child) => void claim(report.fields, saveStep.account, { child })} />
+              ) : saveStep.kind === "saved-elsewhere" ? (
+                <div className="pv2-parent-form" role="status">
+                  <p>This report was already saved for {saveStep.name}.</p>
+                  <Link className="pv2-btn" href={reportPathOf(attempt.attemptId)}>Open {possessive(saveStep.name)} report →</Link>
+                </div>
               ) : saveStep.kind === "retry" ? (
                 <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, saveStep.options)}>Try again →</button>
               ) : null
@@ -164,27 +193,34 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
 
   if (step === 0) {
     const ready = childName.length > 0;
+    const verify = (confirmed: ReportAccount) => {
+      setVerified(confirmed);
+      if (ready) setStep(1);
+    };
     return (
       <EndScreen name={kept}>
-        <section className="pv2-parent-card" data-part="parent-details">
+        <section className="pv2-parent-card" data-part="parent-details" aria-labelledby={`${id}-send`}>
           <Eyebrow>For parents</Eyebrow>
-          <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); if (ready) setStep(1); }}>
-            <h2 className="pv2-parent-h2">See {kept ? possessive(kept) : "the"} placement report</h2>
-            {!kept && (
-              <div className="pv2-field">
-                <label className="pv2-label" htmlFor={`${id}-name`}>Child&apos;s first name</label>
-                <input id={`${id}-name`} className="pv2-input" type="text" value={typedName} maxLength={FIRST_NAME_MAX} onChange={(e) => setTypedName(e.target.value)} placeholder="First name" autoComplete="off" />
-              </div>
-            )}
-            {account && (
+          <h2 id={`${id}-send`} className="pv2-parent-h2">Where should we send {kept ? possessive(kept) : "your child's"} placement report?</h2>
+          {!kept && (
+            <div className="pv2-field">
+              <label className="pv2-label" htmlFor={`${id}-name`}>Child&apos;s first name</label>
+              <input id={`${id}-name`} className="pv2-input" type="text" value={typedName} maxLength={FIRST_NAME_MAX} onChange={(e) => setTypedName(e.target.value)} placeholder="First name" autoComplete="off" />
+            </div>
+          )}
+          {current ? (
+            <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); if (ready) setStep(1); }}>
               <div className="pv2-field">
                 <label className="pv2-label" htmlFor={`${id}-email`}>Parent email</label>
-                <input id={`${id}-email`} className="pv2-input" type="email" value={account.email} readOnly aria-describedby={`${id}-account`} />
+                <input id={`${id}-email`} className="pv2-input" type="email" value={current.email} readOnly aria-describedby={`${id}-account`} />
                 <p id={`${id}-account`} className="pv2-account-note">We send a copy to your account&apos;s email after saving.</p>
               </div>
-            )}
-            <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Continue →</button>
-          </form>
+              <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Continue →</button>
+            </form>
+          ) : (
+            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount onVerified={verify} focusOnShow={false}
+              intro="Enter your email. We will send you a code. Then answer four questions to see the report." />
+          )}
         </section>
       </EndScreen>
     );
@@ -239,7 +275,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
           <h1 id={`${id}-q`} className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>{goalQuestionText(question.question, childName)}</h1>
           <div className="pv2-cards" role="group" aria-labelledby={`${id}-q`}>
             {question.options.map((o) => (
-              <button key={o.id} type="button" aria-pressed={chosen === o.id} disabled={saving} onClick={() => pick(o.id)}>{o.label}</button>
+              <button key={o.id} type="button" aria-pressed={chosen === o.id} disabled={saving} onClick={() => pick(o.id)}>{goalOptionLabel(o)}</button>
             ))}
           </div>
           {error && (
@@ -260,7 +296,8 @@ function ChildChoiceForm({ id, choices, selected, onSelect, onSave }: {
   id: string; choices: ClaimChildChoice[]; selected: string;
   onSelect: (selected: string) => void; onSave: (child: ReportChildSelection) => void;
 }) {
-  const options = choices.map((child) => ({ ...child, label: childLabel(child) }));
+  const labels = childChoiceLabels(choices);
+  const options = choices.map((child, i) => ({ ...child, label: labels[i] }));
   return (
     <form className="pv2-parent-form" onSubmit={(e) => {
       e.preventDefault();
@@ -271,7 +308,7 @@ function ChildChoiceForm({ id, choices, selected, onSelect, onSave }: {
         {options.map((child) => (
           <label key={child.id}>
             <input type="radio" name={`${id}-child`} checked={selected === child.id} disabled={child.unavailable} onChange={() => onSelect(child.id)} />{" "}
-            {child.label}{options.some((other) => other.id !== child.id && other.label === child.label) && ` at ${timeAdded.format(new Date(child.createdAt))}`}
+            {child.label}
             {child.unavailable && " (being removed)"}
           </label>
         ))}

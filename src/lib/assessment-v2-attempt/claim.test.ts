@@ -217,6 +217,36 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children()).toHaveLength(1);
   });
 
+  // Two tabs: Tab A saved to Kai; stale Tab B then submits Leo, or Add a new child, for the same attempt.
+  it("tells a stale tab which existing child the report was saved for, changing nothing", async () => {
+    const kai = env.addChild(PARENT, " Kai ");
+    const leo = env.addChild(PARENT, "Leo");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    for (const [body, who] of [[{ existingChildId: leo, region: { country: "US", subdivision: "WA" }, goals: GOALS }, {}], [goodBody, { createNewChild: true }]] as const) {
+      expect(await claim(id, token, body, who)).toEqual({ ok: false, code: "saved_for_other_child", status: 409, message: "This report was already saved for Kai.", savedChildName: "Kai" });
+    }
+    const route = await claimAttemptRoute(
+      new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ existingChildId: leo, region: BC, goals: GOALS }) }),
+      id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: PARENT, emailVerified: true }), () => ({ store: env.store, now: () => T0 }),
+    );
+    expect(route.status).toBe(409);
+    expect(await route.json()).toEqual({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai", reportPath: `/account/report/${id}` });
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
+    expect(await claim(id, token, goodBody)).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
+    expect(env.children()).toHaveLength(2);
+    expect(env.children().find((c) => c.id === leo)).toMatchObject({ country: null, learning_goal: null });
+  });
+
+  it("opens the child a retried new-child save created, not a stale-tab notice", async () => {
+    env.addChild(PARENT, "Leo");
+    const { id, token } = env.seed();
+    const first = await claim(id, token, goodBody, { createNewChild: true });
+    const again = await claim(id, token, goodBody, { createNewChild: true });
+    expect(first.ok && again).toMatchObject({ ok: true, alreadyClaimed: true, childId: first.ok ? first.childId : "" });
+    expect(env.children()).toHaveLength(2);
+  });
+
   it("refuses a second parent with the token, saying nothing of the first", async () => {
     const { id, token } = env.seed();
     const first = await claim(id, token, { firstName: "Maya", region: BC, goals: GOALS });
