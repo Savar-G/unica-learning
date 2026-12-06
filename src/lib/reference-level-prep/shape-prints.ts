@@ -124,6 +124,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.literal": "solve for x with other letters given, using an offset, a divisor, or a multiplier with an offset",
   "eq.linear": "solve a linear equation for x",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
+  "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",
   "alg.substitute-exact": "replace the variable with the given value and evaluate the expression exactly",

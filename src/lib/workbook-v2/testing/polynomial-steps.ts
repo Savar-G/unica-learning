@@ -39,7 +39,7 @@ export function derivativeTermStepProblem(text: string) {
 /** Factorization must preserve the coefficients of the expanded quadratic. */
 export function factoringStepProblem(text: string) {
   const [left, right, ...more] = text.split(" = ");
-  const expanded = /^(?:[1-9]\d*)?x\^2(?:[+-][1-9]\d*x)?(?:[+-][1-9]\d*)?$/;
+  const expanded = /^(?:[1-9]\d*)?x\^2(?:[+-](?:[1-9]\d*)?x)?(?:[+-][1-9]\d*)?$/;
   const factors = /^(?:[1-9]\d*)?(?:x|\((?:[1-9]\d*)?x[+-][1-9]\d*\))\((?:[1-9]\d*)?x[+-][1-9]\d*\)$/;
   if (more.length || !expanded.test(left) || !factors.test(right)) return { unread: text };
   const at = (expression: string, x: number) => evaluate(
