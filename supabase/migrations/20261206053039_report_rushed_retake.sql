@@ -2,6 +2,9 @@ alter table public.assessment_v2_attempts
   add column retake_of uuid references public.assessment_v2_attempts(id) on delete cascade,
   add column rushed_seen_at timestamptz;
 
+-- One finished retake per rushed test, not per child (Report v2 spec, "Rushed and retake": "One finished retake per
+-- test"). A later, separate rushed test of the same child is a new test with its own retake; `available` below only
+-- offers a retake on the child's latest finished test, so older tests never regain one.
 -- A finished retake keeps its slot. An expired retake releases it.
 create unique index assessment_v2_one_open_or_finished_retake
   on public.assessment_v2_attempts (retake_of)
@@ -26,7 +29,20 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         select 1 from public.assessment_v2_attempts r where r.child_id = source.child_id
           and r.status = 'in_progress' and r.resume_until >= statement_timestamp() and r.retake_of is distinct from source.id
       ) and not exists (
-        select 1 from public.report_checkout_acceptance c where c.attempt_id = source.id and c.voided_at is null
+        select 1 from public.report_checkout_acceptance c where c.child_id = source.child_id and c.voided_at is null
+      )
+      -- A child who already has a workbook (any generator), a saved card, an open plan start, or a plan that is open by
+      -- the plan gate's rule (free month, paying, or ending until its end date) keeps the result they have.
+      and not exists (select 1 from public.workbooks w where w.child_id = source.child_id)
+      and not exists (select 1 from public.child_bank_state b where b.child_id = source.child_id)
+      and not exists (select 1 from public.card_setups c where c.child_id = source.child_id and c.card_saved_at is not null)
+      and not exists (
+        select 1 from public.plan_starts ps join public.card_setups c on c.id = ps.card_setup_id
+        where c.child_id = source.child_id and ps.state = 'open'
+      )
+      and not exists (
+        select 1 from public.child_plan_states s where s.child_id = source.child_id
+          and (s.kind in ('free_month', 'paying') or (s.kind = 'ending' and s.ends_at > statement_timestamp()))
       )
   )
   from public.assessment_v2_attempts source
