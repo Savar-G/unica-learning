@@ -68,6 +68,9 @@ import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
 import { squareRootRegistration } from "./registrations/root-square";
+import { fractionRootFacts } from "./registrations/root-fraction";
+import { negativeSquareRootFacts } from "./registrations/root-negative-square";
+import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
@@ -127,6 +130,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRegistration,
   pairRegistration,
   squareRootRegistration,
+  fractionRootFacts,
+  negativeSquareRootFacts,
+  decimalRootFacts,
   functionRegistration,
   quadraticRegistration,
   simplifyRootRegistration,

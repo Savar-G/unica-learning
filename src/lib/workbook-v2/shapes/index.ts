@@ -56,6 +56,7 @@ import { reduce, reduceOnce } from "./fraction-reduce";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
+import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
@@ -120,6 +121,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomial,
   equationPair,
   squareRoot,
+  fractionRoot,
+  negativeSquareRoot,
+  decimalRoot,
   functionValues,
   quadratic,
   simplifyRadical,
