@@ -949,6 +949,8 @@ describe("the save screen's child chooser (UNI-345)", () => {
     expect(preselectedChild([kai, child("leo", "Leo", "2026-09-02T12:00:00Z")], " KAI ")).toBe("kai");
     expect(preselectedChild([kai, child("kai-2", "kai", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
     expect(preselectedChild([{ ...kai, unavailable: true }], "Kai")).toBe("");
+    // A same-name child queued for deletion still makes the name ambiguous: the parent chooses explicitly.
+    expect(preselectedChild([{ ...kai, unavailable: true }, child("kai-2", " kai ", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
     expect(preselectedChild([], "Kai")).toBe("new");
   });
 });

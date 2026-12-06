@@ -39,6 +39,14 @@ describe("the read-only report preview", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("refuses any field nested in the region besides the country and the subdivision", async () => {
+    const load = vi.fn();
+    const res = await previewReportRoute(request({ region: { country: "CA", subdivision: "BC", firstName: "Kai" } }), id, opened, load);
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe("Unknown field: region.firstName.");
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("returns the nameless report input by token from the region alone", async () => {
     const load = vi.fn(async () => ({ status: "found" as const, input }));
     const res = await previewReportRoute(request({ region: profile.region }), id, opened, load);

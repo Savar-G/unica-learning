@@ -75,7 +75,7 @@ export interface FakeAttemptsDb {
 }
 
 const ATTEMPT_DEFAULTS = {
-  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
+  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, created_child_on_claim: null, resume_email_count: 0,
 };
 
 /** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
@@ -272,7 +272,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
         if (row.parent_id !== parentId) return { status: "already_claimed" };
         const saved = children.find((c) => c.id === row.child_id);
         const other = args.p_existing_child_id !== null ? args.p_existing_child_id !== row.child_id
-          : args.p_create_new_child && saved && before(saved.created_at, row.completed_at);
+          : args.p_create_new_child && row.created_child_on_claim === false;
         if (other) return { status: "saved_for_other_child", childId: row.child_id, firstName: saved?.first_name };
         return { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only };
       }
@@ -299,7 +299,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
         childId = randomUUID();
         children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, created_at: args.p_now, ...profile });
       }
-      Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly });
+      Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly, created_child_on_claim: selected === null });
       return { status: "claimed", childId, reportOnly };
     },
     assessment_v2_start_owned_attempt(args) {

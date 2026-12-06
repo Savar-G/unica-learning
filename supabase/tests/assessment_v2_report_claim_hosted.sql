@@ -14,6 +14,8 @@ declare
   v_a2 uuid := gen_random_uuid();
   v_a3 uuid := gen_random_uuid();
   v_a4 uuid := gen_random_uuid();
+  v_a5 uuid := gen_random_uuid();
+  v_late_child uuid := gen_random_uuid();
   v_old uuid := gen_random_uuid();
   v_child uuid := gen_random_uuid();
   v_other_child uuid := gen_random_uuid();
@@ -28,6 +30,13 @@ begin
      or has_function_privilege('anon', email_fn, 'execute') or has_function_privilege('authenticated', email_fn, 'execute')
      or not has_function_privilege('service_role', email_fn, 'execute') then
     raise exception 'wrong save report grants';
+  end if;
+  -- The lock protocol: no claim path takes the parent row FOR UPDATE (a child update's fence holds it FOR SHARE).
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('assessment_v2_save_report', 'assessment_v2_claim_attempt', 'assessment_v2_claim_by_link')
+      and (pg_get_functiondef(p.oid) ~* 'from public.parents[^;]*for update'
+        or pg_get_functiondef(p.oid) !~ 'assessment_v2_claim:')) then
+    raise exception 'a claim path locks the parent for update or skips the claim lock';
   end if;
 
   insert into auth.users (id, email, email_confirmed_at) values
@@ -49,7 +58,7 @@ begin
     (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until, completed_at, result)
     select id, md5(id::text) || md5(id::text), 'completed', 4, 1, 'probe', '{}', '[]',
       case when id = v_old then v_now - interval '168 hours' else v_now end, v_now, v_now, '{"status":"probe"}'
-    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_old]) as a(id);
+    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_a5, v_old]) as a(id);
 
   for test in select * from (values
     (v_a1, v_new, v_new_email, 'session_changed'),
@@ -88,6 +97,9 @@ begin
     select 1 from public.children c join public.assessment_v2_attempts a on a.child_id = c.id and a.parent_id = c.parent_id
     where a.id = v_a1 and c.parent_id = v_new and c.first_name = 'Kai' and c.country = 'CA' and c.learning_goal = 'catch_up'
   ) then raise exception 'new family save: %', v_result; end if;
+  if (select created_child_on_claim from public.assessment_v2_attempts where id = v_a1) is not true then
+    raise exception 'first family save must record that it added the child';
+  end if;
 
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
@@ -102,6 +114,9 @@ begin
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'claimed' or v_result->>'childId' is distinct from v_child::text then
     raise exception 'selected child: %', v_result;
+  end if;
+  if (select created_child_on_claim from public.assessment_v2_attempts where id = v_a2) is not false then
+    raise exception 'a save to an existing child must record that it chose one';
   end if;
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
@@ -150,6 +165,23 @@ begin
   v_result := public.assessment_v2_save_report(v_a4, v_family, v_now, 5, null, 'Leo',
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
   if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'new child retry: %', v_result; end if;
+  if (select created_child_on_claim from public.assessment_v2_attempts where id = v_a4) is not true then
+    raise exception 'a new-child save must record that it added the child';
+  end if;
+
+  -- Finish the test, add a child from the dashboard afterwards, save Tab A to that child: a stale Tab B choosing
+  -- Add a new child learns where the report went, though the child is newer than the test.
+  insert into public.children (id, parent_id, first_name, grade, province, created_at)
+    values (v_late_child, v_family, 'Mia', 4, 'BC', v_now + interval '1 minute');
+  v_result := public.assessment_v2_save_report(v_a5, v_family, v_now, 5, v_late_child, null,
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'claimed' then raise exception 'save to a child added after the test: %', v_result; end if;
+  v_result := public.assessment_v2_save_report(v_a5, v_family, v_now, 5, null, 'Mia',
+    'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, true, null);
+  if v_result->>'status' is distinct from 'saved_for_other_child' or (v_result->>'childId')::uuid is distinct from v_late_child
+    or (select count(*) from public.children where parent_id = v_family and first_name = 'Mia') <> 1 then
+    raise exception 'stale new-child tab after a later child: %', v_result;
+  end if;
 
   if public.assessment_v2_report_email(v_a1, v_new) is distinct from v_new_email
     or public.assessment_v2_report_email(v_a1, v_family) is not null

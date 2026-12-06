@@ -57,10 +57,13 @@ export function childChoiceLabels(choices: ClaimChildChoice[]): string[] {
   return timed.map((label, i) => twins(timed, i) ? `${label} (#${timed.slice(0, i + 1).filter((other) => same(other, label)).length})` : label);
 }
 
-/** The child to preselect: the only available child whose trimmed name matches the test's, ignoring case. Never a guess. */
+/**
+ * The child to preselect: the only child whose trimmed name matches the test's, ignoring case, when that child is
+ * available. A same-name child queued for deletion still counts, so the parent then chooses. Never a guess.
+ */
 export function preselectedChild(choices: ClaimChildChoice[], firstName: string): string {
-  const matches = choices.filter((child) => !child.unavailable && comparableName(child.firstName) === comparableName(firstName));
-  if (matches.length === 1) return matches[0].id;
+  const matches = choices.filter((child) => comparableName(child.firstName) === comparableName(firstName));
+  if (matches.length === 1 && !matches[0].unavailable) return matches[0].id;
   return choices.length === 0 ? "new" : "";
 }
 

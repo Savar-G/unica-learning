@@ -231,11 +231,22 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
       id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: PARENT, emailVerified: true }), () => ({ store: env.store, now: () => T0 }),
     );
     expect(route.status).toBe(409);
-    expect(await route.json()).toEqual({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai", reportPath: `/account/report/${id}` });
+    expect(await route.json()).toEqual({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai" });
     expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
     expect(await claim(id, token, goodBody)).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
     expect(env.children()).toHaveLength(2);
     expect(env.children().find((c) => c.id === leo)).toMatchObject({ country: null, learning_goal: null });
+  });
+
+  // Finish the test, add Kai from the dashboard, Tab A saves to Kai, then stale Tab B submits Add a new child.
+  it("tells a stale new-child tab the report went to a child added after the test, by what the save did", async () => {
+    const { id, token } = env.seed();
+    const kai = env.addChild(PARENT, "Kai");
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    expect(await claim(id, token, goodBody, { createNewChild: true })).toEqual({
+      ok: false, code: "saved_for_other_child", status: 409, message: "This report was already saved for Kai.", savedChildName: "Kai",
+    });
+    expect(env.children()).toHaveLength(1);
   });
 
   it("opens the child a retried new-child save created, not a stale-tab notice", async () => {

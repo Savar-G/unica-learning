@@ -19,6 +19,11 @@ export async function previewReportRoute(
   const body = parseJsonBody(raw);
   if (!body.ok) return v2Error(body);
   const extra = Object.keys(body.value).filter((key) => key !== "region");
+  const nested = body.value.region;
+  // Before a claim only the region leaves the device (D-348): a name or anything else nested in it is refused too.
+  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    extra.push(...Object.keys(nested).filter((key) => key !== "country" && key !== "subdivision").map((key) => `region.${key}`));
+  }
   if (extra.length > 0) return v2Json({ error: "bad_request", message: `Unknown field: ${extra.join(", ")}.` }, 400);
   const region = cleanRegion(body.value.region);
   if (!region) return v2Json({ error: "bad_request", message: "Choose Canada or the United States, and the province or state." }, 400);

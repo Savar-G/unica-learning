@@ -64,6 +64,8 @@ const profileColumns = (p: ClaimChildProfile) => ({
 export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = randomUUID }: { uuid?: () => string } = {}): MemoryClaimV2Store {
   const children = new Map<string, MemoryClaimChild>();
   const v2Books = new Set<string>();
+  // assessment_v2_attempts.created_child_on_claim: the attempts whose claim added the child they are saved to.
+  const createdOnClaim = new Map<string, boolean>();
   const dropAttempts = (match: (row: AttemptV2Row) => boolean) => {
     for (const [id, row] of attempts.attempts) if (match(row)) { attempts.attempts.delete(id); attempts.answers.delete(id); }
   };
@@ -85,7 +87,7 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
         if (row.parentId !== parentId || !row.childId) return { status: "already_claimed" };
         const saved = children.get(row.childId);
         const other = "existingChildId" in child ? child.existingChildId !== row.childId
-          : createNewChild && !!saved && !!row.completedAt && Date.parse(saved.created_at) < Date.parse(row.completedAt);
+          : createNewChild && createdOnClaim.get(attemptId) === false;
         if (other && saved) return { status: "saved_for_other_child", childId: row.childId, firstName: saved.first_name };
         return { status: "already_claimed_by_self", childId: row.childId, reportOnly: row.reportOnly };
       }
@@ -106,6 +108,7 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
         children.set(childId, { id: childId, parent_id: parentId, first_name: child.firstName, grade: row.grade, created_at: now, ...profileColumns(profile) });
       }
       attempts.attempts.set(attemptId, { ...row, parentId, childId, claimedAt: now, reportOnly });
+      createdOnClaim.set(attemptId, !("existingChildId" in child));
       return { status: "claimed", childId, reportOnly };
     },
     deleteChild(parentId, childId) {
