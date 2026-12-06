@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
   testAccount: false,
+  rush: { state: null, rushed: false } as { state: { latest: string; openId: string | null; available: boolean; seen: boolean } | null; rushed: boolean },
 }));
 const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
@@ -41,6 +42,7 @@ vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => s
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
 const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
+vi.mock("@/lib/assessment-v2-report/rush-server", async (importOriginal) => ({ ...await importOriginal<object>(), reportRushState: async () => state.rush }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
@@ -87,6 +89,7 @@ beforeEach(() => {
   state.checkout = null;
   state.joined = false;
   state.testAccount = false;
+  state.rush = { state: null, rushed: false };
 });
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
@@ -416,6 +419,24 @@ describe("a v2 attempt id", () => {
     expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID);
     expect(nextActions.mock.calls[0]?.[0].start.cancelled).toBe(true);
     expect(output).toContain(`id="${location.hash.slice(1)}"`);
+  });
+
+  it("plans nothing for a rushed attempt behind the retake card", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    state.report = null;
+    state.rush = { state: { latest: ID, openId: null, available: true, seen: false }, rushed: true };
+    const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
+    const view = v2ReportView({
+      attemptId: ID, childName: "Sam", grade: 4, regionLabel: "British Columbia", completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly: false,
+      result: { rulesVersion: "r", status: "placed", start: { levelId: "l4", topicId: "4-2" }, cutStep: null, rootCauseStatus: "checked", gapTopics: [], levelEvidence: [{ levelId: "l4", state: "not-passed" }], topicStates: [], levels: [], answers: [] },
+      levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding" },
+    });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC", regionKnown: true } });
+    const out = await open();
+    expect(out).toContain("Retake the test");
+    expect(loadV2).toHaveBeenCalledTimes(1);
+    expect(loadV2.mock.calls[0]).toHaveLength(3);
   });
 
   it("names a child with no first name \"your child\" on the card step", async () => {
