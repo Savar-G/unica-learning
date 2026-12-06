@@ -1,3 +1,4 @@
+import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -133,4 +134,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialRemainder,
   signedExpression,
   linearRemainder,
+  reduceSelected,
+  reduceSelectedOnce,
 ]);

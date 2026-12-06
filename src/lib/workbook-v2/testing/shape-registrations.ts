@@ -1,3 +1,5 @@
+import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
+import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -139,4 +141,6 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  reduceSelectedRegistration,
+  reduceSelectedOnceRegistration,
 ];
