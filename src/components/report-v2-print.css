@@ -69,10 +69,8 @@
   .report-v2-brand { margin-block-end: .1in; }
   .report-v2-placement { background: white; }
   .report-v2-placement-halves { padding: .11in .15in; }
-  .report-v2-placement-halves[data-goal="true"] { grid-template-columns: minmax(0, 1fr) .3in minmax(0, 1fr); gap: .12in; }
+  .report-v2-placement-halves[data-goal="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .12in; }
   .report-v2-placement .report-v2-value { font-size: 26pt; }
-  .report-v2-placement-line { font-size: 10pt; }
-  .report-v2-connector { transform: none; color: #333; box-shadow: none; }
   .report-v2-section { overflow: visible; border-color: #aaa; }
   .report-v2-section > h2 { padding: .08in .12in; border-bottom: 1px solid #aaa; background: white; font-size: 10pt; }
   .report-v2-section-body { padding: .07in .12in; }
