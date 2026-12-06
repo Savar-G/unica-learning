@@ -133,6 +133,35 @@ describe("at-grade report view", () => {
     expect(laterQuestion).toBeLessThan(grade12);
   });
 
+  it("places fact rows by their facts line, not by the count right", () => {
+    const input = testData();
+    const lines = [["+", "secure", 9, 10], ["-", "slow", 10, 10], ["×", "slow", 10, 10], ["÷", "not-enough-answers", 1, 1]] as const;
+    const answer = (op: "+" | "-" | "×" | "÷", i: number, correct: boolean) => (
+      { factId: `${op}${i}`, op, a: 2, b: 3, answer: 5, response: correct ? "5" : "4", correct, atMs: i, serverMs: 1, browserMs: 1 }
+    );
+    input.attempt.result.facts = {
+      rulesVersion: "test", seconds: 60, elapsedMs: 60000, endedBy: "clock",
+      operations: lines.map(([op, line, correct, answered]) => ({ op, line, answered, correct, skipped: 0, medianMs: 1000 })),
+      answers: lines.flatMap(([op, , correct, answered]) => Array.from({ length: answered }, (_, i) => answer(op, i, i < correct))),
+    } as never;
+    const view = reportCardView(input);
+    expect(view?.found.strong.map(({ id }) => id)).toEqual(["addition", "6-1"]);
+    expect(view?.found.work.filter(({ id }) => id.length > 3).map(({ id, note }) => [id, note]))
+      .toEqual([["subtraction", null], ["multiplication", "A little slower than adding and subtracting."]]);
+    const summarised = [...(view?.found.strong ?? []), ...(view?.found.work ?? [])].map(({ id }) => id);
+    expect(summarised).not.toContain("division");
+    expect(view?.full.groups.find(({ id }) => id === "facts")?.rows.map(({ id }) => id)).toContain("division");
+  });
+
+  it("names at most two gaps in the cause line", () => {
+    const input = testData();
+    input.attempt.result.gapTopics = ["6-1", "6-2", "6-3"].map((topicId) => (
+      { levelId: "six", topicId, source: "builds-on" as const, explains: { levelId: "six", topicId: "6-4" } }
+    ));
+    expect(reportCardView(input)?.found.cause).toMatch(/^Likely causes: /);
+    expect(reportCardView(input)?.found.cause).not.toContain("found no gaps");
+  });
+
   it("keeps the unverified cause and missing plan wording honest", () => {
     const input = testData();
     input.attempt.result.gapTopics = [];

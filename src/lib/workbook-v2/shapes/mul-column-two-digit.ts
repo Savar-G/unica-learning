@@ -100,7 +100,7 @@ function pool(limits: Limits) {
   return made;
 }
 
-export const mulColumnTwoDigit: Shape<Limits, Question> = {
+export const mulColumnTwoDigit = {
   id: "mul.column-two-digit",
   version: 1,
   answerKind: "whole-number",
@@ -144,4 +144,4 @@ export const mulColumnTwoDigit: Shape<Limits, Question> = {
     ];
   },
   face: ({ a, b }) => ({ kind: "column", top: String(a), sign: "×", bottom: String(b) }),
-};
+} satisfies Shape<Limits, Question>;

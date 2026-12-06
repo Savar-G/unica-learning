@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import raw from "../fixtures/snapshot.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { TEMPLATES, type PageTemplate } from "../layout/templates";
+import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { validateSnapshot } from "./snapshot";
@@ -444,5 +445,52 @@ describe("the word problems of a snapshot", () => {
   it("passes a question of one region that its own region packs fill, and aligns multipleOf slot bounds before checking the formula", () => {
     expect(storyProblems((s) => { question(s, "nickels-to-pennies").regions = ["US"]; })).toBe("");
     expect(storyProblems((s) => { question(s, "half-of-them").slots.count = { min: 5, max: 9, multipleOf: 2 }; })).toBe("");
+  });
+});
+
+it("accepts a smaller mixed-number conversion review before broader practice", () => {
+  const snapshot = copy();
+  const limits = { whole: { min: 1, max: 3 }, wholeAnswer: "never", reduces: "never" };
+  const review = { id: "recall", shape: "frac.to-mixed", items: 2, limits: { ...limits, bottom: { min: 2, max: 4 } } };
+  const practice = { id: "practice", shape: "frac.to-mixed", items: 6, limits: { ...limits, bottom: { min: 2, max: 8 } } };
+  back(snapshot).template = "fractions-1x8";
+  put(back(snapshot), "rows", [review, practice]);
+  expect(validateSnapshot(snapshot)).toMatchObject({ ok: true });
+
+  review.limits.bottom.max = 10;
+  expect(validateSnapshot(snapshot)).toMatchObject({
+    ok: false, problems: [expect.stringContaining('row "practice": this row is easier than the row above it')],
+  });
+});
+
+describe("a back that recaps reducing sums before shared-factor practice", () => {
+  const pairs = [[4, 6], [6, 9], [8, 12], [10, 15]];
+  const base = { bottom: { min: 4, max: 15 }, whole: { min: 1, max: 6 }, common: { min: 2, max: 380 }, left: "fraction", right: "fraction", regroup: "any" };
+  const recap = { id: "recap", shape: "frac.add", items: 2, limits: { ...base, relation: "shared", reduction: "required", pairs } };
+  const practice = (shape: string, reduction: string) => ({ id: "practice", shape, items: 4, limits: { ...base, relation: "shared", reduction, pairs } });
+  const problemsWith = (row: ReturnType<typeof practice>) => {
+    const snapshot = copy();
+    back(snapshot).template = "expressions-wide-1x10";
+    put(back(snapshot), "rows", [structuredClone(recap), row]);
+    const result = validateSnapshot(snapshot);
+    return result.ok ? [] : result.problems;
+  };
+
+  it("keeps the practice as hard as the recap when it asks for a carry or a reduction", () => {
+    expect(problemsWith(practice("frac.add-carry-or-reduce", "any"))).toEqual([]);
+    expect(problemsWith(practice("frac.add", "any"))).toEqual([expect.stringContaining('row "practice": this row is easier than the row above it')]);
+  });
+
+  it("gives every practice question denominators that share a factor and a carry or a reduction, at 32 seeds", () => {
+    const shape = SHAPES.get("frac.add-carry-or-reduce")!;
+    const limits = shape.readLimits(practice("frac.add-carry-or-reduce", "any").limits);
+    if (!limits.ok) throw new Error(limits.problem);
+    for (let seed = 0; seed < 32; seed++) {
+      const { operands: [left, right] } = shape.generate(limits.limits, "shared-" + seed).question as { operands: { top: number; bottom: number }[] };
+      const bottom = lcmOf(left.bottom, right.bottom);
+      const top = left.top * (bottom / left.bottom) + right.top * (bottom / right.bottom);
+      expect(gcdOf(left.bottom, right.bottom)).toBeGreaterThan(1);
+      expect(top > bottom || (top % bottom !== 0 && gcdOf(top, bottom) > 1)).toBe(true);
+    }
   });
 });
