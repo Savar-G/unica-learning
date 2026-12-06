@@ -24,6 +24,13 @@ function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: str
   }
   const [a, b] = [evaluate(node.left, values, lines, fractions), evaluate(node.right, values, lines, fractions)];
   if (!a || !b) return null;
+  if (node.op === "remainder") {
+    if (a.d !== BigInt(1) || b.d !== BigInt(1) || a.n < BigInt(0) || b.n <= BigInt(0)) return null;
+    const quotient = a.n / b.n;
+    const remainder = a.n - quotient * b.n;
+    lines.push(`${a.text} ÷ ${b.text} = ${quotient} R${remainder}`);
+    return { n: remainder, d: BigInt(1), text: String(remainder) };
+  }
   const result: Record<string, [bigint, bigint]> = { "+": [a.n * b.d + b.n * a.d, a.d * b.d], "-": [a.n * b.d - b.n * a.d, a.d * b.d], "×": [a.n * b.n, a.d * b.d], "÷": [a.n * b.d, a.d * b.n] };
   const op = typeof node.op === "string" && Object.hasOwn(result, node.op) ? result[node.op] : null;
   if (!op || op[1] === BigInt(0) || op[0] % op[1] !== BigInt(0) || op[0] / op[1] < BigInt(0)) return null;
