@@ -37,6 +37,7 @@
 --     freeze: make-book reads a child's open level only when it is live, so a retired level would leave that child with
 --     no book (no-live-snapshot). The start write checks 'live' under that lock, so the two never cross. Once the child
 --     passes the level (or the row is gone), the level can be retired.
+-- Use bank_write_level for status changes. A direct UPDATE bank_levels SET status = … from the SQL editor can deadlock with a concurrent bank_freeze_level because they take locks in opposite order. PostgreSQL aborts one transaction, which can be retried.
 
 set local lock_timeout = '5s';
 do $$

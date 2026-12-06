@@ -922,6 +922,26 @@ describe("the paper of an addition or a multiplication in columns", () => {
   });
 });
 
+describe("partial products in columns", () => {
+  const rows = ["47", "×86"];
+  const ones = step("47 × 6 = 282");
+  const tens = step("47 × 80 = 3760");
+  const sum = step("282 + 3760 = 4042", "w2@0 w4@1 w0@2 w4@3");
+  const answer = step("4042");
+
+  it("uses the printed ones and tens and writes the sum", () => {
+    expect(marksProblem([ones, tens, sum, answer], "4042", rows)).toBeNull();
+    expect(marksProblem([tens, ones, sum, answer], "4042", rows)).toMatch(/first product.*ones/);
+    expect(marksProblem([ones, step("47 × 8 = 376"), sum, answer], "4042", rows)).toMatch(/second product.*tens/);
+  });
+
+  it("writes answer digits only after adding the partial products", () => {
+    const [first, ...rest] = sum.marks;
+    expect(marksProblem([{ ...ones, marks: [first] }, tens, { ...sum, marks: rest }, answer], "4042", rows))
+      .toMatch(/only the sum writes digits/);
+  });
+});
+
 describe("closed grammar of worked steps and marks", () => {
   // Base good steps for 247 × 3 = 741:
   //   0: "3 × 7 = 21, write 1, carry 2"           w1@0 c2@1

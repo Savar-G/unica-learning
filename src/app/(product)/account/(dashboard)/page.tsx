@@ -18,7 +18,10 @@ import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from 
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { workbookStore } from "@/lib/workbook-store";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import { AddChild, SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { AddChild } from "@/components/account-add-child";
+import { familyRegion } from "@/lib/child-region";
+import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentChatUsage } from "@/lib/maya-chat-server";
 import { mayaNoticeDueForFamily } from "@/lib/maya-notice-server";
 import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
@@ -57,7 +60,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   if (report) redirect(report);
   const [{ data: parent }, { data: kids }, states, { data: reports }, { data: cards }] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
-    db.from("children").select(`id, created_at, first_name, grade, province, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
+    db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
     parentStartStates(parentUser),
     // Reports (#65), oldest first, each with the time its test finished.
@@ -80,9 +83,11 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, province: familyProvince(children) });
   // Parent home (#301): each child's current workbook (the newest shipped one) and the desk, which needs the PIN.
   // D-293: show only existing gated chat usage and saved notes. Voice follows later.
-  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp] = await Promise.all([
+  // `accountTab`: Parent home's Add child links its note to the Account tab only for a family that tab opens to.
+  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab] = await Promise.all([
     currentWorkbooks(db, children.map((c) => c.id)), pinIsSet(parentUser),
     parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
+    !!dashboard || planManagementAccess(parentUser),
   ]);
   // Parent home shows the newest report for the child in view. After a workbook has shipped, only v2 placement copy applies.
   const homeReports = (reports ?? []).filter(r =>
@@ -139,7 +144,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
       {scansEnabled && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>}
       {cards?.some((c) => c.card_saved_at) && <p><Link className="btn ghost" href="/account/plan">Manage or cancel plan</Link></p>}
       {!parent.time_zone && <SaveTimeZone />}
-      <AddChild province={children.at(-1)?.province ?? "BC"} />
+      <AddChild region={familyRegion(children)} snapshot={crypto.randomUUID()} accountTab={accountTab} />
       <p className="small acct-out">Signed in. <Link href="/account/password">Add or change your password</Link>. <Link href="/account/pin">Set or change your PIN</Link>. <Link href="/account/maya-notice">Maya notice</Link>. <Link href="/account/referrals">Family referrals</Link>. <SignOut /></p>
     </SupportPage>
   );

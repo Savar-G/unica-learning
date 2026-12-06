@@ -10,6 +10,7 @@ import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { testAssets } from "@/lib/workbook-v2/testing/typst";
+import { copyToken } from "./bank-check";
 import { freezeLevel, snapshotName } from "./freeze-level";
 import { approveAll, editSheet, fullLevelDraft, groupsFor, LINKS, LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT, TEST_ROWS, withOwnPrompts, withSentinelNotes } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
@@ -894,6 +895,28 @@ describe("the checks of a freeze", () => {
     expect(await freezeLevel(store, levelOf(draft), { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE })).toEqual({ ok: false, problems: ["The level has 19 topics and a full level has 20."] });
     expect(renderer.drawn.render).toEqual([]);
   });
+
+  it("refuses, before it draws, a working copy other than the one the caller checked, and freezes the checked one", async () => {
+    const store = memoryBankStore();
+    const levelId = levelOf(await importedLevel(store, freshTag()));
+    const checked = copyToken(await store.readLevel(levelId));
+    if (!checked) throw new Error("no level");
+    const rows = await store.readLevel(levelId);
+    const written = await store.writeLevel({ expected: rows.version, level: rows.level!, topics: [{ ...rows.topics[0], title: "A new title" }], sheets: [], questions: [], scenarios: [], regionPacks: [] });
+    expect(written.ok).toBe(true);
+    const renderer = fakeRenderer();
+    expect(await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE, expectedCopy: checked })).toEqual({
+      ok: false, problems: ["The level changed since the page read it, so this freeze would save content that was not checked. Reload the page, run the check again, and then freeze."],
+    });
+    expect(renderer.drawn.render).toEqual([]);
+    expect(await store.readSnapshots(levelId)).toEqual([]);
+
+    const sent: string[] = [];
+    const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, expectedCopy: copyToken(await store.readLevel(levelId))!, onWrite: (hash) => sent.push(hash) });
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    expect(sent).toEqual([frozen.hash]);
+    expect((await store.readSnapshots(levelId)).map((s) => s.content_hash)).toEqual([frozen.hash]);
+  }, 60_000);
 
   it("refuses a reference to a question that the level does not have", async () => {
     const store = memoryBankStore();

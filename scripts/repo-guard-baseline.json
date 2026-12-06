@@ -1,7 +1,7 @@
 {
   "maxLinesDefault": 600,
   "maxLines": {
-    "src/components/account.tsx": 1133,
+    "src/components/account.tsx": 1085,
     "src/components/admin-maya.tsx": 623,
     "src/components/admin-workbook-runs.tsx": 607,
     "src/components/maya-voice-room.ts": 734,
@@ -154,6 +154,7 @@
     "src/ds/basics.tsx": 1,
     "src/ds/blocks.tsx": 2,
     "src/lib/ad-tags.ts": 1,
+    "src/lib/report-wording/wording.test.ts": 1,
     "worker/maya-voice/src/speech-scope.types.ts": 17
   },
   "sprawlTests": [
