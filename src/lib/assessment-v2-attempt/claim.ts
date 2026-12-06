@@ -7,7 +7,7 @@ import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
-import { cleanRegion, legacyProvinceForRegion, type Region } from "./regions";
+import { cleanRegion, regionColumns, type Region } from "./regions";
 import { settleClaimedStart, type AttemptStartDeps } from "./start";
 import { verifyAttemptToken } from "./token";
 import { V2_MAX_GRADE, V2_MIN_GRADE, type AssessmentV2Store } from "./types";
@@ -103,7 +103,7 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   if (isError(body)) return body;
 
   // One atomic step: it checks the attempt again under its lock, so a held attempt changes no child.
-  const profile: ClaimChildProfile = { province: legacyProvinceForRegion(body.region), country: body.region.country, subdivision: body.region.subdivision, goals: body.goals };
+  const profile: ClaimChildProfile = { ...regionColumns(body.region), goals: body.goals };
   const result = await store.claimAttempt({ attemptId: attempt.id, parentId, now, maxChildren: MAX_CHILDREN, child: body.child, profile });
   if (result.status === "claimed" || result.status === "already_claimed_by_self") {
     // A claim again (a retry) reads the decision the first claim made.

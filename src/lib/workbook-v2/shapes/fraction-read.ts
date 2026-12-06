@@ -22,7 +22,7 @@ function exact(top: bigint, bottom: bigint): Exact | null {
  * One printed number: a mixed number (2 3/4, one space), a fraction (3/4), a decimal (0.75) or a whole number, with no
  * zero in front. The fraction slash of print and the minus sign of print read as / and -.
  */
-const TOKEN = /\s*(?:([1-9]\d*) (0|[1-9]\d*)\/([1-9]\d*)|(0|[1-9]\d*)\/([1-9]\d*)|((?:0|[1-9]\d*)(?:\.\d+)?)|([-+×÷()]))/y;
+const TOKEN = /\s*(?:([1-9]\d*) (0|[1-9]\d*)\/([1-9]\d*)|(0|[1-9]\d*)\/([1-9]\d*)|((?:0|[1-9]\d*)(?:\.\d+)?)|((?:[-+×÷()]|\^[23])))/y;
 
 type Token = Exact | string;
 
@@ -46,19 +46,29 @@ function tokens(text: string): Token[] | null {
   return found;
 }
 
-function apply(a: Exact, sign: string, b: Exact): Exact | null {
-  if (sign === "+") return exact(a.top * b.bottom + b.top * a.bottom, a.bottom * b.bottom);
-  if (sign === "-") return exact(a.top * b.bottom - b.top * a.bottom, a.bottom * b.bottom);
-  if (sign === "×") return exact(a.top * b.top, a.bottom * b.bottom);
-  return exact(a.top * b.bottom, a.bottom * b.top);
+const safeInteger = (value: bigint): boolean => Number.isSafeInteger(Number(value));
+
+function result(top: bigint, bottom: bigint, bounded: boolean): Exact | null {
+  return bounded && (!safeInteger(top) || !safeInteger(bottom)) ? null : exact(top, bottom);
+}
+
+function apply(a: Exact, sign: string, b: Exact, bounded: boolean): Exact | null {
+  if (sign === "+" || sign === "-") {
+    const left = a.top * b.bottom;
+    const right = b.top * a.bottom;
+    if (bounded && (!safeInteger(left) || !safeInteger(right))) return null;
+    return result(sign === "+" ? left + right : left - right, a.bottom * b.bottom, bounded);
+  }
+  if (sign === "×") return result(a.top * b.top, a.bottom * b.bottom, bounded);
+  return result(a.top * b.bottom, a.bottom * b.top, bounded);
 }
 
 /**
  * The exact value of a printed expression of numbers, + - × ÷ and round brackets: first what is in brackets and the minus
  * sign in front of a number or a bracket, then × and ÷, then + and -, each from the left. Null for anything else, a sign with nothing on one side, or a division by 0.
  */
-export function valueOf(text: string): Exact | null {
-  const found = tokens(text);
+export function valueOf(text: string, powers = false): Exact | null {
+  const found = tokens(powers ? text.replace(/\) *\(/g, ") × (") : text);
   if (!found || found.length === 0) return null;
   const list: Token[] = found;
   let at = 0;
@@ -70,18 +80,23 @@ export function valueOf(text: string): Exact | null {
       const inside = factor();
       return inside && exact(-inside.top, inside.bottom);
     }
+    let base: Exact | null;
     if (token === "(") {
-      const inside = sum();
-      return inside && list[at++] === ")" ? inside : null;
+      base = sum();
+      if (list[at++] !== ")") return null;
+    } else {
+      base = typeof token === "object" ? token : null;
     }
-    return typeof token === "object" ? token : null;
+    if (!base || !powers || (next() !== "^2" && next() !== "^3")) return base;
+    const exponent = BigInt(list[at++] === "^2" ? 2 : 3);
+    return result(base.top ** exponent, base.bottom ** exponent, true);
   }
   function product(): Exact | null {
     let value = factor();
     while (value && (next() === "×" || next() === "÷")) {
       const sign = list[at++] as string;
       const right = factor();
-      value = right && apply(value, sign, right);
+      value = right && apply(value, sign, right, powers);
     }
     return value;
   }
@@ -90,7 +105,7 @@ export function valueOf(text: string): Exact | null {
     while (value && (next() === "+" || next() === "-")) {
       const sign = list[at++] as string;
       const right = product();
-      value = right && apply(value, sign, right);
+      value = right && apply(value, sign, right, powers);
     }
     return value;
   }

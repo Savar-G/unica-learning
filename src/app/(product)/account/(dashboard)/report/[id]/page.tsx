@@ -17,6 +17,8 @@ import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { V2ReportCard } from "@/components/report-v2";
+import { ChildRegionForm } from "@/components/account-child-region";
+import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
@@ -107,6 +109,9 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
+ * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
+ * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
+ * card step when the report offers Workbook 1 in Canada.
  */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   const admin = adminClient();
@@ -120,7 +125,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       admin ? reportEventKey(admin, parent, id) : null,
     ]);
     const booking = safeBookingUrl(BOOKING_URL);
-    const call = booking && (card || report.view.status === "clear")
+    const call = booking && ((report.regionKnown && card) || report.view.status === "clear")
       ? <a href={key ? `/r/call?key=${key}` : booking} target="_blank" rel="noreferrer">Book a call</a>
       : null;
     next = (card || call) ? <>{card}{call && <p>{call}</p>}</> : null;
@@ -147,8 +152,15 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   );
 }
 
-/** The card step of a v2 report, or nothing when the report offers no Workbook 1 (or no card page for its currency). */
+/**
+ * Ask for a region independently of purchase eligibility. With a known region, checkout
+ * decides whether the report can offer a card step or show an already-saved card.
+ */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+  if (!report.regionKnown) {
+    const name = report.view.childName ?? "your child";
+    return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
+  }
   const admin = adminClient();
   if (!admin) return null;
   const status = await reportCheckoutStatus(admin, parent, report.attemptId).catch(() => null);

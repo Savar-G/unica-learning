@@ -114,8 +114,8 @@ export const PLACEMENT_STATUSES = ["placed", "early-sign", "clear"] as const;
 export type PlacementStatus = (typeof PLACEMENT_STATUSES)[number];
 
 /**
- * checked: step 4 ran to the end. not-checked: the safety net stopped it. not-needed: a Clear, two holes already fill
- * the gap list, or the start topic builds on no tested topic. skipped: the rules turn step 4 off.
+ * checked: step 4 ran to the end. not-checked: the safety net stopped it. not-needed: a Clear, two holes with recorded
+ * wrong answers already fill the gap list, or the start topic builds on no tested topic. skipped: the rules turn step 4 off.
  */
 export type RootCauseStatus = "checked" | "not-checked" | "not-needed" | "skipped";
 
@@ -167,10 +167,19 @@ export interface PlacementResult {
   status: PlacementStatus;
   /** The start topic; null for a Clear. */
   start: TopicRef | null;
+  /**
+   * The level the child works at: the level step 2 settled on, before the boundary and confirm checks moved the start
+   * down, capped at the top level (a Clear candidate pulled back keeps the top level). The start topic's level when the
+   * safety net stopped step 2. Null for a Clear. Absent on a result stored before the engine recorded it.
+   */
+  workingLevel?: string | null;
   /** The step the safety net first stopped; null when it never did. */
   cutStep: 2 | 3 | 4 | null;
   rootCauseStatus: RootCauseStatus;
-  /** At most `maxGapSlots` gap topics below the start: holes first, then builds-on topics, each lowest first. */
+  /**
+   * At most `maxGapSlots` gap topics below the start, each with a recorded wrong answer: holes first, then builds-on
+   * topics, each lowest first.
+   */
   gapTopics: GapTopic[];
   /** One entry per ladder level, lowest first. */
   levelEvidence: LevelEvidence[];

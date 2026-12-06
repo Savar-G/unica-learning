@@ -191,6 +191,7 @@ type NullArgs = KnownArgs<{
   save_curriculum_signoffs: "p_expected_updated_at";
   // A v2 claim names one of the parent's children or a new child's first name, never both.
   assessment_v2_claim_attempt: "p_existing_child_id" | "p_first_name";
+  assessment_v2_commit_start: "p_start_sheet" | "p_snapshot_hash";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
