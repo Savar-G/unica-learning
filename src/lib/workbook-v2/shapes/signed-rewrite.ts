@@ -22,7 +22,7 @@ const wholePrompt = {
 };
 function prompt(q: Question): string {
   return q.mode === "opposite-fraction"
-    ? `-(-${q.magnitude}/${q.denominator})`
+    ? `Opposite of (-${q.magnitude}/${q.denominator})`
     : wholePrompt[q.mode](q.magnitude);
 }
 function answer(q: Question): Answer {
@@ -46,7 +46,7 @@ function list({ magnitude, denominator, mode }: Limits): Question[] {
 }
 
 function readQuestion(text: string): Question | null {
-  const fraction = /^-\(-([1-9]\d?)\/([1-9]\d?)\)$/.exec(text);
+  const fraction = /^Opposite of \(-([1-9]\d?)\/([1-9]\d?)\)$/.exec(text);
   if (fraction) {
     const [magnitude, denominator] = fraction.slice(1).map(Number);
     return within(magnitude, bounds.magnitude) && within(denominator, bounds.denominator) && magnitude < denominator
@@ -77,7 +77,8 @@ export const signedRewrite: Shape<Limits, Question> = {
     if (!text) return null;
     const question = readQuestion(text);
     if (!question) return null;
-    const numeric = question.mode === "position" ? `0 - ${question.magnitude}` : text.replaceAll("+", "");
+    const numeric = question.mode === "position" ? `0 - ${question.magnitude}`
+      : text.replace(/^Opposite of /, "-").replaceAll("+", "");
     const value = valueOf(numeric);
     if (!value) return null;
     const result = simplestOf({ top: value.top < BigInt(0) ? -value.top : value.top, bottom: value.bottom });
