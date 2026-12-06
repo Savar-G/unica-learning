@@ -143,8 +143,10 @@ export interface ShapeRegistration {
   ordered?: {
     asked(limits: Limits): boolean;
     next(rows: Rows, limits: Limits): Rows | null;
-    /** The tested row lengths when an indexed table is much larger than a page. */
-    lengths?(count: number): readonly number[];
+    /** The supported row lengths to exercise for these limits. */
+    lengths?(count: number, limits: Limits): readonly number[];
+    /** The longest legal row under these limits in a generated test book. */
+    capacity?(limits: Limits): number;
   };
   /** Only a shape with swapped forms: the printed swapped form, or null for a question that has none. */
   swapped?(rows: Rows): Rows | null;

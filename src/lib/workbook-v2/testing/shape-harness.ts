@@ -335,7 +335,7 @@ class Harness {
   /** Every run that a row can be, for some lengths. The builder chooses among them. */
   private checkOrderedRow({ limits, json, count }: Space): void {
     const asked = this.reg.ordered?.asked(limits) ?? false;
-    const lengths = this.reg.ordered?.lengths?.(count) ?? [1, Math.min(2, count), Math.ceil(count / 2), count];
+    const lengths = this.reg.ordered?.lengths?.(count, limits) ?? [1, Math.min(2, count), Math.ceil(count / 2), count];
     for (const items of new Set(lengths)) {
       const at = `orderedRuns(${json}, ${items})`;
       const runs = this.shape.orderedRuns?.(limits, items) ?? null;
@@ -492,7 +492,10 @@ class Harness {
     const used = this.wantedSeeds < SEEDS ? largest.slice(0, 2 * Math.max(1, Math.ceil(this.wantedSeeds / 16))) : largest;
     // The templates of some limits are found one time, for the book and for the check that it fills them.
     const fitting = new Map(largest.map((space) => [space, this.templates.filter((t) => this.fit.fitsRow(t, space))] as const));
-    const withTemplates = (space: Space) => ({ limits: space.limits, count: space.count, fitting: fitting.get(space) ?? [] });
+    const withTemplates = (space: Space) => ({
+      limits: space.limits, count: space.count,
+      rowCapacity: this.reg.ordered?.capacity?.(space.limits), fitting: fitting.get(space) ?? [],
+    });
     const { input, limitsOf } = sampleBook(this.shape.id, used.map(withTemplates), this.wantedSeeds);
     const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates);
     if (!plan.ok) return void this.tell("book", plan.problems.slice(0, 3).join(" "));
