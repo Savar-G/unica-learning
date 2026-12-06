@@ -14,6 +14,7 @@ import { fractionSubtract } from "./fraction-subtract";
 import { subtractMixedThenWhole } from "./subtract-mixed-then-whole";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { fractionMultiply } from "./fraction-multiply";
+import { fractionProductMix } from "./fraction-product-mix";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
@@ -184,4 +185,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   reduceSelected,
   reduceSelectedOnce,
   fractionMultiply,
+  fractionProductMix,
 ]);

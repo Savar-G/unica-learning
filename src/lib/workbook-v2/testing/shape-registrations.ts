@@ -15,6 +15,7 @@ import { fracSubMixedThenWholeRegistration } from "./registrations/frac-sub-mixe
 import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
 import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
 import { fracMulRegistration } from "./registrations/frac-mul";
+import { fracMulFractionWholeMixedRegistration } from "./registrations/frac-mul-fraction-whole-mixed";
 import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
@@ -191,4 +192,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceSelectedOnceRegistration,
   fracMulRegistration,
   addWholeThenFractionsRegistration,
+  fracMulFractionWholeMixedRegistration,
 ];

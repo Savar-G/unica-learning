@@ -42,6 +42,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.signed-numerator": "fill in the numerator of a fraction equivalent to a fraction with a negative numerator",
   "frac.reduce-selected": "a stacked proper fraction with a selected greatest common factor, reduced one common prime a step",
   "frac.reduce-selected-once": "a stacked proper fraction with a selected greatest common factor, simplified in one step",
+  "frac.mul-fraction-whole-mixed": "ordered products of stacked fractions, mixed numbers and whole numbers, with cross-cancellation practice",
   "frac.mul": "two ordered whole, proper-fraction or mixed operands multiplied with stacked fractions and answered in simplest form",
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
