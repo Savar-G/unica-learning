@@ -24,6 +24,18 @@ export function polynomialStepProblem(text: string) {
   return null;
 }
 
+/** The power rule for one written term, including the zero from a constant. */
+export function derivativeTermStepProblem(text: string) {
+  const found = /^d\/dx\((-?)([1-9])?(x(?:\^([2-6]))?)?\) = (.+)$/.exec(text);
+  if (!found || (!found[2] && !found[3])) return { unread: text };
+  const [, sign, coefficient, variable, exponent, actual] = found;
+  const power = variable ? Number(exponent ?? 1) : 0;
+  const magnitude = Number(coefficient ?? 1) * power;
+  const variableAfter = power > 2 ? `x^${power - 1}` : power === 2 ? "x" : "";
+  const expected = power === 0 ? "0" : sign + (magnitude === 1 && variableAfter ? "" : magnitude) + variableAfter;
+  return actual === expected ? null : { wrong: text };
+}
+
 /** Factorization must preserve the coefficients of the expanded quadratic. */
 export function factoringStepProblem(text: string) {
   const [left, right, ...more] = text.split(" = ");
@@ -150,6 +162,30 @@ export function integerFactorStepProblem(text: string) {
     const [a, b] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => `(${letter === letters[0] ? x : y})`)));
     if (!a || !b) return { unread: text };
     if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
+
+/** Both sides are signed monomials after division. Evaluating at 1 gives
+ * the coefficient. Tripling each letter separately determines its power. */
+export function quotientStepProblem(text: string) {
+  const [left, right, extra] = text.split(" = ");
+  if (!left || !right || extra !== undefined) return { unread: text };
+  const monomial = "-?(?:[1-9]\\d*(?:/[1-9]\\d*)?)?(?:[a-z](?:\\^[2-8])?)*";
+  const division = new RegExp(`^(${monomial}) ÷ \\((${monomial})\\)$`);
+  const parts = division.exec(left);
+  if (!parts?.[1] || !parts[2] || !new RegExp(`^${monomial}$`).test(right)) return { unread: text };
+  const letters = [...new Set(text.match(/[a-z]/g))];
+  const assigned = (term: string, varied: string) => term.replace(/([a-z])(?:\^([2-8]))?/g,
+    (_, letter: string, exponent: string | undefined) => "×" + (letter === varied ? 3 ** Number(exponent ?? 1) : 1))
+    .replace(/^(-?)×/, (_, sign: string) => sign + "1×");
+  for (const varied of ["", ...letters]) {
+    const numerator = assigned(parts[1], varied);
+    const divisor = assigned(parts[2], varied);
+    const divided = evaluate(`(${numerator}) ÷ (${divisor})`);
+    const simplified = evaluate(assigned(right, varied));
+    if (!divided || !simplified) return { unread: text };
+    if (!same(divided, simplified)) return { wrong: text };
   }
   return null;
 }
