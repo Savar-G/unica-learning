@@ -41,13 +41,22 @@ $$;
 
 create function public.claim_report_v2_results_email(p_attempt uuid, p_parent uuid, p_child uuid)
 returns timestamptz
-language sql security definer set search_path = ''
+language plpgsql security definer set search_path = ''
 as $$
+declare
+  claimed_at timestamptz;
+begin
+  -- The attempt write fences also need the parent lock. Take it before updating.
+  perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
+  if not found then return null; end if;
+
   update public.assessment_v2_attempts a
-    set results_email_claimed_at = statement_timestamp(), results_email_attempts = a.results_email_attempts + 1
+    set results_email_claimed_at = clock_timestamp(), results_email_attempts = a.results_email_attempts + 1
     where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child
-      and public.report_v2_results_email_is_due(a, statement_timestamp())
-    returning a.results_email_claimed_at;
+      and public.report_v2_results_email_is_due(a, clock_timestamp())
+    returning a.results_email_claimed_at into claimed_at;
+  return claimed_at;
+end;
 $$;
 
 create function public.admit_report_v2_results_email(
@@ -59,10 +68,11 @@ as $$
 declare
   available jsonb;
 begin
+  perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
+  if not found then return 'denied'; end if;
+
   if p_retake_available is not null then
     -- Checkout acceptance takes the family, completed attempt, child, then checkout lock.
-    perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
-    if not found then return 'denied'; end if;
     perform 1 from public.assessment_v2_attempts a
       where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
         and a.results_email_claimed_at = p_claimed_at and a.results_email_started_at is null and a.results_email_id is null
@@ -91,20 +101,22 @@ create function public.settle_report_v2_results_email(
   p_attempt uuid, p_parent uuid, p_child uuid, p_claimed_at timestamptz, p_email_id text default null
 )
 returns boolean
-language sql security definer set search_path = ''
+language plpgsql security definer set search_path = ''
 as $$
-  with settled as (
-    update public.assessment_v2_attempts a
-      set results_email_claimed_at = case when p_email_id is null then null else a.results_email_claimed_at end,
-          results_email_started_at = case when p_email_id is null then null else a.results_email_started_at end,
-          results_email_retry_at = case when p_email_id is null then statement_timestamp() + interval '10 minutes' else null end,
-          results_email_id = p_email_id
-      where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
-        and a.results_email_claimed_at = p_claimed_at and a.results_email_id is null
-        and (p_email_id is null or a.results_email_started_at is not null)
-      returning a.id
-  )
-  select exists (select 1 from settled);
+begin
+  perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
+  if not found then return false; end if;
+
+  update public.assessment_v2_attempts a
+    set results_email_claimed_at = case when p_email_id is null then null else a.results_email_claimed_at end,
+        results_email_started_at = case when p_email_id is null then null else a.results_email_started_at end,
+        results_email_retry_at = case when p_email_id is null then clock_timestamp() + interval '10 minutes' else null end,
+        results_email_id = p_email_id
+    where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
+      and a.results_email_claimed_at = p_claimed_at and a.results_email_id is null
+      and (p_email_id is null or a.results_email_started_at is not null);
+  return found;
+end;
 $$;
 
 revoke all on function public.report_v2_results_email_is_due(public.assessment_v2_attempts, timestamptz)

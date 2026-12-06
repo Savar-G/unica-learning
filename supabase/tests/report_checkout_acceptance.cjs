@@ -289,13 +289,25 @@ async function run() {
 
   await db.query(migration("20261206053039_report_rushed_retake.sql"));
   await db.query(migration("20261206054531_report_v2_results_email.sql"));
-  const claimEmail = (f) => read("select claim_report_v2_results_email($1,$2,$3)::text as value", [f.attempt, f.parent, f.child]);
+  const claimEmail = (f, client = db) =>
+    read("select claim_report_v2_results_email($1,$2,$3)::text as value", [f.attempt, f.parent, f.child], client);
   const admitEmail = (f, stamp, available, client = db) =>
     read("select admit_report_v2_results_email($1,$2,$3,$4,$5) as value", [f.attempt, f.parent, f.child, stamp, available], client);
   const retakeAvailable = (f) => read("select (report_retake_status($1,$2)->>'available')::boolean as value", [f.parent, f.attempt]);
 
   const writerPid = await read("select pg_backend_pid() as value");
   const admissionPid = await read("select pg_backend_pid() as value", [], other);
+  const waitForWriter = async (lockType) => {
+    for (let tries = 0; tries < 100; tries++) {
+      const blocked = await read(`select $1::int = any(pg_blocking_pids($2))
+        and ($3::text is null or exists (
+          select 1 from pg_locks where pid = $2 and not granted and locktype = $3
+        )) as value`, [writerPid, admissionPid, lockType]);
+      if (blocked) return;
+      await wait(10);
+    }
+    assert.fail("the second transaction must wait for the writer");
+  };
   const raceAdmission = async (f, write, lockType = null) => {
     const stamp = await claimEmail(f);
     assert(stamp);
@@ -305,15 +317,7 @@ async function run() {
     try {
       await write();
       pending = admitEmail(f, stamp, true, other);
-      let blocked = false;
-      for (let tries = 0; tries < 100 && !blocked; tries++) {
-        blocked = await read(`select $1::int = any(pg_blocking_pids($2))
-          and ($3::text is null or exists (
-            select 1 from pg_locks where pid = $2 and not granted and locktype = $3
-          )) as value`, [writerPid, admissionPid, lockType]);
-        if (!blocked) await wait(10);
-      }
-      assert.equal(blocked, true, "email admission must wait for the report change");
+      await waitForWriter(lockType);
     } finally {
       await db.query("commit");
     }
@@ -353,6 +357,44 @@ async function run() {
     { checkoutRace: changed, retakeRace: changed, due: [batch[4].attempt], deletedClaim: null });
   assert(await claimEmail(batch[4]));
   console.log("PASS email admission rechecks after checkout and retake commits, and four child deletions cannot hide a fifth result");
+
+  for (const [name, file] of [
+    ["assert_family_writable", "20261011_add_family_deletion.sql"],
+    ["child_delete_row_child", "20261105_child_delete.sql"],
+    ["fence_family_write", "20261127041000_workbook_v2_publish_perf.sql"],
+    ["fence_child_delete_write", "20261127041000_workbook_v2_publish_perf.sql"],
+  ]) {
+    const definition = migration(file).match(new RegExp(`create (?:or replace )?function public[.]${name}[(][\\s\\S]*?[$][$];`))?.[0];
+    assert(definition, name);
+    await db.query(definition);
+  }
+  for (const name of ["fence_family_write", "fence_child_delete_write"]) {
+    await db.query(`create trigger ${name} before insert or update on public.assessment_v2_attempts for each row execute function public.${name}()`);
+  }
+
+  const recipient = await family();
+  const duringParentWrite = async (write) => {
+    await db.query("begin");
+    let pending;
+    try {
+      await db.query("select id from parents where id = $1 for update", [recipient.parent]);
+      pending = write();
+      await waitForWriter(null);
+      await db.query("select id from assessment_v2_attempts where id = $1 for update nowait", [recipient.attempt]);
+    } finally {
+      await db.query("rollback");
+    }
+    return pending;
+  };
+  const stamp = await duringParentWrite(() => claimEmail(recipient, other));
+  assert(stamp);
+  assert.equal(await duringParentWrite(() => admitEmail(recipient, stamp, null, other)), "admitted");
+  assert.equal(await duringParentWrite(() => read(
+    "select settle_report_v2_results_email($1,$2,$3,$4,$5) as value",
+    [recipient.attempt, recipient.parent, recipient.child, stamp, "fixture-message"], other,
+  )), true);
+  assert.equal(await read("select results_email_id as value from assessment_v2_attempts where id = $1", [recipient.attempt]), "fixture-message");
+  console.log("PASS email claim, admission and settlement all wait for the parent before taking the attempt");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {
