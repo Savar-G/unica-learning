@@ -38,6 +38,7 @@ import { lcmPair } from "./lcm-pair";
 import { divFact } from "./div-fact";
 import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
+import { divMentalBracket } from "./div-mental-bracket";
 import { divTwoDigit } from "./div-two-digit";
 import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
@@ -90,6 +91,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   divFact,
   divRemainder,
   divLong,
+  divMentalBracket,
   divTwoDigit,
   fractionDivide,
   placeValue,

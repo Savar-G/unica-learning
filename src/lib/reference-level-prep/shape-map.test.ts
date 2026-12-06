@@ -38,7 +38,8 @@ describe("buildShapeMap", () => {
     ["a multiplier of one in columns", arith("mul", 43, 1), "vertical", "capability_gap", null],
     ["a division fact", arith("div", 35, 5), "horizontal", "mapped", "div.fact"],
     ["a quotient of two digits on one line", arith("div", 96, 4), "horizontal", "mapped", "div.long"],
-    ["a mental-steps bracket division (no work area)", arith("div", 76, 4), "bracket", "capability_gap", null],
+    ["a mental-steps bracket division (no work area)", arith("div", 76, 4), "bracket", "mapped", "div.mental-bracket"],
+    ["a mental-steps bracket division with a remainder", arith("div", 77, 4), "bracket", "mapped", "div.mental-bracket"],
     [
       "a bracket division with written work area",
       arith("div", 76, 4),
@@ -119,6 +120,8 @@ describe("buildShapeMap", () => {
   it("reports face mismatches and why each shape refused", () => {
     expect(one(arith("mul", 1001, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
     expect(one(arith("div", 76, 4), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
+    expect(one(arith("mul", 41, 2)).reason).toMatch(/mul\.column solves these numbers, but its face is column, while the reference prints on one line/);
+    expect(one(arith("div", 240, 20), "bracket").reason).toMatch(/written subtraction work lines, while the reference uses mental steps/);
     expect(one({ kind: "chain", terms: [24, 30, 36, null, null, null] }, "horizontal").reason).toMatch(/sequence face prints vertically down the page/);
     expect(one(arith("mul", 12345, 2), "vertical").reason).toMatch(/mul\.column prints a first number of 2 to 4 digits times 2 to 9/);
     expect(one(arith("mul", 12345, 2), "vertical").tried).toEqual([{ shape: "mul.column", result: "refuses" }, { shape: "fact.mul", result: "refuses" }]);

@@ -25,6 +25,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "div.remainder": "a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines)",
   "div.two-digit-bracket": "a dividend divided by a two-digit divisor in a bracket, with room to work and an optional remainder box",
   "div.long": "a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines)",
+  "div.mental-bracket": "a dividend of 12 to 999 divided by 2 to 9 in a bracket with no written work lines",
   "place.value": "the digit of each place of a number of 2 to 4 digits",
   "figure.bar": "a bar model of 2 to 6 equal groups with a total to find",
   "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
@@ -128,7 +129,7 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
     if (nums.length !== 2) return [];
     const blanks = parts === 2 ? "□R□" : "□";
     const rows = form === "bracket" ? [blanks, `${b})${a}`] : [`${a}÷${b}=${blanks}`];
-    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket"] : ["div.fact", "div.remainder", "div.long"];
+    const order = form === "bracket" ? ["div.fact", "div.long", "div.remainder", "div.two-digit-bracket", "div.mental-bracket"] : ["div.fact", "div.remainder", "div.long"];
     return order.map((shape) => ({ shape, rows }));
   }
   const columnShape = op === "mul" && b >= 10
