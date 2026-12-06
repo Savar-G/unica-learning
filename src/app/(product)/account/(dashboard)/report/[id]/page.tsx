@@ -25,6 +25,7 @@ import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
+import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
@@ -137,8 +138,13 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   let redesignedCard: ReportCardView | undefined;
   if (v2.status === "found" && !words?.gate) {
     const { report } = v2;
+    const checkoutStatus = admin && report.regionKnown ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null;
+    const prefetched = checkoutStatus && !report.card && opensCardPage(report.purchase)
+      ? v2CardDetails(db, parent, report.childId) : null;
+    // The checkout decision can leave this read unused.
+    void prefetched?.catch(() => undefined);
     const [checkout, key] = await Promise.all([
-      admin && report.regionKnown ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null,
+      checkoutStatus,
       admin ? reportEventKey(admin, parent, id) : null,
     ]);
     const booking = safeBookingUrl(BOOKING_URL);
@@ -156,7 +162,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       };
     }
     const card = !redesignedCard || !report.regionKnown
-      ? await v2CardStep(db, parent, report, ctx, checkout)
+      ? await v2CardStep(db, parent, report, ctx, checkout, prefetched)
       : null;
     const call = booking && ((report.regionKnown && card) || report.view.status === "clear")
       ? <a href={callHref} target="_blank" rel="noreferrer">Book a call</a>
@@ -195,18 +201,23 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
 async function v2CardStep(
   db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report,
   ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }, status: Awaited<ReturnType<typeof reportCheckoutStatus>> | null,
+  prefetched: ReturnType<typeof v2CardDetails> | null,
 ) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
   if (!status || (status.status !== "eligible" && status.status !== "saved")) return null;
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const [start, offer] = await (prefetched ?? v2CardDetails(db, parent, report.childId));
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
     src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+}
+
+function v2CardDetails(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, childId: string) {
+  return Promise.all([nextStepStart(db, childId), loadFamilyPlanOffer(parent, childId)]);
 }
 
 /**
