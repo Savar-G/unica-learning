@@ -1,6 +1,7 @@
 import { fracAddRegistration } from "./registrations/frac-add";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { fracSubRegistration } from "./registrations/frac-sub";
+import { fracSubLargestDenominatorLastRegistration } from "./registrations/frac-sub-largest-denominator-last";
 import { reduceSelectedRegistration } from "./registrations/frac-reduce-selected";
 import { reduceSelectedOnceRegistration } from "./registrations/frac-reduce-selected-once";
 import { fracMulRegistration } from "./registrations/frac-mul";
@@ -156,6 +157,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fracAddRegistration,
   mulColumnTwoDigitRegistration,
   fracSubRegistration,
+  fracSubLargestDenominatorLastRegistration,
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
