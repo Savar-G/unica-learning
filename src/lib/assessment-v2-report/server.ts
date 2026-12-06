@@ -198,21 +198,33 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned } };
 }
 
+/**
+ * The stores of one report load. `plan: false` leaves out the planning store, so nothing is planned or stored: the
+ * report page uses it behind the rushed retake card, where the attempt may still be retaken.
+ */
+export function v2ReportDeps(
+  admin: SupabaseClient<Database>, parentId: string, attemptId: string, card?: V2ReportDeps["card"], options: { plan?: boolean } = {},
+): V2ReportDeps {
+  const bankStore = supabaseBankStore(admin);
+  return {
+    attemptStore: supabaseAssessmentV2Store(admin),
+    bankStore,
+    ...(options.plan !== false && { planningStore: supabaseReportPlanningStore(admin, bankStore) }),
+    readTopicTitles: supabaseTopicTitles(admin),
+    childReader: supabaseV2ChildReader(admin),
+    parentId,
+    attemptId,
+    card,
+  };
+}
+
 /** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */
-export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string, card?: V2ReportDeps["card"]): Promise<V2ReportLoad> {
+export async function loadV2ReportView(
+  admin: SupabaseClient<Database> | null, parentId: string, attemptId: string, card?: V2ReportDeps["card"], options: { plan?: boolean } = {},
+): Promise<V2ReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
-    const bankStore = supabaseBankStore(admin);
-    return await buildV2ReportFromStore({
-      attemptStore: supabaseAssessmentV2Store(admin),
-      bankStore,
-      planningStore: supabaseReportPlanningStore(admin, bankStore),
-      readTopicTitles: supabaseTopicTitles(admin),
-      childReader: supabaseV2ChildReader(admin),
-      parentId,
-      attemptId,
-      card,
-    });
+    return await buildV2ReportFromStore(v2ReportDeps(admin, parentId, attemptId, card, options));
   } catch (error) {
     console.error("[v2 report] could not be read:", error instanceof Error ? error.message : String(error));
     return { status: "unavailable" };

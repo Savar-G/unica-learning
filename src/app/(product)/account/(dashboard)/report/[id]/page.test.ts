@@ -436,7 +436,7 @@ describe("a v2 attempt id", () => {
     const out = await open();
     expect(out).toContain("Retake the test");
     expect(loadV2).toHaveBeenCalledTimes(1);
-    expect(loadV2.mock.calls[0]).toHaveLength(3);
+    expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID, undefined, { plan: false });
   });
 
   it("names a child with no first name \"your child\" on the card step", async () => {

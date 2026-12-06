@@ -126,8 +126,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   // Behind the rushed card nothing is planned or stored: the attempt may be retaken, so its report plan waits.
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
-  const v2 = rush?.unavailable ? { status: "unavailable" as const } : redesigned && !gated && !ctx.asked && !ctx.cancelled
-    ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
+  const v2 = rush?.unavailable ? { status: "unavailable" as const }
+    : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : redesigned && !ctx.asked && !ctx.cancelled ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
