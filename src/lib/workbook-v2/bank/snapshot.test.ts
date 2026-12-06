@@ -219,6 +219,20 @@ describe("rows never get easier down a side", () => {
   ])("%s", (_name, change, problems) => {
     expect(problemsAfter(change)).toEqual(problems);
   });
+
+  it("checks fit on a side that keeps authored row order", () => {
+    expect(problemsAfter((s) => {
+      front(s).rows.reverse();
+      put(front(s), "rowOrder", "authored");
+      put(front(s).rows[0], "items", 5);
+    })).toEqual(['Sheet "column-multiplication-1", front side: 9 questions do not fit the template "columns-2x4", which has 8 places.']);
+  });
+
+  it("rejects an unrecognized row order", () => {
+    expect(problemsAfter((s) => put(front(s), "rowOrder", true))).toEqual([
+      'Sheet "column-multiplication-1", front side: rowOrder must be "authored".',
+    ]);
+  });
 });
 
 describe("the questions of a side fit its template", () => {
