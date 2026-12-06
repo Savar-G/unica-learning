@@ -1,9 +1,9 @@
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { fillWording as fill, fixedWording as word, topicNames, type TopicName } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
-import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel } from "./path";
+import { reportGradeLabel, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
 import type { V2ReportInput } from "./view";
 
@@ -22,6 +22,32 @@ interface ReportCardInput {
 
 export function schoolGradeLabel(grade: number, subdivision: string | null): string {
   return subdivision === "QC" && grade >= 7 && grade <= 11 ? `Secondary ${grade - 6}` : reportGradeLabel(String(grade));
+}
+
+function roadSteps(steps: ReportPath["steps"]) {
+  const stretches = steps.flatMap((step) => {
+    const stretches: { name: string; grade: string | null; size: number }[] = [];
+    for (const topic of step.topics) {
+      const parts = topicCodeParts(topic.code);
+      const grade = parts ? reportGradeLabel(parts.levelName) : null;
+      const stretch = stretches.at(-1);
+      if (stretch && stretch.grade === grade) stretch.size++;
+      else stretches.push({ grade, name: stretches.length === 0 ? step.name : topic.title, size: 1 });
+    }
+    return stretches;
+  });
+  // Splitting a mixed-grade step can add a fourth stretch. Combine neighbours in the same grade first.
+  while (stretches.length > 3) {
+    const adjacent = stretches.findIndex((stretch, index) => stretch.grade === stretches[index + 1]?.grade);
+    const first = stretches[adjacent];
+    const next = stretches[adjacent + 1];
+    if (!first || !next) break;
+    first.size += next.size;
+    stretches.splice(adjacent + 1, 1);
+  }
+  return stretches.map(({ name, grade, size }) => ({
+    name, grade, size, label: grade ? fill("reach.stepMeta", { W: grade, topics: size }) : fill("reach.topicCount", { topics: size }),
+  }));
 }
 
 /** The at-grade slice. Other placements keep their current report until they have a view of their own. */
@@ -88,9 +114,7 @@ export function reportCardView(input: ReportCardInput) {
     reach: {
       title: fill("reach.title", { child }),
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
-      steps: path.steps.map(({ name, topics }) => ({
-        name, size: topics.length, label: fill("reach.stepMeta", { W, topics: topics.length }),
-      })),
+      steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
       schoolGrade: fill("reach.schoolGrade", { child }),
       aheadOfSchool: word("reach.aheadOfSchool"),
@@ -132,7 +156,10 @@ export function reportCardView(input: ReportCardInput) {
           rows: findings.full.filter((row) => row.levelId === levelId),
         })),
       ].filter(({ rows }) => rows.length > 0),
-      laterTitle: fill("full.later", { W }),
+      laterGroups: levels.flatMap(({ levelId, levelName }) => {
+        const rows = findings.later.get(levelId);
+        return rows?.length ? [{ id: levelId, title: fill("full.later", { W: reportGradeLabel(levelName) }), rows }] : [];
+      }),
       laterNote: fill("full.laterNote", { child }),
     },
     question: {
