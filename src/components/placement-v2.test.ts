@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resume-client";
@@ -8,7 +8,7 @@ import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
 import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
-import { FACTS_READ_BACKOFF_MS } from "./placement-v2-facts";
+import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,6 +106,9 @@ const factsCalls = () => calls.filter((c) => c.url.startsWith(FACTS_URL));
 const resume = (opening: ResumeOpening, phone = false) => render({ mode: "resume", phone, opening });
 const activeBox = () => host.querySelector(".pv2-box.is-on")?.getAttribute("aria-label");
 const alertShown = () => host.querySelector('[role="alert"]')?.textContent ?? null;
+const liveButtons = () => buttons().filter((b) => !b.disabled).map((b) => b.textContent);
+const offline = () => Promise.reject(new TypeError("offline"));
+const delayed = (ms: number, response: () => Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(response()), ms));
 
 /** A new test through Start and Rules to the warm-up. */
 async function startWarmup({ phone = false, name = "Asha" } = {}) {
@@ -360,7 +363,7 @@ describe("the facts warm-up", () => {
     expect(alertShown()).toBeNull();
     await tick(1);
     expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
-    expect(alertShown()).toBe("We couldn't confirm your answer. Try again.");
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
     expect(buttons().filter((button) => !button.disabled).map((button) => button.textContent)).toEqual(["Try again →"]);
     await tick(45_000);
     expect(factsCalls()).toHaveLength(4);
@@ -379,7 +382,7 @@ describe("the facts warm-up", () => {
     await tick(20_000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST"]);
     expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
-    expect(alertShown()).toBe("We couldn't confirm your answer. Try again.");
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
     await click("Try again →");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
@@ -460,7 +463,7 @@ describe("the facts warm-up", () => {
     await click(/Submit/);
     await tick(200);
     expect(text()).toContain("Warm-up done.");
-    expect(text()).toContain("We couldn't confirm your last answer.");
+    expect(text()).toContain("We couldn't check if your last answer was saved.");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
   });
 
@@ -509,10 +512,10 @@ describe("the facts warm-up", () => {
     expect(factsCalls()).toHaveLength(2);
     await tick(1);
     expect(factsCalls()).toHaveLength(3);
-    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again.");
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     await tick(120_000);
     expect(factsCalls()).toHaveLength(3);
-    expect(buttons().map((button) => button.textContent)).toEqual(["Try again →"]);
+    expect(buttons().map((button) => button.textContent)).toEqual(["Try again →", "Go to Question 1 →"]);
     await click("Try again →");
     expect(factsCalls()).toHaveLength(4);
     expect(prompt()).toBe("Warm-up done.");
@@ -532,7 +535,7 @@ describe("the facts warm-up", () => {
     await tick(1000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
-    expect(text()).toContain("We couldn't confirm your last answer.");
+    expect(text()).toContain("We couldn't check if your last answer was saved.");
     expect(text()).not.toContain("Try again");
   });
 
@@ -544,7 +547,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await click(/Submit/);
-    expect(alertShown()).toContain("confirm your answer");
+    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again.");
     await tick(1000);
     await tick(FACTS_READ_BACKOFF_MS);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET", "GET"]);
@@ -552,7 +555,7 @@ describe("the facts warm-up", () => {
     expect(text()).toContain("Finishing the warm-up");
     await tick(1);
     expect(prompt()).toBe("Warm-up done.");
-    expect(text()).not.toMatch(/confirm your|wasn't saved|Try again/);
+    expect(text()).not.toMatch(/check if|wasn't saved|Try again/);
   });
 
   it("keeps End warm-up available when a read shows the dropped end was not applied", async () => {
@@ -566,31 +569,161 @@ describe("the facts warm-up", () => {
     await press("8");
     await click("End warm-up");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
-    expect(alertShown()).toBe("The warm-up didn't end. Press End warm-up to try again.");
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended.");
     expect(fact()?.textContent).toBe("2 + 6 =8");
     expect(enabledPadButtons()).toContain(submit());
+    expect(liveButtons()).toContain("End warm-up");
     await click("End warm-up");
     expect(factsCalls().at(-1)).toMatchObject({ method: "POST", url: `${FACTS_URL}/end` });
     expect(prompt()).toBe("Warm-up done.");
     expect(alertShown()).toBeNull();
   });
 
-  it("shows the End warm-up notice and button when the recovery read arrives just after cutoff", async () => {
+  it.each([
+    ["the stop", () => json({ ...stoppedFacts, endedBy: "early", elapsedMs: FACTS_LIMIT - 950 }), "Warm-up done."],
+    ["no reply", hang, "We couldn't check if the warm-up ended. Try again, or go to Question 1."],
+  ])("never says End failed when its reply is lost near cutoff and a later read finds %s", async (_, after, shown) => {
+    let endedOnServer = false;
     factsReplies.push(
       () => json(runningFacts(0, FACTS_LIMIT - 1000)),
-      () => Promise.reject(new TypeError("offline")),
-      () => new Promise<Response>((resolve) => setTimeout(() => resolve(json(runningFacts(0, FACTS_LIMIT - 100))), 200)),
-      () => json(stoppedFacts),
+      () => {
+        setTimeout(() => { endedOnServer = true; }, 50);
+        return offline();
+      },
+      () => delayed(200, () => json(runningFacts(0, FACTS_LIMIT - 100))),
+      after,
     );
     await startWarmup();
     await tick(900);
     await click("End warm-up");
     await tick(200);
-    expect(fact()).toBeNull();
-    expect(alertShown()).toBe("The warm-up didn't end. Press End warm-up to try again.");
-    await click("End warm-up");
-    expect(factsCalls().at(-1)).toMatchObject({ method: "POST", url: `${FACTS_URL}/end` });
+    expect(endedOnServer).toBe(true);
+    expect(alertShown()).toBeNull();
+    expect(text()).toContain("Finishing the warm-up");
+    expect(liveButtons()).toEqual([]);
+    await tick(FACTS_READ_BACKOFF_MS);
+    if (after === hang) await tick(FACTS_RECOVERY_LIMIT_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    expect(text()).toContain(shown);
+    expect(text()).not.toMatch(/didn't end|Press End/);
+    // Every button shown can be pressed.
+    expect(buttons().every((button) => !button.disabled)).toBe(true);
+  });
+
+  it("offers Question 1 when the facts route stays busy at cutoff, and a reload keeps it", async () => {
+    const busy = () => json({ error: "busy" }, 503);
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 1000)), busy, busy, busy, busy);
+    await startWarmup();
+    await tick(1000);
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    await click("Try again →");
+    await tick(FACTS_READ_BACKOFF_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET", "GET", "GET", "GET"]);
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    await click("Go to Question 1 →");
+    expect(prompt()).toBe("Question 1");
+    expect(factsCalls()).toHaveLength(5);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await resume({ kind: "tab", attemptId: ID });
+    expect(prompt()).toBe("Question 1");
+    expect(factsCalls()).toHaveLength(5);
+  });
+
+  it("shares one 20-second budget between a near-cutoff submit and the stop check after it", async () => {
+    factsReplies.push(
+      () => delayed(19_500, () => json(runningFacts())),
+      offline,
+      () => delayed(19_900, () => json(runningFacts(1, 100_000))),
+      hang,
+    );
+    await startWarmup();
+    await tick(19_500);
+    await tick(99_500);
+    await press("8");
+    await click(/Submit/);
+    const submittedAt = performance.now();
+    await tick(19_900);
+    expect(text()).toContain("Finishing the warm-up");
+    expect(liveButtons()).toEqual([]);
+    await tick(599);
+    expect(liveButtons()).toEqual([]);
+    expect(factsCalls()[2].signal).toBe(factsCalls()[1].signal);
+    expect(factsCalls()[2].signal?.aborted).toBe(true);
+    // The stop check comes at its time with the submit's spent budget: no fresh 20 seconds, so no read is sent.
+    await tick(1);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(performance.now() - submittedAt).toBe(20_500);
+    expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
+    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+  });
+
+  it("checks an answer whose reply comes after the pad closed instead of offering to send it again", async () => {
+    factsReplies.push(
+      () => delayed(500, () => json(runningFacts(0, FACTS_LIMIT - 2000))),
+      offline,
+      () => delayed(200, () => json(runningFacts(0, FACTS_LIMIT - 100))),
+      () => json(stoppedFacts),
+    );
+    await startWarmup();
+    await tick(500);
+    await press("8");
+    await tick(1400);
+    await click(/Submit/);
+    await tick(200);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(alertShown()).toBeNull();
+    expect(text()).toContain("Finishing the warm-up");
+    expect(liveButtons()).toEqual([]);
+    await tick(400);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
+    expect(text()).toContain("We couldn't check if your last answer was saved.");
+  });
+
+  it("sends no request and changes nothing after the screen closes", async () => {
+    factsReplies.push(() => json(runningFacts()), offline, () => json({ error: "busy" }, 503), hang);
+    await startWarmup();
+    await press("8");
+    await click(/Submit/);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await tick(FACTS_READ_BACKOFF_MS);
+    await tick(FACTS_RECOVERY_LIMIT_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
+    expect(factsCalls().at(-1)?.signal?.aborted).toBe(true);
+  });
+
+  it("keeps the opening request alive through StrictMode's second ref attach", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    factsReplies.push(() => delayed(100, () => json(runningFacts(1, 51_000))));
+    const props: PlacementTestProps = { mode: "resume", phone: false, opening: { kind: "test", attemptId: ID, token: TOKEN, view: asking(1) } };
+    await act(async () => root.render(createElement(StrictMode, null, createElement(PlacementTestV2, props))));
+    expect(factsCalls()).toHaveLength(1);
+    expect(factsCalls()[0].signal?.aborted).toBe(false);
+    await tick(100);
+    expect(fact()?.textContent).toBe("3 × 7 =");
+    expect(enabledPadButtons()).toContain(button("9"));
+  });
+
+  it("never starts the warm-up clock after the child leaves a resumed attempt", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    const error = vi.spyOn(console, "error");
+    factsReplies.push(() => delayed(1000, () => json({ status: "not_started", seconds: 120 })), () => json(runningFacts()));
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(1) });
+    expect(factsCalls().map(({ method }) => method)).toEqual(["GET"]);
+    const signal = factsCalls()[0].signal;
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    expect(signal?.aborted).toBe(true);
+    await tick(1000);
+    await tick(FACTS_RECOVERY_LIMIT_MS);
+    expect(factsCalls().map(({ method }) => method)).toEqual(["GET"]);
+    expect(text()).toBe("");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("reloads into the current fact and remaining time from GET with this tab's attempt token", async () => {
