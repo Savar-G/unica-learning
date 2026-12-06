@@ -44,6 +44,7 @@ import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { parabolaCoefficient } from "./parabola-coefficient";
+import { parabolaVertexFormValues } from "./parabola-vertex-form-values";
 import { lineSlope, lineEquation } from "./line-through-points";
 import { lineModel, verticalLine } from "./line-models";
 import { lineGrid } from "./line-grid";
@@ -173,6 +174,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   parabolaVertex,
   parabolaFeature,
   parabolaCoefficient,
+  parabolaVertexFormValues,
   vertexForm,
   pointSlope,
   lineIntercept,
