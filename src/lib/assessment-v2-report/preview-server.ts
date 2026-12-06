@@ -49,8 +49,8 @@ async function currentPreview(db: DB, parentId: string, attemptId: string): Prom
     attemptId, parentId, childId, result, pins: attempt.ladderVersions,
     topicTitles: {}, schoolGrade: attempt.grade, postal: child.postal,
   };
-  const { alreadyEnrolled, committed } = await store.state(input);
-  if (alreadyEnrolled) return null;
+  const { enrolment, committed } = await store.state(input);
+  if (enrolment !== "none") return null;
 
   const levelId = committed?.levelId ?? result.start.levelId;
   const live = (await bank.readLevels()).find(({ id }) => id === levelId);
