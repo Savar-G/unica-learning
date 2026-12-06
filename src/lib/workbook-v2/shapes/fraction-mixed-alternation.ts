@@ -92,6 +92,7 @@ export const fractionMixedAlternation: Shape<Limits, Question> = {
     const pool = table(limits);
     return pool.at(pick(seed, pool.count));
   },
+  alwaysOrdered: true,
   orderedRuns(limits, items) {
     if (!Number.isSafeInteger(items) || items <= 0) return [];
     const { questions } = table(limits);

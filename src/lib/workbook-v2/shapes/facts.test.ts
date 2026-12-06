@@ -1,6 +1,7 @@
 // What the harness (testing/shape-harness.ts) does not say of the small shapes: which question a seed picks, and which part
 // of a table a row in order takes.
 import { describe, expect, it } from "vitest";
+import { chooseQuestions } from "../build/row-questions";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { isInside, type Limits, type Rows } from "../testing/shape-registration";
@@ -49,11 +50,22 @@ describe("multiplication in adjacent factor-of-ten pairs", () => {
   const shape = SHAPES.get("mul.line-ten-pairs");
   const limits = { a: { min: 27, max: 28 }, base: { min: 3, max: 4 } };
 
-  it("offers disjoint runs which keep the two questions of each pair together", () => {
+  it("offers every pair-aligned run without splitting a pair", () => {
     expect(shape?.orderedRuns?.(limits, 4)).toEqual([
       [{ a: 27, b: 3 }, { a: 27, b: 30 }, { a: 27, b: 4 }, { a: 27, b: 40 }],
+      [{ a: 27, b: 4 }, { a: 27, b: 40 }, { a: 28, b: 3 }, { a: 28, b: 30 }],
       [{ a: 28, b: 3 }, { a: 28, b: 30 }, { a: 28, b: 4 }, { a: 28, b: 40 }],
     ]);
+  });
+
+  it("uses a later run to leave a required pair on the other side", () => {
+    if (!shape) throw new Error("Missing factor-of-ten shape");
+    const a = { min: 27, max: 27 };
+    const front = { id: "front", shape, limits: { a, base: { min: 2, max: 4 } }, items: 4, seedOf: () => "front" };
+    const back = { id: "back", shape, limits: { a, base: { min: 2, max: 2 } }, items: 2, seedOf: () => "back" };
+    const chosen = chooseQuestions([[front], [back]]);
+    expect(chosen.get(front)).toEqual([{ a: 27, b: 3 }, { a: 27, b: 30 }, { a: 27, b: 4 }, { a: 27, b: 40 }]);
+    expect(chosen.get(back)).toEqual([{ a: 27, b: 2 }, { a: 27, b: 20 }]);
   });
 
   it("refuses a row that would leave a pair unfinished", () => {

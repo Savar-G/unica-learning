@@ -32,7 +32,7 @@ export const mulLineTenPairs: Shape<Limits, Question> = {
     if (!Number.isSafeInteger(items) || items < 2 || items % 2 !== 0) return [];
     const questions = list(limits);
     const runs: Question[][] = [];
-    for (let start = 0; start + items <= questions.length; start += items) {
+    for (let start = 0; start + items <= questions.length; start += 2) {
       runs.push(questions.slice(start, start + items));
     }
     return runs;
