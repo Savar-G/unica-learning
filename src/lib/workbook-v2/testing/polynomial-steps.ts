@@ -24,6 +24,18 @@ export function polynomialStepProblem(text: string) {
   return null;
 }
 
+/** The power rule for one written term, including the zero from a constant. */
+export function derivativeTermStepProblem(text: string) {
+  const found = /^d\/dx\((-?)([1-9])?(x(?:\^([2-6]))?)?\) = (.+)$/.exec(text);
+  if (!found || (!found[2] && !found[3])) return { unread: text };
+  const [, sign, coefficient, variable, exponent, actual] = found;
+  const power = variable ? Number(exponent ?? 1) : 0;
+  const magnitude = Number(coefficient ?? 1) * power;
+  const variableAfter = power > 2 ? `x^${power - 1}` : power === 2 ? "x" : "";
+  const expected = power === 0 ? "0" : sign + (magnitude === 1 && variableAfter ? "" : magnitude) + variableAfter;
+  return actual === expected ? null : { wrong: text };
+}
+
 /** Factorization must preserve the coefficients of the expanded quadratic. */
 export function factoringStepProblem(text: string) {
   const [left, right, ...more] = text.split(" = ");

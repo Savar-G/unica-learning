@@ -86,6 +86,7 @@ import { linearIntegralRegistration } from "./registrations/integral-linear-defi
 import { quotientLimitRegistration } from "./registrations/limit-quotient-substitution";
 import { logarithmDomainRegistration } from "./registrations/log-domain";
 import { logarithmPowersRegistration } from "./registrations/log-evaluate";
+import { polynomialDerivativeRegistration } from "./registrations/derivative-polynomial";
 import { squareRootRegistration } from "./registrations/root-square";
 import { fractionRootFacts } from "./registrations/root-fraction";
 import { negativeSquareRootFacts } from "./registrations/root-negative-square";
@@ -237,4 +238,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   quotientLimitRegistration,
   logarithmDomainRegistration,
   logarithmPowersRegistration,
+  polynomialDerivativeRegistration,
 ];

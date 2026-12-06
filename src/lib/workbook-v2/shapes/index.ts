@@ -76,6 +76,7 @@ import { linearIntegral } from "./linear-integral";
 import { quotientLimit } from "./quotient-limit";
 import { logarithmDomain } from "./logarithm-domain";
 import { logarithmPowers } from "./logarithm-powers";
+import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
@@ -227,4 +228,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   quotientLimit,
   logarithmDomain,
   logarithmPowers,
+  polynomialDerivative,
 ]);

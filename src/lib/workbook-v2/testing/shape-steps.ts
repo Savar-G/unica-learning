@@ -7,6 +7,7 @@ import { canonicalJson } from "../hash";
 import { divisionProblem } from "./division-steps";
 import {
   commonBracketStepProblem,
+  derivativeTermStepProblem,
   factoringStepProblem,
   identityStepProblem,
   integerFactorStepProblem,
@@ -44,6 +45,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "polynomial-substitution-factors": substitutionFactoringStepProblem,
   "integer-quadratic-factors": integerFactorStepProblem,
   "polynomial-quotients": quotientStepProblem,
+  "polynomial-derivative": derivativeTermStepProblem,
 };
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
@@ -63,6 +65,14 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return exponent && steps.length === 2 && steps.every(step => step.marks.length === 0)
       && steps[0].text === `${argument} = ${base}^(${exponent})` && steps[1].text === exponent
       ? null : "rewrite the argument as the matching power of the logarithm base";
+  }
+  if (working === "polynomial-derivative") {
+    const terms = rows[0].replaceAll("−", "-").replaceAll(" ", "").replace(BLANK, "").replace(/=$/, "")
+      .match(/[+-]?[^+-]+/g) ?? [];
+    const lines = steps.slice(0, -1);
+    return lines.length === terms.length && steps.every(step => step.marks.length === 0)
+      && lines.every((step, i) => step.text.startsWith(`d/dx(${terms[i].replace(/^\+/, "")}) = `))
+      ? null : "differentiate every printed term in order";
   }
   if (working === "line-equation" || working === "point-slope") {
     const problem = "the slope and intercept must give the written equation";
