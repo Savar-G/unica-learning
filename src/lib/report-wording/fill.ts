@@ -7,6 +7,7 @@
 // deployment; the marker anywhere else (a topic name not flagged, a plain string) is always refused. A level line is
 // hidden ("mismatch") when its level, work grade and school grade disagree (Level N with Grade N; the Calc lines only
 // for a Calc level; behind, at and ahead by the school grade, which CHECK_SLOTS asks for where the line does not print it).
+// The goal lines require a higher goal grade, and the Clear line requires the test's highest work grade.
 import { sentenceProblems, type SentencePiece } from "./copy-rules";
 import { exemptFromRule, gradeNumber, placeholderKind, renderSlot, SLOT_TYPES, type SlotName, type SlotNamesIn, type SlotValue } from "./slots";
 import { WORDING, type WordingKey } from "./table";
@@ -38,15 +39,18 @@ export const CHECK_SLOTS = {
 } as const satisfies Partial<Record<WordingKey, readonly SlotName[]>>;
 
 type CheckSlotsOf<K extends WordingKey> = K extends keyof typeof CHECK_SLOTS ? (typeof CHECK_SLOTS)[K][number] : never;
-type SlotNamesOf<K extends WordingKey> = SlotNamesIn<(typeof WORDING)[K]["text"]> | CheckSlotsOf<K>;
+type PrintedSlotsOf<K extends WordingKey> = SlotNamesIn<(typeof WORDING)[K]["text"]>;
+type PrintedSlots<K extends WordingKey> = { readonly [N in PrintedSlotsOf<K>]?: SlotValue<N> | null };
 
 /**
- * The slots of one entry, typed from its template (and its CHECK_SLOTS). A key with no slots takes no field at all
- * (`{}`), so a stray field is a compile error there too.
+ * The slots of one entry. The validation-only keys in CHECK_SLOTS must be present. A key with no slots takes no
+ * fields, so a stray field is a compile error there too.
  */
-export type SlotsOf<K extends WordingKey> = [SlotNamesOf<K>] extends [never]
+export type SlotsOf<K extends WordingKey> = [PrintedSlotsOf<K> | CheckSlotsOf<K>] extends [never]
   ? { readonly [field: string]: never }
-  : { readonly [N in SlotNamesOf<K>]?: SlotValue<N> | null };
+  : [CheckSlotsOf<K>] extends [never]
+    ? PrintedSlots<K>
+    : PrintedSlots<K> & { readonly [N in CheckSlotsOf<K>]: SlotValue<N> | null };
 
 /**
  * The arguments of `fillWording`: one tuple per key, so the slots always belong to the key given. A key whose type is
@@ -81,9 +85,15 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
 /**
  * Whether the level, the work grade and the school grade agree with the sentence (values already of their types):
  * Level N with Grade N; the Calc lines only for a Calc level; behind: the school grade above [W]; at: equal; ahead: one
- * below; k grades ahead: exactly [k] below.
+ * below; k grades ahead: exactly [k] below. Goals must be above the work grade. Clear requires Calc 2 or Grade 12.
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
+  if (key === "where.clearLine") return values.W === "Calc 2" || values.W === "Grade 12";
+  if (key === "where.goalMonths" || key === "where.goalPace") {
+    const work = gradeNumber(String(values.W));
+    const goal = gradeNumber(String(values.G));
+    return work !== null && goal !== null && goal > work;
+  }
   const level = String(values.level ?? "");
   if (CALC_LEVEL_KEYS.has(key)) return level.startsWith("Calc ");
   if (!NUMBERED_LEVEL_KEYS.has(key)) return true;

@@ -3,7 +3,8 @@
 // Numbers are counts, never shares, so no slot can print a percentage. The only date slot is the test date.
 // Grades come in three types: the grade of the work ("Grade 6", "Calc 1"; Level N is Grade N in every region), the
 // child's school grade in the region's words ("Grade 7", "Secondary 3"; never Calc), and the goal, which is either.
-import { isSeamPlaceholder, PLACEHOLDER_PREFIX, type TopicName } from "./topic-names";
+import { hasPlaceholderMarker, isSeamPlaceholder, type TopicName } from "./topic-names";
+import { stripInvisible } from "./visible-text";
 
 /** The one way the topic-name seam writes a placeholder: "[Placeholder topic name: Level 6, topic 4]". */
 const PLACEHOLDER_LABEL = /^\[Placeholder topic name: [^[\]{}]+\]$/;
@@ -76,19 +77,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 /** A template's own slot ("[child]") or a raw token ("{topic}", "{{ name }}"): a value holding one was never filled. */
 const RAW_TOKEN = /[{}]|\[[A-Za-z]+\]/;
-/**
- * Characters that print nothing: spaces of every kind, format characters (zero-width space and joiners, word joiner,
- * soft hyphen, direction marks, byte order mark), combining marks on their own, and the blank Hangul and Braille fillers.
- */
-const INVISIBLE = /[\p{White_Space}\p{Cf}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]/gu;
-/** The characters of `v` that print something. */
-const visible = (v: string) => v.replace(INVISIBLE, "");
-/**
- * One line of words: something visible (not only spaces or zero-width characters), no line break, tab or other control
- * character, and no unfilled token, also when invisible characters split it ("[chi\u200Bld]").
- */
-const isLine = (v: unknown, max: number): v is string =>
-  typeof v === "string" && visible(v) !== "" && v.trim().length <= max && !/[\u0000-\u001f\u007f-\u009f]/.test(v) && !RAW_TOKEN.test(v) && !RAW_TOKEN.test(v.replace(/\p{Cf}/gu, ""));
+const LINE_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** One visible line without control characters or unfilled tokens. */
+function isLine(value: unknown, max: number): value is string {
+  if (typeof value !== "string" || value.trim().length > max || LINE_CONTROL.test(value)) return false;
+  const visible = stripInvisible(value);
+  return visible !== "" && !RAW_TOKEN.test(visible);
+}
 const isTopic = (v: unknown): v is TopicName => typeof v === "object" && v !== null && (v as TopicName).kind === "topic-name" && isLine((v as TopicName).label, 120);
 /** An array with no holes: `Array(1)` has a length but no value, and `every` would skip it. */
 const isDense = (v: unknown): v is readonly unknown[] => Array.isArray(v) && Array.from({ length: v.length }, (_, i) => Object.hasOwn(v, i)).every(Boolean);
@@ -98,6 +93,8 @@ const SCHOOL_GRADE = /^(Kindergarten|Grade (?:[1-9]|1[0-2])|Secondary [1-5])$/;
 const LEVEL = /^(Level (?:[1-9]|1[0-2])|Calc [12])$/;
 /** The characters an address may hold as written: no space, quote, angle bracket, square bracket or brace. */
 const LINK_CHARS = /^[A-Za-z0-9\-._~:/?#@!$&'()*+,;=%]+$/;
+const IPV4 = /^\d+(?:\.\d+){3}$/;
+const MAX_LINK_DECODES = 4;
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /**
@@ -107,14 +104,29 @@ const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
  */
 function isLink(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 300 || !LINK_CHARS.test(value)) return false;
-  let decoded: string;
-  try { decoded = decodeURIComponent(value); } catch { return false; }
-  if (RAW_TOKEN.test(decoded) || decoded.includes(PLACEHOLDER_PREFIX) || /[\u0000-\u001f\u007f-\u009f]/.test(decoded)) return false;
   const printed = value.startsWith("unicalearning.com/");
   if (!printed && !value.startsWith("https://")) return false;
-  let url: URL;
-  try { url = new URL(printed ? `https://${value}` : value); } catch { return false; }
-  return url.protocol === "https:" && url.username === "" && url.password === "" && url.port === "" && HOST.test(url.hostname) && (!printed || url.hostname === "unicalearning.com");
+  const address = printed ? `https://${value}` : value;
+  const authority = address.slice("https://".length).split(/[/?#]/, 1)[0];
+
+  try {
+    const url = new URL(address);
+    // The parser removes empty credentials and the default HTTPS port. Compare with the authority as written.
+    if (authority !== url.host || url.port !== "" || !HOST.test(url.hostname) || IPV4.test(url.hostname)) return false;
+
+    let decoded = value;
+    for (let pass = 0; pass <= MAX_LINK_DECODES; pass++) {
+      if (LINE_CONTROL.test(decoded) || RAW_TOKEN.test(stripInvisible(decoded)) || hasPlaceholderMarker(decoded)) return false;
+      // A later pass may see a literal percent sign from a valid %25 on the first pass.
+      const encoded = pass === 0 ? decoded : decoded.replace(/%(?![0-9a-f]{2})/gi, "%25");
+      const next = decodeURIComponent(encoded);
+      if (next === decoded) return true;
+      decoded = next;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /**
@@ -215,9 +227,9 @@ export function exemptFromRule(name: SlotName, ruleId: string, words: string): b
  */
 export function placeholderKind(value: unknown): "none" | "flagged" | "forged" {
   const one = (v: unknown): "none" | "flagged" | "forged" => {
-    if (typeof v === "string") return v.includes(PLACEHOLDER_PREFIX) ? "forged" : "none";
+    if (typeof v === "string") return hasPlaceholderMarker(v) ? "forged" : "none";
     if (!isTopic(v)) return "none";
-    const marked = v.label.includes(PLACEHOLDER_PREFIX);
+    const marked = hasPlaceholderMarker(v.label);
     // Only the seam's own value is a placeholder: a copy or an object written to look like one is forged.
     if (v.placeholder === true) return isSeamPlaceholder(v) && PLACEHOLDER_LABEL.test(v.label) ? "flagged" : "forged";
     return marked ? "forged" : "none";

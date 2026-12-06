@@ -298,7 +298,7 @@ const SAMPLE: Record<keyof typeof SLOT_TYPES, unknown> = {
   G: "Grade 7", next: "Grade 7", afterS: "Secondary 2", L: "Grade 5", months: 3, steps: 3, topics: 7, n: 4, i: 2, N: 20, r: 3, a: 4, count: 3, k: 2,
   by: [8, 9], wrote: "2/10", start: topic("6-4"), strength: topic("7-2"), gaps: [topic("5-9"), topic("6-4")], weak: [topic("6-4")], planLink: "unicalearning.com/p/k7", callLink: "https://unicalearning.com/r/call?key=k7",
 };
-const CALC_SAMPLE = { ...SAMPLE, child: "Ava", region: "British Columbia", level: "Calc 1", W: "Calc 1", S: "Grade 12", G: "Calc 1", next: "Calc 2", afterS: "Grade 12", months: 1, steps: 1, topics: 1, r: 0, a: 1, i: 1, N: 1, n: 1, by: [7], gaps: [topic("7-2")] };
+const CALC_SAMPLE = { ...SAMPLE, child: "Ava", region: "British Columbia", level: "Calc 1", W: "Calc 1", S: "Grade 12", G: "Calc 2", next: "Calc 2", afterS: "Grade 12", months: 1, steps: 1, topics: 1, r: 0, a: 1, i: 1, N: 1, n: 1, by: [7], gaps: [topic("7-2")] };
 
 describe("fillWording", () => {
   it("fills every slot and keeps a topic name lower case mid-sentence", () => {
@@ -526,7 +526,9 @@ describe("every template, filled", () => {
   };
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (name, sample) => {
     for (const key of WORDING_KEYS) {
-      const values = name === "a level" && FITTING_S[key] ? { ...sample, S: FITTING_S[key] } : sample;
+      const values = key === "where.clearLine" ? { ...sample, W: name === "Calc" ? "Calc 2" : "Grade 12" }
+        : name === "a level" && FITTING_S[key] ? { ...sample, S: FITTING_S[key] }
+          : sample;
       const { events, onMissing } = collect();
       const text = fillAny(key, values, { onMissing });
       expect([key, events]).toEqual([key, NOT_FOR[name].includes(key) ? [{ event: "report_text_missing", key, reason: "mismatch" }] : []]);
@@ -761,12 +763,36 @@ describe("round 5 checks", () => {
     expect(JSON.stringify(events)).not.toContain("Test");
   });
 
+  it.each([
+    ["where.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 6" }],
+    ["where.goalMonths", { months: 3, child: "Sam", W: "Grade 6", G: "Grade 3" }],
+    ["where.goalPace", { child: "Sam", W: "Grade 6", G: "Grade 3" }],
+    ["where.goalPace", { child: "Sam", W: "Grade 12", G: "Kindergarten" }],
+    ["where.goalPace", { child: "Sam", W: "Calc 2", G: "Calc 1" }],
+  ] as const)("requires a goal above the work grade for %s with %j", (key, slots) => {
+    const { events, onMissing } = collect();
+    expect(fillAny(key, slots, { onMissing })).toBeNull();
+    expect(events).toEqual([{ event: "report_text_missing", key, reason: "mismatch" }]);
+  });
+
+  it("only prints the Clear line for Grade 12 or Calc 2 work", () => {
+    const { events, onMissing } = collect();
+    expect(fillWording("where.clearLine", { child: "Sam", W: "Grade 3" }, { onMissing })).toBeNull();
+    expect(events).toEqual([{ event: "report_text_missing", key: "where.clearLine", reason: "mismatch" }]);
+    expect(fillWording("where.clearLine", { child: "Sam", W: "Grade 12" })).toBe("Sam passed the test's highest level (Grade 12 work).");
+    expect(fillWording("where.clearLine", { child: "Sam", W: "Calc 2" })).toBe("Sam passed the test's highest level (Calc 2 work).");
+  });
+
   it("needs the school grade for the at and ahead lines, though they do not print it", () => {
     const { events, onMissing } = collect();
-    expect(fillAny("where.at", { level: "Level 6", W: "Grade 6", child: "Test" }, { onMissing })).toBeNull();
+    // @ts-expect-error The school grade is required even when the line omits it.
+    expect(fillWording("where.at", { level: "Level 6", W: "Grade 6", child: "Test" }, { onMissing })).toBeNull();
+    expect(fillAny("where.ahead", { level: "Level 6", W: "Grade 6", child: "Test" }, { onMissing })).toBeNull();
+    expect(fillAny("where.aheadMore", { level: "Level 6", W: "Grade 6", child: "Test", k: 2 }, { onMissing })).toBeNull();
     expect(fillAny("where.ahead", { level: "Level 6", W: "Grade 6", child: "Test", S: "Calc 1" }, { onMissing })).toBeNull();
-    expect(events.map((e) => [e.slot, e.reason])).toEqual([["S", "no-value"], ["S", "bad-value"]]);
-    expectTypeOf<SlotsOf<"where.at">>().toEqualTypeOf<{ readonly level?: string | null; readonly W?: string | null; readonly child?: string | null; readonly S?: string | null }>();
+    expect(events.map((e) => [e.slot, e.reason])).toEqual([["S", "no-value"], ["S", "no-value"], ["S", "no-value"], ["S", "bad-value"]]);
+    expectTypeOf<Pick<SlotsOf<"where.ahead">, "S">>().toEqualTypeOf<{ readonly S: string | null }>();
+    expectTypeOf<Pick<SlotsOf<"where.aheadMore">, "S">>().toEqualTypeOf<{ readonly S: string | null }>();
   });
 
   it("compares grades in the region's words", () => {
@@ -798,7 +824,32 @@ describe("round 5 checks", () => {
       .toBe("Want to go over the results? Book a free call with our founders: https://calendly.com/contact-unicalearning/15min?utm_source=report&key=k7");
   });
 
-  it.each(["Review on 12.05", "Review on 5.12", "Review on 12.05.", "Due 1.25"])("refuses the dotted short date %j outside what the child wrote", (text) => {
+  it.each([
+    "https://:@calendly.com/x", "https://@calendly.com/x", "https://calendly.com:443/x",
+    "https://CALENDLY.com/x", "https://1.2.3.4/x", "https://0x01020304/x", "https://[2001:db8::1]/x",
+  ])("refuses an IP host or rewritten link authority in %s", (callLink) => {
+    const { events, onMissing } = collect();
+    expect(fillWording("email.callLine", { callLink }, { onMissing })).toBeNull();
+    expect(events).toEqual([{ event: "report_text_missing", key: "email.callLine", slot: "callLink", reason: "bad-value" }]);
+  });
+
+  it.each([
+    "https://calendly.com/x?n=%5Bchi%E2%80%8Bld%5D",
+    "https://calendly.com/%255Bchild%255D",
+    "https://calendly.com/%5Bplaceholder%20topic%20name%5D",
+    "https://calendly.com/%255Bchild%255D?n=25%25",
+  ])("refuses a hidden token in %s", (callLink) => {
+    const { events, onMissing } = collect();
+    expect(fillWording("email.callLine", { callLink }, { onMissing })).toBeNull();
+    expect(events).toEqual([{ event: "report_text_missing", key: "email.callLine", slot: "callLink", reason: "bad-value" }]);
+  });
+
+  it("keeps a valid escaped percent sign in a link", () => {
+    const planLink = "unicalearning.com/p/k7?n=25%25";
+    expect(fillWording("next.paperScan", { planLink })).toBe("Scan or visit unicalearning.com/p/k7?n=25%25");
+  });
+
+  it.each(["Review on 12.05", "Review on 5.12", "Review on 12.05.", "Due 1.25", "Review 12 . 05", "12.05 review"])("refuses the dotted short date %j outside what the child wrote", (text) => {
     expect(copyRuleProblems(text)).toContain("no-short-dates");
     const named = topicNames({ "6-1": text }, LIVE);
     const { events, onMissing } = collect();
@@ -807,11 +858,26 @@ describe("round 5 checks", () => {
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["start", "copy-rule"], ["wrote", "copy-rule"]]);
   });
 
+  it("refuses a standalone dotted date as a topic title", () => {
+    expect(copyRuleProblems("12.05")).toContain("no-short-dates");
+    const named = topicNames({ "6-1": "12.05" }, LIVE);
+    const { events, onMissing } = collect();
+    expect(fillWording("reach.workbookStill", { start: named.name("6-1") }, { onMissing })).toBeNull();
+    expect(events).toEqual([{ event: "report_text_missing", key: "reach.workbookStill", slot: "start", reason: "copy-rule" }]);
+  });
+
+  it("prints Adding 1.5 and 2.5 as a topic title", () => {
+    const text = "Adding 1.5 and 2.5";
+    expect(copyRuleProblems(text)).toEqual([]);
+    const named = topicNames({ "6-1": text }, LIVE);
+    expect(fillWording("reach.workbookStill", { start: named.name("6-1") })).toBe("Workbook 1 still starts with adding 1.5 and 2.5.");
+  });
+
   it.each(["0.5", "2.5", "12.05", "3.75", "-1.5", ".5"])("prints the bare decimal %j where the child wrote it", (wrote) => {
     expect(fillWording("found.mistakeAddAcrossDetail", { wrote })).toBe(`${wrote} is what you get by adding the tops and the bottoms separately.`);
   });
 
-  it.each(["Rounding to 0.5", "Multiplying by 0.25", "Pi is 3.14159", "Version 2.125"])("lets the decimal in %j through", (text) => {
+  it.each(["Rounding to 0.5", "Multiplying by 0.25", "Pi is 3.14159", "Version 2.125", "Review 31 . 02"])("lets the decimal in %j through", (text) => {
     expect(copyRuleProblems(text)).toEqual([]);
   });
 
@@ -832,6 +898,25 @@ describe("round 5 checks", () => {
     expect(fillWording("header.title", { child: "Jose\u0301" })).toBe("Jose\u0301's math report");
     expect(fillWording("header.title", { child: "Mi\u200Cna" })).toBe("Mi\u200Cna's math report");
   });
+
+  it.each(["Ava\u2028Lee", "Ava\u2029Lee", "Ava\u0085Lee", "[chiㅤld]", "[chi⠀ld]", "[chi\u115Fld]", "[chi\u1160ld]", "[chi\uFFA0ld]"])(
+    "refuses a control, separator or obscured token in the name %j",
+    (child) => {
+      const { events, onMissing } = collect();
+      expect(fillWording("header.title", { child }, { onMissing })).toBeNull();
+      expect(events).toEqual([{ event: "report_text_missing", key: "header.title", slot: "child", reason: "bad-value" }]);
+    },
+  );
+
+  it.each(["[placeholder topic name: Level 6, topic 4]", "[Placeholder\u200B topic name: …]", "[Placeholder  topic name: …]"])(
+    "refuses an unmarked placeholder topic name %j", (label) => {
+      expect(topicNames({ "6-4": label }, LIVE).name("6-4")).toBeNull();
+      const unmarked: TopicName = { kind: "topic-name", label, placeholder: false };
+      const { events, onMissing } = collect();
+      expect(fillWording("reach.workbookStill", { start: unmarked }, { allowPlaceholders: true, onMissing })).toBeNull();
+      expect(events).toEqual([{ event: "report_text_missing", key: "reach.workbookStill", slot: "start", reason: "placeholder" }]);
+    },
+  );
 
   it("makes placeholder topic names only in the seam: a forged or copied one never prints", () => {
     const real = topicNames({}, TEST_DATA).name("6-4")!;

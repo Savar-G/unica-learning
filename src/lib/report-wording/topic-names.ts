@@ -10,6 +10,7 @@
 // `fillWording` checks it again before it writes a placeholder.
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { WORDING } from "./table";
+import { stripInvisible } from "./visible-text";
 
 /**
  * A topic's parent-facing name. Made only here, so a slot never takes a raw string. A placeholder counts only as the
@@ -36,6 +37,11 @@ export interface TopicNames {
 }
 
 export const PLACEHOLDER_PREFIX = "[Placeholder topic name";
+const VISIBLE_PLACEHOLDER_PREFIX = stripInvisible(PLACEHOLDER_PREFIX).toLowerCase();
+
+export function hasPlaceholderMarker(text: string): boolean {
+  return stripInvisible(text).toLowerCase().includes(VISIBLE_PLACEHOLDER_PREFIX);
+}
 
 const MAX_LABEL = 120;
 
@@ -73,7 +79,7 @@ export function topicNames(titles: Readonly<Record<string, string>>, options: To
   return {
     name(code) {
       const title = Object.hasOwn(titles, code) && typeof titles[code] === "string" ? titles[code].trim() : "";
-      if (title !== "" && title.length <= MAX_LABEL && !/[\n\r]/.test(title) && !title.startsWith(PLACEHOLDER_PREFIX)) return named(title);
+      if (title !== "" && title.length <= MAX_LABEL && !/[\n\r]/.test(title) && !hasPlaceholderMarker(title)) return named(title);
       return options.testData && !isProductionRuntime() ? placeholderFor(code) : null;
     },
   };

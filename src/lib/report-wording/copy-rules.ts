@@ -29,16 +29,23 @@ const DATE_PATTERNS: readonly RegExp[] = [
  * bare fraction or decimal in what the child wrote is exempt (COPY_RULE_EXEMPTIONS in ./slots.ts).
  */
 const SHORT_DATE = /\b\d{1,2}\s*[/-]\s*\d{1,2}\b/;
-/**
- * The dotted form, "12.05" or "5.12": two numbers of one or two digits that could be a day and a month, not part of a
- * longer number. A decimal that cannot be a date ("0.5", "3.75", "2.125") is not one.
- */
-const DOTTED_SHORT_DATE = /(?<![\d.])(\d{1,2})\.(\d{1,2})(?!\d|\.\d)/g;
+// A dotted pair is also a decimal. Require a calendar day and either a nearby date word or a standalone pair.
+const DOTTED_PAIR = /(?<![\w.-])(\d{1,2})\s*\.\s*(\d{1,2})(?!\w|\.\d)/g;
+const DATE_WORD = "on|due|by|review|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday";
+const DATE_WORD_BEFORE = new RegExp(`\\b(?:${DATE_WORD})[\\s:(,]+$`, "i");
+const DATE_WORD_AFTER = new RegExp(`^[\\s,):]+(?:${DATE_WORD})\\b`, "i");
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 function hasShortDate(text: string): boolean {
   if (SHORT_DATE.test(text)) return true;
-  for (const m of text.matchAll(DOTTED_SHORT_DATE)) {
+  for (const m of text.matchAll(DOTTED_PAIR)) {
     const [a, b] = [Number(m[1]), Number(m[2])];
-    if (a >= 1 && a <= 31 && b >= 1 && b <= 31 && (a <= 12 || b <= 12)) return true;
+    const monthDay = a >= 1 && a <= 12 && b >= 1 && b <= DAYS_IN_MONTH[a - 1];
+    const dayMonth = b >= 1 && b <= 12 && a >= 1 && a <= DAYS_IN_MONTH[b - 1];
+    if (!monthDay && !dayMonth) continue;
+    const before = text.slice(0, m.index);
+    const after = text.slice(m.index + m[0].length);
+    if (DATE_WORD_BEFORE.test(before) || DATE_WORD_AFTER.test(after) || (!before.trim() && /^(?:\.)?$/.test(after.trim()))) return true;
   }
   return false;
 }
@@ -70,9 +77,11 @@ export function sentenceProblems(pieces: readonly SentencePiece[], exempt: (slot
   const problems: { rule: string; slot?: string }[] = [];
   for (const rule of COPY_RULES) {
     const kept = pieces.map((p) => (p.slot !== undefined && exempt(p.slot, rule.id, p.text) ? { ...p, text: "X" } : p));
-    if (!rule.breaks(kept.map((p) => p.text).join(""))) continue;
+    const sentenceBreaks = rule.breaks(kept.map((p) => p.text).join(""));
+    // A standalone dotted date in a slot is still a date when the template surrounds it with words.
+    if (!sentenceBreaks && rule.id !== "no-short-dates") continue;
     const slot = kept.find((p) => p.slot !== undefined && rule.breaks(p.text))?.slot;
-    problems.push({ rule: rule.id, ...(slot !== undefined ? { slot } : {}) });
+    if (sentenceBreaks || slot !== undefined) problems.push({ rule: rule.id, ...(slot !== undefined ? { slot } : {}) });
   }
   return problems;
 }
