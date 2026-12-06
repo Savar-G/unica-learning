@@ -220,6 +220,12 @@ describe("algebra answer boxes", () => {
     expect(read("3/0xy - 2", key)).toBeNull();
   });
 
+  it("reads fourth powers in collected polynomials", () => {
+    const key = part("answer", "simplified-expression", "x⁴-3x²+2");
+    expect(read("2 + x^4 - 3x²", key)?.result).toBe("right");
+    expect(read("x⁴ - 3x^3 + 2", key)?.result).toBe("wrong");
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
