@@ -62,6 +62,8 @@ export function reportCardView(input: ReportCardInput) {
 
   return {
     title: fill("header.title", { child }),
+    topTitle: fill("header.topReport", { child }),
+    help: word("header.topHelp"),
     schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
@@ -90,6 +92,8 @@ export function reportCardView(input: ReportCardInput) {
         name, size: topics.length, label: fill("reach.stepMeta", { W, topics: topics.length }),
       })),
       startMarker: fill("reach.startsHere", { child }),
+      schoolGrade: fill("reach.schoolGrade", { child }),
+      aheadOfSchool: word("reach.aheadOfSchool"),
       goalMarker: word("reach.goal"),
       afterGoal: fill("reach.then", { child }),
       start: start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
