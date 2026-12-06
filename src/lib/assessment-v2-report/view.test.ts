@@ -756,7 +756,7 @@ describe("buildV2ReportFromStore", () => {
     const loaded = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, readTopicTitles, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
       planningStore: {
-        state: async () => ({ alreadyEnrolled: false, committed: null }),
+        state: async () => ({ enrolment: "none", committed: null }),
         planOnce: async () => ({ status: "busy" }),
         liveLevels: async () => [],
         snapshot: async () => null,

@@ -91,11 +91,11 @@ describe("at-grade report view", () => {
 
     const view = reportCardView(input);
     expect(view?.placement.level).toBe("Level 12");
-    expect(view?.reach.steps).toEqual([
+    expect(view?.reach?.steps).toEqual([
       { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2 },
       { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1 },
     ]);
-    expect(view?.reach.heading).toBe("Sam's road to Calc 1: 3 topics.");
+    expect(view?.reach?.heading).toBe("Sam's road to Calc 1: 3 topics.");
     expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);
     expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([
       ["Later in Grade 11", [later11.code]],
