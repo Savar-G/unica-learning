@@ -67,6 +67,7 @@ import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
+import { logarithmDomainRegistration } from "./registrations/log-domain";
 import { squareRootRegistration } from "./registrations/root-square";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
@@ -173,4 +174,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   reduceSelectedRegistration,
   reduceSelectedOnceRegistration,
   fracMulRegistration,
+  logarithmDomainRegistration,
 ];

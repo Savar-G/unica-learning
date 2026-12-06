@@ -110,6 +110,18 @@ describe("decimal conversion", () => {
   });
 });
 
+describe("logarithm domains", () => {
+  it("marks a strict boundary using either inequality order", () => {
+    const shape = SHAPES.get("log.domain")!;
+    const item = shape.generate({ base: { min: 5, max: 5 }, shift: { min: 6, max: 6 } }, "domain");
+    const [part] = item.answer.parts;
+    expect(matchAnswer("x > 6", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("6 < x", part)).toMatchObject({ result: "right" });
+    expect(matchAnswer("x ≥ 6", part)).toMatchObject({ result: "wrong" });
+    expect(matchAnswer("x < 6", part)).toMatchObject({ result: "wrong" });
+  });
+});
+
 describe("linear polynomial remainders", () => {
   it.each([
     { slope: 0, constant: 3, printed: "(x-1)(x-2);R(1)=3,R(2)=3=□" },
