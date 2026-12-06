@@ -11,10 +11,12 @@ import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { fitProblem, TEMPLATES } from "../layout/templates";
+import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
 import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
+import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
@@ -80,7 +82,9 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const template = [...TEMPLATES.values()].find((t) => fitProblem(t, face, worst.answer) === null);
+      const template = [...TEMPLATES.values()].find((t) =>
+        fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+      );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
     const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
@@ -91,7 +95,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
     const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK);
-    expect(result).toMatchObject({ status: "built" });
+    expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
@@ -107,6 +111,40 @@ describe("decimal conversion", () => {
     const [part] = item.answer.parts;
     expect(part.value).toBe("302 9/1000");
     expect(matchAnswer("302 18/2000", part)).toMatchObject({ result: "right", note: "reduce" });
+  });
+});
+
+describe("Level 8 polynomial and systems shapes", () => {
+  it("round-trips an exact system whose printed arithmetic exceeds safe-number intermediates", () => {
+    const shape = SHAPES.get("sys2.two-variable")!;
+    const system = "0.001(0.001(0.001(x-1)))=0; y=0";
+    const limits = shape.readLimits({ systems: [system] });
+    expect(limits.ok).toBe(true);
+    if (!limits.ok) return;
+    const item = shape.generate(limits.limits, "nested-decimals");
+    expect(item.answer.parts[0].value).toBe("(1, 0)");
+    expect(shape.solveAgain([`${system}:□`])).toStrictEqual(item);
+  });
+
+  it.each(["x^2x+2x^2+x", "xyx+2xy+y"])("refuses uncollected powers in %s", polynomial => {
+    const shape = SHAPES.get("poly.factor-quadratic")!;
+    expect(shape.readLimits({ polynomials: [polynomial] }).ok).toBe(false);
+    expect(shape.solveAgain([`${polynomial}=□`])).toBeNull();
+  });
+
+  it("checks the cubic worked equality after extracting a shared bracket", () => {
+    const shape = SHAPES.get("poly.factor-common-bracket")!;
+    const expression = "(x+1)^2+x(x+1)^2";
+    const item = shape.generate({ expressions: [expression] }, "shared-square");
+    expect(item.answer.parts[0].value).toBe("(x+1)^3");
+    const [equality] = shape.steps(item.question);
+    expect(commonBracketStepProblem(equality.text)).toBeNull();
+    expect(commonBracketStepProblem(`${expression} = (x+2)^3`)).toMatchObject({ wrong: expect.any(String) });
+  });
+
+  it("declines a quartic equality that agrees at all four cubic sample points", () => {
+    const text = "(x+1)^2+x(x+1)^2 = (x+1)^3+x(x-1)(x-2)(x+1)";
+    expect(commonBracketStepProblem(text)).toEqual({ unread: text });
   });
 });
 
