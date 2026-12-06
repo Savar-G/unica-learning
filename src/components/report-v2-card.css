@@ -218,3 +218,36 @@
   .report-v2-road-ahead { margin-inline-start: .6rem; }
   .report-v2-next .report-v2-action { width: 100%; }
 }
+
+.report-preview-sample {
+  width: 4rem;
+  aspect-ratio: 3 / 4;
+  border: 1px solid #adb9af;
+  border-left: .35rem solid #24624b;
+  border-radius: .25rem;
+  background: linear-gradient(155deg, #f7f5e9 60%, #d8e9dc 60%);
+}
+
+.report-preview-link {
+  padding: .3rem 0;
+  text-decoration: underline;
+  color: #205640;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.report-preview-dialog {
+  position: fixed;
+  width: min(100%, 52rem);
+  max-height: 100dvh;
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid #d9ddd9;
+}
+
+.report-preview-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.report-preview-dialog header, .report-preview-dialog nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.report-preview-dialog figure { margin: 1rem 0; text-align: center; }
+.report-preview-dialog img { width: auto; height: auto; max-width: 100%; max-height: 72dvh; margin: auto; }

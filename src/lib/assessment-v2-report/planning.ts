@@ -25,7 +25,7 @@ export type ReportPlanEvent = "report_plan_failed" | "report_plan_busy" | "repor
 export interface ReportPlanningStore {
   state(input: ReportPlanningInput): Promise<{ alreadyEnrolled: boolean; committed: CommittedStart | null }>;
   /** Reuse a saved plan or claim the attempt before building. A concurrent read can use the fallback while it runs. */
-  planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>): Promise<
+  planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>, current?: (plan: Workbook1Plan) => boolean): Promise<
     { status: "ready"; plan: Workbook1Plan } | { status: "busy" | "failed" }
   >;
   liveLevels(): Promise<readonly LiveReportLevel[]>;
