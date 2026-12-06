@@ -67,7 +67,7 @@ export function approvalProblems(rows: LevelRows, reviews: readonly ReviewRow[])
  */
 export async function reviewItem(store: BankStore, review: NewReview): Promise<ReviewResult> {
   if (!(REVIEW_KINDS as readonly string[]).includes(review.item_kind)) return { ok: false, problem: `"${review.item_kind}" is not a kind of item that is reviewed.` };
-  if (!(REVIEW_DECISIONS as readonly string[]).includes(review.decision)) return { ok: false, problem: `A review is "approved" or "rejected", not "${review.decision}".` };
+  if (!(REVIEW_DECISIONS as readonly string[]).includes(review.decision)) return { ok: false, problem: `A review is "approved", "changes_requested" or "rejected", not "${review.decision}".` };
   if (!ITEM_KEY.test(review.item_key)) return { ok: false, problem: `"${review.item_key}" is not the id of an item.` };
   const reviewer = review.reviewer.trim();
   if (reviewer.length === 0 || reviewer.length > 200) return { ok: false, problem: "A review names its reviewer, in 1 to 200 characters." };
