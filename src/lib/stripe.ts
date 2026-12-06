@@ -86,6 +86,8 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
 
 /** Marks a Checkout session that started on the report (#66), so /thank-you shows the report wording. */
 export const REPORT_SOURCE = "report";
+/** A signed-in card update's Checkout metadata source. It is billing history, never report consent. */
+export const CARD_UPDATE_SOURCE = "card_update";
 
 /** A card setup from the report page (#66): the same fields, plus the parent, child and assessment it belongs to. */
 export interface ReportCardSetup extends CardSetup {
@@ -293,7 +295,8 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   // An older open record has no frozen price. Only matching-key recovery can resolve it safely.
   if (row?.planStart?.state === "open" && (row.planStart.monthlyCents == null || row.planStart.familyTerms !== true)) return { ok: false, error: "unconfirmed" };
   const acceptance = purpose === "initial" ? p.acceptance : undefined;
-  const card = step.card ?? row?.paymentMethod ?? acceptance?.paymentMethod ?? await planCard(s, p.customer);
+  // An accepted report checkout names its own method: it already includes a signed-in card update made after the acceptance. A saved row from before it must not override it.
+  const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer);
   if (!card) return { ok: false, error: "no_card" };
   const terms = planTerms(p.price);
   await planProduct(s);

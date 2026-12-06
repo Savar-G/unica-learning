@@ -40,7 +40,8 @@ const fixture = `
     report_id uuid, card_saved_at timestamptz, plan text default 'one', price numeric default 79.99,
     updated_at timestamptz, workbook_email_checked_at timestamptz);
   create table plan_starts (card_setup_id uuid, generation int, purpose text, state text, payment_method_id text, start_key text);
-  create table child_card_updates (child_id uuid primary key, payment_method_id text);
+  create table child_card_updates (child_id uuid primary key, parent_id uuid, session_id text, session_created_at timestamptz,
+    payment_method_id text, applied_at timestamptz, needs_repair boolean not null default false, updated_at timestamptz not null default now());
   create table bank_levels (id text primary key, status text);
   create table bank_snapshots (id uuid primary key, level_id text, content_hash text, version int);
   create table bank_snapshot_items (snapshot_id uuid, key text, kind text, content jsonb);
@@ -111,6 +112,20 @@ async function run() {
   assert.deepEqual(await register(real, "prelaunch"), { status: "redirect", reportId: real.attempt });
   console.log("PASS v2 checkout remains limited to test families before launch");
 
+  const markedLater = await family({ test: false });
+  const decided = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [markedLater.attempt]);
+  assert.equal(decided.outcome, "not-test-family");
+  await db.query("insert into test_accounts values ($1)", [markedLater.parent]);
+  const redirect = { status: "redirect", reportId: markedLater.attempt };
+  assert.deepEqual(await status(markedLater), redirect);
+  assert.deepEqual(await register(markedLater, "marked-later"), redirect);
+  // Even a stale registered session cannot reopen the immutable start decision.
+  await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('marked-later',$1,'v2',$2)",
+    [markedLater.card, markedLater.attempt]);
+  assert.deepEqual(await record(markedLater, "marked-later", "pm_late"), { status: "rejected", reportId: markedLater.attempt });
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [markedLater.card]), null);
+  console.log("PASS marking a family as test cannot reopen the saved start decision");
+
   const f = await family();
   assert.deepEqual(await status(f), { status: "eligible" });
   await register(f, "tab-one");
@@ -131,8 +146,61 @@ async function run() {
   await completeAttempt(f, "clear");
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_second','wrong')", [f.card]), /report_checkout_payment_method_changed/);
+  // A card saved by an earlier signed-in update cannot override the accepted method.
+  await db.query("insert into child_card_updates(child_id,payment_method_id,session_created_at) values ($1,'pm_old', now() - interval '1 day')", [f.child]);
+  assert.deepEqual(await billing(f), final);
+  await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_old',$2)", [f.card, `report-plan-${final.id}-1`]),
+    /report_checkout_payment_method_changed/);
   await db.query("insert into plan_starts values ($1,1,'initial','open','pm_first',$2)", [f.card, `report-plan-${final.id}-1`]);
+  // A signed-in update that began after the acceptance is the parent's later choice.
+  await db.query("update child_card_updates set payment_method_id = 'pm_later', session_created_at = now() + interval '1 minute' where child_id = $1", [f.child]);
+  assert.deepEqual(await billing(f), { ...final, paymentMethod: "pm_later" });
   console.log("PASS two tabs, duplicate completion, atomic R2 start, final acceptance and winning billing method");
+
+  // The comparison (#554) follows the card row, so acceptance makes the accepted card the row's newest card.
+  const g = await family();
+  await db.query("insert into child_card_updates(child_id,parent_id,session_id,session_created_at,payment_method_id,applied_at) values ($1,$2,'cs_old',now()-interval '1 day','pm_old',now())",
+    [g.child, g.parent]);
+  await register(g, "tab-g");
+  assert.deepEqual(await record(g, "tab-g", "pm_winner"), { status: "saved", plan: "one", recorded: true });
+  const row = (await db.query("select session_id, payment_method_id, needs_repair, applied_at from child_card_updates where child_id=$1", [g.child])).rows[0];
+  assert.deepEqual({ ...row, applied_at: null }, { session_id: "tab-g", payment_method_id: "pm_winner", needs_repair: true, applied_at: null });
+  await book(g);
+  assert.equal((await billing(g)).paymentMethod, "pm_winner");
+  const update = (session, created, card) => read("select record_card_update($1,$2,$3,$4,$5) as value", [g.parent, g.card, session, created, card]);
+  // An update that began before the acceptance cannot replace it, even when it returns afterwards.
+  const earlier = await update("cs_started_before", new Date(Date.now() - 3600_000).toISOString(), "pm_before");
+  assert.deepEqual({ recorded: earlier.recorded, card: earlier.payment_method, repair: earlier.needs_repair }, { recorded: false, card: "pm_winner", repair: false });
+  // A later signed-in update replaces it, in the row and in billing.
+  const later = await update("cs_after", new Date(Date.now() + 3600_000).toISOString(), "pm_after");
+  assert.deepEqual({ recorded: later.recorded, card: later.payment_method }, { recorded: true, card: "pm_after" });
+  assert.equal((await billing(g)).paymentMethod, "pm_after");
+  // With no row at acceptance, an update that began earlier is refused the same way.
+  const h = await family();
+  await register(h, "tab-h");
+  await record(h, "tab-h", "pm_h");
+  const none = await read("select record_card_update($1,$2,'cs_h_old',$3,'pm_x') as value", [h.parent, h.card, new Date(Date.now() - 3600_000).toISOString()]);
+  assert.deepEqual({ recorded: none.recorded, card: none.payment_method }, { recorded: false, card: null });
+  assert.equal(await read("select count(*)::int as value from child_card_updates where child_id=$1", [h.child]), 0);
+  console.log("PASS the accepted card is the row's newest card, and only a later signed-in update replaces it");
+
+  // The winning session's browser return after a newer report was placed keeps the card and opens the newer report.
+  const newer = await completeAttempt(h, "placed");
+  assert.deepEqual(await record(h, "tab-h", "pm_h"), { status: "rejected", reportId: newer });
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [h.child]), 1);
+  assert.notEqual(await read("select card_saved_at as value from card_setups where id=$1", [h.card]), null);
+  console.log("PASS a stale winning-session return redirects without recording it again");
+
+  // Unmarking a test family voids a pending acceptance; a finalized one stays.
+  const pending = await family();
+  await register(pending, "tab-pending");
+  await record(pending, "tab-pending", "pm_pending");
+  await db.query("delete from test_accounts where parent_id=$1", [pending.parent]);
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [pending.child]), 0);
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [pending.card]), null);
+  await db.query("delete from test_accounts where parent_id=$1", [g.parent]);
+  assert.equal((await billing(g)).status, "final");
+  console.log("PASS unmarking a test family voids a pending acceptance and leaves a finalized one");
 
   const stale = await family();
   await register(stale, "stale");
@@ -174,7 +242,8 @@ async function run() {
       await record(mixed, `mixed-${first}-${version}`, "pm_mixed", db, version, version === "v1" ? report : mixed.attempt);
     }
     assert.equal(await read("select checkout_version as value from card_setups where id=$1", [mixed.card]), first);
-    assert.deepEqual(await billing(mixed), { status: first === "v1" ? "legacy" : "refused" });
+    // A recorded v1 save is authoritative: billing needs no Stripe metadata check. An unversioned save still does (above).
+    assert.deepEqual(await billing(mixed), first === "v1" ? { status: "legacy", explicit: true } : { status: "refused" });
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
 }

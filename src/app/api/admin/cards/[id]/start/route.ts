@@ -53,8 +53,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
     if (!service) return fail("unavailable", 503);
     const acceptance = await reportCheckoutBilling(service, card.id);
     if (acceptance.status === "refused") return fail("report_acceptance_required", 409);
-    if (acceptance.status === "legacy") {
-      // An older deployment can save a v2 card without a version or a registered session.
+    if (acceptance.status === "legacy" && !acceptance.explicit) {
+      // An older deployment can save a v2 card without a version or a registered session. A recorded v1 save needs no
+      // check: Stripe's customer metadata can carry a v2 attempt that was refused (its link never won the card).
       const customer = await s.customers.retrieve(card.stripe_customer_id, {}, CARD_READ);
       if (customer.deleted) return fail("no_card", 409);
       if (customer.metadata.v2_attempt_id) return fail("report_acceptance_required", 409);

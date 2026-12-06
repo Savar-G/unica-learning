@@ -1,5 +1,6 @@
 import "server-only";
 import { after } from "next/server";
+import type Stripe from "stripe";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -18,9 +19,8 @@ import { checkCard, chooseCardPlan, completeSavedCard, type CardEvidence } from 
 import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
-import { attemptPurchase, opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { supabaseV2ChildReader } from "@/lib/assessment-v2-report/child-reader";
-import { registerReportCheckout, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
@@ -108,9 +108,10 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
   }
   const checked = await checkCard({ parentId, childId: loaded.report.child_id }, savedCards(admin, stripe()));
   if (loaded.report.v2 && checked.state === "saved") {
+    // The card read and this read are not one snapshot. Claim a save only when the second read confirms it.
     const status = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
-    if (!status) return { state: "unknown" };
-    if (status.status === "redirect") return { state: "redirect", reportUrl: reportPath(status.reportId) };
+    if (status?.status === "redirect") return { state: "redirect", reportUrl: reportPath(status.reportId) };
+    if (status?.status !== "saved") return { state: "unknown" };
   }
   return checked;
 }
@@ -147,7 +148,9 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
   if (report.v2) {
-    const decision = await reportCheckoutStatus(admin, parentId, reportId);
+    // A failed read settles here, before any Stripe work: the hold is released and a retry can start cleanly.
+    const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+    if (!decision) return fail("store_failed", 502);
     if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
     if (decision.status === "not_found") return fail("not_found", 404);
   }
@@ -161,8 +164,11 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price }, savedCards(admin, s));
   if (chosen.state === "saved") {
     if (report.v2) {
-      const decision = await reportCheckoutStatus(admin, parentId, reportId);
+      // Claim a save only when this read confirms it. Anything else is retryable and claims nothing.
+      const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+      if (!decision) return fail("store_failed", 502);
       if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
+      if (decision.status !== "saved") return { ok: true, state: "unknown" };
     }
     return { ok: true, state: "saved", plan: chosen.plan };
   }
@@ -210,18 +216,40 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       alert("Stripe returned no Checkout page");
       return { ok: true, state: "later" };
     }
-    const registered = await registerReportCheckout(admin, {
-      cardId: row.id, customer, sessionId: session.id, version: report.v2 ? "v2" : "v1", reportId,
-    });
-    if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
-    if (registered.status === "saved") return { ok: true, state: "saved", plan };
-    if (registered.status !== "eligible") return fail("not_found", 404);
+    let registered: Awaited<ReturnType<typeof registerReportCheckout>>;
+    try {
+      registered = await registerReportCheckout(admin, {
+        cardId: row.id, customer, sessionId: session.id, version: report.v2 ? "v2" : "v1", reportId,
+      });
+    } catch (e) {
+      // The database answered and refused, so the link was never issued. Close it and settle with a retryable error.
+      // A lost answer is uncertain: the fence stays.
+      if (e instanceof ReportCheckoutRefused && await closeUnissued(s, session.id)) return fail("store_failed", 502);
+      throw e;
+    }
+    if (registered.status !== "eligible") {
+      // Not registered, so the link is not issued. Release the hold only once Stripe confirms it is closed.
+      if (!await closeUnissued(s, session.id)) throw new Error("Unissued Checkout page was not confirmed closed");
+      if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
+      if (registered.status === "saved") return { ok: true, state: "saved", plan };
+      return fail("not_found", 404);
+    }
     return { ok: true, state: "stripe", cardUrl: session.url };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("[next-step] stripe failed", row.id, message);
     alert(`Stripe failed: ${message.slice(0, 200)}`);
     throw e;
+  }
+}
+
+/** Expires a Checkout page whose URL was never returned. True only when Stripe confirms it; any doubt keeps the family fence. */
+async function closeUnissued(s: Stripe, sessionId: string): Promise<boolean> {
+  try {
+    const closed = await s.checkout.sessions.expire(sessionId);
+    return closed.status === "expired";
+  } catch {
+    return false;
   }
 }
 

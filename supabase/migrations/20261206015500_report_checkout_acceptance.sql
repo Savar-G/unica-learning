@@ -78,7 +78,8 @@ returns boolean language sql immutable set search_path = '' as $$
 $$;
 
 -- Resolve the committed start first. Otherwise resolve the first sheet of
--- this result's start topic in the current live snapshot, like R2.
+-- this result's start topic in the current live snapshot only when R2 can
+-- still decide the attempt. Marking a family as test never reopens a decision.
 create function public.report_checkout_start(p_attempt public.assessment_v2_attempts)
 returns table(level_id text, sheet_id text, snapshot_hash text)
 language sql set search_path = '' as $$
@@ -93,7 +94,8 @@ language sql set search_path = '' as $$
   left join public.bank_snapshot_items topic on b.start_sheet_id is null and topic.snapshot_id = s.id
     and topic.kind = 'topic' and topic.content->>'code' = p_attempt.result->'start'->>'topicId'
   join public.bank_snapshot_items sheet on sheet.snapshot_id = s.id and sheet.kind = 'sheet'
-    and sheet.key = coalesce(b.start_sheet_id, topic.content->'sheets'->>0);
+    and sheet.key = coalesce(b.start_sheet_id, topic.content->'sheets'->>0)
+  where b.start_sheet_id is not null or p_attempt.start_outcome is null;
 $$;
 
 create function public.report_checkout_status(p_parent uuid, p_attempt uuid)
@@ -195,6 +197,8 @@ begin
     result := jsonb_build_object('status', 'rejected', 'reportId', latest.id);
     select * into acceptance from public.report_checkout_acceptance where child_id = c.child_id and voided_at is null;
     if acceptance.session_id = p_session and c.card_saved_at is not null then
+      -- A return from an older report's Checkout, after a newer one was placed: keep the accepted card, open the current report.
+      if session.report_key is distinct from latest.id then return result; end if;
       return jsonb_build_object('status', 'saved', 'plan', c.plan, 'recorded', false);
     end if;
     if a.id is null or a.id is distinct from latest.id or not public.report_checkout_placement(a)
@@ -214,12 +218,19 @@ begin
     if not exists (select 1 from public.child_bank_state where child_id = c.child_id
       and start_sheet_id is not null and level_test_state <> 'passed') then
       committed := public.assessment_v2_commit_start(a.id, start.sheet_id, start.snapshot_hash);
-      if committed->>'outcome' is distinct from 'written' then return result; end if;
+      if committed->>'outcome' is distinct from 'written' or committed->>'already' is distinct from 'false' then return result; end if;
     end if;
 
     insert into public.report_checkout_acceptance(child_id, attempt_id, report_key, card_setup_id, session_id, payment_method_id, plan_inputs_hash)
     values (c.child_id, a.id, session.report_key, c.id, session.session_id, p_payment_method,
       encode(sha256(convert_to(jsonb_build_array(start.level_id, start.sheet_id, start.snapshot_hash)::text, 'UTF8')), 'hex'));
+    -- The accepted card is now the child's newest card. A card from an earlier signed-in update must not win the card
+    -- comparison (#554) after the plan starts, in the start, the webhook or the sweep. Same cut-off as report_checkout_billing:
+    -- only an update that began at or after the acceptance replaces it. The comparison then brings Stripe to this card.
+    update public.child_card_updates u set session_id = p_session, session_created_at = p_saved_at,
+      payment_method_id = p_payment_method, applied_at = null, needs_repair = true, updated_at = now()
+    where u.child_id = c.child_id and u.payment_method_id is not null
+      and u.session_created_at < date_trunc('second', now());
   elsif c.card_saved_at is not null then
     return jsonb_build_object('status', 'saved', 'plan', c.plan, 'recorded', false);
   end if;
@@ -305,6 +316,23 @@ create trigger recheck_report_checkout_after_active_plan after insert or update 
 for each row when (new.kind not in ('not_started', 'ended'))
 execute function public.recheck_report_checkout_after_eligibility_change();
 
+-- Removing the test-family marker is a loss of eligibility too (until the launch migration lifts the limit). Void a pending
+-- acceptance, under the family lock and the checkout lock like the other rechecks; a finalized one is unchanged.
+create function public.recheck_report_checkout_after_test_unmark()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  kid uuid;
+begin
+  perform 1 from public.parents where id = old.parent_id for share;
+  for kid in select id from public.children where parent_id = old.parent_id order by id loop
+    perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || kid::text, 0));
+    if not public.report_checkout_eligible(kid) then perform public.void_report_checkout(kid); end if;
+  end loop;
+  return old;
+end $$;
+create trigger recheck_report_checkout_after_test_unmark after delete on public.test_accounts
+for each row execute function public.recheck_report_checkout_after_test_unmark();
+
 -- V1 book creation invalidates pending consent. V2 Workbook 1 produced for
 -- the report finalizes it in the same transaction. Existing test-book tools
 -- can still make a book for children who have never used report checkout.
@@ -339,14 +367,22 @@ create function public.report_checkout_billing(p_card uuid)
 returns jsonb language sql security definer set search_path = '' as $$
   select case
     -- A registered v2 session is enough to require acceptance for an unversioned row.
-    -- The admin route checks Stripe for older saves with no registered session.
+    -- The admin route checks Stripe for older saves with no registered session. A recorded v1 version is authoritative
+    -- (explicit): a refused v2 attempt can leave its marker on the shared Stripe customer, and that proves nothing.
     when c.checkout_version is distinct from 'v2' and not (
       c.checkout_version is null and exists (
         select 1 from public.report_checkout_sessions s where s.card_setup_id = c.id and s.version = 'v2'
       )
-    ) then jsonb_build_object('status', 'legacy')
+    ) then case when c.checkout_version = 'v1' then jsonb_build_object('status', 'legacy', 'explicit', true)
+      else jsonb_build_object('status', 'legacy') end
     when a.id is null then jsonb_build_object('status', 'refused')
-    else jsonb_build_object('status', 'final', 'id', a.id, 'paymentMethod', a.payment_method_id) end
+    -- The accepted method, unless a signed-in card update began at or after the acceptance.
+    -- A saved row from before it never overrides the parent's choice. Whole seconds, like Stripe's session times.
+    else jsonb_build_object('status', 'final', 'id', a.id, 'paymentMethod', coalesce(
+      (select u.payment_method_id from public.child_card_updates u
+        where u.child_id = c.child_id and u.payment_method_id is not null
+          and u.session_created_at >= date_trunc('second', a.accepted_at)),
+      a.payment_method_id)) end
   from public.card_setups c
   left join public.report_checkout_acceptance a on a.card_setup_id = c.id and a.child_id = c.child_id
     and a.voided_at is null and a.finalized_at is not null
@@ -359,13 +395,11 @@ create function public.guard_report_checkout_billing()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   billing jsonb := public.report_checkout_billing(new.card_setup_id);
-  replacement text;
 begin
   if billing->>'status' = 'refused' then raise exception 'report_checkout_acceptance_required' using errcode = 'PT409'; end if;
   if billing->>'status' = 'final' and new.purpose = 'initial' then
-    select u.payment_method_id into replacement from public.child_card_updates u
-      join public.card_setups c on c.child_id = u.child_id where c.id = new.card_setup_id;
-    if new.payment_method_id is distinct from coalesce(replacement, billing->>'paymentMethod')
+    -- One rule for the start and this guard: the method report_checkout_billing names.
+    if new.payment_method_id is distinct from billing->>'paymentMethod'
       or new.start_key is distinct from ('report-plan-' || (billing->>'id') || '-' || new.generation)
     then raise exception 'report_checkout_payment_method_changed' using errcode = 'PT409'; end if;
   end if;
@@ -377,7 +411,7 @@ for each row execute function public.guard_report_checkout_billing();
 revoke all on function public.report_checkout_eligible(uuid), public.report_checkout_latest(uuid),
   public.report_checkout_placement(public.assessment_v2_attempts), public.report_checkout_start(public.assessment_v2_attempts),
   public.void_report_checkout(uuid), public.recheck_report_checkout_after_attempt(),
-  public.recheck_report_checkout_after_eligibility_change(),
+  public.recheck_report_checkout_after_eligibility_change(), public.recheck_report_checkout_after_test_unmark(),
   public.finalize_report_checkout_with_book(), public.guard_report_card_saved(), public.guard_report_checkout_billing()
 from public, anon, authenticated, service_role;
 revoke all on function public.report_checkout_status(uuid,uuid), public.register_report_checkout(uuid,text,text,text,uuid),
@@ -400,3 +434,55 @@ returns table(id uuid, stripe_customer_id text) language sql security definer se
 $$;
 revoke all on function public.due_report_checkouts(integer) from public, anon, authenticated;
 grant execute on function public.due_report_checkouts(integer) to service_role;
+
+-- A signed-in card update records only when it began at or after a live acceptance. One that began earlier, whenever it
+-- returns, cannot replace the accepted card; it answers as not recorded. Otherwise as before (migration card_row_reconcile).
+create or replace function public.record_card_update(
+  p_parent uuid,
+  p_card uuid,
+  p_session text,
+  p_session_created_at timestamptz,
+  p_payment_method text
+)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_child uuid;
+  v_row public.child_card_updates;
+  v_recorded boolean := false;
+begin
+  select c.child_id into v_child from public.card_setups c where c.id = p_card and c.parent_id = p_parent;
+  if not found then
+    return jsonb_build_object('state', 'no_match');
+  end if;
+  if exists (
+    select 1 from public.report_checkout_acceptance a
+    where a.child_id = v_child and a.voided_at is null and p_session_created_at < date_trunc('second', a.accepted_at)
+  ) then
+    select * into v_row from public.child_card_updates s where s.child_id = v_child;
+    return jsonb_build_object(
+      'state', 'row', 'session', v_row.session_id, 'payment_method', v_row.payment_method_id,
+      'needs_repair', false, 'recorded', false
+    );
+  end if;
+  insert into public.child_card_updates (child_id, parent_id) values (v_child, p_parent) on conflict (child_id) do nothing;
+  select * into strict v_row from public.child_card_updates s where s.child_id = v_child for update;
+  if v_row.session_id is null
+    or p_session_created_at > v_row.session_created_at
+    or (p_session_created_at = v_row.session_created_at and p_session collate "C" > v_row.session_id collate "C") then
+    update public.child_card_updates s set
+      session_id = p_session, session_created_at = p_session_created_at, payment_method_id = p_payment_method,
+      applied_at = null, needs_repair = true, updated_at = now()
+      where s.child_id = v_child returning * into v_row;
+    v_recorded := true;
+  elsif v_row.session_id = p_session and v_row.payment_method_id is null then
+    -- A row from before migration card_update_lock: its session is known, its card only now.
+    update public.child_card_updates s set
+      payment_method_id = p_payment_method, needs_repair = (s.applied_at is null), updated_at = now()
+      where s.child_id = v_child returning * into v_row;
+  end if;
+  return jsonb_build_object(
+    'state', 'row', 'session', v_row.session_id, 'payment_method', v_row.payment_method_id,
+    'needs_repair', v_row.needs_repair, 'recorded', v_recorded
+  );
+end $$;
