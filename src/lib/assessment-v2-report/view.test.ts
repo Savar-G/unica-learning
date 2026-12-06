@@ -1,6 +1,5 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import type { Database } from "@/lib/database";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
