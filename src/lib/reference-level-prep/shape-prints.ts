@@ -65,6 +65,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.div": "two ordered whole, proper fraction or mixed number operands, with stacked fractions, divided and answered in simplest form",
   "frac.add-sub-review": "addition or subtraction of two stacked proper fractions with unlike denominators",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "word.expression": "translate prose comparisons into a symbolic expression",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",
