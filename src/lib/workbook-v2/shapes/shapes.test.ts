@@ -87,7 +87,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
       // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
-      const templates = shape === "limit.quotient-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+      const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
         : templates.find((t) =>

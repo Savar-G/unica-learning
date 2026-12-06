@@ -110,6 +110,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "log.domain": "find the domain of a shifted logarithm by requiring a positive argument",
   "log.evaluate": "evaluate logarithms of reciprocal squares and square roots",
   "derivative.polynomial": "differentiate a polynomial term by term",
+  "limit.polynomial-substitution": "find the limit of a quadratic by substituting the value x approaches",
   "function.value": "calculate function values, slopes, minima, remainders, limits, derivatives, integrals, logarithms and right-triangle lengths",
   "root.square": "the nonnegative square root of a perfect square",
   "root.fraction": "find the square root of a fraction",

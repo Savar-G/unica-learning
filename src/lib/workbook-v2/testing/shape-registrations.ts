@@ -84,6 +84,7 @@ import { toImproperRegistration } from "./registrations/frac-to-improper";
 import { reduceStepsRegistration } from "./registrations/frac-reduce";
 import { reduceOnceRegistration } from "./registrations/frac-reduce-once";
 import { quadraticRegistration } from "./registrations/eq-quadratic";
+import { polynomialLimitRegistration } from "./registrations/limit-polynomial-substitution";
 import { functionRegistration } from "./registrations/function-value";
 import { linearIntegralRegistration } from "./registrations/integral-linear-definite";
 import { quotientLimitRegistration } from "./registrations/limit-quotient-substitution";
@@ -242,6 +243,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   logarithmDomainRegistration,
   logarithmPowersRegistration,
   polynomialDerivativeRegistration,
+  polynomialLimitRegistration,
   quadraticSolveFacts,
   complexImaginaryProductFacts,
   complexOperationsFacts,

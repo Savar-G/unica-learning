@@ -75,6 +75,7 @@ import { fractionAddSubReview } from "./fraction-add-sub-review";
 import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { polynomialLimit } from "./polynomial-limit";
 import { linearIntegral } from "./linear-integral";
 import { quotientLimit } from "./quotient-limit";
 import { logarithmDomain } from "./logarithm-domain";
@@ -232,6 +233,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   logarithmDomain,
   logarithmPowers,
   polynomialDerivative,
+  polynomialLimit,
   quadraticSolve,
   complexImaginaryProduct,
   complexOperations,
