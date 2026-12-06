@@ -1,0 +1,179 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PlacementReportCard } from "@/components/report-v2-card";
+import { describe, expect, it } from "vitest";
+import { reportCardView, schoolGradeLabel } from "./card-view";
+import { reportQuestions } from "./findings";
+
+function testData(): Parameters<typeof reportCardView>[0] {
+  const start = { code: "6-4", title: "Adding unlike fractions", levelId: "six", levelName: "6", index: 4, total: 20 };
+  return {
+    childName: "Sam", schoolGrade: "Grade 6", regionLabel: "British Columbia", dateLabel: "December 5, 2026",
+    startPlanHref: "/account/report/test?step=plan#rpt-next", callHref: "https://cal.com/unicalearning/15min",
+    attempt: {
+      grade: 6, levels: [{ levelId: "six", levelName: "6" }],
+      topicTitles: { "6-1": "Whole numbers", "6-2": "Equivalent fractions", "6-3": "Fraction comparison", "6-4": start.title, "6-6": "Order of operations" },
+      result: {
+        rulesVersion: "test", status: "placed", start: { levelId: "six", topicId: "6-4" }, workingLevel: "six", cutStep: null,
+        rootCauseStatus: "checked",
+        gapTopics: [{ levelId: "six", topicId: "6-2", source: "builds-on", explains: { levelId: "six", topicId: "6-4" } }],
+        levelEvidence: [], levels: [], answers: [],
+        topicStates: [
+          { levelId: "six", topicId: "6-1", state: "passed-test-questions", verdict: true, answers: [true, true] },
+          { levelId: "six", topicId: "6-2", state: "not-passed", verdict: false, answers: [true, false] },
+          { levelId: "six", topicId: "6-3", state: "passed-test-questions", verdict: true, answers: [true, true, false] },
+          { levelId: "six", topicId: "6-4", state: "not-passed", verdict: false, answers: [false, true, true] },
+          { levelId: "six", topicId: "6-5", state: "not-finished", verdict: null, answers: [] },
+          { levelId: "six", topicId: "6-6", state: "not-passed", verdict: false, answers: [false] },
+        ],
+      },
+    },
+    planning: {
+      workbook1: { ...start, stillStarts: false, foundationGrade: null }, plan: null, liveSnapshotMatches: false,
+      path: {
+        workingGrade: "Grade 6", goal: { label: "Grade 7", levelName: "7" }, months: 2, stopsAt: null, stretchTopics: 1,
+        steps: [{ name: start.title, topics: [start] }], towardGoal: [{ levelName: "6", label: "Grade 6", topics: [start] }], afterGoal: [],
+      },
+    },
+    questions: new Map(),
+  };
+}
+
+describe("at-grade report view", () => {
+  it("uses the measured level, planned goal and ordered topics", () => {
+    const view = reportCardView(testData());
+    expect(view?.placement).toMatchObject({
+      level: "Level 6", comparison: "Level 6 matches Grade 6, Sam's grade at school.",
+      goal: "Grade 7", goalLine: "In about 2 months, Sam can master Grade 6 and move on to Grade 7.",
+    });
+    expect(view?.reach.heading).toBe("Sam's road to Grade 7: 1 topic.");
+    expect(view?.reach.start).toBe("Workbook 1 starts with adding unlike fractions, topic 4 of 20 in Grade 6.");
+    expect(view?.next.plan?.href).toBe("/account/report/test?step=plan#rpt-next");
+    expect(view?.included.items).toHaveLength(4);
+  });
+
+  it("only summarizes supported strengths and weak spots and keeps later topics in full results", () => {
+    const view = reportCardView(testData());
+    expect(view?.found.strong.map(({ id }) => id)).toEqual(["6-1"]);
+    expect(view?.found.work.map(({ id, right, asked, caption }) => [id, right, asked, caption]))
+      .toEqual([["6-2", 1, 2, "1 of 2 right"], ["6-4", 2, 3, "2 of 3 right"]]);
+    expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([["Later in Grade 6", ["6-6"]]]);
+    expect(view?.full.groups[0]?.rows.map(({ id }) => id)).toEqual(["6-1", "6-2", "6-3", "6-4"]);
+    expect(view?.found.cause).toBe("Likely cause: equivalent fractions.");
+    expect(view?.found.causeDetail).toBe("Workbook 1 practises this from the first pages, inside adding unlike fractions.");
+  });
+
+  it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
+    const input = testData();
+    const start = { code: "11-18", title: "Trigonometric functions", levelId: "eleven", levelName: "11", index: 18, total: 20 };
+    const later11 = { code: "11-19", title: "Trigonometric identities" };
+    const later12 = { code: "12-1", title: "Function composition" };
+    input.attempt = {
+      grade: 12,
+      levels: [{ levelId: "eleven", levelName: "11" }, { levelId: "twelve", levelName: "12" }],
+      topicTitles: { [start.code]: start.title, [later11.code]: later11.title, [later12.code]: later12.title },
+      result: {
+        ...input.attempt.result, start: { levelId: "eleven", topicId: start.code }, workingLevel: "twelve", gapTopics: [],
+        topicStates: [
+          { levelId: "eleven", topicId: start.code, state: "not-passed", verdict: false, answers: [false] },
+          { levelId: "eleven", topicId: later11.code, state: "not-passed", verdict: false, answers: [true, false] },
+          { levelId: "twelve", topicId: later12.code, state: "not-passed", verdict: false, answers: [false] },
+        ],
+      },
+    };
+    input.schoolGrade = "Grade 12";
+    input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: "Grade 11" };
+    input.planning.path = {
+      ...input.planning.path, workingGrade: "Grade 12", goal: { levelName: "Calc 1", label: "Calc 1" },
+      steps: [{ name: start.title, topics: [start, later11, later12] }], towardGoal: [],
+    };
+
+    const view = reportCardView(input);
+    expect(view?.placement.level).toBe("Level 12");
+    expect(view?.reach.steps).toEqual([
+      { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2 },
+      { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1 },
+    ]);
+    expect(view?.reach.heading).toBe("Sam's road to Calc 1: 3 topics.");
+    expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);
+    expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([
+      ["Later in Grade 11", [later11.code]],
+      ["Later in Grade 12", [later12.code]],
+    ]);
+    if (!view) throw new Error("Expected a redesigned report");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    const grade11 = html.indexOf("<h3>Later in Grade 11</h3>");
+    const grade12 = html.indexOf("<h3>Later in Grade 12</h3>");
+    const laterQuestion = html.indexOf(`<h4>${later11.title}</h4>`);
+    expect(grade11).toBeGreaterThan(0);
+    expect(laterQuestion).toBeGreaterThan(grade11);
+    expect(laterQuestion).toBeLessThan(grade12);
+  });
+
+  it("places fact rows by their facts line, not by the count right", () => {
+    const input = testData();
+    const lines = [["+", "secure", 9, 10], ["-", "slow", 10, 10], ["×", "slow", 10, 10], ["÷", "not-enough-answers", 1, 1]] as const;
+    const answer = (op: "+" | "-" | "×" | "÷", i: number, correct: boolean) => (
+      { factId: `${op}${i}`, op, a: 2, b: 3, answer: 5, response: correct ? "5" : "4", correct, atMs: i, serverMs: 1, browserMs: 1 }
+    );
+    input.attempt.result.facts = {
+      rulesVersion: "test", seconds: 60, elapsedMs: 60000, endedBy: "clock",
+      operations: lines.map(([op, line, correct, answered]) => ({ op, line, answered, correct, skipped: 0, medianMs: 1000 })),
+      answers: lines.flatMap(([op, , correct, answered]) => Array.from({ length: answered }, (_, i) => answer(op, i, i < correct))),
+    } as never;
+    const view = reportCardView(input);
+    expect(view?.found.strong.map(({ id }) => id)).toEqual(["addition", "6-1"]);
+    expect(view?.found.work.filter(({ id }) => id.length > 3).map(({ id, note }) => [id, note]))
+      .toEqual([["subtraction", null], ["multiplication", "A little slower than adding and subtracting."]]);
+    const summarised = [...(view?.found.strong ?? []), ...(view?.found.work ?? [])].map(({ id }) => id);
+    expect(summarised).not.toContain("division");
+    expect(view?.full.groups.find(({ id }) => id === "facts")?.rows.map(({ id }) => id)).toContain("division");
+  });
+
+  it("names at most two gaps in the cause line", () => {
+    const input = testData();
+    input.attempt.result.gapTopics = ["6-1", "6-2", "6-3"].map((topicId) => (
+      { levelId: "six", topicId, source: "builds-on" as const, explains: { levelId: "six", topicId: "6-4" } }
+    ));
+    expect(reportCardView(input)?.found.cause).toMatch(/^Likely causes: /);
+    expect(reportCardView(input)?.found.cause).not.toContain("found no gaps");
+  });
+
+  it("keeps the unverified cause and missing plan wording honest", () => {
+    const input = testData();
+    input.attempt.result.gapTopics = [];
+    expect(reportCardView(input)?.found.cause).toBe("The test checked the skills under adding unlike fractions and found no gaps there.");
+    input.attempt.result.rootCauseStatus = "not-checked";
+    input.planning.path.months = null;
+    input.planning.path.steps = [];
+    expect(reportCardView(input)).toMatchObject({
+      found: { cause: "The test didn't get far enough to check the skills underneath.", causeDetail: null },
+      placement: { goalLine: "At their own pace, Sam can master Grade 6 and move on to Grade 7." },
+      reach: { heading: null },
+    });
+  });
+
+  it("leaves other placements with the existing report and reads Quebec grades in local terms", () => {
+    const input = testData();
+    input.attempt.grade = 7;
+    expect(reportCardView(input)).toBeNull();
+    expect(schoolGradeLabel(9, "QC")).toBe("Secondary 3");
+    expect(schoolGradeLabel(9, "BC")).toBe("Grade 9");
+  });
+
+  it("reads wrong answers and their known-mistake notes using the pinned answer key", () => {
+    const questions = reportQuestions({
+      versions: [],
+      ladder: [{ id: "six", name: "6", groups: [{ id: "g1", topics: [{
+        id: "6-4", key: true, tested: true, buildsOn: [], questions: [{ id: "q1", prompt: "1/4 + 1/6" }],
+      }] }] }],
+      answers: { q1: { levelId: "six", topicId: "6-4", form: "fraction", boxes: ["5", "12"], lowestTerms: true } },
+    }, [{ position: 0, levelId: "six", topicId: "6-4", questionId: "q1", right: false, boxes: ["2", "10"],
+      timeMs: 5000, awayCount: 0, awayMs: 0, answeredAt: "2026-12-05T20:00:00Z" }]);
+    const view = reportCardView({ ...testData(), questions });
+    expect(view?.found.work.find((row) => row.id === "6-4")).toMatchObject({
+      note: "Added the tops and the bottoms.",
+      questions: [{ wrote: "2/10", answer: "5/12", note: "2/10 is what you get by adding the tops and the bottoms separately." }],
+    });
+  });
+});

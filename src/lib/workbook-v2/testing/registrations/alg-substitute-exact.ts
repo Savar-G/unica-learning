@@ -26,6 +26,11 @@ const fraction = "At x = -1/4, x^2 - x";
 const paired = "At a = -4, b = 3, (a + b)^2";
 const product = "At x = -2, 4x + 2";
 const all = [...fixtures.keys()].sort();
+// Exercise both a signed constant and a non-unit coefficient on a square.
+const signedConstant = "At x = -8, 7x - 6";
+const scaledSquare = "At x = -5, 3x^2 - 4x";
+record(signedConstant, "7 × (-8) - 6", -62);
+record(scaledSquare, "3 × (-5)^2 - 4 × (-5)", 95);
 const named = [power, fraction, paired, product, "At x = -4, x^2 + x"];
 const pool = [...new Set([...all.slice(0, 60), ...named])].sort();
 const limits = (prompts: readonly string[]) => ({ prompts: [...prompts].sort() });
@@ -57,7 +62,7 @@ export const exactSubstitutionFacts: ShapeRegistration = {
   smallSpaces: [{ name: "two ways to square the same input", limits: limits([power, "At x = -4, x^2 + x"]), questions: [power, "At x = -4, x^2 + x"].map(line) }],
   witnesses: [{ limit: "prompts", limits: limits([power]), inside: line(power), outside: line(product) }],
   harder: [{ name: "substitute two numbers into a group before squaring", easier: line(power), harder: line(paired) }],
-  examples: [power, fraction, paired, product].map(prompt => {
+  examples: [power, fraction, paired, product, signedConstant, scaledSquare].map(prompt => {
     const example = fixtures.get(prompt)!;
     return { name: prompt, rows: line(prompt), answer: key(example.value), steps: steps(example) };
   }),

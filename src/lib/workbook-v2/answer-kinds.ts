@@ -1,6 +1,6 @@
 import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
-import { complexValue, quadraticSolutions, inequalityValue, validRadical, matchRadical } from "./advanced-answers";
+import { complexValue, quadraticSolutions, inequalityValue, inequalityNote, validRadical, matchRadical } from "./advanced-answers";
 import { answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
@@ -270,7 +270,14 @@ export const ANSWER_RULES = {
     },
   },
   "square-and-roots": exactWrittenRule("square and both roots", squareAndRootsValue),
-  "linear-inequality": exactWrittenRule("linear inequality", inequalityValue),
+  "linear-inequality": {
+    ...exactWrittenRule("linear inequality", inequalityValue),
+    match(text, part) {
+      const matched = exactly(inequalityValue(text), part);
+      const note = matched?.right ? inequalityNote(text, part.value) : null;
+      return matched && note ? { ...matched, note } : matched;
+    },
+  },
   radical: radicalRule(false),
   "simplest-radical": radicalRule(true),
   "solution-kind": {

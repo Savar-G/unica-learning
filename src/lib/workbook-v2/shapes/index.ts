@@ -2,6 +2,7 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
@@ -71,7 +72,13 @@ import { fractionAddSubReview } from "./fraction-add-sub-review";
 import { fractionMixedAlternation } from "./fraction-mixed-alternation";
 import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
+import { linearIntegral } from "./linear-integral";
+import { quotientLimit } from "./quotient-limit";
+import { logarithmDomain } from "./logarithm-domain";
+import { logarithmPowers } from "./logarithm-powers";
+import { polynomialDerivative } from "./polynomial-derivative";
 import { squareRoot } from "./square-root";
+import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
@@ -87,6 +94,7 @@ import { commonBracket } from "./common-bracket";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorQuadratic } from "./factor-quadratic";
+import { polynomialQuotient } from "./polynomial-quotient";
 
 export type { Item, Shape } from "./shape";
 
@@ -211,4 +219,14 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   addMostlyCarryingReview,
   mixedAdditionPairs,
   subtractWithAndWithoutBorrowing,
+  fractionRoot,
+  negativeSquareRoot,
+  decimalRoot,
+  commonBaseEquation,
+  polynomialQuotient,
+  linearIntegral,
+  quotientLimit,
+  logarithmDomain,
+  logarithmPowers,
+  polynomialDerivative,
 ]);

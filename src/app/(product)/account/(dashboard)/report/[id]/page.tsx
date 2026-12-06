@@ -16,6 +16,7 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
+import { PlacementReportCard } from "@/components/report-v2-card";
 import { V2ReportCard } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
@@ -116,17 +117,24 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
   const admin = adminClient();
-  const v2 = await loadV2ReportView(admin, parent, id);
+  // The first report slice is only for test families, even with the redesign switched on.
+  const test = process.env.REPORT_V2_ENABLED === "on" && admin
+    ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
+    : null;
+  const v2 = test?.data?.parent_id === parent && !ctx.asked && !ctx.cancelled
+    ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
+    : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   let next = null;
   if (v2.status === "found") {
     const { report } = v2;
+    // The redesigned card carries its own next step, so only the older card reads the plan offer and checkout status.
     const [card, key] = await Promise.all([
-      v2CardStep(db, parent, report, ctx),
+      report.card ? null : v2CardStep(db, parent, report, ctx),
       admin ? reportEventKey(admin, parent, id) : null,
     ]);
     const booking = safeBookingUrl(BOOKING_URL);
-    const call = booking && ((report.regionKnown && card) || report.view.status === "clear")
+    const call = !report.card && booking && ((report.regionKnown && card) || report.view.status === "clear")
       ? <a href={key ? `/r/call?key=${key}` : booking} target="_blank" rel="noreferrer">Book a call</a>
       : null;
     next = (card || call) ? <>{card}{call && <p>{call}</p>}</> : null;
@@ -147,7 +155,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {v2.status === "found"
-        ? <V2ReportCard view={v2.report.view} next={next} />
+        ? v2.report.card
+          ? <PlacementReportCard view={v2.report.card} />
+          : <V2ReportCard view={v2.report.view} next={next} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
