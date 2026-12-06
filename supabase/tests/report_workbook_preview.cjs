@@ -54,7 +54,7 @@ async function run() {
   await db.query(migration("20261205234810_report_workbook_1_plan.sql"));
   await db.query(migration("20261206052246_report_workbook_preview.sql"));
 
-  const read = async (sql, args) => (await db.query(sql, args)).rows[0]?.value;
+  const read = async (sql, args, client = db) => (await client.query(sql, args)).rows[0]?.value;
   const plan = { snapshotHash: "probe", start: { code: "topic1" }, books: [] };
   const family = async () => {
     const parent = randomUUID(), child = randomUUID();
@@ -67,8 +67,8 @@ async function run() {
       resume_until,completed_at,result,parent_id,child_id,claimed_at,workbook_1_plan)
     values($1,'completed',4,7,'probe','{}','[]',now()+interval '1 day',clock_timestamp(),$2,$3,$4,now(),$5) returning id as value`,
   [randomUUID().replaceAll("-", "").repeat(2), { status: "placed", start: { levelId: "level1", topicId: "topic1" } }, parent, child, plan]);
-  const queue = (f, attempt, key = "input-1") => read(
-    "select queue_report_workbook_preview($1,$2,$3,$4,$5) as value", [attempt, f.parent, f.child, key, plan]);
+  const queue = (f, attempt, key = "input-1", client = db) => read(
+    "select queue_report_workbook_preview($1,$2,$3,$4,$5) as value", [attempt, f.parent, f.child, key, plan], client);
   const rows = (attempt) => db.query(
     "select id, input_key, failed_at, superseded_at from report_workbook_previews where attempt_id=$1 order by queued_at", [attempt]).then((r) => r.rows);
   const admissions = (f) => read("select count(*)::int as value from report_workbook_preview_admissions where parent_id=$1", [f.parent]);
@@ -89,10 +89,15 @@ async function run() {
   // A retry after a failed set waits out the delay, then takes a new row without using a new quota slot.
   const f = await family();
   const a = await attemptFor(f);
-  const first = await queue(f, a);
+  const other = await connect();
+  const [first, duplicate] = await Promise.all([queue(f, a), queue(f, a, "input-1", other)]);
   assert(first);
-  assert.equal(await queue(f, a), first, "same input returns the live row");
+  assert.equal(duplicate, first, "concurrent requests for the same input return the same job");
+  assert.equal((await rows(a)).length, 1);
   assert.equal(await admissions(f), 1);
+  const lease = (client) => read("select claim_report_workbook_preview($1) as value", [first], client);
+  assert.equal((await Promise.all([lease(db), lease(other)])).filter(Boolean).length, 1);
+  console.log("PASS concurrent requests admit one preview and grant one render lease");
   await db.query("update report_workbook_previews set failed_at = clock_timestamp() where id = $1", [first]);
   assert.equal(await queue(f, a), null, "a fresh failure is not retried yet");
   await db.query("update report_workbook_previews set failed_at = clock_timestamp() - interval '16 minutes' where id = $1", [first]);
