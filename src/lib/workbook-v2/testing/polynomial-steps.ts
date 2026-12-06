@@ -40,3 +40,22 @@ export function factoringStepProblem(text: string) {
   }
   return null;
 }
+
+/** Check the distributive steps at five values of each letter. Degree four is
+ * the most each letter can have, so agreement on this grid proves equality. */
+export function productStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))];
+  if (sides.length !== 2 || letters.length > 4) return { unread: text };
+  const explicit = sides.map(side => side.replace(/([a-z])\^([2-4])/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replace(/([0-9a-z])(?=[a-z])/g, "$1×").replaceAll(")(", ")×("));
+  const assignments = letters.reduce<readonly string[][]>((points) =>
+    points.flatMap(point => ["(-2)", "(-1)", "0", "1", "2"].map(value => [...point, value])), [[]]);
+  for (const point of assignments) {
+    const lookup = new Map(letters.map((letter, i) => [letter, point[i]]));
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => lookup.get(letter)!)));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}

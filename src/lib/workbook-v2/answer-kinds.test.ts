@@ -221,7 +221,7 @@ describe("algebra answer boxes", () => {
   });
 
   it("reads fourth powers in collected polynomials", () => {
-    const key = part("answer", "simplified-expression", "x⁴-3x²+2");
+    const key = part("answer", "simplified-expression", "x^4-3x^2+2");
     expect(read("2 + x^4 - 3x²", key)?.result).toBe("right");
     expect(read("x⁴ - 3x^3 + 2", key)?.result).toBe("wrong");
   });
