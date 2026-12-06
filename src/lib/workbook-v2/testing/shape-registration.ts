@@ -140,7 +140,14 @@ export interface ShapeRegistration {
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;
   /** Only a shape that prints rows in the order of a table: whether limits ask for one, and what comes after a question. */
-  ordered?: { asked(limits: Limits): boolean; next(rows: Rows, limits: Limits): Rows | null };
+  ordered?: {
+    asked(limits: Limits): boolean;
+    next(rows: Rows, limits: Limits): Rows | null;
+    /** The supported row lengths to exercise for these limits. */
+    lengths?(count: number, limits: Limits): readonly number[];
+    /** The longest legal row under these limits in a generated test book. */
+    capacity?(limits: Limits): number;
+  };
   /** Only a shape with swapped forms: the printed swapped form, or null for a question that has none. */
   swapped?(rows: Rows): Rows | null;
   /** Whether a swapped form has another answer (35 ÷ 5 for 35 ÷ 7). Without it, it has the same one (5 × 7 for 7 × 5). */

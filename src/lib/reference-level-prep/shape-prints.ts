@@ -12,6 +12,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
   "mul.column": "a first number of 2 to 4 digits times 2 to 9, in columns",
   "mul.column-two-digit": "a two- or three-digit number times a two-digit multiplier, in columns",
+  "mul.column-ladder": "two-digit factors in columns, with a fixed first factor and increasing multipliers across the row",
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",

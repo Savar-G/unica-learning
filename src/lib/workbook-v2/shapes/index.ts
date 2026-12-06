@@ -1,5 +1,6 @@
 import { fractionAdd } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
+import { mulColumnLadder } from "./mul-column-ladder";
 import { fractionSubtract } from "./fraction-subtract";
 import { reduceSelected, reduceSelectedOnce } from "./fraction-reduce-selected";
 import { fractionMultiply } from "./fraction-multiply";
@@ -148,6 +149,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   fractionAdd,
   mulColumnTwoDigit,
+  mulColumnLadder,
   fractionSubtract,
   reduceSelected,
   reduceSelectedOnce,
