@@ -231,6 +231,22 @@ describe("algebra answer boxes", () => {
     expect(read("(2x+2)(x+1)", square)?.result).toBe("wrong");
   });
 
+  it.each([
+    ["(x)(x-2)(x+1)", "x(x-2)(x+1)"],
+    ["(x-2)x(x+1)", "x(x-2)(x+1)"],
+    ["(x+1)^2·2", "2(x+1)^2"],
+    ["x·x(x+1)", "x^2(x+1)"],
+    ["(2x)^2(x+1)", "4x^2(x+1)"],
+    ["(x-2) × -x × (x+1)", "-x(x-2)(x+1)"],
+    ["(3)(x+1)", "3(x+1)"],
+  ])("accepts %s for the factored key %s", (text, key) => {
+    expect(read(text, part("answer", "simplified-expression", key))?.result).toBe("right");
+  });
+
+  it("does not read addition as a factor separator", () => {
+    expect(read("(x-2)+x(x+1)", part("answer", "simplified-expression", "x(x-2)(x+1)"))).toBeNull();
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
