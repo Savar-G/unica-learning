@@ -91,6 +91,31 @@ function previewOrigin() {
   return process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_ENV === "production" ? "https://unicalearning.com" : null);
 }
 
+const PREVIEW_RETRY_MS = 15 * 60_000;
+const PREVIEW_LIMIT = 3;
+const PREVIEW_WINDOW_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Whether a report visit should plan and dispatch a preview: not while a failed set waits out its retry delay, and
+ * not for an account at the rolling limit (an attempt that already had a preview never counts again). This mirrors
+ * queue_report_workbook_preview so a refused request is not made on every page view.
+ */
+export async function previewRequestable(db: DB, parentId: string, attemptId: string, now = Date.now()): Promise<boolean> {
+  try {
+    const current = await db.from("report_workbook_previews").select("failed_at")
+      .eq("attempt_id", attemptId).eq("parent_id", parentId).is("superseded_at", null).maybeSingle();
+    if (current.error) throw current.error;
+    if (current.data?.failed_at && Date.parse(current.data.failed_at) > now - PREVIEW_RETRY_MS) return false;
+    const admitted = await db.from("report_workbook_preview_admissions").select("attempt_id")
+      .eq("parent_id", parentId).gt("queued_at", new Date(now - PREVIEW_WINDOW_MS).toISOString());
+    if (admitted.error) throw admitted.error;
+    return admitted.data.some((row) => row.attempt_id === attemptId) || admitted.data.length < PREVIEW_LIMIT;
+  } catch {
+    monitorProduct("report_preview_failed");
+    return false;
+  }
+}
+
 export async function queueWorkbookPreview(parentId: string, attemptId: string) {
   const db = adminClient();
   if (!db) return;
@@ -99,9 +124,11 @@ export async function queueWorkbookPreview(parentId: string, attemptId: string) 
     if (!context) return;
     const user = await db.auth.admin.getUserById(parentId);
     if (user.error || !user.data.user?.email_confirmed_at) return;
-    const wanted = canonicalJson(context.plan);
-    const saved = await context.store.planOnce(context.input, async () => context.plan, (plan) => canonicalJson(plan) === wanted);
-    if (saved.status !== "ready") return;
+    // A valid stored plan always wins: it is the plan the report shows and the parent's start. Plan only when it is
+    // missing or unusable. A newer snapshot leaves the stored plan alone, and no preview is built for a plan the report
+    // does not show.
+    const saved = await context.store.planOnce(context.input, async () => context.plan);
+    if (saved.status !== "ready" || canonicalJson(saved.plan) !== canonicalJson(context.plan)) return;
     const { data, error } = await db.rpc("queue_report_workbook_preview", {
       p_attempt: attemptId, p_parent: parentId, p_child: context.input.childId, p_input_key: context.inputKey, p_plan: toJson(saved.plan),
     });
