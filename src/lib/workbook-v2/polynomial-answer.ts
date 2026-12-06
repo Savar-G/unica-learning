@@ -4,7 +4,10 @@ import { greatestCommonDivisor } from "./contract";
 
 interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
 
-function readPolynomial(raw: string): Polynomial | null {
+const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function readPolynomial(written: string): Polynomial | null {
+  const raw = written.replace(/([a-z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, letter: string, digits: string) =>
+    letter + "^" + [...digits].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""));
   if (raw.length > 256) return null;
   const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
   const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit]);

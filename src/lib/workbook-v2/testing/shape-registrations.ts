@@ -89,6 +89,7 @@ import { decimalRootFacts } from "./registrations/root-decimal";
 import { pairRegistration } from "./registrations/sys2-solve";
 import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
+import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { substituteRegistration } from "./registrations/alg-substitute";
@@ -229,4 +230,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   decimalRootFacts,
   commonBaseEquationFacts,
   polynomialQuotientFacts,
+  monomialProductFacts,
 ];

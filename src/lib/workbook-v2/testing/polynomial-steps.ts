@@ -177,3 +177,19 @@ export function quotientStepProblem(text: string) {
   }
   return null;
 }
+
+/** In products of monomials, testing all letters at one gives the coefficient;
+ * doubling one at a time verifies the power of each letter. */
+export function monomialStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 3) return { unread: text };
+  const explicit = sides.map(side => side.replace(/([a-z])\^([1-9][0-9]?)/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replaceAll(")(", ")×(").replace(/([0-9a-z])(?=[a-z])/g, "$1×"));
+  for (const active of ["", ...letters]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}

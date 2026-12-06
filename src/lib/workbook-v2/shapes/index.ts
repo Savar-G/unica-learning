@@ -75,6 +75,7 @@ import { functionValues } from "./function-values";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
+import { monomialProduct } from "./monomial-product";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -219,4 +220,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalRoot,
   commonBaseEquation,
   polynomialQuotient,
+  monomialProduct,
 ]);
