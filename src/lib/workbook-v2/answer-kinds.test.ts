@@ -326,6 +326,11 @@ describe("algebra answer boxes", () => {
     const variable = part("answer", "simplified-expression", "3x(x+2)");
     expect(read("(2+x) × 3x", variable)?.result).toBe("right");
     expect(read("3(x^2+2x)", variable)?.result).toBe("wrong");
+    const power = part("answer", "simplified-expression", "3x^4(2x+3)");
+    expect(read("(3+2x) × 3x⁴", power)?.result).toBe("right");
+    expect(read("-3x^4(-2x-3)", power)?.result).toBe("right");
+    expect(read("3x^3(2x^2+3x)", power)?.result).toBe("wrong");
+    expect(read("6x^5+9x^4", power)?.result).toBe("wrong");
   });
 
   it("accepts a common numeric denominator or the equivalent distributed coefficients", () => {
