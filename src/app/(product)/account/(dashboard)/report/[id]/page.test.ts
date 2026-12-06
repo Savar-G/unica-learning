@@ -435,6 +435,9 @@ describe("a v2 attempt id", () => {
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: { kind: "none", reason: "report-only" }, province: "BC", regionKnown: true } });
     const out = await open();
     expect(out).toContain("Retake the test");
+    // The notice takes the report's own layout, not the bare page.
+    expect(out.indexOf('class="report-v2-card"')).toBeGreaterThan(-1);
+    expect(out.indexOf('class="report-v2-card"')).toBeLessThan(out.indexOf("Retake the test"));
     expect(loadV2).toHaveBeenCalledTimes(1);
     expect(loadV2).toHaveBeenCalledWith(expect.anything(), "p1", ID, undefined, { plan: false });
   });

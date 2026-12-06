@@ -136,12 +136,12 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {notice}
-      {!words?.gate && (v2.status === "found"
-        ? v2.report.card
-          ? <PlacementReportCard view={v2.report.card} />
-          : <V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} />
-        : <p role="status">We could not load this report right now. Please try again in a moment.</p>)}
+      {words?.gate ? <div className="report-v2-card">{notice}</div>
+        : v2.status === "found"
+          ? v2.report.card
+            ? <PlacementReportCard view={v2.report.card} notice={notice} />
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} /></>
+          : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
 }

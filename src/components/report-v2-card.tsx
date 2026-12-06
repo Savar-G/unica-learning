@@ -118,7 +118,8 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
   </li>)}</ul>;
 }
 
-export function PlacementReportCard({ view }: { view: ReportCardView }) {
+/** `notice` sits inside the card, under its header, so it takes the card's own layout and colours. */
+export function PlacementReportCard({ view, notice }: { view: ReportCardView; notice?: ReactNode }) {
   const { placement, found, reach, next, included, full, question } = view;
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
     <nav className="report-v2-bar" aria-labelledby="report-v2-title">
@@ -135,6 +136,7 @@ export function PlacementReportCard({ view }: { view: ReportCardView }) {
       </div>
       <div className="report-v2-meta"><p>{view.schoolGrade}</p><p>{view.date}</p></div>
     </header>
+    {notice}
     <section id="report-v2-placement" className="report-v2-placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div>
