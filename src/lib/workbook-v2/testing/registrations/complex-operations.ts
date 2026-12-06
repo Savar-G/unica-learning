@@ -149,7 +149,7 @@ export const complexOperationsFacts: ShapeRegistration = {
   ],
   refusedLimits: [{ name: "a size of zero", raw: { ...all, size: { min: 0, max: 3 } }, problem: "size must be from 1 to 9" }],
   refusedRows: [
-    { name: "a sum with nothing imaginary left", rows: line("(2+3i) + (-2+5i)") },
+    { name: "a sum with no real part left", rows: line("(2+3i) + (-2+5i)") },
     { name: "a division with fractions", rows: line("(2+3i)/(1+2i)") },
     { name: "the older product by i", rows: line("(2+3i) × i") },
   ],

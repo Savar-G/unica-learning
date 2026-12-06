@@ -29,6 +29,8 @@ function divide(x: Complex, y: Complex): Complex {
 class Unread extends Error {}
 
 function evaluate(text: string): Complex {
+  // A space between two digits is not a product: "1 2/3" is not 12/3.
+  if (/\d\s+\d/.test(text)) throw new Unread();
   const compact = text.replaceAll(" ", "");
   const tokens = compact.match(/\d+|[i()+\-×/^]/g) ?? [];
   if (tokens.join("") !== compact) throw new Unread();

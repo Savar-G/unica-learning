@@ -73,6 +73,7 @@ function space({ operation, size }: Limits) {
     count,
     easiest: Math.min(...cells), hardest: Math.max(...cells),
     at(index: number) {
+      if (!Number.isInteger(index) || index < 0) throw new RangeError(`no question at place ${index}`);
       let rest = index;
       for (const part of parts) {
         if (rest < part.to - part.from) return item(unpack(part.kind, part.items[part.from + rest]));
