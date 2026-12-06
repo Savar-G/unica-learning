@@ -24,8 +24,8 @@ export interface WorkedQuestion {
 
 export interface StepProblem { check: "steps-end" | "steps-true" | "steps-marks" | "steps-reader"; detail: string }
 
-/** Whether a row has printable text. The blank and the separator of a stacked fraction are readback symbols. */
-export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/")));
+/** Whether the readback has printable text after normalizing the blank, fraction separator and math minus. */
+export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-")));
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
