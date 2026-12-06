@@ -1,6 +1,7 @@
 // What the harness (testing/shape-harness.ts) does not say of the small shapes: which question a seed picks, and which part
 // of a table a row in order takes.
 import { describe, expect, it } from "vitest";
+import { chooseQuestions } from "../build/row-questions";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { isInside, type Limits, type Rows } from "../testing/shape-registration";
@@ -12,7 +13,7 @@ const cases = listed.flatMap((reg) => reg.cases.map((c) => [reg.id, c.name, c.li
 
 describe("the question of a seed", () => {
   it("is looked at in each small space", () => {
-    expect(listed.map((reg) => reg.id)).toEqual(["fact.add", "fact.sub", "fact.mul", "add.repeated", "lcm.pair", "missing.factor", "missing.addend", "div.fact", "div.remainder", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once", "decimal.place", "decimal.to-fraction", "decimal.expression", "decimal.column", "decimal.from-fraction", "decimal.place-name", "frac.expression", "int.signed", "alg.substitute", "eq.linear", "alg.polynomial", "sys2.solve", "root.square", "function.value", "eq.quadratic", "root.simplify", "root.product", "ineq.linear", "complex.product", "eq.rational-roots", "graph.line-grid", "graph.line-slope", "line.equation", "line.model", "line.vertical", "graph.parabola-grid", "parabola.vertex", "parabola.feature", "graph.vertex-form", "line.point-slope", "line.intercept", "line.intersections", "root.rationalize", "quadratic.complete-square", "quadratic.square-term", "root.combine", "inequality.linear", "inequality.intersection", "geometry.solid-distance", "geometry.right-triangle", "geometry.triangle-distance", "quadratic.formula", "quadratic.factor", "poly.remainder", "poly.remainder-linear", "lcm.three", "alg.collect-terms", "eq.linear-exact", "alg.substitute-exact", "frac.signed-numerator", "int.signed-rewrite", "int.number-line-move", "poly.expand-product", "poly.expand-identity", "poly.factor-common-bracket", "sys2.two-variable", "poly.factor-substitution", "poly.factor-quadratic", "limit.quotient-substitution"]);
+    expect(listed.map((reg) => reg.id)).toEqual(["fact.add", "fact.sub", "fact.mul", "add.repeated", "lcm.pair", "missing.factor", "missing.addend", "div.fact", "div.remainder", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once", "decimal.place", "decimal.to-fraction", "decimal.expression", "decimal.column", "decimal.from-fraction", "decimal.place-name", "frac.expression", "int.signed", "alg.substitute", "eq.linear", "alg.polynomial", "sys2.solve", "root.square", "function.value", "eq.quadratic", "root.simplify", "root.product", "ineq.linear", "complex.product", "eq.rational-roots", "graph.line-grid", "graph.line-slope", "line.equation", "line.model", "line.vertical", "graph.parabola-grid", "parabola.vertex", "parabola.feature", "graph.vertex-form", "line.point-slope", "line.intercept", "line.intersections", "root.rationalize", "quadratic.complete-square", "quadratic.square-term", "root.combine", "inequality.linear", "inequality.intersection", "geometry.solid-distance", "geometry.right-triangle", "geometry.triangle-distance", "quadratic.formula", "quadratic.factor", "poly.remainder", "poly.remainder-linear", "lcm.three", "alg.collect-terms", "eq.linear-exact", "alg.substitute-exact", "frac.signed-numerator", "int.signed-rewrite", "int.number-line-move", "poly.expand-product", "poly.expand-identity", "poly.factor-common-bracket", "sys2.two-variable", "poly.factor-substitution", "poly.factor-quadratic", "mul.line-ten-pairs", "mul.column-ladder", "frac.add-whole-then-fractions", "frac.sub-mixed-then-whole", "frac.mul-fraction-whole-mixed", "frac.sub-largest-denominator-last", "frac.add-fractions-then-mixed", "frac.add-largest-denominator-last", "frac.mul-mixed-products-last", "frac.add-mostly-carrying-review", "frac.add-mixed-addition-pairs", "frac.sub-with-and-without-borrowing", "root.fraction", "root.negative-square", "root.decimal", "eq.common-base", "limit.quotient-substitution"]);
   });
 
   it.each(cases)("has an equal chance, because it is the one at the place that the seed picks: %s, %s", (id, _name, limits) => {
@@ -43,6 +44,33 @@ describe("a row in order", () => {
   });
 
   it("is only for limits that ask for one", () => expect(factMul.orderedRuns?.(wide([2], "mixed"), 3)).toBeNull());
+});
+
+describe("multiplication in adjacent factor-of-ten pairs", () => {
+  const shape = SHAPES.get("mul.line-ten-pairs");
+  const limits = { a: { min: 27, max: 28 }, base: { min: 3, max: 4 } };
+
+  it("offers every pair-aligned run without splitting a pair", () => {
+    expect(shape?.orderedRuns?.(limits, 4)).toEqual([
+      [{ a: 27, b: 3 }, { a: 27, b: 30 }, { a: 27, b: 4 }, { a: 27, b: 40 }],
+      [{ a: 27, b: 4 }, { a: 27, b: 40 }, { a: 28, b: 3 }, { a: 28, b: 30 }],
+      [{ a: 28, b: 3 }, { a: 28, b: 30 }, { a: 28, b: 4 }, { a: 28, b: 40 }],
+    ]);
+  });
+
+  it("uses a later run to leave a required pair on the other side", () => {
+    if (!shape) throw new Error("Missing factor-of-ten shape");
+    const a = { min: 27, max: 27 };
+    const front = { id: "front", shape, limits: { a, base: { min: 2, max: 4 } }, items: 4, seedOf: () => "front" };
+    const back = { id: "back", shape, limits: { a, base: { min: 2, max: 2 } }, items: 2, seedOf: () => "back" };
+    const chosen = chooseQuestions([[front], [back]]);
+    expect(chosen.get(front)).toEqual([{ a: 27, b: 3 }, { a: 27, b: 30 }, { a: 27, b: 4 }, { a: 27, b: 40 }]);
+    expect(chosen.get(back)).toEqual([{ a: 27, b: 2 }, { a: 27, b: 20 }]);
+  });
+
+  it("refuses a row that would leave a pair unfinished", () => {
+    expect(shape?.orderedRuns?.(limits, 3)).toEqual([]);
+  });
 });
 
 describe("the swapped form", () => {
