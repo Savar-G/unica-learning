@@ -1,3 +1,4 @@
+import { reportCheckoutBilling } from "@/lib/report-checkout-store";
 import { liveReferralStarts } from "@/lib/referral-server";
 import { adminSession, type CardSetupRow } from "@/lib/admin-store";
 import { adminClient } from "@/lib/supabase-auth";
@@ -6,6 +7,7 @@ import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { applyPlanStart } from "@/lib/plan-state";
 import { livePlanStates } from "@/lib/plan-state-server";
 import { startPlan, stripe } from "@/lib/stripe";
+import { CARD_READ } from "@/lib/stripe-subscriptions";
 import { planPrice } from "@/lib/subscription-plan";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 import { firstDelivery } from "@/lib/workbook-delivery";
@@ -49,11 +51,19 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
     // start record, which refuses deletion until recovery or an admin check closes it (#554).
     const service = adminClient();
     if (!service) return fail("unavailable", 503);
+    const acceptance = await reportCheckoutBilling(service, card.id);
+    if (acceptance.status === "refused") return fail("report_acceptance_required", 409);
+    if (acceptance.status === "legacy") {
+      // An older deployment can save a v2 card without a version or a registered session.
+      const customer = await s.customers.retrieve(card.stripe_customer_id, {}, CARD_READ);
+      if (customer.deleted) return fail("no_card", 409);
+      if (customer.metadata.v2_attempt_id) return fail("report_acceptance_required", 409);
+    }
     if (await holdPlanStart(service, card.parent_id, card.id) === "fenced") return fail("family_unavailable", 409);
     try {
       const price = planPrice(Number(card.price), card.plan);
       const startedAt = Date.now();
-      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true }, undefined, undefined, liveReferralStarts(s));
+      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...(acceptance.status === "final" ? { acceptance } : {}) }, undefined, undefined, liveReferralStarts(s));
       if (!result.ok) return Response.json(result, { status: 409 });
       // A separate activity write has at most 300 ms, even if its transport ignores cancellation.
       let activityTimer: ReturnType<typeof setTimeout> | undefined;

@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
   offer: { monthly: 79.99, window: "new" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
+  checkout: null as { status: string; reportId?: string } | null,
   joined: false,
 }));
 const { planOffer, firstPages } = vi.hoisted(() => ({
@@ -44,7 +45,7 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => null,
+  adminClient: () => state.checkout && { rpc: async () => ({ data: state.checkout, error: null }) },
   parentId: async () => "p1",
   sessionClient: async () => ({
     from: (table: string) => ({
@@ -77,6 +78,7 @@ beforeEach(() => {
   state.retake = null;
   state.offer = { monthly: 79.99, window: "new" };
   state.saved = false;
+  state.checkout = null;
   state.joined = false;
 });
 
@@ -388,7 +390,9 @@ describe("a v2 attempt id", () => {
       result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly: false }, region), province: region.province } });
+    const purchase = attemptPurchase({ result, reportOnly: false }, region);
+    state.checkout = purchase.kind === "purchase" ? { status: state.saved ? "saved" : "eligible" } : { status: "redirect", reportId: ID };
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase, province: region.province } });
     return open();
   }
 

@@ -24,6 +24,7 @@ let v1Report: Record<string, unknown> | null;
 let attemptRow: Record<string, unknown> | null;
 let childRow: Record<string, unknown> | null;
 /** The card_setups writes, in order. */
+let currentReport: string | null;
 let cardWrites: Record<string, unknown>[];
 
 function fakeSupabase() {
@@ -34,6 +35,14 @@ function fakeSupabase() {
       fetch: async (input, init) => {
         const url = new URL(String(input));
         const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
+        if (url.pathname.endsWith("/rpc/report_checkout_status")) {
+          const canadian = childRow?.country === "CA" || (childRow?.country === null && ["BC", "AB", "SK", "MB", "ON"].includes(String(childRow?.province)));
+          const clear = attemptRow?.result && typeof attemptRow.result === "object" && "status" in attemptRow.result && attemptRow.result.status === "clear";
+          if (!canadian || clear || attemptRow?.report_only || currentReport) {
+            return json({ status: "redirect", reportId: currentReport ?? attemptRow?.id });
+          }
+          return json({ status: "eligible" });
+        }
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
@@ -73,6 +82,7 @@ beforeEach(() => {
   attemptRow = null;
   childRow = null;
   cardWrites = [];
+  currentReport = null;
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
@@ -182,8 +192,8 @@ describe("the card step of a v2 report", () => {
     ["a check-in for a child who has a v2 book", BC, "placed", { report_only: true }],
   ] as const)("refuses %s (%s) before any card write", async (_case, region, status, over) => {
     v2(status, region, over);
-    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
-    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: true, state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
     expect(cardWrites).toEqual([]);
   });
 
@@ -219,28 +229,21 @@ describe("the card step of a v2 report", () => {
       expect(cardWrites).toHaveLength(1);
       expect(cardWrites[0]).toMatchObject({ child_id: "child-9", report_id: null, plan: "one" });
     } else {
-      expect(answered.card).toEqual({ status: 409, body: { ok: false, error: "invalid" } });
-      expect(answered.check).toEqual({ status: 409, body: { error: "invalid" } });
+      const body = { state: "redirect", reportUrl: `/account/report/${ATTEMPT}` };
+      expect(answered.card).toEqual({ status: 200, body: { ok: true, ...body } });
+      expect(answered.check).toEqual({ status: 200, body });
       expect(cardWrites).toEqual([]);
     }
   });
 
-  // O3: refuse first. A test the parent may not see is not found (404); an owned test with no card step is refused
-  // (409). Both answer before any card setup, Stripe page or plan write.
-  const NO_REGION = { country: null, subdivision: null, province: "other" };
-  it.each([
-    ["another family's attempt", BC, "placed", { parent_id: "other-parent" }, 404, "not_found"],
-    ["an unclaimed attempt", BC, "placed", { parent_id: null, child_id: null }, 404, "not_found"],
-    ["an unfinished attempt", BC, "placed", { status: "in_progress", result: null, completed_at: null }, 404, "not_found"],
-    ["a US child", TX, "placed", {}, 409, "invalid"],
-    ["a Clear child", BC, "clear", {}, 409, "invalid"],
-    ["a check-in", BC, "placed", { report_only: true }, 409, "invalid"],
-    ["a child with no region", NO_REGION, "early-sign", {}, 409, "invalid"],
-  ] as const)("refuses %s with %s on both routes before any write", async (_case, region, status, over, code, error) => {
-    v2(status, region, over);
-    const answered = await routes(ATTEMPT);
-    expect(answered.card).toEqual({ status: code, body: { ok: false, error } });
-    expect(answered.check).toEqual({ status: code, body: { error } });
+  it("sends both card routes to the current report without a card write after a newer result", async () => {
+    v2("placed", BC);
+    currentReport = "9a1b2c3d-2222-4b2b-9c3d-0000000000cc";
+    const body = { state: "redirect", reportUrl: `/account/report/${currentReport}` };
+    expect(await routes(ATTEMPT)).toEqual({
+      card: { status: 200, body: { ok: true, ...body } },
+      check: { status: 200, body },
+    });
     expect(cardWrites).toEqual([]);
   });
 

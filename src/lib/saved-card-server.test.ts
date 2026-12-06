@@ -1,12 +1,12 @@
 import type Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
-import { findSavedCard, recordSavedCard } from "@/lib/saved-card";
+import { findSavedCard, recordSavedCard, recoverSavedCard } from "@/lib/saved-card";
 import { memorySavedCards } from "@/lib/saved-card-memory";
 
 // The Stripe side of the saved-card module (#66): which Checkout Session proves a saved card, and how the provider
 // reads a customer's sessions. Stripe is the system boundary: a fake client answers the list and update calls.
 vi.mock("server-only", () => ({}));
-const { checkoutEvidence, stripeCardProvider } = await import("@/lib/saved-card-server");
+const { checkoutEvidence, stripeCardProvider, supabaseCardStore } = await import("@/lib/saved-card-server");
 
 const CREATED = 1792087200; // 2026-10-15T18:00:00Z
 const ROW = { id: "card-a", stripe_customer_id: "cus_1" };
@@ -33,7 +33,7 @@ function fakeStripe(pages: { data: Stripe.Checkout.Session[]; has_more?: boolean
 describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
-      ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
+      ref: "card-a", customer: "cus_1", sessionId: "cs_1", paymentMethod: null, savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
       metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
     });
   });
@@ -126,4 +126,26 @@ describe("Stripe as the card provider", () => {
       metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t", v2_attempt_id: "" },
     }]);
   });
+});
+
+
+it("recovers a later eligible session when the database rejects the older report", async () => {
+  const first = session({ id: "cs_old" });
+  const second = session({ id: "cs_current", created: CREATED + 10 }, { payment_method: "pm_winner" });
+  const { client, update } = fakeStripe([{ data: [second, first] }]);
+  const store = memorySavedCards().store;
+  const record = vi.spyOn(store, "record")
+    .mockResolvedValueOnce({ state: "rejected", reportId: "current" })
+    .mockResolvedValueOnce({ state: "saved", plan: "one", recorded: true });
+  expect(await recoverSavedCard(ROW, { store, provider: stripeCardProvider(client) })).toEqual({ state: "saved", plan: "one" });
+  expect(record.mock.calls.map(([evidence]) => evidence.sessionId)).toEqual(["cs_old", "cs_current"]);
+  expect(update).toHaveBeenCalledOnce();
+});
+
+it("returns the saved row's plan when it differs from the Checkout choice", async () => {
+  const rpc = vi.fn().mockResolvedValue({ data: { status: "saved", plan: "both", recorded: false }, error: null });
+  const store = supabaseCardStore({ rpc } as unknown as Parameters<typeof supabaseCardStore>[0]);
+  const evidence = checkoutEvidence(session())!;
+  expect(evidence.savedFor?.plan).toBe("one");
+  expect(await store.record(evidence)).toEqual({ state: "saved", plan: "both", recorded: false });
 });

@@ -19,6 +19,7 @@ export const PLANS = {
 export const ADDITIONAL_CHILD_PRICE = 59.99;
 
 export type PlanId = keyof typeof PLANS;
+export type SavedPlanId = PlanId | "both";
 
 /**
  * Free first month (Cedric, 2026-10-24; was 2 free weeks then CAD 50 for the first month, 2026-10-23): the first 30 days,
