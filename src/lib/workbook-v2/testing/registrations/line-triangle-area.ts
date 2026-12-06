@@ -6,7 +6,7 @@ const range = (min: number, max: number) => ({ min, max });
 const limits = { slope: range(1, 3), base: range(2, 16) };
 const paper = (rising: string, offset: number) => line(`Area (sq units) y=${rising},y=${offset}-x,y=0`);
 const key = (area: number): Answer => ({
-  parts: [{ name: "answer", kind: "quantity", value: String(area), unit: area === 1 ? "square unit" : "square units" }],
+  parts: [{ name: "answer", kind: "quantity", value: String(area), unit: "sq units" }],
 });
 
 const known = new Map<string, { rows: Rows; slope: number; base: number; x: number; height: number; area: number }>();
@@ -64,7 +64,7 @@ export const lineTriangleAreaRegistration: ShapeRegistration = {
     name: "find the crossing height before using base times height",
     rows: sample,
     answer: key(12),
-    steps: ["6 ÷ (2 + 1) = 2", "2 × 2 = 4", "6 × 4 ÷ 2 = 12", "12 square units"].map(said),
+    steps: ["6 ÷ (2 + 1) = 2", "2 × 2 = 4", "6 × 4 ÷ 2 = 12", "12 sq units"].map(said),
   }],
   refusedLimits: [{ name: "zero base", raw: { ...limits, base: range(0, 2) }, problem: "base must be from 2 to 16" }],
   refusedRows: [

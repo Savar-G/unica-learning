@@ -9,6 +9,7 @@ interface Question { slope: number; base: number }
 
 const slopes = { min: 1, max: 3 };
 const bases = { min: 2, max: 16 };
+const areaUnit = "sq units";
 
 function list({ slope, base }: Limits): Question[] {
   const questions: Question[] = [];
@@ -22,11 +23,11 @@ function list({ slope, base }: Limits): Question[] {
 
 function prompt({ slope, base }: Question): string {
   const rising = slope === 1 ? "x" : `${slope}x`;
-  return `Area (sq units) y=${rising},y=${base}-x,y=0`;
+  return `Area (${areaUnit}) y=${rising},y=${base}-x,y=0`;
 }
 
 const key = (value: number): Answer => ({
-  parts: [{ name: "answer", kind: "quantity", value: String(value), unit: value === 1 ? "square unit" : "square units" }],
+  parts: [{ name: "answer", kind: "quantity", value: String(value), unit: areaUnit }],
 });
 const crossing = ({ slope, base }: Question) => base / (slope + 1);
 const answer = (question: Question) => key(question.base * question.slope * crossing(question) / 2);
