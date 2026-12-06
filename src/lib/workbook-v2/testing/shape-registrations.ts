@@ -37,6 +37,7 @@ import { factSubRegistration } from "./registrations/fact-sub";
 import { factMulRegistration } from "./registrations/fact-mul";
 import { repeatedAddRegistration } from "./registrations/add-repeated";
 import { skipCountRegistration } from "./registrations/count-skip";
+import { lcmPairRegistration } from "./registrations/lcm-pair";
 import { missingFactorRegistration } from "./registrations/missing-factor";
 import { missingAddendRegistration } from "./registrations/missing-addend";
 import { divFactRegistration } from "./registrations/div-fact";
@@ -81,6 +82,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   factMulRegistration,
   repeatedAddRegistration,
   skipCountRegistration,
+  lcmPairRegistration,
   missingFactorRegistration,
   missingAddendRegistration,
   divFactRegistration,

@@ -16,6 +16,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "fact.mul": "a × b = □ on one line, each number up to 10",
   "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
   "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",
+  "lcm.pair": "the least common multiple of two distinct numbers from 2 to 20",
   "missing.factor": "□ × b = c or a × □ = c, the known factor 1 to 10, the missing one 0 to 10 and the product up to 100",
   "missing.addend": "□ + b = c or a + □ = c, numbers up to 20",
   "div.fact": "a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines)",

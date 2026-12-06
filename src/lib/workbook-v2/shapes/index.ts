@@ -28,6 +28,7 @@ import { mulColumn } from "./mul-column";
 import { subColumn } from "./sub-column";
 import { repeatedAdd } from "./repeated-add";
 import { skipCount } from "./skip-count";
+import { lcmPair } from "./lcm-pair";
 import { divFact } from "./div-fact";
 import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
@@ -75,6 +76,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   factMul,
   repeatedAdd,
   skipCount,
+  lcmPair,
   missingFactor,
   missingAddend,
   divFact,
