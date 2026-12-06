@@ -22,8 +22,10 @@ export interface LiveReportLevel {
 
 export type ReportPlanEvent = "report_plan_failed" | "report_plan_busy" | "report_start_mismatch" | "report_text_missing";
 
+export type ReportEnrolment = "none" | "existing" | "v2-book";
+
 export interface ReportPlanningStore {
-  state(input: ReportPlanningInput): Promise<{ alreadyEnrolled: boolean; committed: CommittedStart | null }>;
+  state(input: ReportPlanningInput): Promise<{ enrolment: ReportEnrolment; committed: CommittedStart | null }>;
   /** Reuse a saved plan or claim the attempt before building. A concurrent read can use the fallback while it runs. */
   planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>): Promise<
     { status: "ready"; plan: Workbook1Plan } | { status: "busy" | "failed" }
@@ -46,6 +48,7 @@ export interface ReportPlanningInput {
 }
 
 export interface ReportPlanning {
+  enrolment: ReportEnrolment | null;
   path: ReportPath;
   workbook1: (ReportStart & { stillStarts: boolean; foundationGrade: string | null }) | null;
   plan: Workbook1Plan | null;
@@ -59,11 +62,17 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
   let fallback: ReportStart | null = null;
   let committed: CommittedStart | null = null;
   let committedTopic: ReportStart | null = null;
-  let alreadyEnrolled = false;
+  let enrolment: ReportPlanning["enrolment"] = null;
   let plan: Workbook1Plan | null = null;
   let failed = false;
   let levels: readonly LiveReportLevel[] = [];
   const attemptStart = result.start;
+
+  try {
+    ({ enrolment, committed } = await store.state(input));
+  } catch {
+    store.report("report_plan_failed");
+  }
 
   if (result.status !== "clear") {
     const parts = topicCodeParts(attemptStart?.topicId);
@@ -77,8 +86,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
     }
 
     try {
-      ({ alreadyEnrolled, committed } = await store.state(input));
-      if (!alreadyEnrolled) {
+      if (enrolment === "none") {
         const levelId = committed?.levelId ?? attemptStart?.levelId;
         // Keep an already saved plan readable when the live catalogue cannot be read.
         levels = await store.liveLevels().catch(() => []);
@@ -120,20 +128,21 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
 
   // A saved start that cannot be matched to a live topic hides the line rather than naming this test's topic.
   const start = plan?.start ?? (committed ? committedTopic : fallback);
-  if (attemptStart && result.status !== "clear" && !alreadyEnrolled && !start) store.report("report_text_missing");
+  if (attemptStart && result.status !== "clear" && enrolment === "none" && !start) store.report("report_text_missing");
   const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));
   const stillStarts = committed !== null && !committed.fromAttempt;
   const path = reportPath({
     schoolGrade, workingLevelName, start, topicsByLevel,
-    showProjection: !alreadyEnrolled && plan !== null,
+    showProjection: enrolment === "none" && plan !== null,
   });
   const knownStartLevel = start && topicCodeParts(start.code)?.levelName;
-  const foundationGrade = !stillStarts && knownStartLevel && workingLevelName
+  const foundationGrade = committed?.fromAttempt && knownStartLevel && workingLevelName
     && (ladderPosition(knownStartLevel) ?? Infinity) < (ladderPosition(workingLevelName) ?? 0)
     ? reportGradeLabel(knownStartLevel) : null;
   return {
+    enrolment,
     path,
-    workbook1: start && !alreadyEnrolled ? { ...start, stillStarts, foundationGrade } : null,
+    workbook1: start && enrolment === "none" ? { ...start, stillStarts, foundationGrade } : null,
     plan,
     liveSnapshotMatches: levels.some(({ levelId, hash }) => levelId === plan?.start.levelId && hash === plan.snapshotHash),
   };

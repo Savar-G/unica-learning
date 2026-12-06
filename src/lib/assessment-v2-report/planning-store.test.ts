@@ -114,7 +114,7 @@ it("uses the database claim timestamp at full precision and leaves a successor's
 });
 
 type StartRow = { level_id: string; start_sheet_id: string; created_at: string };
-function stateStore(options: { book?: "v1" | "v2"; cardSaved?: boolean; openPlan?: boolean; starts?: StartRow[]; missingColumn?: boolean } = {}) {
+function stateStore(options: { book?: "v1" | "v2"; cardSaved?: boolean; cardVersion?: "v2" | "pre-r7"; openPlan?: boolean; starts?: StartRow[]; missingColumn?: boolean } = {}) {
   const calls: string[] = [];
   const db = createClient<Database>("https://fixture.invalid", "test-key", {
     global: { fetch: async (request) => {
@@ -131,6 +131,13 @@ function stateStore(options: { book?: "v1" | "v2"; cardSaved?: boolean; openPlan
           return Response.json(options.book ? [{ id: "test-book", generator: options.book }] : []);
         case "card_setups":
           expect(query.get("card_saved_at")).toBe("not.is.null");
+          if (query.has("or")) {
+            expect(query.get("or")).toBe("(checkout_version.is.null,checkout_version.neq.v2)");
+            if (options.cardVersion === "pre-r7") {
+              return Response.json({ code: "42703", message: "column does not exist" }, { status: 400 });
+            }
+            if (options.cardVersion === "v2") return Response.json([]);
+          }
           return Response.json(options.cardSaved ? [{ id: "test-card" }] : []);
         case "child_plan_states":
           return Response.json(options.openPlan ? [{ kind: "paying", next_charge_at: clock, monthly_cents: 1000 }] : []);
@@ -160,10 +167,20 @@ it.each([{ book: "v1" }, { book: "v2" }, { cardSaved: true }, { openPlan: true }
   "counts existing enrolment from %j",
   async (options) => {
     const { store, calls } = stateStore(options);
-    await expect(store.state(input)).resolves.toEqual({ alreadyEnrolled: true, committed: null });
+    await expect(store.state(input)).resolves.toEqual({ enrolment: "book" in options && options.book === "v2" ? "v2-book" : "existing", committed: null });
     expect(calls).not.toContain("assessment_v2_attempts");
   },
 );
+
+it("recognizes legacy saved cards before the checkout version column lands", async () => {
+  const { store } = stateStore({ cardSaved: true, cardVersion: "pre-r7" });
+  await expect(store.state(input)).resolves.toMatchObject({ enrolment: "existing" });
+});
+
+it("does not mistake a v2 card setup for a legacy plan", async () => {
+  const { store } = stateStore({ cardSaved: true, cardVersion: "v2" });
+  await expect(store.state(input)).resolves.toMatchObject({ enrolment: "none" });
+});
 
 it.each([
   ["different times", "2026-12-02", "2026-12-01", "level-3"],
@@ -174,7 +191,7 @@ it.each([
   }));
   const { store } = stateStore({ starts });
   await expect(store.state(input)).resolves.toEqual({
-    alreadyEnrolled: false,
+    enrolment: "none",
     committed: { levelId: expectedLevel, sheetId: `test-sheet-${expectedLevel.at(-1)}`, fromAttempt: false },
   });
 });

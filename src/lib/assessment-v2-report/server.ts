@@ -26,6 +26,7 @@ import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, type V2Purchase } from "./purchase";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { v2ReportView, type V2ReportView } from "./view";
+import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
 
@@ -130,9 +131,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  const atGrade = card && !attempt.reportOnly && attempt.result.status === "placed"
-    && pins.some(({ levelId, levelName }) => levelId === attempt.result?.workingLevel && levelName === String(attempt.grade));
-  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins, Boolean(atGrade)));
+  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins, Boolean(card)));
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -148,13 +147,16 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     topicTitles,
     questionLimit: attempt.rules.safetyNetQuestions,
   }, () => monitorProduct("report_text_missing"));
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   const planning = planningStore && await buildReportPlanning(planningStore, {
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
     schoolGrade: attempt.grade, postal: child.postal,
   });
+  // A checkout deep link bypasses the redesigned card. Its legacy card step
+  // still needs to respect enrolment that happened after this test finished.
+  const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
+  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
   let redesigned: ReportCardView | undefined;
-  if (card && atGrade && planning?.workbook1 && !planning.workbook1.stillStarts) {
+  if (card && planning) {
     try {
       const read = await readLadderAtVersions(bankStore, pins);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
@@ -162,6 +164,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles },
         planning, questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
+        subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
         startPlanHref: opensCardPage(purchase)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
         callHref: safeBookingUrl(BOOKING_URL),
