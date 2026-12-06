@@ -88,9 +88,10 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
   let parent: string;
   // The start of Workbook 1 (UNI-364) is decided once the test finishes: the rushed hook sees each finished attempt first.
   let settled: StoredAttemptV2[];
+  const onCompleted = vi.fn();
   const startStore = { decision: async () => null, liveSnapshot: async () => ({ ok: false as const, problem: "unused" }), commit: async () => ({ status: "not-ready" as const }) };
   const deps = () => ({
-    store, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${randomUUID()}`,
+    store, onCompleted, bankStore: bank, now: () => clock, newSeed: () => 7, newToken: () => `token-${randomUUID()}`,
     start: { store: startStore, isRushed: (stored: StoredAttemptV2) => { settled.push(stored); return true; } },
   });
   const start = (childId: string, parentId = parent) => startParentAttemptV2({ parentId, childId, ...deps() });
@@ -108,6 +109,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     clock = T0;
     parent = randomUUID();
     settled = [];
+    onCompleted.mockClear();
   });
 
   it("starts an attempt owned by the family and child from its first row, for every grade from 3 to 12", async () => {
@@ -157,6 +159,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(view.status).toBe("completed");
     expect(settled.map((s) => [s.attempt.id, s.attempt.status, s.attempt.childId, s.attempt.result])).toEqual([[id, "completed", childId, view.result]]);
     expect(settled[0].answers).toHaveLength(bodies.length);
+    expect(onCompleted.mock.calls).toEqual([[{ attemptId: id, childId, parentId: parent }]]);
     const stored = (await store.readAttempt(id))!;
     expect(stored.attempt).toMatchObject({ status: "completed", result: view.result, parentId: parent, childId });
     expect(stored.attempt.flags).toEqual(computeAttemptV2Flags(stored.answers));
@@ -171,6 +174,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(JSON.stringify(again)).not.toMatch(/flags/);
     expect((await store.readAttempt(id))!.attempt.status).toBe("completed");
     expect(family.attemptIds()).toEqual([id]);
+    expect(onCompleted.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ attemptId: id, childId, parentId: parent }]));
   }, 60_000);
 
   it.each([
