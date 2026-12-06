@@ -48,6 +48,7 @@ Canonical map of user-facing and admin surfaces (`src/app/(site)` and `src/app/(
 | Child Placement Test | `/account/test/[childId]` | `/api/account/assessments/[id]/*`, `src/components/test.tsx` (`AS1`–`AS6`) |
 | Child Placement Test v2 | `/start/test`, `/start/resume` | Start, Rules, one question per screen with the answer pad, End (UNI-321); `src/components/placement-v2.tsx`, `src/lib/assessment-v2-attempt/test-screen.ts`; `/start/resume` opens a resume link (token moved from the address into the tab's sessionStorage), a reload, or a signed-in parent's own attempt; `/start/*` sends no referrer; `ASSESSMENT_V2_ENABLED` (not found unless open) |
 | Diagnostic Report | `/account/report/[id]` | `src/lib/report-job.ts` (`AS8`); a v2 attempt id shows the v2 report with its purchase step (`src/lib/assessment-v2-report/`), or the region form whenever the child's region is not known |
+| Report Call Redirect | `/r/call` | Redirects to the configured booking page and records an eligible test-family report click. [Event ledger](report-conversion.md) |
 
 ## Parent Dashboard (`src/app/(product)/account/(dashboard)`)
 

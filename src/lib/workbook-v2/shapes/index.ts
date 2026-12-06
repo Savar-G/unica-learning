@@ -6,6 +6,7 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordExpression } from "./word-expression";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { collectTerms } from "./collect-terms";
@@ -239,6 +240,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialDerivative,
   polynomialLimit,
   quadraticSolve,
+  wordExpression,
   monomialProduct,
   monomialPower,
   distributeMonomial,

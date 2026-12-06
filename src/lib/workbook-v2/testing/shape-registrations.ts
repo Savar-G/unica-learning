@@ -2,6 +2,8 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { wordExpressionFacts } from "./registrations/word-expression";
+
 import { quadraticSolveFacts } from "./registrations/quad-rational-solve";
 import { commonBaseEquationFacts } from "./registrations/eq-common-base";
 import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-add-mostly-carrying-review";
@@ -249,6 +251,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialDerivativeRegistration,
   polynomialLimitRegistration,
   quadraticSolveFacts,
+  wordExpressionFacts,
   monomialProductFacts,
   monomialPowerFacts,
   distributeMonomialFacts,

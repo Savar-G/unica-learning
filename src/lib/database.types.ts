@@ -515,8 +515,10 @@ export type Database = {
           result: Json | null
           resume_email_count: number
           resume_until: string
+          retake_of: string | null
           rules: NonNullable<Json>
           rules_version: string
+          rushed_seen_at: string | null
           seed: number
           start_decided_at: string | null
           start_outcome: string | null
@@ -544,8 +546,10 @@ export type Database = {
           result?: Json | null
           resume_email_count?: number
           resume_until: string
+          retake_of?: string | null
           rules: NonNullable<Json>
           rules_version: string
+          rushed_seen_at?: string | null
           seed: number
           start_decided_at?: string | null
           start_outcome?: string | null
@@ -572,8 +576,10 @@ export type Database = {
           result?: Json | null
           resume_email_count?: number
           resume_until?: string
+          retake_of?: string | null
           rules?: NonNullable<Json>
           rules_version?: string
+          rushed_seen_at?: string | null
           seed?: number
           start_decided_at?: string | null
           start_outcome?: string | null
@@ -596,6 +602,13 @@ export type Database = {
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assessment_v2_attempts_retake_of_fkey"
+            columns: ["retake_of"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
             referencedColumns: ["id"]
           },
         ]
@@ -5459,6 +5472,90 @@ export type Database = {
           },
         ]
       }
+      report_call_bookings: {
+        Row: {
+          booking_hash: string
+          report_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_hash: string
+          report_key: string
+        }
+        Update: {
+          booking_hash?: string
+          report_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_call_bookings_report_key_fkey"
+            columns: ["report_key"]
+            isOneToOne: false
+            referencedRelation: "report_event_keys"
+            referencedColumns: ["report_key"]
+          },
+        ]
+      }
+      report_event_keys: {
+        Row: {
+          attempt_id: string
+          report_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          report_key?: string
+        }
+        Update: {
+          attempt_id?: string
+          report_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_event_keys_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: true
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          modifiers: string[]
+          report_key: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          modifiers: string[]
+          report_key: string
+          status: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          modifiers?: string[]
+          report_key?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_events_report_key_fkey"
+            columns: ["report_key"]
+            isOneToOne: false
+            referencedRelation: "report_event_keys"
+            referencedColumns: ["report_key"]
+          },
+        ]
+      }
       report_retries: {
         Row: {
           alert_email_id: string | null
@@ -5501,6 +5598,91 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "assessments"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_workbook_preview_admissions: {
+        Row: {
+          attempt_id: string
+          id: string
+          parent_id: string
+          queued_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          id?: string
+          parent_id: string
+          queued_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          id?: string
+          parent_id?: string
+          queued_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_workbook_preview_admissions_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_workbook_previews: {
+        Row: {
+          attempt_id: string
+          child_id: string
+          claimed_at: string | null
+          failed_at: string | null
+          id: string
+          images: Json | null
+          input_key: string
+          parent_id: string
+          queued_at: string
+          superseded_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          child_id: string
+          claimed_at?: string | null
+          failed_at?: string | null
+          id?: string
+          images?: Json | null
+          input_key: string
+          parent_id: string
+          queued_at?: string
+          superseded_at?: string | null
+        }
+        Update: {
+          attempt_id?: string
+          child_id?: string
+          claimed_at?: string | null
+          failed_at?: string | null
+          id?: string
+          images?: Json | null
+          input_key?: string
+          parent_id?: string
+          queued_at?: string
+          superseded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_workbook_previews_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_workbook_previews_child_id_parent_id_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
           },
         ]
       }
@@ -12165,6 +12347,7 @@ export type Database = {
         }
         Returns: string
       }
+      claim_report_workbook_preview: { Args: { p_id: string }; Returns: string }
       claim_scan_link_email: {
         Args: {
           p_child: string
@@ -12801,6 +12984,15 @@ export type Database = {
         Args: { p_rows: Json }
         Returns: undefined
       }
+      insert_report_event: {
+        Args: {
+          p_event: string
+          p_key: string
+          p_parent: string
+          p_time: string
+        }
+        Returns: boolean
+      }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       issue_sign_in_link: {
         Args: {
@@ -13068,6 +13260,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      queue_report_workbook_preview: {
+        Args: {
+          p_attempt: string
+          p_child: string
+          p_input_key: string
+          p_parent: string
+          p_plan: Json
+        }
+        Returns: string
+      }
       queue_workbook_edit: {
         Args: {
           p_action: string
@@ -13107,6 +13309,15 @@ export type Database = {
       read_family_payment_progress: {
         Args: { customer: string; p: string; token: string }
         Returns: Json
+      }
+      read_report_workbook_preview_page: {
+        Args: {
+          p_id: string
+          p_input_key: string
+          p_page: number
+          p_parent: string
+        }
+        Returns: string
       }
       read_workbook_scan_inactivity_context: {
         Args: { p_book: string }
@@ -13165,9 +13376,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_report_call_booking: {
+        Args: { p_booking_hash: string; p_key: string }
+        Returns: string
+      }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
+      }
+      record_report_event: {
+        Args: { p_event: string; p_key: string; p_parent: string }
+        Returns: boolean
       }
       record_skill_state_changes: {
         Args: {
@@ -13356,6 +13575,14 @@ export type Database = {
           p_width: number
         }
         Returns: string
+      }
+      report_event_key_for: {
+        Args: { p_attempt: string; p_parent: string }
+        Returns: string
+      }
+      report_retake_status: {
+        Args: { p_attempt: string; p_parent: string }
+        Returns: Json
       }
       report_retries_due: {
         Args: { p_email_age_s: number; p_limit: number; p_min_age_s: number }
@@ -13897,6 +14124,18 @@ export type Database = {
           p_width: number
         }
         Returns: boolean
+      }
+      start_report_retake: {
+        Args: {
+          p_access_token_hash: string
+          p_attempt: string
+          p_ladder_versions: Json
+          p_parent: string
+          p_rules: Json
+          p_rules_version: string
+          p_seed: number
+        }
+        Returns: string
       }
       start_scan_photo: {
         Args: { p_id: string; p_parent: string }

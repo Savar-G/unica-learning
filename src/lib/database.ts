@@ -203,7 +203,9 @@ type NullableResultColumns = {
   scan_review_admin_items: "page_number" | "book_number" | "reason";
   place_review_on_page: "old_photo_id";
 };
-type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
+type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake";
+type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
     ? Fns[F]["Returns"] extends (infer Row)[]
@@ -212,8 +214,8 @@ type ScanReturns<F extends keyof Fns> = F extends "dismiss_scan_manual_review"
     : Fns[F]["Returns"];
 type Functions = {
   [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
-    : F extends keyof NullableResultColumns | "dismiss_scan_manual_review"
-      ? Omit<Fns[F], "Returns"> & { Returns: ScanReturns<F> }
+    : F extends keyof NullableResultColumns | NullableScalarResult
+      ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
