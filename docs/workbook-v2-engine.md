@@ -387,7 +387,7 @@ The harness (`testing/shape-harness.ts`, with the step checks in `shape-steps.ts
 
 ## Tests
 
-`npx vitest run src/lib/workbook-v2` takes about 10 seconds with 3 workers and needs no browser, network or database. The tests that draw pages use the real Typst. In CI they run in the `engine` job (`Workbook engine` in `.github/workflows/ci.yml`), which installs the pinned Typst, runs `npm run check:guard`, runs `npm run engine:typecheck`, runs the engine tests, and reports the test time against the 15 s budget. In CI those tests fail when Typst is absent; on a laptop without it they are skipped and print the reason.
+The tests under `src/lib/workbook-v2/` need no browser, network or database. The tests that draw pages use the real Typst. In CI the `engine` job in `.github/workflows/ci.yml` runs two Vitest shards in parallel. Each runner installs the pinned Typst and reports its own test time against the 15 s budget. Shard 1 also runs `npm run check:guard` and `npm run engine:typecheck`. In CI those tests fail when Typst is absent; on a laptop without it they are skipped and print the reason.
 
 ## In a Vercel function
 
