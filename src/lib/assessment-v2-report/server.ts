@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import type { Database } from "@/lib/database";
 import { familyZone } from "@/lib/family-time";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { CURRICULA } from "@/lib/signup";
 import { regionSubdivisionLabel } from "@/lib/assessment-v2-attempt/regions";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
@@ -17,21 +18,11 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
+import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } from "./planning";
+import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, purchaseCurrency, type V2Purchase } from "./purchase";
-import { childNameOf, v2ReportView, type V2ReportView } from "./view";
-
-/** The child and family facts the report needs, read for this parent only. */
-export interface V2ReportChild {
-  /** Trimmed; null when the stored name is missing or blank (the report still loads and says "your child"). */
-  firstName: string | null;
-  province: string | null;
-  country: string | null;
-  subdivision: string | null;
-  postal: string | null;
-  timeZone: string | null;
-}
-
-export type V2ChildReader = (parentId: string, childId: string) => Promise<V2ReportChild | null>;
+import { v2ReportView, type V2ReportView } from "./view";
 
 /** Topic code to title from the pinned snapshots `snapshotIds`. A snapshot that cannot be read, or has no topics, throws. */
 export type V2TopicTitleReader = (snapshotIds: readonly string[]) => Promise<Record<string, string>>;
@@ -44,6 +35,7 @@ export interface V2ReportDeps {
   childReader: V2ChildReader;
   parentId: string;
   attemptId: string;
+  planningStore?: ReportPlanningStore;
 }
 
 /**
@@ -59,6 +51,7 @@ export interface LoadedV2Report {
   province: string | null;
   regionKnown: boolean;
   missingText?: true;
+  planning?: ReportPlanning;
 }
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
@@ -94,9 +87,8 @@ const addTitle = (titles: Record<string, string>, topic: unknown) => {
 };
 
 /**
- * Topic code to title, from whole pinned snapshots. A topic with no title is left out (the view names it by its level
- * and number). A pinned snapshot that is missing, damaged or has no topic list throws: the report is then unavailable,
- * never shown with titles quietly missing.
+ * Topic code to title, from whole pinned snapshots. A topic with no title is left out so the view can omit its sentence.
+ * A pinned snapshot that is missing, damaged or has no topic list makes the report unavailable.
  */
 export function bankTopicTitles(bankStore: BankStore): V2TopicTitleReader {
   return async (snapshotIds) => {
@@ -118,7 +110,7 @@ const TOPIC_ROWS_MAX = 1000;
  * Topic code to title from only the topic rows of the pinned snapshots, in one query. A failed query, a page at the row
  * cap, or a snapshot with no topic rows throws, as bankTopicTitles does.
  */
-export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTitleReader {
+export function supabaseTopicTitles(db: SupabaseClient<Database>): V2TopicTitleReader {
   return async (snapshotIds) => {
     if (snapshotIds.length === 0) return {};
     const { data, error } = await db.from("bank_snapshot_items").select("snapshot_id, code:content->>code, title:content->>title")
@@ -140,7 +132,7 @@ export function supabaseTopicTitles(db: Pick<SupabaseClient, "from">): V2TopicTi
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -168,31 +160,18 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     levels: pins.map(({ levelId, levelName }) => ({ levelId, levelName })),
     topicTitles,
     questionLimit: attempt.rules.safetyNetQuestions,
-  });
+  }, () => monitorProduct("report_text_missing"));
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
-  return { status: "found", report: {
-    view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province,
-    regionKnown: purchaseCurrency(child) !== null,
-    ...(missingText && { missingText: true }),
-  } };
-}
-
-/** Reads the child (filtered on this parent) and the parent's postal code and time zone. */
-export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2ChildReader {
-  return async (parentId, childId) => {
-    const [child, parent] = await Promise.all([
-      db.from("children").select("first_name, province, country, subdivision").eq("id", childId).eq("parent_id", parentId).maybeSingle(),
-      db.from("parents").select("postal, time_zone").eq("id", parentId).maybeSingle(),
-    ]);
-    if (child.error) throw new Error(`v2 report child: ${child.error.message}`);
-    if (parent.error) throw new Error(`v2 report parent: ${parent.error.message}`);
-    const row: unknown = child.data;
-    const family: unknown = parent.data;
-    if (!isRec(row)) return null;
-    return {
-      firstName: childNameOf(row.first_name), province: textOf(row.province), country: textOf(row.country), subdivision: textOf(row.subdivision),
-      postal: isRec(family) ? textOf(family.postal) : null, timeZone: isRec(family) ? textOf(family.time_zone) : null,
-    };
+  const planning = planningStore && await buildReportPlanning(planningStore, {
+    attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
+    schoolGrade: attempt.grade, postal: child.postal,
+  });
+  return {
+    status: "found",
+    report: {
+      view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown: purchaseCurrency(child) !== null,
+      planning, ...(missingText && { missingText: true }),
+    },
   };
 }
 
@@ -200,9 +179,11 @@ export function supabaseV2ChildReader(db: Pick<SupabaseClient, "from">): V2Child
 export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string): Promise<V2ReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
+    const bankStore = supabaseBankStore(admin);
     return await buildV2ReportFromStore({
       attemptStore: supabaseAssessmentV2Store(admin),
-      bankStore: supabaseBankStore(admin),
+      bankStore,
+      planningStore: supabaseReportPlanningStore(admin, bankStore),
       readTopicTitles: supabaseTopicTitles(admin),
       childReader: supabaseV2ChildReader(admin),
       parentId,
