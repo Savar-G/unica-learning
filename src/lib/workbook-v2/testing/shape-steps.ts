@@ -51,6 +51,9 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.length >= 2 && steps.every(step => step.marks.length === 0)
       && steps.at(-1)?.text === answer.parts[0].value ? null : "show the bounds and their intersection";
   }
+  if (working === "collect-terms") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) ? null : "show the expression and its collected terms";
+  }
   if (working === "quadratic-factor") {
     return steps.length === 2 && steps.every(step => step.marks.length === 0)
       ? null : "show the factorization and its roots";
@@ -120,7 +123,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
   const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || question.working === "polynomial" || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex";
-  const read = exact || question.working === "rationalize" || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)

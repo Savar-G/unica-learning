@@ -1,3 +1,10 @@
+import { lcmThree } from "./lcm-three";
+import { collectTerms } from "./collect-terms";
+import { exactLinearEquation } from "./exact-linear-equation";
+import { exactSubstitution } from "./exact-substitution";
+import { signedFractionNumerator } from "./signed-fraction-numerator";
+import { signedRewrite } from "./signed-rewrite";
+import { numberLineMove } from "./number-line-move";
 import { fractionAdd } from "./fraction-add";
 import { mulColumnTwoDigit } from "./mul-column-two-digit";
 import { fractionSubtract } from "./fraction-subtract";
@@ -146,6 +153,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialRemainder,
   signedExpression,
   linearRemainder,
+  lcmThree,
+  collectTerms,
+  exactLinearEquation,
+  exactSubstitution,
+  signedFractionNumerator,
+  signedRewrite,
+  numberLineMove,
   fractionAdd,
   mulColumnTwoDigit,
   fractionSubtract,

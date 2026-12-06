@@ -1,3 +1,10 @@
+import { lcmThreeFacts } from "./registrations/lcm-three";
+import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
+import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
+import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
+import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
+import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { fracAddRegistration } from "./registrations/frac-add";
 import { mulColumnTwoDigitRegistration } from "./registrations/mul-column-two-digit";
 import { fracSubRegistration } from "./registrations/frac-sub";
@@ -153,6 +160,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialRemainderFacts,
   signedExpressionFacts,
   linearRemainderFacts,
+  lcmThreeFacts,
+  collectTermsFacts,
+  exactLinearEquationFacts,
+  exactSubstitutionFacts,
+  signedFractionNumeratorFacts,
+  signedRewriteFacts,
+  numberLineMoveFacts,
   fracAddRegistration,
   mulColumnTwoDigitRegistration,
   fracSubRegistration,
