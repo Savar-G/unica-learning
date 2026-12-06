@@ -34,6 +34,7 @@ import { cardStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
+import { childSwitchPath } from "@/lib/parent-shell";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
 import { SupportPage } from "@/components/support-page";
@@ -138,6 +139,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const notice = words && <ReportRushNotice words={words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   let next = null;
   let redesignedCard: ReportCardView | undefined;
+  let saved = null;
   if (v2.status === "found" && !words?.gate) {
     const { report } = v2;
     const checkoutStatus = admin && report.regionKnown ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null;
@@ -170,6 +172,14 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       ? <a href={callHref} target="_blank" rel="noreferrer">Book a call</a>
       : null;
     next = (card || call) ? <>{card}{call && <p>{call}</p>}</> : null;
+    // A saved card before the workbook is delivered: the redesigned card has no plan to start and no dashboard yet, so say it is saved.
+    if (redesignedCard && report.regionKnown && checkout?.status === "saved") {
+      const child = report.view.childName ?? "your child";
+      saved = <>
+        {await v2CardStep(db, parent, report, ctx, checkout, null)}
+        <p><Link href={childSwitchPath(report.childId)}>Go to {child}&apos;s dashboard</Link></p>
+      </>;
+    }
 
     // Record only the full results. The rushed retake offer (UNI-372) belongs
     // before this point. Next may request the report even before a real visit.
@@ -189,7 +199,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {notice}
       {!words?.gate && (v2.status === "found"
         ? redesignedCard
-          ? <>{!v2.report.regionKnown && next}<PlacementReportCard view={redesignedCard} /></>
+          ? <>{!v2.report.regionKnown && next}<PlacementReportCard view={redesignedCard} />{saved}</>
           : <V2ReportCard view={v2.report.view} next={next} />
         : <p role="status">We could not load this report right now. Please try again in a moment.</p>)}
     </SupportPage>

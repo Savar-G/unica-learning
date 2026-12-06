@@ -456,10 +456,14 @@ describe("a v2 attempt id", () => {
     });
     if (!card) throw new Error("Missing redesigned card fixture.");
     state.checkout = status ? { status, reportId: ID } : null;
+    state.saved = status === "saved";
     loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card } });
     const out = await open();
     expect(out).toContain("Sam&#x27;s math report");
     expect(out.includes("Start Sam&#x27;s plan")).toBe(status === "eligible");
+    // A saved card shows its confirmation and a way on, before the workbook is delivered.
+    expect(out.includes("Card saved")).toBe(status === "saved");
+    expect(out.includes("Go to Sam&#x27;s dashboard")).toBe(status === "saved");
 
     loadV2.mockResolvedValue({ status: "found", report: { ...loaded.report, card, regionKnown: false } });
     const unknown = await open();

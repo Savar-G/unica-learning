@@ -450,6 +450,17 @@ async function run() {
   )), true);
   assert.equal(await read("select results_email_id as value from assessment_v2_attempts where id = $1", [recipient.attempt]), "fixture-message");
   console.log("PASS email claim, admission and settlement all wait for the parent before taking the attempt");
+
+  // A child whose deletion is pending is never admitted, whether or not the message carries a retake fact.
+  for (const available of [null, true]) {
+    const leaving = await family();
+    const leavingStamp = await claimEmail(leaving);
+    assert(leavingStamp);
+    await db.query("insert into child_deletions(child_id) values ($1)", [leaving.child]);
+    assert.equal(await admitEmail(leaving, leavingStamp, available), "denied");
+    assert.equal(await read("select results_email_started_at is null as value from assessment_v2_attempts where id = $1", [leaving.attempt]), true);
+  }
+  console.log("PASS email admission refuses a child with a pending deletion");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {

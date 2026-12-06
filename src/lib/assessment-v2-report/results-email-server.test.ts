@@ -18,7 +18,7 @@ const noRead = () => Response.json({ message: "failed read" }, { status: 503 });
 
 function fixture({ clear = false, rushed = false }: { clear?: boolean; rushed?: boolean } = {}) {
   const state = { claimed: false, admitted: false, sent: false, deferred: false,
-    bookReadFailed: false, generator: "v2", verified: true, retake: true };
+    bookReadFailed: false, generator: "v2", verified: true, retake: true, plan: null as Record<string, unknown> | null };
   const calls: string[] = [];
   const attempt = {
     id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: 6, seed: 1, status: "completed",
@@ -80,8 +80,9 @@ function fixture({ clear = false, rushed = false }: { clear?: boolean; rushed?: 
           return Response.json([{ parent_id: owner.parentId }]);
         case "/rest/v1/workbooks":
           return state.bookReadFailed ? noRead() : Response.json([{ generator: state.generator }]);
-        case "/rest/v1/card_setups":
         case "/rest/v1/child_plan_states":
+          return Response.json(state.plan ? [state.plan] : []);
+        case "/rest/v1/card_setups":
           return Response.json([]);
         default:
           throw new Error(`Unexpected fixture path: ${path}`);
@@ -102,7 +103,7 @@ function fixture({ clear = false, rushed = false }: { clear?: boolean; rushed?: 
   return { db, transport, calls, state, delivered, wait: (fn: () => void) => { wait = fn; },
     outcome: (next: SendResult) => { result = next; },
     recover: () => recoverV2ResultsEmails(db, { transport }),
-    send: () => sendV2ResultsEmail(db, owner, { transport }),
+    send: (now?: () => number) => sendV2ResultsEmail(db, owner, { transport, now }),
   };
 }
 
@@ -157,6 +158,22 @@ describe("results email admission and recovery", () => {
     expect(f.delivered).toHaveLength(1);
     expect(f.delivered[0]?.text).toContain("may not show what they really know.");
     expect(f.delivered[0]?.text).not.toMatch(/Retake the test|A retake usually/);
+  });
+
+  it("holds the email back when the plan row cannot be placed, and reads a plan end by the injected clock", async () => {
+    const unplaceable = fixture();
+    unplaceable.state.plan = { kind: "free_month", next_charge_at: null, ends_at: null, monthly_cents: null, ending_free: null };
+    await unplaceable.send();
+    expect(unplaceable.delivered).toEqual([]);
+    expect(unplaceable.state).toMatchObject({ admitted: false, deferred: true });
+
+    // A plan that has ended by the injected clock is read, not failed: the email still goes.
+    for (const now of ["2026-12-08T00:00:00Z", "2026-12-12T00:00:00Z"]) {
+      const f = fixture();
+      f.state.plan = { kind: "ending", next_charge_at: null, ends_at: "2026-12-10T00:00:00Z", monthly_cents: null, ending_free: false };
+      await f.send(() => Date.parse(now));
+      expect(f.delivered).toHaveLength(1);
+    }
   });
 
   it("checks the recipient before admitting or rebuilding a queued email", async () => {

@@ -7,7 +7,7 @@ import type { Database } from "@/lib/database";
 import { emailConfigProblem, sendEmail, type EmailMessage, type MailTransport } from "@/lib/email-delivery";
 import { familyZone, formatInZone } from "@/lib/family-time";
 import { childSwitchPath } from "@/lib/parent-shell";
-import { planFromColumns } from "@/lib/plan-state";
+import { childPlanAccess } from "@/lib/plan-access";
 import { reportEventKey } from "@/lib/report-events-server";
 import { reportPath } from "@/lib/report-view";
 import { topicNames, type ReportState } from "@/lib/report-wording";
@@ -48,18 +48,14 @@ async function recipient(db: DB, parentId: string) {
   return { email: parent.data.email, firstName: parent.data.name.trim().split(/\s+/)[0] || null };
 }
 
-/** Read billing facts for the email's wording. Results still send for every enrolment state. */
-async function hasActivePlan(db: DB, { parentId, childId }: { parentId: string; childId: string }) {
-  const { data, error } = await db.from("child_plan_states").select("kind, next_charge_at, ends_at, monthly_cents, ending_free")
-    .eq("parent_id", parentId).eq("child_id", childId).maybeSingle();
-  if (error) throw new Error("v2 results email: plan details unavailable");
-  if (!data) return false;
-  const plan = planFromColumns(data);
-  const ending = plan?.kind === "ending" ? Date.parse(plan.endsOn ?? "") : null;
-  if (!plan || plan.kind === "unknown" || (ending !== null && !Number.isFinite(ending))) {
-    throw new Error("v2 results email: plan details unknown");
-  }
-  return plan.kind === "free_month" || plan.kind === "paying" || (ending !== null && ending > Date.now());
+/**
+ * Whether the child's plan is open, by the same gate the report page uses. A read that failed, or a plan row the gate
+ * cannot place, stops this send: it is retried, never sent as if the child had no plan.
+ */
+async function hasActivePlan(db: DB, owner: { parentId: string; childId: string }, now: () => number) {
+  const access = await childPlanAccess(owner, { db, now });
+  if (access.reason === "read_failed" || access.reason === "unknown") throw new Error("v2 results email: plan details unavailable");
+  return access.open;
 }
 
 async function currentRetake(db: DB, { parentId, attemptId }: ResultsEmailOwner) {
@@ -68,7 +64,7 @@ async function currentRetake(db: DB, { parentId, attemptId }: ResultsEmailOwner)
   return state.available;
 }
 
-async function prepareResults(db: DB, owner: ResultsEmailOwner): Promise<{ message: EmailMessage; retakeAvailable: boolean | null } | null> {
+async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => number): Promise<{ message: EmailMessage; retakeAvailable: boolean | null } | null> {
   const { parentId, childId, attemptId } = owner;
   const [stored, to, child] = await Promise.all([
     supabaseAssessmentV2Store(db).readAttempt(attemptId),
@@ -103,7 +99,7 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner): Promise<{ messa
     ]);
     links.call = key ? `${origin}/r/call?key=${key}` : booking;
 
-    const planning = await buildReportPlanning(reportPlanningData(db, supabaseBankStore(db), (childOwner) => hasActivePlan(db, childOwner)), {
+    const planning = await buildReportPlanning(reportPlanningData(db, supabaseBankStore(db), (childOwner) => hasActivePlan(db, childOwner, now)), {
       attemptId, parentId, childId, result: attempt.result, pins, topicTitles, schoolGrade: attempt.grade, postal: child.postal,
     });
     if (planning.enrolment === null) return null;
@@ -133,10 +129,10 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner): Promise<{ messa
   };
 }
 
-interface DeliveryOptions { transport?: MailTransport; signal?: AbortSignal }
+interface DeliveryOptions { transport?: MailTransport; signal?: AbortSignal; now?: () => number }
 
 /** Verified claims and completed attempts use the same lease and admission as scheduled recovery. */
-export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, { transport, signal }: DeliveryOptions = {}) {
+export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, { transport, signal, now = Date.now }: DeliveryOptions = {}) {
   if (process.env.REPORT_V2_ENABLED !== "on" || signal?.aborted || (!transport && emailConfigProblem())) return;
   let claim: EmailClaim | undefined;
   try {
@@ -148,7 +144,7 @@ export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, { tra
 
     // One rebuild when observed availability changed while the message was waiting for transport.
     for (let pass = 0; pass < 2 && !signal?.aborted; pass++) {
-      const prepared = await prepareResults(db, owner);
+      const prepared = await prepareResults(db, owner, now);
       if (!prepared) break;
       const { message, retakeAvailable } = prepared;
       let rebuild = false;
