@@ -135,7 +135,7 @@ export interface ShapeRegistration {
    * nothing, by places: the value of each place of a printed number, then their sum, or in fractions: lines that draw
    * nothing, each a true chain of exact values (testing/fraction-facts.ts).
    */
-  working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "collect-terms" | "polynomial-products" | "polynomial-identities" | "common-bracket" | "polynomial-substitution-factors" | "integer-quadratic-factors" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor" | "common-base" | "polynomial-quotients";
+  working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "collect-terms" | "polynomial-products" | "polynomial-identities" | "common-bracket" | "polynomial-substitution-factors" | "integer-quadratic-factors" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor" | "common-base" | "polynomial-quotients" | "log-domain";
   limits: Readonly<Record<string, LimitRule>>;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;

@@ -84,6 +84,7 @@ import { quadraticRegistration } from "./registrations/eq-quadratic";
 import { functionRegistration } from "./registrations/function-value";
 import { linearIntegralRegistration } from "./registrations/integral-linear-definite";
 import { quotientLimitRegistration } from "./registrations/limit-quotient-substitution";
+import { logarithmDomainRegistration } from "./registrations/log-domain";
 import { squareRootRegistration } from "./registrations/root-square";
 import { fractionRootFacts } from "./registrations/root-fraction";
 import { negativeSquareRootFacts } from "./registrations/root-negative-square";
@@ -233,4 +234,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialQuotientFacts,
   linearIntegralRegistration,
   quotientLimitRegistration,
+  logarithmDomainRegistration,
 ];

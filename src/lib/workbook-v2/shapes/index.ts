@@ -74,6 +74,7 @@ import { quadratic } from "./quadratic-solutions";
 import { functionValues } from "./function-values";
 import { linearIntegral } from "./linear-integral";
 import { quotientLimit } from "./quotient-limit";
+import { logarithmDomain } from "./logarithm-domain";
 import { squareRoot } from "./square-root";
 import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots";
 import { equationPair } from "./equation-pair";
@@ -223,4 +224,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialQuotient,
   linearIntegral,
   quotientLimit,
+  logarithmDomain,
 ]);
