@@ -204,7 +204,7 @@ type NullableResultColumns = {
   place_review_on_page: "old_photo_id";
 };
 type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
-  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake";
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake" | "claim_report_v2_results_email";
 type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
@@ -218,19 +218,6 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
-  // UNI-373: use generated RPC types after the results-email migration is applied.
-  due_report_v2_results_emails: {
-    Args: Record<PropertyKey, never>; Returns: { attempt_id: string; parent_id: string; child_id: string }[];
-  };
-  admit_report_v2_results_email: {
-    Args: { p_attempt: string; p_parent: string; p_child: string; p_claimed_at: string; p_retake_available?: boolean }; Returns: string;
-  };
-  claim_report_v2_results_email: {
-    Args: { p_attempt: string; p_parent: string; p_child: string }; Returns: string | null;
-  };
-  settle_report_v2_results_email: {
-    Args: { p_attempt: string; p_parent: string; p_child: string; p_claimed_at: string; p_email_id?: string }; Returns: boolean;
-  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
