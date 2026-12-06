@@ -21,7 +21,7 @@ export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<
 export const ANSWER_PAGE_ROWS = 1000;
 const ATTEMPTS = "assessment_v2_attempts";
 const ANSWERS = "assessment_v2_answers";
-const ATTEMPT_COLUMNS = "id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, last_answer_at, resume_until, completed_at, result, flags, parent_id, child_id, claimed_at, report_only, facts_text:facts::text";
+const ATTEMPT_COLUMNS = "id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, last_answer_at, resume_until, completed_at, result, flags, parent_id, child_id, claimed_at, report_only, retake_of, rushed_seen_at, facts_text:facts::text";
 const ANSWER_COLUMNS = "position, level_id, topic_id, question_id, boxes, right, time_ms, away_count, away_ms, answered_at";
 
 type Rec = Record<string, unknown>;
@@ -49,7 +49,8 @@ function attemptOf(row: unknown): AttemptV2Row {
     startedAt: text(row, "started_at"), lastAnswerAt: textOrNull(row, "last_answer_at"),
     completedAt: textOrNull(row, "completed_at"), result,
     flags: isRec(row.flags) ? (row.flags as unknown as AttemptV2Flags) : null, parentId: textOrNull(row, "parent_id"), childId: textOrNull(row, "child_id"),
-    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, facts,
+    claimedAt: textOrNull(row, "claimed_at"), reportOnly: row.report_only === true, retakeOf: textOrNull(row, "retake_of"),
+    rushedSeenAt: textOrNull(row, "rushed_seen_at"), facts,
   };
 }
 

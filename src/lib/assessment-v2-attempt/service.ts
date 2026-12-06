@@ -4,12 +4,14 @@
 // changes nothing. Responses never hold an expected answer or the team-only flags. Before a parent claims an attempt
 // it holds no name and no email (D-348).
 import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, publicFactsResult, result, start, type FactsResultV2, type PlacementState } from "@/lib/assessment-v2";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { isClearlyRushed } from "./report-reliability";
 import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
@@ -171,7 +173,9 @@ async function finish(deps: Pick<Deps, "store" | "reportDamagedFacts" | "now" | 
     const record: AttemptV2Result = { ...placement, facts: finalFacts(attempt.facts, nowMs) };
     if (await store.completeAttempt(attempt.id, { completedAt, result: record, flags }, factsGuardOf(attempt.facts))) {
       if (isFactsDamaged(attempt.facts)) reportSafely(deps.reportDamagedFacts, attempt.id);
-      await settleAttemptStart(deps.start, { attempt: { ...attempt, status: "completed", completedAt, result: record, flags }, answers });
+      const finished = { attempt: { ...attempt, status: "completed" as const, completedAt, result: record, flags }, answers };
+      if (attempt.retakeOf && isClearlyRushed(finished)) monitorProduct("report_rushed_retake");
+      await settleAttemptStart(deps.start, finished);
       return { ok: true, view: { status: "completed", attemptId: attempt.id, grade: attempt.grade, answeredCount: answers.length, completedAt, result: publicResult(record) } };
     }
     const again = await store.readAttempt(attempt.id);

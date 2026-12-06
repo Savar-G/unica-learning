@@ -24,7 +24,7 @@ export async function settleAttemptStart(start: AttemptStartDeps | undefined, st
   const attempt = stored?.attempt;
   if (!start || !stored || !attempt || attempt.status !== "completed" || !attempt.childId || !attempt.result) return null;
   try {
-    if ((start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
+    if (!attempt.retakeOf && (start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
     const done = await recordWorkbookStart(start.store, { id: attempt.id, result: attempt.result });
     if (done.status === "refused") monitorProduct("workbook.v2_start_failed", { step: "snapshot" });
     return done;

@@ -36,6 +36,7 @@ export const PRODUCT_EVENTS = {
   "report_plan_busy": { failure: false, alert: false },
   "report_text_missing": { failure: true, alert: false },
   "report_plan_failed": { failure: true, alert: false },
+  "report_rushed_retake": { failure: false, alert: true },
   "report_start_mismatch": { failure: true, alert: false },
   // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
   "workbook.v2_start_failed": { failure: true, alert: true },

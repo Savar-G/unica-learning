@@ -12,6 +12,7 @@ import { supabaseClaimV2Store } from "./claim-store";
 import type { ParentStartV2Deps } from "./parent-start";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
+import { isClearlyRushed } from "./report-reliability";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
 import type { ReportDamagedFacts } from "./service";
@@ -24,6 +25,9 @@ const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
 };
 
+const rushDuringReportRollout: NonNullable<AttemptStartDeps["isRushed"]> = (stored) =>
+  process.env.REPORT_V2_ENABLED === "on" && isClearlyRushed(stored);
+
 /** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   const db = adminClient();
@@ -35,7 +39,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
     newSeed: () => randomInt(0, 2_147_483_647),
     newToken: generateAttemptToken,
     reportDamagedFacts,
-    start: { store: workbookStartStore(db) },
+    start: { store: workbookStartStore(db), isRushed: rushDuringReportRollout },
   };
 }
 
@@ -51,7 +55,7 @@ export function claimV2ServerDeps(): ClaimDeps | null {
   const db = adminClient();
   if (!db) return null;
   const attempts = supabaseAssessmentV2Store(db);
-  return { store: supabaseClaimV2Store(db, attempts), now: Date.now, start: { store: workbookStartStore(db), attempts } };
+  return { store: supabaseClaimV2Store(db, attempts), now: Date.now, start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout } };
 }
 
 /** The signed-in parent from the verified session (getUser, not the cookie claims), with a parent row, and their email state. */
