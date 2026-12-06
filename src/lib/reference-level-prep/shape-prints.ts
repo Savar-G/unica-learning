@@ -30,6 +30,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.to-improper": "a mixed number with a stacked fraction in lowest terms, a bottom of 2 to 20 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "frac.reduce-selected": "a stacked proper fraction with a selected greatest common factor, reduced one common prime a step",
+  "frac.reduce-selected-once": "a stacked proper fraction with a selected greatest common factor, simplified in one step",
   "decimal.place-name": "the written name of the last decimal place, from tenths to thousandths",
   "decimal.place": "the value of the last decimal place as a fraction",
   "decimal.to-fraction": "a decimal converted to a fraction or a mixed number",
