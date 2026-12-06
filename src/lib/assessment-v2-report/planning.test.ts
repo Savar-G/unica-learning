@@ -127,6 +127,15 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
   });
 
+  it("hides the Workbook 1 line when a saved start cannot be matched to a live topic", async () => {
+    const deps = store();
+    deps.state.mockResolvedValue({ alreadyEnrolled: false, committed: { levelId: "level-3", sheetId: "s-3-5", fromAttempt: false } });
+    deps.liveLevels.mockRejectedValue(new Error("down"));
+    const report = await buildReportPlanning(deps, input);
+    expect(report.workbook1).toBeNull();
+    expect(deps.report).toHaveBeenCalledWith("report_text_missing");
+  });
+
   it("uses the pinned attempt topic when no commitment or live snapshot exists", async () => {
     const deps = store();
     deps.liveLevels.mockResolvedValue([]);

@@ -118,7 +118,8 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
     }
   }
 
-  const start = plan?.start ?? fallback;
+  // A saved start that cannot be matched to a live topic hides the line rather than naming this test's topic.
+  const start = plan?.start ?? (committed ? committedTopic : fallback);
   if (attemptStart && result.status !== "clear" && !alreadyEnrolled && !start) store.report("report_text_missing");
   const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));
   const stillStarts = committed !== null && !committed.fromAttempt;
