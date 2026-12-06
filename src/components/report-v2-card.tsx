@@ -23,12 +23,6 @@ function Section({ id, name, title, tone, children }: {
   </section>;
 }
 
-function PlacementConnector() {
-  return <svg className="report-v2-connector" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32">
-    <path d="M9 16h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>;
-}
-
 function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
   const sizes = reach.steps.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
   const style: CSSProperties & { "--report-road-proportions": string } = { "--report-road-proportions": sizes };
@@ -147,21 +141,29 @@ export function PlacementReportCard({ view, previewPages, reading }: {
     </header>
     <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
-        <div>
+        <div className="report-v2-placement-start">
           <h2>{placement.label}</h2>
-          <p className="report-v2-value">{placement.level}</p>
-          {placement.line && <p className="report-v2-placement-line">{placement.line}</p>}
-          {placement.comparison && <p className="report-v2-comparison">{placement.comparison}</p>}
+          <div className="report-v2-placement-value-row">
+            <p className="report-v2-value">{placement.level}</p>
+            {placement.goal && <span className="report-v2-connector-space" aria-hidden="true">
+              <svg className="report-v2-connector" height="14" fill="none" stroke="currentColor"
+                strokeLinecap="round" strokeLinejoin="round">
+                <line x1="0" y1="7" x2="100%" y2="7" />
+                <svg x="100%" width="1" height="14" overflow="visible">
+                  <path d="M-5 3 0 7-5 11" />
+                </svg>
+              </svg>
+            </span>}
+          </div>
+          {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
+          {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
           {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
         </div>
-        {placement.goal && <>
-          <PlacementConnector />
-          <div className="report-v2-goal">
-            <h2>{placement.goalLabel}</h2>
-            <p className="report-v2-value">{placement.goal}</p>
-            <p className="report-v2-placement-line">{placement.goalLine}</p>
-          </div>
-        </>}
+        {placement.goal && <div className="report-v2-goal">
+          <h2>{placement.goalLabel}</h2>
+          <p className="report-v2-value">{placement.goal}</p>
+          {placement.timing && <p className="report-v2-placement-subline">{placement.timing}</p>}
+        </div>}
       </div>
     </section>
     <Section id="report-v2-found" name="found" title={found.title} tone="findings">
@@ -184,6 +186,7 @@ export function PlacementReportCard({ view, previewPages, reading }: {
     </Section>
     {reach && <Section id="report-v2-reach" name="reach" title={reach.title} tone="road">
       {reach.heading && <h3>{reach.heading}</h3>}
+      {reach.goalLine && <p className="report-v2-road-goal">{reach.goalLine}</p>}
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
       {reach.below && <p>{reach.below}</p>}
