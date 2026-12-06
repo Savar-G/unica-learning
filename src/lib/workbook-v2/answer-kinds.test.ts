@@ -220,6 +220,17 @@ describe("algebra answer boxes", () => {
     expect(read("3/0xy - 2", key)).toBeNull();
   });
 
+  it("reads primitive bracket factors in either order and preserves their powers", () => {
+    const ordered = part("answer", "simplified-expression", "x(x-3)(x+2)");
+    expect(read("x (2+x) × (x-3)", ordered)?.result).toBe("right");
+    expect(read("−x(3-x)(2+x)", ordered)?.result).toBe("right");
+    expect(read("x^3-x^2-6x", ordered)?.result).toBe("wrong");
+    expect(read("x(x-3)^2", ordered)?.result).toBe("wrong");
+    const square = part("answer", "simplified-expression", "2(x+1)^2");
+    expect(read("2(x+1)(1+x)", square)?.result).toBe("right");
+    expect(read("(2x+2)(x+1)", square)?.result).toBe("wrong");
+  });
+
   it("requires the common factor and accepts reordered factors or terms", () => {
     const key = part("answer", "simplified-expression", "4(x+3)");
     for (const text of ["4(3+x)", "(x+3) × 4", "-4(-x-3)"]) expect(read(text, key)?.result).toBe("right");
