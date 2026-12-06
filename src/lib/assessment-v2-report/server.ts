@@ -7,22 +7,27 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlacementResult } from "@/lib/assessment-v2";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { reportReturnPath } from "@/lib/report-view";
 import type { Database } from "@/lib/database";
 import { familyZone } from "@/lib/family-time";
+import type { ReportSrc } from "@/lib/next-step";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { CURRICULA } from "@/lib/signup";
 import { regionSubdivisionLabel } from "@/lib/assessment-v2-attempt/regions";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 import type { AssessmentV2Store } from "@/lib/assessment-v2-attempt/types";
-import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
+import { readLadderAtVersions, type PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { buildReportPlanning, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
-import { attemptPurchase, type V2Purchase } from "./purchase";
+import { attemptPurchase, opensCardPage, type V2Purchase } from "./purchase";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { v2ReportView, type V2ReportView } from "./view";
+import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
+import { reportQuestions } from "./findings";
 
 /** Topic code to title from the pinned snapshots `snapshotIds`. A snapshot that cannot be read, or has no topics, throws. */
 export type V2TopicTitleReader = (snapshotIds: readonly string[]) => Promise<Record<string, string>>;
@@ -36,10 +41,11 @@ export interface V2ReportDeps {
   parentId: string;
   attemptId: string;
   planningStore?: ReportPlanningStore;
+  card?: { src: ReportSrc };
 }
 
 /** `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step names. */
-export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null; planning?: ReportPlanning }
+export interface LoadedV2Report { view: V2ReportView; childId: string; attemptId: string; purchase: V2Purchase; province: string | null; planning?: ReportPlanning; card?: ReportCardView }
 /** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
@@ -57,9 +63,10 @@ export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" 
   return province && province !== "other" && Object.hasOwn(CURRICULA, province) ? CURRICULA[province as keyof typeof CURRICULA] : "Canada";
 }
 
-/** The pinned snapshots of the levels the result names a topic of (its start, each gap and what a gap explains). */
-export function titledSnapshotIds(result: PlacementResult, pins: readonly PinnedLevel[]): string[] {
+/** Pinned snapshots for the start and gaps, plus checked topics on the redesigned report. */
+export function titledSnapshotIds(result: PlacementResult, pins: readonly PinnedLevel[], allAsked = false): string[] {
   const levels = new Set([result.start, ...result.gapTopics.flatMap((gap) => (gap.source === "builds-on" ? [gap, gap.explains] : [gap]))].flatMap((topic) => (topic ? [topic.levelId] : [])));
+  if (allAsked) for (const topic of result.topicStates) levels.add(topic.levelId);
   return pins.filter((pin) => levels.has(pin.levelId)).map((pin) => pin.snapshotId);
 }
 
@@ -114,7 +121,7 @@ export function supabaseTopicTitles(db: SupabaseClient<Database>): V2TopicTitleR
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -123,7 +130,9 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   if (!child) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
-  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins));
+  const atGrade = card && !attempt.reportOnly && attempt.result.status === "placed"
+    && pins.some(({ levelId, levelName }) => levelId === attempt.result?.workingLevel && levelName === String(attempt.grade));
+  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins, Boolean(atGrade)));
   const view = v2ReportView({
     attemptId: attempt.id,
     childName: child.firstName,
@@ -144,11 +153,29 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
     schoolGrade: attempt.grade, postal: child.postal,
   });
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning } };
+  let redesigned: ReportCardView | undefined;
+  if (card && atGrade && planning?.workbook1 && !planning.workbook1.stillStarts) {
+    try {
+      const read = await readLadderAtVersions(bankStore, pins);
+      if (!read.ok) throw new Error("The report's pinned questions could not be read.");
+      redesigned = reportCardView({
+        attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles },
+        planning, questions: reportQuestions(read, answers), childName: view.childName,
+        regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
+        startPlanHref: opensCardPage(purchase)
+          ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
+        callHref: safeBookingUrl(BOOKING_URL),
+        onMissingTopic: () => monitorProduct("report_text_missing"),
+      }) ?? undefined;
+    } catch {
+      monitorProduct("report_text_missing");
+    }
+  }
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, planning, card: redesigned } };
 }
 
 /** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */
-export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string): Promise<V2ReportLoad> {
+export async function loadV2ReportView(admin: SupabaseClient<Database> | null, parentId: string, attemptId: string, card?: V2ReportDeps["card"]): Promise<V2ReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
     const bankStore = supabaseBankStore(admin);
@@ -160,6 +187,7 @@ export async function loadV2ReportView(admin: SupabaseClient<Database> | null, p
       childReader: supabaseV2ChildReader(admin),
       parentId,
       attemptId,
+      card,
     });
   } catch (error) {
     console.error("[v2 report] could not be read:", error instanceof Error ? error.message : String(error));

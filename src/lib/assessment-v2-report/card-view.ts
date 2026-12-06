@@ -1,0 +1,143 @@
+import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
+import { fillWording as fill, fixedWording as word, topicNames, type TopicName } from "@/lib/report-wording";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import { reportFindings, type ReportQuestion } from "./findings";
+import { reportGradeLabel } from "./path";
+import type { ReportPlanning } from "./planning";
+import type { V2ReportInput } from "./view";
+
+interface ReportCardInput {
+  attempt: Pick<V2ReportInput, "grade" | "levels" | "topicTitles"> & { result: AttemptV2Result };
+  childName: string | null;
+  regionLabel: string;
+  dateLabel: string;
+  schoolGrade: string;
+  planning: ReportPlanning;
+  questions: ReadonlyMap<string, ReportQuestion[]>;
+  startPlanHref: string | null;
+  callHref: string;
+  onMissingTopic?: () => void;
+}
+
+export function schoolGradeLabel(grade: number, subdivision: string | null): string {
+  return subdivision === "QC" && grade >= 7 && grade <= 11 ? `Secondary ${grade - 6}` : reportGradeLabel(String(grade));
+}
+
+/** The at-grade slice. Other placements keep their current report until they have a view of their own. */
+export function reportCardView(input: ReportCardInput) {
+  const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
+  const { result, grade, levels, topicTitles } = attempt;
+  const measured = levels.find(({ levelId }) => levelId === result.workingLevel)?.levelName;
+  if (result.status !== "placed" || measured !== String(grade) || !planning.workbook1 || planning.workbook1.stillStarts) return null;
+  const child = input.childName ?? "your child";
+  const level = levelLabel(measured);
+  const W = reportGradeLabel(measured);
+  const S = schoolGrade;
+  const path = planning.path;
+  const G = path.goal?.label;
+  const names = topicNames(topicTitles, { testData: false });
+  const onMissingTopic = input.onMissingTopic ?? (() => {});
+  const findings = reportFindings(result, names, questions, onMissingTopic);
+  const start = planning.workbook1;
+  const startName = topicNames({ [start.code]: start.title }, { testData: false }).name(start.code);
+  const assessed = result.start ? names.name(result.start.topicId) : null;
+  const gaps = result.gapTopics.map((gap) => names.name(gap.topicId));
+  const namedGaps = gaps.filter((name): name is TopicName => name !== null);
+  if (namedGaps.length !== gaps.length) onMissingTopic();
+  const cause = namedGaps.length !== gaps.length
+    ? null
+    : namedGaps.length === 2 ? fill("found.causeTwo", { gaps: namedGaps })
+    : namedGaps.length === 1 ? fill("found.causeOne", { gaps: namedGaps })
+    : result.rootCauseStatus === "checked" ? fill("found.causeChecked", { start: assessed })
+    : result.rootCauseStatus === "not-checked" ? word("found.causeNotChecked") : null;
+  const weak = result.gapTopics.every((gap) => gap.source === "builds-on" && gap.explains.topicId === start.code)
+    && namedGaps.length === gaps.length && startName ? [startName] : null;
+  const causeDetail = result.rootCauseStatus === "not-checked" && namedGaps.length
+    ? word("found.causeNotCheckedRest")
+    : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
+    : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
+  const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
+  const { callHref } = input;
+
+  return {
+    title: fill("header.title", { child }),
+    schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
+    date: fill("header.resultsFrom", { testDate: dateLabel }),
+    placement: {
+      title: fill("where.title", { child }),
+      label: word("where.label"),
+      level: fill("where.level", { level }),
+      line: fill("where.line", { child }),
+      comparison: fill("where.at", { child, level, W, S }),
+      goalLabel: word("where.goalLabel"),
+      goal: G ? fill("where.goal", { G }) : null,
+      goalLine: !G ? null : path.months === null ? fill("where.goalPace", { child, W, G }) : fill("where.goalMonths", { child, W, G, months: path.months }),
+    },
+    found: {
+      ...findings,
+      title: word("found.title"),
+      strongTitle: fill("found.strong", { child }),
+      workTitle: fill("found.work", { child }),
+      emptyWork: word("found.emptyWork"),
+      cause,
+      causeDetail,
+    },
+    reach: {
+      title: fill("reach.title", { child }),
+      heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+      steps: path.steps.map(({ name, topics }) => ({
+        name, size: topics.length, label: fill("reach.stepMeta", { W, topics: topics.length }),
+      })),
+      startMarker: fill("reach.startsHere", { child }),
+      goalMarker: word("reach.goal"),
+      afterGoal: fill("reach.then", { child }),
+      start: start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
+        : fill("reach.workbookFallback", { start: startName }),
+      below: start.foundationGrade ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
+      topics: [...path.towardGoal, ...path.afterGoal],
+      seeEvery: word("reach.seeEvery"),
+      nextLevel: path.stopsAt ? word("reach.nextLevel") : null,
+      curriculum: word("reach.curriculum"),
+    },
+    next: {
+      id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
+      plan: startPlanHref ? { label: fill("next.start", { child }), href: startPlanHref } : null,
+      call: callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
+    },
+    included: {
+      title: word("included.title"),
+      items: [
+        { id: "workbook", title: word("included.workbooks"), description: word("included.workbooksText") },
+        { id: "marking", title: word("included.marking"), description: word("included.markingText") },
+        { id: "maya", title: word("included.maya"), description: fill("included.mayaText", { child }) },
+        { id: "dashboard", title: word("included.dashboard"), description: fill("included.dashboardText", { child }) },
+      ],
+    },
+    full: {
+      title: fill("full.title", { child }),
+      lead: fill("full.lead", { child }),
+      open: fill("full.open", { child }),
+      adapts: fill("full.adapts", { child }),
+      groups: [
+        { id: "facts", title: word("full.facts"), rows: findings.full.filter((row) => row.levelId === null) },
+        ...levels.map(({ levelId, levelName }) => ({
+          id: levelId, title: levelName.startsWith("Calc")
+            ? fill("full.levelCalc", { level: levelLabel(levelName) })
+            : fill("full.level", { level: levelLabel(levelName), W: reportGradeLabel(levelName) }),
+          rows: findings.full.filter((row) => row.levelId === levelId),
+        })),
+      ].filter(({ rows }) => rows.length > 0),
+      laterTitle: fill("full.later", { W }),
+      laterNote: fill("full.laterNote", { child }),
+    },
+    question: {
+      seeOne: word("found.seeQuestion"), seeMany: word("found.seeQuestions"),
+      label: word("found.question"), wrote: fill("found.wrote", { child }), answer: word("found.answer"),
+      right: word("full.right"), incorrect: word("full.incorrect"),
+    },
+    footer: fill("footer.line", { year: Number(dateLabel.slice(-4)) }),
+  };
+}
+
+export type ReportCardView = NonNullable<ReturnType<typeof reportCardView>>;
