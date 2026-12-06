@@ -1,3 +1,4 @@
+import { bookLevelLabel } from "@/lib/parent-workbook-view";
 import { bookOneDraft, frameAssessmentId, samplePageIndexes } from "@/lib/results-deck";
 import { GOAL_COLUMNS, type GoalColumns } from "@/lib/child-goals";
 import { commentFromRow, editFromRow, type EditCheckpoint, type ReviewComment, type WorkbookEdit } from "@/lib/workbook-edit-record";
@@ -479,6 +480,7 @@ export interface CardSetupRow {
   planFirstCharge?: string | null;
   /** True when a price read failed and no stored price was found: the saved amount is then only a ceiling. */
   planPriceUnread?: boolean;
+  workbookLevelLabels?: Record<number, string | undefined>;
   workbookEmails?: WorkbookEmailRecord[];
   workbookEmailsReadAt?: number;
   /** Any completed start prevents another initial free month. Null or absent means the evidence is unknown. */
@@ -499,12 +501,8 @@ export interface CardSetupRow {
 async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promise<CardSetupRow[]> {
   if (!cards.length) return cards;
   const ids = cards.map((c) => c.id), childIds = cards.map((c) => c.child_id);
-  // Six reads that need only the cards, at once (2026-11-10: one after another they were six round trips on every
-  // family, child and plans page). A failed read is null, as before. Each sends CHUNK ids at a time (a plans page can
-  // hold LIST_MAX + 1 cards, too long for one request URL); every card's or child's rows come from one chunk, and each
-  // use below reads them per card or per child, so the result is the same as one read. The price reads stay apart from
-  // the start reads: a failed price read leaves the start evidence known (PR #803).
-  const [emails, priceStarts, priceStates, starts, plans, planEmails] = await Promise.all([
+  // Page each group of card and child ids. Independent reads preserve partial results.
+  const [emails, priceStarts, priceStates, starts, plans, planEmails, levelBooks] = await Promise.all([
     inChunks(ids, (chunk) => allRows(a.db.from("workbook_emails")
       .select("id, card_setup_id, kind, workbook_number, status, claimed_at, sent_at, delivery, subject, text_body")
       .in("card_setup_id", chunk).order("created_at").order("id"), "workbook emails")).catch(() => null),
@@ -519,6 +517,8 @@ async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promi
     // The plan start emails: one per generation, on the start's record. They read as ledger rows, with the generation as the number.
     inChunks(ids, (chunk) => allRows(a.db.from("plan_starts").select("card_setup_id, generation, email_send_status, email_claimed_at, email_sent_at, email_subject, email_text")
       .in("card_setup_id", chunk).not("email_send_status", "is", null).order("card_setup_id").order("generation"), "plan start emails")).catch(() => null),
+    process.env.WORKBOOK_EMAIL_LEVEL === "on" ? inChunks(childIds, chunk => allRows(a.db.from("workbooks")
+      .select("parent_id, child_id, number, generator, levels").in("child_id", chunk).eq("generator", "v2").order("id"), "workbook levels")) : [],
   ]);
   // After every read, as before after the emails read: an email claimed after this time is not yet in the list.
   const workbookEmailsReadAt = Date.now();
@@ -546,7 +546,9 @@ async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promi
     const planStarted = !readsKnown ? null : completed.has(c.id) || startedKinds.has(plan?.kind ?? "") ? true
       : !plan && !plans.some((p) => p.child_id === c.child_id) || plan?.kind === "not_started" ? false : null;
     return {
-      ...c, workbookEmails: emails && planEmails ? [...emails, ...planEmailRecords].filter((e) => e.card_setup_id === c.id) : undefined,
+      ...c, workbookLevelLabels: Object.fromEntries(levelBooks.filter(b => b.parent_id === c.parent_id && b.child_id === c.child_id)
+        .map(b => [b.number, bookLevelLabel({ levelData: b })])),
+      workbookEmails: emails && planEmails ? [...emails, ...planEmailRecords].filter((e) => e.card_setup_id === c.id) : undefined,
       workbookEmailsReadAt: emails && planEmails ? workbookEmailsReadAt : undefined,
       planStarted, stuckPlanStart: stuck.get(c.id) ?? null, planKind: plans ? plan?.kind ?? null : undefined,
     };
