@@ -970,6 +970,22 @@ describe("initial billing for an accepted report", () => {
     expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
   });
 
+  it("does not charge a superseded card when a later update changed the method of an open immediate-charge start", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
+    expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
+    // The family's free window had already ended when this record was admitted: its request charges at once.
+    record(f)!.trialEnd = null;
+    const open = { ...record(f)! };
+    expect(await start("pm_b")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+    expect(record(f)).toMatchObject({ state: "open", key: open.key, card: "pm_winner", generation: 1 });
+    // The request already sent can still land and is recovered under its key.
+    f.stripe.land();
+    expect(await start("pm_b")).toMatchObject({ ok: true, subscription: "sub_made_1" });
+    expect(f.stripe.creates()).toHaveLength(1);
+  });
+
   it("closes the generation when Stripe rejects the accepted card request with a 400", async () => {
     let refused = true;
     const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" && refused }) });

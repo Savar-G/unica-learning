@@ -86,10 +86,10 @@ async function run() {
   const status = (f) => read("select report_checkout_status($1,$2) as value", [f.parent, f.attempt]);
   const register = (f, session, version = "v2", report = f.attempt) =>
     read("select register_report_checkout($1,$2,$3,$4,$5) as value", [f.card, f.customer, session, version, report]);
-  const record = (f, session, payment, client = db, version = "v2", report = f.attempt) => read(
-    "select record_report_checkout($1,$2,$3,$4,$5,now(),'one',79.99) as value",
+  const record = (f, session, payment, client = db, version = "v2", report = f.attempt, savedHoursAgo = 0) => read(
+    "select record_report_checkout($1,$2,$3,$4,$5,now() - $6 * interval '1 hour','one',79.99) as value",
     [f.card, f.customer, session, { source: "report", checkout_version: version, report_key: report, parent_id: f.parent, child_id: f.child,
-      ...(version === "v2" ? { v2_attempt_id: f.attempt } : {}) }, payment], client);
+      ...(version === "v2" ? { v2_attempt_id: f.attempt } : {}) }, payment, savedHoursAgo], client);
   const billing = (f) => read("select report_checkout_billing($1) as value", [f.card]);
   const book = (f, generator = "v2") => db.query("insert into workbooks (parent_id,child_id,generator,number) values ($1,$2,$3,1)",
     [f.parent, f.child, generator]);
@@ -147,7 +147,9 @@ async function run() {
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_second','wrong')", [f.card]), /report_checkout_payment_method_changed/);
   // A card saved by an earlier signed-in update cannot override the accepted method.
-  await db.query("insert into child_card_updates(child_id,payment_method_id,session_created_at) values ($1,'pm_old', now() - interval '1 day')", [f.child]);
+  // Acceptance left the accepted card on the child's row. Put an older update's card there instead.
+  assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [f.child]), "pm_first");
+  await db.query("update child_card_updates set payment_method_id='pm_old', session_created_at = now() - interval '1 day' where child_id=$1", [f.child]);
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_old',$2)", [f.card, `report-plan-${final.id}-1`]),
     /report_checkout_payment_method_changed/);
@@ -164,7 +166,7 @@ async function run() {
   await register(g, "tab-g");
   assert.deepEqual(await record(g, "tab-g", "pm_winner"), { status: "saved", plan: "one", recorded: true });
   const row = (await db.query("select session_id, payment_method_id, needs_repair, applied_at from child_card_updates where child_id=$1", [g.child])).rows[0];
-  assert.deepEqual({ ...row, applied_at: null }, { session_id: "tab-g", payment_method_id: "pm_winner", needs_repair: true, applied_at: null });
+  assert.deepEqual(row, { session_id: "tab-g", payment_method_id: "pm_winner", needs_repair: true, applied_at: null });
   await book(g);
   assert.equal((await billing(g)).paymentMethod, "pm_winner");
   const update = (session, created, card) => read("select record_card_update($1,$2,$3,$4,$5) as value", [g.parent, g.card, session, created, card]);
@@ -179,10 +181,32 @@ async function run() {
   const h = await family();
   await register(h, "tab-h");
   await record(h, "tab-h", "pm_h");
+  // Acceptance gives the child a row holding the accepted card, so the start, the webhook and the sweep can repair Stripe's default.
+  assert.deepEqual((await db.query("select session_id, payment_method_id, needs_repair, applied_at from child_card_updates where child_id=$1", [h.child])).rows,
+    [{ session_id: "tab-h", payment_method_id: "pm_h", needs_repair: true, applied_at: null }]);
   const none = await read("select record_card_update($1,$2,'cs_h_old',$3,'pm_x') as value", [h.parent, h.card, new Date(Date.now() - 3600_000).toISOString()]);
-  assert.deepEqual({ recorded: none.recorded, card: none.payment_method }, { recorded: false, card: null });
-  assert.equal(await read("select count(*)::int as value from child_card_updates where child_id=$1", [h.child]), 0);
+  assert.deepEqual({ recorded: none.recorded, card: none.payment_method }, { recorded: false, card: "pm_h" });
+  assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [h.child]), "pm_h");
   console.log("PASS the accepted card is the row's newest card, and only a later signed-in update replaces it");
+
+  // An update that started before a report acceptance, and returns while that acceptance is in flight, waits for it and is refused.
+  const race = await family();
+  await db.query("insert into child_card_updates(child_id,parent_id,session_id,session_created_at,payment_method_id,applied_at) values ($1,$2,'cs_race_old',now()-interval '1 day','pm_race_old',now())",
+    [race.child, race.parent]);
+  await register(race, "tab-race");
+  await db.query("begin");
+  // The report's Checkout was saved two hours ago, so an update that began an hour ago passes the row's own newest-wins
+  // comparison and only the acceptance check can refuse it.
+  assert.deepEqual(await record(race, "tab-race", "pm_race", db, "v2", race.attempt, 2), { status: "saved", plan: "one", recorded: true });
+  const early = read("select record_card_update($1,$2,'cs_race_early',$3,'pm_race_early') as value",
+    [race.parent, race.card, new Date(Date.now() - 3600_000).toISOString()], other);
+  const waited = await Promise.race([early.then(() => "returned"), new Promise((resolve) => setTimeout(() => resolve("waiting"), 300))]);
+  assert.equal(waited, "waiting", "the update must wait for the in-flight acceptance");
+  await db.query("commit");
+  const refused = await early;
+  assert.deepEqual({ recorded: refused.recorded, card: refused.payment_method }, { recorded: false, card: "pm_race" });
+  assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [race.child]), "pm_race");
+  console.log("PASS a card update that started earlier cannot overwrite an acceptance that was in flight");
 
   // The winning session's browser return after a newer report was placed keeps the card and opens the newer report.
   const newer = await completeAttempt(h, "placed");
