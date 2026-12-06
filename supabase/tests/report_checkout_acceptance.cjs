@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like workbook_start_once_locks.cjs */
 // Run with node on a disposable PostgreSQL cluster. No connection URL is used.
-// This fixture loads the real attempt table, R2, R7 and R8. All
+// This fixture loads the real attempt table and the report checkout, retake, and email migrations. All
 // writes occur in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const { setTimeout: wait } = require("node:timers/promises");
 const { Client } = require("pg");
 
 const dir = mkdtempSync("/tmp/uni367-pg-");
@@ -271,6 +272,73 @@ async function run() {
   assert.deepEqual(rows.map(({status, reports_viewed, plans_started}) => ({status, reports_viewed, plans_started})),
     [{ status: "placed", reports_viewed: "4", plans_started: "2" }]);
   console.log("PASS exact attribution, current-view fallback, 14-day limit, and Clear/already-has-plan cohort exclusions");
+
+  await db.query(migration("20261206053039_report_rushed_retake.sql"));
+  await db.query(migration("20261206054531_report_v2_results_email.sql"));
+  const claimEmail = (f) => read("select claim_report_v2_results_email($1,$2,$3)::text as value", [f.attempt, f.parent, f.child]);
+  const admitEmail = (f, stamp, available, client = db) =>
+    read("select admit_report_v2_results_email($1,$2,$3,$4,$5) as value", [f.attempt, f.parent, f.child, stamp, available], client);
+  const retakeAvailable = (f) => read("select (report_retake_status($1,$2)->>'available')::boolean as value", [f.parent, f.attempt]);
+
+  const writerPid = await read("select pg_backend_pid() as value");
+  const admissionPid = await read("select pg_backend_pid() as value", [], other);
+  const raceAdmission = async (f, write, lockType = null) => {
+    const stamp = await claimEmail(f);
+    assert(stamp);
+    assert.equal(await retakeAvailable(f), true);
+    await db.query("begin");
+    let pending;
+    try {
+      await write();
+      pending = admitEmail(f, stamp, true, other);
+      let blocked = false;
+      for (let tries = 0; tries < 100 && !blocked; tries++) {
+        blocked = await read(`select $1::int = any(pg_blocking_pids($2))
+          and ($3::text is null or exists (
+            select 1 from pg_locks where pid = $2 and not granted and locktype = $3
+          )) as value`, [writerPid, admissionPid, lockType]);
+        if (!blocked) await wait(10);
+      }
+      assert.equal(blocked, true, "email admission must wait for the report change");
+    } finally {
+      await db.query("commit");
+    }
+    const raced = await pending;
+    assert.equal(await retakeAvailable(f), false);
+    const marked = await read("select results_email_started_at is not null as value from assessment_v2_attempts where id=$1", [f.attempt]);
+    const rebuilt = await admitEmail(f, stamp, false);
+    return { raced, marked, rebuilt };
+  };
+
+  const racing = await family();
+  await register(racing, "results-email-race");
+  const checkoutRace = await raceAdmission(racing, async () => {
+    assert.deepEqual(await record(racing, "results-email-race", "pm_email_race"), { status: "saved", plan: "one", recorded: true });
+  });
+
+  const retrying = await family();
+  const retake = await read("select start_report_retake($1,$2,$3,7,'probe','{}','[]') as value",
+    [retrying.parent, retrying.attempt, randomUUID().replaceAll("-", "").repeat(2)]);
+  assert(retake);
+  // Completion locks the retake row, while admission updates the original row. They share the checkout advisory lock.
+  const retakeRace = await raceAdmission(retrying, async () => {
+    await db.query("update assessment_v2_attempts set status='completed', completed_at=clock_timestamp(), result=$2 where id=$1",
+      [retake, { status: "placed", start: { levelId: "level1", topicId: "topic1" } }]);
+  }, "advisory");
+
+  // Isolate the batch from earlier fixtures. Four older rows have a pending child deletion.
+  await db.query("update assessment_v2_attempts set results_email_attempts = 6");
+  const batch = [];
+  for (let index = 0; index < 5; index++) batch.push(await family());
+  for (const deleted of batch.slice(0, 4)) {
+    await db.query("insert into child_deletions(child_id) values ($1)", [deleted.child]);
+  }
+  const { rows: due } = await db.query("select attempt_id from due_report_v2_results_emails()");
+  const changed = { raced: "retake_changed", marked: false, rebuilt: "admitted" };
+  assert.deepEqual({ checkoutRace, retakeRace, due: due.map(({ attempt_id }) => attempt_id), deletedClaim: await claimEmail(batch[0]) },
+    { checkoutRace: changed, retakeRace: changed, due: [batch[4].attempt], deletedClaim: null });
+  assert(await claimEmail(batch[4]));
+  console.log("PASS email admission rechecks after checkout and retake commits, and four child deletions cannot hide a fifth result");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {

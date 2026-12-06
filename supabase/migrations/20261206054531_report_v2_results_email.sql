@@ -20,6 +20,7 @@ as $$
     and a.results_email_attempts < 6 and a.results_email_id is null and a.results_email_started_at is null
     and (a.results_email_retry_at is null or a.results_email_retry_at <= at_time)
     and (a.results_email_claimed_at is null or a.results_email_claimed_at <= at_time - interval '2 minutes')
+    and not exists (select 1 from public.child_deletions d where d.child_id = a.child_id)
     and exists (select 1 from public.test_accounts t where t.parent_id = a.parent_id)
     and exists (select 1 from public.parents p where p.id = a.parent_id and p.deletion_requested_at is null);
 $$;
@@ -59,15 +60,27 @@ declare
   available jsonb;
 begin
   if p_retake_available is not null then
+    -- Checkout acceptance takes the family, completed attempt, child, then checkout lock.
+    perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
+    if not found then return 'denied'; end if;
+    perform 1 from public.assessment_v2_attempts a
+      where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
+        and a.results_email_claimed_at = p_claimed_at and a.results_email_started_at is null and a.results_email_id is null
+      for update;
+    if not found then return 'denied'; end if;
+    perform 1 from public.children where id = p_child and parent_id = p_parent for no key update;
+    if not found then return 'denied'; end if;
+    perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || p_child::text, 0));
+
     available := public.report_retake_status(p_parent, p_attempt)->'available';
     if jsonb_typeof(available) is distinct from 'boolean' then return 'denied'; end if;
     if available <> to_jsonb(p_retake_available) then return 'retake_changed'; end if;
   end if;
 
-  update public.assessment_v2_attempts a set results_email_started_at = statement_timestamp()
+  update public.assessment_v2_attempts a set results_email_started_at = clock_timestamp()
     where a.id = p_attempt and a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
       and a.results_email_claimed_at = p_claimed_at and a.results_email_id is null and a.results_email_started_at is null
-      and p_claimed_at > statement_timestamp() - interval '2 minutes'
+      and p_claimed_at > clock_timestamp() - interval '2 minutes'
       and exists (select 1 from public.test_accounts t where t.parent_id = p_parent)
       and exists (select 1 from public.parents p where p.id = p_parent and p.deletion_requested_at is null);
   return case when found then 'admitted' else 'denied' end;
