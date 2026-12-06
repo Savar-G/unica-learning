@@ -154,7 +154,11 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
     for await (const session of checkoutSessions(stripe, { status: "open" })) {
       if (session.status !== "open") throw new Error();
       const m = session.metadata ?? {};
-      if (session.mode === "setup" && cardUpdateShape(m, session)) continue;
+      if (m.source === "card_update") {
+        // Only a well-formed signed-in update is harmless. Anything else, with or without references, holds.
+        if (session.mode !== "setup" || !cardUpdateShape(m, session)) result.openUnverified++;
+        continue;
+      }
       if (session.mode === "setup" && isV2(m)) result.openV2Sessions++;
       else if (isV2(m) || (m.source === "report" && (session.mode !== "setup" || !hasV1References(m)
         || !uuid(m.ref) || session.client_reference_id !== m.ref))

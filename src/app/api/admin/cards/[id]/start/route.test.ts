@@ -241,6 +241,16 @@ it("refuses a pre-acceptance v2 card that the database still sees as legacy", as
   expect(f.start).not.toHaveBeenCalled();
 });
 
+it("bills a card the database recorded as v1 without trusting the customer's v2 marker", async () => {
+  // A refused v2 attempt can leave its marker on the shared customer. The recorded version is authoritative.
+  f.billing.mockResolvedValueOnce({ data: { status: "legacy", explicit: true }, error: null });
+  f.customer.mockResolvedValue({ metadata: { v2_attempt_id: "refused-attempt" } });
+  expect((await POST(request(), context)).status).toBe(200);
+  expect(f.customer).not.toHaveBeenCalled();
+  expect(f.start).toHaveBeenCalledOnce();
+  expect(f.start.mock.calls[0][1]).not.toHaveProperty("acceptance");
+});
+
 it("fails closed if Stripe cannot identify the source of a legacy saved card", async () => {
   f.customer.mockRejectedValue(new Error("Stripe unavailable"));
   expect((await POST(request(), context)).status).toBe(502);

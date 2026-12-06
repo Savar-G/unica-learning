@@ -20,6 +20,9 @@ export async function reportCheckoutStatus(db: SupabaseClient<Database>, parentI
   return checkoutStatus(data);
 }
 
+/** The database answered and refused: its transaction rolled back, so nothing was registered. A lost connection is not this. */
+export class ReportCheckoutRefused extends Error {}
+
 export async function registerReportCheckout(db: SupabaseClient<Database>, checkout: {
   cardId: string; customer: string; sessionId: string; version: "v1" | "v2"; reportId: string;
 }) {
@@ -27,17 +30,22 @@ export async function registerReportCheckout(db: SupabaseClient<Database>, check
     p_card: checkout.cardId, p_customer: checkout.customer, p_session: checkout.sessionId,
     p_version: checkout.version, p_report: checkout.reportId,
   });
-  if (error) throw new Error(`Report checkout registration: ${error.message}`);
+  if (error) {
+    const message = `Report checkout registration: ${error.message}`;
+    throw typeof error.code === "string" && error.code !== "" ? new ReportCheckoutRefused(message) : new Error(message);
+  }
   return checkoutStatus(data);
 }
 
 export async function reportCheckoutBilling(db: SupabaseClient<Database>, cardId: string): Promise<
-  { status: "legacy" | "refused" } | { status: "final"; id: string; paymentMethod: string }
+  { status: "legacy"; explicit?: true } | { status: "refused" } | { status: "final"; id: string; paymentMethod: string }
 > {
   const { data, error } = await db.rpc("report_checkout_billing", { p_card: cardId });
   if (error) throw new Error(`Report checkout billing: ${error.message}`);
   if (data && typeof data === "object" && !Array.isArray(data)) {
-    if (data.status === "legacy" || data.status === "refused") return { status: data.status };
+    // `explicit`: the database recorded this card as a v1 save. Only an unversioned save needs Stripe's own evidence.
+    if (data.status === "legacy") return data.explicit === true ? { status: "legacy", explicit: true } : { status: "legacy" };
+    if (data.status === "refused") return { status: "refused" };
     if (data.status === "final" && typeof data.id === "string" && typeof data.paymentMethod === "string") {
       return { status: data.status, id: data.id, paymentMethod: data.paymentMethod };
     }

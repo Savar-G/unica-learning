@@ -197,6 +197,8 @@ begin
     result := jsonb_build_object('status', 'rejected', 'reportId', latest.id);
     select * into acceptance from public.report_checkout_acceptance where child_id = c.child_id and voided_at is null;
     if acceptance.session_id = p_session and c.card_saved_at is not null then
+      -- A return from an older report's Checkout, after a newer one was placed: keep the accepted card, open the current report.
+      if session.report_key is distinct from latest.id then return result; end if;
       return jsonb_build_object('status', 'saved', 'plan', c.plan, 'recorded', false);
     end if;
     if a.id is null or a.id is distinct from latest.id or not public.report_checkout_placement(a)
@@ -314,6 +316,23 @@ create trigger recheck_report_checkout_after_active_plan after insert or update 
 for each row when (new.kind not in ('not_started', 'ended'))
 execute function public.recheck_report_checkout_after_eligibility_change();
 
+-- Removing the test-family marker is a loss of eligibility too (until the launch migration lifts the limit). Void a pending
+-- acceptance, under the family lock and the checkout lock like the other rechecks; a finalized one is unchanged.
+create function public.recheck_report_checkout_after_test_unmark()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  kid uuid;
+begin
+  perform 1 from public.parents where id = old.parent_id for share;
+  for kid in select id from public.children where parent_id = old.parent_id order by id loop
+    perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || kid::text, 0));
+    if not public.report_checkout_eligible(kid) then perform public.void_report_checkout(kid); end if;
+  end loop;
+  return old;
+end $$;
+create trigger recheck_report_checkout_after_test_unmark after delete on public.test_accounts
+for each row execute function public.recheck_report_checkout_after_test_unmark();
+
 -- V1 book creation invalidates pending consent. V2 Workbook 1 produced for
 -- the report finalizes it in the same transaction. Existing test-book tools
 -- can still make a book for children who have never used report checkout.
@@ -348,12 +367,14 @@ create function public.report_checkout_billing(p_card uuid)
 returns jsonb language sql security definer set search_path = '' as $$
   select case
     -- A registered v2 session is enough to require acceptance for an unversioned row.
-    -- The admin route checks Stripe for older saves with no registered session.
+    -- The admin route checks Stripe for older saves with no registered session. A recorded v1 version is authoritative
+    -- (explicit): a refused v2 attempt can leave its marker on the shared Stripe customer, and that proves nothing.
     when c.checkout_version is distinct from 'v2' and not (
       c.checkout_version is null and exists (
         select 1 from public.report_checkout_sessions s where s.card_setup_id = c.id and s.version = 'v2'
       )
-    ) then jsonb_build_object('status', 'legacy')
+    ) then case when c.checkout_version = 'v1' then jsonb_build_object('status', 'legacy', 'explicit', true)
+      else jsonb_build_object('status', 'legacy') end
     when a.id is null then jsonb_build_object('status', 'refused')
     -- The accepted method, unless a signed-in card update began at or after the acceptance.
     -- A saved row from before it never overrides the parent's choice. Whole seconds, like Stripe's session times.
@@ -390,7 +411,7 @@ for each row execute function public.guard_report_checkout_billing();
 revoke all on function public.report_checkout_eligible(uuid), public.report_checkout_latest(uuid),
   public.report_checkout_placement(public.assessment_v2_attempts), public.report_checkout_start(public.assessment_v2_attempts),
   public.void_report_checkout(uuid), public.recheck_report_checkout_after_attempt(),
-  public.recheck_report_checkout_after_eligibility_change(),
+  public.recheck_report_checkout_after_eligibility_change(), public.recheck_report_checkout_after_test_unmark(),
   public.finalize_report_checkout_with_book(), public.guard_report_card_saved(), public.guard_report_checkout_billing()
 from public, anon, authenticated, service_role;
 revoke all on function public.report_checkout_status(uuid,uuid), public.register_report_checkout(uuid,text,text,text,uuid),

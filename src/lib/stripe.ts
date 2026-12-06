@@ -86,6 +86,8 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
 
 /** Marks a Checkout session that started on the report (#66), so /thank-you shows the report wording. */
 export const REPORT_SOURCE = "report";
+/** A signed-in card update's Checkout metadata source. It is billing history, never report consent. */
+export const CARD_UPDATE_SOURCE = "card_update";
 
 /** A card setup from the report page (#66): the same fields, plus the parent, child and assessment it belongs to. */
 export interface ReportCardSetup extends CardSetup {
