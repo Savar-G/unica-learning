@@ -81,8 +81,8 @@ describe("the two pages of a sheet", () => {
   it("line up the digits: ones under ones, and the sign left of the bottom number", () => {
     const [front] = pages();
     const ink = regions(front, "question")[0].ink;
-    const digits = ink.flatMap((i) => (i.kind === "text" ? [{ text: i.text, x: i.rect.x - 134, y: i.rect.y }] : []));
-    expect(digits.map((d) => d.x)).toEqual([24, 48, 24, 48]);
+    const digits = ink.flatMap((i) => (i.kind === "text" ? [{ text: i.text, x: i.rect.x + i.rect.w / 2 - 134, y: i.rect.y }] : []));
+    digits.forEach(({ x }, i) => expect(x).toBeCloseTo([42.3975, 60, 36, 60][i], 8));
     expect(digits.map((d) => d.text)).toEqual([expect.stringMatching(/^\d$/), expect.stringMatching(/^\d$/), "×", expect.stringMatching(/^\d$/)]);
     expect(digits[0].y).toBe(digits[1].y);
     expect(digits[2].y).toBe(digits[3].y);
@@ -136,9 +136,9 @@ describe("a sheet of 4 digits by 1 digit", () => {
   });
 
   it("lines up the digits from the right: ones under ones, and the sign left of the bottom number", () => {
-    const placed = regions(wide[0], "question")[0].ink.flatMap((i) => (i.kind === "text" ? [[i.text, i.rect.x - 134]] : []));
-    expect(placed.map(([, x]) => x)).toEqual([24, 48, 72, 96, 72, 96]);
-    expect(placed[4][0]).toBe("×");
+    const placed = regions(wide[0], "question")[0].ink.flatMap((i) => (i.kind === "text" ? [{ text: i.text, x: i.rect.x + i.rect.w / 2 - 134 }] : []));
+    placed.forEach(({ x }, i) => expect(x).toBeCloseTo([55.1925, 72.795, 90.3975, 108, 84, 108][i], 8));
+    expect(placed[4].text).toBe("×");
   });
 
   it("leaves a work area beside each stack, outside the reach of its answer", () => {
@@ -160,10 +160,17 @@ describe("a sheet of 4 digits by 1 digit", () => {
 });
 
 describe("a question with one answer area", () => {
-  // Made with engine 2.0.0-s3, before answers had parts.
-  it.each([["the example sheet", goodPages, "e5178d1410a99bedfd236e5646995d0098220db7a76ac3ae041c66ae9634ea40"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "64247e899f4c41149ba0972ab661f5b12af658adeaee253c88187151c931ace5"]])("is laid out as before answers had parts: %s", (_name, made, hash) => {
-    // A page that does not start a day has no capture, and nothing else of it changed when captures came.
-    const before = made().map(({ captures, ...page }) => { expect(captures).toEqual([]); return { ...page, regions: page.regions.map(({ part, ...region }) => { expect(part).toBe(region.role === "answer" || region.role === "reach" ? "answer" : null); return region; }) }; });
+  // Hashes from f4389e726 with digit x and width omitted. The pitch tests above verify those fields.
+  it.each([["the example sheet", goodPages, "d981436aaf54432658604a647fc40f27ebbe193a1a2fc815db077ea1b94cd6e3"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "f3028472cc199daa6c2e127c71b54338993154779915ef1333c7c4c11428a6a4"]])("keeps the frozen page geometry outside the stack digit pitch: %s", (_name, made, hash) => {
+    const before = made().map(({ captures, ...page }) => {
+      expect(captures).toEqual([]);
+      return { ...page, regions: page.regions.map(({ part, ...region }) => {
+        expect(part).toBe(region.role === "answer" || region.role === "reach" ? "answer" : null);
+        const ink = region.ink.map((mark) => region.role === "question" && mark.kind === "text" && /^\d$/.test(mark.text)
+          ? { ...mark, rect: { y: mark.rect.y, h: mark.rect.h } } : mark);
+        return { ...region, ink };
+      }) };
+    });
     expect(sha256(canonicalJson(before))).toBe(hash);
   });
 });
@@ -516,11 +523,11 @@ describe("the template of word problems", () => {
       [82, 287, 492].forEach((y, i) => {
         const n = i + 1;
         expect(own(page, n, "label")[0].rect).toEqual(r(x, y + 8, 20, 15));
-        expect(flowOf(page, n)).toMatchObject({ kind: "flow", rect: r(x + 22, y + 8, 464, 68), size: 12, weight: 400, leading: 5 });
+        expect(flowOf(page, n)).toMatchObject({ kind: "flow", rect: r(x + 22, y + 8, 464, 68), role: "body-large" });
         expect(own(page, n, "work").map((w) => [w.rect, w.ink])).toEqual([[r(x + 22, y + 82, 220, 104), []]]);
         expect(own(page, n, "answer")[0].rect).toEqual(r(x + 267.2, y + 91.6, 72, 42));
         expect(own(page, n, "reach")[0].rect).toEqual(r(x + 248, y + 82, 120, 61.2));
-        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 267.2, y + 146, 218.8, 28), size: 16, weight: 400, align: "left" });
+        expect(unitOf(page, n)).toMatchObject({ kind: "text", rect: r(x + 267.2, y + 146, 218.8, 28), role: "answer-unit", align: "left" });
         expect(own(page, n, "question")[0].rect).toEqual(r(x + 22, y, 464, 186));
       });
     }

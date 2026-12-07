@@ -1,6 +1,7 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
 import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isTypeRole, PRINTED_ROLES } from "../type-roles";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { pageCoverageProblems } from "./page-coverage";
@@ -77,7 +78,10 @@ function checkFlows(region: Region, tell: Tell): void {
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
-    if (region.ink.some((i) => i.color !== "black" && !(region.role === "graph" && i.kind === "fill" && i.color === "graph-grey"))) tell(`${regionName(region)} has ink that is not black`);
+    // A text has the ink of its role; every line, fill and outline is black, but for the grey rules of a graph.
+    const isGraphRule = (i: Ink) => region.role === "graph" && i.kind === "fill" && i.color === "graph-grey";
+    if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGraphRule(i))) tell(`${regionName(region)} has ink that is not black`);
+    for (const ink of region.ink) if ((ink.kind === "text" || ink.kind === "flow" || ink.kind === "math") && !isTypeRole(ink.role)) tell(`${regionName(region)} has the text "${textOf(ink)}" in the role "${ink.role}", which is not in the type table`);
     region.ink.forEach((ink, i) => {
       const notation = ink.kind === "math" ? [ink.notation] : ink.kind === "flow" ? ink.tokens.flatMap((token) => token.notation ?? []) : [];
       for (const node of notation) {
@@ -436,8 +440,8 @@ function checkExample(page: PageModel, live: Rect, tell: Tell): void {
     const [border, name, ...more] = panel.ink;
     const isBorder = border?.kind === "outline" && border.width === outline && sameRect(border.rect, panel.rect);
     const labelRect = { x: panel.rect.x + inset, y: panel.rect.y + inset, w: panel.rect.w - 2 * inset, h: label.h };
-    const isLabel = name?.kind === "text" && name.text === label.text && name.size === label.size && name.weight === label.weight && name.align === "left" && sameRect(name.rect, labelRect);
-    if (!isBorder || !isLabel || more.length > 0) tell(`${place} must print its border and the label "${label.text}" (${label.size} points, weight ${label.weight}, left, ${inset} points inside its top left corner) only`);
+    const isLabel = name?.kind === "text" && name.text === label.text && name.role === PRINTED_ROLES.exampleLabel && name.align === "left" && sameRect(name.rect, labelRect);
+    if (!isBorder || !isLabel || more.length > 0) tell(`${place} must print its border and the label "${label.text}" (role "${PRINTED_ROLES.exampleLabel}", left, ${inset} points inside its top left corner) only`);
   }
 }
 

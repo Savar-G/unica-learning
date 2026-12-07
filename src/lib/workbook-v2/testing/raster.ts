@@ -1,8 +1,9 @@
-// Draws a page model as a page image, for tests that need no Typst. A text is a black bar on its line.
+// Draws a page model as a page image, for tests that need no Typst. A text is a bar on its line, in the grey of its role.
 import { crc32, deflateSync } from "node:zlib";
 import { IMAGE_PIXELS_PER_INCH, type Ink, type PageModel, type Rect } from "../contract";
-import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 import { INK_GREYS } from "../line-graph";
+import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
+import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 
 const pixels = (points: number) => Math.round((points * IMAGE_PIXELS_PER_INCH) / 72);
 
@@ -38,13 +39,14 @@ export function paintInk(canvas: Canvas, ink: Ink): void {
   if (ink.kind === "math") {
     const fraction = fractionDrawing(ink);
     if (!fraction) return;
-    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR });
+    const grey = TEXT_INKS[TYPE_ROLES[ink.role].ink];
+    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR }, grey);
     const { x, y, w, stroke } = fraction.bar;
-    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke });
+    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke }, grey);
     return;
   }
   if (ink.kind === "fill") paint(canvas, ink.rect, INK_GREYS[ink.color] ?? 0);
-  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line));
+  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line), TEXT_INKS[TYPE_ROLES[ink.role].ink]);
   else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line);
 }
 

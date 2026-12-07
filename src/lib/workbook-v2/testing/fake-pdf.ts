@@ -2,39 +2,46 @@
 // the files of the pinned Typst: one white page area, then the inks of the page in order.
 import { deflateSync } from "node:zlib";
 import type { Ink, PageModel, Rect } from "../contract";
+import { INK_GREYS } from "../line-graph";
+import { FONT_FILES, TEXT_INKS, TYPE_ROLES, type FontFile } from "../type-roles";
 import { BAR, fractionDrawing, linesOf } from "./fake-typesetter";
 
-/** The text fonts by weight, and the math font, which no text of the model asks for by its weight. */
-const FONTS: readonly { weight: number; name: string }[] = [{ weight: 400, name: "Geist-Regular" }, { weight: 600, name: "Geist-SemiBold" }, { weight: Number.NaN, name: "STIXTwoMath-Regular" }];
+/** The math font, which draws notation and no text of the model. */
+const MATH_FONT = "STIXTwoMath-Regular";
+/** The font files of the type table, after them one that is not in it, for the tests that must find it, and the math font. */
+const FONTS: readonly string[] = [...(Object.keys(FONT_FILES) as FontFile[]), "GeistMono-Medium", MATH_FONT];
 /** A font for the texts of one length and size, whose letters are so wide that each text is as wide as its bar. */
-const fontName = (weight: number, length: number, size: number): string => `f${FONTS.findIndex((f) => f.weight === weight)}x${length}x${size}`;
+const fontName = (font: FontFile, length: number, size: number): string => `f${FONTS.indexOf(font)}x${length}x${size}`;
 const FONT_NAME = /\/(f(\d)x(\d+)x([\d.]+)) /g;
 
 const hex = (code: number) => code.toString(16).padStart(4, "0");
 const box = ({ w, h }: Rect) => `0 0 m ${w} 0 l ${w} ${h} l 0 ${h} l\nh`;
 const at = (x: number, y: number) => `q 1 0 0 -1 ${x} ${y} cm`;
 
-/** One character of notation in the math font, starting at (x, y) on its line, as wide as a bar. */
-export const mathGlyphOf = (character: string, x: number, y: number, size: number, height: number): string =>
-  `${at(x, height - y)}/c0 cs 0 scn\nBT 0 Tr/f2x1x${size} ${size} Tf 1 0 0 -1 0 0 Tm[<${hex(character.charCodeAt(0))}>]TJ\nET\nQ`;
+/** One character of notation in the math font, starting at (x, y) on its line, as wide as a bar, in a grey from 0 to 1. */
+export const mathGlyphOf = (character: string, x: number, y: number, size: number, height: number, grey = 0): string =>
+  `${at(x, height - y)}/c0 cs ${grey} scn\nBT 0 Tr/f${FONTS.indexOf(MATH_FONT)}x1x${size} ${size} Tf 1 0 0 -1 0 0 Tm[<${hex(character.charCodeAt(0))}>]TJ\nET\nQ`;
 
 export const fillOf = (rect: Rect, height: number, grey = 0): string => `/Artifact<</Type/Layout>>BDC\n${at(rect.x, height - rect.y)}/c0 cs ${grey} scn ${box(rect)}\nf\nQ\nEMC`;
 
 /** The drawing commands of one ink. */
 export function commandsOf(ink: Ink, height: number): string[] {
-  if (ink.kind === "fill") return [fillOf(ink.rect, height)];
+  if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255)];
   if (ink.kind === "outline") return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${box(ink.rect)}\nS\nQ`];
+  if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
+  const { font, ink: colour } = TYPE_ROLES[ink.role];
+  const grey = TEXT_INKS[colour] / 255;
   const fraction = ink.kind === "math" && fractionDrawing(ink);
   if (fraction) {
     const { glyphs, bar } = fraction;
     return [
-      ...glyphs.map(({ character, x, y }) => mathGlyphOf(character, x, y, 10, height)),
-      `${at(bar.x, height - bar.y)}/c0 CS 0 SCN ${bar.stroke} w 0 0 m ${bar.w} 0 l\nS\nQ`,
+      ...glyphs.map(({ character, x, y }) => mathGlyphOf(character, x, y, 10, height, grey)),
+      `${at(bar.x, height - bar.y)}/c0 CS ${grey} SCN ${bar.stroke} w 0 0 m ${bar.w} 0 l\nS\nQ`,
     ];
   }
-  return linesOf(ink).map(({ text, start, size, weight }) => {
+  return linesOf(ink).map(({ text, start, size }) => {
     const codes = [...text].map((c) => hex(c.charCodeAt(0))).join("");
-    return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs 0 scn\nBT 0 Tr/${fontName(weight, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
+    return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs ${TEXT_INKS[colour] / 255} scn\nBT 0 Tr/${fontName(font, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
   });
 }
 
@@ -53,7 +60,7 @@ const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> 
 export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "", packed = false, widthError = 0 } = {}): Uint8Array {
   const stream = (body: string, filter = "") => `<</Length ${body.length}${filter}>>\nstream\n${body}\nendstream`;
   const drawing = (body: string) => (packed ? stream(deflateSync(body).toString("latin1"), "/Filter/FlateDecode") : stream(body));
-  const fonts = new Map(pages.flatMap(({ commands }) => [...commands.join("\n").matchAll(FONT_NAME)]).map(([, name, font, length, size]) => [name, { base: FONTS[Number(font)].name, width: (1000 * BAR) / (Number(length) * Number(size)) }]));
+  const fonts = new Map(pages.flatMap(({ commands }) => [...commands.join("\n").matchAll(FONT_NAME)]).map(([, name, font, length, size]) => [name, { base: FONTS[Number(font)], width: (1000 * BAR) / (Number(length) * Number(size)) }]));
   const first = 6 + fonts.size * 2;
   const objects = [
     `<</Type/Catalog/Pages 2 0 R${catalog}>>`,
@@ -63,7 +70,7 @@ export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "",
     stream("").replace("<<", `<</N ${colours}`),
     ...[...fonts.values()].flatMap(({ base, width }, i) => [
       `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
-      stream(base === FONTS[2].name ? MATH_CMAP : CMAP),
+      stream(base === MATH_FONT ? MATH_CMAP : CMAP),
     ]),
     ...pages.flatMap(({ w, h, commands, more = "" }, i) => [`<</Type/Page/Resources 3 0 R/MediaBox[0 0 ${w} ${h}]/Parent 2 0 R/Contents ${first + 2 * i + 1} 0 R${more}>>`, drawing(commands.join("\n"))]),
   ];

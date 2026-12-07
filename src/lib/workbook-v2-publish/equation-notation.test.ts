@@ -155,7 +155,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       const wrong = stacked("2", "5");
       const tamper = (changes: Partial<MathInk>) => ({ ...question, ink: [{ ...math, ...changes }, ...question.ink.slice(1)] });
       const otherAlign = align === "center" ? "right" : "center";
-      for (const changes of [{ notation: wrong }, { align: otherAlign }, { size: math.size + 1 }] satisfies Partial<MathInk>[]) {
+      for (const changes of [{ notation: wrong }, { align: otherAlign }, { role: "example-maths" }] satisfies Partial<MathInk>[]) {
         const page = { ...pages[0], regions: pages[0].regions.map((region) => region === question ? tamper(changes) : region) };
         expect(checkPage(page, items)).toEqual(expect.arrayContaining([expect.stringContaining('must print "(2⁄5 + 1⁄10) × 3"')]));
       }

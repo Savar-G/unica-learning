@@ -6,8 +6,16 @@ import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isPrintable, mathToken, wordToken, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { checkImages } from "../checks/images";
+import { readPdf } from "../checks/pdf-file";
 import { checkPositions } from "../checks/positions";
+import { buildBook, PART_OF_BOOK } from "../build/build-book";
 import { DIGIT_KERNING } from "../build/row-texts";
+import stackRequest from "../fixtures/book-add-sub.json";
+import stackSnapshot from "../fixtures/snapshot-add-sub.json";
+import divisionRequest from "../fixtures/book-division.json";
+import divisionSnapshot from "../fixtures/snapshot-division.json";
+import storyRequest from "../fixtures/book-invented-topic.json";
+import storySnapshot from "../fixtures/snapshot-invented-topic.json";
 import { sha256 } from "../hash";
 import { qrSquares } from "../layout/qr";
 import { checkFit, checkPdf, checkTexts } from "../testing/drawn-checks";
@@ -15,8 +23,15 @@ import { darkest, isGrey, qrText, readImage } from "../testing/images";
 import { characterCodes } from "../testing/glyphs";
 import { goodPages, smallPages } from "../testing/sample";
 import { quickAssets, quickRenderer, skipTypstTests, testAssets, testFiles, typstMode } from "../testing/typst";
+import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { PINS } from "./pins";
-import { openRenderer, projectAssets, type RenderAssets } from "./typst";
+import { drawingHash, openRenderer, projectAssets, type RenderAssets } from "./typst";
+
+/** One role of each pinned font file: the first in the table that uses it. */
+/** A role for each pinned text font. The math font draws notation only, and has no role of its own. */
+const FONT_ROLES = Object.keys(PINS.fonts).filter((file) => file.endsWith(".ttf")).map((file) => (Object.keys(TYPE_ROLES) as TypeRoleName[]).find((role) => `${TYPE_ROLES[role].font}.ttf` === file)!);
+/** The roles of pinned fonts that a line of 26 points holds. */
+const ROLES_UP_TO_18 = (Object.keys(TYPE_ROLES) as TypeRoleName[]).filter((role) => `${TYPE_ROLES[role].font}.ttf` in PINS.fonts && TYPE_ROLES[role].size <= 18);
 
 describe("the tests that need Typst", () => {
   it.each([
@@ -32,6 +47,19 @@ describe("the drawing file", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
     expect(source.match(/\d+(\.\d+)?\s*(pt|mm|cm|in|em|%|fr|deg)\b|\d+(\.\d+)?%/g)?.filter((length) => length !== "1pt" && length !== "0pt") ?? []).toEqual([]);
     expect(source).not.toMatch(/rgb\(|cmyk\(|luma\(\s*\d|@preview|\bv\(|\bh\(|\bgrid\(|\btable\(/);
+  });
+
+  it("takes the font, weight, size, ink and line spacing of each text from its role, and sets none of its own", () => {
+    const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+    const styles = [...source.matchAll(/\b(font|weight|size|fill|leading|tracking):\s*([^,)\n]+\)?)/g)].map(([, key, value]) => `${key}: ${value.trim()}`);
+    const own = styles.filter((s) => !/^(font|weight): style\.(family|weight)$|^(size|leading|tracking): points\(style\.(size|leading|tracking)\)$|^fill: luma\(style\.grey\)$/.test(s));
+    // The style of a role comes from the tokens alone.
+    expect(own.slice(0, 4)).toEqual(["weight: font.weight", "size: role.size", "leading: role.lineHeight - tokens.lineBoxEms * role.size", "tracking: role.tracking)"]);
+    // What is not a text style: the font, size and weight that the report reads back, the key of the fill drawer, the
+    // colours of fills, lines and paper, and the math font of notation.
+    expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
+    expect(source).toMatch(/#let tokens = json\("tokens\.json"\)/);
+    expect(source.match(/style-of\(ink\.role\)/g)).toHaveLength(3);
   });
 });
 
@@ -85,6 +113,76 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
   let usual: ReturnType<typeof openRenderer> | undefined;
   const usualRenderer = () => usual ??= quickRenderer(folder);
   const quick = () => quickAssets(folder);
+
+  it("prints both stack templates at the approved digit pitch in the PDF", async () => {
+    const result = await buildBook({ book: stackRequest, snapshot: stackSnapshot }, await realRenderer(), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const pdf = readPdf(result.pdf);
+    if (typeof pdf === "string") throw new Error(pdf);
+    const checked = new Set<string>();
+    for (const [i, { model }] of result.pages.entries()) {
+      const texts = pdf[i].ink.filter((ink) => ink.kind === "text");
+      for (const question of model.regions.filter((region) => region.role === "question")) {
+        const { x, y, w, h } = question.rect;
+        const glyphs = texts.filter((ink) => /^\d$/.test(ink.text)
+          && ink.x >= x && ink.x + ink.w <= x + w && ink.y > y && ink.y < y + h);
+        const rows = Map.groupBy(glyphs, (ink) => ink.y);
+        expect(rows.size).toBe(2);
+        for (const row of rows.values()) {
+          expect(row.at(-1)!.x + row.at(-1)!.w / 2).toBeCloseTo(x + w - 12, 6);
+          row.forEach((digit, j) => {
+            expect(digit.w).toBeCloseTo(12.6, 6);
+            if (j > 0) expect(digit.x - row[j - 1].x).toBeCloseTo(17.6025, 6);
+          });
+        }
+        checked.add(model.template);
+      }
+    }
+    expect(checked).toEqual(new Set(["columns-2x4", "columns-2x4-wide"]));
+  });
+
+  it("refuses zero tracking through buildBook even when the division facts still fit", async () => {
+    const input = { snapshot: divisionSnapshot, book: { ...divisionRequest, sheets: divisionRequest.sheets.slice(1, 2) } };
+    const approved = await buildBook(input, await realRenderer(), PART_OF_BOOK);
+    expect(approved.status).toBe("built");
+    const withoutTracking = template("zero-tracking.typ", (s) => s.replaceAll("tracking: points(style.tracking)", "tracking: points(0)"));
+    const renderer = await openRenderer(withoutTracking);
+    const failed = await buildBook(input, {
+      ...renderer,
+      render: async (pages) => {
+        const output = await renderer.render(pages);
+        const fact = output.texts.find((line) => line.sheet === 1 && line.text === "999");
+        expect(fact?.natural.w).toBeCloseTo(29.7, 8);
+        expect([...checkTexts(pages, output.texts), ...checkImages(pages, output.images), ...checkPdf(pages, output.texts, output.pdf)]).toEqual([]);
+        return output;
+      },
+    }, PART_OF_BOOK);
+    if (failed.status !== "failed") throw new Error("The zero-tracking book built.");
+    expect(failed.problems).toContainEqual(expect.stringMatching(/"999".*tracking of 0 points.*"horizontal-fact" requires -0\.165/));
+    expect(failed.problems.every((problem) => problem.includes("tracking of 0 points"))).toBe(true);
+  });
+
+  it.each(["footer-page", "time-log"])("refuses black PNG text in the %s role with the approved PDF", async (role) => {
+    const input = { snapshot: storySnapshot, book: { ...storyRequest, sheets: storyRequest.sheets.slice(0, 1) } };
+    const approved = await realRenderer();
+    expect((await buildBook(input, approved, PART_OF_BOOK)).status).toBe("built");
+    const blackText = template("black-text.typ", (s) =>
+      s.replace("fill: luma(style.grey), ink.text", `fill: luma(if ink.role == "${role}" { 0 } else { style.grey }), ink.text`));
+    const mutated = await drawingWith(blackText);
+    const failed = await buildBook(input, {
+      ...approved,
+      render: async (pages) => {
+        const output = await approved.render(pages);
+        const wrong = await mutated.render(pages);
+        expect(wrong.images[0]).not.toEqual(output.images[0]);
+        expect(checkPdf(pages, output.texts, output.pdf)).toEqual([]);
+        return { ...output, images: [wrong.images[0], ...output.images.slice(1)] };
+      },
+    }, PART_OF_BOOK);
+    if (failed.status !== "failed") throw new Error("The book with black grey-role text built.");
+    expect(failed.problems).toContainEqual(expect.stringContaining(`ink darker than the role "${role}" permits`));
+    expect(failed.problems.every((problem) => problem.includes(`ink darker than the role "${role}" permits`))).toBe(true);
+  });
 
   /** The example pages and their drawing, made one time for all the tests that only look at it. */
   let drawn: ReturnType<typeof renderWith> | undefined;
@@ -154,11 +252,12 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       ["there is no drawing file", () => renderDrawing({ ...assets(), template: inFolder("nothing.typ") }), /The drawing file .*nothing\.typ is not there/],
       ["the program may not run", async () => (await renderAs("still", 0o644)).render(smallPages()), /still may not run\. Run "npm run typst:install"/],
       ["the program changes after the check", async () => { const renderer = await renderAs("later", 0o755); writeFileSync(inFolder("later"), "#!/bin/sh\n", { mode: 0o755 }); return renderer.render(smallPages()); }, /later is not the pinned Typst/],
-      ["the drawing asks for a font of the computer", () => renderDrawing(template("system.typ", (s) => s.replace('"Geist"', '"Helvetica"'))), /Typst reported: [^]*unknown font family/],
-      ["the drawing asks for a font inside Typst", () => renderDrawing(template("embedded.typ", (s) => s.replace('"Geist"', '"Libertinus Serif"'))), /Typst reported: [^]*unknown font family/],
+      ["the drawing asks for a font of the computer", () => renderDrawing(template("system.typ", (s) => s.replace("font: style.family", 'font: "Helvetica"'))), /Typst reported: [^]*unknown font family/],
+      ["the drawing asks for a font inside Typst", () => renderDrawing(template("embedded.typ", (s) => s.replace("font: style.family", 'font: "Libertinus Serif"'))), /Typst reported: [^]*unknown font family/],
+      ["a text has a role that the drawing does not know", () => { const pages = smallPages(); const ink = pages[0].regions.find((r) => r.id.endsWith("/heading"))?.ink[0]; if (ink?.kind !== "text") throw new Error("no heading text"); Object.assign(ink, { role: "caption-14" }); return renderDrawing(assets(), pages); }, /Typst reported: [^]*error/],
       ["Typst gives a warning", () => renderDrawing(template("warning.typ", (s) => `${s}\n#text(font: ("Geist", "Nowhere"))[]`)), /Typst reported: [^]*warning/],
       ["the drawing has an error", () => renderDrawing(template("error.typ", (s) => `${s}\n#nothing-here`)), /Typst reported: [^]*error/],
-      ["ink has a colour that is not black", () => { const pages = smallPages(); const ink = pages[0].regions.find((r) => r.role === "answer")?.ink[0]; if (ink) ink.color = "red"; return renderDrawing(assets(), pages); }, /Typst reported: [^]*error/],
+      ["ink has a colour that is not black", () => { const pages = smallPages(); const ink = pages[0].regions.find((r) => r.role === "answer")?.ink[0]; if (ink?.kind === "outline") ink.color = "red"; return renderDrawing(assets(), pages); }, /Typst reported: [^]*error/],
       ["the drawing makes a page more than the book", () => renderDrawing(template("more.typ", (s) => `${s}\n#pagebreak()\nmore`)), /Typst drew 3 pages and the book has 2/],
       ["there is no page", () => renderWith(assets(), []), /There is no page to draw/],
     ])("%s", async (_name, render, message) => {
@@ -195,8 +294,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(identity).toEqual({
         typst: "0.15.1",
         program: sha256(readFileSync(assets().program)),
-        template: sha256(readFileSync(assets().template)),
-        fonts: { "Geist-Regular.ttf": sha256(readFileSync(join(assets().fontsDir, "Geist-Regular.ttf"))), "Geist-SemiBold.ttf": sha256(bold()), "STIXTwoMath-Regular.otf": sha256(readFileSync(join(assets().fontsDir, "STIXTwoMath-Regular.otf"))) },
+        template: drawingHash(readFileSync(assets().template)),
+        fonts: Object.fromEntries(Object.keys(PINS.fonts).map((file) => [file, sha256(readFileSync(join(assets().fontsDir, file)))])),
       });
       expect((await drawingWith(template("identity.typ", (s) => `${s}\n`))).identity.template).not.toBe(identity.template);
     });
@@ -249,7 +348,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       },
       {
         faults: [
-          ["prints white text", (s) => s.replace("fill: colors.at(ink.color), ink.text", "fill: white, ink.text"), /"label-1" must print "1"/],
+          ["prints white text", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: white, ink.text"), /"label-1" must print "1"/],
           ["leaves out the QR squares", (s) => s.replace("for ink in region.ink", 'for ink in if region.role == "qr" { () } else { region.ink }'), /^Page 381: the image has no QR code that can be read in its box\.$[^]*^Page 382: the image has no QR code/m],
         ],
       },
@@ -267,12 +366,13 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     }
   });
 
-  it("prints ink for every character that may be printed, in each weight", async () => {
+  it("prints ink for every character that may be printed, in each pinned font", async () => {
     const [page] = goodPages();
     const characters = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter((c) => isPrintable(c) && c !== " ");
-    const ink = [400, 600].flatMap((weight, w) => characters.map((c, i): Ink =>
-      ({ kind: "text", rect: { x: 100 + (i % 12) * 30, y: 100 + (Math.floor(i / 12) + w * 10) * 28, w: 24, h: 24 }, color: "black", text: c, size: 14, weight, align: "center" })));
-    const all = [{ ...page, regions: page.regions.filter((r) => r.role === "heading" || r.role === "qr").map((r) => (r.role === "heading" ? { ...r, rect: { x: 90, y: 100, w: 486, h: 560 }, ink } : r)) }];
+    const all = FONT_ROLES.map((role, f): PageModel => {
+      const ink = characters.map((c, i): Ink => ({ kind: "text", rect: { x: 100 + (i % 12) * 30, y: 100 + Math.floor(i / 12) * 28, w: 24, h: 24 }, role, text: c, align: "center" }));
+      return { ...page, page: f + 1, regions: page.regions.filter((r) => r.role === "heading" || r.role === "qr").map((r) => (r.role === "heading" ? { ...r, rect: { x: 90, y: 100, w: 486, h: 560 }, ink } : r)) };
+    });
     const out = await (await usualRenderer()).render(all);
     expect(checkTexts(all, out.texts)).toEqual([]);
     expect(checkFit(all, out.texts)).toEqual([]);
@@ -286,23 +386,25 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     const region = (inks: Ink[], role: Region["role"], i: number): Region => ({ id: `${page.id}/texts-${i}`, role, rect: { x: 0, y: 0, w: 1200, h: 1320 }, item: null, part: null, ink: inks });
     // Any text in any size, weight, place and role, such as one that ends in points or a dash, which some typesetters hang over the edge.
     const word = fc.array(fc.constantFrom(...printable, ".", ".", "-", "–", "“", "”", "’"), { minLength: 1, maxLength: 16 }).map((c) => c.join("").trim()).filter((text) => text !== "");
-    const any = fc.record({ text: word, size: fc.constantFrom(10, 11, 12, 15, 16, 18, 20, 22, 24), weight: fc.constantFrom(400, 600), align: fc.constantFrom("left" as const, "center" as const, "right" as const), role: fc.constantFrom("heading" as const, "instruction" as const, "footer" as const, "label" as const, "question" as const) });
-    const asked = [...["....", "a.", "one-", "“to”", "‘J’", "A–"].flatMap((text) => (["left", "center", "right"] as const).map((align) => ({ text, size: 18, weight: 600, align, role: "footer" as const }))), ...fc.sample(any, { numRuns: 120, seed: 137 })];
-    const texts = asked.map(({ role, ...text }, i) => region([{ kind: "text", color: "black", rect: { x: (i % 3) * 400, y: Math.floor(i / 3) * 28 + 10, w: 390.3, h: 26 }, ...text }], role, i));
-    // Every pair of characters, both ways round: "a" beside each later character.
-    const pairs = [400, 600].map((weight) => region(printable.flatMap((a, i): Ink[] => (a === " " ? [] : [{ kind: "text", color: "black", size: 6, weight, align: "left", rect: { x: 10, y: 10 * i, w: 1100, h: 9 }, text: printable.slice(i).concat(" ").reduce((text, b) => `${text}${b}${a}`, a) }])), "heading", weight));
+    // Any text in any role of a pinned font, place and alignment, such as one that ends in points or a dash, which some typesetters hang over the edge.
+    const any = fc.record({ text: word, role: fc.constantFrom(...ROLES_UP_TO_18), align: fc.constantFrom("left" as const, "center" as const, "right" as const), region: fc.constantFrom("heading" as const, "instruction" as const, "footer" as const, "label" as const, "question" as const) });
+    const asked = [...["....", "a.", "one-", "“to”", "‘J’", "A–"].flatMap((text) => (["left", "center", "right"] as const).map((align) => ({ text, role: "page-title" as const, align, region: "footer" as const }))), ...fc.sample(any, { numRuns: 120, seed: 137 })];
+    const texts = asked.map(({ region: role, ...text }, i) => region([{ kind: "text", rect: { x: (i % 3) * 400, y: Math.floor(i / 3) * 28 + 10, w: 390.3, h: 26 }, ...text }], role, i));
+    // Every pair of characters, both ways round: "a" beside each later character, in each pinned font.
+    const lineOf = (role: TypeRoleName) => TYPE_ROLES[role].size * 1.5;
+    const pairs = FONT_ROLES.map((role, f) => region(printable.flatMap((a, i): Ink[] => (a === " " ? [] : [{ kind: "text", role, align: "left", rect: { x: 10, y: lineOf(role) * i, w: 3500, h: lineOf(role) }, text: printable.slice(i).concat(" ").reduce((text, b) => `${text}${b}${a}`, a) }])), "heading", f));
     const digits = [..."0123456789"];
-    const numbers = [400, 600].map((weight) => region(digits.flatMap((a, i) => ["", ...digits].map((b, j): Ink => ({ kind: "text", color: "black", size: 10, weight, align: "left", rect: { x: 10 + 30 * j, y: 20 * i, w: 29, h: 19 }, text: a + b }))), "question", weight));
-    const pages = [texts, ...pairs.map((r) => [r]), ...numbers.map((r) => [r])].map((regions, i): PageModel => ({ ...page, page: i + 1, size: i < 3 ? { w: 1200, h: 1320 } : { w: 360, h: 220 }, regions }));
+    const numbers = FONT_ROLES.map((role, f) => region(digits.flatMap((a, i) => ["", ...digits].map((b, j): Ink => ({ kind: "text", role, align: "left", rect: { x: 10 + 50 * j, y: 30 * i, w: 49, h: 29 }, text: a + b }))), "question", f));
+    const pages = [texts, ...pairs.map((r) => [r]), ...numbers.map((r) => [r])].map((regions, i): PageModel => ({ ...page, page: i + 1, size: i === 0 ? { w: 1200, h: 1320 } : i <= FONT_ROLES.length ? { w: 3600, h: 3600 } : { w: 600, h: 320 }, regions }));
     const out = await renderDrawing(assets(), pages);
     expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], []]);
-    for (const sheet of [4, 5]) {
-      const width = new Map(out.texts.filter((t) => t.sheet === sheet).map((t) => [t.text, t.natural.w]));
+    const kerning = FONT_ROLES.map((role, f) => {
+      const width = new Map(out.texts.filter((t) => t.sheet === 2 + FONT_ROLES.length + f).map((t) => [t.text, t.natural.w]));
       const of = (text: string) => width.get(text) ?? Number.NaN;
-      const widest = Math.max(...digits.flatMap((a) => digits.map((b) => of(a + b) - of(a) - of(b))));
-      expect(widest / 10).toBeLessThanOrEqual(DIGIT_KERNING);
-      expect(widest / 10).toBeGreaterThan(DIGIT_KERNING - 0.002);
-    }
+      return Math.max(...digits.flatMap((a) => digits.map((b) => of(a + b) - of(a) - of(b)))) / TYPE_ROLES[role].size;
+    });
+    for (const widest of kerning) expect(widest).toBeLessThanOrEqual(DIGIT_KERNING);
+    expect(Math.max(...kerning)).toBeGreaterThan(DIGIT_KERNING - 0.002);
   });
 
   describe("the fit of text", () => {
@@ -313,30 +415,39 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     };
     const draw = async (pages: PageModel[]) => reportDrawing(assets(), pages);
     const box = (row: number, w: number, h: number, x = 100): Rect => ({ x, y: 100 + row * 40, w, h });
-    const line = (text: string, rect: Rect, align: "left" | "center" | "right", size = 18, weight = 400): Ink => ({ kind: "text", rect, color: "black", text, size, weight, align });
+    const line = (text: string, rect: Rect, align: "left" | "center" | "right", role: TypeRoleName = "example-maths"): Ink => ({ kind: "text", rect, role, text, align });
 
     it("on one line is measured, and what does not fit is named and is not made to fit", async () => {
       const pages = invented({
-        "fits-left": line("100", box(0, 31, 28), "left"), "fits-center": line("100", box(0, 31, 28, 200), "center"), "fits-right": line("100", box(0, 31, 28, 300), "right"),
-        "wide-left": line("100", box(1, 30, 28), "left"), "wide-center": line("100", box(1, 30, 28, 200), "center"), "wide-right": line("100", box(1, 30, 28, 300), "right"),
-        "wide-words": line("Two words and more", box(2, 100, 28), "left", 15), "wide-hyphens": line("one-two-three-four", box(2, 80, 28, 300), "center", 15),
+        "fits-left": line("100", box(0, 32.4, 28), "left"), "fits-center": line("100", box(0, 32.4, 28, 200), "center"), "fits-right": line("100", box(0, 32.4, 28, 300), "right"),
+        "wide-left": line("100", box(1, 32, 28), "left"), "wide-center": line("100", box(1, 32, 28, 200), "center"), "wide-right": line("100", box(1, 32, 28, 300), "right"),
+        "wide-words": line("Two words and more", box(2, 100, 28), "left", "unit-code"), "wide-hyphens": line("one-two-three-four", box(2, 80, 28, 300), "center", "unit-code"),
         "high": line("8", box(3, 30, 12), "center"), "deep": line("gypq", box(3, 100, 14, 200), "left"), "not-deep": line("8888", box(3, 100, 14, 320), "left"),
-        "tall": line("2", box(5, 30, 13), "center"), "bold": line("100", box(4, 31, 28), "left", 18, 600),
+        "tall": line("2", box(5, 30, 13), "center"), "bold": line("100", box(4, 25, 28), "left", "page-title"),
       });
       const out = await draw(pages);
       expect(checkTexts(pages, out.texts)).toEqual([]);
       expect(checkFit(pages, out.texts)).toEqual([
-        ...["left", "center", "right"].map((side) => `Page 381: the text "100" of "wide-${side}" is 30.78 points wide and its place is 30.`),
-        'Page 381: the text "Two words and more" of "wide-words" is 141.85 points wide and its place is 100.',
-        'Page 381: the text "one-two-three-four" of "wide-hyphens" is 134.16 points wide and its place is 80.',
+        // Geist Mono is 0.6 of its size wide for each character: 3 x 10.8 at 18 points, 18 x 9 at 15 points.
+        ...["left", "center", "right"].map((side) => `Page 381: the text "100" of "wide-${side}" is 32.4 points wide and its place is 32.`),
+        'Page 381: the text "Two words and more" of "wide-words" is 162 points wide and its place is 100.',
+        'Page 381: the text "one-two-three-four" of "wide-hyphens" is 162 points wide and its place is 80.',
         'Page 381: the text "8" of "high" is 13.36 points high and its place is 12.',
         'Page 381: the text "gypq" of "deep" is 18.61 points high and its place is 14.',
         'Page 381: the text "2" of "tall" is 13.36 points high and its place is 13.',
-        'Page 381: the text "100" of "bold" is 32.2 points wide and its place is 31.',
+        'Page 381: the text "100" of "bold" is 25.94 points wide and its place is 25.',
       ]);
     });
 
-    const flow = (tokens: Extract<Ink, { kind: "flow" }>["tokens"], rect: Rect): Ink => ({ kind: "flow", rect, color: "black", tokens, size: 12, weight: 400, leading: 5 });
+    it("draws fact text with the approved -0.22 px tracking between characters", async () => {
+      const pages = invented({ fact: line("123", box(0, 60, 28), "left", "horizontal-fact") });
+      const out = await renderDrawing(assets(), pages);
+      expect(out.texts).toHaveLength(1);
+      expect(out.texts[0].natural.w).toBeCloseTo(3 * 16.5 * 0.6 - 2 * 0.165, 8);
+      expect(checkPdf(pages, out.texts, out.pdf)).toEqual([]);
+    });
+
+    const flow = (tokens: Extract<Ink, { kind: "flow" }>["tokens"], rect: Rect): Ink => ({ kind: "flow", rect, role: "body-large", tokens });
     const words = (text: string) => text.split(" ").map(wordToken);
 
     it("in a flow wraps between tokens and after hyphens and nowhere else, and what does not fit is named", async () => {
@@ -354,8 +465,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(problems.filter((p) => p.includes('"story"'))).toEqual([]);
       expect(problems.filter((p) => p.includes('"low"'))).toEqual(["each", "day."].map((token) => `Page 381: the token "${token}" of "low" is below its place.`));
       const told = problems.join("\n");
-      expect(told).toMatch(/^Page 381: the token "extraordinarily" of "word" is 78\.38 points wide and its place is 60\.$/m);
-      expect(told).toMatch(/^Page 381: the token "well-extraordinarily" of "part" is 78\.38 points wide in the part "extraordinarily" and its place is 60\.$/m);
+      expect(told).toMatch(/^Page 381: the token "extraordinarily" of "word" is 84\.92 points wide and its place is 60\.$/m);
+      expect(told).toMatch(/^Page 381: the token "well-extraordinarily" of "part" is 84\.92 points wide in the part "extraordinarily" and its place is 60\.$/m);
       expect(told).toMatch(/^Page 381: the token "10 \+ 20 \+ 30" of "math" is \d+\.\d+ points wide and its place is 60\.$/m);
       const own = out.texts.slice(0, STORY.flatMap((t) => t.pieces).length);
       const lines = [...new Set(own.map((t) => t.start.y))].map((y) => own.filter((t) => t.start.y === y).map((t) => t.text).join("|"));
@@ -367,16 +478,22 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const ink = flow([...words("Mia has twenty-one hand-woven mats."), mathToken("21 - 5 = 16")], { x: 100, y: 300, w: 110, h: 100 });
       const pages = [{ ...page, regions: [...page.regions.filter((r) => r.role === "qr"), { id: `${page.id}/question-1`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] } satisfies Region] }];
       const out = await renderDrawing(assets(), pages);
+      const inline = out.texts.find((run) => run.text === "21 - 5 = 16");
+      expect(inline).toMatchObject({ font: "geist", weight: 400, size: 13 });
       expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], [], []]);
     });
 
-    const TEXT = "text(size: points(ink.size), weight: ink.weight, fill: colors.at(ink.color), ink.text)";
+    const TEXT = "text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text)";
     it.each<[string, (s: string) => string, RegExp]>([
       ["puts each text at the left", (s) => s.replace("sides.at(ink.align) + horizon", "left + horizon"), /"2" of "question-1" starts at/],
       ["puts each text at the top", (s) => s.replace("sides.at(ink.align) + horizon", "sides.at(ink.align) + top"), /of "heading" starts at/],
-      ["draws smaller and lighter letters", (s) => s.replace("size: points(ink.size), weight: ink.weight", "size: points(ink.size) * 0.9, weight: 400"), /of "heading" has the size 13\.5 and the weight 400, and the model says 15 and 600/],
+      ["draws smaller and lighter letters", (s) => s.replace("size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text", "size: points(style.size) * 0.9, weight: 400, tracking: points(style.tracking), fill: luma(style.grey), ink.text"), /of "heading" is geist of the size 13\.05 and the weight 400, and its role "page-title" is Geist of 14\.5 and 600/],
+      ["uses a size from a helper call", (s) => s.replace("size: points(style.size)", "size: points(11)"), /of "heading" is geist of the size 11 and the weight 600/],
+      ["uses a parenthesized weight", (s) => s.replace("weight: style.weight", "weight: (400)"), /of "heading" is geist of the size 14\.5 and the weight 400/],
+      ["uses a parenthesized size and weight", (s) => s.replace("size: points(style.size), weight: style.weight", "size: (17pt), weight: (450)"), /of "heading" is geist of the size 17 and the weight/],
+      ["draws in another family", (s) => s.replace("font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text", 'font: "Geist", size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text'), /"2" of "question-1" is geist of the size 21 and the weight 400, and its role "column-maths" is Geist Mono of 21 and 400/],
       ["makes each text narrower", (s) => s.replace(TEXT, `scale(x: 90%, ${TEXT})`), /"3-20 · .* was not drawn at its place/],
-      ["leaves room between the letters", (s) => s.replace('lang: "en"', 'lang: "en", tracking: 0.1em'), /of "heading" is \d+\.?\d* points wide and its place is 300/],
+      ["leaves room between the letters", (s) => s.replace("tracking: points(style.tracking)", "tracking: 1em"), /of "heading" is \d+\.?\d* points wide and its place is 300/],
     ])("a drawing file that %s stops", async (_name, change, problem) => {
       const pages = smallPages().slice(0, 1);
       const out = await reportDrawing(template("fit.typ", change), pages);
@@ -387,7 +504,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       ["moves what it prints, and not what it reports", (s) => s.replace("else { it }", "else { box(move(dx: 6 * 1pt, it)) }"), /^$/, /^Page 381: the PDF draws the text "3-20 · /],
       ["cuts what it prints", (s) => s.replace("height: points(rect.h), body)", "height: points(rect.h), clip: not reports, body)"), /^$/, /^The PDF has the drawing command "W/],
       ["prints a dark red in place of black", (s) => s.replace("(black: black)", '(black: rgb("#300000"))'), /the image has a colour that is not a grey/, /^The PDF has a colour that is not a grey\.$/],
-      ["prints a dark grey in place of black", (s) => s.replace("(black: black)", '(black: luma(40))'), /the image has the grey 40, which the model does not use/, /in the grey 0\.1\d*, which the model does not use/],
+      ["prints a dark grey in place of black", (s) => s.replace("(black: black)", '(black: luma(40))'), /the image has the grey 40, which the model does not use/, /in the grey 0\.1\d*, and it must be black/],
+      ["prints a text in another grey than its role", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: luma(style.grey + 30), ink.text"), /^$/, /^Page 381: the PDF draws the text "3-20 · [^"]*" in the grey 0\.16\d*, and its role "page-title" has 0\.05/],
       ["prints a square in each answer area", (s) => s.replace("if reports { report(region.id) }", 'if reports { report(region.id) }\n      if region.role == "answer" { place(center + horizon, rect(width: 1pt, height: 1pt, fill: luma(240))) }'), /the image has ink that the model does not have, at .* in "answer-1"/, /^Page 381: the PDF draws a fill .* and the model has an outline/],
     ])("a drawing file that %s stops", async (_name, change, imageProblem, pdfProblem) => {
       const pages = smallPages().slice(0, 1);
@@ -435,9 +553,12 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(checkTexts(pages, out.texts)).not.toEqual([]);
   });
 
-  it("puts each pinned text font into the PDF, and no other: a page with no notation needs no math font", async () => {
-    const text = Buffer.from((await example()).out.pdf).toString("latin1");
-    expect([...new Set([...text.matchAll(/\/[A-Z]{6}\+([\w-]+)/g)].map((m) => `${m[1]}.ttf`))].sort()).toEqual(Object.keys(PINS.fonts).filter((f) => f.startsWith("Geist-")).sort());
+  it("puts the font of each role that the pages use into the PDF, and no other: a page with no notation needs no math font", async () => {
+    const { pages, out } = await example();
+    const text = Buffer.from(out.pdf).toString("latin1");
+    const used = new Set(pages.flatMap((p) => p.regions.flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" || ink.kind === "flow" ? [`${TYPE_ROLES[ink.role].font}.ttf`] : [])))));
+    expect([...new Set([...text.matchAll(/\/[A-Z]{6}\+([\w-]+)/g)].map((m) => `${m[1]}.ttf`))].sort()).toEqual([...used].sort());
+    expect([...used].every((file) => file in PINS.fonts)).toBe(true);
   });
 
   it("writes nothing about the child or the time into the PDF", async () => {
@@ -480,7 +601,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         expect(message).not.toContain("UNICA_TEST_SECRET");
         expect(message).not.toContain("must-not-reach-typst");
         expect(message).not.toContain("TYPST_FONT_PATHS");
-        await expect(renderDrawing(template("env-font.typ", (s) => s.replace('"Geist"', '"Helvetica"')))).rejects.toThrow(/unknown font family/);
+        await expect(renderDrawing(template("env-font.typ", (s) => s.replace("font: style.family", 'font: "Helvetica"')))).rejects.toThrow(/unknown font family/);
       } finally {
         if (prevSecret === undefined) delete process.env.UNICA_TEST_SECRET;
         else process.env.UNICA_TEST_SECRET = prevSecret;

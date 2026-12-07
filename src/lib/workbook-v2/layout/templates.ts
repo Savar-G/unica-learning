@@ -41,7 +41,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * that all answer areas are in one column.
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; textSize: number; rule: Rect | null; longPrompt?: TokenPlace }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -54,14 +54,14 @@ export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: 
  * A place for a prompt and its rows, one below the other: in each row a label, then an answer area. A question with fewer
  * rows than the place takes the first ones. A `rule` is a line above a question that stands below another one.
  */
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; promptSize: number; labelSize: number; rule: Rect | null }
+export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null }
 
 /**
  * A place for one drawn figure, with no work area. `frame` is the outer frame of the bars, which share its width; below it
  * stand the bracket of the total in `bracket`, the label of the total in `totalLabel`, and the prompt in `prompt`, right
  * before the reach of the answer area.
  */
-export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect; textSize: number }
+export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
 
 /**
  * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
@@ -201,23 +201,22 @@ interface EndBlankLayout {
   texts: readonly number[];
   gap: number;
   width: number;
-  textSize: number;
 }
 
 /** One equation ending in its answer box. `gap` is the space before the box's reach. */
-function endBlankPlace({ texts, gap, width, textSize }: EndBlankLayout, x: number, y: number): TokenPlace {
+function endBlankPlace({ texts, gap, width }: EndBlankLayout, x: number, y: number): TokenPlace {
   const area = x + width - CLEAR_WIDTH;
   const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
   const [first] = form;
   const textLeft = first.text?.x ?? x;
   return {
-    slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", textSize, rule: null,
+    slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", rule: null,
     question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
   };
 }
 
-function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: number, width: number, characters: number, textSize: number): PageTemplate<TokenPlace> {
-  const endBlankLayout = { columns, texts, gap, width, textSize };
+function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: number, width: number, characters: number): PageTemplate<TokenPlace> {
+  const endBlankLayout = { columns, texts, gap, width };
   return {
     id, faces: ["equation"], holds: { "places in its line": texts.length + 1, "characters in a number": characters },
     sides: bothSides(columns * LINE.rows, (side, i) => endBlankPlace(endBlankLayout, liveLeft(side) + Math.floor(i / LINE.rows) * TWO.pitch, rowTop(i % LINE.rows))),
@@ -257,7 +256,7 @@ function innerBlank(id: string): PageTemplate<TokenPlace> {
     const y = rowTop(i);
     const areaLeft = x + LABEL + number + sign;
     return {
-      slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), from: "first", textSize: 18, rule: null,
+      slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), from: "first", rule: null,
       question: rect(x + LABEL, y, 4 * (number + sign) + CLEAR_WIDTH, LINE.pitch),
       forms: [lineCells(areaLeft, y, ["area", sign, number, sign, number]), lineCells(x + LABEL, y, [number, sign, "area", sign, number])],
     };
@@ -284,7 +283,7 @@ function ladders(id: string, terms: number, down: number): PageTemplate<TokenPla
     });
     return {
       slot: rect(x, y - above, TWO.w, height + above), label: rect(x, y + (LADDER.pitch - TEXT_HEIGHT) / 2, PRINT_RULES.label.w, TEXT_HEIGHT),
-      question: rect(left, y - above, CLEAR_WIDTH, height + above), forms: [form], from: "first", textSize: 20,
+      question: rect(left, y - above, CLEAR_WIDTH, height + above), forms: [form], from: "first",
       rule: above > 0 ? rect(left, y - above, CLEAR_WIDTH, PRINTED_LINE.height) : null,
     };
   };
@@ -298,7 +297,7 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
     const [x, y] = [liveLeft(s), rowTop(i)];
     const form = lineCells(x + LABEL, y, [number, sign, number, sign, "area", sign, "area"]);
     const width = 2 * (number + sign) + 2 * CLEAR_WIDTH + sign;
-    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(x + LABEL, y, width, LINE.pitch), forms: [form], from: "last", textSize: 18, rule: null };
+    return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(x + LABEL, y, width, LINE.pitch), forms: [form], from: "last", rule: null };
   };
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
@@ -307,7 +306,7 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
  * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
  * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
  */
-const EXPRESSION = { sign: 16, size: 16, characters: 9, line: 40 };
+const EXPRESSION = { sign: 16, characters: 9, line: 40 };
 function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
   const { answer, reach } = PRINT_RULES;
   const { x, y, w, h } = slot;
@@ -319,7 +318,7 @@ function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell
     { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
     { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
   ];
-  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", textSize: EXPRESSION.size, rule: null };
+  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", rule: null };
 }
 
 function expressionHolds(answerCharacters: number): Needs {
@@ -393,7 +392,7 @@ function brackets(id: string, columns: 1 | 2, rows: number): PageTemplate<Bracke
 }
 
 /** Where the questions of fields start, their height together, the room above a prompt, and the size of the texts. */
-const FIELDS = { top: 82, height: 616, above: 8, promptSize: 22, labelSize: 16, labelCharacters: 9, promptCharacters: 4 };
+const FIELDS = { top: 82, height: 616, above: 8, labelCharacters: 9, promptCharacters: 4 };
 
 /**
  * Questions of fields in two columns, `down` of them in each: the prompt, then a row for each field, as high as an answer
@@ -415,7 +414,7 @@ function fieldsTemplate(id: string, down: number): PageTemplate<FieldsPlace> {
     return {
       slot: rect(x, y, TWO.w, height), label: rect(x, y + FIELDS.above, LABEL - 2, TEXT_HEIGHT),
       question: rect(left, y, TWO.w - LABEL, first + rows * CLEAR_HEIGHT), prompt: rect(left, y + FIELDS.above, TWO.w - LABEL, TEXT_HEIGHT),
-      fields, promptSize: FIELDS.promptSize, labelSize: FIELDS.labelSize, rule: i >= 2 ? rect(left, y, TWO.w - LABEL, PRINTED_LINE.height) : null,
+      fields, rule: i >= 2 ? rect(left, y, TWO.w - LABEL, PRINTED_LINE.height) : null,
     };
   };
   const holds = { rows, "characters in the prompt": FIELDS.promptCharacters, "characters in a label": FIELDS.labelCharacters, "characters in an answer": AREA_CHARACTERS };
@@ -445,7 +444,7 @@ function figuresTemplate(id: string, rows: number): PageTemplate<FigurePlace> {
     const promptLeft = totalLabel.x + totalLabel.w;
     return {
       slot: rect(x, y, LIVE, height), label: rect(x, frame.y + (FIGURE.bar - TEXT_HEIGHT) / 2, PRINT_RULES.label.w, TEXT_HEIGHT),
-      question: rect(left, y, LIVE - LABEL, height), frame, bracket, totalLabel, prompt: rect(promptLeft, line, area.reach.x - promptLeft, TEXT_HEIGHT), textSize: FIGURE.size, ...area,
+      question: rect(left, y, LIVE - LABEL, height), frame, bracket, totalLabel, prompt: rect(promptLeft, line, area.reach.x - promptLeft, TEXT_HEIGHT), ...area,
     };
   };
   return { id, faces: ["figure"], holds: { bars: 6 }, sides: bothSides(rows, place) };
@@ -475,8 +474,8 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
-  endBlank("facts-2x10", 2, FACT_LINE, WIDE_FACT.gap, TWO.w, 3, 18),
-  endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2, 16),
+  endBlank("facts-2x10", 2, FACT_LINE, WIDE_FACT.gap, TWO.w, 3),
+  endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2),
   innerBlank("blanks-1x10"),
   ladders("sequences-2x2", 5, 2),
   ladders("sequences-2x1", 10, 1),

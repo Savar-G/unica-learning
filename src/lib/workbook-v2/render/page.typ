@@ -1,6 +1,15 @@
-// Draws the page model and nothing more. Every position and size comes from the model, in points. The run that reports
-// what came out has the input "report"; it draws the same pages, with marks of no size.
+// Draws the page model and nothing more. Every position and size comes from the model, in points. Each text has the
+// font, weight, size, grey and line spacing of its role in the type tokens (design/tokens.json, here tokens.json); nothing
+// here sets a style of its own. The run that reports what came out has the input "report"; it draws the same pages, with
+// marks of no size.
 #let model = json("pages.json")
+#let tokens = json("tokens.json")
+// The style of a role: the family and weight of its font file, its size and grey, and the room between two line boxes.
+#let style-of(name) = {
+  let role = tokens.roles.at(name)
+  let font = tokens.fonts.at(role.font)
+  (family: font.family, weight: font.weight, size: role.size, grey: tokens.inks.at(role.ink), leading: role.lineHeight - tokens.lineBoxEms * role.size, tracking: role.tracking)
+}
 #assert(str(sys.version) == model.typst, message: "expected Typst " + model.typst + " and this is " + str(sys.version))
 
 #let points(n) = n * 1pt
@@ -47,11 +56,13 @@
     let line = size("cap-height", "baseline")
     [#metadata((
       text: it.text,
+      font: if type(text.font) == array { text.font.first() } else { text.font },
       sheet: at.page,
       x: at.x / 1pt,
       y: at.y / 1pt,
       size: text.size / 1pt,
       weight: text.weight,
+      appliedTracking: text.tracking.to-absolute() / 1pt,
       width: line.width / 1pt,
       capitals: line.height / 1pt,
       above: size("bounds", "baseline").height / 1pt,
@@ -126,8 +137,10 @@
       sheet: at.page,
       x: at.x / 1pt,
       y: at.y / 1pt,
+      font: if type(text.font) == array { text.font.first() } else { text.font },
       size: text.size / 1pt,
       weight: text.weight,
+      appliedTracking: text.tracking.to-absolute() / 1pt,
       width: size.width / 1pt,
       height: size.height / 1pt,
       flow: if in-flow {
@@ -146,28 +159,34 @@
     fill: none,
     stroke: points(ink.width) + colors.at(ink.color),
   ),
-  text: ink => align(
-    sides.at(ink.align) + horizon,
-    text(size: points(ink.size), weight: ink.weight, fill: colors.at(ink.color), ink.text),
-  ),
+  text: ink => {
+    let style = style-of(ink.role)
+    align(
+      sides.at(ink.align) + horizon,
+      text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
+    )
+  },
   // Each piece is a box, which is never broken, so a line ends only between two pieces or two tokens.
   flow: ink => {
-    set par(leading: points(ink.leading), justify: false, linebreaks: "simple")
-    set text(size: points(ink.size), weight: ink.weight, fill: colors.at(ink.color), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
+    let style = style-of(ink.role)
+    set par(leading: points(style.leading), justify: false, linebreaks: "simple")
+    set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
     for (i, token) in ink.tokens.enumerate() {
       if i > 0 [ ]
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else { for piece in token.pieces { box(piece) } }
     }
   },
+  // Notation is drawn in the math font, at the size and grey of its role.
   math: ink => align(sides.at(ink.align) + horizon, {
-    set text(size: points(ink.size), fill: colors.at(ink.color))
+    let style = style-of(ink.role)
+    set text(size: points(style.size), fill: luma(style.grey))
     drawn-math(ink.notation, true, false)
   }),
 )
 
 #set document(date: none)
-#set text(font: "Geist", fallback: false, lang: "en", overhang: false, top-edge: "cap-height", bottom-edge: "baseline")
+#set text(fallback: false, lang: "en", overhang: false, top-edge: "cap-height", bottom-edge: "baseline")
 #show math.equation: set text(font: math-font)
 // Notation reports itself as a whole, so the letters inside it are not texts of their own. Each text is in a context in
 // both runs: in notation a context changes how Typst sets a text (the size of a bracket, the height of an exponent), so the

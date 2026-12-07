@@ -1,8 +1,9 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Answer, Face, Step } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import { columns2x4, TEMPLATES, type ColumnPlace, type PageTemplate } from "../layout/templates";
+import * as layout from "../layout/build-pages";
+import { columns2x4, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { shapeLibrary, type Item, type Shape } from "../shapes";
 import { readLimitFields } from "../shapes/shape";
 import * as example from "./example-shapes";
@@ -87,19 +88,12 @@ const limitsOf = (name: string, rule: Partial<ReturnType<typeof rangeLimit>>): P
 const wide = (limits: unknown) => same(limits, example.ADD_WIDE);
 const middle = (limits: unknown) => same(limits, example.LESS_SMALL);
 
-/** The template with other places on one side. */
-function withPlaces(side: "front" | "back", change: (place: ColumnPlace) => object): Partial<HarnessOptions> {
-  const template = columns2x4;
-  const places = template.sides[side].places.map((p) => ({ ...p, ...change(p) }));
-  return { templates: new Map([[template.id, { ...template, sides: { ...template.sides, [side]: { ...template.sides[side], places } } }]]) };
-}
 const first = columns2x4;
 /** One template with few places is enough for a fault that every question or every limit has. */
 const short: PageTemplate = { ...first, sides: { front: { ...first.sides.front, places: first.sides.front.places.slice(0, 4) }, back: { ...first.sides.back, places: first.sides.back.places.slice(0, 4) } } };
 const narrow: PageTemplate = { ...first, id: "narrow", holds: { "digit places": 2 } };
 const withNarrow = { templates: new Map([first, narrow].map((t) => [t.id, t])) };
 const DIVISION = new Map(["facts-2x10", "brackets-2x6"].flatMap((id) => [...TEMPLATES.entries()].filter(([name]) => name === id)));
-const reversedBack = withPlaces("back", (p) => ({ topCells: [...p.topCells].reverse() }));
 /** Rows with the larger number first, for a shape and a reader that take both orders. */
 const largeFirst = (rows: Rows): Rows => (rows.length === 2 && /^\d$/.test(rows[0]) && /^\+[1-9]\d$/.test(rows[1]) ? [rows[1].slice(1), `+${rows[0]}`] : rows);
 /** The first face of a question is right. After its score is known, the numbers of 2 digits and 1 digit change places. */
@@ -344,7 +338,6 @@ const REFUSED: readonly Refused[] = [
     shape: fact({ steps: (q) => (q.a === 5 && q.b === 7 ? steps : factMul.steps(q)) }),
     registration: { read: (rows) => { const p = factMulRegistration.read(rows); return p && rows.join() === "5×7=□" ? { ...p, steps } : p; }, examples: factMulRegistration.examples.slice(1) },
   }), message]),
-  ["book", "a back side that reverses the digits", () => ({ shape: add(), options: reversedBack }), /back side, question \d \(/],
   ["book", "a generate that widens the limits of the book", () => widensInTheBook("generate"), /threw Cannot assign to read only property 'a'/],
   ["book", "a count that widens the limits of the book", () => widensInTheBook("count"), /threw Sheet "sheet-0", front side, row "front-0": the shape fails \(Cannot assign to read only property 'a'/],
   ["layout", "a face that turns the rows when it is asked again, which the shape and the reader accept", () => ({ shape: add(facesThatTurn()), registration: { read: (rows) => addRegistration.read(largeFirst(rows)) } }), /prints \["\d","\+\d\d"\] and the first place prints/],
@@ -371,6 +364,32 @@ describe("the harness refuses", () => {
       expect(marksProblem(steps, String(a - b), [String(a), `-${b}`])).toBeNull();
       expect(subColumn.steps({ a, b })).toEqual(steps);
       expect(lessRegistration.examples.map((e) => e.steps)).toContain(steps);
+    }
+  });
+
+  it("book: a back side that reverses the digits", () => {
+    const fixture = { shape: add(), options: { templates: new Map([[first.id, first]]) } };
+    expect(check(fixture).failures).toEqual([]);
+
+    const buildPages = layout.buildPages;
+    const mock = vi.spyOn(layout, "buildPages").mockImplementation((sheets) => {
+      const result = buildPages(sheets);
+      if (!result.ok) return result;
+      const back = result.pages.find((page) => page.side === "back" && page.page === 2);
+      const question = back?.regions.find((region) => region.role === "question" && region.id.endsWith("/question-4"));
+      const [tens, ones] = question?.ink.filter((ink) => ink.kind === "text") ?? [];
+      expect([tens?.text, ones?.text]).toEqual(["2", "1"]);
+      [tens.text, ones.text] = [ones.text, tens.text];
+      return result;
+    });
+    try {
+      const report = check(fixture);
+      expect(checksOf(report)).toEqual(["book"]);
+      expect(report.failures[0].message).toContain('Sheet "sheet-0", back side, question 4 (12 +5): the answer is "26" by one computation and "17" by another.');
+      expect(report.failures[0].message).toContain('Page 2: question 4 prints "12+5" and must print "21+5".');
+      expect(report.failures[0].message).not.toContain("outside it");
+    } finally {
+      mock.mockRestore();
     }
   });
 

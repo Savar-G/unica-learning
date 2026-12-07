@@ -1,6 +1,7 @@
 // Layer 1 of the fit checks: the typesetter measures every text with all the room it wants, and says where it drew it. The
 // text must be as large as the model says, fit its place and stand there. Nothing is ever clipped, made smaller or wrapped.
 import { tokenText, type DrawnText } from "../contract";
+import { roleStyle, type TypeRoleName } from "../type-roles";
 import { regionName } from "./page-rules";
 import { bottom, EPSILON, near, right } from "./rects";
 import type { PlacedFlow, PlacedMath, PlacedPiece, PlacedText, PlacedTexts } from "./texts";
@@ -10,8 +11,10 @@ const show = (n: number) => Math.round(n * 100) / 100;
 const atMost = (a: number, b: number): boolean => a <= b + EPSILON;
 
 /** What is wrong with a text whatever its place is. */
-function lineProblem({ start, end, natural, size, weight }: DrawnText, ink: { size: number; weight: number }): string | null {
-  if (!near(size, ink.size) || weight !== ink.weight) return `has the size ${show(size)} and the weight ${weight}, and the model says ${ink.size} and ${ink.weight}`;
+function lineProblem({ start, end, natural, font, size, weight, tracking }: DrawnText, { role }: { role: TypeRoleName }): string | null {
+  const style = roleStyle(role);
+  if (font.toLowerCase() !== style.family.toLowerCase() || !near(size, style.size) || weight !== style.weight) return `is ${font} of the size ${show(size)} and the weight ${weight}, and its role "${role}" is ${style.family} of ${style.size} and ${style.weight}`;
+  if (!near(tracking, style.tracking)) return `has tracking of ${tracking} points and its role "${role}" requires ${style.tracking}`;
   if (!near(start.y, end.y)) return "is not on one line";
   if (!near(end.x - start.x, natural.w)) return `is drawn ${show(end.x - start.x)} points wide and wants ${show(natural.w)}`;
   return null;
@@ -41,14 +44,15 @@ export function mathProblem({ ink, drawn }: PlacedMath): string | null {
   const high = above + below;
   if (!atMost(w, rect.w)) return `is ${show(w)} points wide and its place is ${show(rect.w)}`;
   if (!atMost(high, rect.h)) return `is ${show(high)} points high and its place is ${show(rect.h)}`;
-  if (!near(size, ink.size)) return `has the size ${show(size)}, and the model says ${ink.size}`;
+  const wanted = roleStyle(ink.role).size;
+  if (!near(size, wanted)) return `has the size ${show(size)}, and its role "${ink.role}" says ${wanted}`;
   if (!near(start.y, end.y) || !near(end.x - start.x, w)) return "is not drawn as one box on one line";
   const [x, y] = [rect.x + { left: 0, center: (rect.w - w) / 2, right: rect.w - w }[align], rect.y + (rect.h - high) / 2 + above];
   return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
 }
 
 /** Where a piece must stand: at the corner of the flow, after the piece before it on its line, or on the next line. */
-function stepProblem({ ink: { rect, leading } }: PlacedFlow, before: PlacedPiece | null, { token, drawn }: PlacedPiece): string | null {
+function stepProblem({ ink: { rect, role } }: PlacedFlow, before: PlacedPiece | null, { token, drawn }: PlacedPiece): string | null {
   const { start, flow } = drawn;
   if (!flow) return "is not flow text";
   if (!before) return near(start.x, rect.x) && near(start.y, rect.y + flow.rise) ? null : "does not start at the corner of its place";
@@ -57,7 +61,7 @@ function stepProblem({ ink: { rect, leading } }: PlacedFlow, before: PlacedPiece
     const [gap, wanted] = [start.x - last.end.x, before.token === token ? 0 : flow.space];
     return near(gap, wanted) ? null : `is ${show(gap)} points after the piece before it and must be ${show(wanted)}`;
   }
-  const [pitch, wanted] = [start.y - last.start.y, (last.flow?.fall ?? Number.NaN) + leading + flow.rise];
+  const [pitch, wanted] = [start.y - last.start.y, (last.flow?.fall ?? Number.NaN) + roleStyle(role).leading + flow.rise];
   if (!near(pitch, wanted)) return `is on a line ${show(pitch)} points below the one before it and must be ${show(wanted)}`;
   return near(start.x, rect.x) ? null : "starts a line that is not at the left";
 }

@@ -82,7 +82,7 @@ describe("a page that breaks a rule", () => {
     ["no work area", (p) => remove(p, "work"), /question 1 has no "work" rectangle/],
     ["a question that prints other numbers", (p) => { const i = find(p, "question").ink[0]; if (i.kind === "text") i.text = i.text === "1" ? "2" : "1"; }, /question 1 prints/],
     ["a question number that is wrong", (p) => sayInstead(find(p, "label"), "9"), /question 1 has the label "9"/],
-    ["a printed answer", (p) => { const g = find(p, "answer"); g.ink.push({ kind: "text", rect: g.rect, color: "black", text: "72", size: 12, weight: 400, align: "center" }); }, /"answer-1" must be empty/],
+    ["a printed answer", (p) => { const g = find(p, "answer"); g.ink.push({ kind: "text", rect: g.rect, role: "instruction", text: "72", align: "center" }); }, /"answer-1" must be empty/],
     ["a character that the fonts do not hold", (p) => sayInstead(find(p, "label"), "二"), /"label-1" has the text "二", which the fonts cannot print/],
     ["a fraction sign that is not in the list", (p) => { p.topicTitle = "Adding ⅓"; sayInstead(find(p, "heading"), "3-20 · Adding ⅓"); }, /"heading" has the text "3-20 · Adding ⅓", which the fonts cannot print/],
     ["a digit over another digit", (p) => { const { ink } = find(p, "question"); ink[0].rect = { ...ink[1].rect }; }, /the text ".*" of "question-1" is over other ink/],
@@ -111,7 +111,8 @@ describe("a page that breaks a rule", () => {
     ["a QR code with no squares", (p) => { find(p, "qr").ink = []; }, /the QR code has no squares/],
     ["three scan marks", (p) => { p.regions = p.regions.filter((g) => g.id !== find(p, "scan-mark").id); }, /the scan marks must be mark-tl, mark-tr, mark-br, mark-bl/],
     ["a scan mark out of its corner", (p) => move(find(p, "scan-mark", 2), -3, 0), /"mark-br" is not in its corner/],
-    ["coloured ink", (p) => { find(p, "answer").ink[0].color = "red"; }, /"answer-1" has ink that is not black/],
+    ["coloured ink", (p) => { const [ink] = find(p, "answer").ink; if (ink.kind === "outline") ink.color = "red"; }, /"answer-1" has ink that is not black/],
+    ["a text in a role that is not in the type table", (p) => { const [ink] = find(p, "instruction").ink; if (ink.kind === "text") Object.assign(ink, { role: "caption-14" }); }, /"instruction" has the text "[^"]+" in the role "caption-14", which is not in the type table/],
     ["a template page of another size", (p) => { p.size = { w: 595, h: 842 }; }, /the paper must be 612 by 792 points/],
   ])("%s", (_name, breakPage, problem) => {
     const book = goodBook();
@@ -153,7 +154,7 @@ describe("a question with blanks", () => {
     const [a, b] = [named(page, one), named(page, two)];
     [a.rect, b.rect, a.ink, b.ink] = [b.rect, a.rect, b.ink, a.ink];
   };
-  const write = (region: Region, text: string) => region.ink.push({ kind: "text", rect: region.rect, color: "black", text, size: 12, weight: 400, align: "center" });
+  const write = (region: Region, text: string) => region.ink.push({ kind: "text", rect: region.rect, role: "body-large", text, align: "center" });
 
   it("breaks no rule on any page of the example book of facts, with full sides", () => {
     expect(good.pages.flatMap((p) => checkPage(p, good.items))).toEqual([]);
@@ -231,7 +232,7 @@ describe("flow text on a page", () => {
     const book = goodBook();
     const question = find(book.pages[0], "question");
     const { rect } = question;
-    const ink: Ink = { kind: "flow", rect: { ...rect, h: 20 }, color: "black", tokens, size: 12, weight: 400, leading: 4 };
+    const ink: Ink = { kind: "flow", rect: { ...rect, h: 20 }, role: "body-large", tokens };
     question.ink = overOther ? [...question.ink, ink] : [ink];
     return problemsOf(book).join("\n");
   };
@@ -382,7 +383,7 @@ describe("a question of fields", () => {
     ["an area that is too low", 2, (p) => { const a = named(p, "answer-2-ones"); a.rect = { ...a.rect, h: 41 }; }, /"answer-2-ones" is 72 by 41 points and needs 72 by 42/],
     ["a reach that is too small on the left", 3, (p) => { const g = named(p, "reach-1-tens"); g.rect = { ...g.rect, x: g.rect.x + 1, w: g.rect.w - 1 }; }, /"reach-1-tens" does not leave enough space on the left of "answer-1-tens"/],
     ["a label that the fonts cannot print", 1, (p, items) => { face(items).rows[0].label = "tens✓"; textAt(p, "question-1", 1).text = "tens✓"; }, /"question-1" has the text "tens✓", which the fonts cannot print/],
-    ["a label of a size that is too small", 1, (p) => { textAt(p, "question-1", 1).size = 15; }, /question 1 must print "tens" at/],
+    ["a label in another role", 1, (p) => { textAt(p, "question-1", 1).role = "small-body"; }, /question 1 must print "tens" at/],
     ["a label that is aligned to the left", 1, (p) => { textAt(p, "question-1", 1).align = "left"; }, /question 1 must print "tens" at/],
     ["a prompt that is aligned to the right", 1, (p) => { textAt(p, "question-1", 0).align = "right"; }, /question 1 must print "\d+" at/],
   ])("%s stops the page", (_name, number, change, problem) => expect(problemsAfter(number, change)).toMatch(problem));
@@ -492,8 +493,7 @@ describe("a word problem", () => {
     ["no text", 5, (p, items) => { story(items).tokens = []; flowOf(p).tokens = []; }, /"question-1" has flow text with no token[^]*question 1 has no text/],
     ["a word that is split in its middle", 5, (p, items) => { for (const tokens of [story(items).tokens, flowOf(p).tokens]) tokens[0] = { kind: "word", pieces: ["Th", "ere"] }; }, /"question-1" has the token "There", which may not be split like that/],
     ["a text that is not the text of the face", 5, (p) => { flowOf(p).tokens[0] = wordToken("Where"); }, /question 1 prints "Where .*" and must print "There .*"[^]*question 1 must print its flow text at/],
-    ["a text of another size", 5, (p) => { flowOf(p).size = 11; }, /^Page 385: question 1 must print its flow text at \(112, 90, 464 by 68\)\.$/m],
-    ["a text with other leading", 5, (p) => { flowOf(p).leading = 4; }, /question 1 must print its flow text at/],
+    ["a text in another role", 5, (p) => { flowOf(p).role = "small-body"; }, /^Page 385: question 1 must print its flow text at \(112, 90, 464 by 68\)\.$/m],
     ["a text that is moved down", 5, (p) => { const f = flowOf(p); f.rect = { ...f.rect, y: f.rect.y + 2 }; }, /question 1 must print its flow text at \(112, 90, 464 by 68\)/],
     ["a number that is not beside the first line", 6, (p) => move(named(p, "label-3"), 0, 4), /^Page 386: question 3: its label is at \(36, 504, 20 by 15\) and must be at \(36, 500, 20 by 15\)\.$/m],
   ])("%s stops the page", (_name, number, change, problem) => expect(problemsAfter(number, change)).toMatch(problem));
@@ -554,11 +554,11 @@ describe("the time log", () => {
     ["a reach that is too small", first, (p) => { const f = p.captures[0].fields[0]; f.reach = { ...f.reach, w: f.reach.w - 2 }; }, /the time log has the clear space of "start" at/],
     ["no box", first, (p) => { log(p)!.ink = log(p)!.ink.filter((i) => i.kind !== "outline"); }, /the time log must print an outline in/],
     ["the labels in the other order", first, (p) => { const [a, b] = [labelOf(p, 0), labelOf(p, 1)]; [a.text, b.text] = [b.text, a.text]; }, /the time log prints "Finish", "Start" and must print "Start", "Finish"/],
-    ["the label rectangles swapped while keeping ink order", first, (p) => { const [a, b] = [labelOf(p, 0), labelOf(p, 1)]; [a.rect, b.rect] = [b.rect, a.rect]; }, /the time log must print a text of 11 points and weight 600 at the right in \(111\.5, 705, 40 by 26\) saying "Start"/],
-    ["a label of another size", first, (p) => { labelOf(p, 1).size = 12; }, /the time log must print a text of 11 points and weight 600 at the right in/],
-    ["a label at the left", first, (p) => { labelOf(p, 0).align = "left"; }, /the time log must print a text of 11 points/],
+    ["the label rectangles swapped while keeping ink order", first, (p) => { const [a, b] = [labelOf(p, 0), labelOf(p, 1)]; [a.rect, b.rect] = [b.rect, a.rect]; }, /the time log must print a text in the role "time-log" at the right in \(111\.5, 705, 40 by 26\) saying "Start"/],
+    ["a label in another role", first, (p) => { labelOf(p, 1).role = "instruction"; }, /the time log must print a text in the role "time-log" at the right in/],
+    ["a label at the left", first, (p) => { labelOf(p, 0).align = "left"; }, /the time log must print a text in the role "time-log"/],
     ["a mark in a box", first, (p) => { log(p)!.ink.push({ kind: "fill", rect: { x: 170, y: 712, w: 4, h: 4 }, color: "black" }); }, /the time log prints a line that it does not have there/],
-    ["a label in the clear space of a box", first, (p) => { const t = labelOf(p, 1); t.rect = { ...t.rect, x: t.rect.x - 12 }; }, /the time log must print a text of 11 points and weight 600 at the right in \(243\.5, 705, 40 by 26\)/],
+    ["a label in the clear space of a box", first, (p) => { const t = labelOf(p, 1); t.rect = { ...t.rect, x: t.rect.x - 12 }; }, /the time log must print a text in the role "time-log" at the right in \(243\.5, 705, 40 by 26\)/],
     ["a time log that is moved up into the questions", first, (p) => { const r = log(p)!; r.rect = { ...r.rect, y: r.rect.y - 60 }; r.ink = r.ink.map((i) => ({ ...i, rect: { ...i.rect, y: i.rect.y - 60 } })); }, /the time log is at \(111\.5, 640, 256 by 36\) and must be at \(111\.5, 700, 256 by 36\)/],
     ["a time log in the spine zone", first, (p) => move(log(p)!, -30, 0), /"time-log" enters the spine zone/],
     ["a time log over the QR code", first, (p) => move(log(p)!, 200, 0), /"time-log" and "qr" overlap|"qr" and "time-log" overlap/],
@@ -598,7 +598,7 @@ describe("what a question prints", () => {
     ["shorter on the left", (ink) => ({ ...ink, rect: { ...ink.rect, x: ink.rect.x + 1, w: ink.rect.w - 1 } })],
     ["thinner", (ink) => ({ ...ink, rect: { ...ink.rect, h: ink.rect.h - 0.6 } })],
     ["longer", (ink) => ({ ...ink, rect: { ...ink.rect, w: ink.rect.w + 1 } })],
-    ...[0, -22, 15.9, Number.NaN, 30.1].map((size): [string, (ink: Ink) => Ink | null] => [`in size ${size}`, (ink) => (ink.kind === "text" ? { ...ink, size } : null)]),
+    ...(["page-title", "small-body", "example-maths"] as const).map((role): [string, (ink: Ink) => Ink | null] => [`in the role "${role}"`, (ink) => (ink.kind === "text" && ink.role !== role ? { ...ink, role } : null)]),
     ["with a character less", (ink) => (ink.kind === "text" ? { ...ink, text: ink.text.slice(0, -1) } : null)],
     ["of another kind", (ink) => (ink.kind === "fill" ? { kind: "outline", rect: ink.rect, color: ink.color, width: 0.75 } : null)],
   ];
@@ -606,8 +606,7 @@ describe("what a question prints", () => {
   /** The frame of both sides: the rectangle, and the page. */
   const FRAME = [0, 1].flatMap((index) => ["mark-tl", "mark-tr", "mark-br", "mark-bl", "heading", "instruction", "footer"].map((name): [string, string, PageModel] => [goodBook().pages[index].side, name, goodBook().pages[index]]));
   const MORE: typeof CHANGES = [
-    ["in another size", (ink) => (ink.kind === "text" ? { ...ink, size: ink.size + 1 } : null)],
-    ["in another weight", (ink) => (ink.kind === "text" ? { ...ink, weight: ink.weight === 600 ? 400 : 600 } : null)],
+    ["in another role", (ink) => (ink.kind === "text" ? { ...ink, role: ink.role === "small-body" ? "body-large" : "small-body" } : null)],
     ["at another end", (ink) => (ink.kind === "text" ? { ...ink, align: ink.align === "left" ? "right" : "left" } : null)],
   ];
   /** The changes of the ink of one rectangle that pass. */
@@ -655,8 +654,8 @@ describe("what a question prints", () => {
     ["a scan mark with no ink", (p) => { find(p, "scan-mark", 1).ink = []; }, /^Page 381: the scan mark "mark-tr" must print a line in \(562\.5, 36, 13\.5 by 2\)\.$/m],
     ["a scan mark with one line", (p) => { find(p, "scan-mark").ink.pop(); }, /the scan mark "mark-tl" must print a line in \(90, 36, 2 by 13\.5\)/],
     ["a scan mark that is turned", (p) => { const r = find(p, "scan-mark"); r.ink[0].rect = { ...r.ink[0].rect, y: r.rect.y + r.rect.h - 2 }; }, /the scan mark "mark-tl" prints a line that it does not have there/],
-    ["a heading of size 0", (p) => { const [ink] = find(p, "heading").ink; if (ink.kind === "text") ink.size = 0; }, /^Page 381: the heading must print a text of 15 points and weight 600 at the left in \(111\.5, 36, 443 by 20\)\.$/m],
-    ["an instruction that is drawn as a flow", (p) => { const r = find(p, "instruction"); r.ink = [{ kind: "flow", rect: r.rect, color: "black", tokens: p.instruction.split(" ").map(wordToken), size: 12, weight: 400, leading: 4 }]; }, /the instruction prints flow text that it does not have there/],
+    ["a heading in the role of the unit code", (p) => { const [ink] = find(p, "heading").ink; if (ink.kind === "text") ink.role = "unit-code"; }, /^Page 381: the heading must print a text in the role "page-title" at the left in \(111\.5, 36, 443 by 20\)\.$/m],
+    ["an instruction that is drawn as a flow", (p) => { const r = find(p, "instruction"); r.ink = [{ kind: "flow", rect: r.rect, role: "body-large", tokens: p.instruction.split(" ").map(wordToken) }]; }, /the instruction prints flow text that it does not have there/],
     ["a label in another place of its slot", (p) => move(find(p, "label"), 0, 100), /^Page 381: question 1: its label is at \(90, 206, 24 by 28\) and must be at \(90, 106, 24 by 28\)\.$/m],
   ])("%s is a problem", (_name, change, problem) => {
     const book = goodBook();
@@ -734,7 +733,7 @@ describe("the answer-box test and the worked example", () => {
     expect(open.pages.flatMap((p) => checkPage(p, open.items))).toEqual([]);
   });
 
-  const LABEL = /"example" at .* must print its border and the label "Solution" \(12 points, weight 600, left, 6 points inside its top left corner\) only/;
+  const LABEL = /"example" at .* must print its border and the label "Solution" \(role "example-label", left, 6 points inside its top left corner\) only/;
   it.each<[string, (panel: Region, page: PageModel) => PageModel | void, RegExp]>([
     ["is missing on an example sheet", (panel, page) => ({ ...page, regions: page.regions.filter((r) => r !== panel) }), /a page of the template "example-columns-2x3" must have one example, not 0/],
     ["stands on a sheet with no example", (_panel, page) => ({ ...page, template: "columns-2x4" }), /a page of the template "columns-2x4" must have no example, not 1/],
@@ -744,8 +743,8 @@ describe("the answer-box test and the worked example", () => {
     ["stands in the spine zone", (panel) => move(panel, -10, 0), /"example" at \(80.75, 92, 484.5 by 140\) must be 484.5 by 140 points from 90.75/],
     ["stands over the first questions", (panel) => move(panel, 0, 150), /"example" at \(90.75, 242, 484.5 by 140\) must be at least 8 points above the questions/],
     ["stands over the instruction", (panel) => move(panel, 0, -20), /"example" at \(90.75, 72, 484.5 by 140\) must be below the instruction/],
-    ["has a label of 6 points on the right", (panel) => relabel(panel, { size: 6, align: "right" }), LABEL],
-    ["has a label of weight 400", (panel) => relabel(panel, { weight: 400 }), LABEL],
+    ["has a label in another role on the right", (panel) => relabel(panel, { role: "small-label", align: "right" }), LABEL],
+    ["has a label in the role of a caption", (panel) => relabel(panel, { role: "example-caption" }), LABEL],
     ["has its label lower in the panel", (panel) => { const label = panel.ink[1]; relabel(panel, { rect: { ...label.rect, y: label.rect.y + 10 } }); }, LABEL],
     ["has another label", (panel) => sayInstead(panel, "[Sol]"), LABEL],
     ["has no border", (panel) => { panel.ink = panel.ink.slice(1); }, LABEL],

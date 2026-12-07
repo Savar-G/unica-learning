@@ -1,7 +1,9 @@
 // A book proves its own pages: what the page model says is read back from each finished page image. The image is made
-// apart from the report of the typesetter, so text that is reported and not printed is found here.
+// apart from the report of the typesetter, so text that is reported and not printed is found here. Fills and lines are
+// black, or the grey of a graph rule; a text may print in the grey of its role, and only inside its own rectangle.
 import { IMAGE_PIXELS_PER_INCH, isOpenTemplate, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
-import { flatGrey, inkOutside, inner, outer, strayInk, tailOf, type Box } from "./blank";
+import { isTypeRole, TEXT_INKS, TYPE_ROLES } from "../type-roles";
+import { flatGrey, GREY_ROOM, inkOutside, inkRects, inner, outer, strayInk, tailOf, type Box } from "./blank";
 import { readQr, strayQrTexts } from "./find-qr";
 import { readPageImage, type PageImage } from "./page-image";
 import { regionName } from "./page-rules";
@@ -17,13 +19,17 @@ export interface ImageProblem { rule: "image" | "drawn-ink" | "colour" | "qr" | 
 
 type Tell = (problem: string, slot?: string, rule?: ImageProblem["rule"]) => void;
 
+type TextLike = Extract<Ink, { kind: "text" | "flow" | "math" }>;
+const isTextLike = (ink: Ink): ink is TextLike => ink.kind === "text" || ink.kind === "flow" || ink.kind === "math";
+/** The grey of a text, as the image has it, or null for a role that is not in the type table. */
+const textGrey = (ink: TextLike): number | null => (isTypeRole(ink.role) ? TEXT_INKS[TYPE_ROLES[ink.role].ink] : null);
 const PAPER_WHITE = 255;
 
-/** Each letter and each thin line has a pixel that is at least this dark, so that grey in place of black is found. */
+/** Each letter and each thin line has a pixel that is at least this much darker than white less its grey, so that a lighter grey in its place is found. */
 const SOLID = 72;
 
-function hasInk({ width, height, low }: PageImage, box: Box): boolean {
-  for (let y = Math.max(0, box.top); y < Math.min(height, box.bottom); y++) for (let x = Math.max(0, box.left); x < Math.min(width, box.right); x++) if (low[y * width + x] < SOLID) return true;
+function hasInk({ width, height, low }: PageImage, box: Box, grey = 0): boolean {
+  for (let y = Math.max(0, box.top); y < Math.min(height, box.bottom); y++) for (let x = Math.max(0, box.left); x < Math.min(width, box.right); x++) if (low[y * width + x] < grey + SOLID) return true;
   return false;
 }
 
@@ -55,7 +61,7 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
 
 function isDrawn(image: PageImage, ink: Ink): boolean {
   if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side)));
-  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), INK_GREYS[ink.color]) : hasInk(image, inner(ink.rect));
+  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), INK_GREYS[ink.color]) : hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
 }
 
 /** `open` is a page of the answer-box test, whose answer areas print with no box. */
@@ -90,10 +96,60 @@ function checkQr(image: PageImage, page: PageModel, tell: Tell): void {
 
 const points = (at: { x: number; y: number }) => `(${Math.round(at.x)}, ${Math.round(at.y)})`;
 
+function inImage(rect: Rect, { width, height }: Pick<PageImage, "width" | "height">): Box {
+  const box = outer(rect);
+  return { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(width, box.right), bottom: Math.min(height, box.bottom) };
+}
+
+/** The darkest ink the model permits at each pixel, including where ink rectangles overlap. */
+function checkTextDarkness(image: PageImage, page: PageModel, tell: Tell): void {
+  const { width, height, low } = image;
+  const inks = page.regions.flatMap((region) => region.ink.flatMap((ink) => {
+    const grey = isTextLike(ink) ? textGrey(ink) : INK_GREYS[ink.color];
+    return grey === null ? [] : [{ region, ink, grey }];
+  })).sort((a, b) => b.grey - a.grey);
+  const darkest = new Uint8Array(width * height).fill(PAPER_WHITE);
+  for (const { ink, grey } of inks) {
+    for (const rect of inkRects(ink)) {
+      const { left, top, right, bottom } = inImage(rect, image);
+      for (let y = top; y < bottom && left < right; y++) darkest.fill(grey, y * width + left, y * width + right);
+    }
+  }
+  for (const { region, ink } of inks) {
+    if (!isTextLike(ink)) continue;
+    const { left, top, right, bottom } = inImage(ink.rect, image);
+    let found = false;
+    for (let y = top; y < bottom && !found; y++) {
+      for (let x = left; x < right; x++) {
+        const at = y * width + x;
+        if (low[at] >= darkest[at] - GREY_ROOM) continue;
+        tell(`the image has ink darker than the role "${ink.role}" permits in ${regionName(region)}, at ${points({ x: x / SCALE, y: y / SCALE })}`, tailOf(region.id), "colour");
+        found = true;
+        break;
+      }
+    }
+  }
+}
+
+/** For each grey of a text on the page, the pixels inside the texts of that grey. */
+function textAreas({ width, height }: PageImage, page: PageModel): Map<number, Uint8Array> {
+  const areas = new Map<number, Uint8Array>();
+  for (const ink of page.regions.flatMap((r) => r.ink)) {
+    const grey = isTextLike(ink) ? textGrey(ink) : null;
+    if (grey === null) continue;
+    const area = areas.get(grey) ?? new Uint8Array(width * height);
+    areas.set(grey, area);
+    const { left, top, right, bottom } = inImage(ink.rect, { width, height });
+    for (let y = top; y < bottom && left < right; y++) area.fill(1, y * width + left, y * width + right);
+  }
+  return areas;
+}
+
 function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
+  checkTextDarkness(image, page, tell);
   const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
-  const grey = flatGrey(image, allowed);
+  const grey = flatGrey(image, allowed, textAreas(image, page));
   if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");
 }
 

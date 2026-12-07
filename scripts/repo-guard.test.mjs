@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { buildRatchetedBaseline, checkRepo, pageFileToRoute, scanRepo } from "./repo-guard.mjs";
+import { DESIGN_FILE, TABLE_END, TABLE_START, TOKENS_FILE, typeTable, withTypeTable } from "./workbook-type-guard.mjs";
 
 function makeTempRepo(files) {
   const root = mkdtempSync(join(tmpdir(), "repo-guard-test-"));
@@ -620,4 +621,49 @@ test("policy-guard forbids new ad-hoc email regexes outside src/lib/input-valida
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const TOKENS = {
+  lineBoxEms: 1.3,
+  fonts: { "Geist-Medium": { family: "Geist", weight: 500 } },
+  inks: { "#0C0C0E": 12 },
+  roles: { instruction: { name: "Instruction", font: "Geist-Medium", size: 12, lineHeight: 18, tracking: 0, ink: "#0C0C0E" } },
+  elements: { instruction: "instruction" },
+};
+const DESIGN = `# Workbook design\n\n## 2. Type\n\n${TABLE_START}\n${typeTable(TOKENS)}\n${TABLE_END}\n\nWhere each role is used.\n`;
+
+test("the type table in the workbook design file is the one that the token file writes", () => {
+  const files = { [TOKENS_FILE]: JSON.stringify(TOKENS), [DESIGN_FILE]: DESIGN };
+  assert.deepEqual(engineViolations(files), []);
+  assert.match(typeTable(TOKENS), /^\| Instruction \| Geist \| Medium 500 \| 12 \(16\) \| 18 \(150%\) \| 0 \| `#0C0C0E` \|$/m);
+  assert.match(typeTable(TOKENS), /^\| `#0C0C0E` \| 12 \|$/m);
+  const stale = { ...TOKENS, roles: { instruction: { ...TOKENS.roles.instruction, size: 13 } } };
+  assert.deepEqual(engineViolations({ ...files, [TOKENS_FILE]: JSON.stringify(stale) }), [`type-table-current ${DESIGN_FILE}`]);
+  assert.deepEqual(engineViolations({ ...files, [DESIGN_FILE]: DESIGN.replace(TABLE_END, "") }), [`type-table-current ${DESIGN_FILE}`]);
+  // Writing the table keeps the hand-written text around it and makes the file current again.
+  const written = withTypeTable(DESIGN, stale);
+  assert.match(written, /\| 13 \(17\.33\) \|/);
+  assert.ok(written.endsWith("\n\nWhere each role is used.\n"));
+  assert.deepEqual(engineViolations({ [TOKENS_FILE]: JSON.stringify(stale), [DESIGN_FILE]: written }), []);
+});
+
+test("the render and layout code of the workbook engine names no font, weight or text size of its own", () => {
+  for (const [file, line] of [
+    [`${ENGINE}/render/page.typ`, '#text(font: "Geist", ink.text)'],
+    [`${ENGINE}/render/page.typ`, '#text(font: ("Courier", "Symbol"), ink.text)'],
+    [`${ENGINE}/render/page.typ`, "#set text(weight: 600)"],
+    [`${ENGINE}/render/page.typ`, '#set text(weight: "bold")'],
+    [`${ENGINE}/render/page.typ`, "#set text(size: 12pt)"],
+    [`${ENGINE}/layout/pages.ts`, "export const HEADING = { size: 15 };"],
+    [`${ENGINE}/layout/pages.ts`, "export const LABEL = { textSize: 12 };"],
+    [`${ENGINE}/layout/pages.ts`, 'export const family = "Geist Mono";'],
+    [`${ENGINE}/render/typst.ts`, "export const font = { fontWeight: 700 };"],
+  ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [`workbook-type-literals ${file}`], line);
+  for (const [file, line] of [
+    [`${ENGINE}/render/page.typ`, "// Each text is Geist of the size of its role.\n#let style = style-of(ink.role)"],
+    [`${ENGINE}/render/page.typ`, "#text(font: style.family, size: points(style.size), weight: style.weight, ink.text)"],
+    [`${ENGINE}/render/pins.ts`, 'export const fonts = { "Geist-Regular.ttf": "2c46", "GeistMono-Bold.ttf": "8e4d" };'],
+    [`${ENGINE}/layout/pages.ts`, "export const page = { size: { w: 612, h: 792 } }; // Geist"],
+    [`${ENGINE}/layout/pages.test.ts`, 'export const font = "Geist";'],
+  ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [], line);
 });

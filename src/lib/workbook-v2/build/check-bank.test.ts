@@ -29,6 +29,7 @@ import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
+import { STACK_DIGIT_PITCH } from "../type-roles";
 
 const isWhole = (page: PageModel) => page.regions.some((r) => r.role === "qr");
 const pagesOf = (drawings: PageModel[][]) => drawings.flat();
@@ -142,13 +143,21 @@ describe("the texts of a row", () => {
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
     // The widest question is 5 + 5 with the answer 10: another one may be 12 - 5, with a digit in the tens of its top line.
     const shape: Shape = { ...mul(), worstCase: () => ({ question: null, answer: { parts: [{ name: "answer", kind: "whole-number", value: "10" }] } }), face: () => ({ kind: "column", top: "5", sign: "-", bottom: "5" }) };
-    const templates = templateWith("columns-2x4", (p, _i, side) => { if ("topCells" in p) p.topCells[1] = { ...p.topCells[1], w: side === "front" ? 23 : 22 }; });
-    const template = templates.get("columns-2x4");
+    const template = SMALL.get("columns-2x4");
     if (!template) throw new Error("no template");
     const { texts, problems } = rowTexts({ id: "row", shape, limits: {}, items: 1 }, template);
     expect(problems).toEqual([]);
-    for (const [side, w] of [["front", 23], ["back", 22]] as const) {
-      expect(new Set(texts.flatMap((t) => (t.side === side && t.ink.rect.w === w && t.ink.kind === "text" ? [t.ink.text] : [])))).toEqual(new Set("0123456789"));
+    for (const side of ["front", "back"] as const) {
+      for (const [i, place] of template.sides[side].places.entries()) {
+        const right = place.question.x + place.question.w;
+        const ones = right - 12;
+        for (const [x, y] of [[ones - STACK_DIGIT_PITCH, place.question.y], [ones, place.question.y], [ones, place.question.y + 28]]) {
+          const digits = texts.flatMap(({ side: printed, name, ink }) =>
+            printed === side && name === `question-${i + 1}` && ink.kind === "text" && ink.rect.y === y
+            && Math.abs(ink.rect.x + ink.rect.w / 2 - x) < 1e-6 ? [ink.text] : []);
+          expect(new Set(digits)).toEqual(new Set("0123456789"));
+        }
+      }
     }
   });
 
@@ -343,12 +352,12 @@ describe("a bank of word problems", () => {
     const flows = pagesOf(renderer.drawn.report).flatMap((p) => p.regions.flatMap((r) => r.ink)).filter((i) => i.kind === "flow");
     const text = (i: (typeof flows)[number]) => (i.kind === "flow" ? i.tokens.map((t) => t.pieces.join("")).join(" ") : "");
     const eights = flows.filter((i) => text(i) === "There are 8 boxes at the bakery. Each one holds 88 muffins. How many muffins are there in all?");
-    expect(eights.map((i) => i.rect.w)).toEqual([464 - 0.021 * 12]);
+    expect(eights.map((i) => i.rect.w)).toEqual([464 - 0.021 * 13]);
     expect(new Set(flows.filter((i) => text(i).startsWith("There are ") && text(i).includes(" boxes at the bakery.")).map(text)).size).toBe(10);
   });
 
   it("refuses a phrasing that its place cannot hold, with the sheet, the side, the row, the combination and the place", async () => {
-    const long = Array.from({ length: 200 }, () => ({ word: "very" }));
+    const long = Array.from({ length: 400 }, () => ({ word: "very" }));
     const draft = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => {
       canadaOnly(s);
       const question = s.questions.find((q) => q.id === "ribbon-cut")!;
@@ -529,24 +538,25 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   });
 
   it("a text that is too wide is found: an instruction, a title, and a number that no seed prints but the limits admit", async () => {
-    // "10" fits a cell of 20 points and "20" does not. The cells stay side by side, up to the area.
+    // Geist Mono gives each digit 0.6 of the size: "5" fits a cell of 15 points and "20" does not. The cells stay side by side,
+    // up to the area.
     const templates = templateWith("facts-2x10", (p) => {
       if (!("forms" in p)) return;
       let { x } = p.forms[0].at(-1)?.area?.reach ?? { x: 0 };
       for (const cell of p.forms[0].slice(0, -1).reverse()) {
-        const w = cell.text && cell.text.w > 30 ? 20 : cell.text?.w ?? 0;
+        const w = cell.text && cell.text.w > 30 ? 15 : cell.text?.w ?? 0;
         x -= w;
         if (cell.text) cell.text = { ...cell.text, x, w };
       }
     });
     const snapshot = snapshotWith((s) => {
       const { front, back } = s.sheets[0];
-      Object.assign(front, { template: "facts-2x10", rows: [{ id: "facts", shape: "fact.add", items: 1, limits: { tables: [10, 20], second: { min: 0, max: 0 }, result: { min: 0, max: 20 }, order: "mixed" } }] });
+      Object.assign(front, { template: "facts-2x10", rows: [{ id: "facts", shape: "fact.add", items: 1, limits: { tables: [5, 20], second: { min: 0, max: 0 }, result: { min: 0, max: 20 }, order: "mixed" } }] });
       back.instruction = "W".repeat(58);
       s.topics[0].title = "W".repeat(44);
     });
     const problems = (await checkBank(snapshot, await typst(), { seeds: 0, templates })).problems.join("\n");
-    expect(problems).toContain('Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is 23.08 points wide and its place is 20.');
+    expect(problems).toContain('Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is 19.64 points wide and its place is 15.');
     expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", back side, row "${BACK_ROW}": Page 381: the text "${"W".repeat(58)}" of "instruction" is \\d+\\.\\d+ points wide and its place is 486\\.$`, "m"));
     expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", front side, row "facts": Page 382: the text "3-20 · ${"W".repeat(44)}" of "heading" is \\d+\\.\\d+ points wide and its place is 443\\.$`, "m"));
   });
@@ -599,12 +609,12 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   });
 
   it("finds a unit that its place below the answer area cannot hold", async () => {
-    const snapshot = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => { s.regionPacks[0].units.length.many = "extraordinarily long centimetres"; });
+    const snapshot = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => { s.regionPacks[0].units.length.many = "extraordinarily long, thin centimetres"; });
     const book = { bookId: "long-unit", childId: "child", sheets: [{ sheetId: "story-problems-1", attempt: 1, qr: { front: "long-unit-front", back: "long-unit-back" } }] };
     const plan = planBook({ snapshot, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const problems = checkDrawing(plan.pages, plan.items, await (await typst()).render(plan.pages)).join("\n");
-    expect(problems).toMatch(/^Page 385: the text "extraordinarily long centimetres" of "question-1" is \d+\.\d+ points wide and its place is 218\.8\.$/m);
+    expect(problems).toMatch(/^Page 385: the text "extraordinarily long, thin centimetres" of "question-1" is \d+\.\d+ points wide and its place is 218\.8\.$/m);
   });
 
   it("ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone", async () => {

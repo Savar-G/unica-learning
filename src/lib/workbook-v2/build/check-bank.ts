@@ -15,6 +15,7 @@ import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
 import { formsOf, questionKey } from "../shapes/shape";
 import { seedFrom } from "../hash";
+import { TYPE_ROLES } from "../type-roles";
 import { planPages } from "./build-book";
 import { itemRegions } from "../layout/build-pages";
 import { STORY_SHAPE_ID } from "../shapes/story";
@@ -136,7 +137,7 @@ class BankCheck {
   private measure(owner: string, ink: Ink, name: string, side: Side): void {
     if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return;
     const { w, h } = ink.rect;
-    const key = ink.kind === "text" ? `${ink.text}|${ink.size}|${ink.weight}|${ink.align}|${w}|${h}` : JSON.stringify({ ...ink, rect: { w, h } });
+    const key = ink.kind === "text" ? `${ink.text}|${ink.role}|${ink.align}|${w}|${h}` : JSON.stringify({ ...ink, rect: { w, h } });
     const known = this.texts.get(key);
     if (!known) this.texts.set(key, { ink, owners: new Map([[owner, { name, side }]]) });
     else if (!known.owners.has(owner)) known.owners.set(owner, { name, side });
@@ -227,7 +228,7 @@ class BankCheck {
           for (const region of itemRegions(place, { id: "", number: i + 1, face, answer: item.answer }, (name) => name)) {
             for (const ink of region.ink) {
               if (ink.kind !== "flow") continue;
-              for (const { tokens, room } of eachDigit(ink.tokens, ink.size)) this.measure(`${owner}, ${label}`, { ...ink, tokens, rect: { ...ink.rect, w: ink.rect.w - room } }, region.id, at);
+              for (const { tokens, room } of eachDigit(ink.tokens, TYPE_ROLES[ink.role].size)) this.measure(`${owner}, ${label}`, { ...ink, tokens, rect: { ...ink.rect, w: ink.rect.w - room } }, region.id, at);
             }
           }
         });

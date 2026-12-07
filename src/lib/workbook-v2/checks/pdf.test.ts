@@ -6,6 +6,7 @@ import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
 import { divisionBook, factsBook, goodPages } from "../testing/sample";
+import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
 import { EPSILON, inside } from "./rects";
 
 const pages = goodPages();
@@ -36,7 +37,7 @@ describe("the PDF of a book", () => {
   });
 
   it("draws flow text piece by piece", () => {
-    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, color: "black", tokens: [wordToken("hand-woven"), mathToken("5 + 5")], size: 12, weight: 400, leading: 4 };
+    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, role: "body-large", tokens: [wordToken("hand-woven"), mathToken("5 + 5")] };
     const flow: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [ink] }] };
     expect(checkPdf([flow], reportedTexts([flow]), pagesPdf([flow]))).toEqual([]);
     const other: PageModel = { ...flow, regions: [{ ...front.regions[4], ink: [{ ...ink, tokens: [wordToken("hand-woven"), mathToken("5 + 6")] }] }] };
@@ -51,20 +52,31 @@ describe("the PDF of a book", () => {
     expect(problems(edit("Tm", /\[<(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})/, "[<$1>160<$2>-30<$3>-30<$4>-30<$5>-30<$6>-30<$7>-10<"))).toEqual([]);
   });
 
+  it("limits letter moves relative to the fact role's tracking", () => {
+    const ink: Ink = { kind: "text", rect: { x: 100, y: 100, w: 60, h: 28 }, role: "horizontal-fact", text: "123", align: "left" };
+    const model = { ...front, regions: [{ ...front.regions[4], ink: [ink] }] };
+    const page = pdfPageOf(model);
+    // The moves cancel. A move of -30 would pass the kerning limit of an untracked role.
+    edit("Tm", "[<003100320033>]", "[<0031>-30<0032>30<0033>]")(page);
+    expect(checkPdf([model], reportedTexts([model]), pdfFile([page]))).toEqual([
+      "The PDF moves a letter -30 thousandths of its size, which no font of a book does.",
+    ]);
+  });
+
   it.each<[string, (page: FakePage) => unknown, RegExp]>([
     ["has a page of another size", (p) => { p.w = 611; }, /^Page 381: the page of the PDF is 611 by 792 points and must be 612 by 792\.$/],
     ["is turned", (p) => { p.more = "/Rotate 90"; }, /^The PDF has a page with "Rotate", which no page of a book has\.$/],
     ["has a note on it", (p) => { p.more = "/Annots[]"; }, /^The PDF has a page with "Annots"/],
     ["is cut", (p) => { p.more = "/CropBox[0 0 300 300]"; }, /^The PDF has a page with "CropBox"/],
-    ["draws a text in another place", edit("Tm", /-1 111\.5 /, "-1 112.5 "), /^Page 381: the PDF draws the text "3-20 · [^"]*" at \(112\.5, 50\) with 15 points and weight 600 and the model has the text "3-20 · [^"]*" at \(111\.5, 50\) with 15 points and weight 600\.$/],
-    ["draws a text in another size", edit("Tm", " 15 Tf", " 14 Tf"), /with 14 points and weight 600 and the model has/],
-    ["draws a text in another weight", edit("Tm", "/f1x", "/f0x"), /with 15 points and weight 400 and the model has/],
+    ["draws a text in another place", edit("Tm", /-1 111\.5 /, "-1 112.5 "), /^Page 381: the PDF draws the text "3-20 · [^"]*" at \(112\.5, 50\) in Geist of 14\.5 points and weight 600 and the model has the text "3-20 · [^"]*" at \(111\.5, 50\) in Geist of 14\.5 points and weight 600\.$/],
+    ["draws a text in another size", edit("Tm", " 14.5 Tf", " 14 Tf"), /in Geist of 14 points and weight 600 and the model has/],
+    ["draws a text in another weight", edit("Tm", "/f3x", "/f1x"), /in Geist of 14\.5 points and weight 400 and the model has/],
     ["draws another digit", edit("<0032>", "<0032>", "<0033>"), /^Page 381: the PDF draws the text "3" at .* and the model has the text "2" at/],
-    ["draws a text wider than it wants", edit("Tm", "x38x15", "x37x15"), /^Page 381: the PDF draws the text "3-20 · .*" 8\.22 points wide and it wants 8\.$/],
-    ["moves a letter and moves it back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200<$2>-200<"), /^The PDF moves a letter 200 thousandths of its size, which no font of a book does\.$/],
+    ["draws a text wider than it wants", edit("Tm", "x38x14.5", "x37x14.5"), /^Page 381: the PDF draws the text "3-20 · .*" 8\.22 points wide and it wants 8\.$/],
+    ["moves a letter and moves it back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>400<$2>-400<"), /^The PDF moves a letter 400 thousandths of its size, which no font of a book does\.$/],
     ["moves a letter the other way and back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>-40<$2>40<"), /^The PDF moves a letter -40 thousandths/],
-    ["moves a letter in small steps", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100 100<$2>-30<"), /^The PDF moves a letter 200 thousandths/],
-    ["moves a letter, has an empty text and moves it again", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100<>100<$2>-200<"), /^The PDF moves a letter 200 thousandths/],
+    ["moves a letter in small steps", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200 200<$2>-30<"), /^The PDF moves a letter 400 thousandths/],
+    ["moves a letter, has an empty text and moves it again", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200<>200<$2>-400<"), /^The PDF moves a letter 400 thousandths/],
     ["moves after an empty first text", edit("Tm", "Tm[<", "Tm[<>100<"), /^The PDF moves the start of a text\.$/],
     ["moves before an empty last text", edit("Tm", /\]TJ/, " 5<>]TJ"), /^The PDF moves the end of a text\.$/],
     ["chooses its colour space again before it paints", (p) => { p.commands[0] = p.commands[0].replace("/c0 cs 1 scn", "/c0 cs 1 scn /c0 cs"); }, /^Page 381: the paper of the PDF is not white\.$/],
@@ -79,8 +91,8 @@ describe("the PDF of a book", () => {
     ["draws a thicker border", edit(" w 4 M", "0.75 w", "3 w"), /^Page 381: the PDF draws an outline of 3 at .* and the model has an outline of 0\.75 at/],
     ["draws a border in another place", edit(" w 4 M", /-1 134 /, "-1 135 "), /draws an outline of 0\.75 at \(135, 178, 72 by 42\) and the model has an outline of 0\.75 at \(134, 178, 72 by 42\)/],
     ["draws a smaller fill", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/(\d+\.\d+) 0 l/, "1 0 l"); }, /the PDF draws a (fill|shape)|The PDF has a shape/],
-    ["draws in grey", edit("Tm", "0 scn", "0.5 scn"), /^Page 381: the PDF draws the text "3-20[^"]*" in the grey 0\.5, which the model does not use\.$/],
-    ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, which the model does not use\.$/],
+    ["draws in grey", edit("Tm", "0.047058823529411764 scn", "0.5 scn"), /^Page 381: the PDF draws the text "3-20[^"]*" in the grey 0\.5, and its role "page-title" has 0\.05\.$/],
+    ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, and it must be black\.$/],
     ["draws a border in grey", edit(" w 4 M", "0 SCN", "0.9 SCN"), /in the grey 0\.9/],
     ["has grey paper", (p) => { p.commands[0] = p.commands[0].replace("1 scn", "0.98 scn"); }, /^Page 381: the paper of the PDF is not white\.$/],
     ["has no paper", (p) => p.commands.shift(), /^Page 381: the paper of the PDF is not white\.$/],
@@ -91,10 +103,14 @@ describe("the PDF of a book", () => {
     ["draws text as outlines", edit("Tm", "0 Tr", "1 Tr"), /^The PDF has the drawing command "Tr" with 1, which no page of a book has\.$/],
     ["cuts what it draws", (p) => p.commands.unshift("0 0 m 5 0 l 5 5 l 0 5 l h W n"), /^The PDF has the drawing command "W", which no page of a book has\.$/],
     ["draws a picture", (p) => p.commands.push("/x0 Do"), /^The PDF has the drawing command "Do"/],
-    ["draws a colour", edit("Tm", "0 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
+    ["draws a colour", edit("Tm", "0.047058823529411764 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
+    ["draws a text in a font of another family", edit("Tm", "/f3x", "/f6x"), /in Geist Mono of 14\.5 points and weight 600 and the model has the text "3-20 · [^"]*" at \(111\.5, 50\) in Geist of 14\.5/],
+    ["draws a text in a font outside the type table", (p) => { p.commands[indexOf(p, "Tm")] = p.commands[indexOf(p, "Tm")].replace("/f3x", "/f8x"); }, /in GeistMono-Medium of 14\.5 points and weight NaN and the model has/],
+    ["draws a text in the grey of another role", edit("Tm", "0.047058823529411764 scn", "0.3254902 scn"), /in the grey 0\.325\d*, and its role "page-title" has 0\.05\.$/],
+    ["draws a fill in the grey of a text", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "0.3254902 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 0\.325\d*, and it must be black\.$/],
     ["has see-through ink", (p) => p.commands.push("/g0 gs"), /^The PDF has the drawing command "gs"/],
     ["has a character that it does not name", edit("<0032>", "<0032>", "<4444>"), /^The PDF has a character that it does not name\.$/],
-    ["has a font that it does not name", edit("Tm", "/f1x", "/g1x"), /^The PDF has a font that it does not name\.$/],
+    ["has a font that it does not name", edit("Tm", "/f3x", "/g3x"), /^The PDF has a font that it does not name\.$/],
     ["has a command with no end", (p) => p.commands.push("(abc"), /^The PDF cannot be read\.$/],
   ])("%s: the book stops", (_name, change, problem) => {
     const found = problems(change);
@@ -117,17 +133,17 @@ describe("the PDF of a book", () => {
   });
 
   it("keeps the size of a text from before a state that it saves", () => {
-    // A size inside q and Q is not the size after Q: drawn in 18 points, the heading must say 15 and fails.
-    const after = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, "$1 15 Tf q $1 18 Tf Q 1 0 0 -1 0 0 Tm"));
+    // A size inside q and Q is not the size after Q: drawn in 18 points, the heading must say 14.5 and fails.
+    const after = problems(edit("Tm", /(\/f[\w.]+) 14\.5 Tf 1 0 0 -1 0 0 Tm/, "$1 14.5 Tf q $1 18 Tf Q 1 0 0 -1 0 0 Tm"));
     expect(after).toEqual([]);
-    const inside = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, " q $1 15 Tf Q $1 18 Tf 1 0 0 -1 0 0 Tm"));
-    expect(inside.join()).toMatch(/with 18 points/);
+    const inside = problems(edit("Tm", /(\/f[\w.]+) 14\.5 Tf 1 0 0 -1 0 0 Tm/, " q $1 14.5 Tf Q $1 18 Tf 1 0 0 -1 0 0 Tm"));
+    expect(inside.join()).toMatch(/of 18 points/);
   });
 
   it("starts each colour space with black, for the lines and for the paint apart", () => {
     // A grey line, then its colour space again: the line is black. A grey paint stays grey when the lines get a space.
     expect(problems(edit(" w 4 M", "/c0 CS 0 SCN", "/c0 CS 0.9 SCN /c0 CS"))).toEqual([]);
-    expect(problems(edit("Tm", "/c0 cs 0 scn", "/c0 cs 0.5 scn /c0 CS")).join()).toMatch(/in the grey 0\.5/);
+    expect(problems(edit("Tm", "/c0 cs 0.047058823529411764 scn", "/c0 cs 0.5 scn /c0 CS")).join()).toMatch(/in the grey 0\.5/);
   });
 
   it("may have corners that the miter limit keeps", () => {
@@ -166,9 +182,9 @@ describe("the PDF of a book", () => {
  * names the notation `reported`, which is the one of the model unless a test gives another one with the same text.
  */
 function notationPage(notation: Notation, box: Rect, reported = notation) {
-  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, color: "black", notation, size: 12, align: "left" }] }] };
+  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, role: "column-maths", notation, align: "left" }] }] };
   const line = box.y + box.h - 4;
-  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
+  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), font: "STIX Two Math", size: 21, weight: 400, tracking: 0, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
   /** What the PDF check says when the page draws these commands for the notation. */
   const check = (...commands: string[]) => {
     const page = pdfPageOf({ ...model, regions: [] });
@@ -178,8 +194,10 @@ function notationPage(notation: Notation, box: Rect, reported = notation) {
   return { model, check };
 }
 type End = readonly [number, number];
-const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS 0 SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
-const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792);
+/** The grey of the role of the notation of `notationPage`, as the PDF writes it. */
+const NOTATION_GREY = TEXT_INKS[TYPE_ROLES["column-maths"].ink] / 255;
+const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS ${NOTATION_GREY} SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
+const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792, NOTATION_GREY);
 
 describe("the strokes of notation in the PDF", () => {
   // A root whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,

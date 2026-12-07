@@ -36,8 +36,9 @@ describe("a text on one line", () => {
     ["a text on two lines", HEADING, (d) => { d.end.y += 14; }, `Page 381: the text "${HEADING}" of "heading" is not on one line.`],
     ["a text that is drawn narrower than it wants", "×", (d) => { d.start.x += 2; d.end.x -= 2; }, 'Page 381: the text "×" of "question-1" is drawn 4 points wide and wants 8.'],
     ["a text that is drawn wider than it wants", "×", (d) => { d.start.x -= 2; d.end.x += 2; }, 'Page 381: the text "×" of "question-1" is drawn 12 points wide and wants 8.'],
-    ["a smaller text", HEADING, (d) => { d.size = 14; }, `Page 381: the text "${HEADING}" of "heading" has the size 14 and the weight 600, and the model says 15 and 600.`],
-    ["a bolder text", "×", (d) => { d.weight = 600; }, 'Page 381: the text "×" of "question-1" has the size 22 and the weight 600, and the model says 22 and 400.'],
+    ["a smaller text", HEADING, (d) => { d.size = 14; }, `Page 381: the text "${HEADING}" of "heading" is Geist of the size 14 and the weight 600, and its role "page-title" is Geist of 14.5 and 600.`],
+    ["a bolder text", "×", (d) => { d.weight = 600; }, 'Page 381: the text "×" of "question-1" is Geist Mono of the size 21 and the weight 600, and its role "column-maths" is Geist Mono of 21 and 400.'],
+    ["a text in another family", "×", (d) => { d.font = "Geist"; }, 'Page 381: the text "×" of "question-1" is Geist of the size 21 and the weight 400, and its role "column-maths" is Geist Mono of 21 and 400.'],
     ["a text that is not at the left", HEADING, (d) => { d.start.x += 1; d.end.x += 1; }, `Page 381: the text "${HEADING}" of "heading" starts at (112.5, 50) and the model puts it at (111.5, 50).`],
     ["a text that is not in the middle", "×", (d) => { d.start.x -= 1; d.end.x -= 1; }, 'Page 381: the text "×" of "question-1" starts at (165, 152) and the model puts it at (166, 152).'],
     ["a text that is not at its height", "×", (d) => { d.start.y -= 1; d.end.y -= 1; }, 'Page 381: the text "×" of "question-1" starts at (166, 151) and the model puts it at (166, 152).'],
@@ -68,7 +69,7 @@ describe("a text on one line", () => {
 describe("flow text", () => {
   const words = (...all: string[]) => all.map(wordToken);
   const page = (tokens: FlowToken[], w = 44, h = 60): PageModel => {
-    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w, h }, color: "black", tokens, size: 12, weight: 400, leading: 4 };
+    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w, h }, role: "body-large", tokens };
     return { ...pages[0], regions: [{ id: `${pages[0].id}/question-1`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] }] };
   };
   const problems = (model: PageModel, change: (all: DrawnText[]) => unknown = () => {}) => {
@@ -92,21 +93,21 @@ describe("flow text", () => {
     ["a word that is too wide", words("Mia", "extraordinarily"), (all) => { all[1].natural.w = 45; at(all[1], 100, 120); }, 'Page 381: the token "extraordinarily" of "question-1" is 45 points wide and its place is 44.'],
     ["a part of a word that is too wide", words("Mia", "hand-woven"), (all) => { all[2].natural.w = 45; at(all[2], 100, 120); }, 'Page 381: the token "hand-woven" of "question-1" is 45 points wide in the part "woven" and its place is 44.'],
     ["math that is too wide", [mathToken("10 + 20 + 30")], (all) => { all[0].natural.w = 50; all[0].end.y += 12; }, 'Page 381: the token "10 + 20 + 30" of "question-1" is 50 points wide and its place is 44.'],
-    ["a block that is too high", words("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "more", "words", "now", "here", "to", "make", "it", "far", "too", "high", "long"), () => {}, 'Page 381: the token "long" of "question-1" is below its place.'],
+    ["a block that is too high", words("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "more", "words", "now", "here", "to", "make", "it", "far", "too", "high", "and", "then", "some", "more", "of", "it", "again", "long"), () => {}, 'Page 381: the token "long" of "question-1" is below its place.'],
     ["a token above its place", words("one"), (all) => at(all[0], 100, 105), 'Page 381: the token "one" of "question-1" is above its place.'],
     ["a token that starts left of its place", words("one"), (all) => at(all[0], 99, 108), 'Page 381: the token "one" of "question-1" is not inside its place.'],
     ["a token that ends right of its place", words("one", "two"), (all) => at(all[1], 137, 108), 'Page 381: the token "two" of "question-1" is not inside its place.'],
     ["a token that is broken into lines", [mathToken("5 + 5")], (all) => { all[0].end.y += 12; }, 'Page 381: the token "5 + 5" of "question-1" is not on one line.'],
     ["a token that is drawn narrower", words("one"), (all) => { all[0].end.x -= 2; }, 'Page 381: the token "one" of "question-1" is drawn 6 points wide and wants 8.'],
-    ["a smaller token", words("one"), (all) => { all[0].size = 9; }, 'Page 381: the token "one" of "question-1" has the size 9 and the weight 400, and the model says 12 and 400.'],
+    ["a smaller token", words("one"), (all) => { all[0].size = 9; }, 'Page 381: the token "one" of "question-1" is Geist of the size 9 and the weight 400, and its role "body-large" is Geist of 13 and 400.'],
     ["a token over the one before it", words("one", "two"), (all) => at(all[1], 104, 108), 'Page 381: the token "two" of "question-1" is -4 points after the piece before it and must be 4.'],
     ["a token with more space before it", words("one", "two"), (all) => at(all[1], 112.2, 108), 'Page 381: the token "two" of "question-1" is 4.2 points after the piece before it and must be 4.'],
     ["a token with no space before it", words("one", "two"), (all) => at(all[1], 108, 108), 'Page 381: the token "two" of "question-1" is 0 points after the piece before it and must be 4.'],
     ["a gap inside a token", words("hand-woven"), (all) => at(all[1], 108.2, 108), 'Page 381: the token "hand-woven" of "question-1" is 0.2 points after the piece before it and must be 0.'],
     ["a token above the one before it", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100, 108), 'Page 381: the token "five" of "question-1" is -44 points after the piece before it and must be 4.'],
-    ["a line that does not start at the left", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100.2, 120), 'Page 381: the token "five" of "question-1" starts a line that is not at the left.'],
-    ["a line that is 0.2 points too low", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100, 120.2), 'Page 381: the token "five" of "question-1" is on a line 12.2 points below the one before it and must be 12.'],
-    ["a line that is 0.2 points too high", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100, 119.8), 'Page 381: the token "five" of "question-1" is on a line 11.8 points below the one before it and must be 12.'],
+    ["a line that does not start at the left", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100.2, 117.85), 'Page 381: the token "five" of "question-1" starts a line that is not at the left.'],
+    ["a line that is 0.2 points too low", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100, 118.05), 'Page 381: the token "five" of "question-1" is on a line 10.05 points below the one before it and must be 9.85.'],
+    ["a line that is 0.2 points too high", words("one", "two", "three", "four", "five"), (all) => at(all[4], 100, 117.65), 'Page 381: the token "five" of "question-1" is on a line 9.65 points below the one before it and must be 9.85.'],
     ["a first line that is too low", words("one", "two"), (all) => all.forEach((d) => at(d, d.start.x, 108.2)), 'Page 381: the token "one" of "question-1" does not start at the corner of its place.'],
     ["a first line that starts right of its place", words("one", "two"), (all) => all.forEach((d) => at(d, d.start.x + 0.2, 108)), 'Page 381: the token "one" of "question-1" does not start at the corner of its place.'],
     ["text that is not drawn as a flow", words("one"), (all) => { all[0].flow = null; }, 'Page 381: the token "one" of "question-1" is not flow text.'],
@@ -123,10 +124,10 @@ describe("the fit of any text", () => {
   const [page] = goodPages();
   /** A text of these sizes, drawn where its place and its alignment say. */
   const placed = (rect: { x: number; y: number; w: number; h: number }, align: "left" | "center" | "right", n: { w: number; capitals: number; above: number; below: number }): PlacedText => {
-    const ink = { kind: "text" as const, rect, color: "black", text: "8", size: 12, weight: 400, align };
+    const ink = { kind: "text" as const, rect, role: "instruction" as const, text: "8", align };
     const x = rect.x + { left: 0, center: (rect.w - n.w) / 2, right: rect.w - n.w }[align];
     const y = rect.y + (rect.h + n.capitals) / 2;
-    const drawn: DrawnText = { sheet: 1, x: rect.x, y: rect.y, text: "8", size: 12, weight: 400, start: { x, y }, end: { x: x + n.w, y }, natural: n, flow: null };
+    const drawn: DrawnText = { sheet: 1, x: rect.x, y: rect.y, text: "8", font: "Geist", size: 12, weight: 500, tracking: 0, start: { x, y }, end: { x: x + n.w, y }, natural: n, flow: null };
     return { page, region: page.regions[4], ink, drawn };
   };
   const sizes = fc.record({ x: fc.double({ min: 0, max: 500, noNaN: true }), y: fc.double({ min: 0, max: 700, noNaN: true }), w: fc.double({ min: 1, max: 400, noNaN: true }), capitals: fc.double({ min: 1, max: 30, noNaN: true }), up: fc.double({ min: 0, max: 5, noNaN: true }), down: fc.double({ min: 0, max: 10, noNaN: true }), align: fc.constantFrom("left" as const, "center" as const, "right" as const) });

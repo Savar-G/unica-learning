@@ -242,7 +242,8 @@ describe("the colours of a page", () => {
   });
 
   it("the soft edge of black ink is not an area of grey", () => {
-    for (const page of [front, facts[0]]) expect(flatGrey(imageOf(drawPage(page)), [0, 255])).toBeNull();
+    // A drawn page has text in the greys of its roles, which only the checks of the whole image allow, inside the text.
+    for (const page of [front, facts[0]]) expect(checkImages([page], [toPng(drawPage(page))])).toEqual([]);
     const canvas = drawPage(small);
     for (let i = 0; i < 12; i++) paintSmooth(canvas, { x: 10 + 14 * i, y: 10 + 0.11 * i, w: 9, h: 0.3 + 0.13 * i });
     expect(flatGrey(imageOf(canvas), [0, 255])).toBeNull();

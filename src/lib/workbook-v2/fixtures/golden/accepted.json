@@ -1,1 +1,130 @@
-[]
+[
+  {
+    "book": "invented-level-2-facts-v1/strong",
+    "page": 1,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "05e16e9c1eb0c3a92b89526522b0d2050fb25fe0306e5d99a69e5e320262647d",
+    "imageSha256": "fe962a5cfbce2ac1fa3be0385edc403c539ac9bf3979862f0b5903dfba9c0002"
+  },
+  {
+    "book": "invented-level-2-facts-v1/strong",
+    "page": 2,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "089efe7e53f20a042d90a97c538484a22cd20cea2a6f40b8552c410b9783ac43",
+    "imageSha256": "d02b3493bf17cd644a47870d24478de4fec13787bcf47155b99098602b0a7499"
+  },
+  {
+    "book": "invented-level-2-facts-v1/strong",
+    "page": 3,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "67b7ac03b764db692d61759446332b65f7d194254494f3a2c594366c401e1fba",
+    "imageSha256": "0947c1572d8d55c95968493d081f579bad7bf07421d8ed70d6029e047f493c25"
+  },
+  {
+    "book": "invented-level-2-facts-v1/strong",
+    "page": 4,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "1e13005621994503e995cc4e46051fa693b3a0c8fd37531940b78b578db0578b",
+    "imageSha256": "6df643dc28a90154285a5fe6c50faaf51702e37e34402d7df3fa6d47209be1dc"
+  },
+  {
+    "book": "invented-level-2-facts-v1/weak",
+    "page": 1,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "991a5b8b88252df8a6fd1f448cbb69a2eca52a8404a1fafeac8cb6df7bf56a57",
+    "imageSha256": "9ba0d5ce07dca2147ab41b14f68fd03525a9add96f2f6e327df7ca1f4400ddfe"
+  },
+  {
+    "book": "invented-level-2-facts-v1/weak",
+    "page": 2,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "95142ee09a403cc8093edcecd76246b557bf97f55e13f465229663479a9fba8d",
+    "imageSha256": "388241b8597adb38241ac5c20eb7b354b3c755da816ea7c913fe368891342364"
+  },
+  {
+    "book": "invented-level-2-facts-v1/weak",
+    "page": 3,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "1e10658ef54c9e5c22b6ba1d0c425565f614259b7ca2a1faa86b1dc5b6bbe8ca",
+    "imageSha256": "55e8618b10c34fc27a1d383fc4e8cef8058baa445e89887a43c0cd7d7f04b05b"
+  },
+  {
+    "book": "invented-level-2-facts-v1/weak",
+    "page": 4,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "cf108b0c453e761ddab58cd6e499cec23859a797638705561de489e980749c7e",
+    "imageSha256": "7fa296dd4484d7f3c73343f176ea73725f8c59889b8e520e1f1c833aae3cdc7a"
+  },
+  {
+    "book": "invented-division-v1/strong",
+    "page": 1,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "b9fde8ccc0f22063a9e533eb93f5f1c5b5e902499c125377a192a32a7fa33df0",
+    "imageSha256": "b590f7b0b6c0c9563aaf17f3bf6f5e9c93f9460b0587f3bb8345931b90f4c142"
+  },
+  {
+    "book": "invented-division-v1/strong",
+    "page": 2,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "3a8e1d1088e2ad534f8b49e60aaa908a97ab6fca78415d1144fbd9068b3c697f",
+    "imageSha256": "60d85595df690277ca9aa4e3adca761f913c806ae6b3844f1bbb62a1c2b30f2a"
+  },
+  {
+    "book": "invented-division-v1/strong",
+    "page": 3,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "360b2933d463d8875fe4c0671fca37253b5e95577c54bb99097de121cbd9786d",
+    "imageSha256": "32e939f995f2f0f3b20b4be8afd86ca0cf62e1e85bd163fa0a8eaa453236a4b6"
+  },
+  {
+    "book": "invented-division-v1/strong",
+    "page": 4,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "9123ef349e2c7af6c9b3c0d3956d27da0c6b93c967207f007ca07fdba14da52b",
+    "imageSha256": "43654db2e217423f5acb422c0a232c9c6f0eff0eb46b699e35068bdb3d82c280"
+  },
+  {
+    "book": "invented-division-v1/weak",
+    "page": 1,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "f1b39862293e5dee0594f8c91129f875ca550ead63e21697358ca224dee2cd34",
+    "imageSha256": "ff0102edd293a98180ac2f3f67f0822318ab386efcbdd0d27af4b2dcdb61b486"
+  },
+  {
+    "book": "invented-division-v1/weak",
+    "page": 2,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "4ee6ce597013a72d47d31eafcb54a0fd46ca19b804ed2cbdea6b9498114a971c",
+    "imageSha256": "328e5ec8015ac25d8a3aa2c60d81380beaf8e5bc493763e38ccd30afb42b30b5"
+  },
+  {
+    "book": "invented-division-v1/weak",
+    "page": 3,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "ffc7e4bfe3780b80b88312f82cc04ed62bac90f51b184713103da0603e7fa5d0",
+    "imageSha256": "b4c4cfa2a21900b18782bbaa40118d69c9245e3a6da5919c2d93d0311f33a337"
+  },
+  {
+    "book": "invented-division-v1/weak",
+    "page": 4,
+    "approver": "cedric",
+    "reason": "Approved workbook type roles (D-351, UNI-303): one set of fonts, weights and sizes for every level. Savar approved for both founders, 2026-12-06.",
+    "modelSha256": "171d6b4e189673c2f0c3fafe20e34513809be2e1133e4edb154cdea7fed354b2",
+    "imageSha256": "01e5c0a8538bcfc9d9119f64e23b2e8745027caf1705e80092eed9700d4f3981"
+  }
+]

@@ -1,6 +1,7 @@
-// Puts the content of a sheet into the rectangles of its templates. It decides no position of its own.
+// Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
 import type { SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { qrSquares } from "./qr";
 import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
@@ -24,12 +25,10 @@ export type PagesResult = { ok: true; pages: PageModel[] } | { ok: false; proble
 
 const SIDES: readonly Side[] = ["front", "back"];
 const BLACK = "black";
-const REGULAR = 400;
-const { mark: { line: MARK_LINE }, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER } = PRINT_RULES.frame;
-const LABEL = PRINT_RULES.label;
+const { mark: { line: MARK_LINE } } = PRINT_RULES.frame;
 
-const text = (rect: Rect, value: string, size: number, weight: number, align: "left" | "center" | "right"): Ink =>
-  ({ kind: "text", rect, color: BLACK, text: value, size, weight, align });
+/** A text in its role: the role gives its font, size and ink. */
+const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "center" | "right"): Ink => ({ kind: "text", rect, role, text: value, align });
 const fill = (rect: Rect): Ink => ({ kind: "fill", rect, color: BLACK });
 
 /** An L-shaped scan mark: its corner is the corner of the rectangle that is nearest the corner of the paper. */
@@ -43,8 +42,13 @@ function markInk(rect: Rect, corner: keyof PageFrame["marks"]): Ink[] {
 }
 
 /** The digits of one line, from the ones on the right. */
-const digitsInk = (cells: readonly Rect[], digits: string): Ink[] =>
-  [...digits].map((digit, i) => text(cells[cells.length - digits.length + i], digit, 22, REGULAR, "center"));
+function digitsInk(cells: readonly Rect[], digits: string): Ink[] {
+  const ones = cells[cells.length - 1];
+  const center = ones.x + ones.w / 2;
+  return [...digits].map((digit, i) => text({
+    ...ones, x: center - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
+  }, digit, ROLE.stack, "center"));
+}
 
 /** The parts of a question that decide its rectangles. */
 export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer"> & Partial<Pick<BookItem, "shape" | "question">>;
@@ -63,7 +67,7 @@ function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: L
   return [
     make("question", place.question, [
       ...digitsInk(place.topCells, face.top),
-      text(signCell, face.sign, 22, REGULAR, "center"),
+      text(signCell, face.sign, ROLE.stack, "center"),
       ...digitsInk(place.bottomCells, face.bottom),
       fill(place.rule),
     ]),
@@ -73,7 +77,7 @@ function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: L
 }
 
 /** The texts of tokens, and the areas of their blanks. */
-function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonly FaceToken[], size: number, mathRoom?: Rect): { ink: Ink[]; areas: Region[] } {
+function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonly FaceToken[], mathRoom?: Rect): { ink: Ink[]; areas: Region[] } {
   const ink: Ink[] = [];
   const areas: Region[] = [];
   tokens.forEach((token, i) => {
@@ -82,11 +86,8 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
       if (area) areas.push(...areaRegions(make, area, token.blank));
     } else if (rect) {
       ink.push("notation" in token
-        ? {
-          kind: "math", rect: mathRoom ? { ...rect, y: mathRoom.y, h: mathRoom.h } : rect,
-          color: BLACK, notation: token.notation, size: mathRoom ? PRINT_RULES.equationNotationSize : size, align,
-        }
-        : text(rect, token.text, size, REGULAR, align));
+        ? { kind: "math", rect: mathRoom ? { ...rect, y: mathRoom.y, h: mathRoom.h } : rect, role: ROLE.tokens, notation: token.notation, align }
+        : text(rect, token.text, tokenRole(token.text), align));
     }
   });
   return { ink, areas };
@@ -97,7 +98,7 @@ function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }
   // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
   const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
-  const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, place.textSize, mathRoom);
+  const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, mathRoom);
   const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
   return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
 }
@@ -105,15 +106,13 @@ function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }
 /** The texts above, then the bracket, so that the ink is in the order of the face. */
 function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "bracket") throw new Error("a bracket has two numbers");
-  const { ink, areas } = tokenInk(make, place.above, face.above, 18);
-  // Keep divisor and dividend on one baseline. Two-digit divisors need more room in the same box.
-  const digitSize = Number(face.outside) > 10 ? 20 : 22;
+  const { ink, areas } = tokenInk(make, place.above, face.above);
   return [
     make("question", place.question, [
       ...ink,
-      text(place.outside, face.outside, digitSize, REGULAR, "right"),
-      text(place.sign, BRACKET_SIGN, 30, REGULAR, "center"),
-      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, digitSize, REGULAR, "center")),
+      text(place.outside, face.outside, ROLE.bracketNumber, "right"),
+      text(place.sign, BRACKET_SIGN, ROLE.bracketSign, "center"),
+      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, ROLE.bracketNumber, "center")),
       fill(place.line),
     ]),
     ...areas,
@@ -128,8 +127,8 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
   return [
     make("question", place.question, [
       ...(place.rule ? [fill(place.rule)] : []),
-      text(place.prompt, face.prompt, place.promptSize, REGULAR, "left"),
-      ...rows.map(({ row, label }) => text(label, row.label, place.labelSize, REGULAR, "right")),
+      text(place.prompt, face.prompt, ROLE.fieldsPrompt, "left"),
+      ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "right")),
     ]),
     ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
   ];
@@ -149,7 +148,7 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   const width = frame.w / parts.length;
   const bars = parts.flatMap((part, i): Ink[] => {
     const bar = { ...frame, x: frame.x + i * width, w: width };
-    return [outline(bar, FIGURE.outline), text({ x: bar.x + FIGURE.inset, y: bar.y + (bar.h - PRINT_RULES.textHeight) / 2, w: width - 2 * FIGURE.inset, h: PRINT_RULES.textHeight }, part, place.textSize, REGULAR, "center")];
+    return [outline(bar, FIGURE.outline), text({ x: bar.x + FIGURE.inset, y: bar.y + (bar.h - PRINT_RULES.textHeight) / 2, w: width - 2 * FIGURE.inset, h: PRINT_RULES.textHeight }, part, ROLE.figure, "center")];
   });
   const line = PRINT_RULES.line.height;
   return [
@@ -158,22 +157,20 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
       fill({ ...bracket, w: line }),
       fill({ ...bracket, x: bracket.x + bracket.w - line, w: line }),
       fill({ ...bracket, y: bracket.y + bracket.h - line, h: line }),
-      text(place.totalLabel, totalLabel, place.textSize, REGULAR, "center"),
-      text(place.prompt, face.prompt, place.textSize, REGULAR, "right"),
+      text(place.totalLabel, totalLabel, ROLE.figure, "center"),
+      text(place.prompt, face.prompt, ROLE.figure, "right"),
     ]),
     ...areaRegions(make, place, face.blank),
   ];
 }
-
-const STORY = PRINT_RULES.story;
 
 /** The flow text of a word problem and the unit beneath the reach of its answer area; the work area below the text is empty. */
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [
     make("question", place.question, [
-      { kind: "flow", rect: place.flow, color: BLACK, tokens: face.tokens, size: STORY.flow.size, weight: STORY.flow.weight, leading: STORY.flow.leading },
-      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, STORY.unit.size, STORY.unit.weight, "left")]),
+      { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens },
+      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, ROLE.unit, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
     make("work", place.work),
@@ -198,7 +195,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
     make("slot", place.slot),
-    make("label", place.label, [text(place.label, String(number), LABEL.size, LABEL.weight, "left")]),
+    make("label", place.label, [text(place.label, String(number), ROLE.number, "left")]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
@@ -208,8 +205,8 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
 function timeLogOf(frame: PageFrame, id: string): { region: Region; capture: Capture } | string {
   const place = frame.timeLog;
   if (!place) return "the template has no place for a time log on this side";
-  const { label, box } = PRINT_RULES.timeLog;
-  const ink = place.fields.flatMap((field): Ink[] => [text(field.labelRect, field.label, label.size, label.weight, "right"), { kind: "outline", rect: field.box, color: BLACK, width: box.outline }]);
+  const { box } = PRINT_RULES.timeLog;
+  const ink = place.fields.flatMap((field): Ink[] => [text(field.labelRect, field.label, ROLE.timeLog, "right"), { kind: "outline", rect: field.box, color: BLACK, width: box.outline }]);
   return {
     region: { id, role: "capture", rect: place.rect, item: null, part: null, ink },
     capture: timeLogCapture(place, id),
@@ -223,7 +220,7 @@ export function exampleInk(rect: Rect): Ink[] {
   const { inset, label } = EXAMPLE;
   return [
     outline(rect, EXAMPLE.outline),
-    text({ x: rect.x + inset, y: rect.y + inset, w: rect.w - 2 * inset, h: label.h }, label.text, label.size, label.weight, "left"),
+    text({ x: rect.x + inset, y: rect.y + inset, w: rect.w - 2 * inset, h: label.h }, label.text, ROLE.exampleLabel, "left"),
   ];
 }
 
@@ -255,12 +252,12 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
     regions: [
       ...(["tl", "tr", "br", "bl"] as const).map((corner) => region(`mark-${corner}`, "scan-mark", marks[corner], markInk(marks[corner], corner))),
-      region("heading", "heading", heading, [text(heading, `${sheet.topic.code} · ${sheet.topic.title}`, HEADING.size, HEADING.weight, "left")]),
-      region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, INSTRUCTION.size, INSTRUCTION.weight, "left")]),
+      region("heading", "heading", heading, [text(heading, `${sheet.topic.code} · ${sheet.topic.title}`, ROLE.heading, "left")]),
+      region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
       ...(example ? [region("example", "example", example, exampleInk(example))] : []),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
-      region("footer", "footer", footer, [text(footer, `Level ${levelName} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`, FOOTER.size, FOOTER.weight, side === "front" ? "left" : "right")]),
+      region("footer", "footer", footer, [text(footer, `Level ${levelName} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`, ROLE.footer, side === "front" ? "left" : "right")]),
       region("qr", "qr", frame.qr, squares),
       ...(timeLog ? [timeLog.region] : []),
     ],

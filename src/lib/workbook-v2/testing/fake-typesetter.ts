@@ -1,5 +1,6 @@
 // What a typesetter reports that draws exactly the model, for tests that need no Typst. Each text is a bar of one size.
 import type { DrawnText, Ink, PageModel, Position, Rect } from "../contract";
+import { roleStyle } from "../type-roles";
 import { notationText } from "../notation";
 
 /** The width and the height of each bar. */
@@ -10,7 +11,7 @@ const NATURAL = { w: BAR, capitals: BAR, above: BAR, below: 0 };
 type Line = Omit<DrawnText, "sheet">;
 
 /** Fixed-size glyphs and a stroke for the simple fractions used by the full-book fixture. */
-export function fractionDrawing({ notation, rect, align, size }: Extract<Ink, { kind: "math" }>) {
+export function fractionDrawing({ notation, rect, align, role }: Extract<Ink, { kind: "math" }>) {
   if (notation.kind !== "mixed" && !(notation.kind === "frac" && notation.form === "stacked")) return null;
   const { num, den } = notation;
   if (num.kind !== "num" || den.kind !== "num") return null;
@@ -26,7 +27,7 @@ export function fractionDrawing({ notation, rect, align, size }: Extract<Ink, { 
   const glyphs = [...glyphsOf(whole, x, y + 3), ...part(num.text, y - 3), ...part(den.text, y + 10)];
   const bar = { x: x + fractionOffset, y, w: fractionWidth, stroke: 0.65 };
   const report: Line = {
-    x: rect.x, y: rect.y, text: notationText(notation), notation, size, weight: 400,
+    x: rect.x, y: rect.y, text: notationText(notation), notation, font: "STIX Two Math", size: roleStyle(role).size, weight: 400, tracking: 0,
     start: { x, y }, end: { x: x + w, y }, natural: { w, capitals: 0, above: 11, below: 11 }, flow: null,
   };
   return { glyphs, bar, report };
@@ -35,8 +36,9 @@ export function fractionDrawing({ notation, rect, align, size }: Extract<Ink, { 
 /** The lines of an ink: one for a text, and one for each piece of a flow. */
 export function linesOf(ink: Ink): Line[] {
   if (ink.kind !== "text" && ink.kind !== "flow") return [];
-  const { rect, size, weight } = ink;
-  const line = (text: string, x: number, y: number, corner: { x: number; y: number }): Line => ({ ...corner, text, size, weight, start: { x, y }, end: { x: x + BAR, y }, natural: { ...NATURAL }, flow: ink.kind === "flow" ? { space: GAP, rise: BAR, fall: 0 } : null });
+  const { rect } = ink;
+  const { family: font, size, weight, leading, tracking } = roleStyle(ink.role);
+  const line = (text: string, x: number, y: number, corner: { x: number; y: number }): Line => ({ ...corner, text, font, size, weight, tracking, start: { x, y }, end: { x: x + BAR, y }, natural: { ...NATURAL }, flow: ink.kind === "flow" ? { space: GAP, rise: BAR, fall: 0 } : null });
   if (ink.kind === "text") {
     const x = { left: rect.x, center: rect.x + (rect.w - BAR) / 2, right: rect.x + rect.w - BAR }[ink.align];
     return [line(ink.text, x, rect.y + (rect.h + BAR) / 2, { x: rect.x, y: rect.y })];
@@ -44,7 +46,7 @@ export function linesOf(ink: Ink): Line[] {
   const at = { x: rect.x, y: rect.y + BAR };
   return ink.tokens.flatMap(({ pieces }) => pieces.map((piece, i) => {
     if (i === 0 && at.x > rect.x) at.x += GAP;
-    if (at.x + BAR > rect.x + rect.w) Object.assign(at, { x: rect.x, y: at.y + BAR + ink.leading });
+    if (at.x + BAR > rect.x + rect.w) Object.assign(at, { x: rect.x, y: at.y + BAR + leading });
     const one = line(piece, at.x, at.y, { x: at.x, y: at.y - BAR });
     at.x += BAR;
     return one;

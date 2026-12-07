@@ -14,6 +14,10 @@ import { fillNotation, NAMED_FUNCTIONS, NOTATION_LIMITS, notationText, readNotat
 import type { Renderer } from "./renderer";
 import { EVERY_NOTATION, framePage, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
 import { quickRenderer, skipTypstTests } from "./testing/typst";
+import type { TypeRoleName } from "./type-roles";
+
+/** The smallest role of the type table with no tracking, a role of the size of a line of text, and the largest one that notation takes. */
+const SMALL_TO_LARGE: readonly TypeRoleName[] = ["time-log", "instruction", "example-maths"];
 
 const read = (raw: unknown) => readNotation(JSON.parse(JSON.stringify(raw)));
 const num = (text: string) => ({ kind: "num", text }) as const;
@@ -299,9 +303,9 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
       "a limit of a tall group": { kind: "limit", variable: v("n"), to: num("100"), body: { kind: "group", body: stacked(row(num("1"), s("+"), v("n")), v("n")) } },
     };
   };
-  const pagesOf = (notations: readonly Notation[], size?: number): PageModel[] => {
+  const pagesOf = (notations: readonly Notation[], role?: TypeRoleName): PageModel[] => {
     const frame = framePage();
-    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, size)] }));
+    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] }));
   };
 
   it("draws every sign, letter and function, tall brackets and nested nodes with the characters of their nodes in the PDF", async () => {
@@ -408,13 +412,13 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(changed(3, (ink) => (ink === bar(3) && ink.kind === "line" ? { ...ink, width: 0.001 } : ink))).toEqual(['Page 381: the PDF draws the notation "12⁄34" with the bar of the fraction "12⁄34" too thin.']);
   });
 
-  it.each([6.6, 12, 18])("finds every sign inside the box round its ink and on its side of each bar at %s points", async (size) => {
+  it.each(SMALL_TO_LARGE)("finds every sign inside the box round its ink and on its side of each bar in the role %s", async (role) => {
     // The ink of −, ⋅ and = starts above their baseline, so the box of 1⁄− ends 4 points above the baseline of the −, and
     // the baseline of the − of 1⁄− above another bar is below the paint of that bar: (1⁄−)⁄1.
     const sign = (s: (typeof SIGNS)[number]): Notation => ({ kind: "sign", sign: s });
     const notations = SIGNS.flatMap((s) => [stacked(num("1"), sign(s)), stacked(sign(s), num("1")), ...[stacked(num("1"), sign(s)), stacked(sign(s), num("1"))].flatMap((inner): Notation[] => [stacked(inner, num("1")), stacked(num("1"), inner), { kind: "root", radicand: inner, index: null }, { kind: "root", radicand: inner, index: num("3") }])]);
     expect(notations.filter((n) => !read(n).ok)).toEqual([]);
-    const pages = pagesOf(notations, size);
+    const pages = pagesOf(notations, role);
     const { pdf, texts } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);
     expect([...placed.problems, ...checkFit(placed)]).toEqual([]);
@@ -505,9 +509,9 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
   });
 
   it("puts a line of a story that holds only notation where a line of its text goes", async () => {
-    // In a story 60 points wide, x^2 and "notebooks" go on two lines: the first line holds only notation.
+    // In a story 70 points wide, x^2 and "notebooks" go on two lines: the first line holds only notation.
     const page = framePage();
-    const narrow: PageModel = { ...page, regions: [...page.regions, storySlot(page, "slot-story", { ...STORY_RECT, w: 60 }, [notationToken({ kind: "power", base: x, exponent: num("2") }), wordToken("notebooks")])] };
+    const narrow: PageModel = { ...page, regions: [...page.regions, storySlot(page, "slot-story", { ...STORY_RECT, w: 70 }, [notationToken({ kind: "power", base: x, exponent: num("2") }), wordToken("notebooks")])] };
     const { pdf, texts } = await renderer.render([narrow]);
     const placed = placeTexts([narrow], texts);
     const [power, word] = placed.flows[0].pieces.map((piece) => piece.drawn.start.y);
@@ -527,13 +531,13 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(checkPdf([narrow], placed, pdf)).toEqual([]);
   });
 
-  it.each([6.6, 12, 18])("checks notation at the start, in the middle and at the end of the lines of a story 20 to 120 points wide at %s points", async (size) => {
+  it.each(SMALL_TO_LARGE)("checks notation at the start, in the middle and at the end of the lines of a story 20 to 120 points wide in the role %s", async (role) => {
     const power = notationToken({ kind: "power", base: x, exponent: num("2") });
     const sum = notationToken({ kind: "row", items: [{ kind: "frac", form: "inline", num: num("3"), den: num("4") }, { kind: "sign", sign: "+" }, { kind: "var", name: "y" }] });
     const orders = [power, sum].flatMap((n) => [[n, ...words("is a sum")], [...words("Find"), n, ...words("now")], [...words("Find the"), n]]);
     const frame = framePage();
     const widths = Array.from({ length: 51 }, (_, i) => 20 + 2 * i);
-    const pages: PageModel[] = widths.flatMap((w) => orders.map((tokens, i) => ({ ...frame, id: `${frame.id}-${w}-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 110, y: 300, w, h: 240 }, tokens, size)] })));
+    const pages: PageModel[] = widths.flatMap((w) => orders.map((tokens, i) => ({ ...frame, id: `${frame.id}-${w}-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 110, y: 300, w, h: 240 }, tokens, role)] })));
     const { pdf, texts } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);
     const read = readPdf(pdf);
@@ -563,20 +567,20 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     ["a root whose index is a power of a function in brackets", { kind: "root", index: { kind: "group", body: { kind: "power", base: { kind: "apply", name: "sin", args: [x] }, exponent: x } }, radicand: x }],
     ["a root whose index is a sign, in a fraction", stacked({ kind: "root", index: { kind: "sign", sign: "−" }, radicand: { kind: "var", name: "g" } }, num("2"))],
     ["a root whose index is a fraction over a sign, over a number", { kind: "root", index: stacked(stacked(x, { kind: "sign", sign: "−" }), num("8")), radicand: x }],
-  ])("passes every check for %s in a 12-point slot", async (_name, notation) => {
-    const pages = pagesOf([notation], 12);
+  ])("passes every check for %s in a slot of the 12-point role \"instruction\"", async (_name, notation) => {
+    const pages = pagesOf([notation], "instruction");
     const { pdf, texts, images } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);
     expect([...placed.problems, ...checkFit(placed), ...checkImages(pages, images), ...checkPdf(pages, placed, pdf)]).toEqual([]);
   });
 
   // Typst set each of these notations, so the PDF check must take every one that fits its place and inks nothing else.
-  it.each([6.6, 12, 18])("passes the PDF check for random nested notation that fits, in a slot and in a story, at %s points", async (size) => {
+  it.each(SMALL_TO_LARGE)("passes the PDF check for random nested notation that fits, in a slot and in a story, in the role %s", async (role) => {
     const notations = fc.sample(nested(3), { numRuns: 150, seed: 7 }).filter((n) => read(n).ok);
     const frame = framePage();
     const pages = notations.flatMap((n, i): PageModel[] => [
-      { ...frame, id: `${frame.id}-slot-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, size)] },
-      { ...frame, id: `${frame.id}-story-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 60, y: 150, w: 500, h: 300 }, [wordToken("Find"), notationToken(n), wordToken("now.")], size)] },
+      { ...frame, id: `${frame.id}-slot-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] },
+      { ...frame, id: `${frame.id}-story-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 60, y: 150, w: 500, h: 300 }, [wordToken("Find"), notationToken(n), wordToken("now.")], role)] },
     ]);
     const { pdf, texts, images } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);

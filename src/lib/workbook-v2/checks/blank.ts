@@ -10,7 +10,7 @@ const SCALE = IMAGE_PIXELS_PER_INCH / 72;
 const INK = 245;
 const WHITE = 255;
 /** The middle of a letter can come out this much lighter than its colour. */
-const GREY_ROOM = 2;
+export const GREY_ROOM = 2;
 /** An edge in whole pixels is a sum of decimals, so it can differ in the last digits. */
 const ROUNDING = 1e-6;
 
@@ -33,7 +33,7 @@ export interface Stray { place: string; slot: string; x: number; y: number }
 /** The last part of the id of a rectangle: its name on its page, such as "answer-3". */
 export const tailOf = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 
-const inkRects = (ink: Ink): Rect[] => (ink.kind === "outline" ? outlineLines(ink.rect, ink.width) : [ink.rect]);
+export const inkRects = (ink: Ink): Rect[] => (ink.kind === "outline" ? outlineLines(ink.rect, ink.width) : [ink.rect]);
 
 interface Zone { name: string; slot: string; rect: Rect; region: Region | null }
 
@@ -161,11 +161,14 @@ export function inkOutside(image: PageImage, rect: Rect): { x: number; y: number
 
 /**
  * The first area of a grey that is not near one in the list: three by three pixels of one value. The soft edge of black ink is never
- * that large, because an edge that is three pixels deep has black or white in its middle.
+ * that large, because an edge that is three pixels deep has black or white in its middle. `areas` holds, for a grey that a
+ * text may print in, the pixels where it may: one byte a pixel, 1 inside a text of that grey.
  */
-export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[]): { x: number; y: number; grey: number } | null {
+export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[], areas: ReadonlyMap<number, Uint8Array> = new Map()): { x: number; y: number; grey: number } | null {
   const isGood = new Uint8Array(256);
   for (const grey of greys) isGood.fill(1, Math.max(0, grey - GREY_ROOM), grey + GREY_ROOM + 1);
+  const areaOf: (Uint8Array | undefined)[] = [];
+  for (const [grey, area] of areas) for (let near = Math.max(0, grey - GREY_ROOM); near <= Math.min(WHITE, grey + GREY_ROOM); near++) areaOf[near] = area;
   const low = given.byteOffset === 0 ? given : given.slice();
   const last = (height - 2) * width;
   for (let at = nextOff(low, 0); at >= 0 && at < last; at = low[at + 1] === WHITE ? nextOff(low, at + 2) : at + 1) {
@@ -173,7 +176,7 @@ export function flatGrey({ width, height, low: given }: PageImage, greys: readon
     if (isGood[grey] || low[at + 1] !== grey || low[at + 2] !== grey || at % width > width - 3) continue;
     let flat = true;
     for (const row of [at + width, at + 2 * width]) flat &&= low[row] === grey && low[row + 1] === grey && low[row + 2] === grey;
-    if (flat) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
+    if (flat && areaOf[grey]?.[at] !== 1) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
   }
   return null;
 }

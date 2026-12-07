@@ -1,12 +1,13 @@
 // The contract of the workbook engine: types and print facts only. The engine fills it, and later the scan code reads
-// it, so it imports only the notation types, which import nothing. All lengths are points (72 to the inch) from the top
-// left corner of the page.
+// it, so it imports only the notation types and the names of the type roles, from modules that import nothing. All
+// lengths are points (72 to the inch) from the top left corner of the page.
 import { notationText, type Notation } from "./notation";
+import type { TypeRoleName } from "./type-roles";
 
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s27";
+export const ENGINE_VERSION = "2.0.0-s28";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -202,14 +203,18 @@ export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
 export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 
-/** What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top. Each rectangle is on the page, not inside its region. */
+/**
+ * What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top.
+ * A text has its font, size, line height and ink from its role in the type table (type-roles.ts), and from nothing else.
+ * Fills and outlines have a colour of the page model (INK_GREYS: black, or the grey of a graph). Each rectangle is on the page, not inside its region.
+ */
 export type Ink =
   | { kind: "fill"; rect: Rect; color: string }
   | { kind: "outline"; rect: Rect; color: string; width: number }
-  | { kind: "text"; rect: Rect; color: string; text: string; size: number; weight: number; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number }
-  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle. */
-  | { kind: "math"; rect: Rect; color: string; notation: Notation; size: number; align: "left" | "center" | "right" };
+  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
+  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[] }
+  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle, in the size and ink of its role. */
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -263,8 +268,12 @@ export interface DrawnText {
   x: number;
   y: number;
   text: string;
+  /** The family of its font, as the typesetter names it, its size and its weight. */
+  font: string;
   size: number;
   weight: number;
+  /** The tracking that the typesetter applied, in points. */
+  tracking: number;
   /** Where the text starts and ends, on the line that its letters stand on. */
   start: { x: number; y: number };
   end: { x: number; y: number };
@@ -300,10 +309,6 @@ export const PRINT_RULES = {
   /** The place of one digit of a stack or inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
   textHeight: 28,
-  /** Display notation uses its natural Typst height at this size, within the equation's row. */
-  equationNotationSize: 16,
-  /** The smallest and the largest size of a text of a question. */
-  questionSize: { min: 16, max: 30 },
   /** A line of a question, and its distance to the digits that it belongs to. */
   line: { height: 1.2, gap: 2 },
   /** The most space between the texts of an equation and the reach of the area after them. */
@@ -314,17 +319,17 @@ export const PRINT_RULES = {
   frame: {
     gap: 8,
     mark: { size: 13.5, line: 2 },
-    heading: { h: 20, size: 15, weight: 600 },
-    instruction: { top: 26, h: 18, size: 12, weight: 400 },
-    footer: { h: 16, size: 11, weight: 400 },
+    heading: { h: 20 },
+    instruction: { top: 26, h: 18 },
+    footer: { h: 16 },
   },
   /** The number of a question, at the left end of its slot. The one of a stack has the width of a digit place. */
-  label: { w: 20, size: 11, weight: 600 },
+  label: { w: 20 },
   /**
    * A bar model: the frame of its bars, their height, the room between a bar and its text, and their outline; below them
    * the bracket of the total (a line with a tick at each end, `gap` below the bars), and the width of the label of the total.
    */
-  figure: { width: 288, bar: 36, inset: 4, outline: 1, tick: 10, gap: 4, totalLabel: 40, size: 18 },
+  figure: { width: 288, bar: 36, inset: 4, outline: 1, tick: 10, gap: 4, totalLabel: 40 },
   /**
    * The time log on the first page of a day: a band above the footer, beside the QR code, from the left end of the footer.
    * Each field is a label, `labelGap`, and a box with `reach` of clear space round it; `gap` is the room between the fields.
@@ -334,13 +339,13 @@ export const PRINT_RULES = {
    * stands at the left of the first line in a box of `label` points; the unit stands right of the reach of the answer
    * area, in the middle of its height; the work area starts `gap` below the text.
    */
-  story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, answerOffset: 267.2, unit: { top: 146, size: 16, weight: 400 }, gap: 6 },
-  timeLog: { top: 700, h: 36, label: { w: 40, size: 11, weight: 600 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
+  story: { top: 8, flow: { h: 68 }, label: 15, answerOffset: 267.2, unit: { top: 146 }, gap: 6 },
+  timeLog: { top: 700, h: 36, label: { w: 40 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
   /**
    * The panel of a worked example: as high as a row of stacks, across the live width, above the questions of its side. Its
    * label stands `inset` inside its top left corner. The look is a stand-in until the page design is chosen.
    */
-  example: { h: 140, inset: 6, label: { text: "Solution", h: 18, size: 12, weight: 600 }, outline: 0.75 },
+  example: { h: 140, inset: 6, label: { text: "Solution", h: 18 }, outline: 0.75 },
   maxAnswerColumns: 2,
   maxInstructionCharacters: 60,
   maxTitleCharacters: 44,

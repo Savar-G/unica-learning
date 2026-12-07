@@ -28,6 +28,7 @@ import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
 // A hook between the layout and the checks: the layout of the engine makes no wrong page, and one must still stop a book.
@@ -184,7 +185,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s27", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s28", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -461,7 +462,7 @@ describe("a build stops, draws nothing and says why", () => {
 
   it.each<[string, Change, RegExp]>([
     ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20 · Multiplying 2 digits by 1 digit" of "heading" is 500 points wide and its place is 443\.$/m],
-    ["a digit in another place", (o) => { for (const at of [o.texts[6].start, o.texts[6].end]) at.x -= 24; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
+    ["a digit in another place", (o) => { for (const at of [o.texts[6].start, o.texts[6].end]) at.x -= STACK_DIGIT_PITCH; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
     ["a PDF of other pages", (o, pages) => put(o, "pdf", pagesPdf([...pages].reverse())), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the PDF draws/m],
     ["a PDF that cannot be read", (o) => put(o, "pdf", new TextEncoder().encode("%PDF-1.7")), /^Layout check, sheet "none", page none, slot "none": The PDF cannot be read\.$/m],
   ])("a typesetter that gives %s", async (_name, change, problem) => {

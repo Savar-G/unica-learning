@@ -236,7 +236,7 @@ describe("an answer of a quantity, with its unit", () => {
 });
 
 describe("the printed rows", () => {
-  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, color: "black", text: value, size: 22, weight: 400, align: "center" });
+  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, role: "column-maths", text: value, align: "center" });
   it("are read from top to bottom and from left to right, whatever the order of the ink", () => {
     const ink = [text("2", 24, 0), text("4", 48, 0), text("×", 24, 28), text("3", 48, 28)];
     fc.assert(fc.property(fc.shuffledSubarray(ink, { minLength: 4 }), (shuffled) => {

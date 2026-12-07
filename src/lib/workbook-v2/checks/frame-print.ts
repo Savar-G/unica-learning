@@ -1,13 +1,14 @@
 // What the frame of a page must print: the lines of each scan mark, the heading, the instruction, the footer and the number
-// of each question, at its place, in its size and weight. The places follow from the paper, the print rules, the QR code
+// of each question, at its place, in its role of the type table. The places follow from the paper, the print rules, the QR code
 // and the print of the question (face-print.ts), never from a template. The words are for the rules of the page.
 import { CAPTURE_KINDS, PRINT_RULES, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { PRINTED_ROLES as ROLE, type TypeRoleName } from "../type-roles";
 import { faceTokens, type Area } from "./face-print";
 import { bottom, near, right } from "./rects";
 
 const { frame: { gap: GAP, mark: MARK, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE } = PRINT_RULES;
 
-type Style = Pick<Extract<Ink, { kind: "text" }>, "size" | "weight" | "align">;
+type Style = Pick<Extract<Ink, { kind: "text" }>, "role" | "align">;
 /** One part of the frame. A line has no style, and an outline is a line round its rectangle with this width. */
 interface Print { rect: Rect; style: Style | null; outline?: number; text?: string }
 /** A rectangle of the frame with all that it prints. */
@@ -20,7 +21,7 @@ const at = ({ x, y, w, h }: Rect) => `(${round(x)}, ${round(y)}, ${round(w)} by 
 
 function isPrint({ rect, style, outline, text }: Print, ink: Ink): boolean {
   const isLine = outline === undefined ? ink.kind === "fill" : ink.kind === "outline" && near(ink.width, outline);
-  const isKind = style === null ? isLine : ink.kind === "text" && ink.size === style.size && ink.weight === style.weight && ink.align === style.align && (text === undefined || ink.text === text);
+  const isKind = style === null ? isLine : ink.kind === "text" && ink.role === style.role && ink.align === style.align && (text === undefined || ink.text === text);
   return isKind && same(ink.rect, rect);
 }
 
@@ -34,13 +35,13 @@ function regionProblems(region: Region, { name, rect, prints }: Wanted): string[
   });
   return [
     ...(same(region.rect, rect) ? [] : [`${name} is at ${at(region.rect)} and must be at ${at(rect)}`]),
-    ...missing.map((p) => `${name} must print ${p.style !== null ? `a text of ${p.style.size} points and weight ${p.style.weight} at the ${p.style.align}` : p.outline === undefined ? "a line" : "an outline"} in ${at(p.rect)}${p.text === undefined ? "" : ` saying "${p.text}"`}`),
+    ...missing.map((p) => `${name} must print ${p.style !== null ? `a text in the role "${p.style.role}" at the ${p.style.align}` : p.outline === undefined ? "a line" : "an outline"} in ${at(p.rect)}${p.text === undefined ? "" : ` saying "${p.text}"`}`),
     ...left.map((ink) => `${name} prints ${ink.kind === "text" ? `"${ink.text}"` : ink.kind === "flow" ? "flow text" : ink.kind === "outline" ? "an outline" : "a line"} that it does not have there`),
   ];
 }
 
 /** A text that fills its rectangle. */
-const textIn = (name: string, rect: Rect, size: number, weight: number, align: Style["align"]): Wanted => ({ name, rect, prints: [{ rect, style: { size, weight, align } }] });
+const textIn = (name: string, rect: Rect, role: TypeRoleName, align: Style["align"]): Wanted => ({ name, rect, prints: [{ rect, style: { role, align } }] });
 
 /** An L with its corner at the corner of the paper that it marks. */
 function markAt(corner: string, live: Rect): Wanted {
@@ -59,12 +60,12 @@ export function framePrintProblems(page: PageModel, live: Rect): string[] {
   const beside = MARK.size + GAP;
   const [left, end] = [live.x + beside, right(live) - beside];
   const wanted: [Region | undefined, Wanted | null][] = ["tl", "tr", "br", "bl"].map((corner) => [find("scan-mark", `mark-${corner}`), markAt(corner, live)]);
-  wanted.push([find("heading"), textIn("the heading", { x: left, y: live.y, w: end - left, h: HEADING.h }, HEADING.size, HEADING.weight, "left")]);
-  wanted.push([find("instruction"), textIn("the instruction", { x: live.x, y: live.y + INSTRUCTION.top, w: live.w, h: INSTRUCTION.h }, INSTRUCTION.size, INSTRUCTION.weight, "left")]);
+  wanted.push([find("heading"), textIn("the heading", { x: left, y: live.y, w: end - left, h: HEADING.h }, ROLE.heading, "left")]);
+  wanted.push([find("instruction"), textIn("the instruction", { x: live.x, y: live.y + INSTRUCTION.top, w: live.w, h: INSTRUCTION.h }, ROLE.instruction, "left")]);
   // The footer stands between the QR code and the scan mark of the other corner.
   const qr = find("qr");
   const [from, to] = page.side === "front" ? [left, (qr?.rect.x ?? 0) - GAP] : [qr ? right(qr.rect) + GAP : 0, end];
-  wanted.push([find("footer"), qr ? textIn("the footer", { x: from, y: bottom(live) - FOOTER.h, w: to - from, h: FOOTER.h }, FOOTER.size, FOOTER.weight, page.side === "front" ? "left" : "right") : null]);
+  wanted.push([find("footer"), qr ? textIn("the footer", { x: from, y: bottom(live) - FOOTER.h, w: to - from, h: FOOTER.h }, ROLE.footer, page.side === "front" ? "left" : "right") : null]);
   return wanted.flatMap(([region, print]) => (region && print ? regionProblems(region, print) : []));
 }
 
@@ -91,7 +92,7 @@ export function labelProblems(face: Face, label: Region, slot: Region, question:
   if (y === null) return [];
   const h = face.kind === "column" || face.kind === "bracket" ? CELL.h : face.kind === "story" ? PRINT_RULES.story.label : TEXT_HEIGHT;
   const rect = { x: slot.rect.x, y, w: face.kind === "column" ? CELL.w : LABEL.w, h };
-  return regionProblems(label, textIn("its label", rect, LABEL.size, LABEL.weight, "left"));
+  return regionProblems(label, textIn("its label", rect, ROLE.number, "left"));
 }
 
 const TIME_LOG = PRINT_RULES.timeLog;
@@ -129,7 +130,7 @@ export function timeLogProblems(page: PageModel, live: Rect): string[] {
       const field = capture.fields[i];
       if (field && !same(field.rect, box)) tell(`has the box "${name}" at ${show(field.rect)} and it must be at ${show(box)}`);
       if (field && !same(field.reach, around)) tell(`has the clear space of "${name}" at ${show(field.reach)} and it must be at ${show(around)}`);
-      prints.push({ rect: { x, y: box.y, w: TIME_LOG.label.w, h: TIME_LOG.box.h }, style: { size: TIME_LOG.label.size, weight: TIME_LOG.label.weight, align: "right" }, text: TIME_LOG.labels[i] });
+      prints.push({ rect: { x, y: box.y, w: TIME_LOG.label.w, h: TIME_LOG.box.h }, style: { role: ROLE.timeLog, align: "right" }, text: TIME_LOG.labels[i] });
       prints.push({ rect: box, style: null, outline: TIME_LOG.box.outline });
     });
     const region = regions.find((r) => r.id === capture.id);

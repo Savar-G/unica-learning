@@ -3,6 +3,7 @@
 // that nothing in the printed file is passed over.
 import { inflateSync } from "node:zlib";
 import type { Rect } from "../contract";
+import { TYPE_ROLES } from "../type-roles";
 
 /** The font that draws notation. */
 export const MATH_FONT = "STIXTwoMath";
@@ -236,10 +237,19 @@ const BETWEEN = new Set(["q", "Q", "cm", "cs", "CS", "scn", "SCN", "w", "M", "BT
 
 /**
  * How far one letter may stand from the end of the one before it, in thousandths of the size of the text: the kerning of
- * the fonts of the engine, over all pairs of characters that may be printed, and 1 more. Every other move is refused, also
- * one that a later move takes back.
+ * the fonts of the engine, over all pairs of characters that may be printed, and 1 more. Geist Bold moves a pair 32 closer,
+ * and Geist Mono moves two middle dots 300 apart. Every other move is refused, also one that a later move takes back.
  */
-const KERNING = { least: -31, most: 161 };
+const KERNING = { least: -33, most: 301 };
+
+/** The PDF uses a negative displacement value for added space. Keep the kerning limits relative to the role's tracking. */
+const TRACKING = new Map<string, number[]>();
+for (const { font, size, tracking } of Object.values(TYPE_ROLES)) {
+  const key = `${font}:${size}`;
+  const offsets = TRACKING.get(key) ?? [];
+  offsets.push(1000 * tracking / size);
+  TRACKING.set(key, offsets);
+}
 
 /** What the drawing commands of a page draw, in their order. */
 function readDrawing(content: string, height: number, fonts: ReadonlyMap<string, Font>, greys: ReadonlySet<string>): PdfInk[] {
@@ -260,6 +270,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
   const write = (parts: readonly Value[]) => {
     const font = text ? now.font ?? refuse("has a font that it does not name") : refuse(CANNOT_READ);
     if (!text?.placed || !now.flipped) return refuse(TURNED);
+    const offsets = TRACKING.get(`${font.name}:${now.size}`) ?? [0];
     let written = "";
     let width = 0;
     let move = 0;
@@ -273,7 +284,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       // An empty text shows no letter, so a move before it and one after it are one move.
       if (part.text === "") continue;
       if (glyphs === 0 && move !== 0) return refuse("moves the start of a text");
-      if (!(-move >= KERNING.least && -move <= KERNING.most)) return refuse(`moves a letter ${-move} thousandths of its size, which no font of a book does`);
+      if (glyphs > 0 && !offsets.some((offset) => -move + offset >= KERNING.least && -move + offset <= KERNING.most)) return refuse(`moves a letter ${-move} thousandths of its size, which no font of a book does`);
       width += move;
       move = 0;
       glyphs += part.text.length / 2;

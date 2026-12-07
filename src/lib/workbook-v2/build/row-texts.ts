@@ -7,6 +7,7 @@ import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } 
 import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
 import { formsOf } from "../shapes/shape";
+import { TYPE_ROLES } from "../type-roles";
 
 /** A text in the place of one rectangle, as a problem names it. */
 export interface RowText { ink: Ink; name: string; side: Side }
@@ -86,7 +87,7 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
             return;
           }
           // The list has the texts themselves. A text that stands for others leaves room for what their digits add.
-          const room = row.shape.list ? 0 : DIGIT_KERNING * ink.size;
+          const room = row.shape.list ? 0 : DIGIT_KERNING * TYPE_ROLES[ink.role].size;
           for (const text of group.texts[i]) texts.push({ side, name, ink: { ...ink, text, rect: { ...ink.rect, w: ink.rect.w - room * Math.max(0, text.length - 1) } } });
         });
       });

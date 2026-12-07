@@ -5,6 +5,7 @@ import { PRINT_RULES, type PageModel, type RegionRole } from "../contract";
 import { qrSquares } from "../layout/qr";
 import { blankPage, drawPage, paint, paintInk, pagePng, pngFile, toPng, type Canvas } from "../testing/raster";
 import { goodPages } from "../testing/sample";
+import { TEXT_INKS } from "../type-roles";
 import { checkImages } from "./images";
 import { strayQrTexts } from "./find-qr";
 import { readPageImage } from "./page-image";
@@ -36,6 +37,20 @@ const paintQr = (canvas: Canvas, text: string, x: number, y: number, side: numbe
 
 it("the images of the example pages prove what is printed", () => {
   expect(checkImages(pages, pages.map(pagePng))).toEqual([]);
+});
+
+it("allows a black outline in a grey text rectangle and checks the ink inside it", () => {
+  const page = structuredClone(front);
+  const footer = part(page, "footer");
+  const box = { x: footer.rect.x + 4, y: footer.rect.y + 3, w: 18, h: 8 };
+  footer.ink.push({ kind: "outline", rect: box, color: "black", width: 0.75 });
+  const canvas = drawPage(page);
+  expect(checkImages([page], [toPng(canvas)])).toEqual([]);
+  const dot = { x: box.x + 6, y: box.y + 3, w: 2, h: 2 };
+  paint(canvas, dot, TEXT_INKS["#52525B"] - 2);
+  expect(checkImages([page], [toPng(canvas)])).toEqual([]);
+  paint(canvas, dot, 0);
+  expect(checkImages([page], [toPng(canvas)])).toContainEqual(expect.stringContaining('ink darker than the role "footer-page" permits'));
 });
 
 describe("the QR code of a page image", () => {
@@ -139,10 +154,10 @@ describe("ink that the model has and the image does not", () => {
     ["a piece of one side of an answer area", changed((c) => { const { rect } = part(front, "answer"); paint(c, { x: rect.x + rect.w / 2, y: rect.y - 1, w: 6, h: 2 }, 255); }), /the image has no ink for a part of "answer-1"/],
     ["one side of an answer area", changed((c) => paint(c, { x: part(front, "answer").rect.x - 1, y: part(front, "answer").rect.y + 2, w: 2, h: 38 }, 255)), /the image has no ink for a part of "answer-1"/],
     ["one square of the QR code", changed((c) => paint(c, qr.ink[20].rect, 255)), /the image has no ink for a part of "qr"/],
-    ["a grey that is not light in place of black", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === 0) c.grey[i] = 72; }), /"heading" must print/],
+    ["a grey that is not light in place of the grey of a text", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === TEXT_INKS["#0C0C0E"]) c.grey[i] = 72; }), /the image has the grey 72, which the model does not use, at \(111, 42\)/],
     ["a grey line in place of a black one", changed((c) => { const { rect } = part(front, "answer"); paint(c, { x: rect.x - 0.375, y: rect.y + 2, w: 0.75, h: 38 }, 100); }), /the image has no ink for a part of "answer-1"/],
     ["a fill that is nearly black", changed((c) => paint(c, part(front, "question").ink[4].rect, 1)), /the image has no ink for a part of "question-1"/],
-    ["grey in place of black", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === 0) c.grey[i] = 200; }), /"heading" must print/],
+    ["light grey in place of the grey of a text", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === TEXT_INKS["#0C0C0E"]) c.grey[i] = 200; }), /"heading" must print/],
   ])("%s stops the book", (_name, image, problem) => {
     expect(problemsWith(image).join("\n")).toMatch(problem);
   });
