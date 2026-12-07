@@ -22,8 +22,12 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
-// Exhaust each legal limit for the bounded intersection shapes.
-const finiteLimitCounts = new Map([["geometry.intersection-distance", 4], ["geometry.intersection-area", 50]]);
+// Exhaust each registered limit space when there are fewer than 60.
+const finiteLimitCounts = new Map([
+  ["geometry.intersection-distance", 4],
+  ["geometry.intersection-area", 50],
+  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
+]);
 
 describe("registered shapes", () => {
   const { problems, reports } = checkShapes(SHAPES, SHAPE_REGISTRATIONS, { fingerprints: readShapeFingerprints() });
