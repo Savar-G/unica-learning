@@ -97,6 +97,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.divide-monomial": "divide each term of a polynomial by the same monomial and collect the quotient",
   "poly.expand-product": "expand the product of two binomials or trinomials and collect like terms",
   "poly.remainder-linear": "find a linear remainder from the values at two divisor roots",
+  "poly.special-product": "expand alternating binomial squares and conjugate products",
   "poly.expand-identity": "expand a binomial square, a conjugate product, or factors with a shared term",
   "quadratic.formula": "solve a quadratic equation using its discriminant",
   "quadratic.formula-monic-surds": "use the quadratic formula and give both exact irrational roots",
