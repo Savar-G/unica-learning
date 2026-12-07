@@ -750,12 +750,13 @@ describe("finishing during the signup pause", () => {
   });
 
   it.each([
-    { promoCode: " stMatthews ", saved: "STMATTHEWS" },
-    { promoCode: "BAD", saved: null },
-    { promoCode: undefined, saved: null },
-  ])("saves only a validated promo with the family ($promoCode)", async ({ promoCode, saved }) => {
+    { promoCode: " stMatthews ", at: "2027-01-01T07:59:59.999Z", saved: "STMATTHEWS" },
+    { promoCode: "STMATTHEWS", at: "2027-01-01T08:00:00Z", saved: null },
+    { promoCode: "BAD", at: "2026-12-31T23:00:00Z", saved: null },
+    { promoCode: undefined, at: "2026-12-31T23:00:00Z", saved: null },
+  ])("saves only a validated promo with the family ($promoCode at $at)", async ({ promoCode, at, saved }) => {
     vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
-    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-31T23:00:00Z"));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(at));
     try {
       supabase({});
       const source = { utm_source: "flyer", signup_promo_code: "STMATTHEWS" };
