@@ -99,3 +99,52 @@ describe("markAnswerV2: quotient and remainder", () => {
     }));
   });
 });
+
+describe("markAnswerV2: mixed number", () => {
+  const boxes = ["2", "1", "4"];
+  it.each([
+    [["02", "01", "04"], true, true, true, ["2", "1", "4"]],
+    [["2", "2", "8"], true, true, false, ["2", "2", "8"]],
+    [["2", "2", "8"], false, true, false, ["2", "2", "8"]],
+    [["3", "1", "4"], false, false, true, ["3", "1", "4"]],
+    [["2", "3", "8"], true, false, true, ["2", "3", "8"]],
+  ])("tracks value and form for %j with lowest terms %s", (answer, lowestTerms, valueRight, formRight, normalized) => {
+    expect(markAnswerV2(answer, key("mixed_number", boxes, lowestTerms))).toEqual({
+      ok: true, right: valueRight && (!lowestTerms || formRight), valueRight, formRight, normalized,
+    });
+  });
+
+  it.each([["2", "1"], ["2", "1", "0"], ["2", "0", "4"], ["2", "4", "4"], ["2", "5", "4"], ["-2", "1", "4"], ["2", "1.0", "4"]].map((answer) => [answer]))("refuses invalid boxes %j", (answer) => {
+    expect(markAnswerV2(answer, key("mixed_number", boxes)).ok).toBe(false);
+  });
+});
+
+describe("markAnswerV2: systems of equations", () => {
+  it("compares both coordinates exactly and in order", () => {
+    const answer = key("solution_pair", ["-2", "1/2"]);
+    expect(markAnswerV2(["-02", "0.5"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["1/2", "-2"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["-2", "1/0"], answer).ok).toBe(false);
+  });
+
+  it("requires and marks all three coordinates", () => {
+    const answer = key("solution_triple", ["1", "2", "3"]);
+    expect(markAnswerV2(["1", "2", "3"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["1", "2", "4"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["1", "2"], answer).ok).toBe(false);
+  });
+});
+
+describe("markAnswerV2: algebraic expressions", () => {
+  it("checks that an equivalent polynomial is collected", () => {
+    const answer = key("collected_polynomial", ["3x^2+2x"]);
+    expect(markAnswerV2(["2x+3x^2"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["x^2+2x^2+2x"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("accepts reordered factors and requires a factorization", () => {
+    const answer = key("complete_factorization", ["(x+2)(x+3)"]);
+    expect(markAnswerV2(["(x+3)(x+2)"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["x^2+5x+6"], answer)).toMatchObject({ ok: true, right: false });
+  });
+});

@@ -165,7 +165,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setPending(sent);
     setBusy(true);
     setError(null);
-    const saved = await submitAnswer(attempt, { questionId, boxes: serverBoxes(sent.values), ...sent.timing });
+    const saved = await submitAnswer(attempt, { questionId, boxes: serverBoxes(sent.values, stage.view.question.form), ...sent.timing });
     const reply = settled(saved) ? saved : await readAttemptView(attempt);
     setBusy(false);
     if (reply.ok) {

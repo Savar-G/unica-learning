@@ -1,13 +1,15 @@
 "use client";
 
 // One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
-// boxes (one, a fraction's two, or a quotient and remainder), the answer pad and the keyboard. Keyed by question, so a
+// boxes, the answer pad and the keyboard. Keyed by question, so a
 // new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
+import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
+import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
-  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule, isTwoBox,
-  keyAllowed, moveFocus, pressBox, progressLabel, type PadKey,
+  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
+  keyAllowed, moveFocus, pressBox, progressLabel, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
@@ -110,8 +112,14 @@ function Box({ name, value, active, onPick }: { name: string; value: string; act
 function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["question"]["form"]; values: readonly string[]; focus: number; onPick: (i: number) => void }) {
   const names = BOX_NAMES[form];
   const box = (i: number) => <Box key={i} name={names[i]} value={values[i] ?? ""} active={focus === i} onPick={() => onPick(i)} />;
-  if (form === "fraction") {
-    return <span className="pv2-frac" role="group" aria-label="Fraction answer">{box(0)}<i className="pv2-bar" aria-hidden="true" />{box(1)}</span>;
+  const fraction = (top: number, bottom: number) => (
+    <span className="pv2-frac" role="group" aria-label="Fraction answer">
+      {box(top)}<i className="pv2-bar" aria-hidden="true" />{box(bottom)}
+    </span>
+  );
+  if (form === "fraction") return fraction(0, 1);
+  if (form === "mixed_number") {
+    return <span className="pv2-mixed" role="group" aria-label="Mixed number answer">{box(0)}{fraction(1, 2)}</span>;
   }
   if (form === "quotient_remainder") {
     return <span className="pv2-rem" role="group" aria-label="Quotient and remainder">{box(0)}<span className="pv2-rem-r" aria-hidden="true">R</span>{box(1)}</span>;
@@ -175,9 +183,51 @@ export interface QuestionScreenProps {
   under?: ReactNode;
 }
 
-export function QuestionScreen({ view, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps) {
-  const { form, lowestTerms, question } = view.question;
-  const twoBox = isTwoBox(form);
+export function QuestionScreen(props: QuestionScreenProps) {
+  const { form } = props.view.question;
+  return form === "collected_polynomial" || form === "complete_factorization"
+    ? <SymbolicQuestionScreen {...props} form={form} />
+    : <NumericQuestionScreen {...props} form={form} />;
+}
+
+function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, under }: QuestionScreenProps & {
+  form: "collected_polynomial" | "complete_factorization";
+}) {
+  const progressId = useId();
+  const inputId = useId();
+  const [text, setText] = useState("");
+  const [clockRef, readClock] = useQuestionClock();
+  const values = frozen ?? [text];
+  const canSubmit = !saving && boxesProblem(form, values) === null;
+  return (
+    <div className="pv2-spot" ref={clockRef}>
+      <header className="pv2-spot-top">
+        <Wordmark />
+        <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
+        <span aria-hidden="true" />
+      </header>
+      <main className="pv2-stage pv2-q-in">
+        <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{view.question.question.prompt}</p>
+        <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
+          <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>
+          <input id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS}
+            autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+            value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+          <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+        </form>
+        {error && <p className="pv2-error" role="alert">{error}</p>}
+      </main>
+      <div className="pv2-under">{under}</div>
+    </div>
+  );
+}
+
+function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
+  const { lowestTerms, question } = view.question;
+  const multipleBoxes = BOX_NAMES[form].length > 1;
+  const mixed = form === "mixed_number";
+  const triple = form === "solution_triple";
+  const coordinates = form === "solution_pair" || triple;
   const progressId = useId();
   const [boxes, setBoxes] = useState(() => emptyBoxes(form));
   const [clockRef, readClock] = useQuestionClock();
@@ -192,27 +242,43 @@ export function QuestionScreen({ view, phone, saving, frozen, error, onSubmit, u
   const submit = useCallback(() => {
     if (canSubmit) onSubmit([...values], readClock());
   }, [canSubmit, values, onSubmit, readClock]);
-  const keysRef = useAnswerKeys(press, submit, twoBox ? move : null);
+  const keysRef = useAnswerKeys(press, submit, multipleBoxes ? move : null);
   const rule = focusRule(boxes);
   return (
     <div className="pv2-spot" ref={clockRef}>
-      <div className="pv2-keys" ref={keysRef}>
+      <div className="pv2-keys" ref={coordinates ? undefined : keysRef}>
         <header className="pv2-spot-top">
           <Wordmark />
           <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage pv2-q-in">
-          <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{question.prompt}</p>
-          {lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
+          <p className={triple ? "pv2-question pv2-system" : "pv2-question"} tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{triple ? question.prompt.replaceAll("; ", "\n") : question.prompt}</p>
+          {mixed
+            ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
+            : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
           <div className="pv2-answer">
-            <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />
+            {coordinates ? (
+              <fieldset>
+                <legend>{triple ? "Enter x, y and z" : "Enter x and y"}</legend>
+                {BOX_NAMES[form].map((label, i) => (
+                  <label key={label}>{label}
+                    <input type="text" maxLength={25} value={values[i] ?? ""} disabled={locked}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setBoxes((b) => ({ ...b, values: b.values.map((current, at) => at === i ? value : current) }));
+                      }} />
+                  </label>
+                ))}
+                <button type="button" disabled={!canSubmit} onClick={submit}>Submit</button>
+              </fieldset>
+            ) : <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />}
           </div>
-          {twoBox && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
+          {multipleBoxes && !coordinates && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={mixed || boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
           {problem && <p className="pv2-question-note" role="status">{problem}</p>}
           {error && <p className="pv2-error" role="alert">{error}</p>}
         </main>
-        <AnswerPad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />
+        {!coordinates && <AnswerPad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />}
         <div className="pv2-under">{under}</div>
       </div>
     </div>

@@ -26,7 +26,7 @@ type Form = PublicQuestionV2["form"];
 type InProgress = Extract<AttemptV2View, { status: "in_progress" }>;
 
 const question = (n: number, form: Form = "number"): PublicQuestionV2 => ({
-  levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form, boxesCount: form === "number" ? 1 : 2, lowestTerms: false,
+  levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form, boxesCount: form === "mixed_number" ? 3 : form === "number" ? 1 : 2, lowestTerms: false,
 });
 /** Question n; the two-box count is the server's, from the forms of the questions before it. */
 const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgress => ({
@@ -1089,6 +1089,19 @@ describe("a question", () => {
     for (const key of typed) await keydown(key);
     expect(boxValues()).toEqual(shown);
     expect(submit().disabled).toBe(!ready);
+  });
+
+  it("fills all three mixed-number boxes by keyboard and submits them in order", async () => {
+    forms = ["mixed_number"];
+    await startTest();
+    expect(host.querySelector('[aria-label="Mixed number answer"]')).not.toBeNull();
+    expect(text()).toContain("Write a mixed number.");
+    expect(submit().disabled).toBe(true);
+    for (const key of ["2", "ArrowRight", "1", "ArrowDown", "4"]) await keydown(key);
+    expect(boxValues()).toEqual(["2", "1", "4"]);
+    expect(submit().disabled).toBe(false);
+    await act(async () => submit().click());
+    expect(calls.at(-1)?.body).toMatchObject({ questionId: "q-1", boxes: ["2", "1", "4"] });
   });
 
   it("turns off the decimal point in whole-number boxes and the minus in the remainder (D13)", async () => {

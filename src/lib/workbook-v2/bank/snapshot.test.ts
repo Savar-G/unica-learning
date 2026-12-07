@@ -6,6 +6,7 @@ import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { validateSnapshot } from "./snapshot";
+import { TEST_FORMS } from "./test-rows";
 
 type Raw = typeof raw;
 const copy = (): Raw => structuredClone(raw);
@@ -135,8 +136,8 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["test rows that are not a list", (s) => put(s.topics[0], "test", {}), 'Topic "topic-20": test must be a list of test rows.'],
     ["a tested flag that is not true or false", (s) => put(s.topics[0], "tested", "yes"), 'Topic "topic-20": tested must be true or false.'],
     ["a test row of word problems", (s) => put(s.topics[0], "test", [{ id: "w", shape: "story", limits: { questions: ["q"] }, form: "number" }]), 'Topic "topic-20", test row "w": a word problem is never a test row: test rows are not taken from word sheets.'],
-    ["a test row with another answer form", (s) => put(s.topics[0], "test", [{ id: "t", shape: "fact.mul", limits: {}, form: "decimal" }]), 'Topic "topic-20", test row "t": form must be one of "number", "fraction", "quotient_remainder".'],
-    ["lowest terms on a row that is not a fraction", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [], form: "number", lowestTerms: true }]), 'Topic "topic-20", test row "t": only a fraction row can ask for lowest terms.'],
+    ["a test row with another answer form", (s) => put(s.topics[0], "test", [{ id: "t", shape: "fact.mul", limits: {}, form: "decimal" }]), `Topic "topic-20", test row "t": form must be one of ${TEST_FORMS.map(form => JSON.stringify(form)).join(", ")}.`],
+    ["lowest terms on a row that is not a fraction", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [], form: "number", lowestTerms: true }]), 'Topic "topic-20", test row "t": only a fraction or mixed number row can ask for lowest terms.'],
     ["a test row that stands for no workbook skill", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [{ by: "Ana", answer: ["7"] }], form: "number", standsFor: "alg.nothing" }]), 'Topic "topic-20", test row "t": standsFor must name a shape of the workbook, and it is "alg.nothing".'],
     ["an entered test row with no prompt", (s) => put(s.topics[0], "test", [{ id: "t", entries: [{ by: "Ana", answer: ["7"] }], form: "number" }]), 'Topic "topic-20", test row "t": prompt is missing.'],
   ])("%s", (_name, change, problem) => {

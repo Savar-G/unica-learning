@@ -198,6 +198,10 @@ function addMonomialPowers(powers: Map<string, number>, monomial: string, multip
   }
 }
 
+export function validFactoredProduct(value: string): boolean {
+  return factoredProduct(value)?.complete === true;
+}
+
 export function validExpression(value: string): boolean {
   const quotient = readRationalMonomial(value);
   return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);

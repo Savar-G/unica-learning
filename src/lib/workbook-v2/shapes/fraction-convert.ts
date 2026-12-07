@@ -3,7 +3,7 @@
 import type { Step } from "../contract";
 import { expressionFace, fractionAnswer, fractionText, gcd, mixedText, simplestText, stackedFraction, stackedMixedNumber } from "./fraction";
 import { expressionOf, improperOf, simplestOf, valueOf } from "./fraction-read";
-import { readLimitFields, readLimitsThat, within, type Item, type Range, type Shape } from "./shape";
+import { isRecord, readLimitFields, readLimitsThat, within, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 const BOTTOM: Range = { min: 2, max: 20 };
@@ -13,7 +13,7 @@ type Only = (typeof ONLY)[number];
 const allows = (limit: Only, is: boolean) => limit === "allowed" || (limit === "only") === is;
 const line = (text: string): Step => ({ text, marks: [] });
 
-export interface ToMixedLimits { bottom: Range; whole: Range; wholeAnswer: Only; reduces: Only }
+export interface ToMixedLimits { bottom: Range; whole: Range; wholeAnswer: Only; reduces: Only; unitFractionResult?: Only }
 /** An improper fraction as printed: its top is the bottom or more. */
 export interface ToMixedQuestion { top: number; bottom: number }
 
@@ -21,13 +21,14 @@ const toMixedAnswer = ({ top, bottom }: ToMixedQuestion) => fractionAnswer("frac
 /** Whether the fraction that is left over is not in lowest terms. */
 const leftReduces = ({ top, bottom }: ToMixedQuestion) => top % bottom !== 0 && gcd(top % bottom, bottom) > 1;
 
-function toMixedList({ bottom, whole, wholeAnswer, reduces }: ToMixedLimits): ToMixedQuestion[] {
+function toMixedList({ bottom, whole, wholeAnswer, reduces, unitFractionResult = "allowed" }: ToMixedLimits): ToMixedQuestion[] {
   const out: ToMixedQuestion[] = [];
   for (let d = bottom.min; d <= bottom.max; d++) {
     for (let w = whole.min; w <= whole.max; w++) {
       for (let rest = 0; rest < d; rest++) {
         const q = { top: w * d + rest, bottom: d };
-        if (allows(wholeAnswer, rest === 0) && allows(reduces, leftReduces(q))) out.push(q);
+        if (allows(wholeAnswer, rest === 0) && allows(reduces, leftReduces(q))
+          && allows(unitFractionResult, rest > 0 && d % rest === 0)) out.push(q);
       }
     }
   }
@@ -38,7 +39,13 @@ export const toMixed: Shape<ToMixedLimits, ToMixedQuestion> = {
   id: "frac.to-mixed",
   version: 2,
   answerKind: "fraction",
-  readLimits: (raw) => readLimitsThat<ToMixedLimits>(readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE }, { wholeAnswer: ONLY, reduces: ONLY }), (l) => toMixedList(l).length),
+  readLimits(raw) {
+    const words = { wholeAnswer: ONLY, reduces: ONLY };
+    const fields = readLimitFields(raw, { bottom: BOTTOM, whole: WHOLE }, isRecord(raw) && Object.hasOwn(raw, "unitFractionResult")
+      ? { ...words, unitFractionResult: ONLY }
+      : words);
+    return readLimitsThat<ToMixedLimits>(fields, (limits) => toMixedList(limits).length);
+  },
   ...smallSpace({
     list: toMixedList,
     item: (question): Item<ToMixedQuestion> => ({ question, answer: toMixedAnswer(question) }),

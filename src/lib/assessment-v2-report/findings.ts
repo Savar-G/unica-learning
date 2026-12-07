@@ -1,4 +1,5 @@
 import type { PlacementResult } from "@/lib/assessment-v2";
+import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import type { AttemptV2AnswerRow, AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { factRowName, fillWording, fixedWording, KNOWN_MISTAKES, knownMistake, type FactOperation, type TopicNames } from "@/lib/report-wording";
 import type { LadderInput, QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
@@ -32,9 +33,14 @@ const FACT_OPS = {
 
 function answerText(boxes: readonly string[], form: QuestionAnswer["form"]): string {
   switch (form) {
-    case "number": return boxes[0] ?? "";
+    case "number":
+    case "collected_polynomial":
+    case "complete_factorization": return boxes[0] ?? "";
     case "fraction": return boxes.join("/");
     case "quotient_remainder": return boxes.join(" r ");
+    case "solution_pair":
+    case "solution_triple": return `(${boxes.join(", ")})`;
+    case "mixed_number": return `${boxes[0]} ${boxes[1]}/${boxes[2]}`;
   }
 }
 
@@ -53,9 +59,12 @@ export function reportQuestions(read: LadderInput, answers: readonly AttemptV2An
     const wrote = answerText(stored.boxes, key.form);
     const answer = answerText(key.boxes, key.form);
     const mistake = !stored.right && knownMistake(prompt, wrote, answer);
+    const mixed = key.form === "mixed_number" ? markAnswerV2(stored.boxes, key) : null;
+    const canSimplify = mixed?.ok && mixed.valueRight && !mixed.formRight;
     questions.push({
       id: String(stored.position), prompt, wrote, answer, right: stored.right,
-      note: mistake ? fillWording(KNOWN_MISTAKES[mistake].detail, { wrote }) : null,
+      note: canSimplify ? "The value is right. The fraction can still be simplified."
+        : mistake ? fillWording(KNOWN_MISTAKES[mistake].detail, { wrote }) : null,
     });
     byTopic.set(stored.topicId, questions);
   }
