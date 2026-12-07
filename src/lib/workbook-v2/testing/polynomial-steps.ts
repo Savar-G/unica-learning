@@ -155,6 +155,7 @@ export function integerFactorStepProblem(text: string) {
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
   if (sides.length !== 2 || letters.length > 2) return { unread: text };
   const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/(\d+)\^2/g, "($1×$1)")
     .replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
     .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
   const samples = [-1, 0, 1, 2];
@@ -186,6 +187,128 @@ export function quotientStepProblem(text: string) {
     const simplified = evaluate(assigned(right, varied));
     if (!divided || !simplified) return { unread: text };
     if (!same(divided, simplified)) return { wrong: text };
+  }
+  return null;
+}
+
+/** In products of monomials, testing all letters at one gives the coefficient;
+ * doubling one at a time verifies the power of each letter. */
+export function monomialStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 3) return { unread: text };
+  const explicit = sides.map(side => side.replace(/([a-z])\^([1-9][0-9]?)/g, (_, letter, power) => letter.repeat(Number(power)))
+    .replaceAll(")(", ")×(").replace(/([0-9a-z])(?=[a-z])/g, "$1×"));
+  for (const active of ["", ...letters]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** Comparing a monomial quotient at one and at separate powers of two
+ * checks its coefficient and which side of the division each letter stays. */
+export function monomialDivisionStepProblem(text: string) {
+  const sides = text.split(" = ");
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (sides.length !== 2 || letters.length > 3) return { unread: text };
+  const explicit = sides.map(side => side.replace(/\/([a-z](?:\^[1-9]\d?)?)$/, "÷($1)").replace(/\/(?=[(a-z])/g, "÷")
+    .replace(/([a-z])\^([1-9]\d?)/g, (_, letter, power) =>
+    letter.repeat(Number(power))).replace(/([0-9a-z)])(?=[a-z])/g, "$1×"));
+  for (const active of ["", ...letters]) {
+    const [left, right] = explicit.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!left || !right) return { unread: text };
+    if (!same(left, right)) return { wrong: text };
+  }
+  return null;
+}
+
+/** The coefficient is the value at all ones. Setting each letter to two
+ * in turn checks the exponent of that letter on both sides. */
+export function monomialPowerStepProblem(text: string) {
+  const [left, right, ...extra] = text.split(" = ");
+  const monomial = String.raw`-?(?:[1-9]\d*(?:\/[1-9]\d*)?)?(?:[a-z](?:\^[1-9]\d?)?){1,3}`;
+  const group = String.raw`\(${monomial}\)(?:\^[2-5])?`;
+  if (extra.length || !new RegExp(`^-?(?:[2-9])?(?:${group}){1,3}$`).test(left) || !new RegExp(`^${monomial}$`).test(right)) {
+    return { unread: text };
+  }
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (letters.length > 3) return { unread: text };
+  const expand = (side: string) => side.replace(/\(([^()]+)\)\^([2-5])/g, (_, inner: string, p: string) =>
+    Array<string>(Number(p)).fill(`(${inner})`).join("×"))
+    .replace(/([a-z])\^([1-9]\d?)/g, (_, letter: string, p: string) => letter.repeat(Number(p)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×");
+  const sides = [expand(left), expand(right)];
+  for (const active of ["", ...letters]) {
+    const [a, b] = sides.map(side => evaluate(side.replace(/[a-z]/g, letter => letter === active ? "2" : "1")));
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
+
+/** A symbolic solution must preserve the original equation when substituted
+ * for x. Each side is affine, so the origin and each unit input suffice. */
+export function literalEquationStepProblem(text: string) {
+  const match = /^([\dabcx+\-/()]+)=([abc]|\d+), x = ([\dabc+\-/()]+)$/.exec(text);
+  if (!match) return { unread: text };
+  const [, source, expected, written] = match;
+  const substituted = source.replace(/(\d)?x/, (_, coefficient?: string) =>
+    (coefficient === undefined ? "" : `${coefficient}×`) + `(${written})`);
+  const at = (expression: string, active: string) => evaluate(
+    expression.replace(/(\d)(?=[abc])/g, "$1×").replaceAll("/", "÷")
+      .replace(/[abc]/g, letter => letter === active ? "1" : "0"),
+  );
+  for (const active of ["", "a", "b", "c"]) {
+    const a = at(substituted, active), b = at(expected, active);
+    if (!a || !b) return { unread: text };
+    if (!same(a, b)) return { wrong: text };
+  }
+  return null;
+}
+
+/** Two expanded polynomials agree if their coefficients agree. Substituting
+ * large, separate powers of a single base puts every coefficient in a
+ * distinct digit, with room for the full signed difference. */
+export function distributeMonomialStepProblem(text: string) {
+  const [left, right, ...extra] = text.split(" = ");
+  const factor = String.raw`[1-9]?(?:[a-z](?:\^[2-4])?){1,2}`;
+  const term = String.raw`(?:${factor}|[1-9])`;
+  const product = String.raw`${factor}\(-?${term}(?:[+-]${term}){1,2}\)`;
+  const output = String.raw`(?:[1-9]\d{0,2}?(?:[a-z](?:\^[2-8])?){0,2}|(?:[a-z](?:\^[2-8])?){1,2})`;
+  if (extra.length || !new RegExp(`^-?${product}(?:[+-]${product})?$`).test(left) ||
+      !new RegExp(`^(?:0|-?${output}(?:[+-]${output}){0,5})$`).test(right)) return { unread: text };
+  const letters = [...new Set(text.match(/[a-z]/g))].sort();
+  if (letters.length > 2) return { unread: text };
+  const base = BigInt(16384);
+  const digits = new Map(letters.map((letter, i) => [letter, String(base ** BigInt(17 ** i))]));
+  const at = (side: string) => evaluate(side.replace(/([a-z])\^([2-8])/g, (_, letter: string, p: string) => letter.repeat(Number(p)))
+    .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×").replace(/[a-z]/g, letter => digits.get(letter)!));
+  const a = at(left), b = at(right);
+  if (!a || !b) return { unread: text };
+  return same(a, b) ? null : { wrong: text };
+}
+
+/** Equality of two polynomials of degree at most eight at nine points. */
+export function monomialFactorStepProblem(text: string) {
+  const [left, right, ...more] = text.split(" = ");
+  const term = String.raw`(?:\d*x(?:\^[2-8])?|\d+)`;
+  const sum = String.raw`-?${term}(?:[+-]${term}){1,2}`;
+  if (more.length || !new RegExp(`^${sum}$`).test(left) || !new RegExp(`^${term}\\(${sum}\\)$`).test(right)) {
+    return { unread: text };
+  }
+  const degree = (side: string) => Math.max(...[...side.matchAll(/x(?:\^([2-8]))?/g)].map(([, p]) => Number(p ?? 1)), 0);
+  const [factor, inside] = right.split("(");
+  if (degree(factor) + degree(inside) > 8) return { unread: text };
+  const at = (side: string, x: number) => evaluate(
+    side.replace(/x\^([2-8])/g, (_, p) => "(" + Array<string>(Number(p)).fill("x").join("×") + ")")
+      .replace(/([0-9x)])(?=[x(])/g, "$1×").replaceAll("x", `(${x})`),
+  );
+  for (const x of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) {
+    const lhs = at(left, x), rhs = at(right, x);
+    if (!lhs || !rhs) return { unread: text };
+    if (!same(lhs, rhs)) return { wrong: text };
   }
   return null;
 }

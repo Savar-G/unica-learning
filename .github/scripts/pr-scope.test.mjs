@@ -66,8 +66,12 @@ test("dynamically-read docs trigger their exact consumer tests instead of skippi
 
   const agents = classifyScope({ eventName: "pull_request", changedFiles: ["AGENTS.md"] });
   assert.equal(agents.mode, "affected");
-  assert.deepEqual(agents.extraTests, ["src/lib/maya-practice/practice.test.ts"]);
+  assert.deepEqual(agents.extraTests, []);
   assert.equal(agents.runLintAndTypes, true);
+
+  const practiceDoc = classifyScope({ eventName: "pull_request", changedFiles: ["docs/maya-practice.md"] });
+  assert.equal(practiceDoc.mode, "affected");
+  assert.deepEqual(practiceDoc.extraTests, ["src/lib/maya-practice/practice.test.ts"]);
 
   const featureMap = classifyScope({ eventName: "pull_request", changedFiles: ["docs/feature-map.md"] });
   assert.equal(featureMap.mode, "affected");

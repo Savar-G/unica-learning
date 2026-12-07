@@ -8,6 +8,7 @@ import {
   type ReferenceStore,
 } from "./import";
 import { sha256Hex } from "./read-file";
+import type { ReferencePhotoStore } from "./r2";
 
 function toJsonValue(value: unknown): Json {
   if (
@@ -33,8 +34,13 @@ function toJsonValue(value: unknown): Json {
   throw new Error(`Unsupported value type for JSON column: ${typeof value}`);
 }
 
-// The import target: the table and the private bucket. No call writes over an object.
-export function createSupabaseReferenceStore(db: SupabaseClient<Database>, now: () => Date): ReferenceStore {
+// The import target: the Supabase table and the private photo bucket (R2 in production, Supabase fallback in legacy tests).
+// No call writes over an object.
+export function createSupabaseReferenceStore(
+  db: SupabaseClient<Database>,
+  now: () => Date,
+  photoStore?: ReferencePhotoStore,
+): ReferenceStore {
   return {
     async findExisting(sourceRefs: string[]): Promise<Map<string, ExistingReferenceRow>> {
       const existing = new Map<string, ExistingReferenceRow>();
@@ -82,6 +88,7 @@ export function createSupabaseReferenceStore(db: SupabaseClient<Database>, now: 
     },
 
     async objectSha256(path: string): Promise<string | null> {
+      if (photoStore) return photoStore.objectSha256(path);
       // List the folder instead of a HEAD request: a listing error is an error, never "no object".
       const slash = path.lastIndexOf("/");
       const folder = slash >= 0 ? path.slice(0, slash) : "";
@@ -113,6 +120,7 @@ export function createSupabaseReferenceStore(db: SupabaseClient<Database>, now: 
     },
 
     async uploadObject(path: string, bytes: Uint8Array, contentType: string): Promise<void> {
+      if (photoStore) return photoStore.uploadObject(path, bytes, contentType);
       const { error } = await db.storage
         .from(REFERENCE_BUCKET)
         .upload(path, bytes, { contentType, upsert: false });
