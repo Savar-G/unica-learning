@@ -194,6 +194,13 @@ describe("recordWorkbookStart", () => {
     expect(await recordWorkbookStart(quiet, attempt(placed("3-7")))).toEqual({ status: "refused", problem: "The snapshot could not be read." });
   });
 
+  it("refuses (never defers) when a live level is missing its snapshot", async () => {
+    db.snapshots.delete(LEVEL);
+    const broken = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), broken)).toEqual({ status: "refused", problem: "The child's level has no live snapshot." });
+    expect(db.attempts.get(broken.id)?.decision).toBeNull();
+  });
+
   describe("races", () => {
     it("cross-level race: two first tests of one child at different levels at once leave one start row", async () => {
       // Each test reads its snapshot; none commits until both have read.

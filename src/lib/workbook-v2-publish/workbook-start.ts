@@ -60,8 +60,8 @@ export function startSheetOf(snapshot: Snapshot, start: TopicRef): string | null
 
 /**
  * The newest snapshot of a live level and its content hash (bank_snapshots.content_hash), or why there is none.
- * `notLive` says the level is not live (or has no full snapshot yet): expected while it is frozen for the placement test
- * only, so the start waits for it; any other problem is an error.
+ * `notLive` says the level itself is not live: expected while it is frozen for the placement test only, so the start
+ * waits for it; a live level missing a full snapshot or any other problem is an error.
  */
 export type LiveSnapshot = { ok: true; snapshot: Record<string, unknown>; hash: string } | { ok: false; problem: string; notLive?: true };
 

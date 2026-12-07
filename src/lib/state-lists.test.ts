@@ -25,7 +25,7 @@ import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
 import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
 import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
-import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SHEET_COMMENT_SIDES, SNAPSHOT_ITEM_KINDS } from "@/lib/workbook-v2-bank/types";
+import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SHEET_COMMENT_SIDES, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "@/lib/workbook-v2-bank/types";
 import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
 import { QUEUE_REASONS } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_HELP_EMAIL_STATES } from "@/lib/sheet-help-state";
@@ -91,6 +91,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   // UNI-268: the side a sheet review comment names (migration 20261205230126_bank_sheet_review).
   { name: "SHEET_COMMENT_SIDES", list: SHEET_COMMENT_SIDES, table: "bank_sheet_comments", column: "side" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
+  // UNI-403: full workbook snapshot vs placement-test-only snapshot (migration 20261207200000_bank_test_only_freeze).
+  { name: "SNAPSHOT_SCOPES", list: SNAPSHOT_SCOPES, table: "bank_snapshots", column: "scope" },
   // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
   { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },

@@ -193,6 +193,17 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
   });
 
+  it("keeps a saved plan readable AND reports report_plan_failed when the live catalogue cannot be read", async () => {
+    const deps = store();
+    const first = await buildReportPlanning(deps, input);
+    expect(first.plan).not.toBeNull();
+    deps.report.mockClear();
+    deps.liveLevels.mockRejectedValue(new Error("down"));
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: first.plan, liveSnapshotMatches: false });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
   it("reports a planning failure when the saved plan of a level that is not live cannot be read", async () => {
     const deps = store();
     deps.liveLevels.mockResolvedValue([]);

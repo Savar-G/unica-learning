@@ -136,7 +136,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
         });
         if (stored?.status === "ready") plan = stored.plan;
         if (stored?.status === "busy") store.report("report_plan_busy");
-        failed = stored?.status === "failed";
+        failed = !liveReadOk || stored?.status === "failed";
       }
     } catch {
       failed = true;

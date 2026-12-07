@@ -62,10 +62,12 @@ async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string):
     bank.readSnapshots(levelId),
   ]);
   if (level.error) throw new Error("next v2 book: level status read");
-  // A level that is not live, or whose newest snapshot is not a full one (bank_level_live_requires_full_freeze keeps a
-  // live level on a full snapshot; this checks it again), has no live snapshot yet: expected, not an error.
-  const meta = level.data?.status === "live" ? metas.at(-1) : undefined;
-  if (!meta || (meta.scope ?? "full") !== "full") return { ok: false, problem: "The child's level has no live snapshot.", notLive: true };
+  // A level that is not live yet (draft/retired, e.g. frozen for the placement test only) has no live snapshot: expected,
+  // not an error. A live level whose newest snapshot is missing or not a full one breaks the DB invariant and must surface
+  // as an error (not notLive) so workbook.v2_start_failed alerts.
+  if (level.data?.status !== "live") return { ok: false, problem: "The child's level has no live snapshot.", notLive: true };
+  const meta = metas.at(-1);
+  if (!meta || (meta.scope ?? "full") !== "full") return { ok: false, problem: "The child's level has no live snapshot." };
   const read = await readSnapshot(bank, meta.id);
   return read.ok ? { ok: true, snapshot: read.snapshot, hash: read.hash } : { ok: false, problem: read.problem };
 }

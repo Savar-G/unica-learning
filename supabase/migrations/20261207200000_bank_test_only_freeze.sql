@@ -755,17 +755,19 @@ revoke all on function public.bank_write_level(jsonb) from public, anon, authent
 grant execute on function public.bank_write_level(jsonb) to service_role;
 
 -- A level goes live only on a full workbook freeze, however its row is updated: bank_write_level checks it before its
--- update, and this trigger checks every update that takes a level to 'live' from another status, a direct one too. As
--- bank_level_keeps_open_starts (20261205230338_workbook_start_once) it takes the freeze lock, which bank_write_level
--- already holds (it takes it before its row lock whenever the status changes), so no freeze writes a newer snapshot
--- while it reads the latest one. A direct insert of a 'live' row is not checked (see the header).
+-- update, and this trigger checks every update that takes a level to 'live' from another status, a direct one too.
+-- Do not take the freeze advisory lock here: PostgreSQL already holds a row lock on public.bank_levels for new.id before
+-- firing a BEFORE UPDATE trigger, whereas bank_freeze_level takes the advisory lock first and then locks bank_levels
+-- (FOR UPDATE on its level, FOR SHARE on the rest). Taking the advisory lock here would invert that order and deadlock
+-- (40P01) a direct promotion against a concurrent freeze. The row lock on new.id already serializes this trigger against
+-- any bank_freeze_level on new.id (which holds FOR UPDATE on new.id before reading status or inserting bank_snapshots,
+-- and is the only writer of bank_snapshots). A direct insert of a 'live' row is not checked (see the header).
 create or replace function public.bank_level_live_requires_full_freeze()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   v_snapshot uuid;
   v_scope text;
 begin
-  perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
   select s.id, s.scope into v_snapshot, v_scope from public.bank_snapshots s where s.level_id = new.id order by s.version desc limit 1;
   if v_snapshot is null or v_scope is distinct from 'full'
     or not exists (select 1 from public.bank_snapshot_items i where i.snapshot_id = v_snapshot and i.kind = 'sheet') then
