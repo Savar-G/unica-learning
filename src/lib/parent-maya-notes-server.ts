@@ -1,7 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
-import { familyProvince, familyZone, type FamilyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { parentChatUsage } from "@/lib/maya-chat-server";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -18,13 +18,13 @@ export async function parentNotesFamily(childId: string) {
   if (!parent) redirect("/sign-in");
   const [{ data: family, error }, { data: children, error: childError }] = await Promise.all([
     db.from("parents").select("postal, time_zone").eq("id", parent).maybeSingle(),
-    db.from("children").select("id, first_name, grade, province, created_at").eq("parent_id", parent).order("created_at").order("id"),
+    db.from("children").select("id, first_name, grade, province, country, subdivision, created_at").eq("parent_id", parent).order("created_at").order("id"),
   ]);
   if (error || childError) throw new Error("Parent notes family could not be read");
   if (!family) redirect("/account/finish");
   const child = children?.find((c) => c.id === childId);
   if (!child) notFound();
-  const zone = familyZone({ timeZone: family.time_zone, postal: family.postal, province: familyProvince(children ?? []) });
+  const zone = familyZone({ timeZone: family.time_zone, postal: family.postal, ...oldestChildRegion(children ?? []) });
   const view = (await parentDashboard())?.children.find((c) => c.id === child.id);
   return { db, parent, child, zone, mayaTab: !!view?.tabs.includes("maya") };
 }

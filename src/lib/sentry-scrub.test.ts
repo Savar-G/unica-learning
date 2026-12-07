@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { replayAllowed, scrubEvent, scrubLog, scrubRecordingEvent, scrubSpan, scrubText, scrubUrl, stripElementLabels, type ScrubbableEvent } from "@/lib/sentry-scrub";
+import { DATA_COLLECTION, sharedOptions } from "@/lib/sentry-options";
+import { replayAllowed, scrubEvent, scrubLog, scrubMetric, scrubRecordingEvent, scrubSpan, scrubText, scrubUrl, stripElementLabels, type ScrubbableEvent } from "@/lib/sentry-scrub";
 
 const QR = "/tutor/p/AbCdEf0123456789xyz";
 
@@ -109,7 +110,8 @@ describe("replayAllowed", () => {
     expect(replayAllowed(path)).toBe(true);
   });
   it.each(["/tutor", QR, "/TUTOR/p/x", "/%74utor", "/admin", "/admin/dashboard", "/account/test/abc", "/account/start/abc", "/account/scan", "/account/scan/results", "/sign-in?next=%2Ftutor%2Fp%2Fabc",
-    "/sign-in/link?t=abc", "/unsubscribe?token=x", "/thank-you?session_id=cs_1", "/account?reminder=r1", "/report?src=email", "/?gclid=x", "/pricing#plan"])("never records on %s", (path) => {
+    "/sign-in/link?t=abc", "/unsubscribe?token=x", "/thank-you?session_id=cs_1", "/account?reminder=r1", "/report?src=email", "/?gclid=x", "/pricing#plan",
+    "/start/test", "/start/resume", "/start/resume?attempt=11111111-2222-4333-8444-555555555555", "/START/test", "https://unicalearning.com/start/test?utm_source=meta"])("never records on %s", (path) => {
     expect(replayAllowed(path)).toBe(false);
   });
 });
@@ -150,4 +152,45 @@ it("removes Slack webhook credentials from URLs, span names, and free error text
   const webhook = "https://hooks.slack.com/services/TEXAMPLE/BEXAMPLE/synthetic-secret";
   expect(scrubUrl(webhook)).toBe("https://hooks.slack.com/services/[hidden]");
   expect(scrubText(`request failed: ${webhook}`)).not.toContain("synthetic-secret");
+});
+
+describe("DATA_COLLECTION privacy contract", () => {
+  it("keeps every SDK v11 automatic PII/content collector explicitly disabled", () => {
+    expect(DATA_COLLECTION).toEqual({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: {
+        request: { allow: ["user-agent", "content-type", "accept", "content-length"] },
+        response: { allow: ["content-type", "content-length"] },
+      },
+      httpBodies: [],
+      urlQueryParams: false,
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      graphQL: { document: false, variables: false },
+      stackFrameVariables: false,
+    });
+  });
+
+  it("attaches DATA_COLLECTION and all four scrubbers in sharedOptions", () => {
+    const opts = sharedOptions({ VERCEL_ENV: "production" }, "server");
+    expect(opts.dataCollection).toBe(DATA_COLLECTION);
+    expect(opts.beforeSend).toBe(scrubEvent);
+    expect(opts.beforeSendLog).toBe(scrubLog);
+    expect(opts.beforeSendSpan).toBe(scrubSpan);
+    expect(opts.beforeSendMetric).toBe(scrubMetric);
+  });
+
+  it("scrubs raw and percent-encoded emails in URL paths and malformed percent-escape messages", () => {
+    expect(scrubUrl("https://unicalearning.com/parent/mom@example.com/plan?x=1")).toBe("https://unicalearning.com/parent/[email]/plan");
+    expect(scrubUrl("/parent/mom%40example.com/plan")).toBe("/parent/[email]/plan");
+    expect(scrubUrl("/parent/mom%2Btag%40example.com/plan")).toBe("/parent/[email]/plan");
+    // Malformed percent escapes in paths fail closed in redactPathTokens without leaking the email.
+    const malformed = scrubUrl("/parent/mom%40example.com/at-55%-capacity");
+    expect(malformed).not.toContain("mom");
+    expect(malformed).not.toContain("example.com");
+    expect(scrubText("lookup mom%40example.com at 55% capacity")).toBe("lookup [email] at 55% capacity");
+  });
 });

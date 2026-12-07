@@ -7,7 +7,8 @@
 // commit on origin/main): it exits only between runs, so a run is never cut by an update, and the launcher pulls the
 // new code and starts it again. The heartbeat goes on every `heartbeatMs`, also while a run is made, and names the run.
 // Pure TypeScript: the queue, the job, the clock and the Mac's keep-awake are passed in.
-import { STALE_SECONDS, type JobOutcome } from "@/lib/workbook-job";
+import { STALE_SECONDS } from "@/lib/workbook-run-record";
+import type { JobOutcome } from "@/lib/workbook-job";
 
 /** A run the worker may make: `resume` when it is running (taken up again), else queued (claimed). */
 export interface WorkerCandidate {
@@ -138,7 +139,7 @@ export function workbookWorker(deps: WorkerDeps) {
   return { tick, run, beat, setNote: (n: string | null) => { note = n; } };
 }
 
-/** Whether the worker is online: a heartbeat in the last `withinMs` (3 heartbeats of 30 s by default). */
-export const WORKER_ONLINE_MS = 90_000;
+/** Whether the worker is online: a heartbeat in the last `withinMs` (3 heartbeats of 120 s by default). */
+export const WORKER_ONLINE_MS = 360_000;
 export const workerOnline = (seenAt: string | null, now: Date, withinMs = WORKER_ONLINE_MS) =>
   !!seenAt && now.getTime() - Date.parse(seenAt) <= withinMs;

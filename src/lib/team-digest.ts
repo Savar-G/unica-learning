@@ -1,5 +1,6 @@
 import { ADMIN_PATH } from "@/lib/admin-view";
 import { PACIFIC_ZONE, addDays, localDateTime, localDay } from "@/lib/family-time";
+import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 
 // The team's daily digest email (docs/team-digest.md). One email a day to SIGNUP_NOTIFY_EMAIL with every signal of the last
 // day, so no stuck family is missed; on Fridays it adds "This week": the 7-day totals against the week before, and a short
@@ -46,6 +47,13 @@ export interface TeamDigestRows {
   adSteps: { visitId: string; step: string; at: At }[];
   /** AI calls with their cost (public.ai_usage_events), test families included: the provider bills them too. */
   aiUsage: { feature: string; provider: string; costUsd: number | null; calls: number; at: At }[];
+  /**
+   * The Clear queue (public.assessment_v2_attempts, UNI-324 R7): every finished, claimed v2 test that reads "Clear" and
+   * that no sent digest has told the team about yet (`team_notified_at` null), with no time window, oldest first. The child
+   * has no Workbook 1 and no purchase step, so the team contacts the family. `at` is `completed_at`. Each gap is a topic
+   * code from the result, with the start topic it helps with for a builds-on gap.
+   */
+  clearTests: { attemptId: string; childId: string; parentId: string; gaps: { topicId: string; explains: string | null }[]; at: At }[];
   /** Real families' answers waiting for a team mark now (scan_team_waiting_count). */
   scanWaiting: number;
   /** Reads that stopped at their row limit: their counts are at least what is shown. */
@@ -153,7 +161,23 @@ function realOnly<T extends { parentId: string | null }>(rows: T[], test: Set<st
   return rows.filter((r) => r.parentId === null || !test.has(r.parentId));
 }
 
+/**
+ * R7: the Clear tests a digest lists, oldest first: every queued test of a real family, whatever its day. After a sent
+ * digest the run marks every Clear test it read as told (`team_notified_at`): these, and the test and admin families'
+ * tests, which are never listed but are marked so they never fill the queue.
+ */
+export function clearQueue(rows: Pick<TeamDigestRows, "clearTests" | "testFamilies">): TeamDigestRows["clearTests"] {
+  return realOnly(rows.clearTests, new Set(rows.testFamilies)).sort((a, b) => ms(a.at) - ms(b.at) || a.attemptId.localeCompare(b.attemptId));
+}
+
 const isSubscription = (r: { provider: string }) => r.provider === "subscription";
+
+/** "Level 4, topic 7" from a topic code; never the raw value, which the email does not print. */
+const topicText = (code: string) => {
+  const parts = topicCodeParts(code);
+  return parts ? `${levelLabel(parts.levelName)}, topic ${parts.topic}` : "a topic";
+};
+const gapText = (gap: { topicId: string; explains: string | null }) => `${topicText(gap.topicId)}${gap.explains ? ` (helps with ${topicText(gap.explains)})` : ""}`;
 
 const PROBLEM_TYPES = new Set(["bounced", "complained", "failed", "suppressed"]);
 const PROBLEM_WORDS: Record<string, string> = { bounced: "bounced", complained: "marked as spam", failed: "failed", suppressed: "suppressed" };
@@ -228,6 +252,13 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
   add("Maya safety alerts", alerts.map((a) => ({
     text: `${LEVEL_WORDS[a.level] ?? a.level}${test.has(a.parentId) ? " (test family)" : ""}, call ${short(a.callId)}`,
     path: `${ADMIN_PATH}/maya/${a.callId}`,
+  })));
+
+  // A Clear child has no Workbook 1 and no purchase step (UNI-324): each one with its gap topics, so the team contacts the
+  // family. A queue, not the day's window (R7): a test stays listed until a sent digest marks it told.
+  add("Clear results (no Workbook 1)", clearQueue(rows).map((c) => ({
+    text: `Clear, child ${short(c.childId)}, test ${short(c.attemptId)}: ${c.gaps.length ? `gap topics ${c.gaps.map(gapText).join("; ")}` : "no gap topics"}`,
+    path: `${ADMIN_PATH}/children/${c.childId}`,
   })));
 
   // Plans

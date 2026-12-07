@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { applyTransform, perspectiveTransform, type Raster } from "@/lib/scan-calibration";
 import type { Box, Point, ScanMark } from "@/lib/workbook-print-contract";
+import { AXIS_WIDTH, GRID_SIZE, RULE_WIDTH, type LineGraph } from "@/lib/workbook-v2/line-graph";
 
 export const blankPage = (width: number, height: number): Raster => ({ width, height, channels: 1, data: new Uint8Array(width * height).fill(248) });
 
@@ -189,4 +190,31 @@ export function cutOut(r: Raster, b: Box): Raster {
   const out = new Uint8Array(b.width * b.height * r.channels);
   for (let y = 0; y < b.height; y++) out.set(r.data.subarray(((b.y + y) * r.width + b.x) * r.channels, ((b.y + y) * r.width + b.x + b.width) * r.channels), y * b.width * r.channels);
   return { width: b.width, height: b.height, channels: r.channels, data: out };
+}
+
+/** A printed coordinate grid as a scan shows it: grey rules (as `GRAPH_GREY`) on paper, inside `box`, with the thicker axes. */
+export function drawLineGrid(r: Raster, box: Box, graph: LineGraph, rule = 184) {
+  const step = box.width / graph.cells, perPoint = box.width / GRID_SIZE, thin = RULE_WIDTH * perPoint;
+  for (let i = 0; i <= graph.cells; i++) {
+    const vw = (graph.left + i === 0 ? AXIS_WIDTH : RULE_WIDTH) * perPoint, hh = (graph.bottom + graph.cells - i === 0 ? AXIS_WIDTH : RULE_WIDTH) * perPoint;
+    fillBox(r, box.x + i * step - vw / 2, box.y - thin / 2, vw, box.height + thin, rule);
+    fillBox(r, box.x - thin / 2, box.y + i * step - hh / 2, box.width + thin, hh, rule);
+  }
+}
+
+/** The image pixel of a grid point of `graph` drawn in `box`. */
+export const gridPixel = (box: Box, graph: LineGraph, p: Point): Point =>
+  ({ x: box.x + (p.x - graph.left) * box.width / graph.cells, y: box.y + (graph.bottom + graph.cells - p.y) * box.height / graph.cells });
+
+/** A pencil stroke from `a` to `b` in grid coordinates, `width` pixels wide. */
+export function drawGridStroke(r: Raster, box: Box, graph: LineGraph, a: Point, b: Point, width = 3, ink = 25) {
+  const [p, q] = [gridPixel(box, graph, a), gridPixel(box, graph, b)], steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 2);
+  for (let k = 0; k <= steps; k++) fillBox(r, p.x + (q.x - p.x) * k / steps - width / 2, p.y + (q.y - p.y) * k / steps - width / 2, width, width, ink);
+}
+
+/** A handwritten circled label: the digit with a ring around it, centred on the grid point `at`. */
+export function drawGridLabel(r: Raster, box: Box, graph: LineGraph, at: Point, digit: number) {
+  const c = gridPixel(box, graph, at);
+  drawDigit(r, { x: c.x - 4, y: c.y - 5, width: 8, height: 10 }, digit);
+  for (let k = 0; k < 28; k++) fillBox(r, c.x + 7 * Math.cos(k * Math.PI / 14), c.y + 7 * Math.sin(k * Math.PI / 14), 2, 2);
 }

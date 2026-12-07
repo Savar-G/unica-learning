@@ -6,7 +6,7 @@
 // the Supabase reader in child-unit-cost-store.ts, the in-memory reader in child-unit-cost-memory.ts. Money is whole cents
 // in the view, as in budget.ts. The parts are added exactly in integers (US dollars at the one rate MAYA_USD_TO_CAD, and CAD
 // micros) and each total is rounded once, half up.
-import { PACIFIC_ZONE, addMonths, familyProvince, familyZone, localDateTime, localMonth } from "@/lib/family-time";
+import { PACIFIC_ZONE, addMonths, familyZone, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
 import { PLANS } from "@/lib/site";
 import { planTerms } from "@/lib/subscription-plan";
 import { parseDetails, type UsageDetail } from "@/lib/admin-ai-usage";
@@ -54,7 +54,7 @@ export interface CostPlan {
    */
   agreedCents: number | null;
 }
-export interface CostChild { id: string; firstName: string; createdAt: string; province: string | null; plan: CostPlan }
+export interface CostChild { id: string; firstName: string; createdAt: string; province: string | null; country?: string | null; subdivision?: string | null; plan: CostPlan }
 export interface CostFamily {
   parentId: string;
   name: string | null;
@@ -133,7 +133,7 @@ export interface UnitCostView {
 export function familyBounds(families: readonly CostFamily[], month: string): FamilyBounds[] {
   const next = `${addMonths(month, 1)}-01`;
   return families.map((f) => {
-    const zone = familyZone({ timeZone: f.timeZone, postal: f.postal, province: familyProvince(f.children.map((c) => ({ id: c.id, created_at: c.createdAt, province: c.province }))) });
+    const zone = familyZone({ timeZone: f.timeZone, postal: f.postal, ...oldestChildRegion(f.children.map((c) => ({ id: c.id, created_at: c.createdAt, province: c.province, country: c.country, subdivision: c.subdivision }))) });
     return { parentId: f.parentId, from: new Date(localDateTime(`${month}-01`, zone)).toISOString(), to: new Date(localDateTime(next, zone)).toISOString() };
   });
 }
@@ -260,7 +260,7 @@ export function parseFamilies(raw: unknown): CostFamily[] {
         const id = str(c.id);
         if (!id) return [];
         return [{
-          id, firstName: str(c.first_name) ?? "Child", createdAt: str(c.created_at) ?? "", province: str(c.province),
+          id, firstName: str(c.first_name) ?? "Child", createdAt: str(c.created_at) ?? "", province: str(c.province), country: str(c.country), subdivision: str(c.subdivision),
           plan: { kind: str(c.plan_kind), monthlyCents: c.monthly_cents === null || c.monthly_cents === undefined ? null : num(c.monthly_cents), endsAt: str(c.ends_at), endingFree: c.ending_free === true,
             agreedCents: c.agreed_cents === null || c.agreed_cents === undefined ? null : num(c.agreed_cents) },
         }];

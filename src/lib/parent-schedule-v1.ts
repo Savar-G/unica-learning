@@ -1,4 +1,4 @@
-import type { GeneratedWorkbook } from "@/lib/workbook-generator";
+import type { StoredWorkbook } from "@/lib/stored-workbook";
 import type { QuestionPackage } from "@/lib/question-package";
 
 // Read-only interpretation of saved how-plan content at 99995ca2 (#679).
@@ -8,7 +8,7 @@ function printed(q: QuestionPackage): QuestionPackage {
   return q.operationSource === "maya" ? { ...q, operation: null } : q;
 }
 
-function dayTime(pages: GeneratedWorkbook["pages"]): { requiredMinutes: number; hasExtra: boolean } {
+function dayTime(pages: StoredWorkbook["pages"]): { requiredMinutes: number; hasExtra: boolean } {
   const hasExtra = pages.some(p => p.content?.kind === "day" && p.content.blocks.some(b => b.extra));
   let panels = 0, turns = 0;
   const questions: QuestionPackage[] = [];
@@ -47,7 +47,7 @@ export interface SavedScheduleRow {
 }
 
 /** `minutes`: the book's daily time as the printed plan says it: one figure when the days are timed, else its range. */
-export function savedScheduleV1(draft: GeneratedWorkbook): { rows: SavedScheduleRow[]; dailyTime: string; minutes: { min: number; max: number } } | null {
+export function savedScheduleV1(draft: StoredWorkbook): { rows: SavedScheduleRow[]; dailyTime: string; minutes: { min: number; max: number } } | null {
   const plans = draft.pages.filter(p => p.content?.kind === "how-plan");
   const c = plans[0]?.content;
   if (plans.length !== 1 || plans[0].number !== 2 || c?.kind !== "how-plan" || c.workbook !== draft.number || !c.rows.length) return null;

@@ -4,7 +4,7 @@ import type { FirstPagesResult } from "@/lib/first-pages";
 import { runFirstPagesWith } from "@/lib/first-pages-deps";
 import type { AdminFirstPagesSet } from "@/components/admin-first-pages";
 import { firstPagesCandidates, firstPagesOfChild, queueFirstPages, type QueueAnswer } from "@/lib/first-pages-store";
-import { STALE_SECONDS } from "@/lib/workbook-job";
+import { STALE_SECONDS } from "@/lib/workbook-run-record";
 import { adminClient } from "@/lib/supabase-auth";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";

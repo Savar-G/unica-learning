@@ -1,0 +1,165 @@
+{
+  "format": 1,
+  "id": "invented-level-7-signed-v1",
+  "level": {
+    "id": "level-7",
+    "name": "7"
+  },
+  "topics": [
+    {
+      "id": "topic-3",
+      "code": "7-3",
+      "title": "Signed sums and differences",
+      "sheets": [
+        "signed-sums"
+      ]
+    },
+    {
+      "id": "topic-7",
+      "code": "7-7",
+      "title": "Signed products and quotients",
+      "sheets": [
+        "signed-products"
+      ]
+    }
+  ],
+  "sheets": [
+    {
+      "id": "signed-sums",
+      "firstPage": 41,
+      "front": {
+        "instruction": "Add. A number below 0 has a minus sign.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "opposite-signs",
+            "shape": "int.signed",
+            "items": 6,
+            "limits": {
+              "operation": "add",
+              "size": {
+                "min": 1,
+                "max": 12
+              },
+              "negativeFirst": "only",
+              "negativeSecond": "never",
+              "negativeResult": "allowed"
+            }
+          },
+          {
+            "id": "same-signs",
+            "shape": "int.signed",
+            "items": 4,
+            "limits": {
+              "operation": "add",
+              "size": {
+                "min": 1,
+                "max": 9
+              },
+              "negativeFirst": "only",
+              "negativeSecond": "only",
+              "negativeResult": "allowed"
+            }
+          }
+        ]
+      },
+      "back": {
+        "instruction": "Take away. Taking away a number is adding its opposite.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "take-away-below-0",
+            "shape": "int.signed",
+            "items": 6,
+            "limits": {
+              "operation": "subtract",
+              "size": {
+                "min": 1,
+                "max": 12
+              },
+              "negativeFirst": "never",
+              "negativeSecond": "only",
+              "negativeResult": "allowed"
+            }
+          },
+          {
+            "id": "across-zero",
+            "shape": "int.signed",
+            "items": 4,
+            "limits": {
+              "operation": "subtract",
+              "size": {
+                "min": 1,
+                "max": 12
+              },
+              "negativeFirst": "never",
+              "negativeSecond": "never",
+              "negativeResult": "only"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "signed-products",
+      "firstPage": 121,
+      "front": {
+        "instruction": "Multiply. A number below 0 has a minus sign.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "two-below-0",
+            "shape": "int.signed",
+            "items": 5,
+            "limits": {
+              "operation": "multiply",
+              "size": {
+                "min": 2,
+                "max": 9
+              },
+              "negativeFirst": "only",
+              "negativeSecond": "only",
+              "negativeResult": "allowed"
+            }
+          },
+          {
+            "id": "one-below-0",
+            "shape": "int.signed",
+            "items": 5,
+            "limits": {
+              "operation": "multiply",
+              "size": {
+                "min": 2,
+                "max": 9
+              },
+              "negativeFirst": "allowed",
+              "negativeSecond": "allowed",
+              "negativeResult": "only"
+            }
+          }
+        ]
+      },
+      "back": {
+        "instruction": "Divide. A number below 0 has a minus sign.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "quotients",
+            "shape": "int.signed",
+            "items": 10,
+            "limits": {
+              "operation": "divide",
+              "size": {
+                "min": 2,
+                "max": 12
+              },
+              "negativeFirst": "allowed",
+              "negativeSecond": "allowed",
+              "negativeResult": "allowed"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

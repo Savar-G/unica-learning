@@ -76,8 +76,8 @@ function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileSto
     // The older test's report has the reliability note; the newer test's does not; the oldest has none yet.
     reports: TESTS.filter((t) => t.reported !== false).map((t) => ({ assessment_id: t.id, child_id: CHILD, model: t.unreliable ? { reliability: { veryFast: 28, answers: 42 } } : {} })),
     child_profiles: [],
-    workbooks: WORKBOOKS.map((w) => ({ id: w.id, child_id: CHILD, number: w.number, status: w.status })),
-    workbook_questions: WORKBOOKS.flatMap((w) => w.standards.map((standard) => ({ workbook_id: w.id, package: { skill: { standard } } }))),
+    workbooks: WORKBOOKS.map((w) => ({ id: w.id, parent_id: PARENT, child_id: CHILD, number: w.number, status: w.status })),
+    workbook_questions: WORKBOOKS.flatMap((w) => w.standards.map((standard, i) => ({ id: i + 1, parent_id: PARENT, workbook_id: w.id, package: { skill: { standard } } }))),
   };
   // The caller's own list: a test reads what a save sent.
   tables.skill_state_history = history;
@@ -118,17 +118,19 @@ function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileSto
     }
     const rows = tables[table];
     if (!rows) throw new Error(`unexpected request ${url.pathname}`);
-    const filters = [...url.searchParams].filter(([column]) => !["select", "order", "limit"].includes(column));
+    const filters = [...url.searchParams].filter(([column]) => !["select", "order", "limit", "offset"].includes(column));
     if (!filters.every(([, test]) => /^(eq|gt)\./.test(test))) throw new Error(`unexpected filter ${url.search}`);
     const hit = rows.filter((r) => filters.every(([column, test]) => (test.startsWith("gt.") ? Number(r[column]) > Number(test.slice(3)) : String(r[column]) === test.slice(3))));
     if (url.searchParams.get("order") === "number.desc") hit.sort((a, b) => Number(b.number) - Number(a.number));
     if (url.searchParams.get("order") === "id.asc") hit.sort((a, b) => Number(a.id) - Number(b.id));
+    const total = hit.length;
+    hit.splice(0, Number(url.searchParams.get("offset") ?? 0));
     if (url.searchParams.has("limit")) hit.splice(Number(url.searchParams.get("limit")));
     hit.splice(MAX_ROWS);
     const cell = (r: Record<string, unknown>, c: string) => (c === "standard:package->skill->>standard" ? ["standard", (r.package as { skill: { standard: string } }).skill.standard] : c === "reliability:model->reliability" ? ["reliability", (r.model as { reliability?: unknown }).reliability ?? null] : [c, r[c]]);
     const pick = (list: Record<string, unknown>[]) => list.map((r) => Object.fromEntries((url.searchParams.get("select") ?? "*").split(",").map((c) => c.trim()).map((c) => cell(r, c))));
     const one = init?.headers && new Headers(init.headers).get("accept") === "application/vnd.pgrst.object+json";
-    const answer = (list: Record<string, unknown>[]) => (one ? (list.length ? Response.json(pick(list)[0]) : Response.json({ code: "PGRST116", message: "0 rows" }, { status: 406 })) : Response.json(pick(list)));
+    const answer = (list: Record<string, unknown>[]) => (one ? (list.length ? Response.json(pick(list)[0]) : Response.json({ code: "PGRST116", message: "0 rows" }, { status: 406 })) : Response.json(pick(list), { headers: { "Content-Range": `*/${total}` } }));
     if (!init?.method || init.method === "GET") return answer(hit);
     if (table !== "child_profiles") throw new Error(`unexpected write ${table}`);
     const body = JSON.parse(String(init.body));

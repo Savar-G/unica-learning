@@ -2,13 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminWorkbookRunPath } from "@/lib/admin-view";
+import { adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-view";
 
 /**
  * #312: "Prepare next workbook" on a child. One confirm, then the run starts in the background and the run's page opens
  * with its progress. When a run is active already, that run's page opens. D-200: with the Mac runner the run is queued
  * for the workbook worker on Savar's Mac. The Production page shows the same control on a child with no workbook yet
- * (`label`: the button's words there).
+ * (`label`: the button's words there). UNI-260: a test family with the v2 switch on gets the v2 book at once, and its
+ * workbook page opens.
  */
 export function PrepareWorkbook({ childId, child, runner = "server", label = "Prepare next workbook" }: { childId: string; child: string; runner?: "mac" | "server"; label?: string }) {
   const router = useRouter();
@@ -22,8 +23,9 @@ export function PrepareWorkbook({ childId, child, runner = "server", label = "Pr
     try {
       const res = await fetch(`/api/admin/children/${childId}/workbook-runs`, { method: "POST" });
       if (res.status === 404) { setError("This child is unavailable or your admin access has ended."); return; }
-      const result = await res.json() as { ok: boolean; runId?: string; error?: string };
+      const result = await res.json() as { ok: boolean; runId?: string; workbookId?: string; error?: string };
       if (result.runId) { router.push(adminWorkbookRunPath(result.runId)); return; }
+      if (result.workbookId) { router.push(adminWorkbookPath(result.workbookId)); return; }
       setError(result.error === "unavailable" ? "The database is unavailable. Try again later." : result.error?.endsWith(".") ? result.error : `It did not start: ${result.error ?? "unknown error"}.`);
     } catch { setError("The response was lost. Reload the page to see whether a run started."); }
     finally { setBusy(false); }

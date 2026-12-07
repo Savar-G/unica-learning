@@ -25,7 +25,7 @@ export const WORKBOOK_INTERESTS = {
   nature: { things: ["shells", "pebbles", "pine cones"], places: ["the nature park", "the nature camp"] },
   vehicles: { things: ["toy cars", "toy trains", "toy trucks"], places: ["the train museum", "the transport fair"] },
   building: { things: ["blocks", "toy bricks", "toy wheels"], places: ["the model fair", "the building club"] },
-} as const satisfies Record<Interest, InterestWords>;
+} as const satisfies Partial<Record<Interest, InterestWords>>;
 
 /** Check vocabulary only. These do not extend today's generator choices. */
 export const INTEREST_THINGS: readonly string[] = [...new Set(Object.values(WORKBOOK_INTERESTS).flatMap((words) => [...words.things]))];

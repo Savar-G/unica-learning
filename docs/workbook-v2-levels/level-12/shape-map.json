@@ -1,0 +1,91 @@
+{
+  "kind": "level_shape_map",
+  "source": "kumon",
+  "level": "L",
+  "unicaLevel": "12",
+  "shapes": [
+    "add.column",
+    "mul.column",
+    "sub.column",
+    "fact.add",
+    "fact.sub",
+    "fact.mul",
+    "add.repeated",
+    "count.skip",
+    "missing.factor",
+    "missing.addend",
+    "div.fact",
+    "div.remainder",
+    "div.long",
+    "place.value",
+    "figure.bar",
+    "story"
+  ],
+  "totalItems": 16,
+  "mappedItems": 0,
+  "missingItems": 16,
+  "forms": [
+    {
+      "form": "step not known",
+      "features": "not_stated",
+      "status": "missing_shape",
+      "shape": null,
+      "reason": "Code cannot tell the step of this question (notation, an unclear value or a number that is not whole), so no shape is matched. Check the record.",
+      "items": 16,
+      "pages": [
+        "kumon:L:31a",
+        "kumon:L:69a",
+        "kumon:L:200b"
+      ],
+      "examples": [
+        "31a item 1",
+        "31a item 2",
+        "31a item 3"
+      ],
+      "tried": []
+    }
+  ],
+  "pageFeatures": [
+    {
+      "kind": "worked_item",
+      "what": "scaffold",
+      "pages": [
+        "kumon:L:31a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "caption",
+      "what": "scaffold",
+      "pages": [
+        "kumon:L:31a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "other",
+      "what": "scaffold",
+      "pages": [
+        "kumon:L:31a",
+        "kumon:L:69a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "example_compare",
+      "what": "worked_example",
+      "pages": [
+        "kumon:L:31a"
+      ],
+      "reason": "The B2 page contract prints questions and their answer areas. The steps of a shape are worked steps for the parent, not a worked example on the page of the child."
+    },
+    {
+      "kind": "answer_boxes",
+      "what": "scaffold",
+      "pages": [
+        "kumon:L:69a"
+      ],
+      "reason": "B2 prints one answer area for each part of an answer. It has no box for each digit (a place guide)."
+    }
+  ]
+}

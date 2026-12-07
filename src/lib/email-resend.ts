@@ -57,7 +57,11 @@ export function resendTransport({ fetch: request = (input, init) => fetch(input,
       try {
         const res = await request(ENDPOINT, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            ...(message.idempotencyKey ? { "Idempotency-Key": message.idempotencyKey } : {}),
+          },
           body: JSON.stringify({
             from,
             to: [message.to],

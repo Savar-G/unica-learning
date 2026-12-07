@@ -1,22 +1,22 @@
 // "What to fix" (/admin/health, D-331): the failure and quality counts of the last 7 and 30 days, sorted by what is
-// worst. Pure: no network, database or clock. The database counts (function admin_health_v1: one row per measure with
+// worst. Pure: no network, database or clock. The database counts (function admin_health_v2: one row per measure with
 // the failures and the things counted for each window); this module gives each row its words, its link, its tone and
 // its place in the list. Test families follow the "Show test families" switch: the function leaves them out unless it is on.
 
 export const HEALTH_KEYS = [
   "runs_failed", "fit_failed", "gate_flags", "marking_waiting", "photo_refused", "photo_unknown",
-  "maya_technical", "maya_flagged", "email_failed", "report_missing", "feedback_new",
+  "maya_technical", "maya_flagged", "email_failed", "report_missing", "feedback_new", "card_refused",
 ] as const;
 export type HealthKey = (typeof HEALTH_KEYS)[number];
 
-/** One row of admin_health_v1. */
+/** One row of admin_health_v2 (admin_health_v1 has every key but card_refused). */
 export interface HealthRow {
   key: HealthKey;
   n7: number;
   d7: number;
   n30: number;
   d30: number;
-  /** The oldest answer still waiting (marking_waiting, feedback_new), else the latest failure. Null: none. */
+  /** The oldest answer still waiting (marking_waiting, feedback_new, card_refused), else the latest failure. Null: none. */
   at: string | null;
 }
 
@@ -52,6 +52,9 @@ const SPECS: Record<HealthKey, Spec> = {
   email_failed: { label: "Emails that bounced or failed", fails: "bounced or failed", counted: "emails to parents", href: "/admin/emails", link: "Emails", atLabel: "Last one", badRate: 0.05 },
   report_missing: { label: "Finished tests with no report after 1 hour", fails: "with no report", counted: "finished tests", href: "/admin/tests", link: "Tests", atLabel: "Last one", strict: true },
   feedback_new: { label: "Parent feedback not read yet", fails: "not read", counted: "messages", href: "/admin/feedback", link: "Feedback", atLabel: "Oldest unread", wait: { warnHours: 72, badHours: 168 } },
+  // UNI-360: a card the parent added after the report stopped offering a plan. The site did not record it, so the family
+  // needs a person: any open one is worth a look, and one open for a day is bad.
+  card_refused: { label: "Cards added after the report stopped offering a plan", fails: "open", counted: "alerts", href: "/admin/card-alerts", link: "Card alerts", atLabel: "Oldest open", wait: { warnHours: 0, badHours: 24 } },
 };
 
 /** Below this many things counted, a rate says too little: the page shows the counts only. */
@@ -146,7 +149,7 @@ export function healthSummary(measures: readonly Measure[]): HealthSummary {
   };
 }
 
-/** Rows of admin_health_v1 as typed numbers (the database returns bigint as number or string). */
+/** Rows of admin_health_v2 (or v1) as typed numbers (the database returns bigint as number or string). */
 export function readHealthRows(raw: readonly { key: string; n7: number | string; d7: number | string; n30: number | string; d30: number | string; at: string | null }[]): HealthRow[] {
   const known = new Set<string>(HEALTH_KEYS);
   return raw.filter((r) => known.has(r.key)).map((r) => ({ key: r.key as HealthKey, n7: Number(r.n7), d7: Number(r.d7), n30: Number(r.n30), d30: Number(r.d30), at: r.at }));

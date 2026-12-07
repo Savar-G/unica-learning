@@ -97,6 +97,16 @@ describe("the emails with a secret", () => {
       to_address: null, reply_to: null, subject: null, text_body: null, html_body: null,
     }]);
   });
+
+  const leaky = "Invalid `to`: priya@family.ca for https://unicalearning.com/x?t=secret123";
+  it.each(SECRET_SEND_KINDS.flatMap((kind) => (["refused", "unknown"] as const).map((outcome) => ({ kind, outcome }))))(
+    "$kind keeps only the outcome word of a $outcome send, never the transport's text",
+    ({ kind, outcome }) => {
+      const row = sendRow({ kind, parentId: PARENT }, { to: "priya@family.ca", subject: "s", text: "t?t=secret123" }, { outcome, emailId: null, error: leaky, from: null });
+      expect(row.error).toBe(outcome);
+      expect(JSON.stringify(row)).not.toMatch(/priya@family\.ca|secret123/);
+    },
+  );
 });
 
 describe("the team digest", () => {

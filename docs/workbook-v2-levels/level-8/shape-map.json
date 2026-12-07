@@ -1,0 +1,426 @@
+{
+  "kind": "level_shape_map",
+  "source": "kumon",
+  "level": "H",
+  "unicaLevel": "8",
+  "shapes": [
+    "add.column",
+    "mul.column",
+    "sub.column",
+    "fact.add",
+    "fact.sub",
+    "fact.mul",
+    "add.repeated",
+    "count.skip",
+    "missing.factor",
+    "missing.addend",
+    "div.fact",
+    "div.remainder",
+    "div.long",
+    "place.value",
+    "figure.bar",
+    "story"
+  ],
+  "totalItems": 383,
+  "mappedItems": 1,
+  "missingItems": 382,
+  "forms": [
+    {
+      "form": "word div 4x3 horizontal remainder=no",
+      "features": {
+        "expr_kind": "word",
+        "form": "horizontal",
+        "operation": "div",
+        "operand_digits": [
+          4,
+          3
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "The story row cannot work out this formula with the same answer: a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank.",
+      "items": 1,
+      "pages": [
+        "kumon:H:96a"
+      ],
+      "examples": [
+        "96a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "story",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "word div 3x1 horizontal remainder=no",
+      "features": {
+        "expr_kind": "word",
+        "form": "horizontal",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "remainder": false
+      },
+      "status": "mapped",
+      "shape": "story",
+      "reason": "story prints a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank.",
+      "items": 1,
+      "pages": [
+        "kumon:H:96a"
+      ],
+      "examples": [
+        "96a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "story",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "non-arithmetic (no expression)",
+      "features": "not_stated",
+      "status": "missing_shape",
+      "shape": null,
+      "reason": "This source item has no math expression (for example a read-aloud checkbox or interaction), and no B2 shape prints non-arithmetic interactions.",
+      "items": 1,
+      "pages": [
+        "kumon:H:85b"
+      ],
+      "examples": [
+        "85b item 1"
+      ],
+      "tried": []
+    },
+    {
+      "form": "step not known",
+      "features": "not_stated",
+      "status": "missing_shape",
+      "shape": null,
+      "reason": "Code cannot tell the step of this question (notation, an unclear value or a number that is not whole), so no shape is matched. Check the record.",
+      "items": 380,
+      "pages": [
+        "kumon:H:5a",
+        "kumon:H:6a",
+        "kumon:H:10a",
+        "kumon:H:11a",
+        "kumon:H:16a",
+        "kumon:H:18a",
+        "kumon:H:21a",
+        "kumon:H:22a",
+        "kumon:H:24b",
+        "kumon:H:25a",
+        "kumon:H:28a",
+        "kumon:H:30b",
+        "kumon:H:31a",
+        "kumon:H:36a",
+        "kumon:H:40b",
+        "kumon:H:41a",
+        "kumon:H:45a",
+        "kumon:H:48a",
+        "kumon:H:51a",
+        "kumon:H:51b",
+        "kumon:H:55a",
+        "kumon:H:57a",
+        "kumon:H:59a",
+        "kumon:H:61a",
+        "kumon:H:66a",
+        "kumon:H:69a",
+        "kumon:H:75a",
+        "kumon:H:79a",
+        "kumon:H:80a",
+        "kumon:H:81a",
+        "kumon:H:84a",
+        "kumon:H:85b",
+        "kumon:H:86a",
+        "kumon:H:88a",
+        "kumon:H:89a",
+        "kumon:H:90a",
+        "kumon:H:91a",
+        "kumon:H:92a",
+        "kumon:H:92b",
+        "kumon:H:94a",
+        "kumon:H:94b",
+        "kumon:H:95a",
+        "kumon:H:97a",
+        "kumon:H:98a",
+        "kumon:H:99a",
+        "kumon:H:100a",
+        "kumon:H:101a",
+        "kumon:H:102a",
+        "kumon:H:103a",
+        "kumon:H:105b",
+        "kumon:H:106a",
+        "kumon:H:107a",
+        "kumon:H:108a",
+        "kumon:H:109a",
+        "kumon:H:110a",
+        "kumon:H:111a",
+        "kumon:H:112a",
+        "kumon:H:115a",
+        "kumon:H:116a",
+        "kumon:H:120a",
+        "kumon:H:121a",
+        "kumon:H:122a",
+        "kumon:H:124a",
+        "kumon:H:126a",
+        "kumon:H:128a",
+        "kumon:H:131a",
+        "kumon:H:135a",
+        "kumon:H:137a",
+        "kumon:H:142a",
+        "kumon:H:145a",
+        "kumon:H:148a",
+        "kumon:H:151a",
+        "kumon:H:154a",
+        "kumon:H:156a",
+        "kumon:H:158a",
+        "kumon:H:161a",
+        "kumon:H:164a",
+        "kumon:H:170a",
+        "kumon:H:171a",
+        "kumon:H:175a",
+        "kumon:H:181a",
+        "kumon:H:182a",
+        "kumon:H:185a",
+        "kumon:H:190a",
+        "kumon:H:191a",
+        "kumon:H:193a",
+        "kumon:H:195a",
+        "kumon:H:198a"
+      ],
+      "examples": [
+        "5a item 1",
+        "5a item 2",
+        "5a item 3"
+      ],
+      "tried": []
+    }
+  ],
+  "pageFeatures": [
+    {
+      "kind": "answer_boxes",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:6a",
+        "kumon:H:21a",
+        "kumon:H:22a",
+        "kumon:H:25a",
+        "kumon:H:55a",
+        "kumon:H:66a",
+        "kumon:H:99a",
+        "kumon:H:103a",
+        "kumon:H:106a",
+        "kumon:H:109a",
+        "kumon:H:110a",
+        "kumon:H:116a",
+        "kumon:H:121a",
+        "kumon:H:171a"
+      ],
+      "reason": "B2 prints one answer area for each part of an answer. It has no box for each digit (a place guide)."
+    },
+    {
+      "kind": "equation_frame",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:6a",
+        "kumon:H:18a",
+        "kumon:H:21a",
+        "kumon:H:31a",
+        "kumon:H:61a",
+        "kumon:H:88a",
+        "kumon:H:89a",
+        "kumon:H:94a",
+        "kumon:H:94b",
+        "kumon:H:95a",
+        "kumon:H:96a",
+        "kumon:H:98a",
+        "kumon:H:103a",
+        "kumon:H:105b",
+        "kumon:H:107a",
+        "kumon:H:108a",
+        "kumon:H:110a",
+        "kumon:H:116a",
+        "kumon:H:128a",
+        "kumon:H:142a",
+        "kumon:H:171a",
+        "kumon:H:175a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "partial_working",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:11a",
+        "kumon:H:16a",
+        "kumon:H:21a",
+        "kumon:H:22a",
+        "kumon:H:25a",
+        "kumon:H:51a",
+        "kumon:H:55a",
+        "kumon:H:61a",
+        "kumon:H:66a",
+        "kumon:H:79a",
+        "kumon:H:88a",
+        "kumon:H:92a",
+        "kumon:H:94a",
+        "kumon:H:94b",
+        "kumon:H:95a",
+        "kumon:H:96a",
+        "kumon:H:97a",
+        "kumon:H:98a",
+        "kumon:H:99a",
+        "kumon:H:100a",
+        "kumon:H:101a",
+        "kumon:H:102a",
+        "kumon:H:103a",
+        "kumon:H:105b",
+        "kumon:H:106a",
+        "kumon:H:107a",
+        "kumon:H:108a",
+        "kumon:H:109a",
+        "kumon:H:110a",
+        "kumon:H:121a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "caption",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:18a",
+        "kumon:H:21a",
+        "kumon:H:22a",
+        "kumon:H:24b",
+        "kumon:H:25a",
+        "kumon:H:30b",
+        "kumon:H:31a",
+        "kumon:H:40b",
+        "kumon:H:51a",
+        "kumon:H:55a",
+        "kumon:H:61a",
+        "kumon:H:66a",
+        "kumon:H:79a",
+        "kumon:H:81a",
+        "kumon:H:85b",
+        "kumon:H:88a",
+        "kumon:H:89a",
+        "kumon:H:94a",
+        "kumon:H:94b",
+        "kumon:H:98a",
+        "kumon:H:103a",
+        "kumon:H:105b",
+        "kumon:H:106a",
+        "kumon:H:107a",
+        "kumon:H:110a",
+        "kumon:H:131a",
+        "kumon:H:135a",
+        "kumon:H:151a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "example_sequence",
+      "what": "worked_example",
+      "pages": [
+        "kumon:H:21a",
+        "kumon:H:31a",
+        "kumon:H:41a",
+        "kumon:H:48a",
+        "kumon:H:51a",
+        "kumon:H:51b",
+        "kumon:H:61a",
+        "kumon:H:92b",
+        "kumon:H:96a",
+        "kumon:H:101a",
+        "kumon:H:112a",
+        "kumon:H:115a",
+        "kumon:H:126a",
+        "kumon:H:128a",
+        "kumon:H:131a",
+        "kumon:H:135a",
+        "kumon:H:137a",
+        "kumon:H:158a",
+        "kumon:H:181a",
+        "kumon:H:182a",
+        "kumon:H:185a",
+        "kumon:H:191a",
+        "kumon:H:198a"
+      ],
+      "reason": "The B2 page contract prints questions and their answer areas. The steps of a shape are worked steps for the parent, not a worked example on the page of the child."
+    },
+    {
+      "kind": "other",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:22a",
+        "kumon:H:24b",
+        "kumon:H:31a",
+        "kumon:H:55a",
+        "kumon:H:61a",
+        "kumon:H:66a",
+        "kumon:H:79a",
+        "kumon:H:81a",
+        "kumon:H:88a",
+        "kumon:H:89a",
+        "kumon:H:100a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "example_compare",
+      "what": "worked_example",
+      "pages": [
+        "kumon:H:30b",
+        "kumon:H:31a",
+        "kumon:H:91a",
+        "kumon:H:92a",
+        "kumon:H:97a",
+        "kumon:H:108a",
+        "kumon:H:109a",
+        "kumon:H:111a",
+        "kumon:H:121a",
+        "kumon:H:122a",
+        "kumon:H:142a",
+        "kumon:H:145a",
+        "kumon:H:148a",
+        "kumon:H:151a",
+        "kumon:H:154a",
+        "kumon:H:156a",
+        "kumon:H:161a",
+        "kumon:H:164a",
+        "kumon:H:171a"
+      ],
+      "reason": "The B2 page contract prints questions and their answer areas. The steps of a shape are worked steps for the parent, not a worked example on the page of the child."
+    },
+    {
+      "kind": "worked_item",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:55a",
+        "kumon:H:61a",
+        "kumon:H:89a",
+        "kumon:H:98a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "arrow",
+      "what": "scaffold",
+      "pages": [
+        "kumon:H:99a",
+        "kumon:H:106a",
+        "kumon:H:107a",
+        "kumon:H:109a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    }
+  ]
+}
