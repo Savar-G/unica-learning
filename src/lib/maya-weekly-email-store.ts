@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { loadFamilyChildren } from "@/lib/family-time-server";
-import { addDays, familyProvince, familyZone, localDay, weekStartFor } from "@/lib/family-time";
+import { addDays, familyZone, localDay, oldestChildRegion, weekStartFor } from "@/lib/family-time";
 import { saveEmailCopy } from "@/lib/email-copies";
 import type { SendLedger } from "@/lib/email-delivery";
 import { fromNoteRow } from "@/lib/maya-call-note-store";
@@ -100,8 +100,7 @@ export function mayaWeeklyStore(admin: SupabaseClient<Database>): WeeklyStore {
       // A current slot blocks a duplicate or supplies its failed retry even when its call IDs differ.
       const slots = new Map<string, string[]>();
       for (const p of parents) {
-        const province = familyProvince(children.filter((c) => c.parent_id === p.id));
-        const zone = familyZone({ timeZone: p.time_zone, postal: p.postal, province });
+        const zone = familyZone({ timeZone: p.time_zone, postal: p.postal, ...oldestChildRegion(children.filter((c) => c.parent_id === p.id)) });
         const week = addDays(weekStartFor(localDay(now, zone)), -7);
         slots.set(week, [...(slots.get(week) ?? []), p.id]);
       }
@@ -118,7 +117,7 @@ export function mayaWeeklyStore(admin: SupabaseClient<Database>): WeeklyStore {
       return {
         parents: parents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone,
           test: getsNoParentNotes({ test: testIds.has(p.id), rehearsal: rehearsalIds.has(p.id) }) })),
-        children: children.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, province: c.province, created_at: c.created_at })),
+        children: children.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, province: c.province, country: c.country, subdivision: c.subdivision, created_at: c.created_at })),
         calls,
         notes,
         log: [...unsubscribes, ...weekly].map((e) => ({ id: e.id, kind: e.kind as WeeklyLogEntry["kind"], parentId: e.parent_id, weekStart: e.week_start, status: e.status, attempts: e.attempts, callIds: e.call_ids ?? [] })),

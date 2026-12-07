@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BillingSection } from "@/components/account-billing-section";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
-import { familyProvince, familyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion } from "@/lib/family-time";
 import { pageMetadata } from "@/lib/metadata";
 import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
@@ -30,7 +30,7 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
     db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
     db.from("card_setups").select("card_saved_at"),
   ]);
-  const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, province: familyProvince(kids ?? []) });
+  const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, ...oldestChildRegion(kids ?? []) });
   // Only a stopped family reads the note, whatever opens the dashboard (#709); a marked family reads none.
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
   const snapshot = crypto.randomUUID();

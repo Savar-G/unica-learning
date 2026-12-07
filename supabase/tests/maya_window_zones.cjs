@@ -17,6 +17,16 @@ const z = require(path.join(tmp, 'postal.cjs'));
 esbuild.buildSync({ entryPoints: ['src/lib/supported-time-zones.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(tmp, 'supported.cjs') });
 const { SUPPORTED_TIME_ZONES } = require(path.join(tmp, 'supported.cjs'));
 const supportedMigration = 'supabase/migrations/20261102172026_supported_family_zones.sql';
+// UNI-361: the window's fallback reads the oldest child's country and subdivision. Apply only that function here.
+const regionMigration = 'supabase/migrations/20261207030000_maya_family_window_subdivision.sql';
+function regionWindowSql() {
+  const sql = fs.readFileSync(regionMigration, 'utf8');
+  const start = sql.indexOf('create or replace function public._maya_family_window(');
+  const revoke = 'revoke all on function public._maya_family_window(uuid, text, timestamptz) from public, anon, authenticated, service_role;';
+  const end = sql.indexOf(revoke, start);
+  assert.ok(start >= 0 && end > start, 'region window function in ' + regionMigration);
+  return sql.slice(start, end + revoke.length);
+}
 const config = { host: '127.0.0.1', port: Number(process.env.PGPORT || 5432), user: process.env.PGUSER || 'postgres', password: process.env.PGPASSWORD, database: process.env.PGDATABASE || 'postgres', statement_timeout: 15000 };
 const baseline = process.argv.includes('--baseline');
 const r448Baseline = process.argv.includes('--r448-baseline');
@@ -222,16 +232,25 @@ async function parity(c) {
       edges++;
     }
     // Preserve postal/province fallbacks, including opt-outs from Canadian overrides.
-    const locations = [{ timeZone: 'Future/Accepted', postal: 'P9N 1A1', province: 'BC' }, { timeZone: 'Future/Accepted', province: 'ON' }, { timeZone: 'Future/Accepted' }, {}, ...Object.keys(z.POSTAL_ZONES).map(postal => ({ postal })), ...Object.keys(z.FSA_ZONES).map(fsa => ({ postal: fsa + '1A1' })), ...['BC', 'AB', 'SK', 'MB', 'ON', 'other'].map(province => ({ province })), { timeZone: 'bad-zone', postal: 'P0V 1G0' }];
+    const locations = [{ timeZone: 'Future/Accepted', postal: 'P9N 1A1', province: 'BC' }, { timeZone: 'Future/Accepted', province: 'ON' }, { timeZone: 'Future/Accepted' }, {}, ...Object.keys(z.POSTAL_ZONES).map(postal => ({ postal })), ...Object.keys(z.FSA_ZONES).map(fsa => ({ postal: fsa + '1A1' })), ...['BC', 'AB', 'SK', 'MB', 'ON', 'other'].map(province => ({ province })), { timeZone: 'bad-zone', postal: 'P0V 1G0' },
+      // UNI-361: country + subdivision before the v1 province. Quebec and US children are stored as province 'other'.
+      { country: 'CA', subdivision: 'QC', province: 'other' }, { country: 'US', subdivision: 'NY', province: 'other' },
+      { country: 'US', subdivision: 'CA', province: 'other' }, { country: 'US', subdivision: 'AZ', province: 'other' },
+      { country: 'US', subdivision: 'HI', province: 'other' }, { country: 'CA', subdivision: 'BC', province: 'BC' },
+      { country: 'US', subdivision: ' tx ', province: 'other' }, { country: 'US', subdivision: 'ZZ', province: 'ON' },
+      { country: null, subdivision: 'QC', province: 'other' }, { country: 'CA', subdivision: 'NY', province: 'MB' },
+      { postal: 'M5V 2T6', country: 'US', subdivision: 'HI', province: 'other' }, { timeZone: 'America/Halifax', country: 'US', subdivision: 'CA', province: 'other' },
+      ...Object.keys(z.PROVINCE_ZONES).map(subdivision => ({ country: 'CA', subdivision, province: 'other' })),
+      ...Object.keys(z.US_STATE_ZONES).map(subdivision => ({ country: 'US', subdivision, province: 'other' }))];
     for (const unknown of ['Future/Accepted', 'constructor', '__proto__', ' America/Regina', 'İtc/UTC']) {
       assert.equal((await c.query('select public._maya_normalize_zone($1) zone', [unknown])).rows[0].zone, null);
     }
     let fallbacks = 0;
     for (const loc of locations) {
       await c.query('update public.parents set time_zone=$2,postal=$3 where id=$1', [parent, loc.timeZone ?? null, loc.postal ?? null]);
-      await c.query('update public.children set province=$2 where id=$1', [child, loc.province ?? 'BC']);
+      await c.query('update public.children set province=$2,country=$3,subdivision=$4 where id=$1', [child, loc.province ?? 'BC', loc.country ?? null, loc.subdivision ?? null]);
       for (const iso of ['2026-03-08T20:00Z', '2026-11-01T20:00Z', '2027-11-07T20:00Z']) {
-        const zone = t.familyZone(loc);
+        const zone = t.familyZone({ ...loc, province: loc.province ?? 'BC' });
         const period = t.weekOf(Date.parse(iso), zone).start;
         const row = (await c.query(`select period::text,period_start from public._maya_family_window($1,'child',$2)`, [parent, iso])).rows[0];
         assert.equal(row.period, period);
@@ -253,7 +272,10 @@ async function parity(c) {
     await a.query(fs.readFileSync('supabase/migrations/20261102155713_current_maya_minute_window.sql', 'utf8'));
     if (!baseline) {
       await a.query(fs.readFileSync(migration, 'utf8'));
-      if (!r448Baseline) await a.query(fs.readFileSync(supportedMigration, 'utf8'));
+      if (!r448Baseline) {
+        await a.query(fs.readFileSync(supportedMigration, 'utf8'));
+        await a.query(regionWindowSql());
+      }
     }
     if (process.argv.includes('--mutate-canadian-offset')) {
       const def = (await a.query("select pg_get_functiondef('public._maya_zone_at(text,timestamptz)'::regprocedure) def")).rows[0].def;

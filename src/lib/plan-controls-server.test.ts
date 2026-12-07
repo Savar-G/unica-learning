@@ -10,7 +10,7 @@ vi.mock("@/lib/stripe",async original=>({...await original<typeof import("@/lib/
 import {checkCardRow} from "@/lib/card-reconcile";
 import {supabaseCardRows} from "@/lib/card-reconcile-server";
 import {endStuckPlanStart} from "@/lib/stripe";
-import {adjustedPlan,restartFamilyPlan} from "@/lib/plan-controls-server";
+import {adjustedPlan,restartFamilyPlan,supabasePauses} from "@/lib/plan-controls-server";
 import {sweepPlanReads} from "@/lib/card-reconcile";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
@@ -239,4 +239,24 @@ it("keeps a confirmed end from the provider plan", async () => {
  const ended={kind:"ended" as const,endedOn:"2026-11-09T00:01:00Z"};
  expect(await adjustedPlan(b.db,"parent",card,ending)).toEqual(ending);
  expect(await adjustedPlan(b.db,"parent",card,ended)).toEqual(ended);
+});
+it("UNI-361: the pause context takes the oldest child's region before its v1 province, like _maya_family_window",async()=>{
+ const contexts:Record<string,unknown>[]=[];
+ const db=createClient<Database>("https://synthetic.invalid","synthetic",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{
+  const name=new URL(String(input)).pathname.split('/').at(-1);
+  if(name==='plan_control_context')return Response.json(contexts.shift());
+  if(name==='plan_mailing_weeks')return Response.json(0);
+  throw Error('Unexpected request '+name);
+ }}});
+ const store=supabasePauses(db,new Stripe("sk_test_region",{maxNetworkRetries:0})).store;
+ const ctx=(region:Record<string,unknown>)=>({family:{timeZone:null,postal:null},province:'other',...region,child:'child',book:null,pauses:[],firstDelivered:true,blocked:false,cancelled:false});
+ contexts.push(ctx({country:'CA',subdivision:'QC'}),ctx({country:'US',subdivision:'CA'}),ctx({}));
+ const now=Date.parse("2026-11-09T05:30:00Z");
+ const quebec=await store.context('parent',card,now);
+ expect(quebec?.zone).toBe("America/Toronto");
+ // The admitted quote keeps comparing family || province, so the location is unchanged.
+ expect(quebec?.location).toEqual({timeZone:null,postal:null,province:'other'});
+ expect((await store.context('parent',card,now))?.zone).toBe("America/Los_Angeles");
+ // An origin/main context without the region keys still reads, with the province fallback.
+ expect((await store.context('parent',card,now))?.zone).toBe("America/Vancouver");
 });

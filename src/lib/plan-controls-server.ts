@@ -54,7 +54,8 @@ export function supabasePauses(db: SupabaseClient<Database>, client: NonNullable
         const ctx = await planControlContext(db, parent, card);
         if (!ctx) return null;
         const family = record(ctx.family), b = ctx.book == null ? null : record(ctx.book);
-        const zone = familyZone({ timeZone: nullable(family.timeZone), postal: nullable(family.postal), province: nullable(ctx.province) });
+        // The same oldest-child region as public._maya_family_window, so the quoted day matches admit_plan_pause (UNI-361).
+        const zone = familyZone({ timeZone: nullable(family.timeZone), postal: nullable(family.postal), country: nullable(ctx.country), subdivision: nullable(ctx.subdivision), province: nullable(ctx.province) });
         const pauses = array(ctx.pauses).map(record), year = +localDay(now, zone).slice(0, 4);
         const pending = pauses.find(p => p.state === "open");
         return { location: { timeZone: nullable(family.timeZone), postal: nullable(family.postal), province: nullable(ctx.province) }, ...(pending ? { pending: { token: str(pending.token), weeks: num(pending.weeks) } } : {}), zone, book: b ? { id: str(b.id), number: num(b.number), shippedAt: str(b.shippedAt), deliveredAt: nullable(b.deliveredAt) } : null,
