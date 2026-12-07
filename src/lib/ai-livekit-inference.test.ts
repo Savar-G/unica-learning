@@ -53,7 +53,7 @@ function meter() {
 beforeEach(() => { sent = []; usageRows.length = 0; });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Maya's turn model on LiveKit Inference (D-349)", () => {
+describe("Maya's turn model on LiveKit Inference (D-352)", () => {
   it("routes the configured LiveKit turn model and keeps its reviews on OpenRouter's Maya route", async () => {
     answer(whole);
     const model = callModel(null, miniEnv)!;

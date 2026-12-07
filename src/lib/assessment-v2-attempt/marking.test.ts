@@ -1,0 +1,101 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
+import { gcd, markAnswerV2 } from "./marking";
+
+const BIG = BigInt(10) ** BigInt(12);
+const key = (form: QuestionAnswer["form"], boxes: string[], lowestTerms = false): QuestionAnswer => ({ levelId: "l", topicId: "3-1", form, boxes, lowestTerms });
+
+describe("markAnswerV2: number", () => {
+  it.each([
+    ["5", "5", true, "5"],
+    ["05", "5", true, "5"],
+    [" 5 ", "5", true, "5"],
+    ["+5", "5", true, "5"],
+    ["2.50", "2.5", true, "2.5"],
+    [".5", "0.5", true, "0.5"],
+    ["5.", "5", true, "5"],
+    ["-0", "0", true, "0"],
+    ["-0.0", "0", true, "0"],
+    ["-3.10", "-3.1", true, "-3.1"],
+    ["0.1", "0.10000000000000001", false, "0.1"],
+    ["6", "5", false, "6"],
+    ["-5", "5", false, "-5"],
+    ["123456789012345678901234567890", "123456789012345678901234567890", true, "123456789012345678901234567890"],
+  ])("%j against %j is right=%s", (given, expected, right, normalized) => {
+    expect(markAnswerV2([given], key("number", [expected]))).toEqual({ ok: true, right, normalized: [normalized] });
+  });
+
+  it.each([[""], ["   "], ["abc"], ["1,000"], ["1e3"], ["+"], ["."], ["--1"], ["1.2.3"], ["½"]])("refuses %j", (given) => {
+    expect(markAnswerV2([given], key("number", ["5"])).ok).toBe(false);
+  });
+
+  it("refuses the wrong count of boxes", () => {
+    expect(markAnswerV2([], key("number", ["5"])).ok).toBe(false);
+    expect(markAnswerV2(["5", "5"], key("number", ["5"])).ok).toBe(false);
+  });
+
+  it("is right exactly when the decimals are equal, whatever leading or trailing zeros (property)", () => {
+    fc.assert(fc.property(fc.bigInt({ min: -BIG, max: BIG }), fc.integer({ min: 0, max: 6 }), fc.integer({ min: 0, max: 3 }), fc.integer({ min: 0, max: 3 }), (digits, scale, lead, trail) => {
+      const negative = digits < BigInt(0);
+      const raw = (negative ? -digits : digits).toString().padStart(scale + 1, "0");
+      const plain = scale > 0 ? `${raw.slice(0, -scale)}.${raw.slice(-scale)}` : raw;
+      const padded = `${"0".repeat(lead)}${plain}${scale > 0 ? "0".repeat(trail) : ""}`;
+      const sign = negative ? "-" : "";
+      expect(markAnswerV2([`${sign}${padded}`], key("number", [`${sign}${plain}`]))).toMatchObject({ ok: true, right: true });
+      expect(markAnswerV2([`${sign}${padded}`], key("number", [`${(digits + BigInt(1)).toString()}`])).ok).toBe(true);
+    }));
+  });
+});
+
+describe("markAnswerV2: fraction", () => {
+  it.each([
+    [["3", "4"], ["3", "4"], false, true],
+    [["6", "8"], ["3", "4"], false, true],
+    [["6", "8"], ["3", "4"], true, false],
+    [["3", "4"], ["3", "4"], true, true],
+    [["-3", "-4"], ["3", "4"], false, true],
+    [["-3", "-4"], ["3", "4"], true, false],
+    [["0", "1"], ["0", "5"], true, true],
+    [["0", "5"], ["0", "1"], true, false],
+    [[" 07 ", "2"], ["7", "2"], false, true],
+    [["4", "3"], ["3", "4"], false, false],
+  ])("%j against %j (lowest terms %s) is right=%s", (given, expected, lowestTerms, right) => {
+    expect(markAnswerV2(given, key("fraction", expected, lowestTerms))).toMatchObject({ ok: true, right });
+  });
+
+  it.each([[["3", "0"]], [["3"]], [["3", "4", "5"]], [["3.5", "4"]], [["", "4"]], [["a", "b"]]])("refuses %j", (given) => {
+    expect(markAnswerV2(given, key("fraction", ["3", "4"])).ok).toBe(false);
+  });
+
+  it("is right exactly when the cross products are equal, and in lowest terms only for gcd 1 over a positive bottom (property)", () => {
+    fc.assert(fc.property(fc.integer({ min: -500, max: 500 }), fc.integer({ min: -500, max: 500 }).filter((d) => d !== 0), fc.integer({ min: 0, max: 200 }), fc.integer({ min: 1, max: 200 }), (n, d, kn, kd) => {
+      const equal = BigInt(n) * BigInt(kd) === BigInt(kn) * BigInt(d);
+      expect(markAnswerV2([`${n}`, `${d}`], key("fraction", [`${kn}`, `${kd}`]))).toMatchObject({ ok: true, right: equal });
+      const lowest = d > 0 && gcd(BigInt(n), BigInt(d)) === BigInt(1);
+      expect(markAnswerV2([`${n}`, `${d}`], key("fraction", [`${kn}`, `${kd}`], true))).toMatchObject({ ok: true, right: equal && lowest });
+    }));
+  });
+});
+
+describe("markAnswerV2: quotient and remainder", () => {
+  it.each([
+    [["7", "2"], ["7", "2"], true],
+    [["07", "02"], ["7", "2"], true],
+    [["7", "3"], ["7", "2"], false],
+    [["6", "2"], ["7", "2"], false],
+    [["7", "0"], ["7", "0"], true],
+  ])("%j against %j is right=%s", (given, expected, right) => {
+    expect(markAnswerV2(given, key("quotient_remainder", expected))).toMatchObject({ ok: true, right });
+  });
+
+  it.each([[["7", "-1"]], [["7"]], [["7", "2.0"]], [["x", "2"]]])("refuses %j", (given) => {
+    expect(markAnswerV2(given, key("quotient_remainder", ["7", "2"])).ok).toBe(false);
+  });
+
+  it("is right only when both boxes are the same whole numbers (property)", () => {
+    fc.assert(fc.property(fc.nat(10_000), fc.nat(100), fc.nat(10_000), fc.nat(100), (q, r, kq, kr) => {
+      expect(markAnswerV2([`${q}`, `${r}`], key("quotient_remainder", [`${kq}`, `${kr}`]))).toMatchObject({ ok: true, right: q === kq && r === kr });
+    }));
+  });
+});

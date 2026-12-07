@@ -19,7 +19,7 @@ export function SkillMapView({ map }: { map: SkillMap }) {
   return (
     <div className="adm-skill-map">
       {map.status === "draft" && (
-        <p className="ap-standard"><Chip tone="warn">Draft for review</Chip> AI wrote the skills and the prerequisites from the BC elaborations. Reviewers check them before we use them. The text of each standard is the exact BC text.</p>
+        <p className="ap-standard"><Chip tone="warn">Draft for review</Chip> Reviewers check the skills and prerequisites against the BC elaborations. Grades 10 to 12 show the objectives measured by the assessment.</p>
       )}
       <Tiles label="The map" tiles={[
         { key: "standards", label: "Standards", value: map.standards.length, sub: `Across ${grades.length} grades` },

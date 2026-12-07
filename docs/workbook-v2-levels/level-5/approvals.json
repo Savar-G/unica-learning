@@ -1,0 +1,692 @@
+{
+  "kind": "level_approvals",
+  "level": 5,
+  "approvedOn": "2026-11-29",
+  "topics": {
+    "5-1": {
+      "title": "Multiplying and dividing warm-up",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.5",
+        "4.NBT.6"
+      ],
+      "skill": "Multiplies on one line in their head and divides in the division box, with remainders. Review of Level 4.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (A)",
+        "reason": "Sheet 10b says \"say the remainder in words\". Make it \"write how many are left over\" in a number box, because marking can only read written answers. Same as Level 3 change D.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-2": {
+      "title": "Adding fractions with the same bottom number",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "4.NF.3a",
+        "4.NF.3b",
+        "4.NF.3c"
+      ],
+      "skill": "Adds the top numbers, keeps the bottom number, and turns a sum over one whole into a mixed number.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (B)",
+        "reason": "Pick numbers so every answer in 5-2 is already in lowest terms . Simplifying is the new skill of 5-3, and the 5-2 photos have no answer that needs it.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-3": {
+      "title": "Adding fractions and simplifying the answer",
+      "bc": [
+        "8.5",
+        "5.3"
+      ],
+      "us": [
+        "4.NF.1",
+        "4.NF.3c"
+      ],
+      "skill": "Same adding, then divides the top and bottom of the answer by a common factor.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Sheet 7a (fraction parts making exactly one whole) is a good small step before 8a.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-4": {
+      "title": "Adding when one bottom number fits into the other",
+      "bc": [
+        "8.5",
+        "5.3"
+      ],
+      "us": [
+        "4.NF.1",
+        "5.NF.1"
+      ],
+      "skill": "Rewrites one fraction so both have the same bottom number (like thirds into twelfths), then adds.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Sheet 8a uses bottom numbers where neither fits into the other, before 5-5 teaches the lowest common multiple. The reference does the same (about a third of the photographed 5-4 questions). Keep the numbers small (like 4 and 6) so counting up finds the common bottom number fast.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-5": {
+      "title": "Lowest common multiples",
+      "bc": [
+        "6.4",
+        "8.5"
+      ],
+      "us": [
+        "6.NS.4",
+        "5.NF.1"
+      ],
+      "skill": "Finds the lowest common multiple of two numbers, then uses it to add fractions.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (C)",
+        "reason": "Sheet 9a mixes in \"sums that pass one whole\", but no earlier sheet in 5-5 has one. Add them to 8a: \"add over the lowest common multiple, then reduce or write a mixed number\". A mix sheet should only mix what was taught.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-6": {
+      "title": "Adding fractions with different bottom numbers",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Adds over the lowest common multiple when the bottom numbers share a factor (like 6 and 8).",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "5-6 and 5-7 have the same ladder; the difference is the number pairs (sharing a factor in 5-6, sharing none in 5-7). The bank draft must list the allowed pairs per topic, or the two topics come out the same.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-7": {
+      "title": "Adding fractions whose bottom numbers share no factor",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Same, when the bottom numbers share no factor (like 3 and 7), so the common bottom number is the two multiplied.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "See 5-6.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-8": {
+      "title": "Adding mixed numbers with different bottom numbers",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Adds the whole parts and the fraction parts on their own, carrying a whole when the fractions pass one.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-9": {
+      "title": "Adding mixed numbers: carrying a whole",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Same method, with a carry in almost every question.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (D)",
+        "reason": "The 5-9 and 5-10 ladders are word for word the same as 5-8, so nothing gets harder across 30 sheets. For 5-9: sheet 1a becomes a short recall box (same way as 5-8, no new example), and from sheet 4a almost every question carries a whole, with common bottom numbers up to about 36.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-10": {
+      "title": "Adding mixed numbers with large bottom numbers",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Same method with common bottom numbers up to about 60.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (D)",
+        "reason": "Same reason. For 5-10: sheet 1a is a recall box, sheets 2a and 3a add fractions only over large common bottom numbers (up to about 60, like 12 and 15), and sheets 4a to 9a do the same with mixed numbers. The photos show fractions only on 95a and mixed numbers on 100a. Starting mixed-number practice on sheet 4a is an approved teaching choice.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-11": {
+      "title": "Subtracting fractions and mixed numbers",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Subtracts over a common bottom number, wholes and fractions on their own, with no borrowing.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (E)",
+        "reason": "This is the child's first fraction subtraction, and our opener starts with two mixed numbers with different bottom numbers. Swap 1a and 2a: open with a fraction minus a fraction (one with the same bottom number at the top, then different ones), and move mixed numbers to 2a. Simplest case first.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-12": {
+      "title": "Subtracting by borrowing a whole",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "4.NF.3c"
+      ],
+      "skill": "When the fraction taken away is bigger, borrows one whole as a full fraction (like 5/5). Same bottom numbers only.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (F)",
+        "reason": "Sheet 6a  is easier than 5a (borrowing), so the ladder gets easier. Move it into 2a with the other no-borrow questions, and make 6a \"a mixed number minus a mixed number, with and without borrowing\" as the step up to 7a.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-13": {
+      "title": "Subtracting with different bottom numbers and borrowing",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1"
+      ],
+      "skill": "Rewrites over the common bottom number first, then borrows a whole if needed.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Sheet 3a (a whole number minus a mixed number) is recall of 5-12 before different bottom numbers come back on 4a. Fine.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-14": {
+      "title": "Adding and subtracting, mixed together",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1",
+        "5.NF.2"
+      ],
+      "skill": "Reads the sign, then adds or subtracts fractions and mixed numbers.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Mostly subtracting, as the photos show, with adding back on 8a.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-15": {
+      "title": "Multiplying fractions and mixed numbers",
+      "bc": [
+        "8.5",
+        "6.5"
+      ],
+      "us": [
+        "5.NF.4",
+        "5.NF.6"
+      ],
+      "skill": "Changes mixed numbers to improper fractions, cancels, multiplies, and writes the answer as a mixed number.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (G)",
+        "reason": "1. Sheet 3a (change a mixed number to an improper fraction) gets a small example box: it is a Level 4 skill the child hasn't used since, and every sheet after it depends on it. 2. Sheets 1 to 4 and 6 to 10 wait on P9 to P11, or on your approval of our ladder. 3. Sheet 10: allow \"a fraction of an amount\" stories ; two-mixed-number stories alone are hard to make realistic.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-16": {
+      "title": "Multiplying fractions by whole numbers",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "4.NF.4",
+        "5.NF.4"
+      ],
+      "skill": "Writes a whole number over 1, then multiplies; also fractions by fractions and mixed numbers.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "151a prints the example our 1a copies the idea of (a whole number over 1).",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-17": {
+      "title": "Dividing fractions",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.7",
+        "6.NS.1"
+      ],
+      "skill": "Flips the number it divides by and multiplies, with fractions, whole numbers and mixed numbers.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Change (H)",
+        "reason": "1. Whole-number divisors start on 4a, but the photographed example for them is on 165a, sheet 5. Make 4a more fraction ÷ fraction with cancelling and mixed answers, and start whole-number divisors on 5a with the example box. 2. Sheet 10: use \"how many groups\" stories , the only realistic way to divide by a fraction.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-18": {
+      "title": "Multiplying and dividing, mixed together",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.4",
+        "6.NS.1"
+      ],
+      "skill": "Reads the sign, then multiplies or divides.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-19": {
+      "title": "All four operations with fractions",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1",
+        "5.NF.4",
+        "6.NS.1"
+      ],
+      "skill": "Adds, subtracts, multiplies and divides two fractions or mixed numbers, choosing the method from the sign.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Choosing the operation on the word sheet stays inside the topic, because the topic is the four operations.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    },
+    "5-20": {
+      "title": "Four operations review",
+      "bc": [
+        "8.5"
+      ],
+      "us": [
+        "5.NF.1",
+        "5.NF.4",
+        "6.NS.1"
+      ],
+      "skill": "Same, as the last practice before the level test, starting with adding.",
+      "ladder": {
+        "status": "approved",
+        "decision": "Looks right",
+        "reason": "Five sheets of adding before the other operations matches 195a. It works as the last recall before the level test.",
+        "wordBack": "End with two steps inside this topic."
+      }
+    }
+  },
+  "resolutions": {
+    "P1": [
+      "The Level E contents chart",
+      "The topic titles, sheet ranges and standard times all come from a stand-in now. One photo replaces it and removes the `double_read` mislabel.",
+      "X1, and checks part 1",
+      "Keep the stand-in titles"
+    ],
+    "P2": [
+      "21a (topic 5-3)",
+      "First sheet of reducing an answer",
+      "O1, W3",
+      "Use the W3 draft; approve our opener"
+    ],
+    "P3": [
+      "31a (topic 5-4)",
+      "First sheet of rewriting over a shared bottom number; 35a shows a frame, so 31a likely shows the full example",
+      "O2, W4",
+      "Use the W4 draft; approve our opener"
+    ],
+    "P4": [
+      "41a (topic 5-5)",
+      "First sheet of the lowest common multiple",
+      "O3, W5",
+      "Use the W5 draft; approve our opener"
+    ],
+    "P5": [
+      "71a (topic 5-8)",
+      "First sheet of mixed numbers with different bottom numbers: shows where the rewriting is written",
+      "O6, W8",
+      "Use the W8 draft; approve our opener"
+    ],
+    "P6": [
+      "101a (topic 5-11)",
+      "First subtraction of fractions in the level",
+      "O9, W11",
+      "Use the W11 draft; approve our opener"
+    ],
+    "P7": [
+      "111a (topic 5-12)",
+      "First sheet of borrowing a whole: how the borrowed whole is written",
+      "O10, W12",
+      "Use the W12 draft; approve our opener"
+    ],
+    "P8": [
+      "121a (topic 5-13)",
+      "Rewriting and borrowing in one question",
+      "O11, W13",
+      "Use the W13 draft; approve our opener"
+    ],
+    "P9": [
+      "141a (topic 5-15)",
+      "First sheet of multiplying; 5-15 has only 1 photo",
+      "O13, W15, X2",
+      "Use the W15 draft; approve our opener"
+    ],
+    "P10": [
+      "141b (topic 5-15)",
+      "The back of the opener: how much help remains",
+      "X2",
+      "Use the default back (2.6)"
+    ],
+    "P11": [
+      "150a (topic 5-15)",
+      "Last sheet of the topic: checks where our sheets 6 to 10 end up",
+      "X2",
+      "Keep our sheets 6 to 10"
+    ],
+    "M1": [
+      "1-digit × 1-digit on one line, with a carry into the tens",
+      "(c)",
+      "Recall a multiplication fact."
+    ],
+    "M2": [
+      "2-digit × 1-digit on one line, no carry",
+      "(a)",
+      "Multiply ones then tens mentally."
+    ],
+    "M3": [
+      "2-digit × 1-digit on one line, carry into the tens",
+      "(a)",
+      "Carry the tens from the ones product."
+    ],
+    "M4": [
+      "2-digit × 1-digit on one line, carries into the tens and hundreds",
+      "(a)",
+      "Carry into both tens and hundreds."
+    ],
+    "M5": [
+      "3-digit × 1-digit on one line, carry into the tens",
+      "(a)",
+      "Multiply from ones to hundreds, carrying into tens."
+    ],
+    "M6": [
+      "2-digit ÷ 1-digit in the box, with a remainder",
+      "(a)",
+      "Divide in the bracket from the left and record the quotient and remainder."
+    ],
+    "M7": [
+      "3-digit ÷ 1-digit in the box, no remainder",
+      "(a)",
+      "Divide from the left, starting with two digits when necessary."
+    ],
+    "M8": [
+      "3-digit ÷ 1-digit in the box, with a remainder",
+      "(a)",
+      "Use the bracket method and write the leftover amount."
+    ],
+    "W2": [
+      "5-2",
+      "(a)",
+      "Keep the bottom number and add the tops. Add whole parts separately and carry any extra whole."
+    ],
+    "W3": [
+      "5-3",
+      "(b) P2",
+      "Add, carry, then divide the top and bottom by a common factor."
+    ],
+    "W4": [
+      "5-4",
+      "(b) P3",
+      "Scale the fraction with the smaller denominator to match the other."
+    ],
+    "W5": [
+      "5-5",
+      "(b) P4",
+      "Count in multiples of the larger denominator until the smaller divides it. Rewrite both fractions before adding."
+    ],
+    "W6": [
+      "5-6",
+      "(a)",
+      "Use W5 with denominators sharing a factor."
+    ],
+    "W7": [
+      "5-7",
+      "(a)",
+      "Multiply the coprime denominators to find the common denominator. Rewrite and add."
+    ],
+    "W8": [
+      "5-8",
+      "(b) P5",
+      "Keep mixed numbers mixed. Rewrite the fraction parts, add and carry, then combine the whole parts."
+    ],
+    "W9": [
+      "5-9",
+      "(a)",
+      "Use W8 with frequent carries."
+    ],
+    "W10": [
+      "5-10",
+      "(a)",
+      "Use W8 with larger common denominators."
+    ],
+    "W11": [
+      "5-11",
+      "(b) P6",
+      "Subtract whole parts and equivalent fraction parts separately."
+    ],
+    "W12": [
+      "5-12",
+      "(b) P7",
+      "Borrow one whole as a fraction with equal top and bottom numbers."
+    ],
+    "W13": [
+      "5-13",
+      "(b) P8",
+      "Rewrite over a common denominator before borrowing."
+    ],
+    "W14": [
+      "5-14",
+      "(a)",
+      "Read the sign. Add using W8 or subtract using W13."
+    ],
+    "W15": [
+      "5-15",
+      "(b) P9",
+      "Convert mixed numbers to improper fractions, cancel and multiply numerators and denominators."
+    ],
+    "W16": [
+      "5-16",
+      "(a)",
+      "Write the whole number over one before multiplying."
+    ],
+    "W17": [
+      "5-17",
+      "(a)",
+      "Invert the divisor and multiply."
+    ],
+    "W18": [
+      "5-18",
+      "(a)",
+      "Multiply directly or invert the divisor first, according to the sign."
+    ],
+    "W19": [
+      "5-19",
+      "(a)",
+      "Keep mixed numbers mixed for sums and differences. Convert them for products and quotients."
+    ],
+    "W20": [
+      "5-20",
+      "(a)",
+      "Use W19."
+    ],
+    "O1": [
+      "5-3",
+      "21a",
+      "(b) P2",
+      "New skill: simplifying"
+    ],
+    "O2": [
+      "5-4",
+      "31a",
+      "(b) P3",
+      "New skill: rewriting over a shared bottom number"
+    ],
+    "O3": [
+      "5-5",
+      "41a",
+      "(b) P4",
+      "New skill: lowest common multiple"
+    ],
+    "O4": [
+      "5-6",
+      "51a",
+      "(c)",
+      "Same way as 5-5, with different number pairs. Approve our opener."
+    ],
+    "O5": [
+      "5-7",
+      "61a",
+      "(c)",
+      "Same as O4"
+    ],
+    "O6": [
+      "5-8",
+      "71a",
+      "(b) P5",
+      "New skill: mixed numbers with different bottom numbers"
+    ],
+    "O7": [
+      "5-9",
+      "81a",
+      "(c)",
+      "Same way as 5-8. Approve our opener, as a recall box (ladder change D)."
+    ],
+    "O8": [
+      "5-10",
+      "91a",
+      "(c)",
+      "Same as O7"
+    ],
+    "O9": [
+      "5-11",
+      "101a",
+      "(b) P6",
+      "New skill: subtracting"
+    ],
+    "O10": [
+      "5-12",
+      "111a",
+      "(b) P7",
+      "New skill: borrowing a whole"
+    ],
+    "O11": [
+      "5-13",
+      "121a",
+      "(b) P8",
+      "New skill: rewriting and borrowing together"
+    ],
+    "O12": [
+      "5-14",
+      "131a",
+      "(c)",
+      "A mix of 5-8 to 5-13. Approve our opener."
+    ],
+    "O13": [
+      "5-15",
+      "141a",
+      "(b) P9",
+      "New skill: multiplying"
+    ],
+    "O14": [
+      "5-18",
+      "171a",
+      "(c)",
+      "A mix of 5-15 to 5-17. Approve our opener."
+    ],
+    "O15": [
+      "5-19",
+      "181a",
+      "(c)",
+      "A mix of all four operations, all taught. Approve our opener."
+    ],
+    "O16": [
+      "5-20",
+      "191a",
+      "(c)",
+      "Same as O15"
+    ],
+    "X1": [
+      "The Level E contents chart",
+      "(b) P1",
+      "The stand-in lists the 20 titles printed on the photographed pages, assumes ten sheets per topic in order, and has no standard times. It is marked `double_read` in the private copy only so the tools count the pages; it was never read from a photo. Once the chart is photographed and read twice, the stand-in is replaced and the prep is run again."
+    ],
+    "X2": [
+      "Topic 5-15 has 1 photo (145a, sheet 5)",
+      "(b) P9, P10, P11",
+      "Sheets 1 to 4 and 6 to 10 of its ladder are our own choices or bridges from that one page. If no photos come, approve our ladder for 5-15 with change G below."
+    ]
+  },
+  "unphotographedFronts": "Of the 159 missing fronts, 16 use the approved opener decisions. The other 143 use the approved ladder: 142 under the blanket approval and 150a under the topic 5-15 fallback.",
+  "unphotographedBacks": "All 200 continue the front with less help and same-topic review first.",
+  "optionalBinderPhotos": [
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8",
+    "P9",
+    "P10",
+    "P11"
+  ],
+  "fractionAnswerAcceptance": {
+    "fromLevel": 4,
+    "correctValue": "right",
+    "equivalentUnreduced": {
+      "result": "right",
+      "note": "reduce it"
+    },
+    "equivalentImproperWhenMixedExpected": {
+      "result": "right",
+      "note": "reduce it"
+    },
+    "wrongValue": "wrong",
+    "mixedWhenImproperConversionIsTheSkill": "wrong",
+    "rightWithNoteCountsTowardMastery": true
+  }
+}

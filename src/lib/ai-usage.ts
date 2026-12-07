@@ -184,7 +184,7 @@ export function recordAiUsage(tag: AiUsageTag | null | undefined, reading: AiUsa
     // existing sink. Local receipts contain only the same bounded metadata as the ledger, with no credentials or text.
     if (sink === supabaseSink && !process.env.VITEST && !process.env.VERCEL) {
       try {
-        const path = resolve(process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl");
+        const path = resolve(/*turbopackIgnore: true*/ process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl");
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
         appendFileSync(path, `${JSON.stringify(row)}\n`, { mode: 0o600 });
       } catch { console.error("[ai-usage] local receipt write failed"); }

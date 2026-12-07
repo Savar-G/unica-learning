@@ -2,8 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { loadTimings, weightOf } from "./unit-shards.mjs";
 
 export const MAX_AFFECTED_FILES = 40;
+const ENGINE_PREFIX = "src/lib/workbook-v2/";
+const WORKBOOK_SCAN_INPUT = /^src\/lib\/(?:scan-(?:answer-(?:reach|crops|snap)|calibration|photo-image|qr-windows|crop-regions|crops(?:-store)?)|workbook-print-(?:contract|layout)|workbook-v2-publish\/contract-writer)(?:\.test)?\.ts$/;
 
 /**
  * Non-code files dynamically read by tests via `fs.readFileSync` / `spawnSync` (not visible to Vitest's static import
@@ -12,10 +15,11 @@ export const MAX_AFFECTED_FILES = 40;
 export const DYNAMIC_READ_RULES = [
   { match: (f) => f === "docs/facts.md", tests: ["src/lib/facts.test.ts"] },
   { match: (f) => f === "docs/maya-practice-lines.md", tests: ["src/lib/maya/session-regressions.test.ts"] },
-  { match: (f) => f === "docs/maya-practice.md" || f === "AGENTS.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
+  { match: (f) => f === "docs/maya-practice.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
   { match: (f) => /^docs\/workbook-gate-set.*\.json$/.test(f), tests: ["src/lib/workbook-gates.test.ts"] },
   { match: (f) => f.startsWith(".design/research/"), tests: ["src/lib/assessment/bank-coverage.test.ts", "src/lib/assessment/skill-map.test.ts"] },
   { match: (f) => f === ".design/workbooks/samples/curriculum-skeleton.xlsx", tests: ["src/lib/workbook-curriculum/step-source.test.ts"] },
+  { match: (f) => /^src\/lib\/workbook-v2-publish\/bug-fixtures\/.*\.json$/.test(f), tests: ["src/lib/workbook-v2-publish/bug-fixture.test.ts"] },
 ];
 
 const ALWAYS_FULL_PATTERNS = [
@@ -33,26 +37,35 @@ const ALWAYS_FULL_PATTERNS = [
   /^public\//,
   /^src\/lib\/database.*\.ts$/,
   /^src\/lib\/workbook-curriculum\//,
+  // Scan marking and workbook planning share this module. The affected tests include pinned Git fixtures.
+  /^src\/lib\/workbook-v2-results\/marks\.ts$/,
   /^src\/lib\/question-package.*\.ts$/,
+  // The answer registry and its algebra readers reach both workbook publication and scan marking. Use the sharded suite.
+  /^src\/lib\/workbook-v2\/(answer-kinds|advanced-answers|interval-answer|polynomial-answer)\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
   /^src\/lib\/maya\.ts$/,
   /^src\/lib\/maya\/session\.ts$/,
   /^src\/lib\/maya-text\.ts$/,
+  /^src\/lib\/assessment\/(adaptive|session|grades|types)\.ts$/,
 ];
 
 const SKIPPABLE_DOC_PATTERNS = [
   /^\.design\//,
   /^docs\//,
   /^\.claude\//,
+  /^\.agents\//,
+  /^skills-lock\.json$/,
   /^[^/]+\.md$/,
 ];
 
-const CODE_LINT_PATTERN = /^(src\/|scripts\/).*\.[cm]?[jt]sx?$/;
+const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-map\.md|AGENTS\.md)$/;
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
 const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/maya)/;
+// The placement engine and its launch-bar simulation (UNI-311). The CLI is in scripts/, which already runs full.
+const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
 const FULL_HISTORY_PATTERN = /^src\/lib\/(workbook-book1|workbook-plan|workbook-placement|child-profile|workbook-sample-profiles)/;
 
 function fullScope(reason) {
@@ -62,12 +75,42 @@ function fullScope(reason) {
     runPrUnit: false,
     runChangedUnit: false,
     extraTests: [],
+    runEngine: true,
     runLintAndTypes: true,
     runMayaBehaviour: true,
     runFamilyZones: true,
     runVoiceWorker: true,
+    runAssessmentBars: true,
     needsFullHistory: true,
   };
+}
+
+export function affectedWorkloadScope(scope, affected, all, timings) {
+  const totalWeight = (files) => files.reduce((ms, file) => ms + weightOf(file, timings), 0);
+  const isMajority = affected.length * 2 > all.length || totalWeight(affected) * 2 > totalWeight(all);
+  return isMajority ? fullScope("majority-of-unit-workload") : scope;
+}
+
+function measureAffectedScope(scope, baseSha) {
+  const args = [
+    "node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--maxWorkers=2",
+    "--config", ".github/scripts/vitest-ci.config.mjs",
+    "--exclude=src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts",
+    "--exclude=src/lib/workbook-v2/**",
+  ];
+  const list = (extraArgs) => execFileSync(process.execPath, [...args, ...extraArgs], {
+    encoding: "utf8", timeout: 20_000,
+  }).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  try {
+    const all = list([]);
+    const affected = list([`--changed=${baseSha}`]);
+    const timings = loadTimings(new URL("./unit-timings.json", import.meta.url));
+    console.error(`[pr-scope] ${affected.length} affected unit files out of ${all.length}`);
+    return affectedWorkloadScope(scope, affected, all, timings);
+  } catch (error) {
+    console.error(`[pr-scope] failed to measure affected tests, falling back to full: ${error.message}`);
+    return fullScope("affected-workload-unavailable");
+  }
 }
 
 /**
@@ -75,10 +118,10 @@ function fullScope(reason) {
  *
  * - Non-PR events (`push` to `main`, `workflow_dispatch`, etc.) ALWAYS run `full`.
  * - PRs touching high-blast-radius configs, CI, DB migrations, data, scripts, or core shared modules ALWAYS run `full`.
- * - PRs touching >40 files or with an empty/unreadable diff ALWAYS fall back to `full`.
- * - PRs touching only non-tested docs/design files run `skip`.
- * - Scoped PRs run `affected`: `vitest --changed` (plus any explicit dynamically-read consumer tests), full
- *   `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker`.
+ * - PRs touching only non-tested docs/design/skill files run `skip` (even when >40 files).
+ * - PRs touching >40 non-skippable files or with an empty/unreadable diff ALWAYS fall back to `full`.
+ * - Scoped PRs run `affected`: `engine` when workbook v2 or its scan inputs changed, `pr-unit` (`vitest --changed`, excluding
+ *   engine tests) when `src/` changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker` / `assessment-bars`.
  */
 export function classifyScope({ eventName, changedFiles }) {
   if (eventName !== "pull_request") {
@@ -87,9 +130,6 @@ export function classifyScope({ eventName, changedFiles }) {
   const files = [...new Set((changedFiles ?? []).map((f) => f.trim()).filter(Boolean))].sort();
   if (files.length === 0) {
     return fullScope("empty-diff-fallback");
-  }
-  if (files.length > MAX_AFFECTED_FILES) {
-    return fullScope(`large-pr:${files.length}-files`);
   }
 
   for (const file of files) {
@@ -112,24 +152,35 @@ export function classifyScope({ eventName, changedFiles }) {
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
   const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f));
+  const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
+  const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
+    // The sheet review draws with Typst: its real render test runs only in the engine job (WORKBOOK_V2_REQUIRE_TYPST).
+    || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
   const hasSrcChanges = files.some((f) => f.startsWith("src/"));
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));
 
   // Every file must be in a known skippable doc/design folder AND not trigger any dynamic-read or targeted job.
   const allSkippable = files.every((f) => SKIPPABLE_DOC_PATTERNS.some((re) => re.test(f)));
-  if (allSkippable && extraTests.length === 0 && !runMayaBehaviour && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
+  if (allSkippable && extraTests.length === 0 && !runEngine && !runMayaBehaviour && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
     return {
       mode: "skip",
       reason: "docs-or-design-only",
       runPrUnit: false,
       runChangedUnit: false,
       extraTests: [],
+      runEngine: false,
       runLintAndTypes: false,
       runMayaBehaviour: false,
       runFamilyZones: false,
       runVoiceWorker: false,
+      runAssessmentBars: false,
       needsFullHistory: false,
     };
+  }
+
+  const nonSkippableCount = files.filter((f) => !SKIPPABLE_DOC_PATTERNS.some((re) => re.test(f))).length;
+  if (nonSkippableCount > MAX_AFFECTED_FILES) {
+    return fullScope(`large-pr:${nonSkippableCount}-files`);
   }
 
   // Unknown top-level files outside src/, worker/, or skippable docs/design fall back to full.
@@ -139,6 +190,7 @@ export function classifyScope({ eventName, changedFiles }) {
     return fullScope(`unknown-path:${unknown}`);
   }
 
+  // Vitest finds app consumers of engine changes. The engine's own tests run in `engine`.
   const runChangedUnit = hasSrcChanges;
   const runPrUnit = runChangedUnit || extraTests.length > 0;
   const needsFullHistory = files.some((f) => FULL_HISTORY_PATTERN.test(f));
@@ -149,10 +201,12 @@ export function classifyScope({ eventName, changedFiles }) {
     runPrUnit,
     runChangedUnit,
     extraTests,
+    runEngine,
     runLintAndTypes,
     runMayaBehaviour,
     runFamilyZones,
     runVoiceWorker,
+    runAssessmentBars,
     needsFullHistory,
   };
 }
@@ -173,7 +227,12 @@ function main() {
     }
   }
 
-  const result = classifyScope({ eventName, changedFiles });
+  const scope = classifyScope({ eventName, changedFiles });
+  let result = scope;
+  if (scope.runChangedUnit) {
+    if (process.argv.includes("--affected-workload-unavailable")) result = fullScope("affected-workload-unavailable");
+    else if (process.argv.includes("--measure-affected")) result = measureAffectedScope(scope, baseSha);
+  }
   const lines = [
     `mode=${result.mode}`,
     `reason=${result.reason}`,
@@ -181,10 +240,12 @@ function main() {
     `run_pr_unit=${result.runPrUnit}`,
     `run_changed_unit=${result.runChangedUnit}`,
     `extra_tests=${result.extraTests.join(" ")}`,
+    `run_engine=${result.runEngine}`,
     `run_lint_and_types=${result.runLintAndTypes}`,
     `run_maya_behaviour=${result.runMayaBehaviour}`,
     `run_family_zones=${result.runFamilyZones}`,
     `run_voice_worker=${result.runVoiceWorker}`,
+    `run_assessment_bars=${result.runAssessmentBars}`,
     `needs_full_history=${result.needsFullHistory}`,
   ];
   process.stdout.write(lines.join("\n") + "\n");

@@ -1,0 +1,657 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "F",
+  "unicaLevel": "6",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "6-1",
+      "title": "Multiplication and fraction review",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:5a",
+        "kumon:F:10a"
+      ],
+      "notVerified": [
+        "kumon:F:1a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-1",
+        "status": "drafted",
+        "digest": "c0211035c88b99afa8fdc3f403c26c4200ddc31773d0ba1785ab3272fa3877a9"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "6-2",
+      "title": "Reviewing the four fraction operations",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:20a"
+      ],
+      "notVerified": [
+        "kumon:F:15a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-2",
+        "status": "drafted",
+        "digest": "a5628b1534e080facfcdc0849ba822eafde47985e4b716e02b6e9862b48cdde7"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "6-3",
+      "title": "Fraction multiplication and division chains",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:25a",
+        "kumon:F:30a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-3",
+        "status": "drafted",
+        "digest": "090c64599cfc469b0e88b66b69372220e3e52952dc46c27dd4ea56a7b5d0cba8"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "6-4",
+      "title": "Common multiples and fraction sums",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:40a"
+      ],
+      "notVerified": [
+        "kumon:F:35a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-4",
+        "status": "drafted",
+        "digest": "2c0222c21f0748941d03047ed325128814a9e84b21760b03a27ddef36eb66d6c"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "6-5",
+      "title": "Adding mixed numbers in a chain",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:50a"
+      ],
+      "notVerified": [
+        "kumon:F:45a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-5",
+        "status": "drafted",
+        "digest": "a0b1371a17d872ea77d371a9edd041e67b1ed137a8e3960088857094dc75bf5c"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "6-6",
+      "title": "Adding and subtracting in a fraction chain",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:60a"
+      ],
+      "notVerified": [
+        "kumon:F:55a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-6",
+        "status": "drafted",
+        "digest": "f0b404b5bfafd1a710b8931f3077fc1b72feb9683c0716141cce65bddc084ebd"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "6-7",
+      "title": "Parentheses before multiplication or division",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:F:65a",
+        "kumon:F:70a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:F:topic-7",
+        "status": "drafted",
+        "digest": "072e487f8fe372f69f5b7e705a8ecf377900594094d28661ee56c0558cf84500"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "6-8",
+      "title": "Multiplication or division before adding or subtracting",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:75a",
+        "kumon:F:80a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-8",
+        "status": "drafted",
+        "digest": "9429a206c26b5ba10bd633ea05682980d081cdbc16469a7e8a926196d8a31a54"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "6-9",
+      "title": "Choosing the first operation",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:F:85a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:F:topic-9",
+        "status": "drafted",
+        "digest": "fcebc0006a3830d311f8eb94734590506319585f4180c89ca3a8732456ed63de"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "6-10",
+      "title": "Longer fraction expressions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:95a",
+        "kumon:F:100a"
+      ],
+      "notVerified": [
+        "kumon:F:91a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-10",
+        "status": "drafted",
+        "digest": "92ea8863befb765a2ac6a6153ca972403b3f3340990f52fe73dbfa8194d417a2"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "6-11",
+      "title": "Combining two grouped fraction expressions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:105a",
+        "kumon:F:110a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-11",
+        "status": "drafted",
+        "digest": "7b8ce908520ad9d71b103943bf5296fd9f3efb57c86742a2abd33aa4cf5bda90"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "6-12",
+      "title": "Mixed practice with grouped fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:115a",
+        "kumon:F:120a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-12",
+        "status": "drafted",
+        "digest": "987ce9a373b2ce0576e0436d4143b467e348fb8b7d0e5d3441a2334ac075d77a"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "6-13",
+      "title": "Nested groups with fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:125a",
+        "kumon:F:130a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-13",
+        "status": "drafted",
+        "digest": "9ea131979d4d7d76176d60d1b7fe9a49ef217430f0efb07d330e5b05be843292"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "6-14",
+      "title": "Converting decimals to fractions for calculation",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:135a",
+        "kumon:F:140a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-14",
+        "status": "drafted",
+        "digest": "0e01ba86e2473d1c3dacc4c3b2af8aff940d932e1b321eaef46a8ee2457351f2"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "6-15",
+      "title": "Order of operations with decimals and fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:F:145a",
+        "kumon:F:150a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:F:topic-15",
+        "status": "drafted",
+        "digest": "7ae06c1bed93bbab5d9b0810aff0e3a5f726dcaff1199ae3b088952ac950c9de"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "6-16",
+      "title": "Grouped calculations with decimals and fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:155a",
+        "kumon:F:160a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-16",
+        "status": "drafted",
+        "digest": "6e29f04e29ca3da5ac305d748ac32e235bba054c4819f3204f3aabadeacf0703"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "6-17",
+      "title": "Finding fractional shares and remainders",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:F:165a",
+        "kumon:F:170a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:F:topic-17",
+        "status": "drafted",
+        "digest": "c44c5add23ba34f94350924fa69642e57c6c7bbf9071bcd27b329cc6f6f70ea4"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "6-18",
+      "title": "Finding a missing fractional quantity",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:175a"
+      ],
+      "notVerified": [
+        "kumon:F:180a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-18",
+        "status": "drafted",
+        "digest": "97bcf714988fdba6c6b04d559ffbca76ecd109507c917de1fa4cc4a8b417f820"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "6-19",
+      "title": "Adding and multiplying decimals",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:185a",
+        "kumon:F:190a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:F:topic-19",
+        "status": "drafted",
+        "digest": "fc417cb7cc0127ce15195836117e242eabcdd3f53f18c0c41560e8ecb689a0d7"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "6-20",
+      "title": "Fraction-to-decimal conversion and decimal practice",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:F:200a"
+      ],
+      "notVerified": [
+        "kumon:F:195a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:F:topic-20",
+        "status": "drafted",
+        "digest": "58b0d03378276a2ffec165125ceedb2fdb584661675ccf29b405659923c81ce4"
+      }
+    }
+  ]
+}

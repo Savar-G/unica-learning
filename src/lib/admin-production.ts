@@ -24,7 +24,7 @@
 // left out.
 import type { DraftCounts } from "@/lib/admin-store";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-job";
+import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, type RunActivity } from "@/lib/workbook-run-progress";
 
 export const STAGES = ["none", "making", "review", "approved", "printed", "shipped", "delivered"] as const;

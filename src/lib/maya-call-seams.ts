@@ -41,7 +41,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 const siteOrigin = (env: Env) => env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "") || "https://unicalearning.com";
 
 /**
- * A new call uses MAYA_MODEL when configured, else AI_MODEL through OpenRouter (D-349).
+ * A new call uses MAYA_MODEL when configured, else AI_MODEL through OpenRouter (D-352).
  * An existing call keeps its saved model, or gets null if that model is unavailable.
  */
 export function callModel(id: string | null, env: Env = process.env, metered?: { ledger: SpendLedger; call: SpendCall; newId: () => string } & CallModelOptions): MayaModel | null {

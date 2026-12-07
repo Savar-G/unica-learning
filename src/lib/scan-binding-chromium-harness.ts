@@ -6,7 +6,7 @@ import type { ScanFrame } from "@/lib/scan-crops";
 import { drawDigit, fillBox, greyRaster, photoJpeg, photographed, uprightCorners } from "@/lib/scan-synthetic";
 import { printContractForPhoto, type Box, type PagePrintContract, type PrintedRegion } from "@/lib/workbook-print-contract";
 import { pageUrl, renderWorkbook, type DraftPage } from "@/lib/workbook-render";
-import { sampleBook } from "@/lib/workbook-sample-book";
+import { frozenDraftPageBook } from "@/lib/printed-book.fixture";
 import { workbookTemplate } from "@/lib/workbook-template";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
@@ -32,6 +32,8 @@ export interface Real {
   questions: ScanFrame["page"]["questions"];
 }
 
+export type ScanBindingLevel = "U4" | "U16" | "U26";
+
 const tokenOf = (level: string, n: number) => `matrix${level}${String(n).padStart(4, "0")}xxxxxxxxxx`;
 
 export function createScanBindingContext() {
@@ -41,14 +43,8 @@ export function createScanBindingContext() {
   // so repeated tests in the same file never re-render the exact same workbook pages.
   const cache = new Map<string, Promise<Real[]>>();
 
-  async function renderPages(level: string, days: string[], count: number): Promise<Real[]> {
-    const { draft } = sampleBook({
-      level,
-      workbookId: `55555555-5555-4555-8555-0000000000${level === "U4" ? "04" : level === "U16" ? "16" : "26"}`,
-      childId: CHILD,
-      child: "Mateo",
-      number: 2,
-    });
+  async function renderPages(level: ScanBindingLevel, days: string[], count: number): Promise<Real[]> {
+    const draft = frozenDraftPageBook(`binding${level}`);
     const pages = draft.pages
       .filter((p: DraftPage) => p.dayLabel !== null && days.includes(p.dayLabel) && p.questions.length > 0)
       .slice(0, count)
@@ -74,7 +70,7 @@ export function createScanBindingContext() {
     }));
   }
 
-  function realPages(level: string, days: string[], count: number): Promise<Real[]> {
+  function realPages(level: ScanBindingLevel, days: string[], count: number): Promise<Real[]> {
     const prefixKey = `${level}|${days.join(",")}|`;
     const exactKey = `${prefixKey}${count}`;
     const exact = cache.get(exactKey);

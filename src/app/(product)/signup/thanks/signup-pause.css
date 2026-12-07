@@ -1,0 +1,65 @@
+body:has(.signup-pause) [data-cookie-banner] {
+  display: none;
+}
+
+.signup-pause {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+}
+
+.signup-pause .nav .in {
+  padding-block: 4px;
+}
+
+.signup-pause .logo {
+  padding-block: 12px;
+}
+
+.signup-pause .support-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.signup-pause main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 48px var(--gut);
+  text-align: center;
+}
+
+.signup-pause section {
+  max-width: 29rem;
+}
+
+.signup-pause-icon {
+  display: block;
+  margin: 0 auto 28px;
+  width: clamp(64px, 8vw, 76px);
+  aspect-ratio: 1;
+  background: url("/icon.svg") center / contain no-repeat;
+}
+
+.signup-pause main h1 {
+  margin: 0 0 14px;
+  font-size: clamp(1.75rem, 4vw, 2.125rem);
+  line-height: 1.1;
+}
+
+.signup-pause p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.signup-pause .signup-discount {
+  margin-block-start: 16px;
+  color: var(--ink);
+}
+
+@media (max-width: 699px) {
+  .signup-pause .support-back {
+    display: none;
+  }
+}

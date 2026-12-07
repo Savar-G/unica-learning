@@ -297,3 +297,140 @@ describe("the review findings of PR #999", () => {
     expect(one.week!.lookAt[0].text).toBe("Only 1 of 4 new families finished a test this week.");
   });
 });
+
+// UNI-324 R7: a Clear child has no Workbook 1 and no purchase step, so the team is told, with any gap topics. The Clear
+// section is a queue: a test stays listed until a sent digest marks it told (team_notified_at), whatever its day.
+describe("Clear v2 results", () => {
+  const ATTEMPT = "55555555-eeee-4eee-8eee-000000000005";
+  const clear = (over: Partial<TeamDigestRows["clearTests"][number]> = {}): TeamDigestRows["clearTests"][number] => ({
+    attemptId: ATTEMPT, childId: CHILD, parentId: REAL, at: iso(pt(11, 15)),
+    gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "Calc 1-1" }, { topicId: "not a code", explains: null }], ...over,
+  });
+  /** Queued test number n, finished n minutes after 2026-11-01 00:00 Pacific. */
+  const queued = (n: number, over: Partial<TeamDigestRows["clearTests"][number]> = {}) => clear({
+    attemptId: `c${String(n).padStart(7, "0")}-0000-4000-8000-${String(n).padStart(12, "0")}`, at: iso(pt(1, 0, n)), gaps: [], ...over,
+  });
+  /** The short test ids a sent email lists under Clear results, in order. */
+  const listedIn = (m: { text?: string }) => [...(m.text ?? "").matchAll(/^- Clear, child \w{8}, test (\w{8}):/gm)].map((x) => x[1]);
+  const short = (id: string) => id.slice(0, 8);
+  function setup(data: TeamDigestRows, options?: { clearLimit?: number }) {
+    const mail = memoryTransport();
+    const db = memoryTeamDigestStore(data, options);
+    const run = (now: number, enabled = "on") => runTeamDigest(db.store, now, { enabled, to: TO, origin: ORIGIN, transport: mail.transport });
+    return { mail, db, run, last: () => listedIn(mail.delivered.at(-1)!) };
+  }
+
+  it("lists every real family's queued Clear test, whatever its day, oldest first, with its gap topics and the child's admin page", () => {
+    const d = buildTeamDigest(rows({ clearTests: [
+      clear(),
+      clear({ attemptId: "66666666-ffff-4fff-8fff-000000000006", childId: "77777777-0000-4000-8000-000000000007", gaps: [], at: iso(pt(1, 9)) }),
+      clear({ attemptId: "88888888-0000-4000-8000-000000000008", gaps: [], at: iso(pt(12, 7)) }),
+      clear({ parentId: TEST }), clear({ parentId: ADMIN }),
+    ] }), digestPeriod(THURSDAY));
+    expect(d.quiet).toBe(false);
+    expect(d.sections.find((x) => x.title === "Clear results (no Workbook 1)")?.lines).toEqual([
+      { text: "Clear, child 77777777, test 66666666: no gap topics", path: "/admin/children/77777777-0000-4000-8000-000000000007" },
+      { text: "Clear, child 44444444, test 55555555: gap topics Level 4, topic 7; Level 3, topic 2 (helps with Calc 1, topic 1); a topic", path: `/admin/children/${CHILD}` },
+      { text: "Clear, child 44444444, test 88888888: no gap topics", path: `/admin/children/${CHILD}` },
+    ]);
+    const email = teamDigestEmail(d, ORIGIN);
+    expect(email.text).toContain(`CLEAR RESULTS (NO WORKBOOK 1)
+- Clear, child 77777777`);
+    expect(email.text).not.toContain("not a code");
+  });
+
+  it("tells a test finished on a day with the switch off in the first sent digest after it is on, then never again", async () => {
+    const { mail, db, run, last } = setup(rows({ clearTests: [clear({ at: iso(pt(11, 15)) })] }));
+    expect(await run(pt(12, 8), "off")).toEqual({ status: "off" });
+    expect(db.told.size).toBe(0);
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual([short(ATTEMPT)]);
+    expect(db.marks).toEqual([[ATTEMPT]]);
+    expect(await run(pt(14, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([]);
+    expect(mail.delivered.filter((m) => listedIn(m).length)).toHaveLength(1);
+  });
+
+  it("lists a test again on the next run after a refused send, and marks it only when sent", async () => {
+    const { mail, db, run, last } = setup(rows({ clearTests: [clear()] }));
+    mail.answerNext("refuse");
+    expect(await run(pt(12, 8))).toEqual({ status: "refused", weekly: false });
+    expect(db.marks).toEqual([]);
+    expect(await run(pt(12, 8, 15))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([short(ATTEMPT)]);
+    expect(db.marks).toEqual([[ATTEMPT]]);
+  });
+
+  it("lists a test again the next day after an unknown send outcome", async () => {
+    for (const answer of ["lose_answer", "no_answer"] as const) {
+      const { mail, db, run, last } = setup(rows({ clearTests: [clear()] }));
+      mail.answerNext(answer);
+      expect(await run(pt(12, 8))).toEqual({ status: "unknown", weekly: false });
+      expect(await run(pt(12, 8, 15))).toEqual({ status: "already_sent" });
+      expect(db.marks).toEqual([]);
+      expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+      expect(last()).toEqual([short(ATTEMPT)]);
+      expect(db.told).toEqual(new Set([ATTEMPT]));
+    }
+  });
+
+  it("drains a queue longer than one read over the next digests, oldest first, and names the read limit", async () => {
+    const all = [4, 0, 3, 1, 2].map((n) => queued(n));
+    const { mail, db, run, last } = setup(rows({ clearTests: all }), { clearLimit: 2 });
+    const ids = [0, 1, 2, 3, 4].map((n) => queued(n).attemptId);
+    expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual(ids.slice(0, 2).map(short));
+    expect(mail.delivered.at(-1)!.text).toContain("The Clear tests read stopped at its row limit");
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual(ids.slice(2, 4).map(short));
+    expect(await run(pt(14, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([short(ids[4])]);
+    expect(mail.delivered.at(-1)!.text).not.toContain("Clear tests read stopped");
+    expect(await run(pt(15, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([]);
+    expect(db.marks).toEqual([ids.slice(0, 2), ids.slice(2, 4), [ids[4]]]);
+  });
+
+  it("drains a read filled by test families' Clear tests, so a real family's test is listed by the next digest", async () => {
+    const tests = [0, 1, 2].map((n) => queued(n, { parentId: n === 2 ? ADMIN : TEST }));
+    const real = queued(5);
+    const { db, run, last } = setup(rows({ clearTests: [real, ...tests] }), { clearLimit: 2 });
+    expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
+    expect(last()).toEqual([]);
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual([short(real.attemptId)]);
+    expect(db.marks).toEqual([[tests[0].attemptId, tests[1].attemptId], [tests[2].attemptId, real.attemptId]]);
+  });
+
+  it("never lists a test or admin family's Clear test but marks it with the listed ones, and marks only the ids read before the send", async () => {
+    const real = queued(1), testFamily = queued(2, { parentId: TEST }), admin = queued(3, { parentId: ADMIN });
+    const data = rows({ clearTests: [real, testFamily, admin] });
+    const late = queued(9);
+    const { mail, db, run, last } = setup(data);
+    // A Clear test finished while the email is on its way: it was not listed, so it stays queued.
+    const send = mail.transport.send;
+    mail.transport.send = async (m, o) => { data.clearTests.push(late); return send(m, o); };
+    expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
+    mail.transport.send = send;
+    expect(last()).toEqual([short(real.attemptId)]);
+    expect(db.marks).toEqual([[real.attemptId, testFamily.attemptId, admin.attemptId]]);
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual([short(late.attemptId)]);
+    expect(db.marks).toEqual([[real.attemptId, testFamily.attemptId, admin.attemptId], [late.attemptId]]);
+  });
+
+  it("still answers sent when marking fails, and lists the tests again the next day", async () => {
+    const { mail, db, run, last } = setup(rows({ clearTests: [clear()] }));
+    const mark = db.store.markClearTold;
+    db.store.markClearTold = async () => { throw new Error("database down"); };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("not marked told"), "database down");
+    error.mockRestore();
+    db.store.markClearTold = mark;
+    expect(await run(pt(13, 8))).toEqual({ status: "sent", weekly: true });
+    expect(last()).toEqual([short(ATTEMPT)]);
+    expect(mail.delivered).toHaveLength(2);
+    expect(db.told).toEqual(new Set([ATTEMPT]));
+  });
+});

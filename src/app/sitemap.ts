@@ -10,23 +10,25 @@ import { blogPath, BLOG_POSTS } from "@/lib/blog";
 // `updated` is the date the page's visible text last changed (D-319): change it in the same commit as the copy, never to
 // the build date. Search engines and IndexNow (scripts/indexnow.mjs) read it as "this page changed".
 const newest = (dates: string[]) => dates.reduce((a, b) => (b > a ? b : a), "");
+// Grade eligibility changed in the shared marketing footer.
+const FOOTER_UPDATED = "2026-11-30";
 const PATHS: { path: string; updated?: string }[] = [
-  { path: "/", updated: "2026-11-14" },
-  { path: "/pricing", updated: "2026-11-14" },
-  { path: "/math-assessment", updated: "2026-11-05" },
-  { path: "/our-story", updated: "2026-11-14" },
-  { path: "/compare", updated: "2026-11-14" },
-  { path: "/rewards", updated: "2026-11-11" },
-  { path: "/whats-included", updated: "2026-11-14" },
-  { path: "/curriculum", updated: "2026-11-14" },
+  { path: "/", updated: "2026-11-30" },
+  { path: "/pricing", updated: "2026-11-30" },
+  { path: "/math-assessment", updated: "2026-11-30" },
+  { path: "/our-story", updated: "2026-11-30" },
+  { path: "/compare", updated: "2026-11-30" },
+  { path: "/rewards", updated: "2026-11-30" },
+  { path: "/whats-included", updated: "2026-11-30" },
+  { path: "/curriculum", updated: "2026-11-30" },
   { path: "/sample-report", updated: "2026-11-19" },
   { path: "/contact", updated: "2026-10-18" },
-  { path: "/privacy", updated: "2026-11-20" },
-  { path: "/terms", updated: "2026-11-13" },
-  { path: "/resources", updated: newest(RESOURCES.map((r) => r.meta.updated)) },
-  ...RESOURCES.map((r) => ({ path: resourcePath(r.meta.slug), updated: r.meta.updated })),
-  { path: "/blog", updated: newest(BLOG_POSTS.map((p) => p.meta.updated)) },
-  ...BLOG_POSTS.map((p) => ({ path: blogPath(p.meta.slug), updated: p.meta.updated })),
+  { path: "/privacy", updated: "2026-12-07" },
+  { path: "/terms", updated: "2026-11-30" },
+  { path: "/resources", updated: newest([FOOTER_UPDATED, ...RESOURCES.map((r) => r.meta.updated)]) },
+  ...RESOURCES.map((r) => ({ path: resourcePath(r.meta.slug), updated: newest([FOOTER_UPDATED, r.meta.updated]) })),
+  { path: "/blog", updated: newest([FOOTER_UPDATED, ...BLOG_POSTS.map((p) => p.meta.updated)]) },
+  ...BLOG_POSTS.map((p) => ({ path: blogPath(p.meta.slug), updated: newest([FOOTER_UPDATED, p.meta.updated]) })),
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

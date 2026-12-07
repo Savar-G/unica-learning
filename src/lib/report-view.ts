@@ -1,6 +1,7 @@
 // The parent's report in plain words (#65). The report page and the report email both use this, so they say the same
 // thing (spec #54: "the report page in the account and the email show the same report model").
 // Pure: no network, database or clock. Every number here comes from the report model or the stored report.
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import {
   FACT_SPEED_FROM_GRADE,
   FACTS_QUICK_MS,
@@ -10,7 +11,7 @@ import {
   STRAND_DEVELOPING_PERCENT,
   TOO_FAST_MS,
   STRAND_SECURE_PERCENT,
-  TOP_LEVEL,
+  LEGACY_TOP_LEVEL,
   UP_ROUTE_TOP,
   WORKING_LEVEL_PERCENT,
   comparedGrade,
@@ -26,11 +27,14 @@ import {
 } from "@/lib/assessment";
 import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { ReportSrc } from "@/lib/next-step";
+import { levelName, workbookStartNotes } from "@/lib/report-level-copy";
 import type { BookOne } from "@/lib/report-book-one";
 import { formatInZone, localMonth, zoneForProvince, type FamilyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
 import { PLANS, cad, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
+
+export { howWeHelp, levelName } from "@/lib/report-level-copy";
 
 /** One stored report, ready to show. */
 export interface ReportView {
@@ -69,9 +73,6 @@ export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not
 /** The report page in the parent's account. */
 export const reportPath = (id: string) => `/account/report/${id}`;
 
-/** "grade 3", or "kindergarten" for level 0. */
-export const levelName = (level: number | null) => level === null ? "no level" : level === 0 ? "kindergarten" : `grade ${level}`;
-
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
 export const levelSentence = (v: ReportView) => {
@@ -91,12 +92,12 @@ const COUNT = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
  */
 export const aboveTestedGrades = (v: Pick<ReportView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
 
-/**
- * The levels on the report's ruler: K to grade 8, and K to grade 9 when the test asked grade 9 (a Grade 9 child since
- * D-158). A Grade 7 or 8 child's ruler never shows grade 9 (D-153 rule 2).
- */
-export const rulerLevels = (v: Pick<ReportView, "model">): Level[] =>
-  Array.from({ length: Math.max(comparedGrade(v.model.level), UP_ROUTE_TOP) + 1 }, (_, i) => i as Level);
+/** The ruler keeps its historical minimum of K–8 and includes any upper-grade working level. */
+export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
+  const { level } = v.model;
+  const upperResult = level.working !== null && level.working > LEGACY_TOP_LEVEL ? level.working : 0;
+  return Array.from({ length: Math.max(comparedGrade(level), UP_ROUTE_TOP, upperResult) + 1 }, (_, i) => i as Level);
+};
 
 /**
  * D-156: for a Grade 9 child tested before D-158, what the test checked and how grade 9 work starts, in plain words.
@@ -111,14 +112,15 @@ export function verdictSentence(v: ReportView): string {
   if (working === null) return retakeSentence(v.childName);
   if (adaptiveVersion === 2) {
     if (!mastered) return `The test suggests ${v.childName} is starting with kindergarten math.`;
+    const mastery = `${v.childName} has mastered ${gradeLabel(working)} work`;
+    if (working === grade) return `${mastery}, which matches their school grade.`;
     const zone = v.timeZone ?? zoneForProvince(v.province);
     const at = Date.parse(v.completedAt);
     const month = formatInZone(at, zone, { month: "long" });
     const { gradesBehind, aboveSchoolGrade } = schoolYearPlacement(grade, working, Number(localMonth(at, zone).slice(-2)));
-    const mastery = `${v.childName} has mastered ${gradeLabel(working)} work`;
     if (aboveSchoolGrade) return `${mastery}, which is above their school grade.`;
     if (!gradesBehind) return `${mastery} and is on track for ${gradeLabel(grade)} in ${month}.`;
-    const gap = gradesBehind === 1 ? "one grade" : `${COUNT[gradesBehind]} grades`;
+    const gap = gradesBehind === 1 ? "one grade" : `${COUNT[gradesBehind] ?? gradesBehind} grades`;
     return `${mastery}, which is ${gap} below where we would expect them to be in ${month}.`;
   }
   // D-156: a Grade 9 child tested before D-158 is compared with grade 8, the highest level that test checked.
@@ -175,8 +177,11 @@ export function comparisonView(v: ReportView): { title: string; text: string; no
 export function levelNotes(v: ReportView): string[] {
   const { working, atCeiling, confidence } = v.model.level;
   const name = v.childName;
-  const notes: string[] = [];
-  if (working === null) return notes;
+  if (working === null) return [];
+  const notes = workbookStartNotes(v.model.workbookStart);
+  if (v.model.workbookStart?.level === 2 && working >= 3) {
+    notes.push("Level 2 builds the adding and subtracting that Level 3 depends on.");
+  }
   if (v.model.level.adaptiveVersion === 2) {
     if (atCeiling) notes.push(`The test went up to ${levelName(working)}, and ${name} may be ready for harder work.`);
     return notes;
@@ -238,10 +243,6 @@ export function earlySignNote(v: ReportView, topics: readonly { certainty: Certa
 }
 
 /**
- * D-305 (Cedric's call with a parent, 2026-11-08): "working at a grade 5 level" read as "only grade 5 work". This says
- * what the working level is, under the ruler; for a family that can start the books, that the books cover more.
- */
-/**
  * The free results call (report card and report email): heading and text. Only families who get workbooks hear about
  * workbook 1; the waitlist's call is about the report.
  */
@@ -260,7 +261,7 @@ export function resultsCall(v: ReportView): { title: string; text: string; butto
 export function workingLevelNote(v: ReportView): string {
   const name = v.childName;
   const what = `Working level is the grade where ${name}'s answers show secure skills today.`;
-  return books(v)
+  return books(v) && !v.model.workbookStart
     ? `${what} It is a starting point, not the only grade ${name}'s workbooks cover: each book also reviews earlier skills and adds harder problems.`
     : what;
 }
@@ -444,21 +445,23 @@ export interface NextStep {
   familyTerms?: string;
 }
 
+/** The plan choice and card step, in the approved family words; the v2 report (UNI-324) uses it too. No offer, no plan button. */
+export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep {
+  const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
+  return {
+    kind: "card",
+    title: w.reportHeading(name),
+    text: familyTerms,
+    familyTerms,
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
+    email: { label: `Choose a plan for ${name}`, step: "plan" },
+  };
+}
+
 /** Card for BC families (charged on day 30, after the free first month, which starts when the first workbook arrives at your home, D-139); the waitlist for every other province (D-082). */
 export function nextStep(v: ReportView): NextStep {
   const name = v.childName;
-  if (v.model.callToAction === "card") {
-    const offer = v.planOffer ?? null;
-    const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
-    return {
-      kind: "card",
-      title: w.reportHeading(name),
-      text: familyTerms,
-      familyTerms,
-      plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
-      email: { label: `Choose a plan for ${name}`, step: "plan" },
-    };
-  }
+  if (v.model.callToAction === "card") return cardStep(name, v.planOffer ?? null);
   return {
     kind: "waitlist",
     title: v.province === "other" ? "Books for more provinces are coming" : `Books for the ${CURRICULA[v.province]} curriculum are coming`,
@@ -469,7 +472,7 @@ export function nextStep(v: ReportView): NextStep {
 }
 
 /** The id of the next step on the report page, so a link can open the page there. */
-export const NEXT_STEP_ANCHOR = "rpt-next";
+export { NEXT_STEP_ANCHOR };
 
 /**
  * The report page as a parent comes back to it: from the email (src), at a step. A signed-out parent signs in first
@@ -481,56 +484,6 @@ export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; st
   if (step) query.set("step", step);
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
-}
-
-const HELP_TITLE: Record<ReportModel["howWeHelp"], string> = {
-  behind: "Catch up, then move ahead",
-  "on-grade": "Get ahead",
-  ahead: "Go further",
-};
-
-/**
- * What the books do for this child (D-084): behind = catch up, then move ahead; on grade = get ahead; ahead = go further.
- * Extra practice is named only when an area measured below Secure: never invent a weakness.
- */
-export function howWeHelp(v: ReportView): { title: string; text: string } {
-  const { working, grade } = v.model.level;
-  const name = v.childName;
-  const practice = v.model.strands.some((s) => s.status !== "secure") ? ", with extra practice in the areas marked Developing or Needs attention" : "";
-  const title = HELP_TITLE[v.model.howWeHelp];
-  // D-153, D-156: a Grade 8 child (and a Grade 9 child tested before D-158) gets grade 9 topics only through the level
-  // tests, never straight from this test.
-  const compared = comparedGrade(v.model.level);
-  const gradeNine = `grade 9 topics one level at a time, each after ${name} passes the level test on the grade 8 skills it builds on`;
-  // D-158: a Grade 9 child tested at grade 9. Grade 9 is the program's last grade, so the books go deeper, not past it.
-  if (compared === TOP_LEVEL) {
-    switch (v.model.howWeHelp) {
-      case "behind":
-        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on, up to grade 9 work.` };
-      case "on-grade":
-        return { title, text: `${name}'s books keep grade 9 work steady${practice}, and add harder grade 9 problems when ${name} is ready.` };
-      case "ahead":
-        break;
-    }
-  }
-  if (grade >= UP_ROUTE_TOP && compared === UP_ROUTE_TOP) {
-    switch (v.model.howWeHelp) {
-      case "behind":
-        return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on: to grade 8 work, then to ${gradeNine}.` };
-      case "on-grade":
-        return { title, text: `${name}'s books keep grade 8 work steady${practice}, and bring in ${gradeNine}.` };
-      case "ahead":
-        break;
-    }
-  }
-  switch (v.model.howWeHelp) {
-    case "behind":
-      return { title, text: `${name}'s first book starts at ${levelName(working)} work${practice}. After each photo check-in, we see what is secure and move the next book on: to ${levelName(grade)} work, then past it when ${name} is ready.` };
-    case "on-grade":
-      return { title, text: `${name}'s books keep ${levelName(grade)} work steady${practice}, and bring in ${levelName(grade + 1)} topics when ${name} is ready, so ${name} sees them before the class does.` };
-    case "ahead":
-      return { title, text: `${name} already does ${levelName(working)} work. The books start there${practice}, so ${name} learns new things instead of repeating known work, and the topics from school stay covered.` };
-  }
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -2,8 +2,8 @@ import type { Province, StartState } from "@/lib/assessment";
 import { normalizeTimeZone } from "@/lib/supported-time-zones";
 export { normalizeTimeZone } from "@/lib/supported-time-zones";
 
-import { PACIFIC_ZONE, PROVINCE_ZONES, postalZone, type FamilyZone } from "@/lib/canada-postal-zones";
-export { PACIFIC_ZONE, zoneFor, type FamilyZone } from "@/lib/canada-postal-zones";
+import { PACIFIC_ZONE, PROVINCE_ZONES, postalZone, regionZone, type FamilyZone } from "@/lib/canada-postal-zones";
+export { PACIFIC_ZONE, regionZone, zoneFor, type FamilyZone } from "@/lib/canada-postal-zones";
 
 /** Whether the shared allow-list accepts a stored browser zone. */
 export function validTimeZone(tz: unknown): tz is string {
@@ -13,19 +13,46 @@ export function validTimeZone(tz: unknown): tz is string {
 export interface FamilyLocation {
   timeZone?: string | null;
   postal?: string | null;
+  /** The oldest child's children.country and children.subdivision (UNI-346), before the v1 province. */
+  country?: string | null;
+  subdivision?: string | null;
   province?: string | null;
 }
 
-/** The oldest child defines the family's province fallback, including children with no calls or tests. */
-export function familyProvince(children: readonly { id: string; created_at?: string; province?: string | null }[]): string | null {
-  return [...children].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))[0]?.province ?? null;
+/** The oldest child's region columns: the family's zone fallback after the browser zone and postal code. */
+export interface FamilyRegionFallback {
+  province: string | null;
+  country: string | null;
+  subdivision: string | null;
 }
 
-/** One family rule: valid browser zone, postal mapping, child's province, then Pacific. */
-export function familyZone({ timeZone, postal, province }: FamilyLocation): FamilyZone {
+type FallbackChild = { id: string; created_at?: string; province?: string | null; country?: string | null; subdivision?: string | null };
+const oldestChild = <T extends FallbackChild>(children: readonly T[]): T | undefined =>
+  [...children].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))[0];
+
+/** The oldest child defines the family's province fallback, including children with no calls or tests. */
+export function familyProvince(children: readonly FallbackChild[]): string | null {
+  return oldestChild(children)?.province ?? null;
+}
+
+/** One child's region columns, for a reader that already lists children oldest first. */
+export const childRegionFallback = (child: Omit<FallbackChild, "id"> | undefined): FamilyRegionFallback =>
+  ({ province: child?.province ?? null, country: child?.country ?? null, subdivision: child?.subdivision ?? null });
+
+/** The oldest child's country, subdivision and v1 province, by the same order as familyProvince and the SQL window. */
+export const oldestChildRegion = (children: readonly FallbackChild[]): FamilyRegionFallback => childRegionFallback(oldestChild(children));
+
+/**
+ * One family rule, shared with public._maya_family_window: valid browser zone, postal mapping, the child's country and
+ * subdivision, the child's v1 province, then Pacific. A Quebec or US child has province "other", so the region comes first.
+ */
+export function familyZone({ timeZone, postal, country, subdivision, province }: FamilyLocation): FamilyZone {
   const canonical = normalizeTimeZone(timeZone);
   if (canonical) return canonical;
-  return postalZone(postal) ?? (province ? PROVINCE_ZONES[province] : undefined) ?? PACIFIC_ZONE;
+  return postalZone(postal)
+    ?? regionZone(country, subdivision)
+    ?? (province && Object.hasOwn(PROVINCE_ZONES, province) ? PROVINCE_ZONES[province] : undefined)
+    ?? PACIFIC_ZONE;
 }
 
 /** Only for older report inputs that have a curriculum province but no family fields. */
@@ -210,4 +237,41 @@ export const startWhen = (state: StartState, timeZone: FamilyZone): string =>
 export interface RetryTime {
   retryWhen?: string;
   retryTime?: string;
+}
+
+const STRICT_ISO_TS_RE = /^\s*(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)\s*$/i;
+
+/**
+ * Parses an ISO-8601 / PostgreSQL timestamp with an explicit UTC offset (`Z` or `±HH[:MM]`), rejecting impossible
+ * calendar dates (e.g. `2026-02-30`) and offset-less timestamps whose value would depend on the worker time zone.
+ */
+export function parseIsoTimestamp(value: string | null | undefined): number | null {
+  if (typeof value !== "string") return null;
+  const match = STRICT_ISO_TS_RE.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  const fracMs = match[7] ? Number(match[7].slice(0, 3).padEnd(3, "0")) : 0;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return null;
+  const zone = match[8];
+  let offsetMs = 0;
+  if (zone !== "Z" && zone !== "z") {
+    const sign = zone[0] === "-" ? -1 : 1;
+    const digits = zone.slice(1).replace(":", "");
+    const tzH = Number(digits.slice(0, 2));
+    const tzM = digits.length === 4 ? Number(digits.slice(2, 4)) : 0;
+    if (tzH > 23 || tzM > 59) return null;
+    offsetMs = sign * (tzH * 60 + tzM) * 60_000;
+  }
+  const utc = new Date(0);
+  utc.setUTCFullYear(year, month - 1, day);
+  utc.setUTCHours(hour, minute, second, fracMs);
+  const ms = utc.getTime() - offsetMs;
+  return Number.isFinite(ms) ? ms : null;
 }

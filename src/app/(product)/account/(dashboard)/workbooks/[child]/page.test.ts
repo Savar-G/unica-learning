@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { memoryParentViewReaders, type MemoryParentViewTables } from "@/lib/parent-view-memory";
 
-const fake = vi.hoisted(() => ({ parent: "parent" as string | null, dashboard: true, scans: true, marking: true, reader: null as unknown, days: vi.fn(), access: vi.fn(), schedule: "ready" as "ready" | "waiting" | "unavailable", scansUnknown: false, history: vi.fn(), review: vi.fn(), reviewCount: 0 as number | null }));
+const fake = vi.hoisted(() => ({ pace: vi.fn(), paceState: null as unknown, parent: "parent" as string | null, dashboard: true, scans: true, marking: true, reader: null as unknown, days: vi.fn(), access: vi.fn(), schedule: "ready" as "ready" | "waiting" | "unavailable", scansUnknown: false, history: vi.fn(), review: vi.fn(), reviewCount: 0 as number | null }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ usePathname: () => "/account/workbooks/child", redirect: (path: string) => { throw new Error(`redirect:${path}`); }, notFound: () => { throw new Error("not-found"); } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/account/workbooks/child", redirect: (path: string) => { throw new Error(`redirect:${path}`); }, notFound: () => { throw new Error("not-found"); } }));
 vi.mock("@/lib/supabase-auth", () => ({ sessionClient: async () => ({}), parentId: async () => fake.parent, adminClient: () => ({}) }));
+vi.mock("@/lib/child-pace-server", () => ({ readPaceChoice: async (...args: unknown[]) => { fake.pace(...args); return fake.paceState; } }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => fake.dashboard }));
 vi.mock("@/lib/parent-view-server", () => ({ parentViewReader: () => fake.reader }));
 vi.mock("@/lib/scan-pages-access", () => ({ scanChildAccess: async () => fake.scans }));
@@ -155,6 +156,20 @@ const render = async (extra: Partial<MemoryParentViewTables> = {}, child = "chil
   fake.reader = memoryParentViewReaders({ children: [{ ...own, id: "child", firstName: "Leah", grade: 3, createdAt: "2026-01-01" }], cards: [{ ...own, cardSavedAt: "2026-10-01" }], ...extra }).parent("parent");
   return renderToStaticMarkup(await page(child));
 };
+it("uses each shipped book's generator when its level number is shared with another book", async () => {
+  const html = await render({
+    workbooks: [
+      { ...own, id: "old", number: 1, status: "shipped", levelData: { generator: "v1", levels: [5, 6] } },
+      { ...own, id: "new", number: 2, status: "shipped", levelData: { generator: "v2", levels: [5] } },
+    ],
+    deliveries: [{ ...own, workbookId: "new", deliveredAt: "2026-09-02T12:00:00Z" }],
+  });
+  expect(html).toContain('class="wb-sub">Level 5</p>');
+  expect(html).toContain('<b>Workbook 1</b><span>U5, U6</span>');
+  const older = renderToStaticMarkup(await bookPage("child", "old"));
+  expect(older).toContain('class="wb-sub">U5, U6</p>');
+  expect(older).not.toContain("Level 5");
+});
 it("keeps sign-in, dashboard and family checks before the extracted view", async () => {
   fake.parent = null;
   await expect(render()).rejects.toThrow("redirect:/sign-in");
@@ -170,4 +185,25 @@ it("keeps tracking and the first-book state but never exposes a parent PDF", asy
   expect(html).not.toMatch(/Download PDF|Print a page again|\/api\/account\/workbooks/);
   expect(html).toContain('href="https://www.canadapost-postescanada.ca/track"');
   expect(html).toContain("7023 1234");
+});
+
+it("shows the pages-a-day choice for the next book only while its switch is on, and only when the child has one to make", async () => {
+  fake.paceState = { book: 2, current: 8, selected: "keep", saved: false, options: {
+    more: { choice: "more", pagesPerDay: 10, minutesPerDay: 20, overLimit: false, outcome: "more" },
+    fewer: { choice: "fewer", pagesPerDay: 6, minutesPerDay: 12, overLimit: false, outcome: "fewer" },
+    keep: { choice: "keep", pagesPerDay: 8, minutesPerDay: 16, overLimit: false, outcome: "kept" } } };
+  expect(renderToStaticMarkup(await page())).not.toContain("Pages a day in");
+  expect(fake.pace).not.toHaveBeenCalled();
+  vi.stubEnv("PACE_CHOICE_ENABLED", "on");
+  try {
+    const html = renderToStaticMarkup(await page());
+    expect(html).toContain("Pages a day in Leah&#x27;s next workbook");
+    expect(html).toContain("10 pages a day, one more sheet a day than now (8).");
+    expect(fake.pace).toHaveBeenCalledWith(expect.anything(), "parent", "child");
+    fake.paceState = null;
+    expect(renderToStaticMarkup(await page())).not.toContain("Pages a day in");
+  } finally {
+    vi.unstubAllEnvs();
+    fake.paceState = null;
+  }
 });

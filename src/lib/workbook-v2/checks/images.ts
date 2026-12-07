@@ -1,0 +1,146 @@
+// A book proves its own pages: what the page model says is read back from each finished page image. The image is made
+// apart from the report of the typesetter, so text that is reported and not printed is found here.
+import { IMAGE_PIXELS_PER_INCH, isOpenTemplate, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { flatGrey, inkOutside, inner, outer, strayInk, tailOf, type Box } from "./blank";
+import { readQr, strayQrTexts } from "./find-qr";
+import { readPageImage, type PageImage } from "./page-image";
+import { regionName } from "./page-rules";
+import { bottom, right } from "./rects";
+import { GRAPH_GREY, INK_GREYS } from "../line-graph";
+
+const SCALE = IMAGE_PIXELS_PER_INCH / 72;
+/** How far the corners of a QR code may be from their place: about one square. */
+const QR_CORNER_ROOM = 4;
+
+/** What a page image does not prove: the rule, the short name of the part of the page, and the problem in plain words. */
+export interface ImageProblem { rule: "image" | "drawn-ink" | "colour" | "qr" | "blank-zone-ink"; slot: string; problem: string }
+
+type Tell = (problem: string, slot?: string, rule?: ImageProblem["rule"]) => void;
+
+const PAPER_WHITE = 255;
+
+/** Each letter and each thin line has a pixel that is at least this dark, so that grey in place of black is found. */
+const SOLID = 72;
+
+function hasInk({ width, height, low }: PageImage, box: Box): boolean {
+  for (let y = Math.max(0, box.top); y < Math.min(height, box.bottom); y++) for (let x = Math.max(0, box.left); x < Math.min(width, box.right); x++) if (low[y * width + x] < SOLID) return true;
+  return false;
+}
+
+/** Whether a fill is drawn in all of its area and in its colour: a part of it, or a neighbour that shares a corner, is not enough. */
+function isFilled({ width, low }: PageImage, box: Box, grey: number): boolean {
+  for (let y = box.top; y < box.bottom; y++) for (let x = box.left; x < box.right; x++) if (low[y * width + x] !== grey) return false;
+  return box.right > box.left && box.bottom > box.top;
+}
+
+/** Whether a thin line has ink at each pixel of its length. It can be thinner than a pixel is wide. */
+function isWholeLine(image: PageImage, box: Box): boolean {
+  if (box.right - box.left > box.bottom - box.top) {
+    for (let x = box.left; x < box.right; x++) if (!hasInk(image, { ...box, left: x, right: x + 1 })) return false;
+  } else {
+    for (let y = box.top; y < box.bottom; y++) if (!hasInk(image, { ...box, top: y, bottom: y + 1 })) return false;
+  }
+  return true;
+}
+
+/** The middle of each side of an outline: at its ends the other sides have ink. */
+function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
+  return [
+    { x: x + w / 4, y: y - line / 2, w: w / 2, h: line },
+    { x: x + w / 4, y: y + h - line / 2, w: w / 2, h: line },
+    { x: x - line / 2, y: y + h / 4, w: line, h: h / 2 },
+    { x: x + w - line / 2, y: y + h / 4, w: line, h: h / 2 },
+  ];
+}
+
+function isDrawn(image: PageImage, ink: Ink): boolean {
+  if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side)));
+  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), INK_GREYS[ink.color]) : hasInk(image, inner(ink.rect));
+}
+
+/** `open` is a page of the answer-box test, whose answer areas print with no box. */
+function checkInk(image: PageImage, region: Region, open: boolean, tell: Tell): void {
+  // The outline shows where an answer goes, so it is looked for whatever the model says of its ink.
+  const slot = tailOf(region.id);
+  if (region.role === "answer" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
+  for (const ink of region.ink) {
+    if (isDrawn(image, ink)) continue;
+    if (ink.kind === "text") tell(`${regionName(region)} must print "${ink.text}" and the image has no ink there`, slot, "drawn-ink");
+    else tell(`the image has no ink for a part of ${regionName(region)}`, slot, "drawn-ink");
+  }
+}
+
+function fills(box: Box, ink: readonly Ink[]): boolean {
+  const rects = ink.map((i) => i.rect);
+  const wanted = [Math.min(...rects.map((r) => r.x)), Math.min(...rects.map((r) => r.y)), Math.max(...rects.map(right)), Math.max(...rects.map(bottom))];
+  return [box.left, box.top, box.right, box.bottom].every((at, i) => Math.abs(at - wanted[i] * SCALE) <= QR_CORNER_ROOM);
+}
+
+function checkQr(image: PageImage, page: PageModel, tell: Tell): void {
+  const region = page.regions.find((r) => r.role === "qr");
+  if (!region) return tell("there is no place for a QR code", "qr", "qr");
+  const slot = tailOf(region.id);
+  const box = outer(region.rect);
+  const found = readQr(image, box);
+  if (!found) tell("the image has no QR code that can be read in its box", slot, "qr");
+  else if (found.text !== page.qr) tell(`the QR code reads "${found.text}" and must read "${page.qr}"`, slot, "qr");
+  else if (!fills(found.box, region.ink)) tell("the QR code does not fill its box", slot, "qr");
+  for (const text of strayQrTexts(image, box)) tell(`the image has a second QR code, which reads "${text}"`, "page", "qr");
+}
+
+const points = (at: { x: number; y: number }) => `(${Math.round(at.x)}, ${Math.round(at.y)})`;
+
+function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
+  if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
+  const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
+  const grey = flatGrey(image, allowed);
+  if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");
+}
+
+/** An image of the size of its page with every ink of it, in the colours of the model, or null. */
+function readInk(page: PageModel, png: Uint8Array, tell: Tell): PageImage | null {
+  const image = readPageImage(png);
+  if (typeof image === "string") {
+    tell(image, "page", "image");
+    return null;
+  }
+  const [width, height] = [Math.round(page.size.w * SCALE), Math.round(page.size.h * SCALE)];
+  if (image.width !== width || image.height !== height) {
+    tell(`the page image is ${image.width} by ${image.height} pixels and must be ${width} by ${height}`, "page", "image");
+    return null;
+  }
+  for (const region of page.regions) checkInk(image, region, isOpenTemplate(page.template), tell);
+  checkColours(image, page, tell);
+  return image;
+}
+
+function checkImage(page: PageModel, png: Uint8Array, tell: Tell): void {
+  const image = readInk(page, png, tell);
+  if (!image) return;
+  checkQr(image, page, tell);
+  for (const { place, slot, ...at } of strayInk(page, image)) tell(`the image has ink that the model does not have, at ${points(at)} in ${place}`, slot, "blank-zone-ink");
+}
+
+/** What is wrong with the image of one item that is drawn alone: it must have all its ink, and no ink outside its slot. */
+export function checkItemImage(page: PageModel, slot: Region, png: Uint8Array): string[] {
+  const problems: string[] = [];
+  const tell: Tell = (problem) => problems.push(problem);
+  const image = readInk(page, png, tell);
+  const stray = image && inkOutside(image, slot.rect);
+  if (stray) tell(`it has ink outside ${regionName(slot)}`);
+  return [...new Set(problems)];
+}
+
+/** What one page image does not prove, each problem one time, with the part of the page that it names. */
+export function pageImageProblems(page: PageModel, png: Uint8Array): ImageProblem[] {
+  const found = new Map<string, ImageProblem>();
+  checkImage(page, png, (problem, slot = "page", rule = "image") => { if (!found.has(problem)) found.set(problem, { rule, slot, problem }); });
+  return [...found.values()];
+}
+
+/** What the page images do not prove, in plain words. `images` has one image a page, in page order. */
+export function checkImages(pages: readonly PageModel[], images: readonly Uint8Array[]): string[] {
+  const problems = new Set<string>();
+  pages.forEach((page, i) => { for (const { problem } of pageImageProblems(page, images[i])) problems.add(`Page ${page.page}: ${problem}.`); });
+  return [...problems];
+}

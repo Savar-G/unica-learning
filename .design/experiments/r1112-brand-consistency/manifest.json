@@ -8,7 +8,6 @@
   "blocker": null,
   "designSource": "DESIGN.md at pinned base; .design/decisions.md; src/ds",
   "inventory": "README.md",
-  "evidence": "source-evidence.json",
   "regenerate": "python3 .design/experiments/r1112-brand-consistency/audit.py",
   "productFilesChanged": [
     "src/components/parent-progress.css",

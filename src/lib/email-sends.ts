@@ -2,7 +2,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert } from "@/lib/database";
 import { hideTokens } from "@/lib/email-copies";
-import { keepsNoSendCopy, type SendTag } from "@/lib/email-send-kinds";
+import { isSecretSendKind, keepsNoSendCopy, type SendTag } from "@/lib/email-send-kinds";
 import { SUPABASE_URL } from "@/lib/supabase-public";
 
 // The send log (public.email_sends, migration email_sends): one row per send attempt of every email that has no other
@@ -25,7 +25,10 @@ interface LoggedMessage { to: string; subject: string; text: string; html?: stri
 
 const cut = (s: string | null | undefined, n: number) => (s ? s.slice(0, n) : null);
 
-/** The public.email_sends row of one attempt. Secret kinds and the team digest keep only the kind, the family, the outcome and Resend's id. */
+/**
+ * The public.email_sends row of one attempt. Secret kinds and the team digest keep only the kind, the family, the outcome and
+ * Resend's id. A secret kind's error is the outcome word only: the transport's text can echo the address or the secret.
+ */
 export function sendRow(tag: SendTag, message: LoggedMessage, attempt: SendAttempt): TablesInsert<"email_sends"> {
   const secret = keepsNoSendCopy(tag.kind);
   const sent = attempt.outcome === "sent";
@@ -36,7 +39,7 @@ export function sendRow(tag: SendTag, message: LoggedMessage, attempt: SendAttem
     outcome: attempt.outcome,
     // Resend answers "sent" without an id only in odd cases (see email-resend.ts); that stand-in finds no events.
     email_id: sent && attempt.emailId && attempt.emailId !== "sent" ? attempt.emailId.slice(0, 100) : null,
-    error: sent ? null : cut(attempt.error ?? "No error was given", 500),
+    error: sent ? null : isSecretSendKind(tag.kind) ? attempt.outcome : cut(attempt.error ?? "No error was given", 500),
     from_address: cut(attempt.from, 320),
     to_address: secret ? null : cut(message.to, 320),
     reply_to: secret ? null : cut(message.replyTo, 320),

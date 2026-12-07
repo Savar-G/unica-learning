@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
-import { familyProvince, familyZone, formatInZone } from "@/lib/family-time";
+import { familyZone, formatInZone, oldestChildRegion } from "@/lib/family-time";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION, mayaNotice, type NoticeAcceptance } from "@/lib/maya-notice";
 import { noticeStore } from "@/lib/maya-notice-store";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
@@ -21,9 +21,10 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   const db = await sessionClient();
   const parent = await parentId(db);
   if (!parent) redirect("/sign-in?next=/account/maya-notice");
-  const { child, w, p, from, saved, changed, error } = await searchParams;
+  const { child, w, p, from, sheetHelp, saved, changed, error } = await searchParams;
   const going = {
     ...(isUuid(child) ? { child } : {}),
+    ...(isUuid(sheetHelp) ? { sheetHelp } : {}),
     ...(isUuid(w) ? { w } : {}),
     ...(typeof p === "string" && /^\d{1,4}$/.test(p) ? { p } : {}),
     ...(from === "qr" ? { from: "qr" } : {}),
@@ -40,9 +41,9 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   }
   const [{ data: family }, { data: kids }] = await Promise.all([
     db.from("parents").select("postal, time_zone").maybeSingle(),
-    db.from("children").select("id, created_at, province").order("created_at").order("id"),
+    db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
   ]);
-  const zone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, province: familyProvince(kids ?? []) });
+  const zone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...oldestChildRegion(kids ?? []) });
   const openDesk = "child" in going && (
     <form method="post" action="/api/desk/open">
       {fields}

@@ -1,5 +1,6 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { pauseQuote } from "@/lib/plan-pause";
+import { pauseQuote, pauseWeeksRemaining } from "@/lib/plan-pause";
 const input = { weeks: 2, used: 0, now: Date.parse("2026-10-10T18:00:00Z"), zone: "America/Vancouver", book: { id: "b", number: 1, shippedAt: "2026-10-01T18:00:00Z", deliveredAt: "2026-10-03T18:00:00Z" }, plan: { id: "sub", kind: "trial" as const, chargeAt: "2026-11-02T18:00:00Z" } };
 describe("binding pause dates", () => {
   it("moves the next book through shipping day nine", () => {
@@ -12,6 +13,25 @@ describe("binding pause dates", () => {
   it("refuses quota above eight and requires delivery", () => {
     expect(pauseQuote({ ...input, used: 7 }).ok).toBe(false);
     expect(pauseQuote({ ...input, book: null }).ok).toBe(false);
+  });
+  it("pauseWeeksRemaining agrees with pauseQuote across integer, fractional, and non-finite usage", () => {
+    expect(pauseWeeksRemaining(7.2)).toBe(0);
+    expect(pauseQuote({ ...input, weeks: 1, used: 7.2 }).ok).toBe(false);
+    expect(pauseWeeksRemaining(6.9)).toBe(1);
+    expect(pauseQuote({ ...input, weeks: 1, used: 6.9 }).ok).toBe(true);
+    expect(pauseQuote({ ...input, weeks: 2, used: 6.9 }).ok).toBe(false);
+    expect(pauseWeeksRemaining(Number.NaN)).toBe(0);
+    expect(pauseWeeksRemaining(Number.POSITIVE_INFINITY)).toBe(0);
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 12, noNaN: true }), (used) => {
+        const rem = pauseWeeksRemaining(used);
+        expect(Number.isInteger(rem)).toBe(true);
+        expect(rem >= 1).toBe(pauseQuote({ ...input, weeks: 1, used }).ok);
+        if (rem >= 1) expect(pauseQuote({ ...input, weeks: rem, used }).ok).toBe(true);
+        if (rem < 8) expect(pauseQuote({ ...input, weeks: rem + 1, used }).ok).toBe(false);
+      }),
+      { numRuns: 150 },
+    );
   });
   it("uses the local year and the dated Vancouver override", () => {
     expect(pauseQuote({ ...input, now: Date.parse("2027-01-01T06:30:00Z"), plan: { ...input.plan, chargeAt: "2027-01-10T18:00:00Z" } })).toMatchObject({ ok: true, quote: { year: 2026 } });

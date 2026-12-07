@@ -28,7 +28,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 let warnedNoLivekitKey = false;
 
 /**
- * Maya's turn model override (D-349). With no override, keep the existing AI_MODEL route through OpenRouter.
+ * Maya's turn model override (D-352). With no override, keep the existing AI_MODEL route through OpenRouter.
  * A LiveKit override also uses that route when this process has no LiveKit credentials.
  */
 export function mayaTurnModel(env: Env = process.env): string | undefined {
@@ -53,7 +53,7 @@ export function mayaTransport(env: Env, model: string | undefined, base: typeof 
 
 /**
  * The AI client for a Maya request, on her route; null when the AI is off. Same arguments as `aiClient`. A `livekit/`
- * model goes to LiveKit Inference (D-349): with `hooks.fetch` (the spending ledger's), that fetch must already end in
+ * model goes to LiveKit Inference (D-352): with `hooks.fetch` (the spending ledger's), that fetch must already end in
  * `mayaTransport`; without it, the client sends through `mayaTransport` itself. No LiveKit key: no client.
  */
 export function mayaAiClient(env: Env = process.env, model?: string, hooks?: Omit<NonNullable<Parameters<typeof aiClient>[2]>, "provider" | "usageProvider">): AiClient | null {
