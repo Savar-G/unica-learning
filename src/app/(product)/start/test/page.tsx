@@ -16,6 +16,7 @@ export const metadata = pageMetadata({
 // The new placement test (Assessment v2, UNI-321): a child starts with a first name and a grade, no account needed.
 // Behind ASSESSMENT_V2_ENABLED: a closed switch (test families and admins only unless `on`) shows no page at all.
 export default async function PlacementTestPage() {
-  if (!(await assessmentV2Access()).open) notFound();
-  return <PlacementTestV2 mode="new" phone={isPhone(await headers())} account={await reportAccount()} />;
+  const [access, hdrs, account] = await Promise.all([assessmentV2Access(), headers(), reportAccount()]);
+  if (!access.open) notFound();
+  return <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} />;
 }

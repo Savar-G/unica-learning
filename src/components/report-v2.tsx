@@ -5,7 +5,7 @@
 // region gets the region form there instead (UNI-346).
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
-import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { BRAND } from "@/lib/site";
 import "./report.css";
 
