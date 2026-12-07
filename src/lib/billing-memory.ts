@@ -74,8 +74,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
   const refuseOnSubscription = new Set<string>();
   /** Payment methods removed from their customer (a refused report card, UNI-360). */
   const detached = new Set<string>();
-  /** A detach that fails: "error" answers 500; "raced" removes the method first (another path), then answers Stripe's 400. */
-  const failDetach = new Map<string, "error" | "raced">();
+  /** A detach that fails: "error" answers 500; "refused" answers Stripe's 400 and the card stays; "raced" removes the method first (another path), then answers Stripe's 400. */
+  const failDetach = new Map<string, "error" | "refused" | "raced">();
   const ownerOf = (method: string) => Object.entries(paymentMethods).find(([, list]) => list.some((m) => m.id === method))?.[0] ?? null;
   const detach = (method: string) => {
     const owner = ownerOf(method);
@@ -328,6 +328,7 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       if (!detaching) return answer({ id: method, object: "payment_method", customer: owner });
       const failure = failDetach.get(method);
       if (failure === "error") return new Response(JSON.stringify({ error: { type: "api_error", message: "down" } }), { status: 500 });
+      if (failure === "refused") return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "This PaymentMethod cannot be detached." } }), { status: 400 });
       if (failure === "raced") detach(method);
       if (!ownerOf(method)) return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "The payment method you provided is not attached to a customer so detachment is impossible." } }), { status: 400 });
       detach(method);

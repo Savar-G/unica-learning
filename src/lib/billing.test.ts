@@ -439,6 +439,14 @@ describe("a refused report card is removed from the customer (UNI-360)", () => {
     expect(raced.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_a"]);
   });
 
+  it("keeps the card when Stripe definitely refuses to remove it, so a retry does not meet the same refusal for days", async () => {
+    const b = family();
+    b.failDetach.set("pm_b", "refused");
+    expect(await release(b)).toBe("kept");
+    expect(b.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_b", "pm_a"]);
+    expect(b.detached.size).toBe(0);
+  });
+
   it("throws when the removal fails for another reason, and touches no card on another customer", async () => {
     const down = family();
     down.failDetach.set("pm_b", "error");

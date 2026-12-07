@@ -6,7 +6,7 @@ import { REPORT_PLANS } from "@/lib/report-view";
 import type { PlanId } from "@/lib/site";
 import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } from "@/lib/saved-card";
 import { keepSavedPlan } from "@/lib/stripe";
-import { customerSubscriptions } from "@/lib/stripe-subscriptions";
+import { customerSubscriptions, refusedByStripe } from "@/lib/stripe-subscriptions";
 import { cardDecision, type CardDecide } from "@/lib/card-offer-server";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
@@ -108,6 +108,12 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
       } catch (e) {
         // Stripe refuses to remove a card that is not on a customer: removed in the meantime counts as done.
         if (await methodOwner(client, method).catch(() => undefined) === null) return "removed";
+        // A definite refusal fails the same way on every retry: the card stays, its alert stays on /admin/card-alerts,
+        // and no page says it was removed. Only an outcome Stripe left unknown (a timeout, 5xx, 409 or 429) comes back.
+        if (refusedByStripe(e)) {
+          console.error("[saved-card] Stripe would not remove the refused card", evidence.customer, evidence.session, e instanceof Error ? e.message : e);
+          return "kept";
+        }
         console.error("[saved-card] refused card not removed", evidence.customer, evidence.session, e instanceof Error ? e.message : e);
         throw e;
       }
