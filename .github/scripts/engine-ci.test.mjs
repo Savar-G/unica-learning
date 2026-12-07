@@ -398,14 +398,39 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.ok(lintJob.includes(".github/scripts/engine-ci.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
 });
 
-test("docs describe the engine CI job", () => {
-  const engineDoc = readFileSync(path.join(ROOT, "docs/workbook-v2-engine.md"), "utf8");
-  const testsSection = engineDoc.slice(engineDoc.indexOf("## Tests"));
-  assert.match(testsSection, /\bengine\b/);
+test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
+  const engineJob = getJobBlock(readWorkflow(), "engine");
+  assert.ok(engineJob, "engine job must exist");
+  assert.match(engineJob, /npm run check:guard/);
+  assert.match(engineJob, /npm run engine:typecheck/);
+  assert.match(engineJob, /src\/lib\/workbook-v2\//);
+});
 
-  const ciDoc = readFileSync(path.join(ROOT, "docs/ci/README.md"), "utf8");
-  assert.match(ciDoc, /`engine`/);
-  assert.match(ciDoc, /15 s/);
+test("CI job timeout-minutes ceilings never increase without an explicit budget review", () => {
+  const workflow = readWorkflow();
+  const ceilings = {
+    scope: 3,
+    unit: 12,
+    "pr-unit": 12,
+    engine: 8,
+    "maya-behaviour": 8,
+    "scan-binding-scale": 12,
+    "family-zones": 8,
+    "lint-and-types": 8,
+    "voice-worker": 8,
+    "assessment-bars": 8,
+    test: 3,
+  };
+  for (const [jobName, maxMinutes] of Object.entries(ceilings)) {
+    const block = getJobBlock(workflow, jobName);
+    assert.ok(block, `CI job ${jobName} must exist`);
+    const match = block.match(/^    timeout-minutes:\s*(\d+)\s*$/m);
+    assert.ok(match, `CI job ${jobName} must declare job-level timeout-minutes`);
+    assert.ok(
+      Number(match[1]) <= maxMinutes,
+      `CI job ${jobName} timeout-minutes (${match[1]}) exceeds ceiling ${maxMinutes}`,
+    );
+  }
 });
 
 test("the assessment launch bars run as their own job, on one machine with every core, with no weaker settings", () => {

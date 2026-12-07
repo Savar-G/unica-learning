@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addDays, addMonths, effectiveZone, familyMoment, familyZone, familyZoneName, familyTime, familyWhen, formatCalendarDate, localDateTime, localDay, localMonth, localWeekStart,
-  monthOf, PACIFIC_ZONE, warnIfTimeZoneDataIsOld, weekStartFor, zoneFor,
+  monthOf, PACIFIC_ZONE, parseIsoTimestamp, warnIfTimeZoneDataIsOld, weekStartFor, zoneFor,
 } from "@/lib/family-time";
 
 afterEach(() => vi.restoreAllMocks());
@@ -373,6 +373,23 @@ describe("property invariants across Canadian zones and DST boundaries", () => {
           expect(localDay(resolved, zone)).toBe(day);
         },
       ),
+      { numRuns: 150 },
+    );
+  });
+
+  it("parseIsoTimestamp rejects impossible calendar dates and offset-less timestamps while round-tripping valid ISO instants", () => {
+    expect(parseIsoTimestamp("2026-02-30T12:00:00Z")).toBeNull();
+    expect(parseIsoTimestamp("2026-04-31T00:00:00Z")).toBeNull();
+    expect(parseIsoTimestamp("2026-06-01T12:00:00")).toBeNull();
+    expect(parseIsoTimestamp("2026-06-01")).toBeNull();
+    expect(parseIsoTimestamp("")).toBeNull();
+    expect(parseIsoTimestamp(null)).toBeNull();
+    expect(parseIsoTimestamp("2026-03-08 09:30:15.25+00")).toBe(Date.UTC(2026, 2, 8, 9, 30, 15, 250));
+    expect(parseIsoTimestamp("2026-03-08T02:30:00-07:00")).toBe(Date.UTC(2026, 2, 8, 9, 30, 0, 0));
+    fc.assert(
+      fc.property(fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2099, 11, 31) }), (ms) => {
+        expect(parseIsoTimestamp(new Date(ms).toISOString())).toBe(ms);
+      }),
       { numRuns: 150 },
     );
   });

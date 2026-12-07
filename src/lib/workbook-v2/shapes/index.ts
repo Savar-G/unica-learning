@@ -106,7 +106,7 @@ import { signed } from "./signed";
 import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
-import { polynomialIdentity } from "./polynomial-identity";
+import { polynomialIdentity, specialProduct } from "./polynomial-identity";
 import { commonBracket } from "./common-bracket";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
@@ -267,4 +267,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   intersectionArea,
   bracketEquation,
   completeSquareSurds,
+  specialProduct,
 ]);
