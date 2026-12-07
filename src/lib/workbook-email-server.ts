@@ -6,7 +6,7 @@ import type { Database } from "@/lib/database";
 import { sendEmailOnce, sendEmailOnceInTime, type DeliveryOutcome, type EmailMessage, type MailTransport, type ReleasableLedger, type SendLedger, type TimedDeliveryOutcome } from "@/lib/email-delivery";
 import { planReminderDue } from "@/lib/plan-reminder";
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { findSavedCard, recordSavedCard, type SavedCards, type StripeAnswer } from "@/lib/saved-card";
+import { findSavedCard, recordFoundCards, type SavedCards, type StripeAnswer } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { familyZone, formatInZone } from "@/lib/family-time";
 import { loadFamilyRegion } from "@/lib/family-time-server";
@@ -258,7 +258,8 @@ export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transp
       if (touched.error) continue;
       const answer = await boundedCheck(findSavedCard(row, cards.provider));
       checked++;
-      if (answer.state === "saved") await recordSavedCard(answer.evidence, cards);
+      // Every card saved for the row, oldest first: a refused older session cannot strand a newer one (UNI-360).
+      if (answer.state === "saved") await recordFoundCards(answer.all, cards);
     }
   }
   const queued = await eligible().order("created_at").order("id").limit(2);

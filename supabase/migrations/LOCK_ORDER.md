@@ -15,6 +15,8 @@ When a function or transaction locks more than one resource, acquire locks stric
 | 5 | `public.assessment_v2_attempts` | `FOR UPDATE` (matches `assessment_v2_commit_start` and `start_report_retake`). |
 | 6 | `public.children` | `FOR NO KEY UPDATE`. |
 
+`record_report_card_v1` (UNI-360) takes ranks 3, 5 (`FOR SHARE` on the attempt the purchase decision read) and 6, then writes the `public.card_setups` row. Nothing locks `card_setups` and then a child, so the card row write comes after rank 6. Region writes (`update_child_region`, the v2 claim) wait on the child lock while a card record holds it.
+
 ## Migration-first safety rules (enforced by `repo-guard`)
 
 1. **Bound every `ALTER TABLE`:** set `set local lock_timeout = '5s';` (and `statement_timeout`) in the transaction before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.

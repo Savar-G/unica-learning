@@ -31,6 +31,7 @@ describe("the admin sidebar", () => {
   it.each([
     ["/admin/", "home"],
     ["/admin/activity", "home"],
+    ["/admin/card-alerts", "health"],
     ["/admin/parents/0b6f0c6e-1111-4111-8111-111111111111", "families"],
     ["/admin/children", "families"],
     ["/admin/children/0b6f0c6e-1111-4111-8111-111111111111", "families"],

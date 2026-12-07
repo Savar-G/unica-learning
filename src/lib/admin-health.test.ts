@@ -66,4 +66,14 @@ describe("What to fix: the measures", () => {
   it("reads database rows with bigint as text and leaves out an unknown key", () => {
     expect(readHealthRows([{ key: "runs_failed", n7: "3", d7: 5, n30: 3, d30: "5", at: null }, { key: "other", n7: 1, d7: 1, n30: 1, d30: 1, at: null }])).toEqual([row("runs_failed", { n7: 3, d7: 5, n30: 3, d30: 5 })]);
   });
+
+  it("counts cards added after the report stopped offering a plan: any open one is worth a look, one open a day is bad (UNI-360)", () => {
+    const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+    expect(get([], "card_refused")).toMatchObject({ tone: "ok", text7: "0 waiting", href: "/admin/card-alerts", why: "None open in the last 30 days." });
+    expect(get([row("card_refused", { n7: 1, d7: 1, n30: 1, d30: 1, at: at(1) })], "card_refused")).toMatchObject({ tone: "warn", rate7: null, text7: "1 waiting", atLabel: "Oldest open" });
+    expect(get([row("card_refused", { n7: 2, d7: 0, n30: 2, d30: 3, at: at(30) })], "card_refused").tone).toBe("bad");
+    // Resolved alerts leave the open count, so a window with alerts and none open is fine.
+    expect(get([row("card_refused", { n7: 0, d7: 2, n30: 0, d30: 4 })], "card_refused").tone).toBe("ok");
+    expect(readHealthRows([{ key: "card_refused", n7: "1", d7: "1", n30: "1", d30: "2", at: at(1) }])).toEqual([row("card_refused", { n7: 1, d7: 1, n30: 1, d30: 2, at: at(1) })]);
+  });
 });

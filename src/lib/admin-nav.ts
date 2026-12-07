@@ -73,6 +73,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = ADMIN_NAV.flatMap((e) =>
 const SEGMENT: Record<string, AdminNavKey> = {
   activity: "home",
   health: "health",
+  // UNI-360: card alerts are a list behind a "What to fix" measure.
+  "card-alerts": "health",
   parents: "families",
   "customer-activity": "customer-activity",
   children: "families",
