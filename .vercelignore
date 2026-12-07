@@ -8,7 +8,5 @@ skills-lock.json
 .playwright-cli
 .env*
 data/curriculum
-docs
-!docs/workbook-v2-levels/**
 supabase
 worker

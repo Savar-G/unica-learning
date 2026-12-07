@@ -1,3 +1,4 @@
+import { polynomialFormsFacts } from "./registrations/poly-expand-forms";
 import { specialProductFacts } from "./registrations/poly-special-product";
 import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
 import { monomialPowerFacts } from "./registrations/alg-power-monomials";
@@ -286,4 +287,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   bracketEquationFacts,
   completeSquareSurdsFacts,
   specialProductFacts,
+  polynomialFormsFacts,
 ];
