@@ -8,11 +8,11 @@ const remainder = {
   ...divisionRemainder,
   allows: (left: unknown, limit: unknown) => divisionRemainder.allows({ left, parts: limit === "none" ? 1 : 2 }, limit),
 };
-const rowsOf = (q: number, d: number, left: number) => line(`${q} × ${d} + ${left}`);
+const rowsOf = (q: number, d: number, left: number) => line(`${q}×${d}+${left}`);
 const answerOf = (n: number) => ({ parts: [{ name: "answer", kind: "whole-number" as const, value: String(n) }] });
 
 function read(rows: Rows) {
-  const match = /^(\d+) × (\d) \+ (\d)$/.exec(expressionIn(rows) ?? "");
+  const match = /^(\d+) *× *(\d) *\+ *(\d)$/.exec(expressionIn(rows) ?? "");
   if (!match || !/^[1-9]\d{0,2}$/.test(match[1])) return null;
   const [q, divisor, left] = match.slice(1).map(Number);
   if (divisor < 2 || divisor > 9 || left >= divisor) return null;

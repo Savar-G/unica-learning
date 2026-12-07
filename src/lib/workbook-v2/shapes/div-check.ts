@@ -1,7 +1,6 @@
 // Check a quotient and remainder by multiplying, then adding the remainder.
 import { divMentalBracket } from "./div-mental-bracket";
 import { partsOf, readRemainder, type RemainderLimit } from "./division";
-import { expressionFace } from "./fraction";
 import { isExactly, readLimitFields, readLimitsThat, wholeFields, wholeNumber, type Range, type Shape } from "./shape";
 
 interface Limits { dividend: Range; divisor: Range; remainder: RemainderLimit }
@@ -43,7 +42,12 @@ export const divCheck: Shape<Limits, Question> = {
       ? { question: { dividend, divisor }, answer: wholeNumber(dividend) }
       : null;
   },
-  face: (q) => expressionFace(`${quotient(q)} × ${q.divisor} + ${remainder(q)}`),
+  face: (q) => ({
+    kind: "equation",
+    // Both divisor and remainder are one digit. The addition fits the second number cell on an existing facts page.
+    tokens: [{ text: String(quotient(q)) }, { text: "×" }, { text: `${q.divisor}+${remainder(q)}` },
+      { text: "=" }, { blank: "answer" }],
+  }),
   steps(q) {
     const times = quotient(q), left = remainder(q);
     return [`${times} × ${q.divisor} = ${q.dividend - left}`, `${q.dividend - left} + ${left} = ${q.dividend}`, String(q.dividend)]
