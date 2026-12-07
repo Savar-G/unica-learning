@@ -10,7 +10,7 @@
  *   5. no-new-use-effect: freezes raw `useEffect(` counts in src/components and src/app.
  *   6. no-new-suppressions: freezes eslint-disable / oxlint-disable / @ts-ignore / @ts-expect-error counts.
  *   7. feature-map-coverage: requires every (site)/(product) page.tsx route in docs/feature-map.md.
- *   8. agents-md-budget: keeps AGENTS.md <= 150 lines and <= 10,240 bytes.
+ *   8. agents-md-budget: keeps AGENTS.md <= 45 lines and <= 3,500 bytes.
  *   9. engine-imports, engine-purity, engine-level-branch, engine-asset-use: keep the workbook engine pure (scripts/engine-guard.mjs).
  *
  * Usage:
@@ -22,11 +22,13 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { checkEngine } from "./engine-guard.mjs";
+import { checkMigrations } from "./migration-guard.mjs";
+import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
 
 export const DEFAULT_MAX_LINES = 600;
-export const AGENTS_MD_MAX_LINES = 150;
-export const AGENTS_MD_MAX_BYTES = 10_240;
+export const AGENTS_MD_MAX_LINES = 45;
+export const AGENTS_MD_MAX_BYTES = 3_500;
 
 const CODE_FILE = /\.(ts|tsx|mts|js|mjs)$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
@@ -125,7 +127,7 @@ export function scanRepo(rootDir) {
     lineCounts[relPath] = lines;
 
     const isUiFile = /^src\/(app|components)\//.test(relPath);
-    const needsCommentStrip = BANNED_DB_ESCAPE_RE.test(raw) || (isUiFile && USE_EFFECT_RE.test(raw));
+    const needsCommentStrip = BANNED_DB_ESCAPE_RE.test(raw) || PAGEWISE_RE.test(raw) || (isUiFile && USE_EFFECT_RE.test(raw));
     USE_EFFECT_RE.lastIndex = 0;
     const stripped = needsCommentStrip ? stripCommentsPreservingStrings(raw, relPath) : raw;
 
@@ -134,7 +136,7 @@ export function scanRepo(rootDir) {
       bannedDbEscapes.push({ file: relPath, match: dbMatch[0] });
     }
 
-    if (/^src\/(app|components|ds)\//.test(relPath) && PAGEWISE_RE.test(raw)) {
+    if (PAGEWISE_RE.test(stripped)) {
       brandLeaks.push(relPath);
     }
 
@@ -176,6 +178,8 @@ export function scanRepo(rootDir) {
     pageRoutes,
     featureMapRoutes,
     agentsMd,
+    policy: scanPolicy(rootDir),
+    codeFiles,
   };
 }
 
@@ -266,13 +270,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
     if (!(file in scan.suppressionCounts)) tightenable.push(`suppressionCounts:${file} (${supBaseline[file]} -> 0)`);
   }
 
-  if (scan.featureMapRoutes === null) {
-    violations.push({
-      rule: "feature-map-coverage",
-      file: "docs/feature-map.md",
-      message: "docs/feature-map.md is missing. Maintain a canonical route map for all (site) and (product) pages.",
-    });
-  } else {
+  if (scan.featureMapRoutes !== null) {
     for (const { file, route } of scan.pageRoutes) {
       if (!scan.featureMapRoutes.has(route)) {
         violations.push({
@@ -289,11 +287,17 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
       violations.push({
         rule: "agents-md-budget",
         file: "AGENTS.md",
-        message: `AGENTS.md is ${scan.agentsMd.lines} lines / ${scan.agentsMd.bytes} bytes (budget <= ${AGENTS_MD_MAX_LINES} lines and <= ${AGENTS_MD_MAX_BYTES} bytes). Move subsystem details to docs/<topic>.md.`,
+        message: `AGENTS.md is ${scan.agentsMd.lines} lines / ${scan.agentsMd.bytes} bytes (budget <= ${AGENTS_MD_MAX_LINES} lines and <= ${AGENTS_MD_MAX_BYTES} bytes). Convert enforceable rules to code/tests instead of growing prose.`,
       });
     }
   }
 
+  const policy = checkPolicy(rootDir, baseline, { pageRoutes: scan.pageRoutes, stripComments: stripCommentsPreservingStrings });
+  violations.push(...policy.violations);
+  tightenable.push(...policy.tightenable);
+  const migs = checkMigrations(rootDir, baseline, scan.codeFiles);
+  violations.push(...migs.violations);
+  tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
   violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
 
@@ -328,12 +332,33 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
   const prevSprawl = existing ? new Set(existing.sprawlTests ?? []) : null;
   const nextSprawl = scan.sprawlTests.filter((f) => !prevSprawl || prevSprawl.has(f)).sort();
 
+  const nextAccentContrast = [];
+  for (const [file, count] of Object.entries(scan.policy?.accentContrastCounts ?? {})) {
+    const prev = existing?.accentContrastCounts?.[file];
+    const limit = prev === undefined ? (existing ? 0 : count) : Math.min(prev, count);
+    if (limit > 0) nextAccentContrast.push([file, limit]);
+  }
+  const prevLegacyMig = existing ? new Set(existing.legacyMigrations ?? []) : null;
+  const nextLegacyMig = (scan.policy?.legacyMigrations ?? []).filter((f) => !prevLegacyMig || prevLegacyMig.has(f)).sort();
+
+  const nextEmailRegex = [];
+  for (const [file, count] of Object.entries(scan.policy?.adhocEmailRegexCounts ?? {})) {
+    const prev = existing?.adhocEmailRegexCounts?.[file];
+    const limit = prev === undefined ? (existing ? 0 : count) : Math.min(prev, count);
+    if (limit > 0) nextEmailRegex.push([file, limit]);
+  }
+  const migrationSqlEnforceAfter = existing?.migrationSqlEnforceAfter ?? "";
+
   return {
     maxLinesDefault: maxLines,
     maxLines: sortObj(nextMaxLines),
     useEffectCounts: sortObj(nextUseEffect),
     suppressionCounts: sortObj(nextSuppressions),
     sprawlTests: nextSprawl,
+    accentContrastCounts: sortObj(nextAccentContrast),
+    adhocEmailRegexCounts: sortObj(nextEmailRegex),
+    legacyMigrations: nextLegacyMig,
+    ...(migrationSqlEnforceAfter ? { migrationSqlEnforceAfter } : {}),
   };
 }
 

@@ -504,6 +504,7 @@ export type Database = {
           claimed_at: string | null
           committed_start: boolean | null
           completed_at: string | null
+          created_child_on_claim: boolean | null
           facts: Json | null
           flags: Json | null
           grade: number
@@ -540,6 +541,7 @@ export type Database = {
           claimed_at?: string | null
           committed_start?: boolean | null
           completed_at?: string | null
+          created_child_on_claim?: boolean | null
           facts?: Json | null
           flags?: Json | null
           grade: number
@@ -575,6 +577,7 @@ export type Database = {
           claimed_at?: string | null
           committed_start?: boolean | null
           completed_at?: string | null
+          created_child_on_claim?: boolean | null
           facts?: Json | null
           flags?: Json | null
           grade?: number
@@ -11166,6 +11169,20 @@ export type Database = {
         Args: { p_parent: string }
         Returns: boolean
       }
+      add_family_child: {
+        Args: {
+          p_child_id: string
+          p_country: string
+          p_first_name: string
+          p_grade: number
+          p_interests: string[]
+          p_max_children: number
+          p_parent_id: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
+      }
       admin_ai_cost_history: { Args: { p_export_id?: string }; Returns: Json }
       admin_ai_usage: {
         Args: {
@@ -11919,6 +11936,10 @@ export type Database = {
         Args: { p_attempt_id: string; p_now: string }
         Returns: boolean
       }
+      assessment_v2_hold_report_email: {
+        Args: { p_attempt_id: string; p_child_id: string; p_parent_id: string }
+        Returns: string
+      }
       assessment_v2_insert_answer: {
         Args: {
           p_answered_at: string
@@ -11956,6 +11977,35 @@ export type Database = {
           p_window_minutes?: number
         }
         Returns: string
+      }
+      assessment_v2_report_children: {
+        Args: { p_parent_id: string }
+        Returns: Json
+      }
+      assessment_v2_report_email: {
+        Args: { p_attempt_id: string; p_parent_id: string }
+        Returns: string
+      }
+      assessment_v2_save_report: {
+        Args: {
+          p_attempt_id: string
+          p_country: string
+          p_create_new_child: boolean
+          p_email: string
+          p_existing_child_id: string
+          p_feeling: string
+          p_finish_claim: string
+          p_first_name: string
+          p_goal: string
+          p_help: string
+          p_max_children: number
+          p_now: string
+          p_parent_id: string
+          p_parent_name: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
       }
       assessment_v2_start_owned_attempt: {
         Args: {
@@ -14275,6 +14325,16 @@ export type Database = {
       unhold_scan_photos: {
         Args: { p_ids: string[]; p_parent: string }
         Returns: string[]
+      }
+      update_child_region: {
+        Args: {
+          p_child_id: string
+          p_country: string
+          p_parent_id: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
       }
       use_workbook_run_attempts: {
         Args: {

@@ -5,7 +5,7 @@
 // region gets the region form there instead (UNI-346).
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
-import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { BRAND } from "@/lib/site";
 import "./report.css";
 
@@ -95,5 +95,24 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
       {next && <Row id={NEXT_STEP_ANCHOR} title="Next step">{next}</Row>}
       <p className="rpt-meta">{view.factsLine} · {view.dateLabel}</p>
     </article>
+  );
+}
+
+/**
+ * The banner over the report after the parent's last step (UNI-345, `?ready=1`). It names the report only: the page
+ * cannot know whether the report email went out, so it never mentions the email.
+ */
+export function V2ReportReady({ childName }: { childName: string | null }) {
+  return (
+    <div className="rpt-ready" role="status" data-part="report-ready">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="11" fill="currentColor" />
+        <path d="M7 12.5L10.5 16L17 9" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <p>
+        <strong>Placement report ready</strong>
+        <span>{childName ? `${childName}'s` : "Your child's"} report is below.</span>
+      </p>
+    </div>
   );
 }

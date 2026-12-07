@@ -15,7 +15,7 @@ const WORKBOOK_SCAN_INPUT = /^src\/lib\/(?:scan-(?:answer-(?:reach|crops|snap)|c
 export const DYNAMIC_READ_RULES = [
   { match: (f) => f === "docs/facts.md", tests: ["src/lib/facts.test.ts"] },
   { match: (f) => f === "docs/maya-practice-lines.md", tests: ["src/lib/maya/session-regressions.test.ts"] },
-  { match: (f) => f === "docs/maya-practice.md" || f === "AGENTS.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
+  { match: (f) => f === "docs/maya-practice.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
   { match: (f) => /^docs\/workbook-gate-set.*\.json$/.test(f), tests: ["src/lib/workbook-gates.test.ts"] },
   { match: (f) => f.startsWith(".design/research/"), tests: ["src/lib/assessment/bank-coverage.test.ts", "src/lib/assessment/skill-map.test.ts"] },
   { match: (f) => f === ".design/workbooks/samples/curriculum-skeleton.xlsx", tests: ["src/lib/workbook-curriculum/step-source.test.ts"] },

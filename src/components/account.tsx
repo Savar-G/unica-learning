@@ -12,6 +12,7 @@ import { gradeLabel, gradeShort } from "@/lib/assessment/grades";
 import { normalizePhone } from "@/lib/phone-number";
 import { goalsPath } from "@/lib/child-goals";
 import { PUBLIC_GRADES, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
+import { EmailCodeForm, codeNoteText, sendEmailCode, verifyEmailCode, type CodeNote } from "./email-code-form";
 import { browserClient } from "@/lib/supabase-browser";
 import type { PinFormResult } from "@/lib/parent-pin-server";
 import { track } from "@/lib/track";
@@ -131,39 +132,6 @@ export function Submit({ busy, children }: { busy: boolean; children: ReactNode 
 type SignupErrors = Partial<Record<"name" | "email" | "telephone" | "password" | "child" | "province", boolean>>;
 
 /** What the email-code step shows under the button (#82). */
-type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
-
-function codeNoteText(note: Exclude<CodeNote, null>): ReactNode {
-  switch (note) {
-    case "sent_again":
-      return "We sent a new code. Use the code in the newest email.";
-    case "wait":
-      // Supabase gives the same answer for its one-email-a-minute rule and for the project's hourly email limit, so
-      // this text does not say that a code was sent.
-      return "We cannot send a new code right now. If an email from us already has a code, enter it here. If not, wait a few minutes, then send a new code.";
-    case "bad":
-      return "Enter the code from the email. It has only numbers.";
-    case "expired":
-      return "This code is not correct, or it has expired. Check that you used the newest email, or send a new code.";
-    case "too_many":
-      return "Too many tries. Wait a few minutes, then send a new code.";
-    case "check_failed":
-      return <>We could not check the code. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
-    case "send_failed":
-      return <>We could not send the email. Check the email address and try again. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
-  }
-}
-
-/** Sends the one-time email code. Supabase answers the same for a new and an existing email, so the screen does too. */
-async function sendCode(email: string): Promise<"sent" | "wait" | "failed"> {
-  const { error } = await browserClient().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (!error) return "sent";
-  // 429: one email a minute for each address, or the project's hourly email limit (both over_email_send_rate_limit).
-  if (error.status === 429) return "wait";
-  console.error("[account] code send failed", error.code);
-  return "failed";
-}
-
 /**
  * Password signup (D-082, #82). The parent fills in the form, then proves the email with the one-time code that we
  * email: no account, child or test exists for an address nobody proved. The code signs the parent in on this tab, then
@@ -284,7 +252,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
       return;
     }
     setBusy(true);
-    const sent = await sendCode(cleanEmail);
+    const sent = await sendEmailCode(cleanEmail, true);
     setBusy(false);
     if (sent === "failed") {
       track("account_code_failed", { code: "send" });
@@ -314,7 +282,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     }
     setBusy(true);
     setNote(null);
-    const { error } = await browserClient().auth.verifyOtp({ email: cleanEmail, token, type: "email" });
+    const { error } = await verifyEmailCode(cleanEmail, token);
     if (error) {
       setBusy(false);
       const why: CodeNote = error.status === 429 ? "too_many" : error.code === "otp_expired" || error.status === 403 ? "expired" : "check_failed";
@@ -330,7 +298,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const resend = async () => {
     if (resending || busy) return;
     setResending(true);
-    const sent = website ? "sent" : await sendCode(cleanEmail);
+    const sent = website ? "sent" : await sendEmailCode(cleanEmail, true);
     setResending(false);
     track(sent === "failed" ? "account_code_failed" : "account_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" ? "again" : "wait" });
     setNote(sent === "sent" ? "sent_again" : sent === "wait" ? "wait" : "send_failed");
@@ -438,45 +406,17 @@ function signInFailureText(failure: SignInFailure): ReactNode {
 }
 
 /**
- * Sends a sign-in code to an existing account (D-134). It never makes an account. Supabase answers an unknown email with
- * an error, but the screen says the same thing for both. A new code is not asked for within a minute of the last one, so
- * Supabase's one-email-a-minute answer (which only an existing account gets) does not show on the screen either. Supabase
- * itself still answers the two cases differently, as it does for the reset form.
- */
-async function sendSignInCode(email: string): Promise<"sent" | "no_account" | "wait" | "failed"> {
-  const { error } = await browserClient().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (!error) return "sent";
-  if (error.status === 429) return "wait";
-  if (error.code === "otp_disabled" || error.code === "signup_disabled" || error.code === "user_not_found") return "no_account";
-  console.error("[account] sign-in code send failed", error.code);
-  return "failed";
-}
-
-/**
  * Sign-in (#63): Google, email and password, or a code from the email (D-134). The code is for a parent with no password
  * (the short phone signup) and for anyone who prefers it; it also opens the page that a reminder or report link asked for.
  */
 export function SignIn({ googleFailed, next = "/account" }: { googleFailed: boolean; next?: string }) {
   const router = useRouter();
-  const codeInput = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [failed, setFailed] = useState<SignInFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  // "password", or the code: "code" asks for the email, "enter" asks for the code from the email.
-  const [mode, setMode] = useState<"password" | "code" | "enter">("password");
-  const [code, setCode] = useState("");
-  const [note, setNote] = useState<CodeNote>(null);
-  const [resending, setResending] = useState(false);
-  const [emailBad, setEmailBad] = useState(false);
-  // When this tab last asked for a code. Supabase sends one email a minute for each address.
-  const lastSent = useRef(0);
+  const [showCode, setShowCode] = useState(false);
   const cleanEmail = email.trim().toLowerCase();
-
-  useEffect(() => {
-    if (mode === "enter") codeInput.current?.focus();
-    else if (mode === "code") document.getElementById("s-email")?.focus();
-  }, [mode]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -494,121 +434,15 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
     router.replace(next);
   };
 
-  const askCode = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setNote(null);
-    if (!EMAIL.test(email.trim())) {
-      setEmailBad(true);
-      document.getElementById("s-email")?.focus();
-      return;
-    }
-    setEmailBad(false);
-    setBusy(true);
-    lastSent.current = Date.now();
-    const sent = await sendSignInCode(cleanEmail);
-    setBusy(false);
-    track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent });
-    if (sent === "failed") {
-      setNote("send_failed");
-      return;
-    }
-    if (sent === "wait") setNote("wait");
-    setCode("");
-    setMode("enter");
-  };
-
-  const resend = async () => {
-    if (resending || busy) return;
-    if (Date.now() - lastSent.current < 60_000) {
-      setNote("wait");
-      return;
-    }
-    setResending(true);
-    lastSent.current = Date.now();
-    const sent = await sendSignInCode(cleanEmail);
-    setResending(false);
-    track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" ? "again" : sent });
-    setNote(sent === "failed" ? "send_failed" : sent === "wait" ? "wait" : "sent_again");
-  };
-
-  const confirm = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const token = code.replace(/\s/g, "");
-    if (!/^\d{6,10}$/.test(token)) {
-      setNote("bad");
-      codeInput.current?.focus();
-      return;
-    }
-    setBusy(true);
-    setNote(null);
-    const { error } = await browserClient().auth.verifyOtp({ email: cleanEmail, token, type: "email" });
-    if (error) {
-      setBusy(false);
-      const why: CodeNote = error.status === 429 ? "too_many" : error.code === "otp_expired" || error.status === 403 ? "expired" : "check_failed";
-      track("sign_in_code_failed", { code: why });
-      setNote(why);
-      codeInput.current?.focus();
-      return;
-    }
-    track("sign_in", { channel: "code" });
-    router.replace(next);
-    router.refresh();
-  };
-
-  const toPassword = () => {
-    setMode("password");
-    setNote(null);
-    setCode("");
-  };
-
-  if (mode === "enter") {
-    const bad = note === "bad" || note === "expired";
+  if (showCode) {
     return (
-      <form className="acct-form" onSubmit={confirm} noValidate>
-        <p role="status" className="acct-alert">
-          {note === "wait"
-            ? <>To sign in as <b>{cleanEmail}</b>, enter the code from our email here.</>
-            : <>If <b>{cleanEmail}</b> has an account, we sent a code to it. Enter the code here to sign in.</>}
-        </p>
-        <Field id="s-code" label="Code from the email" bad={bad}>
-          <input
-            ref={codeInput}
-            id="s-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={12}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            aria-invalid={bad}
-            aria-describedby={note ? "s-code-note" : undefined}
-          />
-        </Field>
-        {note && <p id="s-code-note" role={note === "sent_again" ? "status" : "alert"} className="acct-alert">{codeNoteText(note)}</p>}
-        <Submit busy={busy}>Sign in <span className="arr">→</span></Submit>
-        <p className="small">
-          No email? Check your spam folder, or{" "}
-          <button className="acct-link" type="button" onClick={resend} disabled={resending || busy} aria-busy={resending}>send a new code</button>.{" "}
-          <button className="acct-link" type="button" disabled={busy} onClick={() => { setMode("code"); setNote(null); }}>Use a different email</button>
-        </p>
-        <p className="small">New here? <Link href="/start">Create an account</Link></p>
-      </form>
-    );
-  }
-
-  if (mode === "code") {
-    return (
-      <form className="acct-form" onSubmit={askCode} noValidate>
-        <GoogleButton next={next === "/account" ? undefined : next} />
-        {note && <p role="alert" className="acct-alert">{codeNoteText(note)}</p>}
-        <Field id="s-email" label="Email" bad={emailBad} error="Enter a valid email." hint="We email you a code. Enter it here to sign in. No password needed.">
-          <input id="s-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={emailBad} aria-describedby={described("s-email", emailBad, true)} />
-        </Field>
-        <Submit busy={busy}>Email me a code <span className="arr">→</span></Submit>
-        <p className="small"><button className="acct-link" type="button" onClick={toPassword}>Sign in with your password instead</button></p>
-        <p className="small">New here? <Link href="/start">Create an account</Link></p>
-      </form>
+      <EmailCodeForm
+        email={email}
+        onEmail={setEmail}
+        before={<GoogleButton next={next === "/account" ? undefined : next} />}
+        onPassword={() => setShowCode(false)}
+        onVerified={() => { router.replace(next); router.refresh(); }}
+      />
     );
   }
 
@@ -625,7 +459,7 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
         <input id="s-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Submit busy={busy}>Sign in <span className="arr">→</span></Submit>
-      <button className="btn ghost" type="button" onClick={() => { setFailed(null); setMode("code"); }}>Email me a sign-in code instead</button>
+      <button className="btn ghost" type="button" onClick={() => { setFailed(null); setShowCode(true); }}>Email me a sign-in code instead</button>
       <p className="small">No password, or made your account on a phone? Use a sign-in code. <Link href="/sign-in/reset">Forgot your password?</Link></p>
       <p className="small">New here? <Link href="/start">Create an account</Link></p>
     </form>

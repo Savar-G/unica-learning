@@ -14,7 +14,7 @@ import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
-import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
+import { checkShape, checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -22,8 +22,37 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
+// Exhaust each registered limit space when there are fewer than 60.
+const finiteLimitCounts = new Map([
+  ["geometry.intersection-distance", 4],
+  ["geometry.intersection-area", 50],
+  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
+  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+]);
+const expansionId = "poly.expand-forms";
+
 describe("registered shapes", () => {
-  const { problems, reports } = checkShapes(SHAPES, SHAPE_REGISTRATIONS, { fingerprints: readShapeFingerprints() });
+  const fingerprints = readShapeFingerprints();
+  const { problems, reports } = checkShapes(
+    new Map([...SHAPES].filter(([id]) => id !== expansionId)),
+    SHAPE_REGISTRATIONS.filter(({ id }) => id !== expansionId),
+    { fingerprints },
+  );
+  const expansion = SHAPES.get(expansionId)!;
+  const registration = SHAPE_REGISTRATIONS.find(({ id }) => id === expansionId)!;
+  const wide = TEMPLATES.get("expressions-wide-1x10")!;
+  const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
+  reports.push(checkShape(expansion, registration, { fingerprints, diagnosticReadback }));
+
+  it("marks collected expansions exactly and keeps oversized answers out of the production slot", () => {
+    const limits = { form: "cube", n: { min: 6, max: 6 } };
+    const { question, answer } = expansion.worstCase(limits);
+    const part = answer.parts[0];
+    expect(matchAnswer("108xy²-216y³+x³-18x²y", part)?.result).toBe("right");
+    expect(matchAnswer("108xy²-215y³+x³-18x²y", part)?.result).toBe("wrong");
+    expect(matchAnswer("(x-6y)^3", part)?.result).not.toBe("right");
+    expect(fitProblem(wide, expansion.face(question), answer)).toContain("characters in an answer");
+  });
   afterAll(() => console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`));
 
   it("are registered, each one time", () => expect(problems).toEqual([]));
@@ -40,7 +69,9 @@ describe("registered shapes", () => {
     const report = reports.find((r) => r.shape === id);
     expect(report?.failures.map((f) => f.message)).toEqual([]);
     expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    const finite = finiteLimitCounts.get(id);
+    if (finite === undefined) expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    else expect(report?.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
   });
 
@@ -406,3 +437,42 @@ describe("polynomial derivatives", () => {
   });
 });
 
+
+describe("monomial and literal equation questions", () => {
+  const rowsOf = (id: string, question: unknown) => {
+    const face = SHAPES.get(id)!.face(question as never);
+    if (face.kind !== "equation") throw new Error("these questions print as equations or expressions");
+    return [face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join("")];
+  };
+
+  it("asks for x after a literal equation, as a linear equation does", () => {
+    const shape = SHAPES.get("eq.literal")!;
+    const rows = [["x+c=a", "x + c = a, x=□"], ["3x-c=b", "3x - c = b, x=□"], ["(x-b)/3=8", "(x - b)/3 = 8, x=□"], ["x/4=c", "x/4 = c, x=□"]] as const;
+    for (const [equation, printed] of rows) {
+      expect(rowsOf("eq.literal", { equation })).toEqual([printed]);
+      expect(shape.solveAgain([printed])?.question).toEqual({ equation });
+    }
+    expect(shape.solveAgain(["x + c = a=□"])).toBeNull();
+    expect(shape.solveAgain(["x + c = ax=□"])).toBeNull();
+    expect(shape.solveAgain(["x + c = a, x□"])).toBeNull();
+  });
+
+  it("refuses an unbracketed negative factor after a times sign", () => {
+    const shape = SHAPES.get("alg.multiply-monomials")!;
+    expect(shape.readLimits({ products: ["2a×3b"] }).ok).toBe(true);
+    expect(shape.readLimits({ products: ["-2a×3b"] }).ok).toBe(true);
+    expect(shape.readLimits({ products: ["(2a)(-3b)"] }).ok).toBe(true);
+    expect(shape.readLimits({ products: ["2a×-3b"] }).ok).toBe(false);
+    expect(shape.readLimits({ products: ["2a×3b×-c"] }).ok).toBe(false);
+    expect(shape.solveAgain(["2a × −3b=□"])).toBeNull();
+    expect(shape.solveAgain(["2a × 3b=□"])?.answer.parts[0].value).toBe("6ab");
+  });
+
+  it("requires a fractional coefficient of a power to be in lowest terms", () => {
+    const shape = SHAPES.get("alg.power-monomials")!;
+    expect(shape.readLimits({ products: ["(1/2x)^2"] }).ok).toBe(true);
+    expect(shape.readLimits({ products: ["(-3/5x)^2"] }).ok).toBe(true);
+    expect(shape.readLimits({ products: ["(2/4x)^2"] }).ok).toBe(false);
+    expect(shape.readLimits({ products: ["(-3/6x)^2"] }).ok).toBe(false);
+  });
+});

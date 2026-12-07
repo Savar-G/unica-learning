@@ -5,7 +5,7 @@ import { POST } from "./route";
 vi.mock("server-only", () => ({}));
 
 const creationId = "00000000-0000-4000-8000-000000000266";
-type Row = { id: string; parent_id: string; province: string; country: string | null; subdivision: string | null; interests?: string[] };
+type Row = { id: string; parent_id: string; first_name: string; grade: number; province: string; country: string | null; subdivision: string | null; interests?: string[] | null };
 const rows = new Map<string, Row>();
 let count = 0;
 let parent = creationId;
@@ -14,21 +14,33 @@ vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => ({}),
   parentId: async () => parent,
   adminClient: () => ({
-    from: () => ({
-      select: (_columns: string, options?: { head: boolean }) => ({
-        eq: (_field: string, parent: string) => options?.head ? Promise.resolve({ count }) : ({
-          eq: (_key: string, id: string) => ({
-            maybeSingle: async () => ({ data: rows.get(id)?.parent_id === parent ? rows.get(id) : null }),
-          }),
-        }),
-      }),
-      // The columns the insert leaves out are null, as in the table.
-      insert: async (row: Omit<Row, "country" | "subdivision"> & Partial<Row>) => {
-        if (rows.has(row.id)) return { error: { code: "23505" } };
-        rows.set(row.id, { country: null, subdivision: null, ...row });
-        return { error: null };
-      },
-    }),
+    rpc: async (_fn: string, args: {
+      p_parent_id: string; p_child_id: string | null; p_first_name: string; p_grade: number;
+      p_province: string; p_country: string | null; p_subdivision: string | null; p_interests: string[] | null; p_max_children: number;
+    }) => {
+      const existing = args.p_child_id ? rows.get(args.p_child_id) : undefined;
+      if (existing && existing.parent_id === args.p_parent_id) {
+        return { data: { status: "existing", child: existing }, error: null };
+      }
+      if (Math.max(count, [...rows.values()].filter((r) => r.parent_id === args.p_parent_id).length) >= args.p_max_children) {
+        return { data: { status: "too_many" }, error: null };
+      }
+      if (args.p_child_id && rows.has(args.p_child_id)) {
+        return { data: { status: "invalid" }, error: null };
+      }
+      const id = args.p_child_id ?? crypto.randomUUID();
+      rows.set(id, {
+        id,
+        parent_id: args.p_parent_id,
+        first_name: args.p_first_name,
+        grade: args.p_grade,
+        province: args.p_province,
+        country: args.p_country,
+        subdivision: args.p_subdivision,
+        interests: args.p_interests,
+      });
+      return { data: { status: "created" }, error: null };
+    },
   }),
 }));
 

@@ -96,11 +96,14 @@ const senders = sourceFiles("src").filter((file) => !["src/lib/email-delivery.ts
 const MONTHLY = 'src/lib/monthly-summary-email-store.ts -> src/lib/parent-dashboard-access.ts { dashboardSwitchOpen }';
 /** The results email asks the gate only whether a plan is open, to pick the words of an email the parent's own test triggered. */
 const RESULTS = "src/lib/assessment-v2-report/results-email-server.ts -> src/lib/plan-access.ts { childPlanAccess }";
+/** The saved report email imports the report loader, which holds the planning store; it loads with plan: false (asserted below). */
+const SAVED_REPORT = "src/lib/assessment-v2-report/planning-store.ts -> src/lib/plan-access.ts { childPlanAccess }";
 /** The edges each sender may have. Anything else fails. */
 const ALLOWED: Record<string, string[]> = {
   "src/lib/monthly-summary-email-store.ts": [MONTHLY],
   "src/app/api/reminders/route.ts": [MONTHLY, RESULTS],
   "src/lib/assessment-v2-report/results-email-server.ts": [RESULTS],
+  "src/lib/assessment-v2-attempt/report-send-server.ts": [SAVED_REPORT],
   "src/app/api/account/family/delete/code/route.ts": ["src/app/api/account/family/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
   "src/app/api/account/children/[id]/delete/code/route.ts": ["src/app/api/account/children/[id]/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
 };
@@ -111,17 +114,24 @@ const MARKING_WORDS = [
   "src/lib/scan-marking-access.ts -> src/lib/plan-access.ts { childPlanAccess as sharedChildPlanAccess }",
   "src/lib/scan-marking-access.ts -> src/lib/scan-pages-access.ts { markedFamily }",
 ];
-/** Whether `start` imports `target`, directly or through modules that hold no gate. */
-function reaches(start: string, target: string): boolean {
+/** Every module `start` imports, directly or through modules that hold no gate (a gate module is reached, not passed). */
+const reachable = new Map<string, Set<string>>();
+function reachedFrom(start: string): Set<string> {
+  let found = reachable.get(start);
+  if (found) return found;
+  found = new Set();
   const seen = new Set([start]), queue = [start];
   while (queue.length) {
     for (const { to } of imports(queue.shift()!)) {
-      if (to === target) return true;
+      found.add(to);
       if (!GATE_MODULES.has(to) && !seen.has(to)) { seen.add(to); queue.push(to); }
     }
   }
-  return false;
+  reachable.set(start, found);
+  return found;
 }
+/** Whether `start` imports `target`, directly or through modules that hold no gate. */
+const reaches = (start: string, target: string): boolean => reachedFrom(start).has(target);
 const allowed = (file: string) => [...(ALLOWED[file] ?? []), ...(file === PLAN_START_EMAIL || reaches(file, PLAN_START_EMAIL) ? MARKING_WORDS : [])].sort();
 
 describe("no email sender reaches the plan gate", () => {
@@ -172,6 +182,13 @@ describe("no email sender reaches the plan gate", () => {
   it("the results email's exception names only childPlanAccess and never writes to the gate", () => {
     expect(imports("src/lib/assessment-v2-report/results-email-server.ts").filter((i) => i.to === "src/lib/plan-access.ts").map((i) => i.names)).toEqual(["{ childPlanAccess }"]);
     expect(readFileSync("src/lib/assessment-v2-report/results-email-server.ts", "utf8")).not.toMatch(/familyPlanAccess|planManagementAccess|parentDashboardAccess/);
+  });
+
+  it("the saved report email's exception loads every report without the planning store", () => {
+    const source = readFileSync("src/lib/assessment-v2-attempt/report-send-server.ts", "utf8");
+    const loads = source.match(/loadV2ReportView\([^)]*\)/g) ?? [];
+    expect(loads).toEqual(["loadV2ReportView(db, parentId, attemptId, undefined, { plan: false })"]);
+    expect(imports("src/lib/assessment-v2-attempt/report-send-server.ts").filter((i) => i.to === "src/lib/assessment-v2-report/server.ts").map((i) => i.names)).toEqual(["{ loadV2ReportView }"]);
   });
 
   it("the walk finds a gate when one is there: a gate read through another module, and the scan link's route", () => {

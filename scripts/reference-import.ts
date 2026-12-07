@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { parseArgs } from "node:util";
 import type { Database } from "@/lib/database";
 import { formatImportResult, importReferenceRecords } from "@/lib/reference-record";
+import { createDisabledPhotoStore, createR2PhotoStore, readR2Config } from "@/lib/reference-record/r2";
 import { createSupabaseReferenceStore } from "@/lib/reference-record/store";
 
 async function main(): Promise<void> {
@@ -33,10 +34,22 @@ async function main(): Promise<void> {
     return;
   }
 
+  const r2Config = readR2Config(process.env);
+  if (values.photos && !r2Config) {
+    console.error(
+      "Missing Cloudflare R2 credentials for --photos. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY (optional: R2_BUCKET, default curriculum-reference).",
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   const db = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const store = createSupabaseReferenceStore(db, () => new Date());
+  const photoStore = r2Config
+    ? createR2PhotoStore(r2Config)
+    : createDisabledPhotoStore("Reference photos live in Cloudflare R2; set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY.");
+  const store = createSupabaseReferenceStore(db, () => new Date(), photoStore);
 
   const result = await importReferenceRecords({
     recordsDir: values.records,

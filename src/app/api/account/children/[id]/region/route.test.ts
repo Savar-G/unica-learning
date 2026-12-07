@@ -23,23 +23,13 @@ const store = vi.hoisted(() => ({
 
 function admin() {
   return {
-    from: () => {
-      const filters: [string, unknown][] = [];
-      let change: Row = {};
-      const run = () => {
-        if (store.failed) return { data: null, error: { code: "08006", message: "connection failed" } };
-        const found = store.children.filter((row) => filters.every(([k, v]) => row[k] === v));
-        if (found.some((row) => store.fenced.has(row.parent_id as string))) return { data: null, error: { code: "55000", message: "family_unavailable" } };
-        for (const row of found) Object.assign(row, change, store.rewrite);
-        return { data: found.map((r) => ({ ...r })), error: null };
-      };
-      const query = {
-        update: (row: Row) => { change = row; return query; },
-        eq: (k: string, v: unknown) => { filters.push([k, v]); return query; },
-        select: () => query,
-        then: (resolve: (r: ReturnType<typeof run>) => unknown) => resolve(run()),
-      };
-      return query;
+    rpc: async (_fn: string, args: { p_parent_id: string; p_child_id: string; p_province: string; p_country: string; p_subdivision: string }) => {
+      if (store.failed) return { data: null, error: { code: "08006", message: "connection failed" } };
+      if (store.fenced.has(args.p_parent_id)) return { data: { status: "unavailable" }, error: null };
+      const found = store.children.find((row) => row.id === args.p_child_id && row.parent_id === args.p_parent_id);
+      if (!found) return { data: { status: "not_found" }, error: null };
+      Object.assign(found, { province: args.p_province, country: args.p_country, subdivision: args.p_subdivision }, store.rewrite);
+      return { data: { status: "updated", country: found.country, subdivision: found.subdivision }, error: null };
     },
   };
 }

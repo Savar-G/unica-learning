@@ -9,6 +9,7 @@ vi.mock("server-only", () => ({}));
 const { assessmentV2Access } = await import("./access-server");
 const { fakeAttemptsDb, frozenBank, importAndFreeze, JSONB_NULL, JsonbText, levelIdOf, markedDb, reorderedLastTopic } = await import("./attempt.fixtures");
 const { computeAttemptV2Flags } = await import("./flags");
+const { factsRoute } = await import("./facts-route");
 const { readBody, V2_BODY_MAX } = await import("./http");
 const { memoryAssessmentV2Store } = await import("./memory-store");
 const { queryReader, readAttemptRoute, resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
@@ -420,13 +421,13 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await startFactsStep(caller(timed))).toMatchObject({ ok: true, facts: { status: "running", elapsedMs: 60_000, remainingMs: 60_000 } });
     state.clock = startedAt + 47_000;
     const ended = await endFactsStep(caller(early));
-    expect(ended).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 47_000, answered: 0, endedBy: "early" } });
+    expect(ended).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 47_000, answered: 0, position: 0, endedBy: "early" } });
     state.clock = startedAt + 52_000;
     expect(await readFactsStep(caller(early))).toEqual(ended);
     expect(await submitFactAnswer({ ...caller(early), factId: drawFacts(12, 7, 1)[0].id, response: "1" })).toMatchObject({ ok: false, code: "step_ended", status: 409 });
     state.clock = startedAt + FACTS_MS;
     const timedOut = await readFactsStep(caller(timed));
-    expect(timedOut).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } });
+    expect(timedOut).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, position: 0, endedBy: "time" } });
     state.clock = startedAt + FACTS_MS + 5000;
     expect(await readFactsStep(caller(timed))).toEqual(timedOut);
     expect(await endFactsStep(caller(timed))).toEqual(timedOut);
@@ -449,7 +450,8 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await submitFactAnswer({ ...caller, factId: f3.id, response: "1" })).toMatchObject({ ok: false, code: "not_current_fact" });
     state.clock += 1000;
     const first = await submitFactAnswer({ ...caller, factId: f0.id, response: "", browserMs: 900 });
-    expect(first).toMatchObject({ ok: true, facts: { status: "running", answered: 0 } });
+    expect(first).toMatchObject({ ok: true, facts: { status: "running", answered: 0, position: 1 } });
+    expect(await readFactsStep(caller)).toEqual(first);
     expect(await submitFactAnswer({ ...caller, factId: f0.id, response: "4" })).toMatchObject({ ok: false, code: "already_answered" });
     const stored = (await store.readAttempt(started.attemptId))!.attempt.facts as FactsStepRecord;
     expect(stored).toMatchObject({ revision: 1, startedAt: new Date(T0).toISOString() });
@@ -509,6 +511,109 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   const factsOf = async (attemptId: string) => (await store.readAttempt(attemptId))!.attempt.facts as FactsStepRecord | null;
   /** A finished attempt's record for tests that need one without the bank. */
   const done = (ms: number) => ({ completedAt: iso(T0 + ms), result: { facts: null } as unknown as AttemptV2Result, flags: computeAttemptV2Flags([]) });
+
+  describe("warm-up HTTP routes", () => {
+    type Action = Parameters<typeof factsRoute>[2];
+    const gate = (parentId: string | null = null, open = true) => async () => ({ open, parentId });
+    const request = (action: Action, body?: string, token?: string) => new Request("https://unica.test", {
+      method: action === "read" ? "GET" : "POST", body, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+
+    it("requires the switch and a valid attempt token or its owner's session for every operation", async () => {
+      const { attemptId, token } = await bare();
+      const parentId = "11111111-2222-4333-8444-555555555555";
+      own(attemptId, parentId);
+      for (const action of ["read", "start", "answer", "end"] as const) {
+        const body = action === "answer" ? "{}" : undefined;
+        const unavailable = vi.fn(deps);
+        expect((await factsRoute(request(action, body, token), attemptId, action, gate(parentId, false), unavailable)).status).toBe(404);
+        expect((await factsRoute(request(action, body, token), "bad-id", action, gate(), unavailable)).status).toBe(404);
+        expect(unavailable).not.toHaveBeenCalled();
+        expect((await factsRoute(request(action, body, "wrong-token"), attemptId, action, gate("not-the-owner"), deps)).status).toBe(404);
+      }
+      expect(await factsOf(attemptId)).toBeNull();
+      const unopened = await factsRoute(request("read"), attemptId, "read", gate(parentId), deps);
+      expect(await unopened.json()).toEqual({ status: "not_started", seconds: 120 });
+
+      const started = await factsRoute(request("start", undefined, token), attemptId, "start", gate(), deps);
+      expect(started.status).toBe(200);
+      expect(started.headers.get("cache-control")).toBe("no-store");
+      const running = await started.json();
+      expect(running).toMatchObject({ status: "running", elapsedMs: 0, position: 0, answerToken: expect.any(String) });
+      expect(Object.keys(running.facts[0]).sort()).toEqual(["a", "b", "id", "op"]);
+      const body = JSON.stringify({ factId: running.facts[0].id, response: "12", browserMs: 500, answerToken: running.answerToken });
+      state.clock += 600;
+      const answered = await factsRoute(request("answer", body), attemptId, "answer", gate(parentId), deps);
+      expect(answered.status).toBe(200);
+      expect(await answered.json()).toMatchObject({ status: "running", answered: 1, position: 1, answerToken: expect.not.stringContaining(running.answerToken) });
+      expect((await factsOf(attemptId))?.session.answers).toEqual([{ response: "12", browserMs: 500, atMs: 600 }]);
+      const ended = await factsRoute(request("end"), attemptId, "end", gate(parentId), deps);
+      expect(await ended.json()).toEqual({ status: "ended", seconds: 120, elapsedMs: 600, answered: 1, position: 1, endedBy: "early" });
+    });
+
+    it("refuses malformed and oversized payloads before any facts write", async () => {
+      const { attemptId, token } = await bare();
+      const valid = { factId: "f0-2p6", response: "8", browserMs: 100, answerToken: "token" };
+      const cases: { action: Action; body: string; status: number; error: string }[] = [
+        ...(["start", "answer", "end"] as const).map((action) => ({ action, body: "é".repeat(V2_BODY_MAX / 2 + 1), status: 413, error: "bad_request" })),
+        { action: "start", body: "{}", status: 400, error: "bad_request" },
+        { action: "end", body: "{}", status: 400, error: "bad_request" },
+        ...["{", "[]", ...[
+          { factId: "x".repeat(21) }, { factId: "f0\0" }, { answerToken: undefined }, { answerToken: "x".repeat(65) }, { browserMs: -1 },
+        ].map((change) => JSON.stringify({ ...valid, ...change }))].map((body) => ({ action: "answer" as const, body, status: 400, error: "bad_request" })),
+        { action: "answer", body: JSON.stringify({ ...valid, response: "1234" }), status: 400, error: "bad_answer" },
+      ];
+      for (const { action, body, status, error } of cases) {
+        const reply = await factsRoute(request(action, body, token), attemptId, action, gate(), deps);
+        expect(reply.status).toBe(status);
+        expect(await reply.json()).toMatchObject({ error });
+      }
+      expect(await factsOf(attemptId)).toBeNull();
+    });
+
+    it("passes each facts refusal through with its HTTP status and records a late answer after a timeout read", async () => {
+      const call = (who: Awaited<ReturnType<typeof bare>>, action: Action, body?: object, via = store) =>
+        factsRoute(request(action, body && JSON.stringify(body), who.token), who.attemptId, action, gate(), () => ({ ...deps(), store: via }));
+      async function refused(reply: Promise<Response>, status: number, error: string) {
+        const response = await reply;
+        expect(response.status).toBe(status);
+        expect(await response.json()).toMatchObject({ error });
+      }
+
+      const who = await bare();
+      const started = await (await call(who, "start")).json();
+      const answer = { factId: started.facts[0].id, response: "12", browserMs: 1100, answerToken: started.answerToken };
+      await refused(call(who, "answer", { ...answer, answerToken: "wrong" }), 409, "not_current_fact");
+      state.clock = T0 + FACTS_MS + 100;
+      await refused(call(who, "read", undefined, { ...store, saveFacts: async () => false }), 503, "busy");
+      const ended = await (await call(who, "read")).json();
+      expect(ended).toEqual({ status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, position: 0, endedBy: "time" });
+      const saved = await call(who, "answer", answer);
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toEqual({ ...ended, answered: 1, position: 1 });
+      await refused(call(who, "answer", answer), 409, "already_answered");
+      state.clock += DEFAULT_FACTS_RULES.lateMs;
+      await refused(call(who, "answer", answer), 409, "step_ended");
+
+      const full = await bare();
+      state.clock = T0 + 1000;
+      const session = startFacts({ grade: 4, seed: 7, rules: { ...DEFAULT_FACTS_RULES, maxAnswers: 1 } });
+      expect(await store.saveFacts(full.attemptId, { startedAt: iso(T0), revision: 0, answerKey: KEY, session }, null)).toBe(true);
+      const running = await (await call(full, "read")).json();
+      const only = { ...answer, factId: running.facts[0].id, answerToken: running.answerToken };
+      expect((await call(full, "answer", only)).status).toBe(200);
+      await refused(call(full, "answer", only), 409, "step_full");
+
+      const finished = await bare();
+      expect(await store.completeAttempt(finished.attemptId, done(1000), "any")).toBe(true);
+      await refused(call(finished, "answer", answer), 409, "attempt_finished");
+      const expired = await bare({ dueMs: 500 });
+      await refused(call(expired, "answer", answer), 410, "attempt_expired");
+      const damaged = await bare();
+      setFacts(damaged.attemptId, { unreadable: true });
+      await refused(call(damaged, "read"), 500, "facts_damaged");
+    });
+  });
 
   /** Answers placement questions through `via` until the test finishes, 20 ms apart; gives the last outcome. */
   async function placeToEnd(attemptId: string, token: string, via: AssessmentV2Store, extra: { reportDamagedFacts?: (id: string) => void } = {}) {
@@ -691,7 +796,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     await hold.entered;
     expect(await submitFactAnswer({ ...at(answerWins, 1999), factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
     hold.release();
-    expect(await end).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 1, endedBy: "early" } });
+    expect(await end).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 1, position: 1, endedBy: "early" } });
     expect(await submitFactAnswer({ ...at(answerWins, 2001), factId: f1.id, response: "4" })).toMatchObject({ ok: false, code: "step_ended" });
     await stopsInOrder(answerWins.attemptId);
     // The end is stored while the answer waits to write: the answer reads again and is refused.
@@ -713,7 +818,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     await hold.entered;
     expect(await submitFactAnswer({ ...at(lateRead, 2100), factId: f0.id, response: String(f0.answer) })).toMatchObject({ ok: true });
     hold.release();
-    expect(await delayed).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2100, answered: 1, endedBy: "early" } });
+    expect(await delayed).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2100, answered: 1, position: 1, endedBy: "early" } });
     await stopsInOrder(lateRead.attemptId);
   });
 
@@ -772,7 +877,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed" } });
     const final = (await store.readAttempt(started.attemptId))!.attempt.result!.facts!;
     const frozen = await readFactsStep(caller);
-    expect(frozen).toEqual({ ok: true, facts: factsResultView(final) });
+    expect(frozen).toEqual({ ok: true, facts: { ...factsResultView(final), position: 1 } });
     expect(frozen).toMatchObject({ facts: { status: "ended", answered: 1, endedBy: "early" } });
     state.clock += 5000;
     expect(await readFactsStep(caller)).toEqual(frozen);
@@ -780,12 +885,12 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const expired = await bare({ dueMs: 2000 });
     await startFactsStep(at(expired, 1999));
     const stopped = await readFactsStep(at(expired, 2001));
-    expect(stopped).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 1, answered: 0, endedBy: "early" } });
+    expect(stopped).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 1, answered: 0, position: 0, endedBy: "early" } });
     expect((await store.readAttempt(expired.attemptId))!.attempt.status).toBe("expired");
     expect(await readFactsStep(at(expired, 60_000))).toEqual(stopped);
     const longAfter = await bare({ dueMs: 10 * 60_000 });
     await startFactsStep(at(longAfter, 0));
-    expect(await readFactsStep(at(longAfter, 11 * 60_000))).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } });
+    expect(await readFactsStep(at(longAfter, 11 * 60_000))).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, position: 0, endedBy: "time" } });
     // A time out stored by an end, or by a late answer, never reopens on a lower server time.
     const timedOut = await bare();
     await startFactsStep(at(timedOut, 0));
@@ -796,7 +901,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     await startFactsStep(at(late, 0));
     expect(await submitFactAnswer({ ...at(late, FACTS_MS + 1000), factId: f0.id, response: "" })).toMatchObject({ ok: true, facts: { status: "ended" } });
     expect((await factsOf(late.attemptId))!.session.endedMs).toBe(FACTS_MS);
-    expect(await readFactsStep(at(late, FACTS_MS - 20_000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time" } });
+    expect(await readFactsStep(at(late, FACTS_MS - 20_000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time", answered: 0, position: 1 } });
   }, 60_000);
 
   it("F4: an expired read holds a fact answer stored just before the expiry, frozen where the attempt timed out", async () => {
@@ -809,14 +914,14 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       return store.expireAttempt(id, now);
     } };
     const first = await readFactsStep({ ...at(attempt, 2001), store: racing });
-    expect(first).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 2, endedBy: "early" } });
+    expect(first).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 2000, answered: 2, position: 2, endedBy: "early" } });
     expect(await readFactsStep(at(attempt, 60_000))).toEqual(first);
   });
 
   it("R4-1: a call that sees the time up stores the stop at the limit, so a lower server time never runs the step or gives a token; the late margin still takes an answer", async () => {
     const [f0] = drawFacts(4, 7, 1);
     const LATE = DEFAULT_FACTS_RULES.lateMs;
-    const timedOut = { ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, endedBy: "time" } };
+    const timedOut = { ok: true, facts: { status: "ended", seconds: 120, elapsedMs: FACTS_MS, answered: 0, position: 0, endedBy: "time" } };
     type Who = { attemptId: string; token: string };
     // The first call that sees the time up: [name, call, its outcome, whether an answer inside the margin can still come].
     const rows: [string, (who: Who, token: string) => Promise<unknown>, object, boolean][] = [
@@ -1174,7 +1279,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       const finished = await placeToEnd(started.attemptId, started.token, store, { reportDamagedFacts: report as (id: string) => void });
       expect(finished, name).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
       const caller = { attemptId: started.attemptId, token: started.token, ...deps() };
-      expect(await readFactsStep(caller), name).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 0, answered: 0, endedBy: "early" } });
+      expect(await readFactsStep(caller), name).toEqual({ ok: true, facts: { status: "ended", seconds: 120, elapsedMs: 0, answered: 0, position: null, endedBy: "early" } });
       expect(await startFactsStep(caller), name).toMatchObject({ ok: false, code: "attempt_finished" });
     }
     expect(handled).toBe(true);
@@ -1373,11 +1478,11 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await resumePageState(queryReader({ attempt: attemptId, token: [started.token, started.token] }), gate(OWNER), linkDeps)).toEqual(missing);
     expect(await resumePageState(queryReader({ attempt: attemptId }), gate(OWNER), linkDeps)).toEqual({ kind: "test", attemptId, token: null, view });
 
-    // A finished attempt opens its End screen with only its id (for this device's first name).
+    // A finished attempt opens its End screen with its id and the link's token, which the parent's claim needs (UNI-345).
     const done = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
     if (!done.ok) throw new Error(done.message);
     await finishTest(done.attemptId, done.token, () => true);
-    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId });
+    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId, token: done.token });
 
     // Past its window: the expired notice, still only for a matching token or the owner.
     state.clock += 25 * HOUR;

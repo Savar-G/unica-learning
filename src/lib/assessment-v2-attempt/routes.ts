@@ -1,6 +1,6 @@
 // The handlers behind /api/assessment-v2/attempts/*, with the gate and the deps passed in so they are tested without
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
-import { attemptTokenOf, isAttemptId, parseJsonBody, parseStartBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
 import { readResumeAddress } from "./resume-client";
 import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
@@ -12,15 +12,9 @@ export type V2Deps = () => StartDeps | null;
 const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
 const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
 
-async function bodyOf(request: Request) {
-  const raw = await readBody(request);
-  if (raw === null) return { ok: false as const, code: "bad_request" as const, status: 413, message: "The request is too big." };
-  return parseJsonBody(raw);
-}
-
 export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
-  const body = await bodyOf(request);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const start = parseStartBody(body.value);
   if (!start.ok) return v2Error(start);
@@ -46,7 +40,7 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   const access = await gate();
   if (!access.open) return v2Closed();
   if (!isAttemptId(id)) return notFound();
-  const body = await bodyOf(request);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const d = deps();
   if (!d) return unavailable();
@@ -91,6 +85,7 @@ export async function resumePageState(params: { get(key: string): string | null 
     throw new Error(`assessment v2 resume: ${read.code}`);
   }
   if (read.view.status === "expired") return { kind: "expired" };
-  if (read.view.status === "completed") return { kind: "end", attemptId };
+  // The End screen keeps the address's token: the parent's claim after the test needs it (UNI-345). The owner's is null.
+  if (read.view.status === "completed") return { kind: "end", attemptId, token };
   return { kind: "test", attemptId, token, view: read.view };
 }
