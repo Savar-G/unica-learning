@@ -35,14 +35,23 @@
 }
 
 @media print {
+  /* Let the report paginate in normal flow, without the signed-in dashboard frame. */
+  .pd-shell.look-root:has(.report-v2-card),
+  .pd-shell:has(.report-v2-card) > .pd-main {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
   .support-root:has(.report-v2-card) {
     display: block;
     min-height: 0;
     background: white;
   }
   body:has(.report-v2-card) [data-cookie-banner],
+  .pd-shell:has(.report-v2-card) > :not(.pd-main),
+  .pd-shell:has(.report-v2-card) > .pd-main > .pd-top,
   .support-root:has(.report-v2-card) > :not(main),
-  .support-page:has(> .report-v2-card) > .rpt-back,
+  .support-page:has(> .report-v2-card) > :is(.rpt-back, .rpt-ready),
   .report-v2-card :is(.report-v2-bar, .report-v2-print-menu, .report-v2-action, .report-v2-screen-call,
     .report-v2-screen-topics, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
 
@@ -57,11 +66,11 @@
     --report-strength-ink: #212121;
     --report-road: #555;
   }
-  .report-v2-card > * { margin-block: 0 .11in; }
+  .report-v2-card > * { margin-block: 0 .07in; }
   .report-v2-card :is(.report-v2-header, .report-v2-placement, .report-v2-section, .report-v2-questions > li,
     .report-v2-print-topics > div, .report-v2-contents > li) { break-inside: avoid; }
   /* The found section can run past a page: it breaks between its rows, not inside them. */
-  .report-v2-card [aria-labelledby="report-v2-found"] { break-inside: auto; }
+  .report-v2-card .report-v2-section[aria-labelledby="report-v2-found"] { break-inside: auto; }
   .report-v2-card [aria-labelledby="report-v2-found"] :is(.report-v2-findings > li, .report-v2-cause) { break-inside: avoid; }
   .report-v2-card :is(h1, h2, h3, h4) { break-after: avoid; }
   .report-v2-card p { margin-block: .15em; }
@@ -78,6 +87,7 @@
   .report-v2-columns > div, .report-v2-contents > li { padding: .06in .09in; }
   .report-v2-card :is(.report-v2-findings, .report-v2-results, details, .report-v2-questions) { margin-block: .04in; }
   .report-v2-findings > li, .report-v2-results > li { padding-block: .04in; }
+  .support-page .report-v2-card li + li { margin-block-start: 0; }
   .report-v2-questions > li { padding: .03in .06in; margin-block-end: .04in; border: 1px solid #ccc; background: white; }
   .report-v2-card details[data-report-print-expand]::details-content { content-visibility: visible; }
   .report-v2-score { margin-top: .12em; font-size: 9pt; }
