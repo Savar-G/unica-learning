@@ -82,11 +82,11 @@ describe("workbookWorker", () => {
 });
 
 describe("workerOnline", () => {
-  it("is online with a heartbeat in the last 90 seconds", () => {
+  it("is online with a heartbeat in the last 360 seconds", () => {
     vi.useFakeTimers();
     const now = new Date("2026-11-01T12:00:00Z");
-    expect(workerOnline("2026-11-01T11:59:00Z", now)).toBe(true);
-    expect(workerOnline("2026-11-01T11:58:00Z", now)).toBe(false);
+    expect(workerOnline("2026-11-01T11:55:00Z", now)).toBe(true);
+    expect(workerOnline("2026-11-01T11:53:00Z", now)).toBe(false);
     expect(workerOnline(null, now)).toBe(false);
     vi.useRealTimers();
   });

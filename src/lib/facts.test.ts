@@ -22,7 +22,7 @@ const OTHER_CAD_AMOUNTS = ["170"];
 describe("docs/facts.md", () => {
   it("has a claims part and a Never say part that points to the copy rules", () => {
     expect(facts.indexOf(NEVER_SAY)).toBeGreaterThan(0);
-    expect(facts.slice(facts.indexOf(NEVER_SAY))).toContain("DESIGN.md");
+    expect(facts.slice(facts.indexOf(NEVER_SAY))).toContain("scripts/policy-guard.mjs");
   });
 
   it("states the monthly prices from the code", () => {
@@ -76,7 +76,7 @@ describe("docs/facts.md", () => {
   });
 
   it("cites only file lines that exist", () => {
-    const refs = [...facts.matchAll(/`((?:src|docs)\/[^`:]+|DESIGN\.md|AGENTS\.md):(\d+)`/g)];
+    const refs = [...facts.matchAll(/`((?:src|docs|scripts)\/[^`:]+|AGENTS\.md):(\d+)`/g)];
     expect(refs.length).toBeGreaterThan(20);
     for (const [, path, line] of refs) {
       const file = join(ROOT, path);
