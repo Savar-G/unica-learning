@@ -25,6 +25,8 @@ let attemptRow: Record<string, unknown> | null;
 let childRow: Record<string, unknown> | null;
 /** The card_setups writes, in order. */
 let cardWrites: Record<string, unknown>[];
+let cardRequests: string[];
+let parentCreatedAt: string;
 
 function fakeSupabase() {
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -33,12 +35,13 @@ function fakeSupabase() {
     global: {
       fetch: async (input, init) => {
         const url = new URL(String(input));
+        cardRequests.push(url.pathname);
         const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
         if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
-        if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal, time_zone: null }]);
+        if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
         if (url.pathname === "/rest/v1/card_setups") {
           if ((init?.method ?? "GET") === "GET") return json([]);
           cardWrites.push(JSON.parse(String(init?.body)));
@@ -73,6 +76,8 @@ beforeEach(() => {
   attemptRow = null;
   childRow = null;
   cardWrites = [];
+  cardRequests = [];
+  parentCreatedAt = "2026-12-07T20:00:00Z";
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
@@ -248,4 +253,24 @@ describe("the card step of a v2 report", () => {
     v2("placed", TX);
     expect(await joinWaitlist(PARENT, ATTEMPT, "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
   });
+});
+
+it("blocks a paused family's otherwise eligible card POST before any card operation, and keeps the existing family's path", async () => {
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+  vi.stubEnv("EMAIL_FROM", "fixture@example.invalid");
+  resendAnswers(200, { id: "synthetic-alert" });
+  const post = () => cardRoute.POST(new Request("https://example.invalid/api/account/card", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ report: REPORT, plan: "one", src: "email" }),
+  }));
+  expect((await post()).status).toBe(404);
+  expect(cardRequests).toEqual(["/rest/v1/parents"]);
+  expect(cardWrites).toEqual([]);
+  expect(afterResponse).toEqual([]);
+  expect(resend).toEqual([]);
+
+  parentCreatedAt = "2026-12-07T19:59:59.999Z";
+  expect(await (await post()).json()).toEqual({ ok: true, state: "later" });
+  expect(cardWrites).toHaveLength(1);
 });
