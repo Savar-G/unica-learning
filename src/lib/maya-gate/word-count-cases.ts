@@ -5,22 +5,24 @@ import { runGateBehaviour, judgeSaved } from "./call";
 import { memoryTraceStore, isBackupClose, type Behaviour } from "./gate";
 import { gateWordCount } from "./word-count";
 
-// A seed walks all 564 behaviours, and the gate's own work is 96% of its cost (28 s of a 32 s seed locally: judging is
-// 4 s and word counting rounds to nothing), spread evenly with no behaviour over 252 ms. So a seed's cost is one gate run
-// a behaviour, plus the first seed's share of module and JIT warm-up, and it cannot be cut without cutting behaviours or
-// seeds, which are the two things this test proves: every scenario stays inside the limit, and every wording a seed picks
-// does too. Keep all of them and budget the cost instead.
+// A seed walks all 564 behaviours, and the gate's own work is 96% of its cost (28 s of a 32 s seed when the split was
+// measured on 2026-11-23: judging is 4 s and word counting rounds to nothing), spread evenly with no behaviour over
+// 252 ms. So a seed's cost is one gate run a behaviour, plus the first seed's share of module and JIT warm-up, and it
+// cannot be cut without cutting behaviours or seeds, which are the two things this test proves: every scenario stays
+// inside the limit, and every wording a seed picks does too. Keep all of them and budget the cost instead.
 //
-// The three files of the maya-behaviour job share four vCPUs. Five consecutive runs of that job's own command on
-// 2026-11-23 took 24.3 to 42.6 s a seed, 43 to 75 ms a behaviour (median 52). The first seed of each file is the
-// slowest because it pays the warm-up, not because of its number: run with the seeds as 31, 9, 1 the same file took
-// 46.2 and 48.4 s for seed 31 and 35.8 and 37.0 s for seed 1. The 2026-11-21 run that timed out took 41.1 to 78.6 s a
-// seed, 73 to 139 ms a behaviour, seed 1 of each file at the top of that range for the same reason.
-// 300 ms is 2.2x that slowest CI seed and 5.8x the median local one, so a gate four times slower fails here with its
-// measurement in the message; the per-seed timeout below is only a hang guard, 1.4x this budget, so a slow run reports
-// the number instead of a timeout.
+// The three files of the maya-behaviour job share four vCPUs. Five consecutive runs of that job's own command on four
+// cores on 2026-12-07 took 13.2 to 21.2 s a seed, 23.4 to 37.7 ms a behaviour (median 26.7). Three hosted runs of the
+// same commit that day were 1.4x to 2.5x slower and did not agree with each other: 34.8 to 93.6 ms a behaviour across
+// eighteen units, medians 38.3, 56.6 and 54.1, so the budget is set from the hosted spread and not from this machine.
+// The first seed of each file is the slowest because it pays the warm-up, not because of its number: run with the seeds
+// as 31, 9, 1 the same file took 46.2 and 48.4 s for seed 31 and 35.8 and 37.0 s for seed 1 (2026-11-23).
+// 200 ms is four times the middle hosted median (49.7) and 2.1x the slowest hosted unit ever recorded (93.6), the same
+// headroom the 300 ms budget had over its slowest (139 ms on a loaded runner on 2026-11-21), which 200 ms still holds at
+// 1.4x. A gate twice as slow as the slowest run seen fails with its measurement in the message; the per-seed timeout
+// below is only a hang guard, 2.1x this budget, so a slow run reports the number instead of a timeout.
 const SEEDS = [1, 9, 31];
-const BUDGET_MS_PER_BEHAVIOUR = 300;
+const BUDGET_MS_PER_BEHAVIOUR = 200;
 const HANG_GUARD_MS = 240_000;
 
 /** Keep every behaviour and seed, with a separate budget and hang guard for each seed. */
