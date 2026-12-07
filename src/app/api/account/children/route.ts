@@ -44,33 +44,34 @@ export async function POST(request: Request) {
 
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
-  // A retry of a create that succeeded answers done, with `existing`, and changes nothing. The child's id is the creation
-  // id, kept for this parent alone, so finding it is the proof. A body with a region comes from this form, which knows
-  // whether it sent different fields under this id, and then says so. A body with no region comes from a page opened
-  // before UNI-346, which reads only `ok`: when its fields differ from the stored child, it gets an error, so it does not
-  // close as if its changes were saved.
-  const existingResponse = async () => {
-    if (!creationId) return null;
-    const { data, error } = await admin.from("children").select("id, first_name, grade, province, interests").eq("parent_id", id).eq("id", creationId).maybeSingle();
-    if (error) return fail("store_failed", 502);
-    if (!data) return null;
-    if (!added.region && !sameAsStored(data, added)) return fail("already_added", 409);
-    return Response.json({ ok: true, existing: true } satisfies AccountResult);
-  };
-  const success = () => Response.json({ ok: true } satisfies AccountResult);
-  // Two requests at the same moment can pass this check together; the cap only has to stop a runaway script.
-  const { count, error: countError } = await admin.from("children").select("id", { count: "exact", head: true }).eq("parent_id", id);
-  if (countError) {
-    console.error("[account] count failed", countError.message);
-    return fail("store_failed", 502);
-  }
-  if ((count ?? 0) >= MAX_CHILDREN) return await existingResponse() ?? fail("too_many", 409);
-
-  const { error } = await admin.from("children").insert({ ...(creationId && { id: creationId }), parent_id: id, first_name: added.firstName, grade: added.grade, ...(added.region ? regionColumns(added.region) : { province: added.province }), ...(added.interests && { interests: added.interests }) });
+  // Serialized in Postgres under parents FOR SHARE + the per-parent child-cap advisory lock: idempotent retries
+  // return `existing`, and concurrent requests at MAX_CHILDREN can never race past the cap.
+  const cols = added.region ? regionColumns(added.region) : { province: added.province, country: null, subdivision: null };
+  const { data, error } = await admin.rpc("add_family_child", {
+    p_parent_id: id,
+    p_child_id: creationId ?? null,
+    p_first_name: added.firstName,
+    p_grade: added.grade,
+    p_province: cols.province,
+    p_country: cols.country,
+    p_subdivision: cols.subdivision,
+    p_interests: added.interests ?? null,
+    p_max_children: MAX_CHILDREN,
+  });
   if (error) {
-    if (error.code === "23505") return await existingResponse() ?? fail("invalid", 409);
     console.error("[account] add child failed", error.message);
     return fail("store_failed", 502);
   }
-  return success();
+  const result = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+  if (result?.status === "created") return Response.json({ ok: true } satisfies AccountResult);
+  if (result?.status === "existing") {
+    const stored = result.child && typeof result.child === "object" && !Array.isArray(result.child)
+      ? (result.child as { first_name: string; grade: number; province: string; interests: string[] | null })
+      : null;
+    if (!added.region && (!stored || !sameAsStored(stored, added))) return fail("already_added", 409);
+    return Response.json({ ok: true, existing: true } satisfies AccountResult);
+  }
+  if (result?.status === "too_many") return fail("too_many", 409);
+  if (result?.status === "unavailable" || result?.status === "invalid") return fail("invalid", 409);
+  return fail("store_failed", 502);
 }

@@ -129,6 +129,8 @@ type NullArgs = KnownArgs<{
   assessment_v2_claim_by_link: "p_user_id";
   // Existing-family saves omit parent setup fields; one of existing child id or first name is sent.
   assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name";
+  // Optional child creation id, region columns, and interests.
+  add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
   admin_customer_history: "p_parent" | "p_child" | "p_book" | "p_type" | "p_actor" | "p_after_at" | "p_after_key";
   admin_customer_children: "p_parent" | "p_child" | "p_after" | "p_book" | "p_books_before";
