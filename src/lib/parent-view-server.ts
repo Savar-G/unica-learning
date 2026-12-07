@@ -74,9 +74,9 @@ async function markedQuestions(admin: SupabaseClient<Database>, parent: string, 
 export function parentViewReader(session: SupabaseClient<Database>, parent: string, admin: SupabaseClient<Database> | null, env: Readonly<Record<string, string | undefined>> = process.env): ParentViewReader {
   return {
     async children() {
-      const { data, error } = await session.from("children").select("id, first_name, grade, province").order("created_at").order("id");
+      const { data, error } = await session.from("children").select("id, first_name, grade, province, country, subdivision").order("created_at").order("id");
       if (error) throw new Error(`children read: ${error.message}`);
-      return data.map((c) => ({ id: c.id, firstName: c.first_name, grade: c.grade as Grade, province: c.province }));
+      return data.map((c) => ({ id: c.id, firstName: c.first_name, grade: c.grade as Grade, province: c.province, country: c.country, subdivision: c.subdivision }));
     },
     async tests() {
       if (!admin) throw new Error("tests read: no secret key");

@@ -2,8 +2,8 @@ import type { Province, StartState } from "@/lib/assessment";
 import { normalizeTimeZone } from "@/lib/supported-time-zones";
 export { normalizeTimeZone } from "@/lib/supported-time-zones";
 
-import { PACIFIC_ZONE, PROVINCE_ZONES, postalZone, type FamilyZone } from "@/lib/canada-postal-zones";
-export { PACIFIC_ZONE, zoneFor, type FamilyZone } from "@/lib/canada-postal-zones";
+import { PACIFIC_ZONE, PROVINCE_ZONES, postalZone, regionZone, type FamilyZone } from "@/lib/canada-postal-zones";
+export { PACIFIC_ZONE, regionZone, zoneFor, type FamilyZone } from "@/lib/canada-postal-zones";
 
 /** Whether the shared allow-list accepts a stored browser zone. */
 export function validTimeZone(tz: unknown): tz is string {
@@ -13,19 +13,46 @@ export function validTimeZone(tz: unknown): tz is string {
 export interface FamilyLocation {
   timeZone?: string | null;
   postal?: string | null;
+  /** The oldest child's children.country and children.subdivision (UNI-346), before the v1 province. */
+  country?: string | null;
+  subdivision?: string | null;
   province?: string | null;
 }
 
-/** The oldest child defines the family's province fallback, including children with no calls or tests. */
-export function familyProvince(children: readonly { id: string; created_at?: string; province?: string | null }[]): string | null {
-  return [...children].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))[0]?.province ?? null;
+/** The oldest child's region columns: the family's zone fallback after the browser zone and postal code. */
+export interface FamilyRegionFallback {
+  province: string | null;
+  country: string | null;
+  subdivision: string | null;
 }
 
-/** One family rule: valid browser zone, postal mapping, child's province, then Pacific. */
-export function familyZone({ timeZone, postal, province }: FamilyLocation): FamilyZone {
+type FallbackChild = { id: string; created_at?: string; province?: string | null; country?: string | null; subdivision?: string | null };
+const oldestChild = <T extends FallbackChild>(children: readonly T[]): T | undefined =>
+  [...children].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))[0];
+
+/** The oldest child defines the family's province fallback, including children with no calls or tests. */
+export function familyProvince(children: readonly FallbackChild[]): string | null {
+  return oldestChild(children)?.province ?? null;
+}
+
+/** One child's region columns, for a reader that already lists children oldest first. */
+export const childRegionFallback = (child: Omit<FallbackChild, "id"> | undefined): FamilyRegionFallback =>
+  ({ province: child?.province ?? null, country: child?.country ?? null, subdivision: child?.subdivision ?? null });
+
+/** The oldest child's country, subdivision and v1 province, by the same order as familyProvince and the SQL window. */
+export const oldestChildRegion = (children: readonly FallbackChild[]): FamilyRegionFallback => childRegionFallback(oldestChild(children));
+
+/**
+ * One family rule, shared with public._maya_family_window: valid browser zone, postal mapping, the child's country and
+ * subdivision, the child's v1 province, then Pacific. A Quebec or US child has province "other", so the region comes first.
+ */
+export function familyZone({ timeZone, postal, country, subdivision, province }: FamilyLocation): FamilyZone {
   const canonical = normalizeTimeZone(timeZone);
   if (canonical) return canonical;
-  return postalZone(postal) ?? (province ? PROVINCE_ZONES[province] : undefined) ?? PACIFIC_ZONE;
+  return postalZone(postal)
+    ?? regionZone(country, subdivision)
+    ?? (province && Object.hasOwn(PROVINCE_ZONES, province) ? PROVINCE_ZONES[province] : undefined)
+    ?? PACIFIC_ZONE;
 }
 
 /** Only for older report inputs that have a curriculum province but no family fields. */

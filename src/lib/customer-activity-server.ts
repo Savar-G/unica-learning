@@ -13,6 +13,8 @@ const obj = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "o
 const list = (v: unknown): unknown[] => { if (!Array.isArray(v)) throw new Error("Activity read unavailable"); return v; };
 const str = (v: unknown): string => { if (typeof v !== "string") throw new Error("Activity read unavailable"); return v; };
 const nullable = (v: unknown) => v === null ? null : str(v);
+/** Keys added by a later migration (UNI-361): absent before it applies, else the same strict check. */
+const optional = (v: unknown) => v === undefined ? null : nullable(v);
 const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("Activity read unavailable"); return v; };
 const bool = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Error("Activity read unavailable"); return v; };
 export function customerFilters(q: Record<string, string | string[] | undefined>, now: number) {
@@ -43,7 +45,7 @@ export function parseCustomerChildren(raw: unknown) {
   return list(raw).map(v => { const r = obj(v), a = r.assessment === null ? null : obj(r.assessment), m = obj(r.maya);
     const identity = r.inactivity === null ? null : obj(r.inactivity);
     return { id: str(r.id), parent: str(r.parent_id), name: str(r.first_name), family: str(r.family_name), test: bool(r.test),
-      zone: familyZone({ timeZone: nullable(r.time_zone), postal: nullable(r.postal), province: nullable(r.province) }),
+      zone: familyZone({ timeZone: nullable(r.time_zone), postal: nullable(r.postal), country: optional(r.country), subdivision: optional(r.subdivision), province: nullable(r.province) }),
       lastWork: nullable(r.last_work), lastVisit: nullable(r.last_visit), plan: nullable(r.plan),
       inactivity: identity && { book: str(identity.workbook_id), deliveredAt: str(identity.delivered_at), anchorAt: str(identity.anchor_at) },
       assessment: a && { id: str(a.id), status: str(a.status), at: nullable(a.at), resumeUntil: str(a.resumeUntil) },

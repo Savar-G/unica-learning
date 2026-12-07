@@ -4,7 +4,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
-import { startWhen, familyZone, familyProvince } from "@/lib/family-time";
+import { startWhen, familyZone, oldestChildRegion } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
 import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
@@ -80,7 +80,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const { sent, password, existing, pin, desk } = query;
 
   const children = kids ?? [];
-  const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, province: familyProvince(children) });
+  const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, ...oldestChildRegion(children) });
   // Parent home (#301): each child's current workbook (the newest shipped one) and the desk, which needs the PIN.
   // D-293: show only existing gated chat usage and saved notes. Voice follows later.
   // `accountTab`: Parent home's Add child links its note to the Account tab only for a family that tab opens to.

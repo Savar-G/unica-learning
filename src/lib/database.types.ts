@@ -11083,6 +11083,18 @@ export type Database = {
           period_start: string
         }[]
       }
+      _maya_family_window_for: {
+        Args: {
+          p_at: string
+          p_kind: string
+          p_parent: string
+          p_use_subdivision: boolean
+        }
+        Returns: {
+          period: string
+          period_start: string
+        }[]
+      }
       _maya_minutes_used:
         | {
             Args: {

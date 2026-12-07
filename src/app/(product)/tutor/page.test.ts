@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase-auth", () => ({ parentId: async () => PARENT, sessionCli
   from: (table: string) => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: table === "children" ? { id: CHILD, first_name: "Leah", grade: "3", province: "BC" } : { postal: "V6B1A1", time_zone: "America/Vancouver" } }) }; return query; },
   storage: { from: () => ({ createSignedUrl: state.sign }) },
 }) }));
-vi.mock("@/lib/family-time-server", () => ({ loadFamilyProvince: async () => "BC" }));
+vi.mock("@/lib/family-time-server", () => ({ loadFamilyRegion: async () => ({ province: "BC", country: null, subdivision: null }) }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => state.store }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: state.receipt }) }));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDue: async () => state.notice }));

@@ -87,7 +87,7 @@ function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, c
     grade: attempt.grade,
     regionLabel: regionLabelOf(child),
     completedAt,
-    timeZone: familyZone({ timeZone: child.timeZone, postal: child.postal, province: child.province }),
+    timeZone: familyZone({ timeZone: child.timeZone, postal: child.postal, country: child.country, subdivision: child.subdivision, province: child.province }),
     answeredCount: answers.length,
     minutes: Math.max(1, Math.round(totalTimeMs / 60_000)),
     reportOnly,
