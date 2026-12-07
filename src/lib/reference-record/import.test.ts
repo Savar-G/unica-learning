@@ -1674,12 +1674,47 @@ describe("importReferenceRecords", () => {
     const ref = "sample:M:3a";
     const [oldImg, newImg] = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])];
     const fake = new FakeSupabase(store);
+    const r2Objects = new Map<string, { bytes: Uint8Array; sha: string | null }>();
+    const r2Calls: Array<{ method: string; key: string; ifNoneMatch: string | null; metaSha: string | null }> = [];
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const body = Buffer.concat(chunks);
+      const urlPath = req.url ?? "/";
+      if (urlPath.startsWith("/r2/curriculum-reference/")) {
+        const key = decodeURIComponent(urlPath.slice("/r2/curriculum-reference/".length));
+        const method = req.method ?? "GET";
+        const ifNoneMatch = typeof req.headers["if-none-match"] === "string" ? req.headers["if-none-match"] : null;
+        const metaSha = typeof req.headers["x-amz-meta-sha256"] === "string" ? req.headers["x-amz-meta-sha256"] : null;
+        r2Calls.push({ method, key, ifNoneMatch, metaSha });
+        if (method === "PUT") {
+          if (ifNoneMatch === "*" && r2Objects.has(key)) {
+            res.writeHead(412);
+            res.end();
+            return;
+          }
+          r2Objects.set(key, { bytes: new Uint8Array(body), sha: metaSha });
+          res.writeHead(200);
+          res.end();
+          return;
+        }
+        if (method === "HEAD") {
+          const entry = r2Objects.get(key);
+          if (!entry) {
+            res.writeHead(404);
+            res.end();
+            return;
+          }
+          res.writeHead(200, entry.sha ? { "x-amz-meta-sha256": entry.sha } : {});
+          res.end();
+          return;
+        }
+        res.writeHead(405);
+        res.end();
+        return;
+      }
       const isJson = req.headers["content-type"]?.includes("json") ?? false;
-      const answer = await fake.fetch(`http://db.invalid${req.url}`, {
+      const answer = await fake.fetch(`http://db.invalid${urlPath}`, {
         method: req.method,
         headers: Object.entries(req.headers).map(([key, value]) => [key, String(value)] as [string, string]),
         ...(body.length > 0 ? { body: isJson ? body.toString("utf8") : new Uint8Array(body) } : {}),
@@ -1694,7 +1729,16 @@ describe("importReferenceRecords", () => {
       writeBytes(photosDir, "a.jpg", img);
       writeJson(photosDir, "photos-manifest.json", { version: 1, photos: [{ file: "a.jpg", sha256: sha256Hex(img), source_ref: ref }] });
       const args = [resolve(process.cwd(), "scripts/reference-import.mjs"), "--records", recordsDir, "--photos", photosDir, "--replace"];
-      const env = { NODE_ENV: "test" as const, PATH: process.env.PATH ?? "", SUPABASE_URL: `http://127.0.0.1:${port}`, SUPABASE_SECRET_KEY: "key" };
+      const env = {
+        NODE_ENV: "test" as const,
+        PATH: process.env.PATH ?? "",
+        SUPABASE_URL: `http://127.0.0.1:${port}`,
+        SUPABASE_SECRET_KEY: "key",
+        R2_ACCOUNT_ID: "test-acct",
+        R2_ACCESS_KEY_ID: "test-key",
+        R2_SECRET_ACCESS_KEY: "test-secret",
+        R2_ENDPOINT: `http://127.0.0.1:${port}/r2`,
+      };
       return new Promise<{ code: number; output: string }>((done) => {
         execFile(process.execPath, args, { env }, (err, stdout, stderr) =>
           done({ code: err ? Number(err.code) : 0, output: `${stdout}${stderr}` }),
@@ -1718,8 +1762,10 @@ describe("importReferenceRecords", () => {
     } finally {
       await new Promise((done) => server.close(done));
     }
-    const uploads = fake.sent.filter((r) => r.method === "POST" && r.path.startsWith("/storage/v1/object/curriculum-reference/"));
-    expect(uploads.map((r) => r.headers.get("x-upsert"))).toEqual(["false", "false"]);
+    const r2Puts = r2Calls.filter((c) => c.method === "PUT");
+    expect(r2Puts.map((c) => c.ifNoneMatch)).toEqual(["*", "*"]);
+    expect(r2Puts.map((c) => c.metaSha)).toEqual([sha256Hex(oldImg), sha256Hex(newImg)]);
+    expect(fake.sent.filter((r) => r.path.startsWith("/storage/"))).toEqual([]);
     const updates = fake.sent.filter((r) => r.method === "PATCH");
     expect(updates.map((r) => [r.params.get("source_ref"), r.params.get("path"), r.params.get("transcript_status")])).toEqual([
       [`eq.${ref}`, `eq.${contentPath(ref, "jpg", oldImg)}`, "eq.machine_read"],

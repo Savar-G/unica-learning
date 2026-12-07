@@ -7,6 +7,7 @@ import type { Database } from "@/lib/database";
 import { importReferenceRecords, type ExistingReferenceRow, type ReferenceRow, type ReferenceStore } from "./import";
 import { contentPath, MemoryReferenceStore } from "./import-store.fixtures";
 import { sha256Hex } from "./read-file";
+import { createDisabledPhotoStore, createR2PhotoStore, readR2Config } from "./r2";
 import { createSupabaseReferenceStore } from "./store";
 import { FakeSupabase } from "./store.fixtures";
 import type { ContentsRecord } from "./types";
@@ -220,5 +221,101 @@ describe("the Supabase store of the reference import", () => {
       expect(result.unreferencedPhotos).toHaveLength(1);
       expect(fake.state.rows.get(REF)).toMatchObject({ transcript: makeRecord("Old text") });
     });
+  });
+});
+
+describe("the Cloudflare R2 photo store of the reference import", () => {
+  const cfg = {
+    accountId: "acct123",
+    accessKeyId: "AKIAEXAMPLE",
+    secretAccessKey: "secret-key-example",
+    bucket: "curriculum-reference",
+    endpoint: "https://acct123.r2.cloudflarestorage.com",
+  };
+  const fixedNow = () => new Date("2026-12-06T12:00:00.000Z");
+
+  it("parses R2 config from env vars and defaults bucket and endpoint", () => {
+    expect(readR2Config({})).toBeNull();
+    expect(readR2Config({ R2_ACCOUNT_ID: "a1", R2_ACCESS_KEY_ID: "k1" })).toBeNull();
+    expect(readR2Config({ R2_ACCOUNT_ID: "a1", R2_ACCESS_KEY_ID: "k1", R2_SECRET_ACCESS_KEY: "s1" })).toEqual({
+      accountId: "a1",
+      accessKeyId: "k1",
+      secretAccessKey: "s1",
+      bucket: "curriculum-reference",
+      endpoint: "https://a1.r2.cloudflarestorage.com",
+    });
+  });
+
+  it("uploads with SigV4, If-None-Match: *, and x-amz-meta-sha256, and verifies via HEAD without downloading bytes", async () => {
+    const objects = new Map<string, { bytes: Uint8Array; sha: string | null; contentType: string }>();
+    const calls: Array<{ method: string; pathname: string; headers: Headers }> = [];
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      const method = init?.method ?? "GET";
+      const headers = new Headers(init?.headers);
+      calls.push({ method, pathname: url.pathname, headers });
+      const key = url.pathname.replace(/^\/curriculum-reference\//, "");
+
+      if (method === "PUT") {
+        if (headers.get("if-none-match") === "*" && objects.has(key)) {
+          return new Response("PreconditionFailed", { status: 412 });
+        }
+        const body = init?.body as Buffer;
+        objects.set(key, {
+          bytes: new Uint8Array(body),
+          sha: headers.get("x-amz-meta-sha256"),
+          contentType: headers.get("content-type") ?? "",
+        });
+        return new Response(null, { status: 200 });
+      }
+      if (method === "HEAD") {
+        const entry = objects.get(key);
+        if (!entry) return new Response(null, { status: 404 });
+        const respHeaders = new Headers();
+        if (entry.sha) respHeaders.set("x-amz-meta-sha256", entry.sha);
+        return new Response(null, { status: 200, headers: respHeaders });
+      }
+      if (method === "GET") {
+        const entry = objects.get(key);
+        if (!entry) return new Response(null, { status: 404 });
+        return new Response(Buffer.from(entry.bytes), { status: 200 });
+      }
+      return new Response(null, { status: 405 });
+    };
+
+    const r2 = createR2PhotoStore(cfg, { fetch: fakeFetch, now: fixedNow });
+    expect(await r2.objectSha256("kumon/2A/1a.jpg")).toBeNull();
+
+    await r2.uploadObject("kumon/2A/1a.jpg", OLD, "image/jpeg");
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(put.headers.get("if-none-match")).toBe("*");
+    expect(put.headers.get("x-amz-meta-sha256")).toBe(sha256Hex(OLD));
+    expect(put.headers.get("x-amz-content-sha256")).toBe(sha256Hex(OLD));
+    expect(put.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261206\/auto\/s3\/aws4_request,/);
+
+    // Never overwrites an existing object.
+    await expect(r2.uploadObject("kumon/2A/1a.jpg", NEW, "image/jpeg")).rejects.toThrow("already exists");
+
+    // Reads SHA-256 from HEAD metadata with zero GET egress.
+    expect(await r2.objectSha256("kumon/2A/1a.jpg")).toBe(sha256Hex(OLD));
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(0);
+
+    // Falls back to GET if a legacy object lacks x-amz-meta-sha256.
+    objects.set("kumon/2A/legacy.jpg", { bytes: NEW, sha: null, contentType: "image/jpeg" });
+    expect(await r2.objectSha256("kumon/2A/legacy.jpg")).toBe(sha256Hex(NEW));
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
+  });
+
+  it("throws on non-404 HEAD errors rather than treating them as missing, and disabled store refuses access", async () => {
+    const r2 = createR2PhotoStore(cfg, {
+      fetch: async () => new Response("Forbidden", { status: 403 }),
+      now: fixedNow,
+    });
+    await expect(r2.objectSha256("kumon/2A/1a.jpg")).rejects.toThrow("HTTP 403");
+
+    const disabled = createDisabledPhotoStore("R2 creds required");
+    await expect(disabled.objectSha256("kumon/2A/1a.jpg")).rejects.toThrow("R2 creds required");
+    await expect(disabled.uploadObject("kumon/2A/1a.jpg", OLD, "image/jpeg")).rejects.toThrow("R2 creds required");
   });
 });

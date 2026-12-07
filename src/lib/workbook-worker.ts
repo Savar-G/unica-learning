@@ -139,7 +139,7 @@ export function workbookWorker(deps: WorkerDeps) {
   return { tick, run, beat, setNote: (n: string | null) => { note = n; } };
 }
 
-/** Whether the worker is online: a heartbeat in the last `withinMs` (3 heartbeats of 30 s by default). */
-export const WORKER_ONLINE_MS = 90_000;
+/** Whether the worker is online: a heartbeat in the last `withinMs` (3 heartbeats of 120 s by default). */
+export const WORKER_ONLINE_MS = 360_000;
 export const workerOnline = (seenAt: string | null, now: Date, withinMs = WORKER_ONLINE_MS) =>
   !!seenAt && now.getTime() - Date.parse(seenAt) <= withinMs;
