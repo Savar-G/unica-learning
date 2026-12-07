@@ -113,6 +113,7 @@ import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
 import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
 import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
+import { monomialChainFacts } from "./registrations/poly-monomial-chain";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
 import { fractionEquationFacts } from "./registrations/eq-fraction";
@@ -277,6 +278,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   monomialPowerFacts,
   distributeMonomialFacts,
   monomialDivisionFacts,
+  monomialChainFacts,
   literalEquationFacts,
   commonPolynomialFactorFacts,
   intersectionDistanceFacts,
