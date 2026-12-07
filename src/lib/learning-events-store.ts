@@ -12,7 +12,8 @@ import type { LearningEvent, LearningEventStore, NewLearningEvent } from "@/lib/
 /** The columns the store reads (a column that the live table adds later is not read). */
 type Row = Pick<Database["public"]["Tables"]["learning_events"]["Row"],
   | "id" | "idempotency_key" | "parent_id" | "child_id" | "source" | "question_source" | "workbook_id" | "workbook_page" | "workbook_question" | "assessment_id"
-  | "assessment_question_id" | "skill_standard" | "skills" | "result" | "stuck_step" | "mistake" | "hints" | "time_ms" | "occurred_at" | "evidence_kind" | "evidence_id">;
+  | "assessment_question_id" | "skill_standard" | "skills" | "result" | "stuck_step" | "mistake" | "hints" | "time_ms" | "occurred_at" | "evidence_kind" | "evidence_id"
+  | "related_event_id" | "generated_question" | "assistance">;
 
 const COLUMNS = "id, idempotency_key, parent_id, child_id, source, question_source, workbook_id, workbook_page, workbook_question, assessment_id, assessment_question_id, skill_standard, skills, result, stuck_step, mistake, hints, time_ms, occurred_at, evidence_kind, evidence_id, related_event_id, generated_question, assistance";
 
