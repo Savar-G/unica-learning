@@ -12,8 +12,9 @@ vi.mock("server-only", () => ({}));
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
-const { buildV2ReportFromStore, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
+const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
 const { supabaseV2ChildReader } = await import("./child-reader");
+const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
@@ -824,6 +825,44 @@ describe("buildV2ReportFromStore", () => {
   it("fails honestly, never with titles quietly missing, when a pinned snapshot cannot be read", async () => {
     const { store, id, childReader } = await seeded();
     await expect(buildV2ReportFromStore({ attemptStore: store, bankStore: memoryBankStore(), childReader, parentId: PARENT, attemptId: id })).rejects.toThrow(/pinned snapshot/);
+  });
+
+  describe("RC-18: the read-only preview before any account (buildV2TokenReport)", () => {
+    const child = { province: "other", country: "US", subdivision: "WA" };
+    const now = () => Date.parse("2026-12-05T19:00:00Z");
+    async function unclaimed(over: Parameters<typeof seeded>[0] = {}) {
+      const seed = await seeded({ parentId: null, childId: null, reportOnly: false, ...over });
+      const token = generateAttemptToken();
+      seed.store.attempts.set(seed.id, { ...seed.store.attempts.get(seed.id)!, accessTokenHash: hashAttemptToken(token) });
+      return { ...seed, token };
+    }
+
+    it("gives a completed unsaved test's nameless input, which the device names, with no flags", async () => {
+      const { store, id, token } = await unclaimed();
+      const loaded = await buildV2TokenReport({ attemptStore: store, bankStore: bank, child, now, attemptId: id, token });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      expect(loaded.input).not.toHaveProperty("childName");
+      expect(JSON.stringify(loaded.input)).not.toMatch(/tooFast|awayCount|totalAwayMs|flags|priya@family.ca/);
+      expect(v2ReportView(loaded.input)).toMatchObject({ attemptId: id, childName: null, regionLabel: "Washington", reportOnlyNote: null });
+      const named = v2ReportView({ ...loaded.input, childName: " Maya " });
+      expect(named.childName).toBe("Maya");
+      expect(named.headline).toContain("Maya");
+    });
+
+    it("distinguishes saved, expired, and inaccessible attempts", async () => {
+      const base = await unclaimed();
+      const load = (over: Partial<Parameters<typeof buildV2TokenReport>[0]> = {}) =>
+        buildV2TokenReport({ attemptStore: base.store, bankStore: bank, child, now, attemptId: base.id, token: base.token, ...over });
+      expect(await load({ token: generateAttemptToken() })).toEqual({ status: "not_found" });
+      expect(await load({ token: null })).toEqual({ status: "not_found" });
+      expect(await load({ now: () => Date.parse("2026-12-11T19:00:00Z") })).toEqual({ status: "not_found" });
+      const row = base.store.attempts.get(base.id)!;
+      base.store.attempts.set(base.id, { ...row, status: "in_progress" });
+      expect(await load()).toEqual({ status: "not_found" });
+      base.store.attempts.set(base.id, { ...row, parentId: PARENT, childId: "child-1" });
+      expect(await load()).toEqual({ status: "saved" });
+      expect(base.reads).toEqual([]);
+    });
   });
 });
 

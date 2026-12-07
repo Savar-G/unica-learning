@@ -150,7 +150,7 @@ const sentryBeat = async () => {
 };
 void sentryBeat();
 const sentryTimer = setInterval(() => { void sentryBeat(); }, 5 * 60_000);
-const ended = await worker.run({ stop: stop.signal, pollMs: 10_000, heartbeatMs: 30_000 });
+const ended = await worker.run({ stop: stop.signal, pollMs: 60_000, heartbeatMs: 120_000 });
 clearInterval(sentryTimer);
 log(ended === "exit" ? "origin/main moved: exiting so the launcher starts the new code" : "stopped");
 process.exit(0);

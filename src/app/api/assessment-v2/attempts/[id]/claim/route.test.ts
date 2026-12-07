@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
 import type { ClaimV2Store } from "@/lib/assessment-v2-attempt/claim-store";
 
-const { state, scheduled, email, preview } = vi.hoisted(() => ({
+const { state, scheduled, email, preview, savedEmail } = vi.hoisted(() => ({
   state: { verified: true, store: null as ClaimV2Store | null },
   scheduled: [] as (() => Promise<void>)[],
   email: vi.fn<() => Promise<void>>(),
   preview: vi.fn<() => Promise<void>>(),
+  savedEmail: vi.fn<() => Promise<void>>(),
 }));
 const parentId = "11111111-1111-4111-8111-111111111111";
 const childId = "22222222-2222-4222-8222-222222222222";
@@ -17,6 +18,7 @@ vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { schedule
 vi.mock("@sentry/nextjs", () => ({}));
 vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({ sendV2ResultsEmail: email }));
 vi.mock("@/lib/assessment-v2-report/preview-server", () => ({ queueWorkbookPreview: preview }));
+vi.mock("@/lib/assessment-v2-attempt/report-send-server", () => ({ sendSavedReportEmail: savedEmail }));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: () => ({ open: true }) }));
 vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({ supabaseAssessmentV2Store: () => ({ readAttempt: async () => null }) }));
 vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ workbookStartStore: () => ({}) }));
@@ -25,7 +27,10 @@ vi.mock("@/lib/assessment-v2-attempt/claim-store", async (original) => ({
   supabaseClaimV2Store: () => state.store,
 }));
 vi.mock("@/lib/supabase-admin", () => ({
-  adminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: parentId }, error: null }) }) }) }) }),
+  // Not on the team (admin_users); the parent row exists.
+  adminClient: () => ({ from: (table: string) => ({ select: () => ({ eq: () => ({
+    maybeSingle: async () => ({ data: table === "admin_users" ? null : { id: parentId }, error: null }),
+  }) }) }) }),
 }));
 vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => ({
@@ -58,7 +63,7 @@ function fixture(reportOnly = false) {
   state.store = store;
   if (reportOnly) {
     store.children.set(childId, { id: childId, parent_id: parentId, first_name: "Sam", grade: 4, province: "BC",
-      country: "CA", subdivision: "BC", learning_goal: null, math_feeling: null, math_help: null });
+      country: "CA", subdivision: "BC", learning_goal: null, math_feeling: null, math_help: null, created_at: now });
     store.v2Books.add(childId);
   }
   return () => POST(new Request(`https://fixture.invalid/api/assessment-v2/attempts/${attemptId}/claim`, {
@@ -75,6 +80,7 @@ describe("verified report claim hooks", () => {
     scheduled.length = 0;
     email.mockReset().mockResolvedValue(undefined);
     preview.mockReset().mockResolvedValue(undefined);
+    savedEmail.mockReset().mockResolvedValue(undefined);
     state.verified = true;
     vi.stubEnv("REPORT_V2_ENABLED", "on");
   });
@@ -92,7 +98,10 @@ describe("verified report claim hooks", () => {
     await scheduled[0]();
     expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId });
     expect(preview).toHaveBeenCalledExactlyOnceWith(parentId, attemptId);
-    expect(email.mock.invocationCallOrder[0]).toBeLessThan(preview.mock.invocationCallOrder[0]);
+    // The saved report email runs after the results email: both hold the attempt's one report email, so one sends.
+    expect(savedEmail).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId }, { email: "fixture@example.test" }, "https://fixture.invalid");
+    expect(email.mock.invocationCallOrder[0]).toBeLessThan(savedEmail.mock.invocationCallOrder[0]);
+    expect(savedEmail.mock.invocationCallOrder[0]).toBeLessThan(preview.mock.invocationCallOrder[0]);
 
     const retry = await claim();
     expect(await retry.json()).toMatchObject({ alreadyClaimed: true, childId: saved.childId });
@@ -100,6 +109,7 @@ describe("verified report claim hooks", () => {
     await scheduled[1]();
     expect(email).toHaveBeenCalledTimes(2);
     expect(preview).toHaveBeenCalledTimes(2);
+    expect(savedEmail).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the email for a report-only claim and skips its workbook preview", async () => {
@@ -119,11 +129,22 @@ describe("verified report claim hooks", () => {
     expect(preview).toHaveBeenCalledExactlyOnceWith(parentId, attemptId);
   });
 
-  it.each(["unverified", "disabled"] as const)("queues neither hook with an %s claim", async (gate) => {
-    const claim = fixture();
-    if (gate === "unverified") state.verified = false;
-    else vi.stubEnv("REPORT_V2_ENABLED", "off");
-    expect((await claim()).status).toBe(gate === "unverified" ? 403 : 200);
+  it("queues nothing for an unverified claim", async () => {
+    state.verified = false;
+    expect((await fixture()()).status).toBe(403);
     expect(scheduled).toEqual([]);
+  });
+
+  it("sends only the saved report email while Report v2 is off, and nothing for a retry", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "off");
+    const claim = fixture();
+    expect((await claim()).status).toBe(200);
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]();
+    expect(savedEmail).toHaveBeenCalledOnce();
+    expect(email).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+    expect((await claim()).status).toBe(200);
+    expect(scheduled).toHaveLength(1);
   });
 });

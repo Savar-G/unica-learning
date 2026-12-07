@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateAttemptToken, hashAttemptToken } from "@/lib/assessment-v2-attempt/token";
 
 // POST /api/account/finish (#82): the one step that writes a family. Supabase is the system boundary. Both clients are
 // real supabase-js clients that talk to a fake Supabase: the parent's session (their cookies) and the secret-key client.
@@ -40,11 +41,16 @@ const sessionOf = (authorization: string | null) => {
 vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => sessionDb,
   adminClient: () => db,
+  parentId: async () => (await sessionDb.auth.getUser()).data.user?.id ?? null,
 }));
+vi.mock("@/lib/supabase-admin", () => ({ adminClient: () => db }));
 
 const { POST } = await import("@/app/api/account/finish/route");
+const { POST: saveReport } = await import("@/app/api/assessment-v2/attempts/[id]/claim/route");
 
 const ID = "7d9f3c4e-1111-4a2b-9c3d-000000000001";
+const ATTEMPT = "7d9f3c4e-1111-4a2b-9c3d-000000000002";
+const ATTEMPT_TOKEN = generateAttemptToken();
 const LAPTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 /** The fake Auth server rejects this one as weak, like Supabase's leaked-password check. */
@@ -79,6 +85,7 @@ interface World {
   claimAnswerLost?: boolean;
   /** Each request waits a random few milliseconds, so parallel finishes interleave. */
   slow?: boolean;
+  reportChildUnavailable?: boolean;
 }
 
 /** The finish claims the fake database holds (migration sign_in_races): user id to claim id. */
@@ -157,6 +164,23 @@ function supabase(world: World) {
       if (admission.status === "created") familyMade = true;
       return json(admission);
     }
+    if (url.pathname === "/rest/v1/assessment_v2_attempts") {
+      return json([{
+        id: ATTEMPT, access_token_hash: hashAttemptToken(ATTEMPT_TOKEN), status: "completed", grade: 4,
+        seed: 1, rules_version: "r1", rules: {}, ladder_versions: [],
+        started_at: new Date().toISOString(), resume_until: new Date().toISOString(), parent_id: null, child_id: null,
+      }]);
+    }
+    if (url.pathname === "/rest/v1/rpc/assessment_v2_save_report") {
+      if (world.reportChildUnavailable) return json({ code: "55000", message: "child_unavailable" }, 500);
+      const { p_finish_claim } = body as { p_finish_claim: string | null };
+      if (!world.existing && !familyMade) {
+        if (!p_finish_claim) return json({ status: "finish_required" });
+        if (claims.get(ID) !== p_finish_claim) return json({ status: "busy" });
+        familyMade = true;
+      }
+      return json({ status: "claimed", childId: ID, reportOnly: false });
+    }
     // The finish claim: one step each, as the SQL functions do under their lock.
     if (url.pathname === "/rest/v1/rpc/claim_family_finish") {
       const { p_user, p_claim } = body as { p_user: string; p_claim: string };
@@ -214,6 +238,18 @@ function finish(body: unknown, ua = LAPTOP) {
   }));
 }
 
+function claimReport(child: { existingChildId: string } | { firstName: string } = { firstName: "Asha" }) {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+  return saveReport(new Request(`https://unica.test/api/assessment-v2/attempts/${ATTEMPT}/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ATTEMPT_TOKEN}` },
+    body: JSON.stringify({
+      ...child, accountId: ID, accountEmail: user?.email, parentName: "Priya",
+      region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "okay", help: "parent" },
+    }),
+  }), { params: Promise.resolve({ id: ATTEMPT }) });
+}
+
 /** The session check the route makes first: the parent's own request to Auth. */
 const WHO = "GET /auth/v1/user";
 /** Every request but the two reads that come before any write: the session check and the existing-account check. */
@@ -237,6 +273,40 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("a password set before the email was proved never reaches a family account (#82)", () => {
+  it("clears the pre-verification password and revokes its session before the first report save", async () => {
+    supabase({ earlierPassword: "StrangerPassword1!" });
+    expect((await claimReport()).status).toBe(200);
+    const reportWrites = calls.filter((call) => call.path === "/rest/v1/rpc/assessment_v2_save_report");
+    expect(reportWrites.map((call) => call.body)).toEqual([
+      expect.objectContaining({ p_finish_claim: null }), expect.objectContaining({ p_finish_claim: expect.any(String) }),
+    ]);
+    expect(calls.indexOf(reportWrites[1])).toBeGreaterThan(calls.findIndex((call) => call.method === "PUT" && call.path === "/auth/v1/user"));
+    expect(auth.password).not.toBe("StrangerPassword1!");
+    expect([...auth.sessions]).toEqual([PARENT]);
+    expect(familyMade).toBe(true);
+    expect(claims.size).toBe(0);
+    expect(afterResponse).toHaveLength(1);
+  });
+
+  it("refuses the first report save when the session only proved the old password", async () => {
+    methods = ["password"];
+    supabase({ earlierPassword: "StrangerPassword1!" });
+    expect(await (await claimReport()).json()).toMatchObject({ error: "session_changed" });
+    expect(familyMade).toBe(false);
+    expect(passwordsSet()).toEqual([]);
+    expect(afterResponse).toHaveLength(0);
+  });
+
+  it("maps the child deletion fence to a choice refusal without queuing email", async () => {
+    supabase({ existing: true, reportChildUnavailable: true });
+    const response = await claimReport({ existingChildId: ID });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "child_unavailable", message: "This child is being removed from your account. Choose another child or add a new one.",
+    });
+    expect(afterResponse).toHaveLength(0);
+  });
+
   it("is replaced by a random one, then the parent's own password is set, before any family row", async () => {
     supabase({ earlierPassword: "strangers-password" });
     const res = await finish({ ...details, email: "attacker@evil.test", password: "a-long-password" });

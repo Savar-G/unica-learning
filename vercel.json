@@ -8,7 +8,10 @@
     "deploymentEnabled": {
       "main": true,
       "site/**": false,
-      "claude/**": false
+      "claude/**": false,
+      "t3/**": false,
+      "codex/**": false,
+      "ctanafranca0524/**": false
     }
   },
   "crons": [

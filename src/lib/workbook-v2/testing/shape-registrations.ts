@@ -1,3 +1,6 @@
+import { polynomialFormsFacts } from "./registrations/poly-expand-forms";
+import { specialProductFacts } from "./registrations/poly-special-product";
+import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
 import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
@@ -56,6 +59,7 @@ import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
+import { parabolaVertexFormValuesRegistration } from "./registrations/parabola-vertex-form-values";
 import { lineSlopeRegistration } from "./registrations/graph-line-slope";
 import { lineEquationRegistration } from "./registrations/line-equation";
 import { lineModelFacts } from "./registrations/line-model";
@@ -110,8 +114,11 @@ import { polynomialRegistration } from "./registrations/alg-polynomial";
 import { polynomialRemainderFacts } from "./registrations/poly-remainder";
 import { monomialProductFacts } from "./registrations/alg-multiply-monomials";
 import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
+import { monomialChainFacts } from "./registrations/poly-monomial-chain";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
+import { fractionEquationFacts } from "./registrations/eq-fraction";
+import { bracketEquationFacts } from "./registrations/eq-brackets";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
 
@@ -128,7 +135,9 @@ import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
 import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
+import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
+import { factorMonicFacts } from "./registrations/poly-factor-monic";
 import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
 import { polynomialDivisionFacts } from "./registrations/poly-divide";
 import { fracDivRegistration } from "./registrations/frac-div";
@@ -174,6 +183,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedRegistration,
   substituteRegistration,
   linearRegistration,
+  fractionEquationFacts,
   polynomialRegistration,
   pairRegistration,
   squareRootRegistration,
@@ -193,6 +203,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   parabolaVertexFacts,
   parabolaFeatureFacts,
   parabolaCoefficientRegistration,
+  parabolaVertexFormValuesRegistration,
   vertexFormRegistration,
   pointSlopeFacts,
   lineInterceptFacts,
@@ -231,7 +242,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   commonBracketFacts,
   twoVariableSystemFacts,
   factorSubstitutionFacts,
+  factorCompletelyFacts,
   factorQuadraticFacts,
+  factorMonicFacts,
   fracAddSubReviewRegistration,
   fracMulDivReviewRegistration,
   fracMixedAlternationRegistration,
@@ -268,8 +281,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   monomialPowerFacts,
   distributeMonomialFacts,
   monomialDivisionFacts,
+  monomialChainFacts,
   literalEquationFacts,
   commonPolynomialFactorFacts,
   intersectionDistanceFacts,
   intersectionAreaFacts,
+  bracketEquationFacts,
+  completeSquareSurdsFacts,
+  specialProductFacts,
+  polynomialFormsFacts,
 ];

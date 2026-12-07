@@ -3,14 +3,22 @@ import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resume-client";
+import { GOAL_QUESTIONS } from "@/lib/child-goals";
 import type { RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
 import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
-import { isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
+import { goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
+import { childChoiceLabels, preselectedChild, REPORT_READ_FAILED } from "@/components/placement-v2-parent";
 import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const auth = vi.hoisted(() => ({ signInWithOtp: vi.fn(), verifyOtp: vi.fn() }));
+vi.mock("@/lib/supabase-browser", () => ({ browserClient: () => ({ auth }) }));
+
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }) }));
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const TOKEN = "t".repeat(43);
@@ -34,6 +42,16 @@ let answers: ((call: Call) => Promise<Response> | Response)[];
 let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
 let factsReplies: ((call: Call) => Promise<Response> | Response)[];
 let forms: Form[];
+/** Overrides for the preview and claim requests. */
+let claims: ((call: Call) => Promise<Response> | Response)[];
+let previews: ((call: Call) => Promise<Response> | Response)[];
+
+/** The nameless report input the token preview answers (a Clear: the report card draws it without levels or gaps). */
+const PREVIEW_INPUT = {
+  attemptId: ID, grade: 5, regionLabel: "British Columbia", completedAt: "2026-12-04T19:00:00Z", answeredCount: 20, minutes: 9, reportOnly: false,
+  result: { rulesVersion: "test", status: "clear", start: null, cutStep: null, rootCauseStatus: "none", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [] },
+  levels: [], topicTitles: {},
+};
 const FACTS_URL = `/api/assessment-v2/attempts/${ID}/facts`;
 const FACTS_LIMIT = 120_000;
 const stoppedFacts = { status: "ended", seconds: 120, elapsedMs: FACTS_LIMIT, answered: 0, endedBy: "time", position: 0 };
@@ -53,6 +71,10 @@ const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n 
 
 function server() {
   calls = [];
+  claims = [];
+  previews = [];
+  auth.signInWithOtp.mockReset().mockResolvedValue({ error: null });
+  auth.verifyOtp.mockReset().mockResolvedValue({ error: null, data: { user: { id: ID, email: "parent@example.com" } } });
   answers = [];
   reads = [];
   factsReplies = [];
@@ -68,6 +90,8 @@ function server() {
       return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
+    if (url.endsWith("/report")) return previews.shift()?.(call) ?? json({ status: "found", input: PREVIEW_INPUT });
+    if (url.endsWith("/claim")) return claims.shift()?.(call) ?? json({ attemptId: ID, reportPath: `/account/report/${ID}` });
     const read = reads.shift();
     return typeof read === "function" ? read(call) : json(read ?? nth(1));
   }));
@@ -125,6 +149,7 @@ async function startTest(options?: Parameters<typeof startWarmup>[0]) {
 }
 
 beforeEach(() => {
+  nav.push.mockReset();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   localStorage.clear();
   sessionStorage.clear();
@@ -1328,7 +1353,7 @@ describe("the end", () => {
   });
 
   it("celebrates without a name when this device has none", async () => {
-    await resume({ kind: "end", attemptId: ID });
+    await resume({ kind: "end", attemptId: ID, token: TOKEN });
     expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job. You did it!");
   });
 });
@@ -1487,5 +1512,415 @@ describe("email me a link to finish later", () => {
     expect(alertShown()).toBe("We cannot send another link right now.");
     await act(async () => vi.advanceTimersByTime(120_000));
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/resume-link"))).toHaveLength(1);
+  });
+});
+
+describe("the parent after the test (UNI-345)", () => {
+  const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
+  const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+  const eyebrow = () => host.querySelector(".pv2-eyebrow")?.textContent;
+  const heading = () => host.querySelector(".pv2-ask-h")?.textContent;
+  const claimCalls = () => calls.filter((c) => c.url.endsWith("/claim"));
+  const previewCalls = () => calls.filter((c) => c.url.endsWith("/report"));
+  const banner = () => host.querySelector('[data-part="report-ready"]')?.textContent ?? null;
+  const select = () => host.querySelector<HTMLSelectElement>("select")!;
+  const choose = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select(), value);
+    select().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  /** A new test to its End screen, then the parent's card. */
+  async function finishTest(account?: { parentId: string; email: string }) {
+    if (account) {
+      await render({ mode: "new", phone: false, account });
+      await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
+      await click("5");
+      await click(/^Continue/);
+      await click(/I understand/);
+      await click("Continue →");
+    } else await startTest();
+    answers.push(() => json(finished));
+    await press("5");
+    await act(async () => submit().click());
+  }
+  const signIn = async () => {
+    await type(emailInput(), "Parent@example.com");
+    await click(/Email me a code/);
+    await type(codeInput(), "123456");
+    await click(/^Sign in/);
+  };
+  /** Through the card (signing in when signed out) and the region step to the first goal question. */
+  async function toGoals({ signedIn = false } = {}) {
+    if (signedIn) await click("Continue →");
+    else await signIn();
+    await choose("BC");
+    await click("Next →");
+  }
+  const answerGoals = async (...labels: string[]) => { for (const label of labels) await click(label); };
+
+  const goalAnswers = () => answerGoals("Catch up to grade level", "Finds it hard", "Only school");
+  const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" } };
+  const account = { accountId: ID, accountEmail: "parent@example.com" };
+
+  it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
+    await finishTest();
+    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send Asha's placement report?");
+    expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
+    expect(emailInput().readOnly).toBe(false);
+    await type(emailInput(), "Typo@example.com");
+    await click(/Email me a code/);
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: "typo@example.com", options: { shouldCreateUser: true } });
+    auth.verifyOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: { code: "otp_expired", status: 403 } });
+    await type(codeInput(), "111111");
+    await click(/^Sign in/);
+    expect(alertShown()).toContain("This code is not correct, or it has expired.");
+    expect(heading()).toBeUndefined();
+    await click("Use a different email");
+    await signIn();
+    expect(auth.verifyOtp).toHaveBeenLastCalledWith({ email: "parent@example.com", token: "123456", type: "email" });
+    expect(heading()).toBe("Where do you live?");
+    expect(previewCalls()).toHaveLength(0);
+    expect(claimCalls()).toHaveLength(0);
+  });
+
+  it("previews with the region only, names the report on this device, then saves with the verified account", async () => {
+    await finishTest();
+    await toGoals();
+    await goalAnswers();
+    expect(previewCalls()).toEqual([expect.objectContaining({ method: "POST", body: { region: profile.region }, auth: `Bearer ${TOKEN}` })]);
+    expect(JSON.stringify(previewCalls()[0].body)).not.toContain("Asha");
+    expect(claimCalls()).toEqual([expect.objectContaining({ body: { ...profile, ...account }, auth: `Bearer ${TOKEN}` })]);
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("asks for the parent's name only after a new account verifies its code", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "parent_name_required" }, 409));
+    await goalAnswers();
+    expect(banner()).toContain("Asha's report is below.");
+    expect(text()).toContain("Asha cleared the top of this math test.");
+    const name = host.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+    await type(name, "Priya");
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Priya" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("says a stale tab's report is already saved for another child and opens that report", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    claims.push(() => json({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai" }, 409));
+    await act(async () => childRadio(2).click());
+    await click("Save the report →");
+    expect(text()).toContain("This report was already saved for Kai.");
+    expect(host.querySelector<HTMLAnchorElement>(`a[href="/account/report/${ID}"]`)?.textContent).toBe("Open Kai's report →");
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the chooser open for a full family with Add a new child turned off, then saves to the child picked", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    const message = "An account can have up to 8 children. Choose one of your children to save this report.";
+    claims.push(() => json({ error: "too_many_children", message, children: familyChildren }, 409));
+    await act(async () => childRadio(3).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
+      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
+      "Leo, Grade 6, added October 20, 2026", "Add a new child (your account is full)",
+    ]);
+    expect(childRadio(3).disabled).toBe(true);
+    expect(childRadio(3).checked).toBe(false);
+    expect(button("Save the report →").disabled).toBe(true);
+    await act(async () => childRadio(2).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-three" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("names no child when the report was saved for a child being removed, and links to the account", async () => {
+    await finishTest();
+    await toGoals();
+    const message = "This report was saved for a child who is being removed from your account, so it cannot be opened.";
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    expect(banner()).toContain("Asha's report is below.");
+    expect(text()).toContain("Asha cleared the top of this math test.");
+    claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
+    await act(async () => childRadio(1).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(banner()).toBeNull();
+    expect(text()).not.toContain("Asha");
+    expect(text()).not.toContain("Kai");
+    expect(host.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe("Go to your account →");
+    expect(host.querySelector(`a[href="/account/report/${ID}"]`)).toBeNull();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("allows Email me a code only once the email looks valid (P2)", async () => {
+    await finishTest();
+    const send = () => button(/Email me a code/);
+    expect(send().disabled).toBe(true);
+    for (const invalid of ["parent@example", "parent@example..com", ".parent@example.com", "parent.@example.com", "par..ent@example.com", "parent@-example.com", "parent@example.com."]) {
+      await type(emailInput(), invalid);
+      expect(send().disabled).toBe(true);
+    }
+    // Enter submits the form even with the button off: the address is refused there too, and nothing is sent.
+    await type(emailInput(), "parent@example..com");
+    await act(async () => emailInput().form!.requestSubmit());
+    expect(text()).toContain("Enter a valid email.");
+    await type(emailInput(), " Parent@Example.com ");
+    expect(send().disabled).toBe(false);
+    await type(emailInput(), "");
+    expect(send().disabled).toBe(true);
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+
+  const familyChildren = [
+    { id: "child-one", firstName: " aShA ", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false },
+    { id: "child-two", firstName: "Asha", grade: 5, createdAt: "2026-10-11T12:00:00Z", unavailable: false },
+    { id: "child-three", firstName: "Leo", grade: 6, createdAt: "2026-10-20T12:00:00Z", unavailable: false },
+  ];
+  const childChoices = () => [...host.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')];
+  const childRadio = (index: number) => childChoices()[index].querySelector<HTMLInputElement>("input")!;
+
+  it.each([false, true])("lists every child with a date, preselects no ambiguous name, and sends the explicit choice (create new: %s)", async (createNew) => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    expect(text()).toContain("Which child is this report for?");
+    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
+      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
+      "Leo, Grade 6, added October 20, 2026", "Add a new child",
+    ]);
+    expect(childChoices().map((label) => label.querySelector("input")!.checked)).toEqual([false, false, false, false]);
+    expect(button("Save the report →").disabled).toBe(true);
+    expect(claimCalls()).toHaveLength(1);
+    await act(async () => childRadio(createNew ? 3 : 2).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toEqual({
+      region: profile.region, goals: profile.goals, ...account,
+      ...(createNew ? { firstName: "Asha", createNewChild: true } : { existingChildId: "child-three" }),
+    });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("preselects the one matching child, and offers only Add a new child to a family with none left", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "choose_child", children: familyChildren.slice(1) }, 409));
+    await goalAnswers();
+    expect(childRadio(0).checked).toBe(true);
+    claims.push(() => json({ error: "choose_child", children: [] }, 409));
+    await act(async () => childRadio(1).click());
+    await click("Save the report →");
+    expect(childChoices().map((label) => label.textContent?.trim())).toEqual(["Add a new child"]);
+    expect(childRadio(0).checked).toBe(true);
+    expect(claimCalls()).toHaveLength(2);
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ firstName: "Asha", createNewChild: true });
+  });
+
+  it("turns off Add a new child for a family at the cap of 8, one being removed included, and keeps it off after child_unavailable", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      id: `child-${i}`, firstName: `Kid${i}`, grade: 5, createdAt: `2026-0${i + 1}-02T12:00:00Z`, unavailable: i === 7,
+    }));
+    claims.push(() => json({ error: "choose_child", children: eight }, 409));
+    await goalAnswers();
+    const addNew = () => childRadio(8);
+    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
+    expect(addNew().disabled).toBe(true);
+    expect(childRadio(7).disabled).toBe(true);
+    const message = "This child is being removed from your account. Choose another child or add a new one.";
+    claims.push(() => json({ error: "child_unavailable", message }, 409));
+    await act(async () => childRadio(2).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(childChoices()).toHaveLength(9);
+    expect(childRadio(2).disabled).toBe(true);
+    expect(addNew().disabled).toBe(true);
+    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
+    await act(async () => childRadio(3).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-3" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it.each(["child_not_found", "child_unavailable"])("asks the parent to choose again after %s", async (error) => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    await goalAnswers();
+    const message = error === "child_unavailable"
+      ? "This child is being removed from your account. Choose another child or add a new one."
+      : "We could not find that child in your account. Choose another child or add a new one.";
+    const children = error === "child_unavailable" ? [{ ...familyChildren[0], unavailable: true }, familyChildren[1]] : [familyChildren[1]];
+    claims.push(() => json({ error, message, children }, error === "child_unavailable" ? 409 : 404));
+    await act(async () => childRadio(0).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(button("Save the report →").disabled).toBe(true);
+    expect(childRadio(0).disabled).toBe(error === "child_unavailable");
+    expect(claimCalls()).toHaveLength(2);
+    expect(nav.push).not.toHaveBeenCalled();
+    await act(async () => childRadio(error === "child_unavailable" ? 1 : 0).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-two" });
+  });
+
+  it("shows the signed-in address read-only and saves without asking for a code", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    expect(emailInput().readOnly).toBe(true);
+    expect(emailInput().value).toBe("owner@family.ca");
+    await toGoals({ signedIn: true });
+    await goalAnswers();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca" }]);
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("restarts normal code sign-in when the session changes and saves with the newly verified account", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
+    await goalAnswers();
+    expect(alertShown()).toBe("Sign in again to save this report.");
+    expect(banner()).toContain("Placement report ready");
+    expect(emailInput()).toBeNull();
+    expect(claimCalls()).toHaveLength(1);
+    expect(nav.push).not.toHaveBeenCalled();
+    await click("Sign in");
+    expect(emailInput().readOnly).toBe(false);
+    await signIn();
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: "parent@example.com", options: { shouldCreateUser: true } });
+    expect(claimCalls().at(-1)?.body).toMatchObject({ ...profile, accountEmail: "parent@example.com" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("ends a stalled preview and waits for an explicit retry", async () => {
+    await finishTest();
+    await toGoals();
+    previews.push(hang);
+    await goalAnswers();
+    await act(async () => vi.advanceTimersByTimeAsync(45_000));
+    expect(alertShown()).toBe(REPORT_READ_FAILED);
+    expect(previewCalls()).toHaveLength(1);
+    expect(claimCalls()).toHaveLength(0);
+    await click("Try again →");
+    expect(banner()).toContain("Placement report ready");
+  });
+
+  it("asks for the child's first name on a new device", async () => {
+    window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
+    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send your child's placement report?");
+    await signIn();
+    expect(heading()).toBeUndefined();
+    expect(button("Continue →").disabled).toBe(true);
+    await type(host.querySelector<HTMLInputElement>('[data-part="parent-details"] input[type="text"]')!, " Kai ");
+    await toGoals({ signedIn: true });
+    expect(heading()).toBe("What is your main goal for Kai in math?");
+    await goalAnswers();
+    expect(previewCalls()[0].body).toEqual({ region: profile.region });
+    expect(banner()).toContain("Kai's report is below.");
+    expect(claimCalls()[0].body).toMatchObject({ firstName: "Kai" });
+  });
+
+  it("asks the region with Canada or the United States, and allows Next only with a province or state (P4)", async () => {
+    await finishTest();
+    await signIn();
+    expect(eyebrow()).toBe("For parents · Question 1 of 4");
+    expect(heading()).toBe("Where do you live?");
+    expect(document.activeElement).toBe(host.querySelector(".pv2-ask-h"));
+    expect(button("Canada").getAttribute("aria-pressed")).toBe("true");
+    const options = () => [...select().options].map((o) => o.value);
+    expect(options()).toHaveLength(1 + 13);
+    expect(button("Next →").disabled).toBe(true);
+    await choose("BC");
+    expect(button("Next →").disabled).toBe(false);
+    await click("United States");
+    expect(select().value).toBe("");
+    expect(options()).toHaveLength(1 + 51);
+    expect(select().options[0].textContent).toBe("Choose a state");
+    expect(button("Next →").disabled).toBe(true);
+    await choose("WA");
+    await click("Next →");
+    expect(eyebrow()).toBe("For parents · Question 2 of 4");
+  });
+
+  it("asks each goal question on its own screen with full-width answer cards, counting the region step (P5)", async () => {
+    await finishTest();
+    await toGoals();
+    const seen: [string | undefined, string | undefined, string[]][] = [];
+    for (const pick of ["Get ready for the next grade", "Enjoys it", "Only school"]) {
+      seen.push([eyebrow(), heading(), [...host.querySelectorAll(".pv2-cards button")].map((b) => b.textContent ?? "")]);
+      await click(pick);
+    }
+    expect(seen.map(([e, h]) => [e, h])).toEqual([
+      ["For parents · Question 2 of 4", "What is your main goal for Asha in math?"],
+      ["For parents · Question 3 of 4", "How does Asha feel about math right now?"],
+      ["For parents · Question 4 of 4", "What math help does Asha get now, other than school?"],
+    ]);
+    expect(seen.map(([, , cards]) => cards)).toEqual(GOAL_QUESTIONS.map((q) => q.options.map(goalOptionLabel)));
+    expect(seen.flatMap(([, , cards]) => cards).join(" ")).not.toMatch(/tutor/i);
+  });
+
+  it("goes back a step without losing an answer", async () => {
+    await finishTest();
+    await toGoals();
+    await click("Catch up to grade level");
+    await click("← Back");
+    expect(eyebrow()).toBe("For parents · Question 2 of 4");
+    expect(button("Catch up to grade level").getAttribute("aria-pressed")).toBe("true");
+    await click("← Back");
+    expect(select().value).toBe("BC");
+  });
+
+  // D11: a signed-in parent's own attempt already belongs to the child, so there is no card and no claim.
+  it("offers a signed-in parent's own finished attempt only its report, with no email card and no claim", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "end", attemptId: ID, token: null });
+    expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
+    expect(host.querySelector('input[type="email"]')).toBeNull();
+    const card = host.querySelector('[data-part="parent-report"]')!;
+    expect(card.querySelector("h2")?.textContent).toBe("Asha's placement report is ready.");
+    expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the save screen's child chooser (UNI-345)", () => {
+  const child = (id: string, firstName: string, createdAt: string, unavailable = false) => ({ id, firstName, grade: 5, createdAt, unavailable });
+
+  it("tells same-name, same-grade, same-day children apart by time, then by order added, never by id", () => {
+    const labels = childChoiceLabels([
+      child("child-a", "Kai", "2026-10-11T16:00:00Z"), child("child-b", " kai ", "2026-10-11T18:30:00Z"),
+      child("child-c", "Kai", "2026-10-11T18:30:00Z"), child("child-d", "Leo", "2026-10-11T18:30:00Z"),
+    ]);
+    expect(labels[3]).toBe("Leo, Grade 5, added October 11, 2026");
+    expect(new Set(labels).size).toBe(4);
+    expect(labels[0]).toMatch(/^Kai, Grade 5, added October 11, 2026 at [^#]+$/);
+    expect(labels[1]).toMatch(/^kai, Grade 5, added October 11, 2026 at .+ \(#1\)$/);
+    expect(labels[2]).toMatch(/^Kai, Grade 5, added October 11, 2026 at .+ \(#2\)$/);
+    expect(labels.join(" ")).not.toContain("child-");
+  });
+
+  it("preselects only one unambiguous available match, and Add a new child for an empty family", () => {
+    const kai = child("kai", "Kai", "2026-09-01T12:00:00Z");
+    expect(preselectedChild([kai, child("leo", "Leo", "2026-09-02T12:00:00Z")], " KAI ")).toBe("kai");
+    expect(preselectedChild([kai, child("kai-2", "kai", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
+    expect(preselectedChild([{ ...kai, unavailable: true }], "Kai")).toBe("");
+    // A same-name child queued for deletion still makes the name ambiguous: the parent chooses explicitly.
+    expect(preselectedChild([{ ...kai, unavailable: true }, child("kai-2", " kai ", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
+    expect(preselectedChild([], "Kai")).toBe("new");
   });
 });
