@@ -1647,9 +1647,16 @@ describe("the parent after the test (UNI-345)", () => {
     await finishTest();
     await toGoals();
     const message = "This report was saved for a child who is being removed from your account, so it cannot be opened.";
-    claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
     await goalAnswers();
+    expect(banner()).toContain("Asha's report is below.");
+    expect(text()).toContain("Asha cleared the top of this math test.");
+    claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
+    await act(async () => childRadio(1).click());
+    await click("Save the report →");
     expect(alertShown()).toBe(message);
+    expect(banner()).toBeNull();
+    expect(text()).not.toContain("Asha");
     expect(text()).not.toContain("Kai");
     expect(host.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe("Go to your account →");
     expect(host.querySelector(`a[href="/account/report/${ID}"]`)).toBeNull();
@@ -1660,8 +1667,14 @@ describe("the parent after the test (UNI-345)", () => {
     await finishTest();
     const send = () => button(/Email me a code/);
     expect(send().disabled).toBe(true);
-    await type(emailInput(), "parent@example");
-    expect(send().disabled).toBe(true);
+    for (const invalid of ["parent@example", "parent@example..com", ".parent@example.com", "parent.@example.com", "par..ent@example.com", "parent@-example.com", "parent@example.com."]) {
+      await type(emailInput(), invalid);
+      expect(send().disabled).toBe(true);
+    }
+    // Enter submits the form even with the button off: the address is refused there too, and nothing is sent.
+    await type(emailInput(), "parent@example..com");
+    await act(async () => emailInput().form!.requestSubmit());
+    expect(text()).toContain("Enter a valid email.");
     await type(emailInput(), " Parent@Example.com ");
     expect(send().disabled).toBe(false);
     await type(emailInput(), "");
@@ -1713,6 +1726,33 @@ describe("the parent after the test (UNI-345)", () => {
     expect(claimCalls()).toHaveLength(2);
     await click("Save the report →");
     expect(claimCalls().at(-1)?.body).toMatchObject({ firstName: "Asha", createNewChild: true });
+  });
+
+  it("turns off Add a new child for a family at the cap of 8, one being removed included, and keeps it off after child_unavailable", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      id: `child-${i}`, firstName: `Kid${i}`, grade: 5, createdAt: `2026-0${i + 1}-02T12:00:00Z`, unavailable: i === 7,
+    }));
+    claims.push(() => json({ error: "choose_child", children: eight }, 409));
+    await goalAnswers();
+    const addNew = () => childRadio(8);
+    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
+    expect(addNew().disabled).toBe(true);
+    expect(childRadio(7).disabled).toBe(true);
+    const message = "This child is being removed from your account. Choose another child or add a new one.";
+    claims.push(() => json({ error: "child_unavailable", message }, 409));
+    await act(async () => childRadio(2).click());
+    await click("Save the report →");
+    expect(alertShown()).toBe(message);
+    expect(childChoices()).toHaveLength(9);
+    expect(childRadio(2).disabled).toBe(true);
+    expect(addNew().disabled).toBe(true);
+    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
+    await act(async () => childRadio(3).click());
+    await click("Save the report →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-3" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
   it.each(["child_not_found", "child_unavailable"])("asks the parent to choose again after %s", async (error) => {

@@ -3,9 +3,13 @@
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { EMAIL } from "@/lib/signup";
 import { browserClient } from "@/lib/supabase-browser";
 import { track } from "@/lib/track";
+
+/** The HTML email input's rule with a dotted domain and no empty part: no `..`, and no dot or hyphen at a part's edge. */
+const SENDABLE_EMAIL = /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/i;
+/** Whether "Email me a code" may send to this trimmed, lowercased address. */
+export const isSendableEmail = (email: string) => email.length <= 254 && SENDABLE_EMAIL.test(email);
 
 export type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
 
@@ -68,7 +72,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const [busy, setBusy] = useState(false);
   const lastSent = useRef(0);
   const cleanEmail = email.trim().toLowerCase();
-  const canSend = !busy && (!requireValidEmail || EMAIL.test(cleanEmail));
+  const canSend = !busy && (!requireValidEmail || isSendableEmail(cleanEmail));
   const codeInput = useRef<HTMLInputElement>(null);
   const focusCode = useCallback((node: HTMLInputElement | null) => { codeInput.current = node; node?.focus(); }, []);
   const emailInput = useRef<HTMLInputElement>(null);
@@ -78,7 +82,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const send = async (again: boolean) => {
     if (busy) return;
     setNote(null);
-    if (!EMAIL.test(cleanEmail)) {
+    if (!isSendableEmail(cleanEmail)) {
       setEmailBad(true);
       emailInput.current?.focus();
       return;

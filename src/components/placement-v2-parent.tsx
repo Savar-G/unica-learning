@@ -15,6 +15,7 @@ import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
 import { EmailCodeForm } from "@/components/email-code-form";
+import { MAX_CHILDREN } from "@/lib/account";
 import { gradeLabel } from "@/lib/assessment/grades";
 
 export const CLAIM_FAILED = "We could not save the report. Try again.";
@@ -116,12 +117,18 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
       setSaveStep({ kind: "choose-child", account: confirmed, children: done.children, selected: "", full: true });
       setError(done.message);
     } else if (done.error === "saved_child_unavailable") {
+      // The report and the banner name the child being removed: neither stays on screen, only the account link.
+      setReport((shown) => shown && { ...shown, view: null });
       setSaveStep({ kind: "saved-removed" });
       setError(done.message);
     } else if (done.error === "child_not_found" || done.error === "child_unavailable") {
       const failedChild = options.child && "existingChildId" in options.child ? options.child.existingChildId : null;
-      const children = done.children ?? previousChildren.filter((child) => child.id !== failedChild);
-      setSaveStep({ kind: "choose-child", account: confirmed, children, selected: "" });
+      // A child being removed still counts toward the cap, so it stays listed (turned off); a missing one is gone.
+      const children = done.children ?? (done.error === "child_unavailable"
+        ? previousChildren.map((child) => child.id === failedChild ? { ...child, unavailable: true } : child)
+        : previousChildren.filter((child) => child.id !== failedChild));
+      const wasFull = saveStep.kind === "choose-child" && saveStep.full === true;
+      setSaveStep({ kind: "choose-child", account: confirmed, children, selected: "", full: wasFull && done.error === "child_unavailable" });
       setError(done.message);
     } else if (done.error === "family_only") {
       setSaveStep({ kind: "family-only" });
@@ -311,6 +318,8 @@ function ChildChoiceForm({ id, choices, selected, full = false, onSelect, onSave
 }) {
   const labels = childChoiceLabels(choices);
   const options = choices.map((child, i) => ({ ...child, label: labels[i] }));
+  // The server's cap counts every child, one being removed too: at the cap Add a new child stays off.
+  const atCap = full || choices.length >= MAX_CHILDREN;
   return (
     <form className="pv2-parent-form" onSubmit={(e) => {
       e.preventDefault();
@@ -325,7 +334,7 @@ function ChildChoiceForm({ id, choices, selected, full = false, onSelect, onSave
             {child.unavailable && " (being removed)"}
           </label>
         ))}
-        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} disabled={full} onChange={() => onSelect("new")} /> Add a new child{full && " (your account is full)"}</label>
+        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} disabled={atCap} onChange={() => onSelect("new")} /> Add a new child{atCap && " (your account is full)"}</label>
       </div>
       <button className="pv2-btn" disabled={!selected}>Save the report →</button>
     </form>

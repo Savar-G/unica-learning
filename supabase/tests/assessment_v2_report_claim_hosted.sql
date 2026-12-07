@@ -56,6 +56,25 @@ begin
     or strpos(v_def, 'for key share') > strpos(v_def, 'public.create_family(') then
     raise exception 'a first family save must lock its Auth user before the finish claim and create_family';
   end if;
+  -- A first family takes the claim lock only after create_family's lock, the order of an in-flight first-family link
+  -- claim from 20261205231531 (create_family's lock, then the replaced claim_attempt).
+  for v_def in select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('assessment_v2_save_report', 'assessment_v2_claim_by_link') loop
+    if strpos(v_def, 'for key share') = 0
+      or (regexp_match(substr(v_def, strpos(v_def, 'for key share')), '^(.*?)assessment_v2_claim:', 's'))[1]
+        !~ 'hashtextextended\(''public\.create_family''' then
+      raise exception 'a first family takes the claim lock before create_family''s lock';
+    end if;
+  end loop;
+  -- Main's parser (claimResultOf) throws on any other answer of assessment_v2_claim_attempt: this migration runs first.
+  select pg_get_functiondef('public.assessment_v2_claim_attempt(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text)'::regprocedure)
+    into v_def;
+  for test in select m[1] as status from regexp_matches(v_def, '''status'',\s*''(\w+)''', 'g') as m loop
+    if test.status <> all (array['claimed', 'already_claimed_by_self', 'parent_not_found', 'not_found', 'expired',
+      'not_completed', 'already_claimed', 'child_not_found', 'too_many_children']) then
+      raise exception 'assessment_v2_claim_attempt answers %, which the live app cannot read', test.status;
+    end if;
+  end loop;
 
   insert into auth.users (id, email, email_confirmed_at) values
     (v_new, v_new_email, null),
@@ -163,8 +182,14 @@ begin
       raise exception 'saved child queued for deletion (%, %): %', test.child, test.create_new, v_result;
     end if;
   end loop;
+  -- The live app's claim RPC gives the same cases answers main can read, still with no child id or report.
   v_result := public.assessment_v2_claim_attempt(v_a2, v_family, v_now, 5, v_child, null, 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent');
-  if v_result is distinct from '{"status": "saved_child_unavailable"}'::jsonb then raise exception 'claim of a saved child queued for deletion: %', v_result; end if;
+  if v_result is distinct from '{"status": "not_found"}'::jsonb then raise exception 'claim of a saved child queued for deletion: %', v_result; end if;
+  v_result := public.assessment_v2_claim_attempt(v_a3, v_family, v_now, 5, v_child, null, 'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent');
+  if v_result is distinct from '{"status": "child_not_found"}'::jsonb
+    or exists (select 1 from public.assessment_v2_attempts where id = v_a3 and parent_id is not null) then
+    raise exception 'claim to a child queued for deletion: %', v_result;
+  end if;
   v_result := public.assessment_v2_save_report(v_a3, v_family, v_now, 5, v_child, null,
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'child_unavailable' or (v_result->'children'->0->>'unavailable')::boolean is distinct from true then
