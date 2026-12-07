@@ -9,5 +9,6 @@ skills-lock.json
 .env*
 data/curriculum
 docs
+!docs/workbook-v2-levels/**
 supabase
 worker

@@ -22,6 +22,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { checkEngine } from "./engine-guard.mjs";
+import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
 
@@ -178,6 +179,7 @@ export function scanRepo(rootDir) {
     featureMapRoutes,
     agentsMd,
     policy: scanPolicy(rootDir),
+    codeFiles,
   };
 }
 
@@ -293,6 +295,9 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   const policy = checkPolicy(rootDir, baseline, { pageRoutes: scan.pageRoutes, stripComments: stripCommentsPreservingStrings });
   violations.push(...policy.violations);
   tightenable.push(...policy.tightenable);
+  const migs = checkMigrations(rootDir, baseline, scan.codeFiles);
+  violations.push(...migs.violations);
+  tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
   violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
 
@@ -336,6 +341,14 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
   const prevLegacyMig = existing ? new Set(existing.legacyMigrations ?? []) : null;
   const nextLegacyMig = (scan.policy?.legacyMigrations ?? []).filter((f) => !prevLegacyMig || prevLegacyMig.has(f)).sort();
 
+  const nextEmailRegex = [];
+  for (const [file, count] of Object.entries(scan.policy?.adhocEmailRegexCounts ?? {})) {
+    const prev = existing?.adhocEmailRegexCounts?.[file];
+    const limit = prev === undefined ? (existing ? 0 : count) : Math.min(prev, count);
+    if (limit > 0) nextEmailRegex.push([file, limit]);
+  }
+  const migrationSqlEnforceAfter = existing?.migrationSqlEnforceAfter ?? "";
+
   return {
     maxLinesDefault: maxLines,
     maxLines: sortObj(nextMaxLines),
@@ -343,7 +356,9 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
     suppressionCounts: sortObj(nextSuppressions),
     sprawlTests: nextSprawl,
     accentContrastCounts: sortObj(nextAccentContrast),
+    adhocEmailRegexCounts: sortObj(nextEmailRegex),
     legacyMigrations: nextLegacyMig,
+    ...(migrationSqlEnforceAfter ? { migrationSqlEnforceAfter } : {}),
   };
 }
 

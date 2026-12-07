@@ -9,6 +9,8 @@
     "lint": "eslint",
     "lint:fast": "oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts",
     "check:guard": "node scripts/repo-guard.mjs",
+    "test:guard": "node --test scripts/repo-guard.test.mjs",
+    "test:changed": "vitest run --changed origin/main --sequence.shuffle",
     "check:fast": "node scripts/pre-push-check.mjs",
     "worktree:deps": "node scripts/worktree-deps.mjs --install",
     "hooks:install": "git config core.hooksPath .githooks",
