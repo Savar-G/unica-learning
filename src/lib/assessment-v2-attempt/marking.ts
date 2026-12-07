@@ -1,4 +1,4 @@
-import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/test-rows";
+import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/answer-limits";
 import { pairCoordinate } from "@/lib/workbook-v2/bank/pair-response";
 // Marks the boxes a child wrote against a question's answer key (UNI-316). Exact: numbers compare as scaled BigInt
 // decimals and fractions by cross-multiplication, so no floating-point drift. A box that is not a number of the form

@@ -147,4 +147,16 @@ describe("markAnswerV2: algebraic expressions", () => {
     expect(markAnswerV2(["(x+3)(x+2)"], answer)).toMatchObject({ ok: true, right: true });
     expect(markAnswerV2(["x^2+5x+6"], answer)).toMatchObject({ ok: true, right: false });
   });
+
+  it("refuses reducible bracket keys and accepts primitive factors", () => {
+    const bad = key("complete_factorization", ["2(x^2-1)"]);
+    expect(markAnswerV2(["2(x-1)(x+1)"], bad)).toMatchObject({ ok: false });
+    const complete = key("complete_factorization", ["2(x-1)(x+1)"]);
+    expect(markAnswerV2(["2(x-1)(x+1)"], complete)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["2(x^2-1)"], complete)).toMatchObject({ ok: true, right: false });
+    const irreducible = key("complete_factorization", ["2(x^2+1)"]);
+    expect(markAnswerV2(["2(x^2+1)"], irreducible)).toMatchObject({ ok: true, right: true });
+    const linear = key("complete_factorization", ["2(x+1)"]);
+    expect(markAnswerV2(["2(x+1)"], linear)).toMatchObject({ ok: true, right: true });
+  });
 });

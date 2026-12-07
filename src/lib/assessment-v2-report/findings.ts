@@ -60,7 +60,7 @@ export function reportQuestions(read: LadderInput, answers: readonly AttemptV2An
     const answer = answerText(key.boxes, key.form);
     const mistake = !stored.right && knownMistake(prompt, wrote, answer);
     const mixed = key.form === "mixed_number" ? markAnswerV2(stored.boxes, key) : null;
-    const canSimplify = mixed?.ok && mixed.valueRight && !mixed.formRight;
+    const canSimplify = key.form === "mixed_number" && key.lowestTerms && mixed?.ok && mixed.valueRight && !mixed.formRight;
     questions.push({
       id: String(stored.position), prompt, wrote, answer, right: stored.right,
       note: canSimplify ? "The value is right. The fraction can still be simplified."

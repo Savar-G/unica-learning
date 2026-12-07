@@ -264,7 +264,7 @@
 }
 .pv2-k1 { grid-area: k1; } .pv2-k2 { grid-area: k2; } .pv2-k3 { grid-area: k3; } .pv2-k4 { grid-area: k4; } .pv2-k5 { grid-area: k5; }
 .pv2-k6 { grid-area: k6; } .pv2-k7 { grid-area: k7; } .pv2-k8 { grid-area: k8; } .pv2-k9 { grid-area: k9; } .pv2-k0 { grid-area: k0; }
-.pv2-kdot { grid-area: kdot; } .pv2-kneg { grid-area: kneg; } .pv2-kdel { grid-area: kdel; } .pv2-submit { grid-area: ksub; }
+.pv2-kdot { grid-area: kdot; } .pv2-kneg { grid-area: kneg; } .pv2-kdel { grid-area: kdel; } .pv2-pad > .pv2-submit { grid-area: ksub; }
 .pv2-key {
   display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 60px;
   border: 1px solid transparent; border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer;

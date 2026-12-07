@@ -4,6 +4,7 @@
 // entered with the same result. Each question has a typed numeric answer in one of four forms: one box, two boxes for a
 // fraction or a quotient and remainder, or three boxes for a mixed number. A question is known by what the child sees: the rows it prints,
 // with no space, so two rows that print the same question give one question. Word problems never give test rows.
+import { MAX_ANSWER_DIGITS } from "./answer-limits";
 import { answerLine, greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
 import { questionRows } from "../checks/printed-answers";
 import { canonicalJson } from "../hash";
@@ -69,8 +70,7 @@ const MAX_PROMPT = 200;
 const MAX_PERSON = 200;
 const WHOLE = /^\d+$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
-/** The most digits a box of an answer has: what the test pad takes (MAX_BOX_DIGITS in test-screen.ts, UNI-321). */
-export const MAX_ANSWER_DIGITS = 9;
+export { MAX_ANSWER_DIGITS } from "./answer-limits";
 
 export const isShapeRow = (row: TestRow): row is ShapeTestRow => Object.hasOwn(row, "shape");
 /** What a child sees, as a key: the text with no space. */

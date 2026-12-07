@@ -211,7 +211,7 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
         <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
           <div className="pv2-field">
             <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>
-            <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS}
+            <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
               autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
               value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
           </div>
@@ -266,7 +266,7 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
                   <legend>{triple ? "Enter x, y and z" : "Enter x and y"}</legend>
                   {BOX_NAMES[form].map((label, i) => (
                     <label className="pv2-field" key={label}>{label}
-                      <input className="pv2-input" type="text" inputMode="text" maxLength={25}
+                      <input className="pv2-input" type="text" inputMode="text" maxLength={25} aria-required="true"
                         autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
                         value={values[i] ?? ""} readOnly={locked} onChange={(event) => {
                           const value = event.target.value;

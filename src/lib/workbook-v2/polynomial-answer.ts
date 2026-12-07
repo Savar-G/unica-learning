@@ -198,8 +198,34 @@ function addMonomialPowers(powers: Map<string, number>, monomial: string, multip
   }
 }
 
+function isSquare(value: bigint): boolean {
+  if (value < BigInt(0)) return false;
+  if (value < BigInt(2)) return true;
+  let root = BigInt(1) << BigInt(Math.ceil(value.toString(2).length / 2));
+  for (let next = (root + value / root) / BigInt(2); next < root; next = (root + value / root) / BigInt(2)) {
+    root = next;
+  }
+  return root * root === value;
+}
+
+/** Placement keys use primitive linear factors or irreducible univariate quadratics over the integers. */
+function placementFactor(factor: string): boolean {
+  const bracket = /^[+-]?\(([^()]+)\)/.exec(factor);
+  if (!bracket) return true;
+  const terms = readPolynomial(bracket[1])?.terms;
+  if (!terms) return false;
+  const monomials = [...terms.keys()];
+  if (monomials.every(term => term === "" || /^[a-z]1$/.test(term))) return true;
+  const square = monomials.find(term => /^[a-z]2$/.test(term));
+  if (!square || monomials.some(term => term !== "" && term !== square && term !== `${square[0]}1`)) return false;
+  const co = (term: string) => BigInt(terms.get(term)?.split("/")[0] ?? "0");
+  const linear = co(`${square[0]}1`);
+  return !isSquare(linear * linear - BigInt(4) * co(square) * co(""));
+}
+
 export function validFactoredProduct(value: string): boolean {
-  return factoredProduct(value)?.complete === true;
+  const product = factoredProduct(value);
+  return product?.complete === true && product.factors.every(placementFactor);
 }
 
 export function validExpression(value: string): boolean {
