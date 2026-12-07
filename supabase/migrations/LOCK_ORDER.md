@@ -1,0 +1,23 @@
+# Database lock order and migration-first rules
+
+Every new migration under `supabase/migrations/` is checked by `scripts/migration-guard.mjs` (runs in `npm run check:fast`, pre-push, and CI).
+
+## Canonical lock hierarchy
+
+When a function or transaction locks more than one resource, acquire locks strictly in ascending rank order so no two paths can form a `40P01` cycle:
+
+| Rank | Resource | Lock mode & notes |
+|---|---|---|
+| 1 | `auth.users` | `FOR KEY SHARE` on first-family paths before `family_finish_claims` / `create_family` (prevents cycles with Auth user deletion cascades). |
+| 2 | `create_family` / `family_finish_claims` | First-family creation only; never taken on existing families. |
+| 3 | `public.parents` | **`FOR SHARE` only** (never `FOR UPDATE` outside deletion workers annotated `-- lock-order: deletion-only`). `FOR SHARE` stays compatible with `fence_family_write`, `UPDATE children`, `workbook_delivery_receipts`, and concurrent claims. |
+| 4 | `pg_advisory_xact_lock(...)` | Per-parent serialization lock (`assessment_v2_claim:<parent_id>` etc.). Must come **after** `parents FOR SHARE` so an in-flight legacy caller holding `parents FOR UPDATE` can never cycle. |
+| 5 | `public.assessment_v2_attempts` | `FOR UPDATE` (matches `assessment_v2_commit_start` and `start_report_retake`). |
+| 6 | `public.children` | `FOR NO KEY UPDATE`. |
+
+## Migration-first safety rules (enforced by `repo-guard`)
+
+1. **Bound every `ALTER TABLE`:** set `set local lock_timeout = '5s';` (and `statement_timeout`) in the transaction before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.
+2. **Never break live `origin/main` callers:** migrations apply **before** the new app code deploys. If a migration runs `CREATE OR REPLACE FUNCTION` on an RPC already called in `src/`, keep every returned status code and column shape accepted by live `origin/main` (or introduce a new RPC name for new status codes) and add a `-- compat:` note explaining why live callers stay safe.
+3. **`SECURITY DEFINER`:** always specify `SET search_path = ''` (or `pg_catalog, public`).
+4. **Verify before PR:** run the relevant hosted probe (`supabase/tests/*_hosted.sql`) and any multi-session race tests on local Postgres 17 before opening a PR.

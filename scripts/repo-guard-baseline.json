@@ -367,5 +367,15 @@
     "20261109_admin_team_names.sql",
     "20261111_contact_message_limit.sql",
     "20261111_parents_phone.sql"
-  ]
+  ],
+  "adhocEmailRegexCounts": {
+    "src/components/placement-v2-later.tsx": 1,
+    "src/lib/maya/tutor-math.ts": 1,
+    "src/lib/reminder-schedule.ts": 1,
+    "src/lib/sentry-scrub.ts": 1,
+    "src/lib/signup.ts": 1,
+    "src/lib/workbook-scan-maintenance-server.ts": 1,
+    "src/lib/workbook-v2-publish/bug-fixture.ts": 1
+  },
+  "migrationSqlEnforceAfter": "20261206235500"
 }

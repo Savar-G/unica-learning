@@ -13,6 +13,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Work in a worktree on `site/<topic>` from `origin/main`; never merge to `main` unless the user asks.
 - UI and copy changes: follow `DESIGN.md` and `docs/facts.md`.
 - Local worktrees: cap concurrent local worktree subagents at 3-4, and never run parallel `npm ci` across worktrees (reuse a lockfile-matching `node_modules` via `node scripts/worktree-deps.mjs`).
-- Verify with `npm run check:fast` (inner loop) and `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` before pushing.
+- Verify with `npm run check:fast` and `npm run test:changed` (inner loop), then `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` before pushing.
+- Code reviews: cap pre-PR reviews at 2 rounds (1 full review + 1 blocker-only verify); merge on zero P0/P1 blockers (`MERGE_SAFE` / `MIGRATION_SAFE`) rather than chasing numeric scores.
+- SQL migrations & boundaries: follow `supabase/migrations/LOCK_ORDER.md`, use `@/lib/input-validation` (`isValidEmail`, `findUnknownKeysDeep`), and validate HTTP 200 shapes in browser clients.
 - Production safety: never mutate real families, never enable production feature switches without approval, never type payment card data, never leave prod admin pages open polling.
 - IDs: Vercel `unica-learning-landing-page` (`--scope unica-learning`); Supabase `cdjobwsyzndtltzfpyqa` (Keychain `supabase-pagewise`); Linear team `UNI`; PostHog `650128` (not `250953`).

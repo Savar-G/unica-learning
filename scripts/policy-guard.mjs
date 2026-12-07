@@ -24,6 +24,8 @@ const PARENT_CSS_RE = /^(?:src\/ds\/styles\/parent-[^/]+\.css|src\/components\/p
 const HEAVY_WEIGHT_RE = /(?:font-weight\s*:\s*(?:[6-9]00|bold|bolder)\b|(?:^|[;{\s])font\s*:[^;{}]*\b(?:[6-9]00|bold|bolder)\b|var\(\s*--parent-[a-z-]+-weight\s*,\s*(?:[6-9]00|bold|bolder)\s*\))/i;
 const ACCENT_OR_SUN_BG_RE = /background(?:-color)?\s*:[^;]*(?:var\(--(?:accent|tang|sun)\)|#ff6a3d|#ffc93c)/i;
 const WHITE_TEXT_RE = /(?:^|;)\s*color\s*:\s*(?:#fff(?:fff)?\b|white\b|var\(--bg\))/i;
+// Ad-hoc email regex literals outside src/lib/input-validation.ts (use isValidEmail instead).
+const ADHOC_EMAIL_REGEX_RE = /\/[^\n/]*@[^\n/]*\\\.[^\n/]*\/[a-z]*/g;
 const SKIP_DIRS = new Set(["node_modules", ".next", "dist", "out", "build", "vendor"]);
 
 function toPosix(p) {
@@ -319,7 +321,17 @@ export function scanPolicy(rootDir) {
     : [];
   const legacyMigrations = migrationFiles.filter((f) => !MIGRATION_14_RE.test(f));
 
-  return { accentContrastCounts, parentHeavyWeights, migrationFiles, legacyMigrations };
+  const adhocEmailRegexCounts = {};
+  const srcCodeFiles = walkByExt(rootDir, "src", /\.(ts|tsx|mts|js|mjs)$/)
+    .filter((f) => !/\.test\.[cm]?[jt]sx?$/.test(f) && f !== "src/lib/input-validation.ts")
+    .sort();
+  for (const file of srcCodeFiles) {
+    const raw = readFileSync(join(rootDir, file), "utf8");
+    const matches = raw.match(ADHOC_EMAIL_REGEX_RE);
+    if (matches && matches.length > 0) adhocEmailRegexCounts[file] = matches.length;
+  }
+
+  return { accentContrastCounts, parentHeavyWeights, migrationFiles, legacyMigrations, adhocEmailRegexCounts };
 }
 
 function checkNoThirdPartySkills(rootDir) {
@@ -416,6 +428,23 @@ export function checkPolicy(rootDir, baseline, { pageRoutes, stripComments }) {
   const currentLegacy = new Set(scan.legacyMigrations);
   for (const file of allowedLegacy) {
     if (!currentLegacy.has(file)) tightenable.push(`legacyMigrations:${file} (removed)`);
+  }
+
+  const emailBaseline = baseline.adhocEmailRegexCounts ?? {};
+  for (const [file, count] of Object.entries(scan.adhocEmailRegexCounts)) {
+    const limit = emailBaseline[file] ?? 0;
+    if (count > limit) {
+      violations.push({
+        rule: "no-adhoc-email-regex",
+        file,
+        message: `${file} defines ${count} ad-hoc email regex literal(s) (limit ${limit}). Use isValidEmail from "@/lib/input-validation" instead.`,
+      });
+    } else if (file in emailBaseline && count < emailBaseline[file]) {
+      tightenable.push(`adhocEmailRegexCounts:${file} (${emailBaseline[file]} -> ${count})`);
+    }
+  }
+  for (const file of Object.keys(emailBaseline)) {
+    if (!(file in scan.adhocEmailRegexCounts)) tightenable.push(`adhocEmailRegexCounts:${file} (${emailBaseline[file]} -> 0)`);
   }
 
   return { violations, tightenable, scan };

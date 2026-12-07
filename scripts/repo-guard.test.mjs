@@ -552,3 +552,72 @@ test("checkRepo passes without docs/feature-map.md while still catching Pagewise
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("migration-guard catches unbounded ALTER TABLE, parents FOR UPDATE, lock inversions, missing search_path, and undocumented live RPC replaces", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/lib/caller.ts": 'export const call = (db: any) => db.rpc("live_rpc", {});\n',
+    "supabase/migrations/20261206235500_old_legacy.sql": "alter table public.parents add column legacy text;\n",
+    "supabase/migrations/20261207010000_bad_alter_and_locks.sql": [
+      "alter table public.assessment_v2_attempts add column x boolean;",
+      "create or replace function public.live_rpc(p_parent_id uuid) returns void language plpgsql security definer as $$",
+      "begin",
+      "  perform 1 from public.children where parent_id = p_parent_id for no key update;",
+      "  perform 1 from public.parents where id = p_parent_id for update;",
+      "end;",
+      "$$;",
+    ].join("\n"),
+    "supabase/migrations/20261207010100_bad_advisory_order.sql": [
+      "create or replace function public.bad_order(p_parent_id uuid) returns void language plpgsql security definer set search_path = '' as $$",
+      "begin",
+      "  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));",
+      "  perform 1 from public.parents where id = p_parent_id for share;",
+      "end;",
+      "$$;",
+    ].join("\n"),
+    "supabase/migrations/20261207010200_good_migration.sql": [
+      "-- compat: live_rpc keeps all existing status codes accepted by origin/main",
+      "set local lock_timeout = '5s';",
+      "alter table public.assessment_v2_attempts add column if not exists ok boolean;",
+      "create or replace function public.live_rpc(p_parent_id uuid, p_attempt_id uuid, p_child_id uuid) returns void language plpgsql security definer set search_path = '' as $$",
+      "begin",
+      "  perform 1 from public.parents where id = p_parent_id for share;",
+      "  perform pg_advisory_xact_lock(hashtextextended('assessment_v2_claim:' || p_parent_id::text, 0));",
+      "  perform 1 from public.assessment_v2_attempts where id = p_attempt_id for update;",
+      "  perform 1 from public.children where id = p_child_id for no key update;",
+      "end;",
+      "$$;",
+    ].join("\n"),
+  });
+  try {
+    const res = checkRepo(root, {
+      maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [],
+      accentContrastCounts: {}, legacyMigrations: [], migrationSqlEnforceAfter: "20261206235500",
+    });
+    const pairs = res.violations.map((v) => `${v.rule}:${v.file}`).sort();
+    assert.deepEqual(pairs, [
+      "migration-alter-lock-timeout:supabase/migrations/20261207010000_bad_alter_and_locks.sql",
+      "migration-lock-order:supabase/migrations/20261207010000_bad_alter_and_locks.sql",
+      "migration-lock-order:supabase/migrations/20261207010100_bad_advisory_order.sql",
+      "migration-no-parents-for-update:supabase/migrations/20261207010000_bad_alter_and_locks.sql",
+      "migration-rpc-compat-note:supabase/migrations/20261207010000_bad_alter_and_locks.sql",
+      "migration-security-definer-search-path:supabase/migrations/20261207010000_bad_alter_and_locks.sql",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("policy-guard forbids new ad-hoc email regexes outside src/lib/input-validation.ts", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/lib/input-validation.ts": "export const RE = /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/;\n",
+    "src/components/bad-email.tsx": "export const BAD = /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/;\n",
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    assert.deepEqual(res.violations.map((v) => `${v.rule}:${v.file}`), ["no-adhoc-email-regex:src/components/bad-email.tsx"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

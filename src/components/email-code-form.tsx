@@ -3,13 +3,12 @@
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
+import { isValidEmail } from "@/lib/input-validation";
 import { browserClient } from "@/lib/supabase-browser";
 import { track } from "@/lib/track";
 
-/** The HTML email input's rule with a dotted domain and no empty part: no `..`, and no dot or hyphen at a part's edge. */
-const SENDABLE_EMAIL = /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/i;
 /** Whether "Email me a code" may send to this trimmed, lowercased address. */
-export const isSendableEmail = (email: string) => email.length <= 254 && SENDABLE_EMAIL.test(email);
+export const isSendableEmail = (email: string) => isValidEmail(email);
 
 export type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
 
