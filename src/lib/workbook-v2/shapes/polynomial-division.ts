@@ -49,9 +49,15 @@ export const polynomialDivision: Shape<Limits, Question> = {
     const [a, b, c, divisor] = printed.slice(1).map(Number);
     const n = divisor / 2;
     if (!Number.isInteger(n) || !within(n, scales)) return null;
-    const coefficients = [a, b, c].map(coefficient => valueOf(`${coefficient} ÷ ${divisor}`));
-    const matches = [3, 2, 1].every((expected, i) =>
-      coefficients[i]?.bottom === BigInt(1) && coefficients[i]?.top === BigInt(expected));
-    return matches ? { question: { n }, answer: answer() } : null;
+    const dividePrinted = (coefficient: number) => {
+      const quotient = valueOf(`${coefficient} ÷ ${divisor}`);
+      return quotient?.bottom === BigInt(1) ? quotient.top : null;
+    };
+    const quadratic = dividePrinted(a);
+    const linear = dividePrinted(-b);
+    const constant = dividePrinted(c);
+    if (quadratic !== BigInt(3) || linear !== BigInt(-2) || constant !== BigInt(1)) return null;
+    const value = `${quadratic}x^2${linear}x+${constant}`;
+    return { question: { n }, answer: { parts: [{ name: "answer", kind: "simplified-expression", value }] } };
   },
 };
