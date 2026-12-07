@@ -69,6 +69,7 @@ beforeEach(() => {
   rows = [];
   restoreRecorder = recordSendsWith(async (row) => { rows.push(row); });
   vi.stubEnv("EMAIL_FROM", "Unica Learning <contact@unicalearning.com>");
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3");
 });
 afterEach(() => {
   restoreRecorder();

@@ -41,6 +41,24 @@ function sheetsPerBook(levelName: string): number | null {
   return pace ? (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) / 2 : null;
 }
 
+/** Time to the start of the goal grade, when all the intervening topics have a known pace. */
+export function goalMonthsOf(path: ReportPath, start: ReportStart | null): number | null {
+  if (!path.goal || !start || path.months === null) return null;
+  const goal = LEVEL_NAMES.indexOf(path.goal.levelName);
+  const rows = [...path.towardGoal, ...path.afterGoal];
+  if (rows[0]?.topics[0]?.code !== start.code) return null;
+  const first = LEVEL_NAMES.indexOf(start.levelName);
+  const needed = goal - first;
+  if (first < 0 || needed < 1 || rows.length < needed) return null;
+  let months = 0;
+  for (const [i, row] of rows.slice(0, needed).entries()) {
+    const capacity = sheetsPerBook(row.levelName);
+    if (row.levelName !== LEVEL_NAMES[first + i] || !capacity || row.topics.length === 0) return null;
+    months += row.topics.length * SHEETS_PER_TOPIC / (capacity * BOOKS_PER_MONTH);
+  }
+  return projectionMonths(months, 1);
+}
+
 function levelRows(levelName: string, topicsByLevel: ReadonlyMap<string, readonly ReportTopic[]>, start?: ReportStart) {
   const rows: PathRow[] = [];
   const begin = LEVEL_NAMES.indexOf(levelName);

@@ -5,7 +5,7 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
-import type { LiveReportLevel, ReportPlanningStore } from "./planning";
+import type { LiveReportLevel, ReportPlanningInput, ReportPlanningStore } from "./planning";
 import type { ReportStart, ReportTopic, Workbook1Plan } from "./workbook-plan";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -76,7 +76,14 @@ export function reportPlanningData(
   readPlanAccess: (owner: { parentId: string; childId: string }) => Promise<boolean>,
 ): ReportPlanningStore {
   const table = () => db.from("assessment_v2_attempts");
+  async function saved({ attemptId, parentId, childId }: ReportPlanningInput) {
+    const { data, error } = await table().select("workbook_1_plan")
+      .eq("id", attemptId).eq("parent_id", parentId).eq("child_id", childId).eq("status", "completed").maybeSingle();
+    if (error || !data) throw new Error("v2 report plan: read");
+    return data.workbook_1_plan;
+  }
   return {
+    readSavedPlan: async (input) => readPlan(await saved(input)),
     async state({ childId, parentId, attemptId, result }) {
       const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
         .eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1);
@@ -109,15 +116,9 @@ export function reportPlanningData(
       if (error || !data) throw new Error("v2 report plan: start decision read");
       return { enrolment: "none", committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
     },
-    async planOnce({ attemptId, parentId, childId }, build, current = () => true) {
-      const owned = () => table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
-        .eq("child_id", childId).eq("status", "completed").maybeSingle();
-      const saved = async () => {
-        const { data, error } = await owned();
-        if (error || !data) throw new Error("v2 report plan: read");
-        return data.workbook_1_plan;
-      };
-      const previous = await saved();
+    async planOnce(input, build, current = () => true) {
+      const { attemptId, parentId, childId } = input;
+      const previous = await saved(input);
       const existing = readPlan(previous);
       if (existing && current(existing)) return { status: "ready", plan: existing };
       if (previous !== null && !existing) monitorProduct("report_plan_failed");
@@ -130,7 +131,7 @@ export function reportPlanningData(
       if (error) throw new Error("v2 report plan: claim");
 
       const readWinner = async () => {
-        const winner = readPlan(await saved());
+        const winner = readPlan(await saved(input));
         return winner && current(winner) ? { status: "ready", plan: winner } as const : { status: "busy" } as const;
       };
       if (!claimedAt) return readWinner();

@@ -10,8 +10,8 @@ const links = {
   dashboard: "https://unicalearning.com/account?child=sam",
 };
 
-function sample({ grade = 6, early = false, clear = false, written = false, enrolment = "none", retakeAvailable = true }:
-  { grade?: number; early?: boolean; clear?: boolean; written?: boolean; enrolment?: "none" | "existing" | "v2-book"; retakeAvailable?: boolean } = {}) {
+function sample({ grade = 6, early = false, clear = false, written = false, floor = false, enrolment = "none", retakeAvailable = true, lowerGap = false }:
+  { grade?: number; early?: boolean; clear?: boolean; written?: boolean; floor?: boolean; enrolment?: "none" | "existing" | "v2-book"; retakeAvailable?: boolean; lowerGap?: boolean } = {}) {
   const workbook1 = {
     code: "6-4", title: "Adding unlike fractions", levelId: "six", levelName: "6",
     index: 4, total: 20, stillStarts: written, foundationGrade: null,
@@ -19,13 +19,14 @@ function sample({ grade = 6, early = false, clear = false, written = false, enro
   const card = reportCardView({
     attempt: {
       grade,
-      levels: [{ levelId: "six", levelName: "6" }, ...(clear ? [{ levelId: "twelve", levelName: "12" }] : [])],
+      ...(floor && { liveLevels: { lower: 3, upper: 8 } }),
+      levels: [{ levelId: "six", levelName: "6" }, ...(floor ? [{ levelId: "three", levelName: "3" }] : []), ...(clear ? [{ levelId: "twelve", levelName: "12" }] : [])],
       topicTitles: { "6-4": workbook1.title, "6-2": "Equivalent fractions" },
       result: {
         rulesVersion: "test", status: clear ? "clear" : early ? "early-sign" : "placed",
-        start: clear ? null : { levelId: "six", topicId: "6-4" }, workingLevel: clear ? null : "six", cutStep: null,
-        rootCauseStatus: "checked", levelEvidence: [], levels: [], answers: [], topicStates: [],
-        gapTopics: clear ? [] : [{ levelId: "six", topicId: "6-2", source: "hole" }],
+        start: clear ? null : floor ? { levelId: "three", topicId: "3-1" } : { levelId: "six", topicId: "6-4" }, workingLevel: clear ? null : "six", cutStep: null,
+        rootCauseStatus: "checked", levelEvidence: [], levels: clear ? [{ levelId: "twelve", passed: true, by: "probe" }] : [], answers: [], topicStates: [],
+        gapTopics: clear && !lowerGap ? [] : [{ levelId: "six", topicId: "6-2", source: "hole" }],
       },
     },
     planning: {
@@ -72,6 +73,26 @@ describe("Assessment v2 results email", () => {
     expect(result.text.indexOf("still starts")).toBeLessThan(result.text.indexOf("quick review"));
   });
 
+  it("distinguishes the floor recommendation from the retained workbook start in both email formats", () => {
+    const result = render(sample({ written: true, floor: true }));
+    for (const body of [result.text, result.html]) {
+      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
+      expect(body).toContain("Workbook 1 still starts with adding unlike fractions.");
+      expect(body).not.toContain("Level 3 is the right place for Sam to start.");
+      expect(body).not.toContain("Sam starts at Level 3");
+    }
+  });
+
+  it("uses the approved subject for the floor preview while keeping the placement line in the body", () => {
+    const result = render(sample({ floor: true }));
+    expect(result.html).toContain('mso-hide:all">Sam&#39;s math results are ready</span>');
+    expect(result.text).toContain("Grade 3 work, where Sam starts");
+    expect(result.text).toContain("Sam is in Grade 6 at school.");
+    const early = render(sample({ floor: true, early: true }));
+    expect(early.text).toContain("The assessment suggests starting with Grade 3 work.");
+    expect(early.text).not.toContain("Sam is in Grade 6 at school.");
+  });
+
   it("keeps the placement but removes the Workbook 1 and call lines for an enrolled child", () => {
     const result = render(sample({ early: true, enrolment: "existing" }));
     expect(result.text).toContain("Level 6 is the right place");
@@ -79,13 +100,23 @@ describe("Assessment v2 results email", () => {
     expect(result.text).not.toMatch(/Workbook 1|call with|Retake/);
   });
 
-  it.each(["none", "existing", "v2-book"] as const)("shows Clear with the dashboard only for a v2 book (%s)", (enrolment) => {
+  it.each(["none", "existing", "v2-book"] as const)("shows the top result with the dashboard only for a v2 book (%s)", (enrolment) => {
     const result = render(sample({ clear: true, enrolment }));
-    expect(result.text.split("\n\n").slice(1, 4)).toEqual([
-      "Sam passed the test's highest level (Grade 12 work).", `Book a call: ${links.call}`, `See Sam's report: ${links.report}`,
+    expect(result.text.split("\n\n").slice(1, 5)).toEqual([
+      "Passed Level 12.", "Sam passed the highest level checked in this test.", `Book a call: ${links.call}`, `See Sam's report: ${links.report}`,
     ]);
     expect(result.text.includes(`Continue in Sam's dashboard: ${links.dashboard}`)).toBe(enrolment === "v2-book");
-    expect(result.text).not.toMatch(/Strong at|Workbook 1|Retake the test/);
+    expect(result.html).toContain("Passed Level 12.");
+    expect(result.html).toContain("Sam passed the highest level checked in this test.");
+    expect(result.text).not.toMatch(/Strong at|Workbook 1|Retake the test|\bClear\b/);
+  });
+
+  it("includes the actual lower-grade gap in both top-pass email formats", () => {
+    const { text, html } = render(sample({ clear: true, lowerGap: true }));
+    for (const content of [text, html]) {
+      expect(content).toContain("The report also shows a gap in Grade 6 work.");
+      expect(content).not.toContain("Higher levels are coming soon.");
+    }
   });
 
   it.each([true, false])("shows only the rushed guidance and available actions (retake %s)", (retakeAvailable) => {

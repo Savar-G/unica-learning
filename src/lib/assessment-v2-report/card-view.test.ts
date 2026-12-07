@@ -42,6 +42,82 @@ function testData(): Parameters<typeof reportCardView>[0] {
 }
 
 describe("at-grade report view", () => {
+  it("prints the live floor even when the test measured work at a higher level", () => {
+    const input = testData();
+    input.attempt = {
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 },
+      levels: [{ levelId: "three", levelName: "3" }, ...input.attempt.levels],
+      topicTitles: { ...input.attempt.topicTitles, "3-1": "Whole numbers" },
+      result: { ...input.attempt.result, start: { levelId: "three", topicId: "3-1" }, gapTopics: [] },
+    };
+    input.planning.workbook1 = {
+      code: "3-1", title: "Whole numbers", levelId: "three", levelName: "3",
+      index: 1, total: 20, stillStarts: false, foundationGrade: null,
+    };
+    const view = reportCardView(input);
+    if (!view) throw new Error("Expected the report card");
+    expect(view.placement.level).toBe("Level 3");
+    expect(view.emailComparison).toBe("Grade 3 work, where Sam starts");
+    expect(view.placement.schoolLine).toBe("Sam is in Grade 6 at school.");
+    expect(view.placement.timing).toBe("At their own pace");
+    expect(renderToStaticMarkup(createElement(PlacementReportCard, { view }))).toContain("Grade 3 work, where Sam starts");
+  });
+
+  it("labels the floor as the test recommendation when Workbook 1 retains a different start", () => {
+    const input = testData();
+    input.attempt = {
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 },
+      levels: [{ levelId: "three", levelName: "3" }, ...input.attempt.levels],
+      topicTitles: { ...input.attempt.topicTitles, "3-1": "Whole numbers" },
+      result: { ...input.attempt.result, start: { levelId: "three", topicId: "3-1" }, gapTopics: [] },
+    };
+    if (!input.planning.workbook1) throw new Error("Expected a workbook start");
+    input.planning.workbook1.stillStarts = true;
+    const view = reportCardView(input);
+    if (!view) throw new Error("Expected the report card");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    expect(html).toContain(">Test recommendation</h2>");
+    expect(html).toContain("The test recommends Level 3, Topic 1, the first available topic.");
+    expect(html).toContain("Workbook 1 still starts with adding unlike fractions.");
+    expect(html).not.toContain("Sam starts at Level 3");
+  });
+
+  it("prints the full top result at the bounded ceiling", () => {
+    const input = testData();
+    input.attempt = {
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 }, higherLevelsComing: true,
+      levels: [...input.attempt.levels, { levelId: "eight", levelName: "8" }],
+      result: { ...input.attempt.result, status: "clear", workingLevel: null, start: null, gapTopics: [],
+        levels: [{ levelId: "eight", passed: true, by: "probe" }] },
+    };
+    const view = reportCardView(input);
+    if (!view) throw new Error("Expected the report card");
+    expect(view.placement).toMatchObject({
+      label: "Math placement",
+      level: "Passed Level 8.",
+      clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+    });
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    expect(html).toContain(">Math placement</h2>");
+    expect(html).toContain(">Passed Level 8.</p>");
+    expect(html).not.toContain(">Clear<");
+    expect(html.replaceAll("&#x27;", "'")).toContain(
+      "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+    );
+    expect(view.next.plan).toBeNull();
+  });
+
+  it("reports missing top-pass text through the supplied monitor", () => {
+    const input = testData();
+    input.attempt.result = { ...input.attempt.result, status: "clear", workingLevel: null, start: null };
+    input.attempt.result.levels = [{ levelId: "six", passed: true, by: "probe" }];
+    input.childName = "[child]";
+    const onMissingTopic = vi.fn();
+    const view = reportCardView({ ...input, onMissingTopic });
+    expect(view?.placement.clearLine).toBeNull();
+    expect(onMissingTopic).toHaveBeenCalledWith(expect.objectContaining({ event: "report_text_missing", key: "where.clearLine" }));
+  });
+
   it("uses the measured level, planned goal and ordered topics", () => {
     const view = reportCardView(testData());
     expect(view?.placement).toMatchObject({
@@ -303,10 +379,11 @@ describe("at-grade report view", () => {
       const input = testData();
       input.attempt.result = { ...input.attempt.result, status: "clear", workingLevel: null, start: null };
       input.attempt.levels = [...input.attempt.levels, { levelId: "top", levelName: top }];
+      input.attempt.result.levels = [{ levelId: "top", passed: true, by: "probe" }];
       input.planning.enrolment = enrolment;
       const view = reportCardView(input);
       expect(view).toMatchObject({
-        placement: { label: "Math placement", level: "Top level", subline: null, timing: null, clearLine: expect.stringContaining(top === "12" ? "Grade 12 work" : "Calc 2 work"), goal: null },
+        placement: { label: "Math placement", level: `Passed ${top === "12" ? "Level 12" : top}.`, subline: null, timing: null, clearLine: "Sam passed the highest level checked in this test.", goal: null },
         next: { plan: null, call: null, clearCall: { label: "Book a call" } },
         reach: null, included: null,
       });

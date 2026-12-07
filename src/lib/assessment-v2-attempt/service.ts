@@ -9,6 +9,7 @@ import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbo
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
+import { placementLiveLevels } from "./live-levels";
 import { markAnswerV2 } from "./marking";
 import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
 import { isClearlyRushed } from "./report-reliability";
@@ -58,9 +59,15 @@ export const isV2Grade = (grade: unknown): grade is number => typeof grade === "
 
 /** A new attempt on the live frozen ladder, pinned, with its first question and its token (only the hash is stored). */
 export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store">): Promise<AttemptV2Outcome<{ attempt: NewAttemptV2; token: string; question: PublicQuestionV2 }>> {
-  const read = await readLadder(deps.bankStore);
+  const liveLevels = placementLiveLevels();
+  if (!liveLevels) return refuse("bank_unavailable", "The assessment's live level range is invalid.");
+  const read = await readLadder(deps.bankStore, liveLevels);
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
-  const rules = DEFAULT_PLACEMENT_RULES;
+  const rules = {
+    ...DEFAULT_PLACEMENT_RULES,
+    version: `${DEFAULT_PLACEMENT_RULES.version}/levels-${liveLevels.lower}-${liveLevels.upper}`,
+    liveLevels,
+  };
   const seed = deps.newSeed();
   const token = deps.newToken();
   const startedMs = deps.now();
