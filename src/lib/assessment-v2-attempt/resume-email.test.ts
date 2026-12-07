@@ -14,6 +14,7 @@ const { memoryAssessmentV2Store } = await import("./memory-store");
 const { clearLocalChildName, localChildNameKey, parseResumeParams, resolveResumeState, saveLocalChildName } = await import("./resume-client");
 const { resumeLinkUrl, sendResumeLinkEmail } = await import("./resume-email");
 const { resumeLinkRoute } = await import("./resume-route");
+const { resumePageState, startAttemptRoute } = await import("./routes");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { generateAttemptToken } = await import("./token");
@@ -253,10 +254,16 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     const routeDeps = () => deps(token);
     const closed = () => assessmentV2Access({ ASSESSMENT_V2_ENABLED: "off" }, { signedIn: async () => null, db: null });
     const visitor = () => assessmentV2Access({}, { signedIn: async () => null, db: null });
+    const pause = () => assessmentV2Access({
+      ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: "2026-12-07T20:00:00Z",
+    }, { signedIn: async () => null, db: null });
     const open = async () => ({ open: true, parentId: null });
     const options = { origin: () => ORIGIN, send };
     expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, closed, routeDeps, options)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, visitor, routeDeps, options)).status).toBe(404);
+    expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, pause, routeDeps, options)).status).toBe(404);
+    expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token }), pause, routeDeps)).toBeNull();
+    expect((await startAttemptRoute(post({ grade: 4 }), pause, routeDeps)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL }, {}), attemptId, open, routeDeps, options)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL, firstName: "Asha" }), attemptId, open, routeDeps, options)).status).toBe(400);
     expect((await resumeLinkRoute(post({ email: "nope" }), attemptId, open, routeDeps, options)).status).toBe(400);

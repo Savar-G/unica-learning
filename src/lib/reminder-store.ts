@@ -1,4 +1,5 @@
 import "server-only";
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import { loadFamilyChildren } from "@/lib/family-time-server";
 import { oldestChildRegion } from "@/lib/family-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -104,13 +105,15 @@ export function reminderStore(admin: SupabaseClient<Database>): ReminderStore<Lo
       ]);
       const parentIds = [...new Set(childRows.map((c) => c.parent_id))];
       const [parentRows, logRows, tests, familyChildren] = await Promise.all([
-        inChunks(parentIds, (ids) => admin.from("parents").select("id, name, email, postal, time_zone").in("id", ids)),
+        inChunks(parentIds, (ids) => admin.from("parents").select("id, name, email, postal, time_zone, created_at").in("id", ids)),
         inChunks(parentIds, (ids) => admin.from("email_log").select("id, created_at, kind, parent_id, child_id, assessment_id, status, attempts").in("parent_id", ids)),
         Promise.all(testRows.map((row) => withAnswers(admin, row))),
         loadFamilyChildren(admin, parentIds),
       ]);
+      const cutoff = signupPauseCutoff();
+      const reachableParents = parentRows.filter((p) => signupPauseAt(cutoff, p.created_at) === "open");
       return {
-        parents: parentRows.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone, ...oldestChildRegion(familyChildren.filter((c) => c.parent_id === p.id)) })),
+        parents: reachableParents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone, ...oldestChildRegion(familyChildren.filter((c) => c.parent_id === p.id)) })),
         children: childRows.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, grade: c.grade as Grade, province: c.province, createdAt: Date.parse(c.created_at) })),
         tests,
         log: logRows.map((e) => ({ id: e.id, kind: e.kind, parentId: e.parent_id, childId: e.child_id, assessmentId: e.assessment_id, status: e.status, attempts: e.attempts, at: Date.parse(e.created_at) })),

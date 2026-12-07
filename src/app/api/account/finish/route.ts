@@ -5,6 +5,7 @@ import { isAuthSessionMissingError, type AuthError } from "@supabase/supabase-js
 import { cleanChild, cleanDetails, fail, validPassword, type AccountResult, type FinishPayload } from "@/lib/account";
 import { claimFamilyFinish, createFamily, isPhone, linkOrigin, releaseFamilyFinish, sendSignInLink, sendWelcome } from "@/lib/account-server";
 import { checkFamilyFinishSession, clearUnprovedPassword, hasFamilyFinishProof } from "@/lib/account-finish-server";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient, sessionClient } from "@/lib/supabase-auth";
 
 // The one step that writes a family: the parent row and the first child (#63, #82). The id and the email come from the
@@ -60,13 +61,13 @@ export async function POST(request: Request) {
     console.error("[account] parent read failed", readError.message);
     return fail("store_failed", 502);
   }
-  if (existing) return Response.json({ ok: true, existing: true } satisfies AccountResult);
+  if (existing) return existingReply(admin, user.id);
 
   if (!hasFamilyFinishProof(jwt)) return fail("unproved", 403);
 
   const claim = randomUUID();
   const held = await claimFamilyFinish(admin, user.id, claim);
-  if (held === "exists") return Response.json({ ok: true, existing: true } satisfies AccountResult);
+  if (held === "exists") return existingReply(admin, user.id);
   if (held !== "claimed") {
     // A lost answer may hide a claim that was taken: let it go, or the parent's retries wait 5 minutes.
     if (held === "failed") await releaseFamilyFinish(admin, user.id, claim);
@@ -77,6 +78,12 @@ export async function POST(request: Request) {
   } finally {
     await releaseFamilyFinish(admin, user.id, claim);
   }
+}
+
+async function existingReply(admin: NonNullable<ReturnType<typeof adminClient>>, parent: string) {
+  const pause = await signupPauseState(parent, { db: admin });
+  if (pause === "unavailable") return fail("store_failed", 503);
+  return Response.json({ ok: true, existing: true, ...(pause === "paused" && { paused: true }) } satisfies AccountResult);
 }
 
 /** The finish under the claim: rules 2 and 3 above, then the family. */
@@ -111,10 +118,14 @@ async function finishClaimed(
   if (checked !== "verified") return fail(checked, checked === "signed_out" ? 401 : 502);
 
   const family = await createFamily(admin, user.id, { ...details, phone: telephone, email: user.email.toLowerCase() }, child);
-  if (family.status === "exists") return Response.json({ ok: true, existing: true } satisfies AccountResult);
+  if (family.status === "exists") return existingReply(admin, user.id);
   if (family.status === "busy") return fail("busy", 429);
   if (family.status === "unavailable") return fail("unavailable", 409);
   if (family.status !== "created") return fail("store_failed", 502);
+
+  const pause = await signupPauseState(user.id, { db: admin });
+  if (pause === "unavailable") return fail("store_failed", 503);
+  if (pause === "paused") return Response.json({ ok: true, paused: true } satisfies AccountResult);
 
   const phone = isPhone(request.headers);
   const linkSent = phone && (await sendSignInLink(admin, user.id, family.child, linkOrigin(request), { welcome: true })) === "sent";

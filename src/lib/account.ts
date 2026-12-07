@@ -4,6 +4,8 @@ import { PUBLIC_GRADES } from "@/lib/assessment/grades";
 import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
 import { cleanRegion, regionColumns, type Region } from "@/lib/assessment-v2-attempt/regions";
 
+export const SIGNUP_PAUSE_PATH = "/signup/thanks";
+
 export const PASSWORD_MIN = 8;
 /** Stops a script from adding children without end. No family needs more. */
 export const MAX_CHILDREN = 8;
@@ -68,6 +70,7 @@ export interface AccountResult {
   ok: boolean;
   error?: AccountError;
   linkSent?: boolean;
+  paused?: boolean;
   existing?: boolean;
 }
 

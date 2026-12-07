@@ -1,0 +1,39 @@
+body:has(.signup-pause) [data-cookie-banner] {
+  display: none;
+}
+
+.signup-pause[data-look="warm"] {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 32px 24px;
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: center;
+}
+
+.signup-pause section {
+  max-width: 29rem;
+}
+
+.signup-pause img {
+  display: block;
+  margin: 0 auto 28px;
+  width: clamp(64px, 8vw, 76px);
+  height: auto;
+}
+
+.signup-pause h1 {
+  margin: 0 0 14px;
+  font-size: clamp(1.75rem, 4vw, 2.125rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+}
+
+.signup-pause p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}

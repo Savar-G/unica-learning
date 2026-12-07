@@ -9,6 +9,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath } from "@/lib/report-view";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
@@ -64,7 +65,13 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
   const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1" });
+  const paused = await signupPauseState(parent, { db }) !== "open";
+  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
+  if (paused) {
+    return <SupportPage label="" title="" wide>
+      <ReportCard view={report.view} readOnly actionBeside />
+    </SupportPage>;
+  }
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
@@ -120,24 +127,24 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
  * card step when the report offers Workbook 1 in Canada.
  */
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean; paused: boolean }) {
   const admin = adminClient();
   // The first report slice is only for test families, even with the redesign switched on.
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
   const redesigned = !test?.error && test?.data?.parent_id === parent;
-  const showRedesign = redesigned && !ctx.asked && !ctx.cancelled;
+  const showRedesign = !ctx.paused && redesigned && !ctx.asked && !ctx.cancelled;
   const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
   const v2 = rush?.unavailable ? { status: "unavailable" as const }
-    : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : gated || ctx.paused ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
     : showRedesign ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
-  const notice = words && <ReportRushNotice words={words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
+  const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   const card = !gated && v2.status === "found" ? v2.report.card : undefined;
   const track = admin && showRedesign && card && !isReportPrefetch(await headers());
   const [preview, reportKey] = await Promise.all([
@@ -154,13 +161,13 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
-      {v2.status === "found" && ctx.ready && !gated && <V2ReportReady childName={v2.report.view.childName} />}
+      {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? v2.report.card
             ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={await v2CardStep(db, parent, v2.report, ctx)} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );

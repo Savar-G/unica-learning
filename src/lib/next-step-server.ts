@@ -13,6 +13,7 @@ import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
 import { CURRICULA, curriculumOf } from "@/lib/signup";
 import { priceWithOffer, type PlanId } from "@/lib/site";
 import { reportCardCustomer, reportCardSetupUrl, stripe, type ReportCardSetup } from "@/lib/stripe";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
@@ -113,6 +114,8 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
 export async function startCard(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string): Promise<CardResult | Fail> {
   const db = adminClient();
   if (!db) return fail("store_failed", 503);
+  const pause = await signupPauseState(parentId, { db });
+  if (pause !== "open") return pause === "paused" ? fail("not_found", 404) : fail("store_failed", 503);
   const token = randomUUID();
   let started = false;
   try {
@@ -218,6 +221,8 @@ export async function recordCardSaved(evidence: CardEvidence) {
 export async function joinWaitlist(parentId: string, reportId: string, origin: string): Promise<WaitlistResult | Fail> {
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
+  const pause = await signupPauseState(parentId, { db: admin });
+  if (pause !== "open") return pause === "paused" ? fail("not_found", 404) : fail("store_failed", 503);
   const loaded = await load(admin, parentId, reportId, "waitlist");
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;

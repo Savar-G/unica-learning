@@ -11,7 +11,7 @@ import { InterestPicker } from "@/components/interest-picker";
 import { gradeLabel, gradeShort } from "@/lib/assessment/grades";
 import { normalizePhone } from "@/lib/phone-number";
 import { goalsPath } from "@/lib/child-goals";
-import { PUBLIC_GRADES, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
+import { PUBLIC_GRADES, SIGNUP_PAUSE_PATH, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
 import { EmailCodeForm, codeNoteText, sendEmailCode, verifyEmailCode, type CodeNote } from "./email-code-form";
 import { browserClient } from "@/lib/supabase-browser";
 import type { PinFormResult } from "@/lib/parent-pin-server";
@@ -213,11 +213,11 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     }
     if (res.existing) {
       track("sign_in", { channel: "code" });
-      router.replace("/account?existing=1");
+      router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : "/account?existing=1");
     } else {
       track("account_created", { curriculum: child.province });
       // D-325: the goals step comes first, then Parent home.
-      router.replace(goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
+      router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     }
     router.refresh();
   };
@@ -645,7 +645,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
     }
     if (!res.existing) track("account_created", { curriculum: child.province, channel });
     // D-325: the goals step comes first, then Parent home.
-    router.replace(goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
+    router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     router.refresh();
   };
 

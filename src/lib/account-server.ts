@@ -1,4 +1,5 @@
 import "server-only";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { userAgent } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -113,6 +114,7 @@ export type SendLinkResult = "sent" | "not_found" | "too_many" | "failed";
  * of a phone signup, sent as the founders' welcome (D-225); a link asked for again is the team's plain link email.
  */
 export async function sendSignInLink(admin: SupabaseClient<Database>, parentId: string, childId: string, origin: string, { welcome = false }: { welcome?: boolean } = {}): Promise<SendLinkResult> {
+  if (await signupPauseState(parentId, { db: admin }) !== "open") return "not_found";
   // Stop before a token row is written: without the configuration the email cannot go.
   if (emailConfigProblem()) {
     console.error("[account] RESEND_API_KEY or EMAIL_FROM is not set");
