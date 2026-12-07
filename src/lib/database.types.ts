@@ -1463,6 +1463,7 @@ export type Database = {
           manifest_hash: string
           min_engine_version: string
           name: string
+          scope: string
           version: number
         }
         ComputedFields: never
@@ -1476,6 +1477,7 @@ export type Database = {
           manifest_hash: string
           min_engine_version: string
           name: string
+          scope?: string
           version: number
         }
         Update: {
@@ -1488,6 +1490,7 @@ export type Database = {
           manifest_hash?: string
           min_engine_version?: string
           name?: string
+          scope?: string
           version?: number
         }
         Relationships: [

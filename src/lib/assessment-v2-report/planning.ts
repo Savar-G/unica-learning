@@ -89,8 +89,12 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
       if (enrolment === "none") {
         const levelId = committed?.levelId ?? attemptStart?.levelId;
         // Keep an already saved plan readable when the live catalogue cannot be read.
-        levels = await store.liveLevels().catch(() => []);
+        const catalogue = await store.liveLevels().then((all) => ({ read: true, all }), () => ({ read: false, all: [] }));
+        levels = catalogue.all;
         const level = levels.find((one) => one.levelId === levelId);
+        // A level frozen for the placement test only (UNI-330) is not live until its full workbook freeze: the catalogue
+        // reads and has other live levels, but not this one. There is no Workbook 1 to plan yet, which is no failure.
+        const notLiveYet = catalogue.read && levels.length > 0 && !level && levelId !== undefined;
         const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
         const topic = level?.topics[index];
         if (level && topic) {
@@ -102,7 +106,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
         }
 
         const requestedStart = committed ?? attemptStart;
-        const stored = await store.planOnce(input, async () => {
+        const stored = notLiveYet ? null : await store.planOnce(input, async () => {
           if (!level || !requestedStart) return null;
           const read = validateSnapshot(await store.snapshot(level.snapshotId));
           if (!read.ok || read.snapshot.level.id !== level.levelId) return null;
@@ -112,9 +116,9 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
             interests: read.snapshot.stories ? await store.interests(input) : [],
           });
         });
-        if (stored.status === "ready") plan = stored.plan;
-        if (stored.status === "busy") store.report("report_plan_busy");
-        failed = stored.status === "failed";
+        if (stored?.status === "ready") plan = stored.plan;
+        if (stored?.status === "busy") store.report("report_plan_busy");
+        failed = stored?.status === "failed";
       }
     } catch {
       failed = true;

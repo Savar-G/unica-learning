@@ -161,6 +161,17 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
   });
 
+  it("plans nothing and reports nothing for a level frozen for the test only, when other levels are live (UNI-330)", async () => {
+    const deps = store();
+    deps.liveLevels.mockResolvedValue(levels.filter((name) => name !== "2").map(live));
+    const report = await buildReportPlanning(deps, input);
+    expect(deps.planOnce).not.toHaveBeenCalled();
+    expect(deps.snapshot).not.toHaveBeenCalled();
+    expect(deps.report).not.toHaveBeenCalled();
+    expect(report).toMatchObject({ enrolment: "none", plan: null, liveSnapshotMatches: false });
+    expect(report.workbook1).toMatchObject({ code: "2-20", title: "Pinned last topic", levelId: "level-2", stillStarts: false });
+  });
+
   it.each([null, "  "])("omits the Workbook 1 line when its topic has no generator name (%j)", async (title) => {
     const deps = store();
     deps.liveLevels.mockResolvedValue([]);

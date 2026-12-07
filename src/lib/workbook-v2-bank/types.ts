@@ -182,6 +182,15 @@ export interface SnapshotItemRow {
 /** One line of a snapshot's manifest: an item without its content. The manifest hash covers the whole list. */
 export type SnapshotManifestEntry = Pick<SnapshotItemRow, "kind" | "key" | "position" | "hash">;
 
+/**
+ * What a snapshot freezes (bank_snapshots.scope, migration 20261207200000_bank_test_only_freeze). A "full" snapshot is
+ * the whole workbook level: every approved sheet, question, scenario and region pack (freezeLevel). A "test" snapshot
+ * holds only the level header and its topics, with no sheet, for the placement test (freezeTestLevel, UNI-330). Only a
+ * level whose latest snapshot is "full" can go live, so books are only ever made from full snapshots.
+ */
+export const SNAPSHOT_SCOPES = ["full", "test"] as const;
+export type SnapshotScope = (typeof SNAPSHOT_SCOPES)[number];
+
 /** One frozen level (bank_snapshots). `name` is the snapshot id inside the content, such as `level-3-v2`. */
 export interface SnapshotMeta {
   id: string;
@@ -196,6 +205,8 @@ export interface SnapshotMeta {
   item_count: number;
   frozen_by: string;
   frozen_at: string;
+  /** "full" when absent (every snapshot before the scope column). */
+  scope?: SnapshotScope;
 }
 
 /** One write of a snapshot: refused when the level changed since `expected`, or `version` is not the next one. */
@@ -208,6 +219,8 @@ export interface SnapshotWrite {
   minEngineVersion: string;
   contentHash: string;
   manifestHash: string;
+  /** "full" when absent: the whole workbook level. "test": only the level header and its topics (SNAPSHOT_SCOPES). */
+  scope?: SnapshotScope;
   items: SnapshotItemRow[];
   /**
    * The latest snapshot of every other frozen level that is not retired, as the freeze read them for its checks. When it
@@ -231,7 +244,8 @@ export interface BankStore {
   /**
    * Writes in one step, or nothing: refuses a stale `expected`, a sheet id that another level owns, and a revised item
    * (sheet, question, scenario, region pack) whose revision goes down, or that changes without a higher revision, so an
-   * approval never covers content that was not reviewed.
+   * approval never covers content that was not reviewed. A level goes live (from another status, or new) only when its
+   * latest snapshot is a full one (SNAPSHOT_SCOPES).
    */
   writeLevel(write: LevelWrite): Promise<WriteResult>;
   /** The level as a draft, from its rows that are not retired; null when there is no such level. */
@@ -258,7 +272,8 @@ export interface BankStore {
    * Writes a snapshot and all its items in one step, or nothing (bank_freeze_level). Refuses a stale `expected`, a version
    * that is not the next one, an item not approved at its current revision, items that are not exactly the items of the
    * working copy (frozenItems), and an item, manifest or content hash that is not the hash of the canonical JSON. Only
-   * this write adds snapshot rows, and no item can be added to a snapshot later.
+   * this write adds snapshot rows, and no item can be added to a snapshot later. A "test" write holds exactly the items
+   * of frozenTestItems (no sheet, no word problem, so no approval is needed) and is refused for a live level.
    */
   writeSnapshot(write: SnapshotWrite): Promise<SnapshotWriteResult>;
 }

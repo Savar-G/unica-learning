@@ -9,10 +9,19 @@
 // every check of a full level; and the snapshot is written as insert-only items,
 // one per item, with its content only (never `basis`). The write names the other frozen levels the checks read, so it is
 // refused when another level was frozen in between.
+// freezeTestLevel (UNI-330) freezes only what the placement test reads: the level header with its 3 groups, and its
+// topics with their builds-on links, test rows and tested flags, every topic with no sheet. It runs every check of the
+// ladder and of the placement test above, but no workbook check: it needs no approved sheet, no default region and no
+// drawing, and it leaves the working copy (sheets, word problems, reviews) as it is. Its snapshot has scope "test": the
+// level cannot go live on it (bank_write_level), so no book is made from it. A later full freeze writes the next version.
+import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
-import { freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
+import { contentOf, freezeBank, type FreezeOptions, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
+import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { copyToken } from "./bank-check";
 import { draftFromRows } from "./draft";
 import { ladderProblems } from "./ladder";
@@ -22,18 +31,22 @@ import { isLevelName, LEVEL_NAME_RULE, levelLabel, topicCodeParts } from "./leve
 import { frozenHeaderName, frozenNames, linksFromAbove, type FrozenOther } from "./links-from-above";
 import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
-import { assembleSnapshot, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
-import { testReport, withTestedFlags, type TestOptions, type TopicTest } from "./test-topics";
-import type { BankStore, SnapshotMeta } from "./types";
+import { assembleSnapshot, hashOf, manifestHash, snapshotItems, testOnlySnapshot, withDisplayCodes } from "./snapshot-items";
+import { testReport, withTestedFlags, type TestOptions, type TestReport, type TopicTest } from "./test-topics";
+import type { BankStore, LevelRows, SnapshotItemRow, SnapshotMeta, SnapshotScope } from "./types";
 
 const SNAPSHOT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export interface FreezeLevelOptions {
+export interface FreezeLevelOptions extends FreezeTestLevelOptions {
   renderer: Renderer;
-  /** The person who freezes the level. */
-  frozenBy: string;
   /** Settings of the checks, for tests. A level is always frozen whole: 20 topics of 10 sheets. */
   checks?: Omit<FreezeOptions, "requireFullLevel">;
+}
+
+/** The options of a test-only freeze: those of a full freeze with no drawing. */
+export interface FreezeTestLevelOptions {
+  /** The person who freezes the level. */
+  frozenBy: string;
   /**
    * Whether topics of levels with no frozen snapshot in the store are tested, by code, for the builds-on links that point
    * to them (TestOptions). The frozen levels below in the store always say it for their own topics.
@@ -144,9 +157,19 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
   return frozenHeaderName(header?.content);
 }
 
-/** Freezes the level, or gives every problem in plain words and writes nothing. */
-export async function freezeLevel(store: BankStore, levelId: string, { renderer, frozenBy, checks = {}, testedElsewhere, expectedVersion, expectedCopy, expectedName, onWrite }: FreezeLevelOptions): Promise<FreezeLevelResult> {
-  const refuse = (problems: string[]): FreezeLevelResult => ({ ok: false, problems });
+type Refusal = Extract<FreezeLevelResult, { ok: false }>;
+const refuse = (problems: string[], test?: TopicTest[]): Refusal => ({ ok: false, problems, ...(test ? { test } : {}) });
+
+/** What the checks of both freezes read and found: the rows, the next version and its name, the coded draft, the report. */
+interface Checked { person: string; rows: LevelRows & { version: string }; version: number; name: string; coded: Rec; others: FrozenLevel[]; report: TestReport }
+
+/**
+ * The checks of a freeze, full or test-only: the person, the level and what the caller confirmed (name, working copy,
+ * version), the level name, `beforeDraft` (the checks of one kind of freeze only), then the ladder and the placement test
+ * against every other frozen level.
+ */
+async function checkFreeze(store: BankStore, levelId: string, options: FreezeTestLevelOptions, beforeDraft: (rows: LevelRows) => Promise<string[]>): Promise<{ ok: true; checked: Checked } | Refusal> {
+  const { frozenBy, testedElsewhere, expectedVersion, expectedCopy, expectedName } = options;
   const person = frozenBy.trim();
   if (person.length === 0 || person.length > 200) return refuse(["A freeze names the person who freezes the level, in 1 to 200 characters."]);
   const rows = await store.readLevel(levelId);
@@ -164,10 +187,8 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   }
   const levelName = rows.level.display_name;
   if (!isLevelName(levelName)) return refuse([`Level "${levelId}" is named "${levelName}", and a level name must be ${LEVEL_NAME_RULE}.`]);
-  const regionProblem = storyRegionProblem(rows);
-  if (regionProblem) return refuse([regionProblem]);
-  const unapproved = approvalProblems(rows, await store.readReviews(levelId));
-  if (unapproved.length > 0) return refuse(unapproved);
+  const before = await beforeDraft(rows);
+  if (before.length > 0) return refuse(before);
 
   const name = snapshotName(levelId, version);
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
@@ -181,33 +202,81 @@ export async function freezeLevel(store: BankStore, levelId: string, { renderer,
   const upward = linksNotBelow(coded, levelName, others.levels, rows.level.position);
   if (upward.length > 0) return refuse(upward);
   const report = testReport(coded, againstFrozen(others.levels, rows.level.position, testedElsewhere));
-  if (report.problems.length > 0) return { ok: false, problems: report.problems, test: report.topics };
+  if (report.problems.length > 0) return refuse(report.problems, report.topics);
   const crowded = crowdedOut(others.levels, report.keys);
-  if (crowded.length > 0) return { ok: false, problems: crowded, test: report.topics };
+  if (crowded.length > 0) return refuse(crowded, report.topics);
   const names = [levelName, ...(await frozenNameOf(store, snapshots))];
   const broken = brokenFromOthers(others.levels, names, rows.level.position, report.topics);
-  if (broken.length > 0) return { ok: false, problems: broken, test: report.topics };
-  const frozen = await freezeBank(withTestedFlags(coded, report), renderer, { ...checks, requireFullLevel: true });
-  if (!frozen.ok) return frozen;
+  if (broken.length > 0) return refuse(broken, report.topics);
+  return { ok: true, checked: { person, rows: { ...rows, version: rows.version }, version, name, coded, others: others.levels, report } };
+}
 
-  const items = snapshotItems(frozen.snapshot);
+/** Writes the checked snapshot as items, after checking that the items give back exactly that snapshot. */
+async function writeChecked(store: BankStore, levelId: string, checked: Checked, scope: SnapshotScope, snapshot: Rec, hash: string, onWrite?: (contentHash: string) => void):
+  Promise<{ ok: true; snapshotId: string; version: number; manifestHash: string } | Refusal> {
+  const { person, rows, version, name, others } = checked;
+  const items: SnapshotItemRow[] = snapshotItems(snapshot);
   const manifest = manifestHash(items);
   // The items must give back exactly the snapshot that was checked, or nothing is written.
   const meta: SnapshotMeta = {
-    id: "", level_id: levelId, version, name, content_hash: frozen.hash, manifest_hash: manifest, min_engine_version: ENGINE_VERSION,
-    item_count: items.length, frozen_by: person, frozen_at: "",
+    id: "", level_id: levelId, version, name, content_hash: hash, manifest_hash: manifest, min_engine_version: ENGINE_VERSION,
+    item_count: items.length, frozen_by: person, frozen_at: "", scope,
   };
   const again = assembleSnapshot(meta, items);
   if (!again.ok) throw new Error(`freeze ${levelId}: ${again.problem}`);
 
-  onWrite?.(frozen.hash);
+  onWrite?.(hash);
   const written = await store.writeSnapshot({
-    levelId, expected: rows.version, version, name, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: frozen.hash, manifestHash: manifest, items,
-    expectedOtherSnapshots: others.levels.map(({ levelId: id, snapshotId, position }) => ({ levelId: id, snapshotId, position })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),
+    levelId, expected: rows.version, version, name, scope, frozenBy: person, minEngineVersion: ENGINE_VERSION, contentHash: hash, manifestHash: manifest, items,
+    expectedOtherSnapshots: others.map(({ levelId: id, snapshotId, position }) => ({ levelId: id, snapshotId, position })).sort((a, b) => (a.levelId < b.levelId ? -1 : a.levelId > b.levelId ? 1 : 0)),
   });
-  if (!written.ok) return refuse([written.problem]);
+  return written.ok ? { ok: true, snapshotId: written.snapshotId, version: written.version, manifestHash: manifest } : refuse([written.problem]);
+}
+
+/** Freezes the level, or gives every problem in plain words and writes nothing. */
+export async function freezeLevel(store: BankStore, levelId: string, options: FreezeLevelOptions): Promise<FreezeLevelResult> {
+  const { renderer, checks = {}, onWrite } = options;
+  const result = await checkFreeze(store, levelId, options, async (rows) => {
+    const regionProblem = storyRegionProblem(rows);
+    if (regionProblem) return [regionProblem];
+    return approvalProblems(rows, await store.readReviews(levelId));
+  });
+  if (!result.ok) return result;
+  const { checked } = result;
+  const frozen = await freezeBank(withTestedFlags(checked.coded, checked.report), renderer, { ...checks, requireFullLevel: true });
+  if (!frozen.ok) return frozen;
+  const written = await writeChecked(store, levelId, checked, "full", frozen.snapshot, frozen.hash, onWrite);
+  if (!written.ok) return written;
   return {
-    ok: true, snapshotId: written.snapshotId, version: written.version, name, hash: frozen.hash, manifestHash: manifest, snapshot: frozen.snapshot,
-    capacity: frozen.capacity, warnings: frozen.capacity.flatMap((sheet) => sheet.warnings), test: report.topics,
+    ok: true, snapshotId: written.snapshotId, version: written.version, name: checked.name, hash: frozen.hash, manifestHash: written.manifestHash, snapshot: frozen.snapshot,
+    capacity: frozen.capacity, warnings: frozen.capacity.flatMap((sheet) => sheet.warnings), test: checked.report.topics,
+  };
+}
+
+/**
+ * Freezes only what the placement test reads (UNI-330), as a snapshot with scope "test": the level header with its 3
+ * groups and its topics with their links, test rows and tested flags, every topic with no sheet, and no word problem.
+ * The working copy's sheets, word problems and reviews stay as they are, approved or not. A live level is refused: only
+ * a full freeze changes what its books are made from. Gives every problem in plain words and writes nothing on a refusal.
+ */
+export async function freezeTestLevel(store: BankStore, levelId: string, options: FreezeTestLevelOptions): Promise<FreezeLevelResult> {
+  const result = await checkFreeze(store, levelId, options, async (rows) => (rows.level?.status === "live"
+    ? [`Level "${levelId}" is live: its books are made from its full freeze, so it cannot take a test-only freeze. Run a full freeze instead.`]
+    : []));
+  if (!result.ok) return result;
+  const { checked } = result;
+  // ladderProblems refuses a level with no groups; the test-only snapshot is read only by the placement test, which needs them.
+  if (!Array.isArray((checked.coded.level as Rec | undefined)?.groups)) return refuse(["The level has no groups: give it 3 groups of 6 to 8 topics in a row, each ending at its key topic."]);
+  const plain = plainCopy("The snapshot", withTestedFlags(checked.coded, checked.report));
+  if (!plain.ok) return refuse(plain.problems, checked.report.topics);
+  const snapshot = testOnlySnapshot(contentOf(plain.value as Rec));
+  const valid = validateSnapshot(snapshot, SHAPES, TEMPLATES, { allowEmptySheets: true });
+  if (!valid.ok) return refuse(valid.problems, checked.report.topics);
+  if (valid.hash !== hashOf(snapshot)) throw new Error(`freeze ${levelId}: the test-only snapshot does not hash as it is read`);
+  const written = await writeChecked(store, levelId, checked, "test", snapshot, valid.hash, options.onWrite);
+  if (!written.ok) return written;
+  return {
+    ok: true, snapshotId: written.snapshotId, version: written.version, name: checked.name, hash: valid.hash, manifestHash: written.manifestHash, snapshot,
+    capacity: [], warnings: [], test: checked.report.topics,
   };
 }

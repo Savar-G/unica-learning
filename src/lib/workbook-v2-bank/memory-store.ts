@@ -1,7 +1,9 @@
 // The working copy in memory, with the rules of bank_write_level: a write names the version it read, a sheet id
 // belongs to one level, a revised item never changes without a higher revision (bank_require_new_revision), and a write
 // is whole or nothing. A position or status edit of a frozen level never breaks a frozen builds-on link
-// (links-from-above.ts, 20261204170500_bank_write_level_frozen_links_guard). Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
+// (links-from-above.ts, 20261204170500_bank_write_level_frozen_links_guard). A level goes live (a new level, or one with
+// another status) only when its latest snapshot is a full one (20261207200000_bank_test_only_freeze): a test-only
+// snapshot never becomes a book. Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
 // the rules of bank_freeze_level (memory-snapshots.ts).
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
@@ -88,6 +90,10 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
     const id = write.level.id;
     const current = tables.levels.get(id);
     if ((current?.version ?? null) !== write.expected) return { ok: false, problem: `bank level ${id}: it changed since it was read` };
+    const latest = current ? latestSnapshotOf(tables, id) : undefined;
+    if (write.level.status === "live" && current?.row.status !== "live" && (latest?.scope ?? (latest ? "full" : null)) !== "full") {
+      return { ok: false, problem: `bank level ${id}: it cannot go live until it has a full workbook freeze` };
+    }
     const taken = write.sheets.filter((sheet) => { const owner = tables.sheets.get(sheet.sheet_id); return owner && owner.level_id !== id; }).map((sheet) => sheet.sheet_id).sort();
     if (taken.length > 0) return { ok: false, problem: `bank level ${id}: the sheet ids ${taken.join(", ")} belong to another level` };
     const inThis = <T extends { level_id: string }>(rows: readonly T[]): T[] => rows.map((row) => ({ ...row, level_id: id }));

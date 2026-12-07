@@ -75,6 +75,30 @@ export function frozenItems(rows: LevelRows, name: string): SnapshotItemRow[] | 
   return snapshot ? snapshotItems(snapshot) : null;
 }
 
+/**
+ * The test-only form of a frozen snapshot (UNI-330): the level header with no default region, every topic with an empty
+ * sheets list, an empty sheets list, and no word-problem list. Its items are the level header and the topics only.
+ */
+export function testOnlySnapshot(snapshot: Rec): Rec {
+  const header = Object.fromEntries(Object.entries(snapshot).filter(([key]) => key !== "defaultRegion" && !LISTS.some(([list]) => list === key)));
+  return { ...header, topics: recs(snapshot.topics).map((topic) => ({ ...topic, sheets: [] })), sheets: [] };
+}
+
+/**
+ * The test-only snapshot named `name` that these working-copy rows give (bank_freeze_level with scope "test"): the
+ * header and topics of frozenSnapshot, with no sheet and no word problem, whatever their review state.
+ */
+export function frozenTestSnapshot(rows: LevelRows, name: string): Rec | null {
+  const snapshot = frozenSnapshot(rows, name);
+  return snapshot ? testOnlySnapshot(snapshot) : null;
+}
+
+/** The items of frozenTestSnapshot: what a test-only snapshot write of these rows must hold, item for item. */
+export function frozenTestItems(rows: LevelRows, name: string): SnapshotItemRow[] | null {
+  const snapshot = frozenTestSnapshot(rows, name);
+  return snapshot ? snapshotItems(snapshot) : null;
+}
+
 /** Each item that is missing, extra, or at another place or with other content than the items of the working copy. */
 export function itemsThatDiffer(expected: readonly SnapshotItemRow[], given: readonly SnapshotItemRow[]): string[] {
   const keyOf = (item: SnapshotItemRow) => `${item.kind} "${item.key}"`;
