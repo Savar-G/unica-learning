@@ -55,9 +55,9 @@ const READ = readTokens(TOKENS);
 export const TYPE_ROLES = READ.roles;
 
 /**
- * The role of each text that the v2 renderer draws. The heading is one text until it splits into the unit code and the
- * title (UNI-299). A bracket sign, the numbers of a figure and the prompt of a place-value question have no frame of their
- * own yet, so each takes the nearest role that fits its place.
+ * The role of each text that the v2 renderer draws. The heading prints two texts on one baseline: the unit code
+ * (`unitCode`) and the title (`heading`), as on the section 09 sheets (UNI-181). A bracket sign, the numbers of a figure and
+ * the prompt of a place-value question have no frame of their own yet, so each takes the nearest role that fits its place.
  */
 export const PRINTED_ROLES = READ.elements;
 

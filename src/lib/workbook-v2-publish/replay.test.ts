@@ -40,11 +40,11 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s28 type roles (D-351) and the four-line story box.
+    // The repeat input is unchanged. The output hashes pin the s29 pages of FigJam section 09 (UNI-181).
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("5facea2e0591e0a5b7c090977ef70e0700a768ec41ed0a569ef5ff33feb456a6");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("d0d643c721d8ea32b1afc300a17446be64a6b3e96fa1e6faa5e1f48d153f9ec7");
-    expect(sha256(result.pdf)).toBe("af91fc85b1813e49e16127da25e8ba320c417b56fc72b7e5fbeaf5bb6c0b0a59");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a6330a357b8dc2d8507527db6b70dd7e1df6f10ca255fb66c4135ab977b23cb5");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("0bb7a32fc47d750ba570824bb5c77fcdfd4223b931a1633f9f849b1aa9f7f6a2");
+    expect(sha256(result.pdf)).toBe("e84148d1028e22e0f2613bbdd1df7659f2bee0ff3c83588fe298c852e887061e");
   });
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {
@@ -74,13 +74,13 @@ describe("replay", () => {
     expect(await replayBook(input, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 8 });
   });
 
-  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22", "2.0.0-s23", "2.0.0-s24", "2.0.0-s25", "2.0.0-s26", "2.0.0-s27"])("names the archived engine before drawing a book saved with %s", async (version) => {
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22", "2.0.0-s23", "2.0.0-s24", "2.0.0-s25", "2.0.0-s26", "2.0.0-s27", "2.0.0-s28"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
     const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s28" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s29" } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });

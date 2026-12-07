@@ -28,10 +28,10 @@ export const EVERY_NOTATION: Readonly<Record<string, Notation>> = {
 
 /** Notation in a slot takes the role of a worked example's working: 18 points. */
 export const NOTATION_ROLE: TypeRoleName = "example-maths";
-/** The place of each slot: two columns of six on the example page, inside its frame. */
-const SLOT = { x: 110, y: 110, w: 220, h: 72, gap: 6, pitch: 78 } as const;
+/** The place of each slot: two columns of six on the example page, inside its frame (a front page: x from 112 to 582). */
+const SLOT = { x: 114, y: 110, w: 220, h: 72, gap: 6, pitch: 78 } as const;
 /** The word problem below the slots, with notation inside its text. */
-export const STORY_RECT: Rect = { x: 110, y: 584, w: 440, h: 60 };
+export const STORY_RECT: Rect = { x: 114, y: 584, w: 440, h: 60 };
 export const STORY_ROLE: TypeRoleName = PRINTED_ROLES.story;
 
 const slotRect = (i: number): Rect => ({ x: SLOT.x + (i % 2) * (SLOT.w + 4 * SLOT.gap), y: SLOT.y + Math.floor(i / 2) * SLOT.pitch, w: SLOT.w, h: SLOT.h });

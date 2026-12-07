@@ -9,7 +9,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { isExampleTemplate, isOpenTemplate, PAPER, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { contentLeft, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -94,7 +94,7 @@ describe("every template", () => {
       expect(TEMPLATES.get(`${id}-open`)?.open, id).toBe(true);
     }
     expect(LEVEL_3_LAYOUTS.filter(isExampleTemplate)).toEqual([
-      "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-sums-1x7", "example-blanks-1x7",
+      "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-facts-2x6", "example-sums-1x7", "example-blanks-1x7",
       "example-sequences-2x1", "example-remainders-1x7", "example-brackets-2x3", "example-brackets-1x3", "example-figures-1x3",
     ]);
     // Each example sheet holds the number its name says on each side: the worked example takes the rest (product spec 16.3).
@@ -111,8 +111,9 @@ describe("every template", () => {
     const { front, back } = template.sides;
     expect(back.places.length).toBe(front.places.length);
     expect(front.places.length).toBeGreaterThan(0);
-    // The spine zone is on the left of a front page and the right of a back page; everything on the page moves with it.
-    const shift = PRINT_RULES.outerMargin - PRINT_RULES.spineZone;
+    // The margins are mirrored: the wide one is at the spine, on the left of a front page and the right of a back page,
+    // and everything on the page moves with the content.
+    const shift = contentLeft("back") - contentLeft("front");
     expect(rectsOf(back.places).map(rounded)).toEqual(rectsOf(front.places).map((r) => moved(r, shift)));
     expect(back.example && rounded(back.example)).toEqual(front.example && moved(front.example, shift));
     // The QR code is in the outer bottom corner of each side, the same size on both.
@@ -128,7 +129,7 @@ describe("every template", () => {
     expect(() => { example.sides.front.example!.y += 60; }).toThrow(TypeError);
     expect(() => { TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h = 141; }).toThrow(TypeError);
     expect(() => { example.sides.back.places.push(example.sides.back.places[0]); }).toThrow(TypeError);
-    expect([example.sides.front.example!.y, TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h, example.sides.back.places.length]).toEqual([82, 140, 14]);
+    expect([example.sides.front.example!.y, TEMPLATES.get("columns-2x4")!.sides.front.places[0].slot.h, example.sides.back.places.length]).toEqual([96, 130, 14]);
   });
 
   it("with no answer boxes has the rectangles of its template, and prints nothing in its answer areas", () => {

@@ -1,10 +1,11 @@
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
 import type { SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
+import { exampleInk, workedExample } from "./example";
 import { qrSquares } from "./qr";
-import { cellsFor, placeProblem, placesForPage, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { cellsFor, headingTexts, placeProblem, sidePlaces, tokensOf, unitBeside, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
@@ -25,21 +26,10 @@ export type PagesResult = { ok: true; pages: PageModel[] } | { ok: false; proble
 
 const SIDES: readonly Side[] = ["front", "back"];
 const BLACK = "black";
-const { mark: { line: MARK_LINE } } = PRINT_RULES.frame;
 
 /** A text in its role: the role gives its font, size and ink. */
 const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "center" | "right"): Ink => ({ kind: "text", rect, role, text: value, align });
 const fill = (rect: Rect): Ink => ({ kind: "fill", rect, color: BLACK });
-
-/** An L-shaped scan mark: its corner is the corner of the rectangle that is nearest the corner of the paper. */
-function markInk(rect: Rect, corner: keyof PageFrame["marks"]): Ink[] {
-  const right = corner === "tr" || corner === "br";
-  const bottom = corner === "bl" || corner === "br";
-  return [
-    fill({ ...rect, y: bottom ? rect.y + rect.h - MARK_LINE : rect.y, h: MARK_LINE }),
-    fill({ ...rect, x: right ? rect.x + rect.w - MARK_LINE : rect.x, w: MARK_LINE }),
-  ];
-}
 
 /** The digits of one line, from the ones on the right. */
 function digitsInk(cells: readonly Rect[], digits: string): Ink[] {
@@ -61,13 +51,13 @@ const areaRegions = (make: MakeRegion, { answer, reach }: AnswerArea, part: stri
   make("reach", reach, [], part),
 ];
 
+/** The sign stands at the left of the stack, in the line of the lower number; the digits stand at the right. */
 function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: LaidOut): Region[] {
   if (face.kind !== "column" || answer.parts.length !== 1) throw new Error("a stack has one answer area");
-  const signCell = place.bottomCells[place.bottomCells.length - face.bottom.length - 1];
   return [
     make("question", place.question, [
       ...digitsInk(place.topCells, face.top),
-      text(signCell, face.sign, ROLE.stack, "center"),
+      text(place.sign, face.sign, ROLE.stack, "left"),
       ...digitsInk(place.bottomCells, face.bottom),
       fill(place.rule),
     ]),
@@ -164,13 +154,16 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   ];
 }
 
-/** The flow text of a word problem and the unit beneath the reach of its answer area; the work area below the text is empty. */
+/**
+ * The flow text of a word problem and the unit right of its answer area, or below its reach when the unit is long; the work
+ * area below the text is empty.
+ */
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [
     make("question", place.question, [
       { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens },
-      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, ROLE.unit, "left")]),
+      ...(face.unit === undefined ? [] : [text(unitBeside(face.unit) ? place.unit : place.longUnit, face.unit, ROLE.unit, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
     make("work", place.work),
@@ -186,6 +179,9 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
   return "above" in place ? bracketRegions(make, place, item) : columnRegions(make, place, item);
 }
 
+/** The number of a question as it prints: "(1)". */
+export const labelText = (number: number): string => `(${number})`;
+
 /** The rectangles of one question that fits its place (`placeProblem`). */
 export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
   const { number } = item;
@@ -195,37 +191,39 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
     make("slot", place.slot),
-    make("label", place.label, [text(place.label, String(number), ROLE.number, "left")]),
+    make("label", place.label, [text(place.label, labelText(number), ROLE.number, "left")]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
 }
 
-/** The time log of a front page: the region that prints it, and the capture that says where a child writes each time. */
+/**
+ * The time field of a front page: "Time", a colon, "to" and a colon on the line of the heading, with the grey rule under them,
+ * and the capture that says where a child writes each time: round each colon, above the rule.
+ */
 function timeLogOf(frame: PageFrame, id: string): { region: Region; capture: Capture } | string {
   const place = frame.timeLog;
   if (!place) return "the template has no place for a time log on this side";
-  const { box } = PRINT_RULES.timeLog;
-  const ink = place.fields.flatMap((field): Ink[] => [text(field.labelRect, field.label, ROLE.timeLog, "right"), { kind: "outline", rect: field.box, color: BLACK, width: box.outline }]);
+  const ink: Ink[] = [...place.texts.map((t) => text(t.rect, t.text, ROLE.timeLog, t.align)), { kind: "fill", rect: place.rule, color: "rule-grey" }];
   return {
     region: { id, role: "capture", rect: place.rect, item: null, part: null, ink },
     capture: timeLogCapture(place, id),
   };
 }
 
-const EXAMPLE = PRINT_RULES.example;
+const NOTE = PRINT_RULES.note;
 
-/** The panel of a worked example: its border and its label. The working that it shows is drawn by the example step (UNI-250). */
-export function exampleInk(rect: Rect): Ink[] {
-  const { inset, label } = EXAMPLE;
+/** The grey panel of a note with round corners, and its text in the middle of its height: the bold "Note:", then the words. */
+export function noteInk(rect: Rect, words: string): Ink[] {
+  const inside = { x: rect.x + NOTE.pad, y: rect.y + 2, w: rect.w - 2 * NOTE.pad, h: rect.h - 4 };
   return [
-    outline(rect, EXAMPLE.outline),
-    text({ x: rect.x + inset, y: rect.y + inset, w: rect.w - 2 * inset, h: label.h }, label.text, ROLE.exampleLabel, "left"),
+    { kind: "fill", rect, color: "note-grey", radius: NOTE.radius },
+    { kind: "flow", rect: inside, role: ROLE.note, tokens: [{ ...wordToken(NOTE.lead), role: ROLE.noteLead }, ...words.split(/\s+/).filter(Boolean).map(wordToken)], middle: true },
   ];
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction } = sheet[side];
+  const { template, instruction, note } = sheet[side];
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -236,7 +234,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
-  const places = placesForPage(template, side, onSide.length);
+  const laid = sidePlaces(template, side, onSide.length, note);
+  if (typeof laid.note === "string") return fail("note", laid.note);
+  const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
@@ -244,26 +244,33 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   }
   const timeLog = startsDay && side === "front" ? timeLogOf(frame, at("time-log")) : null;
   if (typeof timeLog === "string") return fail("time-log", timeLog);
-  const { heading, footer, marks } = frame;
+  const { footer } = frame;
+  // On the first page of a day the heading line ends before the time field.
+  const heading = timeLog ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x } : frame.heading;
+  const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
+  const worked = example ? workedExample(sheet, side) : null;
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
   // change to the template that the checks judge it by.
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
     regions: [
-      ...(["tl", "tr", "br", "bl"] as const).map((corner) => region(`mark-${corner}`, "scan-mark", marks[corner], markInk(marks[corner], corner))),
-      region("heading", "heading", heading, [text(heading, `${sheet.topic.code} · ${sheet.topic.title}`, ROLE.heading, "left")]),
+      region("heading", "heading", heading, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), text(head.title, sheet.topic.title, ROLE.heading, "left")]),
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
-      ...(example ? [region("example", "example", example, exampleInk(example))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked))] : []),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
+      ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
-      region("footer", "footer", footer, [text(footer, `Level ${levelName} · Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`, ROLE.footer, side === "front" ? "left" : "right")]),
+      region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),
       region("qr", "qr", frame.qr, squares),
       ...(timeLog ? [timeLog.region] : []),
     ],
     captures: timeLog ? [timeLog.capture] : [],
   });
 }
+
+/** The footer of a page: its number, and on a repeated sheet its attempt. */
+export const pageText = (page: number, attempt: number): string => `Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`;
 
 export function buildPages(sheets: readonly PlannedSheet[]): PagesResult {
   const built = sheets.flatMap((sheet) => SIDES.map((side) => buildPage(sheet, side)));

@@ -396,7 +396,8 @@ describe("the harness refuses", () => {
   it.each(REFUSED)("%s: %s", (name, _fault, broken, message) => {
     const report = check(broken());
     expect(report.failures.map((f) => f.message).join("\n")).toMatch(message);
-    expect(checksOf(report)).toEqual([name]);
+    // The book of the harness prints that question outside the limits (sheet-4, page 2), so the check of its row finds it too.
+    expect(checksOf(report)).toEqual(_fault.endsWith("a question outside the limits in the place of another") ? ["inside", name] : [name]);
     expect(report.failures[0].message).toMatch(/^\[(?:test\.(?:add|less|plus)|fact\.mul|div\.fact|count\.skip|missing\.factor)\] [a-z-]+: .*\(fast-check seed 236\)$/);
   });
 

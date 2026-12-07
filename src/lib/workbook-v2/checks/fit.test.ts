@@ -16,8 +16,9 @@ const reported = (text: string, change: (d: DrawnText) => unknown): DrawnText[] 
   change(found);
   return all;
 };
-const HEADING = "3-20 · Multiplying 2 digits by 1 digit";
-const wide = (w: number) => (d: DrawnText) => { const middle = (d.start.x + d.end.x) / 2; const left = d.start.x; d.natural.w = w; d.start.x = d.text === "×" || /^\d$/.test(d.text) ? middle - w / 2 : left; d.end.x = d.start.x + w; };
+/** The title of the heading: the unit code stands before it in a text of its own. */
+const HEADING = "Multiplying 2 digits by 1 digit";
+const wide = (w: number) => (d: DrawnText) => { const middle = (d.start.x + d.end.x) / 2; const left = d.start.x; d.natural.w = w; d.start.x = /^\d$/.test(d.text) ? middle - w / 2 : left; d.end.x = d.start.x + w; };
 
 describe("a text on one line", () => {
   it("fits its place on every example page", () => {
@@ -27,35 +28,35 @@ describe("a text on one line", () => {
   });
 
   it.each<[string, string, (d: DrawnText) => unknown, string]>([
-    ["a heading that is too wide", HEADING, wide(480), `Page 381: the text "${HEADING}" of "heading" is 480 points wide and its place is 443.`],
-    ["an instruction that is too wide", "Multiply. Start with the ones.", wide(487), 'Page 381: the text "Multiply. Start with the ones." of "instruction" is 487 points wide and its place is 486.'],
-    ["a label that is too wide", "1", (d) => { d.natural.w = 25; d.end.x = d.start.x + 25; }, 'Page 381: the text "1" of "label-1" is 25 points wide and its place is 24.'],
-    ["a sign that is too wide for its cell", "×", wide(24.2), 'Page 381: the text "×" of "question-1" is 24.2 points wide and its place is 24.'],
-    ["a text that is too high", "×", (d) => { d.natural.above = 19; }, 'Page 381: the text "×" of "question-1" is 30 points high and its place is 28.'],
-    ["a text that goes too far below its line", "×", (d) => { d.natural.below = 10.5; }, 'Page 381: the text "×" of "question-1" is 29 points high and its place is 28.'],
+    ["a heading that is too wide", HEADING, wide(480), `Page 381: the text "${HEADING}" of "heading" is 480 points wide and its place is 397.75.`],
+    ["an instruction that is too wide", "Multiply. Start with the ones.", wide(487), 'Page 381: the text "Multiply. Start with the ones." of "instruction" is 487 points wide and its place is 442.'],
+    ["a label that is too wide", "(1)", (d) => { d.natural.w = 30; d.end.x = d.start.x + 30; }, 'Page 381: the text "(1)" of "label-1" is 30 points wide and its place is 29.6.'],
+    ["a sign that is too wide for its cell", "×", wide(17.7), 'Page 381: the text "×" of "question-1" is 17.7 points wide and its place is 17.6.'],
+    ["a text that is too high", "×", (d) => { d.natural.above = 19; }, 'Page 381: the text "×" of "question-1" is 30 points high and its place is 24.'],
+    ["a text that goes too far below its line", "×", (d) => { d.natural.below = 10.5; }, 'Page 381: the text "×" of "question-1" is 29 points high and its place is 24.'],
     ["a text on two lines", HEADING, (d) => { d.end.y += 14; }, `Page 381: the text "${HEADING}" of "heading" is not on one line.`],
     ["a text that is drawn narrower than it wants", "×", (d) => { d.start.x += 2; d.end.x -= 2; }, 'Page 381: the text "×" of "question-1" is drawn 4 points wide and wants 8.'],
     ["a text that is drawn wider than it wants", "×", (d) => { d.start.x -= 2; d.end.x += 2; }, 'Page 381: the text "×" of "question-1" is drawn 12 points wide and wants 8.'],
     ["a smaller text", HEADING, (d) => { d.size = 14; }, `Page 381: the text "${HEADING}" of "heading" is Geist of the size 14 and the weight 600, and its role "page-title" is Geist of 14.5 and 600.`],
     ["a bolder text", "×", (d) => { d.weight = 600; }, 'Page 381: the text "×" of "question-1" is Geist Mono of the size 21 and the weight 600, and its role "column-maths" is Geist Mono of 21 and 400.'],
     ["a text in another family", "×", (d) => { d.font = "Geist"; }, 'Page 381: the text "×" of "question-1" is Geist of the size 21 and the weight 400, and its role "column-maths" is Geist Mono of 21 and 400.'],
-    ["a text that is not at the left", HEADING, (d) => { d.start.x += 1; d.end.x += 1; }, `Page 381: the text "${HEADING}" of "heading" starts at (112.5, 50) and the model puts it at (111.5, 50).`],
-    ["a text that is not in the middle", "×", (d) => { d.start.x -= 1; d.end.x -= 1; }, 'Page 381: the text "×" of "question-1" starts at (165, 152) and the model puts it at (166, 152).'],
-    ["a text that is not at its height", "×", (d) => { d.start.y -= 1; d.end.y -= 1; }, 'Page 381: the text "×" of "question-1" starts at (166, 151) and the model puts it at (166, 152).'],
+    ["a text that is not at the left", HEADING, (d) => { d.start.x += 1; d.end.x += 1; }, `Page 381: the text "${HEADING}" of "heading" starts at (157.25, 49.85) and the model puts it at (156.25, 49.85).`],
+    ["a sign that is not at the left of its place", "×", (d) => { d.start.x -= 1; d.end.x -= 1; }, 'Page 381: the text "×" of "question-1" starts at (153, 157.79) and the model puts it at (154, 157.79).'],
+    ["a text that is not at its height", "×", (d) => { d.start.y -= 1; d.end.y -= 1; }, 'Page 381: the text "×" of "question-1" starts at (154, 156.79) and the model puts it at (154, 157.79).'],
   ])("%s is a problem", (_name, text, change, problem) => {
     expect(checkFit(pages, reported(text, change))).toEqual([problem]);
   });
 
   it("that fits with nothing to spare is no problem", () => {
-    expect(checkFit(pages, reported(HEADING, wide(443)))).toEqual([]);
-    expect(checkFit(pages, reported("×", wide(24)))).toEqual([]);
-    expect(checkFit(pages, reported("×", (d) => { d.natural.above = 18; d.natural.below = 10; }))).toEqual([]);
+    expect(checkFit(pages, reported(HEADING, wide(397.75)))).toEqual([]);
+    expect(checkFit(pages, reported("×", wide(17.6025)))).toEqual([]);
+    expect(checkFit(pages, reported("×", (d) => { d.natural.above = 16; d.natural.below = 8; }))).toEqual([]);
   });
 
   it("at the right of its place is looked at too", () => {
-    const back = checkFit(pages, reported("Level 3 · Page 382", (d) => { d.start.x -= 1; d.end.x -= 1; }));
-    expect(back).toEqual([expect.stringMatching(/^Page 382: the text "Level 3 · Page 382" of "footer" starts at/)]);
-    expect(checkFit(pages, reported("Level 3 · Page 382", (d) => { d.natural.w = 400; d.start.x = d.end.x - 400; }))).toEqual([expect.stringMatching(/"footer" is 400 points wide and its place is 377\.4\.$/)]);
+    const back = checkFit(pages, reported("Page 382", (d) => { d.start.x -= 1; d.end.x -= 1; }));
+    expect(back).toEqual([expect.stringMatching(/^Page 382: the text "Page 382" of "footer" starts at/)]);
+    expect(checkFit(pages, reported("Page 382", (d) => { d.natural.w = 400; d.start.x = d.end.x - 400; }))).toEqual([expect.stringMatching(/"footer" is 400 points wide and its place is 200\.$/)]);
   });
 
   it.each<[string, (d: DrawnText) => unknown]>([
@@ -128,7 +129,7 @@ describe("the fit of any text", () => {
     const x = rect.x + { left: 0, center: (rect.w - n.w) / 2, right: rect.w - n.w }[align];
     const y = rect.y + (rect.h + n.capitals) / 2;
     const drawn: DrawnText = { sheet: 1, x: rect.x, y: rect.y, text: "8", font: "Geist", size: 12, weight: 500, tracking: 0, start: { x, y }, end: { x: x + n.w, y }, natural: n, flow: null };
-    return { page, region: page.regions[4], ink, drawn };
+    return { page, region: page.regions[0], ink, drawn };
   };
   const sizes = fc.record({ x: fc.double({ min: 0, max: 500, noNaN: true }), y: fc.double({ min: 0, max: 700, noNaN: true }), w: fc.double({ min: 1, max: 400, noNaN: true }), capitals: fc.double({ min: 1, max: 30, noNaN: true }), up: fc.double({ min: 0, max: 5, noNaN: true }), down: fc.double({ min: 0, max: 10, noNaN: true }), align: fc.constantFrom("left" as const, "center" as const, "right" as const) });
   /** The height that a text needs: its capitals in the middle, and the part that goes further from the middle. */

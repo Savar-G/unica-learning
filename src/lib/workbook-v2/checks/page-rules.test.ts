@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
 import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
+import { planBook } from "../build/build-book";
+import carrySnapshot from "../fixtures/snapshot.json";
+import carryRequest from "../fixtures/book.json";
 
 const find = (page: PageModel, role: RegionRole, index = 0): Region => {
   const region = page.regions.filter((r) => r.role === role)[index];
@@ -26,7 +29,7 @@ it("the pages of the example book break no rule", () => {
 it("full-page checks count questions and writing areas rather than headings or empty slots", () => {
   const { pages: [full], items } = goodBook();
   expect(checkPage(full, items, true)).toEqual([]);
-  const leftTop = new Set(full.regions.filter(region => region.role === "slot").filter(region => region.rect.x === 90).slice(0, 2).map(region => region.item));
+  const leftTop = new Set(full.regions.filter(region => region.role === "slot").filter(region => region.rect.x === 112).slice(0, 2).map(region => region.item));
   const page = { ...full, regions: full.regions.filter(region => region.item === null || leftTop.has(region.item)) };
   const problems = checkPage(page, items.filter(item => leftTop.has(item.id)), true);
   expect(problems).toContain(`Page ${page.page}: the questions leave a large unused side margin.`);
@@ -42,7 +45,7 @@ it("rejects a facts page that leaves the other half unused", () => {
   ]);
 });
 
-const FACT_GRIDS = ["facts-2x10", "facts-2x10-open", "example-facts-2x7", "example-facts-2x7-open"];
+const FACT_GRIDS = ["facts-2x10", "facts-2x10-open", "facts-2x8", "facts-2x8-open", "example-facts-2x7", "example-facts-2x7-open", "example-facts-2x6", "example-facts-2x6-open"];
 
 it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (template) => {
   const { pages: [page], items } = shortFactsBook(template);
@@ -57,15 +60,15 @@ it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (te
 describe("a page that breaks a rule", () => {
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["an answer area in the spine zone", (p) => move(find(p, "answer"), -60, 0), /"answer-1" enters the spine zone/],
-    ["a scan mark in the spine zone", (p) => move(find(p, "scan-mark"), -10, 0), /"mark-tl" enters the spine zone/],
-    ["a work area in the outer margin", (p) => move(find(p, "work", 1), 1, 0), /"work-2" enters the 0.5 inch outer margin/],
-    ["a heading in the top margin", (p) => move(find(p, "heading"), 0, -1), /"heading" enters the 0.5 inch outer margin/],
+    ["a scan mark, which the approved page does not have", (p) => { p.regions.push({ id: `${p.id}/mark-tl`, role: "scan-mark", rect: { x: 112, y: 34.5, w: 13.5, h: 13.5 }, item: null, part: null, ink: [] }); }, /the page prints 1 scan marks, and the approved page has none/],
+    ["a work area in the outer margin", (p) => move(find(p, "work", 1), 29, 0), /"work-2" enters the 0.5 inch outer margin/],
+    ["a heading in the top margin", (p) => move(find(p, "heading"), 0, -5), /"heading" enters the 0.5 inch outer margin/],
     ["a QR code in the bottom margin", (p) => move(find(p, "qr"), 0, 2), /"qr" enters the 0.5 inch outer margin/],
     ["two answer areas on top of each other", (p) => { find(p, "answer", 2).rect = { ...find(p, "answer").rect }; }, /"answer-1" and "answer-3" overlap/],
     ["a heading over the instruction", (p) => move(find(p, "instruction"), 0, -10), /"heading" and "instruction" overlap/],
-    ["a QR code over a scan mark", (p) => move(find(p, "qr"), 12, 0), /"qr" and "mark-br" overlap|"mark-br" and "qr" overlap/],
+    ["a footer over the QR code", (p) => { const g = find(p, "footer"); g.rect = { ...g.rect, x: 380 }; }, /"footer" and "qr" overlap|"qr" and "footer" overlap/],
     ["two slots on top of each other", (p) => move(find(p, "slot", 2), 0, -20), /"slot-1" and "slot-3" overlap/],
-    ["a slot over the instruction", (p) => move(find(p, "slot"), 0, -20), /"slot-1" and "instruction" overlap|"instruction" and "slot-1" overlap/],
+    ["a slot over the instruction", (p) => move(find(p, "slot"), 0, -35), /"slot-1" and "instruction" overlap|"instruction" and "slot-1" overlap/],
     ["a part outside its slot", (p) => move(find(p, "label"), 0, -16), /"label-1" is not inside "slot-1"/],
     ["ink outside its rectangle", (p) => { const i = find(p, "question").ink[0]; i.rect = { ...i.rect, y: i.rect.y - 5 }; }, /ink of "question-1" is outside it/],
     ["a work area inside a reach", (p) => move(find(p, "work"), -10, 0), /"work-1" enters the reach "reach-1"/],
@@ -75,8 +78,8 @@ describe("a page that breaks a rule", () => {
     ["a reach that is too small above", (p) => { const g = find(p, "reach"); g.rect = { ...g.rect, y: g.rect.y + 1, h: g.rect.h - 1 }; }, /"reach-1" does not leave enough space above "answer-1"/],
     ["a reach that is too small below", (p) => { const g = find(p, "reach"); g.rect = { ...g.rect, h: g.rect.h - 1 }; }, /"reach-1" does not leave enough space below "answer-1"/],
     ["an answer area out of its column", (p) => { move(find(p, "answer", 2), 3, 0); move(find(p, "reach", 2), 3, 0); }, /3 answer columns/],
-    ["an answer area of another width", (p) => { const g = find(p, "answer", 2); g.rect = { ...g.rect, w: 70 }; }, /"answer-3" is 70 by 42 points and needs 72 by 42/],
-    ["an answer area that is too low", (p) => { const g = find(p, "answer"); g.rect = { ...g.rect, h: 41 }; }, /"answer-1" is 72 by 41 points and needs 72 by 42/],
+    ["an answer area of another width", (p) => { const g = find(p, "answer", 2); g.rect = { ...g.rect, w: 70 }; }, /"answer-3" is 70 by 40 points and needs 72 by 40/],
+    ["an answer area that is too low", (p) => { const g = find(p, "answer"); g.rect = { ...g.rect, h: 39 }; }, /"answer-1" is 80.21 by 39 points and needs 72 by 40/],
     ["an answer area far from its question", (p) => { move(find(p, "answer"), 0, 8); move(find(p, "reach"), 0, 8); move(find(p, "question"), 0, -14); }, /"answer-1" is not directly below its question/],
     ["an answer area with no question above it", (p) => { p.regions = p.regions.filter((g) => g.id !== find(p, "question").id); }, /question 1 has no "question" rectangle/],
     ["no work area", (p) => remove(p, "work"), /question 1 has no "work" rectangle/],
@@ -88,7 +91,7 @@ describe("a page that breaks a rule", () => {
     ["a digit over another digit", (p) => { const { ink } = find(p, "question"); ink[0].rect = { ...ink[1].rect }; }, /the text ".*" of "question-1" is over other ink/],
     ["a digit over the line", (p) => { const { ink } = find(p, "question"); ink[4].rect = { ...ink[4].rect, y: ink[3].rect.y }; }, /the text ".*" of "question-1" is over other ink/],
     ["no heading", (p) => remove(p, "heading"), /there must be one heading, not 0/],
-    ["a heading with no topic code", (p) => sayInstead(find(p, "heading"), "Multiplying 2 digits by 1 digit"), /the heading must be "3-20 · Multiplying 2 digits by 1 digit"/],
+    ["a heading with no topic code", (p) => { find(p, "heading").ink.shift(); }, /the heading must be "3-20 Multiplying 2 digits by 1 digit"/],
     ["a heading at the bottom", (p) => { const g = find(p, "heading"); g.rect = { ...g.rect, y: 668 }; }, /the heading must be above/],
     ["an empty instruction", (p) => { p.instruction = " "; sayInstead(find(p, "instruction"), " "); }, /the instruction must contain text in "instruction" at/],
     ["no instruction", (p) => remove(p, "instruction"), /there must be one instruction, not 0/],
@@ -96,12 +99,12 @@ describe("a page that breaks a rule", () => {
     ["an instruction on two lines", (p) => { const g = find(p, "instruction"); g.rect = { ...g.rect, h: 26 }; }, /the instruction must be one line/],
     ["an instruction below a question", (p) => { const g = find(p, "instruction"); g.rect = { ...g.rect, y: 670 }; }, /the instruction must be above/],
     ["no footer", (p) => remove(p, "footer"), /there must be one footer, not 0/],
-    ["a footer with no level", (p) => sayInstead(find(p, "footer"), "Page 381"), /the footer must be "Level 3 · Page 381"/],
-    ["a repeated sheet with no attempt mark", (p) => { p.attempt = 2; }, /the footer must be "Level 3 · Page 381 · #2" and it is "Level 3 · Page 381"/],
-    ["a first attempt with an attempt mark", (p) => sayInstead(find(p, "footer"), "Level 3 · Page 381 · #1"), /the footer must be "Level 3 · Page 381" and it is "Level 3 · Page 381 · #1"/],
-    ["the mark of another attempt", (p) => { p.attempt = 3; sayInstead(find(p, "footer"), "Level 3 · Page 381 · #2"); }, /the footer must be "Level 3 · Page 381 · #3"/],
+    ["a footer with the level, which the approved page does not print", (p) => sayInstead(find(p, "footer"), "Level 3 · Page 381"), /the footer must be "Page 381" and it is "Level 3 · Page 381"/],
+    ["a repeated sheet with no attempt mark", (p) => { p.attempt = 2; }, /the footer must be "Page 381 · #2" and it is "Page 381"/],
+    ["a first attempt with an attempt mark", (p) => sayInstead(find(p, "footer"), "Page 381 · #1"), /the footer must be "Page 381" and it is "Page 381 · #1"/],
+    ["the mark of another attempt", (p) => { p.attempt = 3; sayInstead(find(p, "footer"), "Page 381 · #2"); }, /the footer must be "Page 381 · #3"/],
     ["a footer at the top", (p) => { const g = find(p, "footer"); g.rect = { ...g.rect, y: 20 }; }, /the footer must be below/],
-    ["an even page number on a front", (p) => { p.page = 382; sayInstead(find(p, "footer"), "Level 3 · Page 382"); }, /a front page must have an odd number/],
+    ["an even page number on a front", (p) => { p.page = 382; sayInstead(find(p, "footer"), "Page 382"); }, /a front page must have an odd number/],
     ["no QR code", (p) => remove(p, "qr"), /there must be one qr, not 0/],
     ["a QR code in the inner corner", (p) => move(find(p, "qr"), -380, 0), /the QR code must be in the bottom right corner/],
     ["a QR code at the top", (p) => move(find(p, "qr"), 0, -600), /the QR code must be in the bottom right corner/],
@@ -109,8 +112,6 @@ describe("a page that breaks a rule", () => {
     ["a QR module in the quiet zone", (p) => { const qr = find(p, "qr"); const first = qr.ink[0]; qr.ink.push({ ...first, rect: { ...first.rect, x: qr.rect.x } }); }, /ink enters the quiet zone of "qr" at/],
     ["a QR row of another height", (p) => { const row = find(p, "qr").ink[1]; row.rect = { ...row.rect, h: row.rect.h + 0.5 }; }, /"qr" at .* must print rows of equal-sized QR modules/],
     ["a QR code with no squares", (p) => { find(p, "qr").ink = []; }, /the QR code has no squares/],
-    ["three scan marks", (p) => { p.regions = p.regions.filter((g) => g.id !== find(p, "scan-mark").id); }, /the scan marks must be mark-tl, mark-tr, mark-br, mark-bl/],
-    ["a scan mark out of its corner", (p) => move(find(p, "scan-mark", 2), -3, 0), /"mark-br" is not in its corner/],
     ["coloured ink", (p) => { const [ink] = find(p, "answer").ink; if (ink.kind === "outline") ink.color = "red"; }, /"answer-1" has ink that is not black/],
     ["a text in a role that is not in the type table", (p) => { const [ink] = find(p, "instruction").ink; if (ink.kind === "text") Object.assign(ink, { role: "caption-14" }); }, /"instruction" has the text "[^"]+" in the role "caption-14", which is not in the type table/],
     ["a template page of another size", (p) => { p.size = { w: 595, h: 842 }; }, /the paper must be 612 by 792 points/],
@@ -125,7 +126,7 @@ describe("a page that breaks a rule", () => {
 
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["content in the spine zone, which is on the right", (p) => move(find(p, "work", 1), 1, 0), /"work-2" enters the spine zone/],
-    ["content in the outer margin, which is on the left", (p) => move(find(p, "label"), -1, 0), /"label-1" enters the 0.5 inch outer margin/],
+    ["content in the outer margin, which is on the left", (p) => move(find(p, "label"), -33, 0), /"label-1" enters the 0.5 inch outer margin/],
     ["a QR code in the bottom right corner", (p) => move(find(p, "qr"), 380, 0), /the QR code must be in the bottom left corner/],
     ["an odd page number", (p) => { p.page = 383; }, /a back page must have an even number/],
   ])("on the back: %s", (_name, breakPage, problem) => {
@@ -200,10 +201,10 @@ describe("a question with blanks", () => {
     ["a number over a reach inside a line", 5, (p) => { const { ink } = named(p, "question-1"); ink[1].rect = { ...ink[1].rect, x: ink[1].rect.x + 4 }; }, /"question-1" enters the reach "reach-1"/],
     ["an answer in a blank", 7, (p) => write(named(p, "answer-1-blank-2"), "20"), /"answer-1-blank-2" must be empty/],
     ["an answer in the blank of a line", 5, (p) => write(named(p, "answer-1"), "1"), /"answer-1" must be empty/],
-    ["an answer area that is too small for its own part", 7, (_p, items) => { items[0].answer.parts[1].value = "123456"; }, /"answer-1-blank-2" is 72 by 42 points and needs 100\.8 by 42/],
+    ["an answer area that is too small for its own part", 7, (_p, items) => { items[0].answer.parts[1].value = "123456"; }, /"answer-1-blank-2" is 72 by 40 points and needs 100\.8 by 40/],
     ["a reach that is too small", 5, (p) => { const reach = named(p, "reach-1"); reach.rect = { ...reach.rect, w: reach.rect.w - 1 }; }, /"reach-1" does not leave enough space on the right of "answer-1"/],
     ["an answer area below its line", 0, (p) => { for (const name of ["answer-1", "reach-1"]) move(named(p, name), 0, 30); }, /"answer-1" is not in the line of its question/],
-    ["an answer area far after its line", 0, (p) => { const question = named(p, "question-1"); question.rect = { ...question.rect, w: question.rect.w - 6 }; question.ink = question.ink.slice(0, 3); }, /"answer-1" is not in the line of its question/],
+    ["an answer area far after its line", 0, (p) => { const question = named(p, "question-1"); question.rect = { ...question.rect, w: question.rect.w - 20 }; question.ink = question.ink.slice(0, 3); }, /"answer-1" is not in the line of its question/],
     ["an answer area before its line", 0, (p) => { const [question, answer] = [named(p, "question-1"), named(p, "answer-1")]; question.rect = { ...question.rect, x: answer.rect.x + answer.rect.w + 4, w: 10 }; question.ink = []; }, /"answer-1" is not in the line of its question/],
     ["three columns of blanks", 7, (p) => { for (const name of ["answer-1-blank-3", "reach-1-blank-3"]) move(named(p, name), 5, 0); }, /there are 3 answer columns and the limit is 2\. The extra column starts at "answer-1-blank-3" at \(/],
     ["a question that prints another sign", 0, (p) => { const ink = named(p, "question-1").ink[1]; if (ink.kind === "text") ink.text = "+"; }, /question 1 prints "5\+1=" and must print "5×1="/],
@@ -287,8 +288,8 @@ describe("a question in a bracket", () => {
   it("breaks no rule on any page of the example book of divisions, with full sides", () => {
     expect(good.pages.flatMap((p) => checkPage(p, good.items))).toEqual([]);
     const sides = (page: PageModel) => `${page.template} ${page.regions.filter((r) => r.role === "slot").length}`;
-    expect(good.pages.filter((p) => p.side === "front").map(sides)).toEqual(["facts-2x10 20", "remainders-1x10 10", "brackets-2x6 12", "brackets-1x4 4", "brackets-2x4 8", "brackets-2x3 6", "brackets-1x3 3"]);
-    expect(good.pages.filter((p) => p.side === "back").map(sides)).toEqual(["facts-2x10 20", "remainders-1x10 10", "brackets-1x4 4", "brackets-2x6 12", "brackets-2x3 6", "brackets-2x4 8", "brackets-1x3 3"]);
+    expect(good.pages.filter((p) => p.side === "front").map(sides)).toEqual(["facts-2x10 20", "remainders-1x10 10", "brackets-2x6 12", "brackets-1x4 4", "brackets-2x4 8", "brackets-2x3 6", "brackets-1x3 3", "facts-2x8 16"]);
+    expect(good.pages.filter((p) => p.side === "back").map(sides)).toEqual(["facts-2x10 20", "remainders-1x10 10", "brackets-1x4 4", "brackets-2x6 12", "brackets-2x3 6", "brackets-2x4 8", "brackets-1x3 3", "facts-2x8 16"]);
   });
 
   it("has its areas in one or two columns and in one line, and a work area with room for its lines", () => {
@@ -323,7 +324,7 @@ describe("a question in a bracket", () => {
     ["blanks that are not the parts", 7, (_p, [item]) => { item.answer.parts.reverse(); }, /question 1 has the blanks quotient, remainder and the answer parts remainder, quotient/],
     ["a face that has no remainder", 7, (_p, [item]) => { if (item.face.kind === "bracket") item.face.above.length = 1; }, /has the blanks quotient and the answer parts quotient, remainder/],
     ["a third column of areas", 7, (p) => both(p, "remainder", 6, 0), /3 answer columns/],
-    ["an area that is too narrow", 5, (p) => { const a = named(p, "answer-1"); a.rect = { ...a.rect, w: 71 }; }, /"answer-1" is 71 by 42 points and needs 72 by 42/],
+    ["an area that is too narrow", 5, (p) => { const a = named(p, "answer-1"); a.rect = { ...a.rect, w: 71 }; }, /"answer-1" is 71 by 40 points and needs 72 by 40/],
   ])("%s stops the page", (_name, number, change, problem) => expect(problemsAfter(number, change)).toMatch(problem));
 
   it("needs no work area when it is worked in the head", () => {
@@ -379,8 +380,8 @@ describe("a question of fields", () => {
     ["no area of a row", 4, (p) => { p.regions = p.regions.filter((r) => !r.id.endsWith("/answer-1-ones")); }, /question 1 has no "answer" rectangle for the part "ones"/],
     ["an area below its question", 1, (p) => both(p, "ones", 0, 60), /"answer-1-ones" is not in the line of its question/],
     ["a third column of areas", 1, (p) => both(p, "ones", -6, 0), /3 answer columns/],
-    ["an area that is too narrow", 4, (p) => { const a = named(p, "answer-1-thousands"); a.rect = { ...a.rect, w: 71 }; }, /"answer-1-thousands" is 71 by 42 points and needs 72 by 42/],
-    ["an area that is too low", 2, (p) => { const a = named(p, "answer-2-ones"); a.rect = { ...a.rect, h: 41 }; }, /"answer-2-ones" is 72 by 41 points and needs 72 by 42/],
+    ["an area that is too narrow", 4, (p) => { const a = named(p, "answer-1-thousands"); a.rect = { ...a.rect, w: 71 }; }, /"answer-1-thousands" is 71 by 40 points and needs 72 by 40/],
+    ["an area that is too low", 2, (p) => { const a = named(p, "answer-2-ones"); a.rect = { ...a.rect, h: 39 }; }, /"answer-2-ones" is 72 by 39 points and needs 72 by 40/],
     ["a reach that is too small on the left", 3, (p) => { const g = named(p, "reach-1-tens"); g.rect = { ...g.rect, x: g.rect.x + 1, w: g.rect.w - 1 }; }, /"reach-1-tens" does not leave enough space on the left of "answer-1-tens"/],
     ["a label that the fonts cannot print", 1, (p, items) => { face(items).rows[0].label = "tens✓"; textAt(p, "question-1", 1).text = "tens✓"; }, /"question-1" has the text "tens✓", which the fonts cannot print/],
     ["a label in another role", 1, (p) => { textAt(p, "question-1", 1).role = "small-body"; }, /question 1 must print "tens" at/],
@@ -444,7 +445,7 @@ describe("a bar model", () => {
     ["the prompt at the left", 3, (p, items) => { textAt(p, bars(items) + 1).align = "left"; }, /question 1 must print "Total =" at/],
     ["the prompt in the reach", 3, (p, items) => { const t = textAt(p, bars(items) + 1); t.rect = { ...t.rect, w: t.rect.w + 6 }; }, /"question-1" enters the reach "reach-1"|must print "Total =" at/],
     ["the bars in the line of the total", 3, (p, items) => { for (let i = 0; i < bars(items); i++) { const [o, t] = [inkOf(p, "outline", i), textAt(p, i)]; o.rect = { ...o.rect, y: o.rect.y + 50 }; t.rect = { ...t.rect, y: t.rect.y + 50 }; } }, /question 1 must print an outline at/],
-    ["an area that is too narrow", 3, (p) => { const a = named(p, "answer-1"); a.rect = { ...a.rect, w: 71 }; a.ink = [{ ...a.ink[0], rect: a.rect }]; }, /"answer-1" is 71 by 42 points and needs 72 by 42/],
+    ["an area that is too narrow", 3, (p) => { const a = named(p, "answer-1"); a.rect = { ...a.rect, w: 71 }; a.ink = [{ ...a.ink[0], rect: a.rect }]; }, /"answer-1" is 71 by 40 points and needs 72 by 40/],
     ["an area out of the column of the others", 3, (p) => { for (const n of ["answer-2", "reach-2"]) move(named(p, n), -6, 0); }, /there are 2 answer columns and the limit is 1\. The extra column starts at "answer-2" at \(/],
     ["a whole question shifted left into a second answer column", 3, (p) => { for (const n of ["answer-2", "reach-2", "question-2"]) move(named(p, n), -8, 0); }, /there are 2 answer columns and the limit is 1/],
     ["a work area on a bar model", 3, (p) => { const slot = named(p, "slot-1"); p.regions.push({ id: `${p.id}/work-1`, role: "work", rect: { x: slot.rect.x + 2, y: slot.rect.y + 2, w: 10, h: 10 }, item: slot.item, part: null, ink: [] }); }, /question 1 is worked in the head and must have no "work" rectangle/],
@@ -479,23 +480,23 @@ describe("a word problem", () => {
   });
 
   it.each<[string, 5 | 6, (page: PageModel, items: GoodBook["items"]) => unknown, RegExp]>([
-    ["a work area that is too low", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, h: 100 }; }, /^Page 385: "work-1" is 220 by 100 points and needs 220 by 104\.$/m],
-    ["a work area that is too narrow", 6, (p) => { const w = named(p, "work-2"); w.rect = { ...w.rect, w: 200 }; }, /^Page 386: "work-2" is 200 by 104 points and needs 220 by 104\.$/m],
+    ["a work area that is too low", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, h: 80 }; }, /^Page 385: "work-1" is 240\.9 by 80 points and needs 220 by 88\.$/m],
+    ["a work area that is too narrow", 6, (p) => { const w = named(p, "work-2"); w.rect = { ...w.rect, w: 200 }; }, /^Page 386: "work-2" is 200 by 88 points and needs 220 by 88\.$/m],
     ["no work area", 5, (p) => { p.regions = p.regions.filter((r) => !r.id.endsWith("/work-1")); }, /^Page 385: question 1 has no "work" rectangle\.$/m],
     ["a work area that starts in the text", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, y: w.rect.y - 10 }; }, /"question-1" and "work-1" overlap[^]*"work-1" is not below the text of its question/],
     ["ink of the question in its work area", 5, (p) => { const w = named(p, "work-1"); named(p, "question-1").ink.push({ kind: "fill", rect: { x: w.rect.x + 10, y: w.rect.y + 10, w: 4, h: 4 }, color: "black" }); }, /"question-1" and "work-1" overlap[^]*question 1 prints a line that its face does not have there/],
     ["ink in the work area itself", 5, (p) => { const w = named(p, "work-1"); w.ink = [{ kind: "fill", rect: { ...w.rect, w: 2, h: 2 }, color: "black" }]; }, /"work-1" must be empty/],
-    ["a work area in the reach of the answer area", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, w: 240 }; }, /"work-1" enters the reach "reach-1"/],
+    ["a work area in the reach of the answer area", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, w: 250 }; }, /"work-1" enters the reach "reach-1"/],
     ["a second column of answer areas", 6, (p) => { for (const name of ["answer-2", "reach-2"]) move(named(p, name), -30, 0); }, /there are 2 answer columns and the limit is 1/],
-    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(357\.2, 228, 218\.8 by 28\)\.$/m],
+    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(486, 219\.5, 68 by 51\)\.$/m],
     ["a unit that is not the unit of the face", 5, (p) => { unitOf(p).text = "boxes"; }, /question 1 prints ".*boxes" and must print ".*muffins"/],
     ["an empty unit", 5, (p, items) => { story(items).unit = " "; unitOf(p).text = " "; }, /^Page 385: question 1 has an empty unit\.$/m],
     ["no text", 5, (p, items) => { story(items).tokens = []; flowOf(p).tokens = []; }, /"question-1" has flow text with no token[^]*question 1 has no text/],
     ["a word that is split in its middle", 5, (p, items) => { for (const tokens of [story(items).tokens, flowOf(p).tokens]) tokens[0] = { kind: "word", pieces: ["Th", "ere"] }; }, /"question-1" has the token "There", which may not be split like that/],
     ["a text that is not the text of the face", 5, (p) => { flowOf(p).tokens[0] = wordToken("Where"); }, /question 1 prints "Where .*" and must print "There .*"[^]*question 1 must print its flow text at/],
-    ["a text in another role", 5, (p) => { flowOf(p).role = "small-body"; }, /^Page 385: question 1 must print its flow text at \(112, 84, 464 by 74\)\.$/m],
-    ["a text that is moved down", 5, (p) => { const f = flowOf(p); f.rect = { ...f.rect, y: f.rect.y + 2 }; }, /question 1 must print its flow text at \(112, 84, 464 by 74\)/],
-    ["a number that is not beside the first line", 6, (p) => move(named(p, "label-3"), 0, 4), /^Page 386: question 3: its label is at \(36, 498, 20 by 15\) and must be at \(36, 494, 20 by 15\)\.$/m],
+    ["a text in another role", 5, (p) => { flowOf(p).role = "small-body"; }, /^Page 385: question 1 must print its flow text at \(141\.6, 115\.43, 412\.4 by 91\.9\)\.$/m],
+    ["a text that is moved down", 5, (p) => { const f = flowOf(p); f.rect = { ...f.rect, y: f.rect.y + 2 }; }, /question 1 must print its flow text at \(141\.6, 115\.43, 412\.4 by 91\.9\)/],
+    ["a number that is not beside the first line", 6, (p) => move(named(p, "label-3"), 0, 4), /^Page 386: question 3: its label is at \(58, 516\.74, 29\.6 by 15\) and must be at \(58, 512\.74, 29\.6 by 15\)\.$/m],
   ])("%s stops the page", (_name, number, change, problem) => expect(problemsAfter(number, change)).toMatch(problem));
 });
 
@@ -509,27 +510,38 @@ describe("the time log", () => {
     change(changed);
     return checkPage(changed, good.items).join("\n");
   };
-  const labelOf = (page: PageModel, index: number) => {
+  /** The printed texts of the time field: "Time", ":", "to" and ":". */
+  const wordOf = (page: PageModel, index: number) => {
     const ink = log(page)!.ink.filter((i) => i.kind === "text")[index];
-    if (ink?.kind !== "text") throw new Error("no label");
+    if (ink?.kind !== "text") throw new Error("no text");
     return ink;
   };
-  const boxOf = (page: PageModel, index: number) => log(page)!.ink.filter((i) => i.kind === "outline")[index];
-  /** The time log of the first page, put on another page with the names of that page. */
+  /**
+   * The time log of the first page, put on another page with the names of that page. The heading line of that page then
+   * ends before the time field, as on the first page.
+   */
   const copyTo = (page: PageModel) => {
     const capture = first.captures[0];
     const id = `${page.id}/time-log`;
     page.captures = [{ ...structuredClone(capture), id }];
     page.regions.push({ ...structuredClone(log(first)!), id });
+    const [heading, firstHeading] = [page, first].map((p) => p.regions.find((r) => r.role === "heading")!);
+    heading.rect = { ...heading.rect, w: firstHeading.rect.w };
+    heading.ink = heading.ink.map((ink, i) => (i === 1 ? { ...ink, rect: { ...ink.rect, w: firstHeading.ink[1].rect.w } } : ink));
   };
 
-  it("is on the front page of the first sheet of a day only, with a start and a finish box", () => {
+  it("is on the front page of the first sheet of a day only, on the line of the heading, with a start and a finish field round its colons", () => {
     expect(good.pages.map((p) => p.captures.length)).toEqual([1, 0, 0, 0, 1, 0]);
-    expect(first.captures).toEqual([{ id: `${first.id}/time-log`, kind: "time-log", rect: { x: 111.5, y: 700, w: 256, h: 36 }, fields: [
-      { name: "start", rect: { x: 158.5, y: 705, w: 72, h: 26 }, reach: { x: 153.5, y: 700, w: 82, h: 36 } },
-      { name: "finish", rect: { x: 290.5, y: 705, w: 72, h: 26 }, reach: { x: 285.5, y: 700, w: 82, h: 36 } },
-    ] }]);
-    expect(log(first)?.ink.map((i) => (i.kind === "text" ? i.text : i.kind))).toEqual(["Start", "outline", "Finish", "outline"]);
+    const close = (n: number) => Math.round(n * 1000) / 1000;
+    const rounded = (rect: { x: number; y: number; w: number; h: number }) => ({ x: close(rect.x), y: close(rect.y), w: close(rect.w), h: close(rect.h) });
+    const [capture] = first.captures;
+    expect(capture).toMatchObject({ id: `${first.id}/time-log`, kind: "time-log" });
+    expect(rounded(capture.rect)).toEqual({ x: 378, y: 36, w: 176, h: 21.5 });
+    expect(capture.fields.map((f) => [f.name, rounded(f.rect), rounded(f.reach)])).toEqual([
+      ["start", { x: 403.6, y: 38, w: 56, h: 17.5 }, { x: 401.6, y: 36, w: 60, h: 21.5 }],
+      ["finish", { x: 483.9, y: 38, w: 56, h: 17.5 }, { x: 481.9, y: 36, w: 60, h: 21.5 }],
+    ]);
+    expect(log(first)?.ink.map((i) => (i.kind === "text" ? i.text : i.kind))).toEqual(["Time", ":", "to", ":", "fill"]);
     expect(log(first)).toMatchObject({ id: `${first.id}/time-log`, role: "capture", item: null, part: null });
   });
 
@@ -547,21 +559,22 @@ describe("the time log", () => {
     ["a capture of another kind", first, (p) => { (p.captures[0] as { kind: string }).kind = "score"; }, /the time log has the kind "score"/],
     ["a capture with another id", first, (p) => { p.captures[0].id = `${p.id}/times`; }, /the time log is named ".*\/times" and must be named ".*\/time-log"/],
     ["the fields in the other order", first, (p) => p.captures[0].fields.reverse(), /the time log has the fields finish, start and must have start, finish, in this order/],
-    ["one field named start,finish in the spine zone", first, (p) => { p.captures[0].fields = [{ name: "start,finish", rect: { x: 10, y: 705, w: 72, h: 26 }, reach: { x: 5, y: 700, w: 82, h: 36 } }]; }, /the time log has the fields start,finish and must have start, finish, in this order[^]*the time log has the box "start" at \(10,/],
+    ["one field named start,finish in the spine zone", first, (p) => { p.captures[0].fields = [{ name: "start,finish", rect: { x: 10, y: 705, w: 72, h: 26 }, reach: { x: 5, y: 700, w: 82, h: 36 } }]; }, /the time log has the fields start,finish and must have start, finish, in this order[^]*the time log has the field "start" at \(10,/],
     ["no finish field", first, (p) => p.captures[0].fields.pop(), /the time log has the fields start and must have start, finish/],
-    ["a box that is not where the capture says", first, (p) => { const b = boxOf(p, 0); b.rect = { ...b.rect, x: b.rect.x + 1 }; }, /the time log must print an outline in \(158\.5, 705, 72 by 26\)/],
-    ["a capture that is not where the box is", first, (p) => { const f = p.captures[0].fields[1]; f.rect = { ...f.rect, y: f.rect.y + 1 }; }, /the time log has the box "finish" at .* and it must be at \(290\.5, 705, 72 by 26\)/],
+    ["a colon that is not where its field is", first, (p) => { const c = wordOf(p, 1); c.rect = { ...c.rect, x: c.rect.x + 1 }; }, /the time log must print a text in the role "time-log" at the center in \(427\.1, 41\.63, 9 by 12\) saying ":"/],
+    ["a capture that is not where the colon is", first, (p) => { const f = p.captures[0].fields[1]; f.rect = { ...f.rect, y: f.rect.y + 1 }; }, /the time log has the field "finish" at .* and it must be at \(483\.9, 38, 56 by 17\.5\)/],
     ["a reach that is too small", first, (p) => { const f = p.captures[0].fields[0]; f.reach = { ...f.reach, w: f.reach.w - 2 }; }, /the time log has the clear space of "start" at/],
-    ["no box", first, (p) => { log(p)!.ink = log(p)!.ink.filter((i) => i.kind !== "outline"); }, /the time log must print an outline in/],
-    ["the labels in the other order", first, (p) => { const [a, b] = [labelOf(p, 0), labelOf(p, 1)]; [a.text, b.text] = [b.text, a.text]; }, /the time log prints "Finish", "Start" and must print "Start", "Finish"/],
-    ["the label rectangles swapped while keeping ink order", first, (p) => { const [a, b] = [labelOf(p, 0), labelOf(p, 1)]; [a.rect, b.rect] = [b.rect, a.rect]; }, /the time log must print a text in the role "time-log" at the right in \(111\.5, 705, 40 by 26\) saying "Start"/],
-    ["a label in another role", first, (p) => { labelOf(p, 1).role = "instruction"; }, /the time log must print a text in the role "time-log" at the right in/],
-    ["a label at the left", first, (p) => { labelOf(p, 0).align = "left"; }, /the time log must print a text in the role "time-log"/],
-    ["a mark in a box", first, (p) => { log(p)!.ink.push({ kind: "fill", rect: { x: 170, y: 712, w: 4, h: 4 }, color: "black" }); }, /the time log prints a line that it does not have there/],
-    ["a label in the clear space of a box", first, (p) => { const t = labelOf(p, 1); t.rect = { ...t.rect, x: t.rect.x - 12 }; }, /the time log must print a text in the role "time-log" at the right in \(243\.5, 705, 40 by 26\)/],
-    ["a time log that is moved up into the questions", first, (p) => { const r = log(p)!; r.rect = { ...r.rect, y: r.rect.y - 60 }; r.ink = r.ink.map((i) => ({ ...i, rect: { ...i.rect, y: i.rect.y - 60 } })); }, /the time log is at \(111\.5, 640, 256 by 36\) and must be at \(111\.5, 700, 256 by 36\)/],
-    ["a time log in the spine zone", first, (p) => move(log(p)!, -30, 0), /"time-log" enters the spine zone/],
-    ["a time log over the QR code", first, (p) => move(log(p)!, 200, 0), /"time-log" and "qr" overlap|"qr" and "time-log" overlap/],
+    ["no rule", first, (p) => { log(p)!.ink = log(p)!.ink.filter((i) => i.kind !== "fill"); }, /the time log must print a line in \(378, 55\.5, 176 by 1\)/],
+    ["a black rule", first, (p) => { log(p)!.ink = log(p)!.ink.map((i) => (i.kind === "fill" ? { ...i, color: "black" } : i)); }, /the time log prints its rule in "black", and the rule is grey/],
+    ["the words in the other order", first, (p) => { const [a, b] = [wordOf(p, 0), wordOf(p, 2)]; [a.text, b.text] = [b.text, a.text]; }, /the time log must print a text in the role "time-log" at the left in \(378, 41\.63, 23 by 12\) saying "Time"/],
+    ["the word rectangles swapped while keeping ink order", first, (p) => { const [a, b] = [wordOf(p, 0), wordOf(p, 2)]; [a.rect, b.rect] = [b.rect, a.rect]; }, /the time log must print a text in the role "time-log" at the left in \(378, 41\.63, 23 by 12\) saying "Time"/],
+    ["a word in another role", first, (p) => { wordOf(p, 2).role = "instruction"; }, /the time log must print a text in the role "time-log" at the center in/],
+    ["a word at the left", first, (p) => { wordOf(p, 2).align = "left"; }, /the time log must print a text in the role "time-log"/],
+    ["a mark in a field", first, (p) => { log(p)!.ink.push({ kind: "fill", rect: { x: 420, y: 45, w: 4, h: 4 }, color: "black" }); }, /the time log prints a line that it does not have there/],
+    ["a word in the clear space of a field", first, (p) => { const t = wordOf(p, 2); t.rect = { ...t.rect, x: t.rect.x - 12 }; }, /the time log must print a text in the role "time-log" at the center in \(468\.4, 41\.63, 12 by 12\) saying "to"/],
+    ["a time log that is moved down into the questions", first, (p) => move(log(p)!, 0, 60), /the time log is at \(378, 96, 176 by 21\.5\) and must be at \(378, 36, 176 by 21\.5\)/],
+    ["a time log in the spine zone", first, (p) => move(log(p)!, -280, 0), /"time-log" enters the spine zone/],
+    ["a time log over the QR code", first, (p) => move(log(p)!, 0, 680), /"time-log" and "qr" overlap|"qr" and "time-log" overlap/],
     ["a time log with no capture", first, (p) => { p.captures = []; }, /time-log prints a capture that the page does not have/],
     ["a capture with no rectangle", first, (p) => { p.regions = p.regions.filter((r) => r.role !== "capture"); }, /the time log has no rectangle that prints it/],
     ["a time log that belongs to a question", first, (p) => { log(p)!.item = `${p.id}/1`; }, /"time-log" must belong to no question/],
@@ -604,7 +617,7 @@ describe("what a question prints", () => {
   ];
 
   /** The frame of both sides: the rectangle, and the page. */
-  const FRAME = [0, 1].flatMap((index) => ["mark-tl", "mark-tr", "mark-br", "mark-bl", "heading", "instruction", "footer"].map((name): [string, string, PageModel] => [goodBook().pages[index].side, name, goodBook().pages[index]]));
+  const FRAME = [0, 1].flatMap((index) => ["heading", "instruction", "footer"].map((name): [string, string, PageModel] => [goodBook().pages[index].side, name, goodBook().pages[index]]));
   const MORE: typeof CHANGES = [
     ["in another role", (ink) => (ink.kind === "text" ? { ...ink, role: ink.role === "small-body" ? "body-large" : "small-body" } : null)],
     ["at another end", (ink) => (ink.kind === "text" ? { ...ink, align: ink.align === "left" ? "right" : "left" } : null)],
@@ -636,7 +649,7 @@ describe("what a question prints", () => {
     const { pages, items } = factsBook();
     const after = (dx: number) => checkPage({ ...pages[0], regions: pages[0].regions.map((r) => (r.id.endsWith("/question-1") ? { ...r, rect: { ...r.rect, x: r.rect.x + dx }, ink: r.ink.map((i) => ({ ...i, rect: { ...i.rect, x: i.rect.x + dx } })) } : r)) }, items).filter((p) => p.includes("question 1 must print"));
     expect(after(0)).toEqual([]);
-    for (const dx of [-1, -3, 2.5]) expect(after(dx).length).toBe(4);
+    for (const dx of [-1.5, -3, 2.5]) expect(after(dx).length).toBe(4);
   });
 
   it.each([...cases])("has its number beside its first line: %s", (_name, { page, item }) => {
@@ -651,12 +664,10 @@ describe("what a question prints", () => {
   });
 
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
-    ["a scan mark with no ink", (p) => { find(p, "scan-mark", 1).ink = []; }, /^Page 381: the scan mark "mark-tr" must print a line in \(562\.5, 36, 13\.5 by 2\)\.$/m],
-    ["a scan mark with one line", (p) => { find(p, "scan-mark").ink.pop(); }, /the scan mark "mark-tl" must print a line in \(90, 36, 2 by 13\.5\)/],
-    ["a scan mark that is turned", (p) => { const r = find(p, "scan-mark"); r.ink[0].rect = { ...r.ink[0].rect, y: r.rect.y + r.rect.h - 2 }; }, /the scan mark "mark-tl" prints a line that it does not have there/],
-    ["a heading in the role of the unit code", (p) => { const [ink] = find(p, "heading").ink; if (ink.kind === "text") ink.role = "unit-code"; }, /^Page 381: the heading must print a text in the role "page-title" at the left in \(111\.5, 36, 443 by 20\)\.$/m],
+    ["a title in the role of the unit code", (p) => { const [, ink] = find(p, "heading").ink; if (ink.kind === "text") ink.role = "unit-code"; }, /^Page 381: the heading must print a text in the role "page-title" at the left in \(156\.25, 35\.85, 397\.75 by 20\) saying "Multiplying 2 digits by 1 digit"\.$/m],
+    ["a unit code at the place of the title", (p) => { const [code, title] = find(p, "heading").ink; code.rect = { ...title.rect }; }, /the heading must print a text in the role "unit-code" at the left in \(112, 35\.67, 37 by 20\) saying "3-20"/],
     ["an instruction that is drawn as a flow", (p) => { const r = find(p, "instruction"); r.ink = [{ kind: "flow", rect: r.rect, role: "body-large", tokens: p.instruction.split(" ").map(wordToken) }]; }, /the instruction prints flow text that it does not have there/],
-    ["a label in another place of its slot", (p) => move(find(p, "label"), 0, 100), /^Page 381: question 1: its label is at \(90, 206, 24 by 28\) and must be at \(90, 106, 24 by 28\)\.$/m],
+    ["a label in another place of its slot", (p) => move(find(p, "label"), 0, 100), /^Page 381: question 1: its label is at \(116, 215\.44, 29\.6 by 18\) and must be at \(116, 115\.44, 29\.6 by 18\)\.$/m],
   ])("%s is a problem", (_name, change, problem) => {
     const book = goodBook();
     change(book.pages[0]);
@@ -686,10 +697,10 @@ describe("what a question prints", () => {
 });
 
 describe("the work area of a stack", () => {
-  it.each<[string, (w: Region) => unknown]>([["one point wide", (w) => { w.rect = { ...w.rect, w: 1 }; }], ["one point high", (w) => { w.rect = { ...w.rect, h: 1 }; }], ["a little too narrow", (w) => { w.rect = { ...w.rect, w: 37.9 }; }], ["a little too low", (w) => { w.rect = { ...w.rect, h: 139.9 }; }]])("may not be %s", (_name, change) => {
+  it.each<[string, (w: Region) => unknown]>([["one point wide", (w) => { w.rect = { ...w.rect, w: 1 }; }], ["one point high", (w) => { w.rect = { ...w.rect, h: 1 }; }], ["a little too narrow", (w) => { w.rect = { ...w.rect, w: 37.9 }; }], ["a little too low", (w) => { w.rect = { ...w.rect, h: 119.9 }; }]])("may not be %s", (_name, change) => {
     const book = goodBook();
     change(find(book.pages[0], "work"));
-    expect(problemsOf(book).join()).toMatch(/"work-1" is [\d.]+ by [\d.]+ points and needs 38 by 140/);
+    expect(problemsOf(book).join()).toMatch(/"work-1" is [\d.]+ by [\d.]+ points and needs 38 by 120/);
   });
 });
 
@@ -723,8 +734,9 @@ describe("the answer-box test and the worked example", () => {
     panel.rect = { ...panel.rect, ...size };
     panel.ink = panel.ink.map((i): Ink => (i.kind === "outline" ? { ...i, rect: panel.rect } : i));
   };
-  const relabel = (panel: Region, change: Partial<Extract<Ink, { kind: "text" }>>) => {
-    panel.ink = panel.ink.map((i): Ink => (i.kind === "text" ? { ...i, ...change } : i));
+  /** A change to the caption, the second ink of the box: the working below it is the question's. */
+  const recaption = (panel: Region, change: Partial<Extract<Ink, { kind: "text" }>>) => {
+    panel.ink = panel.ink.map((i, at): Ink => (at === 1 && i.kind === "text" ? { ...i, ...change } : i));
   };
 
   it("an example sheet has its panel and breaks no rule, with and without answer boxes", () => {
@@ -733,21 +745,61 @@ describe("the answer-box test and the worked example", () => {
     expect(open.pages.flatMap((p) => checkPage(p, open.items))).toEqual([]);
   });
 
-  const LABEL = /"example" at .* must print its border and the label "Solution" \(role "example-label", left, 6 points inside its top left corner\) only/;
+  const CAPTION = /"example" at .* must print first its border with round corners and the caption "Solution" \(role "example-caption", left, 16.25 points inside its left side\)/;
   it.each<[string, (panel: Region, page: PageModel) => PageModel | void, RegExp]>([
     ["is missing on an example sheet", (panel, page) => ({ ...page, regions: page.regions.filter((r) => r !== panel) }), /a page of the template "example-columns-2x3" must have one example, not 0/],
     ["stands on a sheet with no example", (_panel, page) => ({ ...page, template: "columns-2x4" }), /a page of the template "columns-2x4" must have no example, not 1/],
     ["is there twice", (panel, page) => ({ ...page, regions: [...page.regions, panel] }), /a page of the template "example-columns-2x3" must have one example, not 2/],
-    ["is 40 points high", (panel) => resize(panel, { h: 40 }), /"example" at \(90.75, 92, 484.5 by 40\) must be 484.5 by 140 points from 90.75/],
-    ["is narrower than the live width", (panel) => resize(panel, { w: 400 }), /"example" at \(90.75, 92, 400 by 140\) must be 484.5 by 140 points from 90.75/],
-    ["stands in the spine zone", (panel) => move(panel, -10, 0), /"example" at \(80.75, 92, 484.5 by 140\) must be 484.5 by 140 points from 90.75/],
-    ["stands over the first questions", (panel) => move(panel, 0, 150), /"example" at \(90.75, 242, 484.5 by 140\) must be at least 8 points above the questions/],
-    ["stands over the instruction", (panel) => move(panel, 0, -20), /"example" at \(90.75, 72, 484.5 by 140\) must be below the instruction/],
-    ["has a label in another role on the right", (panel) => relabel(panel, { role: "small-label", align: "right" }), LABEL],
-    ["has a label in the role of a caption", (panel) => relabel(panel, { role: "example-caption" }), LABEL],
-    ["has its label lower in the panel", (panel) => { const label = panel.ink[1]; relabel(panel, { rect: { ...label.rect, y: label.rect.y + 10 } }); }, LABEL],
-    ["has another label", (panel) => sayInstead(panel, "[Sol]"), LABEL],
-    ["has no border", (panel) => { panel.ink = panel.ink.slice(1); }, LABEL],
-    ["prints more than its border and label", (panel) => { panel.ink = [...panel.ink, panel.ink[1]]; }, LABEL],
+    ["is 40 points high", (panel) => resize(panel, { h: 40 }), /"example" at \(112.5, 96, 441 by 40\) must be 441 by 130 points at \(112.5, 96\)/],
+    ["is narrower than the content", (panel) => resize(panel, { w: 400 }), /"example" at \(112.5, 96, 400 by 130\) must be 441 by 130 points at \(112.5, 96\)/],
+    ["stands in the spine zone", (panel) => move(panel, -10, 0), /"example" at \(102.5, 96, 441 by 130\) must be 441 by 130 points at \(112.5, 96\)/],
+    ["stands over the first questions", (panel) => move(panel, 0, 150), /"example" at \(112.5, 246, 441 by 130\) must be at least 8 points above the questions/],
+    ["stands over the instruction", (panel) => move(panel, 0, -20), /"example" at \(112.5, 76, 441 by 130\) must be below the instruction/],
+    ["has a caption in another role on the right", (panel) => recaption(panel, { role: "small-label", align: "right" }), CAPTION],
+    ["has a caption in the role of a step label", (panel) => recaption(panel, { role: "example-label" }), CAPTION],
+    ["has its caption lower in the box", (panel) => { const caption = panel.ink[1]; recaption(panel, { rect: { ...caption.rect, y: caption.rect.y + 10 } }); }, CAPTION],
+    ["has another caption", (panel) => recaption(panel, { text: "[Sol]" }), CAPTION],
+    ["has no border", (panel) => { panel.ink = panel.ink.slice(1); }, CAPTION],
+    ["prints its caption before its border", (panel) => { panel.ink = [panel.ink[1], panel.ink[0], ...panel.ink.slice(2)]; }, CAPTION],
+    ["has square corners", (panel) => { panel.ink = panel.ink.map((i, at) => (at === 0 && i.kind === "outline" ? { ...i, radius: undefined } : i)); }, CAPTION],
+    ["has round corners of the note", (panel) => { panel.ink = panel.ink.map((i, at) => (at === 0 && i.kind === "outline" ? { ...i, radius: 4.5 } : i)); }, /"example" has a round corner, and only a note and a worked example have them/],
   ])("a worked example that %s is a problem", (_name, change, wanted) => expect(examplePage(change)).toMatch(wanted));
+});
+
+describe("the note of a side", () => {
+  // A page of six stacks with a note after its last row: the grey panel with round corners and its words.
+  const notePage = (change: (note: Region, page: PageModel) => PageModel | void = () => undefined) => {
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first." } });
+    const plan = planBook({ snapshot, book: carryRequest });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const page = plan.pages[0];
+    return checkPage(change(find(page, "note"), page) ?? page, plan.items).join("\n");
+  };
+  const repaint = (note: Region, change: Partial<Extract<Ink, { kind: "fill" }>>) => {
+    note.ink = note.ink.map((i, at): Ink => (at === 0 && i.kind === "fill" ? { ...i, ...change } : i));
+  };
+  const PANEL = /"note" at .* must print its grey panel with round corners and its words after "Note:" only/;
+
+  it("breaks no rule", () => expect(notePage()).toEqual(""));
+
+  it.each<[string, (note: Region, page: PageModel) => PageModel | void, RegExp]>([
+    ["is black", (note) => repaint(note, { color: "black" }), PANEL],
+    ["has square corners", (note) => repaint(note, { radius: undefined }), PANEL],
+    ["has the corners of a worked example", (note) => repaint(note, { radius: 2.25 }), /"note" .*has a round corner, and only a note and a worked example have them/],
+    ["has no lead", (note) => { note.ink = note.ink.map((i): Ink => (i.kind === "flow" ? { ...i, tokens: i.tokens.slice(1) } : i)); }, PANEL],
+    ["prints more than its panel and words", (note) => { note.ink = [...note.ink, { ...note.ink[0] }]; }, PANEL],
+    ["is 30 points high", (note) => { note.rect = { ...note.rect, h: 30 }; note.ink = note.ink.map((i): Ink => ({ ...i, rect: { ...i.rect, h: Math.min(i.rect.h, 30) } })); }, /"note" at .* must be 39 points high/],
+    ["stands over the QR code", (note, page) => move(note, 0, find(page, "qr").rect.y - note.rect.y), /"note" at .* must be above the QR code/],
+    ["stands in the spine zone", (note) => move(note, -100, 0), /"note" at .* must be inside the content/],
+    ["is there twice", (note, page) => ({ ...page, regions: [...page.regions, { ...note, id: "note-2" }] }), /the page has 2 notes and may have one/],
+  ])("a note that %s is a problem", (_name, change, wanted) => expect(notePage(change)).toMatch(wanted));
+
+  it("refuses a round corner on any other part of the page", () => {
+    expect(notePage((_note, page) => {
+      const answer = find(page, "answer");
+      answer.ink = answer.ink.map((i): Ink => (i.kind === "outline" ? { ...i, radius: 4.5 } : i));
+    })).toMatch(/"answer-\S+" .*has a round corner, and only a note and a worked example have them|answer.* has a round corner/);
+  });
 });

@@ -51,11 +51,23 @@ export function mathProblem({ ink, drawn }: PlacedMath): string | null {
   return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
 }
 
+/**
+ * Where the first line of a flow has its letters: at the top of its place, or for a flow with `middle` where its lines stand
+ * in the middle of the height of the place, each line as high as the rise and the fall of its text, with the leading between.
+ */
+function firstLine({ ink: { rect, role, middle }, pieces }: PlacedFlow, rise: number, fall: number): number {
+  if (!middle) return rect.y + rise;
+  const lines = new Set(pieces.map((p) => show(p.drawn.start.y))).size;
+  const used = lines * (rise + fall) + (lines - 1) * roleStyle(role).leading;
+  return rect.y + (rect.h - used) / 2 + rise;
+}
+
 /** Where a piece must stand: at the corner of the flow, after the piece before it on its line, or on the next line. */
-function stepProblem({ ink: { rect, role } }: PlacedFlow, before: PlacedPiece | null, { token, drawn }: PlacedPiece): string | null {
+function stepProblem(placed: PlacedFlow, before: PlacedPiece | null, { token, drawn }: PlacedPiece): string | null {
+  const { ink: { rect, role } } = placed;
   const { start, flow } = drawn;
   if (!flow) return "is not flow text";
-  if (!before) return near(start.x, rect.x) && near(start.y, rect.y + flow.rise) ? null : "does not start at the corner of its place";
+  if (!before) return near(start.x, rect.x) && near(start.y, firstLine(placed, flow.rise, flow.fall)) ? null : `does not start at the ${placed.ink.middle ? "left of its place, in the middle of its height" : "corner of its place"}`;
   const last = before.drawn;
   if (near(start.y, last.start.y)) {
     const [gap, wanted] = [start.x - last.end.x, before.token === token ? 0 : flow.space];
@@ -75,7 +87,8 @@ export function flowProblems(placed: PlacedFlow, named = true): string[] {
     const { start, end, natural: { w, above, below } } = drawn;
     const problems = [
       atMost(w, rect.w) ? null : `is ${show(w)} points wide${token.pieces.length > 1 ? ` in the part "${text}"` : ""} and its place is ${show(rect.w)}`,
-      lineProblem(drawn, ink),
+      // A token with a role of its own (the bold lead of a note) prints in that role.
+      lineProblem(drawn, { role: token.role ?? ink.role }),
       atMost(rect.y, start.y - above) ? null : "is above its place",
       atMost(start.y + below, bottom(rect)) ? null : "is below its place",
       atMost(rect.x, start.x) && atMost(end.x, right(rect)) ? null : "is not inside its place",

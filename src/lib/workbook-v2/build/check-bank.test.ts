@@ -30,6 +30,7 @@ import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
+import { STACK } from "../checks/face-print";
 
 const isWhole = (page: PageModel) => page.regions.some((r) => r.role === "qr");
 const pagesOf = (drawings: PageModel[][]) => drawings.flat();
@@ -150,10 +151,10 @@ describe("the texts of a row", () => {
     for (const side of ["front", "back"] as const) {
       for (const [i, place] of template.sides[side].places.entries()) {
         const right = place.question.x + place.question.w;
-        const ones = right - 12;
-        for (const [x, y] of [[ones - STACK_DIGIT_PITCH, place.question.y], [ones, place.question.y], [ones, place.question.y + 28]]) {
+        const ones = right - STACK.ones, below = place.question.y + STACK.top - STACK.bottom;
+        for (const [x, y] of [[ones - STACK_DIGIT_PITCH, place.question.y], [ones, place.question.y], [ones, below]]) {
           const digits = texts.flatMap(({ side: printed, name, ink }) =>
-            printed === side && name === `question-${i + 1}` && ink.kind === "text" && ink.rect.y === y
+            printed === side && name === `question-${i + 1}` && ink.kind === "text" && Math.abs(ink.rect.y - y) < 1e-6
             && Math.abs(ink.rect.x + ink.rect.w / 2 - x) < 1e-6 ? [ink.text] : []);
           expect(new Set(digits)).toEqual(new Set("0123456789"));
         }
@@ -187,9 +188,9 @@ describe("the texts of a row", () => {
     const renderer = fakeRenderer({ report: ({ texts }) => { for (const t of texts) if (t.text === "3") t.natural.w = 30; } });
     const limits = { tables: [3], second: { min: 0, max: 1 }, result: { min: 0, max: 9 }, order: "up" };
     const { problems } = await checkBank(rowOf("sums-1x10", "fact.add", limits), renderer, { ...FEW, seeds: 1 });
-    expect(problems.filter((p) => p.includes('the text "3"') && p.includes("30 points wide and its place is 24"))).toEqual([
-      'Sheet "column-multiplication-1", front side, row "row-0": the text "3" of "question-1" of the front side is 30 points wide and its place is 24.',
-      'Sheet "column-multiplication-1", back side, row "row-1": the text "3" of "question-1" of the back side is 30 points wide and its place is 24.',
+    expect(problems.filter((p) => p.includes('the text "3"'))).toEqual([
+      'Sheet "column-multiplication-1", front side, row "row-0": the text "3" of "question-1" of the front side is 30 points wide and its place is 21.',
+      'Sheet "column-multiplication-1", back side, row "row-1": the text "3" of "question-1" of the back side is 30 points wide and its place is 21.',
     ]);
   });
 
@@ -352,7 +353,8 @@ describe("a bank of word problems", () => {
     const flows = pagesOf(renderer.drawn.report).flatMap((p) => p.regions.flatMap((r) => r.ink)).filter((i) => i.kind === "flow");
     const text = (i: (typeof flows)[number]) => (i.kind === "flow" ? i.tokens.map((t) => t.pieces.join("")).join(" ") : "");
     const eights = flows.filter((i) => text(i) === "There are 8 boxes at the bakery. Each one holds 88 muffins. How many muffins are there in all?");
-    expect(eights.map((i) => i.rect.w)).toEqual([464 - 0.021 * 13]);
+    // The flow is the live width less the column of the number: 470 - 57.6 points.
+    expect(eights.map((i) => i.rect.w)).toEqual([412.4 - 0.021 * 13]);
     expect(new Set(flows.filter((i) => text(i).startsWith("There are ") && text(i).includes(" boxes at the bakery.")).map(text)).size).toBe(10);
   });
 
@@ -468,9 +470,9 @@ describe("a bank with a problem", () => {
   const without = (role: "question" | "label" | "answer") => (page: PageModel) => toPng(drawPage({ ...page, regions: page.regions.filter((r) => r.role !== role) }));
   it.each<[string, (page: PageModel) => Uint8Array, RegExp]>([
     ["ink outside the slot", (p) => { const canvas = drawPage(p); paint(canvas, { x: 20, y: 60, w: 3, h: 3 }, 244); return toPng(canvas); }, /it has ink outside "slot-2"\.$/],
-    ["no ink", (p) => toPng(drawPage({ ...p, regions: [] })), /"label-2" must print "2" and the image has no ink there\.$/],
+    ["no ink", (p) => toPng(drawPage({ ...p, regions: [] })), /"label-2" must print "\(2\)" and the image has no ink there\.$/],
     ["no question", without("question"), /"question-2" must print "\d" and the image has no ink there\.$/],
-    ["no number", without("label"), /"label-2" must print "2" and the image has no ink there\.$/],
+    ["no number", without("label"), /"label-2" must print "\(2\)" and the image has no ink there\.$/],
     ["no border of its answer area", without("answer"), /the image has no outline of "answer-2"\.$/],
     ["another size", (p) => toPng(drawPage({ ...p, size: { w: p.size.w + 4.8, h: p.size.h } })), /the page image is \d+ by \d+ pixels and must be \d+ by \d+\.$/],
     ["a colour", (p) => { const canvas = drawPage(p); return toColourPng(canvas, [{ x: 200, y: 200, colour: [255, 250, 250] }]); }, /the image has a colour that is not a grey/],
@@ -560,7 +562,7 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
       if (!("forms" in p)) return;
       let { x } = p.forms[0].at(-1)?.area?.reach ?? { x: 0 };
       for (const cell of p.forms[0].slice(0, -1).reverse()) {
-        const w = cell.text && cell.text.w > 30 ? 15 : cell.text?.w ?? 0;
+        const w = cell.text && cell.text.w >= 30 ? 15 : cell.text?.w ?? 0;
         x -= w;
         if (cell.text) cell.text = { ...cell.text, x, w };
       }
@@ -572,9 +574,10 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
       s.topics[0].title = "W".repeat(44);
     });
     const problems = (await checkBank(snapshot, await typst(), { seeds: 0, templates })).problems.join("\n");
-    expect(problems).toContain('Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is 19.64 points wide and its place is 15.');
-    expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", back side, row "${BACK_ROW}": Page 381: the text "${"W".repeat(58)}" of "instruction" is \\d+\\.\\d+ points wide and its place is 486\\.$`, "m"));
-    expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", front side, row "facts": Page 382: the text "3-20 · ${"W".repeat(44)}" of "heading" is \\d+\\.\\d+ points wide and its place is 443\\.$`, "m"));
+    expect(problems).toMatch(/^Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is \d+(\.\d+)? points wide and its place is 15\.$/m);
+    expect(problems).not.toMatch(/the text "5" of "question-1"/);
+    expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", back side, row "${BACK_ROW}": Page 381: the text "${"W".repeat(58)}" of "instruction" is \\d+\\.\\d+ points wide and its place is 442\\.$`, "m"));
+    expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", front side, row "facts": Page 382: the text "${"W".repeat(44)}" of "heading" is \\d+\\.\\d+ points wide and its place is 397\\.75\\.$`, "m"));
   });
 
   const nestedRoot = Array.from({ length: 4 }).reduce<Notation>((inner) => ({
@@ -630,7 +633,7 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const plan = planBook({ snapshot, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const problems = checkDrawing(plan.pages, plan.items, await (await typst()).render(plan.pages)).join("\n");
-    expect(problems).toMatch(/^Page 385: the text "extraordinarily long, thin centimetres" of "question-1" is \d+\.\d+ points wide and its place is 218\.8\.$/m);
+    expect(problems).toMatch(/^Page 385: the text "extraordinarily long, thin centimetres" of "question-1" is \d+\.\d+ points wide and its place is 160\.$/m);
   });
 
   it("ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone", async () => {
@@ -641,7 +644,7 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(readFileSync(template, "utf8")).not.toBe(source);
     const one = snapshotWith((s) => { s.sheets[0].back.rows = [{ ...s.sheets[0].front.rows[0], id: "again" }]; });
     const problems = (await checkBank(one, await quickRenderer(folder, { ...testAssets(), template }), FEW)).problems.join("\n");
-    expect(problems).toMatch(/^Sheet "column-multiplication-1", front side, row "no-carry": Page 381: the image has ink that the model does not have, at \(70, \d+\) in the spine zone\.$/m);
+    expect(problems).toMatch(/^Sheet "column-multiplication-1", front side, row "no-carry": Page 381: the image has ink that the model does not have, at \(96, \d+\) in the spine zone\.$/m);
     for (const side of ["front", "back"]) expect(problems).toContain(`${FRONT}: question 2 of the ${side} side, drawn alone: it has ink outside "slot-2".`);
   });
 });

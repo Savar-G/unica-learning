@@ -52,7 +52,7 @@ describe("the drawing file", () => {
   it("takes the font, weight, size, ink and line spacing of each text from its role, and sets none of its own", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
     const styles = [...source.matchAll(/\b(font|weight|size|fill|leading|tracking):\s*([^,)\n]+\)?)/g)].map(([, key, value]) => `${key}: ${value.trim()}`);
-    const own = styles.filter((s) => !/^(font|weight): style\.(family|weight)$|^(size|leading|tracking): points\(style\.(size|leading|tracking)\)$|^fill: luma\(style\.grey\)$/.test(s));
+    const own = styles.filter((s) => !/^(font|weight): (style|own)\.(family|weight)$|^(size|leading|tracking): points\((style|own)\.(size|leading|tracking)\)$|^fill: luma\((style|own)\.grey\)$/.test(s));
     // The style of a role comes from the tokens alone.
     expect(own.slice(0, 4)).toEqual(["weight: font.weight", "size: role.size", "leading: role.lineHeight - tokens.lineBoxEms * role.size", "tracking: role.tracking)"]);
     // What is not a text style: the font, size and weight that the report reads back, the key of the fill drawer, the
@@ -129,7 +129,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         const rows = Map.groupBy(glyphs, (ink) => ink.y);
         expect(rows.size).toBe(2);
         for (const row of rows.values()) {
-          expect(row.at(-1)!.x + row.at(-1)!.w / 2).toBeCloseTo(x + w - 12, 6);
+          // The ones stand 14.6 points left of the right side of the stack (Carry-final).
+          expect(row.at(-1)!.x + row.at(-1)!.w / 2).toBeCloseTo(x + w - 14.6, 6);
           row.forEach((digit, j) => {
             expect(digit.w).toBeCloseTo(12.6, 6);
             if (j > 0) expect(digit.x - row[j - 1].x).toBeCloseTo(17.6025, 6);
@@ -186,7 +187,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     }, PART_OF_BOOK);
     if (failed.status !== "failed") throw new Error("The book with black grey-role text built.");
     expect(failed.problems).toContainEqual(expect.stringContaining(`ink darker than the role "${role}" permits`));
-    expect(failed.problems.every((problem) => problem.includes(`ink darker than the role "${role}" permits`))).toBe(true);
+    expect(failed.problems.filter((problem) => !problem.includes(`ink darker than the role "${role}" permits`))).toEqual([]);
   });
 
   /** The example pages and their drawing, made one time for all the tests that only look at it. */
@@ -219,22 +220,23 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(images.map(qrText)).toEqual(pages.map((p) => p.qr));
     });
 
-    it("have ink on the lines of each answer area and scan mark, and none inside an answer area, a reach, a work area or the edges", async () => {
+    it("have ink on the lines of each answer area, and none inside an answer area, a reach, a work area or the edges", async () => {
       const { pages, images } = await exampleImages();
       for (const [i, page] of pages.entries()) {
         const image = images[i];
-        const spine = page.side === "front" ? { x: 0, y: 0, w: 89, h: 792 } : { x: 523, y: 0, w: 89, h: 792 };
-        const outer = page.side === "front" ? { x: 577, y: 0, w: 35, h: 792 } : { x: 0, y: 0, w: 35, h: 792 };
-        for (const edge of [spine, outer, { x: 0, y: 0, w: 612, h: 35 }, { x: 0, y: 757, w: 612, h: 35 }]) expect(darkest(image, edge)).toBe(255);
+        // Outside the live area of the approved page: x 112 to 582 on a front page and 30 to 500 on a back page, y 30 to 762.
+        const spine = page.side === "front" ? { x: 0, y: 0, w: 111, h: 792 } : { x: 501, y: 0, w: 111, h: 792 };
+        const outer = page.side === "front" ? { x: 583, y: 0, w: 29, h: 792 } : { x: 0, y: 0, w: 29, h: 792 };
+        for (const edge of [spine, outer, { x: 0, y: 0, w: 612, h: 29 }, { x: 0, y: 763, w: 612, h: 29 }]) expect(darkest(image, edge)).toBe(255);
         for (const { role, rect } of page.regions) {
           if (role === "answer") {
             expect(darkest(image, { x: rect.x - 1, y: rect.y + 10, w: 2, h: 20 })).toBeLessThan(150);
             expect(darkest(image, { x: rect.x + 10, y: rect.y + rect.h - 1, w: 40, h: 2 })).toBeLessThan(150);
             expect(darkest(image, { x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: rect.h - 4 })).toBe(255);
           }
-          if (role === "reach") expect(darkest(image, { ...rect, w: 18 })).toBe(255);
+          // The reach stands 7.5 points left of its answer area, and that strip is clear.
+          if (role === "reach") expect(darkest(image, { ...rect, w: 6 })).toBe(255);
           if (role === "work") expect(darkest(image, rect)).toBe(255);
-          if (role === "scan-mark") expect(darkest(image, rect)).toBe(0);
         }
       }
     });
@@ -341,7 +343,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         // Full example pages so ink checks on late questions of the back page (question-8) are exercised end to end.
         pages: goodPages,
         faults: [
-          ["hides the text", (s) => s.replace("else { it }", "else { hide(it) }"), /^Page 381: "heading" must print "3-20 · Multiplying 2 digits by 1 digit" and the image has no ink there\.$[^]*^Page 382: "question-8" must print/m],
+          ["hides the text", (s) => s.replace("else { it }", "else { hide(it) }"), /^Page 381: "heading" must print "3-20" and the image has no ink there\.$[^]*^Page 382: "question-8" must print/m],
           ["prints the QR code of the first page on each page", (s) => s.replace("for ink in region.ink {", 'for ink in if region.role == "qr" { model.pages.first().regions.last().ink.map(ink => { ink.rect.x += region.rect.x - model.pages.first().regions.last().rect.x; ink }) } else { region.ink } {'), /^Page 382: the QR code reads "https:\/\/unicalearning\.com\/tutor\/p\/example-front-381" and must read "https:\/\/unicalearning\.com\/tutor\/p\/example-back-382"\.$/m],
         ],
       },
@@ -353,13 +355,13 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       },
       {
         faults: [
-          ["prints white text", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: white, ink.text"), /"label-1" must print "1"/],
+          ["prints white text", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: white, ink.text"), /"label-1" must print "\(1\)"/],
           ["leaves out the QR squares", (s) => s.replace("for ink in region.ink", 'for ink in if region.role == "qr" { () } else { region.ink }'), /^Page 381: the image has no QR code that can be read in its box\.$[^]*^Page 382: the image has no QR code/m],
         ],
       },
       {
         faults: [
-          ["leaves out all filled squares", (s) => s.replace("fill: colors.at(ink.color), stroke: none", "fill: none, stroke: none"), /the image has no ink for a part of "mark-tl"/],
+          ["leaves out all filled squares", (s) => s.replace("fill: colors.at(ink.color), stroke: none", "fill: none, stroke: none"), /the image has no ink for a part of "question-1"/],
           ["leaves out the outlines", (s) => s.replace("points(ink.width) + colors.at(ink.color)", "none"), /the image has no ink for a part of "answer-1"/],
         ],
       },
@@ -375,8 +377,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     const [page] = goodPages();
     const characters = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter((c) => isPrintable(c) && c !== " ");
     const all = FONT_ROLES.map((role, f): PageModel => {
-      const ink = characters.map((c, i): Ink => ({ kind: "text", rect: { x: 100 + (i % 12) * 30, y: 100 + Math.floor(i / 12) * 28, w: 24, h: 24 }, role, text: c, align: "center" }));
-      return { ...page, page: f + 1, regions: page.regions.filter((r) => r.role === "heading" || r.role === "qr").map((r) => (r.role === "heading" ? { ...r, rect: { x: 90, y: 100, w: 486, h: 560 }, ink } : r)) };
+      const ink = characters.map((c, i): Ink => ({ kind: "text", rect: { x: 122 + (i % 12) * 30, y: 100 + Math.floor(i / 12) * 28, w: 24, h: 24 }, role, text: c, align: "center" }));
+      return { ...page, page: f + 1, regions: page.regions.filter((r) => r.role === "heading" || r.role === "qr").map((r) => (r.role === "heading" ? { ...r, rect: { x: 112, y: 100, w: 464, h: 560 }, ink } : r)) };
     });
     const out = await (await usualRenderer()).render(all);
     expect(checkTexts(all, out.texts)).toEqual([]);
@@ -480,7 +482,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
 
     it("in a flow that fits passes the checks of the image and the PDF", async () => {
       const [page] = goodPages();
-      const ink = flow([...words("Mia has twenty-one hand-woven mats."), mathToken("21 - 5 = 16")], { x: 100, y: 300, w: 110, h: 100 });
+      const ink = flow([...words("Mia has twenty-one hand-woven mats."), mathToken("21 - 5 = 16")], { x: 130, y: 300, w: 110, h: 100 });
       const pages = [{ ...page, regions: [...page.regions.filter((r) => r.role === "qr"), { id: `${page.id}/question-1`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] } satisfies Region] }];
       const out = await renderDrawing(assets(), pages);
       const inline = out.texts.find((run) => run.text === "21 - 5 = 16");
@@ -497,8 +499,8 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       ["uses a parenthesized weight", (s) => s.replace("weight: style.weight", "weight: (400)"), /of "heading" is geist of the size 14\.5 and the weight 400/],
       ["uses a parenthesized size and weight", (s) => s.replace("size: points(style.size), weight: style.weight", "size: (17pt), weight: (450)"), /of "heading" is geist of the size 17 and the weight/],
       ["draws in another family", (s) => s.replace("font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text", 'font: "Geist", size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text'), /"2" of "question-1" is geist of the size 21 and the weight 400, and its role "column-maths" is Geist Mono of 21 and 400/],
-      ["makes each text narrower", (s) => s.replace(TEXT, `scale(x: 90%, ${TEXT})`), /"3-20 · .* was not drawn at its place/],
-      ["leaves room between the letters", (s) => s.replace("tracking: points(style.tracking)", "tracking: 1em"), /of "heading" is \d+\.?\d* points wide and its place is 300/],
+      ["makes each text narrower", (s) => s.replace(TEXT, `scale(x: 90%, ${TEXT})`), /"Multiplying 2 digits by 1 digit" of .* was not drawn at its place/],
+      ["leaves room between the letters", (s) => s.replace("tracking: points(style.tracking)", "tracking: 1em"), /of "heading" is \d+\.?\d* points wide and its place is 255\.75/],
     ])("a drawing file that %s stops", async (_name, change, problem) => {
       const pages = smallPages().slice(0, 1);
       const out = await reportDrawing(template("fit.typ", change), pages);
@@ -506,11 +508,11 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     });
 
     it.each<[string, (s: string) => string, RegExp, RegExp]>([
-      ["moves what it prints, and not what it reports", (s) => s.replace("else { it }", "else { box(move(dx: 6 * 1pt, it)) }"), /^$/, /^Page 381: the PDF draws the text "3-20 · /],
+      ["moves what it prints, and not what it reports", (s) => s.replace("else { it }", "else { box(move(dx: 6 * 1pt, it)) }"), /^$/, /^Page 381: the PDF draws the text "3-20" at \(118, 51\)/],
       ["cuts what it prints", (s) => s.replace("height: points(rect.h), body)", "height: points(rect.h), clip: not reports, body)"), /^$/, /^The PDF has the drawing command "W/],
       ["prints a dark red in place of black", (s) => s.replace("(black: black)", '(black: rgb("#300000"))'), /the image has a colour that is not a grey/, /^The PDF has a colour that is not a grey\.$/],
       ["prints a dark grey in place of black", (s) => s.replace("(black: black)", '(black: luma(40))'), /the image has the grey 40, which the model does not use/, /in the grey 0\.1\d*, and it must be black/],
-      ["prints a text in another grey than its role", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: luma(style.grey + 30), ink.text"), /^$/, /^Page 381: the PDF draws the text "3-20 · [^"]*" in the grey 0\.16\d*, and its role "page-title" has 0\.05/],
+      ["prints a text in another grey than its role", (s) => s.replace("fill: luma(style.grey), ink.text", "fill: luma(style.grey + 30), ink.text"), /^$/, /^Page 381: the PDF draws the text "3-20" in the grey 0\.16\d*, and its role "unit-code" has 0\.05/],
       ["prints a square in each answer area", (s) => s.replace("if reports { report(region.id) }", 'if reports { report(region.id) }\n      if region.role == "answer" { place(center + horizon, rect(width: 1pt, height: 1pt, fill: luma(240))) }'), /the image has ink that the model does not have, at .* in "answer-1"/, /^Page 381: the PDF draws a fill .* and the model has an outline/],
     ])("a drawing file that %s stops", async (_name, change, imageProblem, pdfProblem) => {
       const pages = smallPages().slice(0, 1);

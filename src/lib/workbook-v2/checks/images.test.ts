@@ -102,7 +102,7 @@ describe("the QR code of a page image", () => {
     ["has no ink", changed((c) => paint(c, qr.rect, 255)), NONE],
     ["is covered", changed((c) => paint(c, { ...qr.rect, h: 30 })), NONE],
     ["is in another place only", changed((c) => { paint(c, qr.rect, 255); paintQr(c, front.qr, 300, 660, 57.6); }), NONE],
-    ["is the QR code of another page", pagePng({ ...front, regions: front.regions.map((r) => (r.role === "qr" ? { ...r, ink: part({ ...back, regions: back.regions }, "qr").ink.map((i) => ({ ...i, rect: { ...i.rect, x: i.rect.x + 496.9 - 57.5 } })) } : r)) }), 'Page 381: the QR code reads "https://unicalearning.com/tutor/p/example-back-382" and must read "https://unicalearning.com/tutor/p/example-front-381".'],
+    ["is the QR code of another page", pagePng({ ...front, regions: front.regions.map((r) => (r.role === "qr" ? { ...r, ink: part({ ...back, regions: back.regions }, "qr").ink.map((i) => ({ ...i, rect: { ...i.rect, x: i.rect.x + 505.2 - 49.2 } })) } : r)) }), 'Page 381: the QR code reads "https://unicalearning.com/tutor/p/example-back-382" and must read "https://unicalearning.com/tutor/p/example-front-381".'],
     ["has another text", changed((c) => paintQr(c, "other", qr.rect.x, qr.rect.y, 57.6)), 'Page 381: the QR code reads "other" and must read "https://unicalearning.com/tutor/p/example-front-381".'],
     ["does not fill its box", changed((c) => { paint(c, qr.rect, 255); paintQr(c, front.qr, qr.rect.x + 1, qr.rect.y + 1, 50); }), "Page 381: the QR code does not fill its box."],
   ])("%s: the book stops", (_name, image, problem) => {
@@ -184,21 +184,19 @@ describe("ink that the model has and the image does not", () => {
     return changed((c) => region.ink.forEach((i) => { paint(c, { x: i.rect.x - 1, y: i.rect.y - 1, w: i.rect.w + 2, h: i.rect.h + 2 }, 255); }));
   };
   it.each<[string, Uint8Array, RegExp]>([
-    ["the heading", without("heading", 0), /^Page 381: "heading" must print "3-20 · Multiplying 2 digits by 1 digit" and the image has no ink there\.$/m],
+    ["the heading", without("heading", 0), /^Page 381: "heading" must print "3-20" and the image has no ink there\.$/m],
     ["the instruction", without("instruction", 0), /^Page 381: "instruction" must print "Multiply\. Start with the ones\." and the image has no ink there\.$/m],
-    ["the footer", without("footer", 0), /"footer" must print "Level 3 · Page 381"/],
-    ["the number of a question", without("label", 2), /"label-3" must print "3"/],
+    ["the footer", without("footer", 0), /"footer" must print "Page 381"/],
+    ["the number of a question", without("label", 2), /"label-3" must print "\(3\)"/],
     ["one digit of a question", changed((c) => paint(c, part(front, "question").ink[3].rect, 255)), /"question-1" must print "\d" and the image has no ink there/],
     ["the sign of a question", changed((c) => paint(c, part(front, "question").ink[2].rect, 255)), /"question-1" must print "×"/],
     ["a line of a question", changed((c) => paint(c, { ...part(front, "question").ink[4].rect, h: 2 }, 255)), /^Page 381: the image has no ink for a part of "question-1"\.$/m],
-    ["a scan mark", without("scan-mark", 1), /the image has no ink for a part of "mark-tr"/],
-    ...part(front, "scan-mark").ink.map((ink, arm): [string, Uint8Array, RegExp] => [`arm ${arm + 1} of a scan mark, past the corner that the arms share`, changed((c) => paint(c, { ...ink.rect, x: ink.rect.w > 3 ? ink.rect.x + 2.5 : ink.rect.x, y: ink.rect.h > 3 ? ink.rect.y + 2.5 : ink.rect.y }, 255)), /the image has no ink for a part of "mark-tl"/]),
     ["half of a line of a question", changed((c) => { const { rect } = part(front, "question").ink[4]; paint(c, { x: rect.x, y: rect.y - 1, w: rect.w / 2, h: rect.h + 2 }, 255); }), /the image has no ink for a part of "question-1"/],
     ["a piece of one side of an answer area", changed((c) => { const { rect } = part(front, "answer"); paint(c, { x: rect.x + rect.w / 2, y: rect.y - 1, w: 6, h: 2 }, 255); }), /the image has no ink for a part of "answer-1"/],
     ["one side of an answer area", changed((c) => paint(c, { x: part(front, "answer").rect.x - 1, y: part(front, "answer").rect.y + 2, w: 2, h: 38 }, 255)), /the image has no ink for a part of "answer-1"/],
     ["one square of the QR code", changed((c) => paint(c, qr.ink[20].rect, 255)), /the image has no ink for a part of "qr"/],
-    ["a grey that is not light in place of the grey of a text", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === TEXT_INKS["#0C0C0E"]) c.grey[i] = 72; }), /the image has the grey 72, which the model does not use, at \(111, 42\)/],
-    ["a grey line in place of a black one", changed((c) => { const { rect } = part(front, "answer"); paint(c, { x: rect.x - 0.375, y: rect.y + 2, w: 0.75, h: 38 }, 100); }), /the image has no ink for a part of "answer-1"/],
+    ["a grey that is not light in place of the grey of a text", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === TEXT_INKS["#0C0C0E"]) c.grey[i] = 72; }), /the image has the grey 72, which the model does not use, at \(112, 42\)/],
+    ["a grey line in place of a black one", changed((c) => { const { rect } = part(front, "answer"); paint(c, { x: rect.x - PRINT_RULES.answer.outline / 2, y: rect.y + 2, w: PRINT_RULES.answer.outline, h: rect.h - 4 }, 100); }), /the image has no ink for a part of "answer-1"/],
     ["a fill that is nearly black", changed((c) => paint(c, part(front, "question").ink[4].rect, 1)), /the image has no ink for a part of "question-1"/],
     ["light grey in place of the grey of a text", changed((c) => { const { rect } = part(front, "heading"); for (let i = 0; i < c.grey.length; i++) if (i / c.width < ((rect.y + rect.h) * 150) / 72 && i / c.width > (rect.y * 150) / 72 && c.grey[i] === TEXT_INKS["#0C0C0E"]) c.grey[i] = 200; }), /"heading" must print/],
   ])("%s stops the book", (_name, image, problem) => {

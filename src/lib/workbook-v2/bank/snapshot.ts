@@ -18,7 +18,12 @@ import { readTestRows, type TestRow } from "./test-rows";
 export const SNAPSHOT_FORMAT = 1;
 
 export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
-export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored" }
+/**
+ * A note of a side: its words, printed after the bold "Note:" in a grey panel, after the row of questions `afterRow` (a
+ * number from 1), or after the last row when it has none. A side with no note prints no panel.
+ */
+export interface SnapshotNote { text: string; afterRow?: number }
+export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -144,8 +149,9 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note"]);
   if (!fields) return null;
+  const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
   if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
   const instruction = r.text(place, fields, "instruction", PRINT_RULES.maxInstructionCharacters);
@@ -154,7 +160,18 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template) checkFit(r, place, side, template, rows, stories);
-  return instruction !== null && template ? { instruction, template, rows, ...(rowOrder && { rowOrder }) } : null;
+  return instruction !== null && template && note !== null ? { instruction, template, rows, ...(rowOrder && { rowOrder }), ...(note && { note }) } : null;
+}
+
+/** The longest note: two lines of the note role across the narrowest panel. */
+export const MAX_NOTE_CHARACTERS = 120;
+
+function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | null {
+  const fields = r.object(place, raw, ["text"], ["afterRow"]);
+  if (!fields) return null;
+  const text = r.text(place, fields, "text", MAX_NOTE_CHARACTERS);
+  const afterRow = Object.hasOwn(fields, "afterRow") ? r.count(place, fields, "afterRow") : undefined;
+  return text === null || afterRow === null ? null : { text, ...(afterRow !== undefined && { afterRow }) };
 }
 
 type ReadSheet = Omit<SnapshotSheet, "topic">;

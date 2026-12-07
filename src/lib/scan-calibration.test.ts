@@ -12,6 +12,7 @@ import {
   cropInPhoto,
   cropPlan,
   perspectiveTransform,
+  photoPoint,
   straightenedPage,
   warpBox,
   type Calibration,
@@ -22,6 +23,8 @@ import {
 import { normalizeScanPhoto } from "@/lib/scan-photo-image";
 import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, photoJpeg, photographed, rasterSharp, readDigit, rotatedCorners, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, printContractForPhoto, type Box, type PagePrintContract, type PhotoContract, type Point } from "@/lib/workbook-print-contract";
+import { scanLayoutPixels } from "@/lib/workbook-print-layout";
+import { SCAN_LAYOUTS, TIME_FIELD } from "@/lib/workbook-v2/contract";
 
 // Scan calibration through its public functions, on synthetic pages. Each answer is a seven-segment digit "written" in
 // its box (scan-synthetic.ts), and each crop must read back as its own digit. Adjacent boxes hold other digits, so a map that is off reads
@@ -669,4 +672,119 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     expect(result.calibration.placedBy).toBe("qr");
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
   }, 60_000);
+});
+
+describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
+  // The engine prints layout 3 from s29: no corner marks, only the QR code and the printed ink place the page. The contract's
+  // points are the corners of the layout's content box. The bar is the one of the marked pages above: every crop reads its
+  // own digit, and each stored point lands within 6 pixels of where the photo put it.
+  const SIZE = { width: 1500, height: 1900 };
+  const layout = { version: 3, side: "front" } as const;
+  const { qr, marks } = scanLayoutPixels(layout, { width: W, height: H });
+  const { content: c, paper } = SCAN_LAYOUTS[3].front;
+  const px = (n: number) => n * W / paper.w;
+  const box = { x: px(c.x), y: px(c.y), width: px(c.w), height: px(c.h) };
+  const corners = { tl: { x: box.x, y: box.y }, tr: { x: box.x + box.width, y: box.y }, br: { x: box.x + box.width, y: box.y + box.height }, bl: { x: box.x, y: box.y + box.height } };
+  const v3: PagePrintContract = {
+    ...contract, layout, captures: [],
+    coordinates: { ...contract.coordinates, cssPage: { width: paper.w, height: paper.h }, scale: { x: W / paper.w, y: H / paper.h }, content: box },
+    marks: { anchor: "outer-corner", order: [...SCAN_MARKS], points: corners },
+  };
+  const ready: PhotoContract = { status: "available", revision: REVISION, contract: v3 };
+  // Four columns of three answers inside the content edges, 14 pixels apart, as tight as the marked page's.
+  const boxes = Array.from({ length: 12 }, (_, i) => ({
+    box: { x: box.x + 20 + (i % 4) * 238, y: 760 + Math.floor(i / 4) * 214, width: 224, height: 200 }, digit: (i * 7 + 3) % 10,
+  }));
+  /**
+   * The parts of an approved front page where layout 3 prints them: the unit code and the title on the heading line, the
+   * Time field with its grey rule at the top right, lines of words, "Page 3" at the bottom left, the code and the boxes.
+   */
+  const v3Page = (written: boolean) => {
+    const r = page();
+    let s = 11;
+    const next = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+    const at = (x: number, y: number, w: number, h: number) => ({ x: px(x), y: px(y), width: px(w), height: px(h) });
+    const [left, right] = [box.x + 10, box.x + box.width - 10];
+    // "3-20" in a heavy face, then the title in words of uneven length, on one baseline.
+    [3, -1, 2, 0].forEach((digit, i) => {
+      const cell = at(112 + i * 9.25, 38, 8.5, 12);
+      if (digit < 0) fill(r, cell.x + 2, cell.y + cell.height / 2 - 2, cell.width - 4, 4);
+      else drawDigit(r, cell, digit, 15);
+    });
+    for (let x = px(156.25); x < px(360);) { const word = 24 + next() * 60; fill(r, x, px(40), Math.min(word, px(360) - x), px(11)); x += word + 12; }
+    const { texts, rule } = TIME_FIELD;
+    for (const t of texts) { const b = at(t.rect.x, t.rect.y + 2, t.rect.w, t.rect.h - 4); fill(r, b.x + 1, b.y, Math.max(3, b.width - 2), b.height, 40); }
+    const line = at(rule.x, rule.y, rule.w, rule.h);
+    fill(r, line.x, line.y, line.width, line.height, 82);
+    for (let line = 0; line < 12; line++) {
+      for (let x = left + next() * 30; x < right - 40;) {
+        const word = 30 + next() * 90;
+        fill(r, x, 150 + line * 46 + next() * 2, Math.min(word, right - x), 10 + next() * 6);
+        x += word + 18 + next() * 20;
+      }
+    }
+    // "Page 3" at the inner bottom.
+    [16, 12, 12, 12, 0, 12].forEach((w, i) => { if (w) fill(r, px(112) + i * 15, px(731), w, px(8), 60); });
+    drawQr(r, qr, LINK);
+    for (const a of boxes) {
+      drawBoxOutline(r, a.box);
+      if (written) drawDigit(r, a.box, a.digit);
+    }
+    return r;
+  };
+  let printedV3: Raster, writtenV3: Raster;
+  beforeAll(() => { printedV3 = v3Page(false); writtenV3 = v3Page(true); });
+  const read = (photo: Raster, cal: Calibration) => boxes.map(({ box: b }) => readDigit(cropBox(photo, cal, v3, b), cropCut(b), b));
+  const want = boxes.map((a) => a.digit);
+
+  it("has no marks to find, and its code stands where the layout prints it", () => {
+    expect(marks).toEqual([]);
+    expect(v3.layout).toEqual(layout);
+  });
+
+  it.each([
+    { name: "straight on", size: SIZE, corners: square(SIZE, 60), turns: 0 },
+    { name: "a page 600 px wide, off centre", size: SIZE, corners: square(SIZE, 450, { x: 620, y: 880 }), turns: 0 },
+    { name: "twice the pixels", size: { width: 2800, height: 2800 }, corners: square({ width: 2800, height: 2800 }, 80), turns: 0 },
+    { name: "rotated 8 degrees", size: SIZE, corners: rotated(square(SIZE, 170), 8, { x: 750, y: 950 }), turns: 0 },
+    { name: "rotated -20 degrees", size: SIZE, corners: rotated(square(SIZE, 300), -20, { x: 750, y: 950 }), turns: 0 },
+    { name: "tilted away at the top", size: SIZE, corners: [{ x: 300, y: 120 }, { x: 1200, y: 120 }, { x: 1400, y: 1780 }, { x: 100, y: 1780 }], turns: 0 },
+    { name: "tilted to the side", size: SIZE, corners: [{ x: 120, y: 90 }, { x: 1300, y: 260 }, { x: 1300, y: 1640 }, { x: 120, y: 1810 }], turns: 0 },
+    { name: "rotated and tilted", size: SIZE, corners: [{ x: 300, y: 80 }, { x: 1380, y: 240 }, { x: 1180, y: 1800 }, { x: 60, y: 1560 }], turns: 0 },
+    { name: "upside down", size: SIZE, corners: rotated(square(SIZE, 60), 180, { x: 750, y: 950 }), turns: 2 },
+  ])("every crop holds its own written answer with no marks: $name", async ({ size, corners: placed, turns }) => {
+    // Disproved if the code and printed anchors cannot place the page, a crop reads another box's digit or none, or any
+    // answer-box corner lands more than 4 px from where the photo shows it (the founders' bar for layout 3).
+    const photo = await stored(photographed(writtenV3, size, placed, { shade: 0.3 }));
+    const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
+    if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
+    expect(result.calibration).toMatchObject({ placedBy: "qr", quarterTurns: turns });
+    expect(result.calibration.hiddenMarks ?? []).toEqual([]);
+    expect(read(photo, result.calibration)).toEqual(want);
+    const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], placed)!;
+    const scale = size.width / SIZE.width;
+    const errors = boxes.flatMap(({ box: b }) => [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x, y: b.y + b.height }, { x: b.x + b.width, y: b.y + b.height }].map((p) => {
+      const truth = applyTransform(t, p), found = photoPoint(result.calibration, { width: W, height: H }, p);
+      return Math.hypot(found.x - truth.x, found.y - truth.y) / scale;
+    }));
+    expect(Math.max(...errors)).toBeLessThanOrEqual(4);
+  }, 40_000);
+
+  it("refuses for a retake, never marks, when the page is too small to read its code or confirm its anchors", async () => {
+    // Disproved if a page 500 px wide is calibrated: its code is not read and no placement can be confirmed.
+    const photo = await stored(photographed(writtenV3, SIZE, square(SIZE, 500, { x: 620, y: 880 }), { shade: 0.3 }));
+    const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
+    expect(result).toMatchObject({ status: "refused", reason: "retake" });
+  }, 40_000);
+
+  it("a control: the printed page with no answers reads no digit, and another page's code is refused", async () => {
+    const photo = await stored(photographed(printedV3, SIZE, square(SIZE, 60)));
+    const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK });
+    if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
+    expect(read(photo, result.calibration).filter((d) => d !== null)).toEqual([]);
+    const other = v3Page(true);
+    drawQr(other, qr, "https://unicalearning.com/tutor/p/test-page-token-0002");
+    const wrong = await stored(photographed(other, SIZE, square(SIZE, 60)));
+    expect(calibratePhoto({ photo: wrong, printed: printedV3, contract: ready, pageLink: LINK }).status).not.toBe("calibrated");
+  }, 40_000);
 });

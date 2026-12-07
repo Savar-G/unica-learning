@@ -33,7 +33,17 @@ export interface Stray { place: string; slot: string; x: number; y: number }
 /** The last part of the id of a rectangle: its name on its page, such as "answer-3". */
 export const tailOf = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 
-export const inkRects = (ink: Ink): Rect[] => (ink.kind === "outline" ? outlineLines(ink.rect, ink.width) : [ink.rect]);
+/** The rectangles that an ink covers. A round corner of an outline curves inside the lines of its sides: a square of the radius at each corner holds it. */
+export const inkRects = (ink: Ink): Rect[] => {
+  if (ink.kind !== "outline") return [ink.rect];
+  const lines = outlineLines(ink.rect, ink.width);
+  const r = ink.radius ?? 0;
+  if (r <= 0) return lines;
+  const { x, y, w, h } = ink.rect;
+  const side = r + ink.width;
+  const corners = [[x, y], [x + w - r, y], [x, y + h - r], [x + w - r, y + h - r]].map(([cx, cy]) => ({ x: cx - ink.width / 2, y: cy - ink.width / 2, w: side, h: side }));
+  return [...lines, ...corners];
+};
 
 interface Zone { name: string; slot: string; rect: Rect; region: Region | null }
 
@@ -46,7 +56,7 @@ function zonesOf(page: PageModel): Zone[] {
   const front = page.side === "front";
   const edge = (name: string, slot: string, rect: Rect): Zone => ({ name, slot, rect, region: null });
   const own = ZONE_ROLES.flatMap((role) => page.regions.filter((r) => r.role === role));
-  // A child writes a time in each box of a capture: the box and its reach are blank but for the border of the box.
+  // A child writes a time in each field of a capture: the field and its reach are blank but for the colon it stands round.
   const captured = page.captures.flatMap((capture) => capture.fields.flatMap(({ name, rect, reach }): Zone[] => [
     { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null },
     { name: `the reach of the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect: reach, region: null },
@@ -128,9 +138,10 @@ export function strayInk(page: PageModel, image: PageImage): Stray[] {
   clearInk(page.regions.flatMap((r) => r.ink));
   const zones = zonesOf(page);
   for (const { rect } of zones) left.restore(inner(rect));
-  // A zone holds only its own print: the border of an answer area or of the box of a capture, and the squares of a QR code.
+  // A zone holds only its own print: the border of an answer area, the squares of a QR code, and the colon that a field of
+  // the time field stands round.
   for (const region of page.regions) if (region.role === "answer" || region.role === "qr") clearInk(region.role === "qr" ? region.ink : region.ink.filter((i) => i.kind === "outline"));
-  clearInk(page.captures.flatMap((capture) => capture.fields.map(({ rect }): Ink => ({ kind: "outline", rect, color: "black", width: PRINT_RULES.timeLog.box.outline }))));
+  clearInk(page.regions.filter((r) => r.role === "capture").flatMap((r) => r.ink));
 
   const places: Zone[] = [
     ...zones,

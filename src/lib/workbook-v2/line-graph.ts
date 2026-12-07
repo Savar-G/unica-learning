@@ -25,8 +25,11 @@ export interface LineGraph {
 export const LINE_GRAPH_TEMPLATE = "line-graphs-1x3";
 export const DRAWING_REGION = "drawing";
 export const GRAPH_GREY = 184;
+/** The grey of the rule under the time field (#52525B) and of the panel of a note (#F4F4F5), as the approved sheets print them. */
+export const RULE_GREY = 83;
+export const NOTE_GREY = 244;
 /** The grey of each ink colour of the model, from 0 (black) to 255 (paper). */
-export const INK_GREYS: Readonly<Record<string, number>> = { black: 0, "graph-grey": GRAPH_GREY };
+export const INK_GREYS: Readonly<Record<string, number>> = { black: 0, "graph-grey": GRAPH_GREY, "rule-grey": RULE_GREY, "note-grey": NOTE_GREY };
 export const GRAPH_SHAPES = new Set(["line.point-slope", "line.intercept", "graph.line-slope", "line.equation", "line.intersections", "graph.line-grid"]);
 
 function points(x: number, y: number, slope: number, run = 1): GridPoint[] {

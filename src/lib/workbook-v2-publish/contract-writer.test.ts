@@ -16,7 +16,7 @@ import { blankPage, drawGridLabel, drawGridStroke, fillBox, greyRaster, pagePng 
 import { printContractProblem, printContractForPhoto, printedRevision, regionsProblem, storedPrintContract, storedScanPrintContract, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
 import { buildBook, wholeBook, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
-import { PAPER, type Rect } from "@/lib/workbook-v2/contract";
+import { PAPER, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, type Rect } from "@/lib/workbook-v2/contract";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { wordExpression } from "@/lib/workbook-v2/shapes/word-expression";
@@ -65,16 +65,19 @@ describe("the contract writer", () => {
     expect(pkg.item?.format).toBe("tick-and-number");
     expect(checkQuestionPackage(pkg).status).toBe("not-checked");
   });
-  it("writes a print contract for each page that the scan code reads, with the marks at their outer corners in image pixels", () => {
+  it("writes a print contract for each page that the scan code reads, with the corners of the scan content box in image pixels", () => {
     const { payload } = writeBook(built, allocation);
     expect(payload.pages.map((p) => [p.number, p.dayLabel, p.printContract.day, p.printContract.pageOfDay])).toEqual([
       [1, "Day 1", 1, 1], [2, "Day 1", 1, 2], [3, "Day 1", 1, 3], [4, "Day 1", 1, 4], [5, "Day 2", 2, 1], [6, "Day 2", 2, 2], [7, "Day 2", 2, 3], [8, "Day 2", 2, 4],
     ]);
     for (const p of payload.pages) expect(printContractProblem(p.printContract, { workbookId: WORKBOOK, page: p.number, image: p.image })).toBeNull();
     const { points } = payload.pages[0].printContract.marks;
-    // The marks of every template: 90 points from the spine on the left of a front page, 36 from the other edges, 13.5 wide.
-    expect(points.tl).toEqual({ x: 90 * SCALE, y: 36 * SCALE });
-    expect(points.br).toEqual({ x: (562.5 + 13.5) * SCALE, y: (742.5 + 13.5) * SCALE });
+    // Layout 3 prints no marks: the points are the corners of its content box, which holds the content and the QR code.
+    const { content } = SCAN_LAYOUTS[SCAN_LAYOUT_VERSION].front;
+    const milli = (n: number) => Math.round(n * SCALE * 1000) / 1000;
+    expect(SCAN_LAYOUT_VERSION).toBe(3);
+    expect(points.tl).toEqual({ x: milli(content.x), y: milli(content.y) });
+    expect(points.br).toEqual({ x: milli(content.x + content.w), y: milli(content.y + content.h) });
     expect(payload.pages[0].image).toEqual({ path: `${PARENT}/${WORKBOOK}/${payload.pages[0].printContract.fingerprints.image}.png`, width: 1275, height: 1650 });
     expect(payload.pages.map((p) => p.qrToken)).toEqual(tokens);
   });
@@ -457,22 +460,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       contract: printContractForPhoto({ printedRevision: revision }, { printContract: contract }, { printedRevision: revision }),
       pageLink: pageUrl(expected), writing: payload.questions.filter((q) => q.pageNumber === i + 1).flatMap((q) => q.regions.flatMap((r) => r.box ? [r.box] : [])) });
   };
-  const hideMarks = async (i: number, count: number) => {
-    const { image, model } = real.pages[i];
-    const photo = await greyRaster(image);
-    for (const { rect } of model.regions.filter((r) => r.role === "scan-mark").slice(0, count)) {
-      const x = Math.floor(rect.x * SCALE) - 1, y = Math.floor(rect.y * SCALE) - 1;
-      fillBox(photo, x, y, Math.ceil((rect.x + rect.w) * SCALE) - x + 1, Math.ceil((rect.y + rect.h) * SCALE) - y + 1, 255);
-    }
-    return pagePng(photo);
-  };
-  const cropFrame = async (i: number, bytes: Uint8Array, { twin, early = false }: { twin?: Uint8Array; early?: boolean } = {}) => {
+  // Layout 3 prints no marks: a photo of the page is the page image itself.
+  const photoOf = (i: number) => real.pages[i].image;
+  const cropFrame = async (i: number, bytes: Uint8Array, { twin, noReach = false }: { twin?: Uint8Array; noReach?: boolean } = {}) => {
     const page = payload.pages[i];
-    const legacy = { ...page.printContract, layout: undefined, captures: undefined, coordinates: { ...page.printContract.coordinates, content: undefined } };
-    const scanned = early ? storedScanPrintContract(legacy, { workbookId: WORKBOOK, page: page.number, image: page.image }, "v2") : fromStorage(i);
-    if (!scanned || scanned === "unsupported") throw new Error("No layout for the invented page");
+    const scanned = fromStorage(i);
     const questions = payload.questions.filter((q) => q.pageNumber === i + 1).map((q) =>
-      early ? { ...q, regions: q.regions.map(({ id, kind, box }) => ({ id, kind, box })) } : q);
+      noReach ? { ...q, regions: q.regions.map(({ id, kind, box }) => ({ id, kind, box })) } : q);
     const clock = Date.parse("2026-11-27T12:00:00Z");
     const ref = { parent: PARENT, photo: "typst-photo" };
     const memory = memoryScanCropStore({ now: () => clock });
@@ -483,12 +477,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
         page: { printContract: scanned, qrToken: page.qrToken, imagePath: page.image.path, others: twin ? ["invented-twin.png"] : [], questions } } });
     const result = await runScanCrops(memory.store, ref, "test-lease");
     return { result, calibration: memory.calibrations.get(ref.photo)?.result,
-      straight: memory.objects.get(scanPartPath(ref.parent, ref.photo, "test-lease", "straight")) };
+      straight: memory.objects.get(scanPartPath(ref.parent, ref.photo, "test-lease", "straight")),
+      crop: (n: number) => memory.objects.get(scanPartPath(ref.parent, ref.photo, "test-lease", `crop-${n}`)) };
   };
   const checkCrops = async (...args: Parameters<typeof cropFrame>) => (await cropFrame(...args)).result;
 
   it("passes the straightened Typst front through the marking store with its measured answer and time fields", async () => {
-    const bytes = await hideMarks(0, 4);
+    const bytes = photoOf(0);
     const uploaded = await normalizeScanPhoto(bytes, undefined, contractFor);
     const { result, calibration, straight } = await cropFrame(0, uploaded.bytes);
     if (result.status !== "ready" || !calibration || !straight) throw new Error("The invented scan crop was not saved");
@@ -520,7 +515,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
         x: px(x * IMAGE.width / model.size.w), y: px(y * IMAGE.height / model.size.h),
         width: px(w * IMAGE.width / model.size.w), height: px(h * IMAGE.height / model.size.h),
       });
-      expect(fromStorage(i)).toMatchObject({ layout: { version: 2, side: model.side }, captures: model.captures.map(({ id, kind, rect, fields }) => ({
+      expect(fromStorage(i)).toMatchObject({ layout: { version: SCAN_LAYOUT_VERSION, side: model.side }, captures: model.captures.map(({ id, kind, rect, fields }) => ({
         id, kind, box: box(rect), fields: fields.map(({ name, rect, reach }) => ({ name, box: box(rect), reach: box(reach) })),
       })) });
       const expected = model.regions.filter((r) => r.role === "answer");
@@ -533,37 +528,107 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     }
   });
 
-  it("reads early v2 publications using the stored generator and page order", async () => {
+  it("reads early v2 publications with layout 2, using the stored generator and page order", () => {
+    // An early v2 contract has no layout: the scanner gives it layout 2 and its time log, whatever this engine prints now.
+    // (The pages here print layout 3, so only the stored values are checked; scan-calibration tests scan layout 2 pages.)
     for (const i of [0, 1, 2]) {
       const { printContract, number, image } = payload.pages[i];
       const legacy = { ...printContract, layout: undefined, captures: undefined, coordinates: { ...printContract.coordinates, content: undefined } };
       const at = { workbookId: WORKBOOK, page: number, image };
       expect(storedScanPrintContract(legacy, at, "v1")).toBe(legacy);
       const read = storedScanPrintContract(legacy, at, "v2");
-      expect(read).toEqual(printContract);
       if (!read || read === "unsupported") throw new Error("No scan layout for a stored v2 page");
-      expect((await calibrate(i, await hideMarks(i, 4), read)).status).toBe("calibrated");
+      const side = number % 2 === 1 ? "front" : "back";
+      const { content, timeLog } = SCAN_LAYOUTS[2][side];
+      const px = (n: number) => Math.round(n * SCALE * 1000) / 1000;
+      expect(read.layout).toEqual({ version: 2, side });
+      expect(read.coordinates.content).toEqual({ x: px(content.x), y: px(content.y), width: px(content.w), height: px(content.h) });
+      expect(read.captures).toHaveLength(timeLog && printContract.pageOfDay === 1 && printContract.label ? 1 : 0);
     }
-  }, 30_000);
+  });
 
-  it("keeps bounded room for numeric handwriting on early v2 pages with no saved reach", async () => {
+  it("keeps bounded room for numeric handwriting on pages with no saved reach", async () => {
     const question = payload.questions.find((q) => q.pageNumber === 1 && q.number === 1)!;
     const { box } = question.regions[0];
     if (!box) throw new Error("The invented question has no answer box");
-    const preview = await checkCrops(0, real.pages[0].image, { early: true });
+    const preview = await checkCrops(0, real.pages[0].image, { noReach: true });
     if (preview.status !== "ready") throw new Error(JSON.stringify(preview));
     const crop = preview.crops.find((c) => c.number === question.number);
     expect(crop?.width).toBeGreaterThan(Math.ceil(box.width + 2 * cropMargin(box)) + 4);
   }, 30_000);
 
-  it.each([0, 1, 2, 3, 4])("places a front and a back page with %i marks hidden", async (hidden) => {
+  it.each(["facts-", "stories-"])("crops each %s answer with its whole reach and no ink of another question (ruling 1)", async (kind) => {
+    // Disproved if a crop leaves out the far left or far right of its reach (7.5 pt left of the box; 18 pt right of it, or
+    // on a word problem 8 pt, which stops before the unit printed right of the box), or takes in any printed or written
+    // part of another question.
+    const i = real.pages.findIndex((p) => p.model.template.startsWith(kind));
+    expect(i).toBeGreaterThanOrEqual(0);
+    const { model } = real.pages[i];
+    const px = ({ x, y, w, h }: Rect) => ({ x: x * SCALE, y: y * SCALE, width: w * SCALE, height: h * SCALE });
+    const questions = payload.questions.filter((q) => q.pageNumber === i + 1 && q.regions.length === 1 && q.regions[0].box && q.regions[0].reach);
+    expect(questions.length).toBeGreaterThan(2);
+    const written = await greyRaster(real.pages[i].image);
+    // Pencil on paper: it darkens the paper and leaves the print as it is (the check for covered print is not tested here).
+    const pencil = (x: number, y: number, w: number, h: number) => {
+      for (let py = Math.round(y); py < Math.round(y + h); py++) for (let px = Math.round(x); px < Math.round(x + w); px++) {
+        if (written.data[py * written.width + px] > 200) written.data[py * written.width + px] = 40;
+      }
+    };
+    for (const q of questions) {
+      const { box, reach } = q.regions[0] as { box: { x: number; y: number; width: number; height: number }; reach: { x: number; y: number; width: number; height: number } };
+      // Writing out to the edges of the reach on both sides of the box, clear of its outline: a tick at each outer edge and
+      // a stroke out to the right one. (A stroke across the gap between the printed "=" and the box makes the check for
+      // covered print hold some answers for review, which is that check's work and not the reach's.)
+      const middle = box.y + box.height / 2;
+      pencil(box.x + box.width + 3, middle, reach.x + reach.width - 2 - (box.x + box.width + 3), 3);
+      for (const x of [reach.x + 2, reach.x + reach.width - 5]) pencil(x, middle - box.height / 4, 3, box.height / 2);
+    }
+    const { result, calibration, crop } = await cropFrame(i, await pagePng(written));
+    if (result.status !== "ready" || !calibration?.crops) throw new Error(JSON.stringify(result));
+    for (const q of questions) {
+      const { box, reach } = q.regions[0] as { box: { x: number; y: number; width: number; height: number }; reach: { x: number; y: number; width: number; height: number } };
+      const made = calibration.crops.find((c) => c.number === q.number);
+      if (!made?.displayBox) throw new Error(`question ${q.number} has no crop: ${model.template} ${JSON.stringify(calibration.crops.map((c) => [c.number, c.displayBox]))} ${JSON.stringify({ ...calibration, crops: undefined, calibration: undefined, snaps: undefined })}`);
+      const cut = made.displayBox;
+      expect(cut.x, `${q.number} left`).toBeLessThanOrEqual(reach.x + 1);
+      expect(cut.x + cut.width, `${q.number} right`).toBeGreaterThanOrEqual(reach.x + reach.width - 1);
+      expect(reach.x, `${q.number} left reach`).toBeCloseTo(box.x - 7.5 * SCALE, 0);
+      const right = kind === "stories-" ? PRINT_RULES.story.answer.reach : PRINT_RULES.reach.right;
+      expect(reach.x + reach.width, `${q.number} right reach`).toBeCloseTo(box.x + box.width + right * SCALE, 0);
+      const image = await greyRaster(crop(q.number)!);
+      // The darkest pixel near a page point, in the crop (the stroke is 3 px wide and the crop is a JPEG).
+      const at = (x: number, y: number) => {
+        const cx = Math.round((x - cut.x) * image.width / cut.width), cy = Math.round((y - cut.y) * image.height / cut.height);
+        let least = 255;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const px = Math.min(image.width - 1, Math.max(0, cx + dx)), py = Math.min(image.height - 1, Math.max(0, cy + dy));
+          least = Math.min(least, image.data[py * image.width + px]);
+        }
+        return least;
+      };
+      for (const x of [reach.x + 3.5, reach.x + reach.width - 3.5]) expect(at(x, box.y + box.height / 2 + 1.5), `${q.number} stroke at ${x}`).toBeLessThan(110);
+      // No part of another question, printed or written, reaches into the crop.
+      const item = model.regions.find((r) => r.role === "answer" && Math.abs(r.rect.x * SCALE - box.x) < 0.01 && Math.abs(r.rect.y * SCALE - box.y) < 0.01)?.item;
+      expect(item, `${q.number} item`).toBeTruthy();
+      const others = model.regions.filter((r) => r.item && r.item !== item && ["label", "question", "answer", "reach", "work"].includes(r.role));
+      for (const r of others) {
+        const o = px(r.rect);
+        const crosses = cut.x < o.x + o.width - 0.5 && o.x < cut.x + cut.width - 0.5 && cut.y < o.y + o.height - 0.5 && o.y < cut.y + cut.height - 0.5;
+        expect(crosses, `${q.number} (${item}, cut ${JSON.stringify(cut)}) crosses ${r.role} of ${r.item} at ${JSON.stringify(o)}`).toBe(false);
+      }
+    }
+  }, 60_000);
+
+  it("places a front and a back page with no marks by the QR code and the printed ink", async () => {
     for (const i of [0, 1]) {
-      const photo = await normalizeScanPhoto(await hideMarks(i, hidden), undefined, contractFor);
+      expect(real.pages[i].model.regions.some((r) => r.role === "scan-mark")).toBe(false);
+      const photo = await normalizeScanPhoto(photoOf(i), undefined, contractFor);
       expect(photo).toMatchObject({ token: tokens[i], spread: null });
       const result = await calibrate(i, photo.bytes);
       expect(result.status).toBe("calibrated");
       if (result.status !== "calibrated") return;
-      expect(result.calibration.hiddenMarks ?? []).toHaveLength(hidden);
+      expect(result.calibration).toMatchObject({ placedBy: "qr", missingMarks: [] });
+      expect(result.calibration.hiddenMarks ?? []).toEqual([]);
       const { rect } = real.pages[i].model.regions.find((r) => r.role === "answer")!;
       const expected = { x: rect.x * SCALE, y: rect.y * SCALE };
       const found = photoPoint(result.calibration, IMAGE, expected);
@@ -583,13 +648,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     expect(decoded).toEqual(tokens);
   }, 90_000);
 
-  it("keeps both identified pages in a spread with outer QR codes about 1.77 page widths apart", async () => {
+  it("keeps both identified pages in a spread with outer QR codes about 1.8 page widths apart", async () => {
     const gap = 64;
     const qrCenter = (i: number) => {
       const { rect } = real.pages[i].model.regions.find((r) => r.role === "qr")!;
       return (rect.x + rect.w / 2) * SCALE;
     };
-    expect((IMAGE.width + gap + qrCenter(2) - qrCenter(1)) / IMAGE.width).toBeCloseTo(1.77, 2);
+    expect((IMAGE.width + gap + qrCenter(2) - qrCenter(1)) / IMAGE.width).toBeCloseTo(1.795, 2);
     const spread = await sharp({ create: { width: IMAGE.width * 2 + gap, height: IMAGE.height, channels: 3, background: "#eeeeee" } })
       .composite([{ input: Buffer.from(real.pages[1].image), left: 0, top: 0 }, { input: Buffer.from(real.pages[2].image), left: IMAGE.width + gap, top: 0 }]).png().toBuffer();
     const normalized = await normalizeScanPhoto(spread, undefined, contractFor);
@@ -610,24 +675,21 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     expect(await calibrate(0, real.pages[0].image, stored)).toEqual({ status: "unavailable", reason: "no-contract" });
   });
 
-  it("refuses another page and stops answers outside the photo with a readable QR", async () => {
-    expect((await calibrate(0, await hideMarks(1, 4))).status).toBe("refused");
-    const bytes = await sharp(await hideMarks(0, 4)).extract({ left: 0, top: 440, width: IMAGE.width, height: IMAGE.height - 440 }).png().toBuffer();
-    const { result: preview, calibration, straight } = await cropFrame(0, bytes);
+  it("refuses another page, and a photo with the top of the page cut off is taken again, with a readable QR", async () => {
+    // Layout 3 has no marks: a photo without the top of the page has no unit code or heading to confirm where the page
+    // is, so it is never marked from (founder ruling, 2026-12-07) and the child takes it again, straight on.
+    expect((await calibrate(0, photoOf(1))).status).toBe("refused");
+    const bytes = await sharp(photoOf(0)).extract({ left: 0, top: 440, width: IMAGE.width, height: IMAGE.height - 440 }).png().toBuffer();
     expect((await normalizeScanPhoto(bytes, undefined, contractFor)).token).toBe(tokens[0]);
-    expect(preview).toMatchObject({ status: "ready", cutOff: expect.arrayContaining([1]) });
-    if (preview.status === "ready") {
-      expect(preview.crops.length).toBeGreaterThan(0);
-      expect(preview.crops.some((c) => c.number === 1)).toBe(false);
-    }
-    if (!calibration || !straight) throw Error("The cut-off photo has no crop");
-    const marked = await markPublishedPage(payload, 1, straight, calibration);
-    expect(marked.rows.find(row => row.expected.number === 1)?.observation).toMatchObject({ result: null, issue: "cut-off" });
+    expect(await calibrate(0, bytes)).toMatchObject({ status: "refused", reason: "retake" });
+    const { result: preview, calibration, straight } = await cropFrame(0, bytes);
+    expect(preview).toMatchObject({ status: "refused", reason: "retake" });
+    expect([calibration?.calibration, straight]).toEqual([undefined, undefined]);
   }, 30_000);
 
   it("keeps visible answers with all marks hidden and checks a near twin with the same readable QR", async () => {
     const { model, image } = real.pages[0];
-    const markerless = await hideMarks(0, 4);
+    const markerless = photoOf(0);
     const preview = await checkCrops(0, markerless);
     expect(preview).toMatchObject({ status: "ready", crops: expect.arrayContaining(payload.questions.filter((q) => q.pageNumber === 1)
       .map((q) => expect.objectContaining({ number: q.number }))) });

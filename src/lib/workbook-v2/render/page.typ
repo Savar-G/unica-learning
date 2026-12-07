@@ -151,13 +151,16 @@
   } + eq)) + end-of(<end>))
 }
 
+// A rectangle is square, but for the round corners of the panel of a note and the box of a worked example (`radius`).
+#let radius-of(ink) = points(ink.at("radius", default: 0))
 #let drawers = (
-  fill: ink => rect(width: points(ink.rect.w), height: points(ink.rect.h), fill: colors.at(ink.color), stroke: none),
+  fill: ink => rect(width: points(ink.rect.w), height: points(ink.rect.h), fill: colors.at(ink.color), stroke: none, radius: radius-of(ink)),
   outline: ink => rect(
     width: points(ink.rect.w),
     height: points(ink.rect.h),
     fill: none,
     stroke: points(ink.width) + colors.at(ink.color),
+    radius: radius-of(ink),
   ),
   text: ink => {
     let style = style-of(ink.role)
@@ -166,16 +169,23 @@
       text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
     )
   },
-  // Each piece is a box, which is never broken, so a line ends only between two pieces or two tokens.
+  // Each piece is a box, which is never broken, so a line ends only between two pieces or two tokens. A token with a role
+  // of its own prints in that role; a flow with `middle` stands in the middle of the height of its rectangle.
   flow: ink => {
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
-    for (i, token) in ink.tokens.enumerate() {
+    let body = for (i, token) in ink.tokens.enumerate() {
       if i > 0 [ ]
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
+      else if token.at("role", default: none) != none {
+        let own = style-of(token.role)
+        set text(font: own.family, size: points(own.size), weight: own.weight, tracking: points(own.tracking), fill: luma(own.grey))
+        for piece in token.pieces { box(piece) }
+      }
       else { for piece in token.pieces { box(piece) } }
     }
+    if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },
   // Notation is drawn in the math font, at the size and grey of its role.
   math: ink => align(sides.at(ink.align) + horizon, {

@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tokenText, type Answer, type Face, type PageModel } from "../contract";
+import { ENGINE_VERSION, tokenText, type Answer, type Face, type PageModel, type Region } from "../contract";
 import rawBook from "../fixtures/book.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
@@ -185,7 +185,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s28", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: ENGINE_VERSION, ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -385,8 +385,13 @@ describe("a build stops, draws nothing and says why", () => {
     if (!goodWithLog.ok) throw new Error("no plan");
     const [frontWithLog] = goodWithLog.pages;
     const captureRegion = frontWithLog.regions.find((r) => r.role === "capture")!;
+    // The heading line of the first page of a day ends before its time field; on other pages it runs across the page.
+    const plain = planBook(input());
+    if (!plain.ok) throw new Error("no plan");
+    const headingOf = (page: PageModel) => structuredClone(page.regions.find((r) => r.role === "heading")!);
+    const withHeading = (page: PageModel, heading: Region) => page.regions.map((r) => (r.role === "heading" ? heading : r));
 
-    layout.change = (pages) => pages.map((p) => ({ ...p, captures: [], regions: p.regions.filter((r) => r.role !== "capture") }));
+    layout.change = (pages) => pages.map((p, i) => ({ ...p, captures: [], regions: (i === 0 ? withHeading(p, headingOf(plain.pages[0])) : p.regions).filter((r) => r.role !== "capture") }));
     const renderer = fake();
     expect(await buildBook(input((i) => put(i.book.sheets[0], "startsDay", true)), renderer, PART_OF_BOOK)).toEqual({
       status: "failed",
@@ -395,7 +400,7 @@ describe("a build stops, draws nothing and says why", () => {
     });
     expect(renderer.drawn).toEqual([]);
 
-    layout.change = (pages) => pages.map((p, i) => (i === 0 ? { ...p, captures: structuredClone(frontWithLog.captures), regions: [...p.regions, structuredClone(captureRegion)] } : p));
+    layout.change = (pages) => pages.map((p, i) => (i === 0 ? { ...p, captures: structuredClone(frontWithLog.captures), regions: [...withHeading(p, headingOf(frontWithLog)), structuredClone(captureRegion)] } : p));
     expect(await buildBook(input(), renderer, PART_OF_BOOK)).toEqual({
       status: "failed",
       problems: ['Level check, sheet "column-multiplication-1", page 381, slot "time-log": a page that does not start a day has a time log.'],
@@ -406,7 +411,7 @@ describe("a build stops, draws nothing and says why", () => {
 
   it("a typesetter that puts a rectangle in another place", async () => {
     const good = fake();
-    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.positions[4] = { ...out.positions[4], rect: { ...out.positions[4].rect, x: 0 } }; return out; } });
+    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.positions[0] = { ...out.positions[0], rect: { ...out.positions[0].rect, x: 0 } }; return out; } });
     const result = await buildBook(input(), renderer, PART_OF_BOOK);
     expect(result).toMatchObject({ status: "failed", problems: [expect.stringMatching(/^Layout check, sheet "column-multiplication-1", page 381, slot "heading": ".*heading" is at \(0, .* and the model puts it at/)] });
   });
@@ -453,7 +458,7 @@ describe("a build stops, draws nothing and says why", () => {
     ["a blank page", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: [] })), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": the image has no QR code that can be read in its box\.$/m],
     ["a page with no QR ink", (o, pages) => put(o.images, "1", pagePng({ ...pages[1], regions: pages[1].regions.filter((r) => r.role !== "qr") })), /^Layout check, sheet "column-multiplication-1", page 382, slot "qr": the image has no QR code that can be read in its box\.$/m],
     ["the images of two pages in each other's place", (o) => o.images.reverse(), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": .*QR code[^]*^Layout check, sheet "column-multiplication-1", page 382, slot "qr": .*QR code/m],
-    ["a page with no printed text", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: pages[0].regions.map((r) => ({ ...r, ink: r.ink.filter((i) => i.kind !== "text") })) })), /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": "heading" must print "3-20 · Multiplying 2 digits by 1 digit" and the image has no ink there\.$/m],
+    ["a page with no printed text", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: pages[0].regions.map((r) => ({ ...r, ink: r.ink.filter((i) => i.kind !== "text") })) })), /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": "heading" must print "3-20" and the image has no ink there\.$/m],
     ["a page with a black square in an answer area", (o, pages) => { const canvas = drawPage(pages[0]); paint(canvas, { x: 150, y: 190, w: 3, h: 3 }); put(o.images, "0", toPng(canvas)); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "answer-1": the image has ink that the model does not have, at \(150, 190\) in "answer-1"\.$/m],
     ["bytes that are not an image", (o) => put(o.images, "0", new TextEncoder().encode("page")), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the page image cannot be read\.$/m],
   ])("a typesetter whose image is %s, with a good report", async (_name, change, problem) => {
@@ -461,8 +466,8 @@ describe("a build stops, draws nothing and says why", () => {
   });
 
   it.each<[string, Change, RegExp]>([
-    ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20 · Multiplying 2 digits by 1 digit" of "heading" is 500 points wide and its place is 443\.$/m],
-    ["a digit in another place", (o) => { for (const at of [o.texts[6].start, o.texts[6].end]) at.x -= STACK_DIGIT_PITCH; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
+    ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20" of "heading" is 500 points wide and its place is 37\.$/m],
+    ["a digit in another place", (o) => { for (const at of [o.texts[7].start, o.texts[7].end]) at.x -= STACK_DIGIT_PITCH; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
     ["a PDF of other pages", (o, pages) => put(o, "pdf", pagesPdf([...pages].reverse())), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the PDF draws/m],
     ["a PDF that cannot be read", (o) => put(o, "pdf", new TextEncoder().encode("%PDF-1.7")), /^Layout check, sheet "none", page none, slot "none": The PDF cannot be read\.$/m],
   ])("a typesetter that gives %s", async (_name, change, problem) => {
@@ -1384,8 +1389,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(two.pages.map((p) => [p.model.sheetId, p.model.attempt])).toEqual([B, B, C, C, D, D, E, E].map((id, i) => [id, i < 6 ? 2 : 1]));
     expect(two.pages.map((p) => p.model.captures.length)).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
     const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-    expect(footer(two.pages[0].model)).toEqual([`Level 2 · Page ${pagesOf(B)[0]} · #2`]);
-    expect(footer(two.pages[6].model)).toEqual([`Level 2 · Page ${two.pages[6].model.page}`]);
+    expect(footer(two.pages[0].model)).toEqual([`Page ${pagesOf(B)[0]} · #2`]);
+    expect(footer(two.pages[6].model)).toEqual([`Page ${two.pages[6].model.page}`]);
     // The repeat of B prints questions that B did not print, where its rows have them.
     const printed = (book: BuiltBook, sheetId: string) => book.items.filter((i) => i.sheetId === sheetId).map((i) => `${i.shape} ${canonicalJson(i.question)}`);
     expect(printed(two, B).filter((k) => printed(one, B).includes(k)).length).toBeLessThan(printed(two, B).length / 2);

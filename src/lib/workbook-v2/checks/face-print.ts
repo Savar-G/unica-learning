@@ -4,7 +4,7 @@
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
 import { notationText } from "../notation";
-import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, type TypeRoleName } from "../type-roles";
+import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
 
 const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PRINT_RULES;
@@ -30,7 +30,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. A text, a flow and notation have a role. */
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" }
+export interface EquationRoom { height: number; align: "center" | "right" | "left" }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -46,18 +46,26 @@ const tokenBeside = (token: Exclude<FaceToken, { blank: string }>, x: number, w:
   return { ...beside(value, ROLE.tokens, x, w, area), notation: token.notation, align: "center" };
 };
 
-/** Ones under ones from the right end of the question, the sign left of the lower number, and the line below all of it. */
+/**
+ * A stack of the approved sheets (Intro-final): ones under ones `ones` left of the right end of the question, the two numbers
+ * with their letters `top` and `bottom` above the top of the answer box, the sign at the left of the lower number, set in by
+ * `signInset`, and the rule under it all, `rule` above the box. The question ends at the foot of the rule.
+ */
+export const STACK = { top: 38, bottom: 11.75, rule: 6, digitH: 24, ones: 14.6, signInset: 6 };
+
 function columnPrint({ top, sign, bottom: low }: ColumnFace, question: Rect): Print[] {
-  const end = right(question);
-  const ones = end - CELL.w / 2;
-  const row = (digits: string, y: number) => [...digits].map((digit, i) =>
-    text(digit, ROLE.stack, ones - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, y, STACK_DIGIT_PITCH, CELL.h));
-  const lower = question.y + CELL.h;
+  const boxTop = bottom(question) - LINE.height + STACK.rule;
+  const ones = right(question) - STACK.ones;
+  const size = TYPE_ROLES[ROLE.stack].size;
+  const cellTop = (baseline: number) => baseline - 0.355 * size - STACK.digitH / 2;
+  const row = (digits: string, baseline: number) => [...digits].map((digit, i) =>
+    text(digit, ROLE.stack, ones - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, cellTop(baseline), STACK_DIGIT_PITCH, STACK.digitH));
+  const lower = boxTop - STACK.bottom;
   return [
-    ...row(top, question.y),
-    text(sign, ROLE.stack, end - (low.length + 1) * CELL.w, lower, CELL.w, CELL.h),
+    ...row(top, boxTop - STACK.top),
+    { ...text(sign, ROLE.stack, question.x + STACK.signInset, cellTop(lower), STACK_DIGIT_PITCH, STACK.digitH), align: "left" },
     ...row(low, lower),
-    line(question.x, question.y + 2 * CELL.h + LINE.gap, question.w),
+    line(question.x, boxTop - STACK.rule, question.w),
   ];
 }
 
@@ -166,13 +174,22 @@ function figurePrint({ figure: { parts, totalLabel }, prompt, blank }: FigureFac
 
 const STORY = PRINT_RULES.story;
 
-/** The flow text across the top of the question, and the unit below the answer reach, aligned with the box. */
+/**
+ * The flow text across the top of the question, and the unit `unit.gap` right of the answer box, `unit.drop` below its
+ * middle (Word-final). A unit of more than `unit.characters` characters stands below the reach, aligned with the box.
+ */
 function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
+  const { answer, reach } = area;
+  const unitPrint = (value: string): Print => {
+    if ([...value].length > STORY.unit.characters) return text(value, ROLE.unit, answer.x, bottom(reach) + 2, right(question) - answer.x, 16, "left");
+    const left = right(answer) + STORY.unit.gap;
+    return text(value, ROLE.unit, left, answer.y + STORY.unit.drop, right(question) - left, answer.h, "left");
+  };
   return [
     { text: null, role: ROLE.story, rect: { x: question.x, y: question.y + STORY.top, w: question.w, h: STORY.flow.h }, flow: tokens },
-    ...(unit === undefined ? [] : [text(unit, ROLE.unit, area.answer.x, question.y + STORY.unit.top, right(question) - area.answer.x, TEXT_HEIGHT, "left")]),
+    ...(unit === undefined ? [] : [unitPrint(unit)]),
   ];
 }
 

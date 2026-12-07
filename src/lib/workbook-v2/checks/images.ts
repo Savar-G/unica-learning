@@ -159,7 +159,9 @@ function checkTextGreys(image: PageImage, page: PageModel, tell: Tell): void {
       }
     }
     role.darkest = darkest;
-    if (solid > grey + REACH_ROOM && solid < PAPER_WHITE) {
+    // A text that prints darker than its role is told once: its solid pixels are then in the darker ink, and the lighter
+    // ones left over are only its edges.
+    if (!found && solid > grey + REACH_ROOM && solid < PAPER_WHITE) {
       const what = ink.kind === "text" ? `"${ink.text}"` : ink.kind === "flow" ? "the text" : "the notation";
       tell(`${what} of ${regionName(region)} prints lighter than the grey ${grey} of its role "${ink.role}": its darkest ink is ${solid}`, tailOf(region.id), "colour");
     }

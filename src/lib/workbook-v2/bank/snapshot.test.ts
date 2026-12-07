@@ -31,6 +31,19 @@ describe("a good snapshot", () => {
     expect(result.snapshot.sheets.get("column-multiplication-1")?.front.rows.map((r) => [r.id, r.items])).toEqual([["no-carry", 4], ["one-carry", 4]]);
   });
 
+  it("keeps the note of a side, with or without the row it comes after, and a side with none has none", () => {
+    const s = copy();
+    put(front(s), "note", { text: "Line up the ones first.", afterRow: 1 });
+    put(back(s), "note", { text: "Check each answer." });
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const sheet = result.snapshot.sheets.get("column-multiplication-1")!;
+    expect([sheet.front.note, sheet.back.note]).toEqual([{ text: "Line up the ones first.", afterRow: 1 }, { text: "Check each answer." }]);
+    const plain = validateSnapshot(copy());
+    if (!plain.ok) throw new Error(plain.problems.join("\n"));
+    expect(Object.hasOwn(plain.snapshot.sheets.get("column-multiplication-1")!.front, "note")).toBe(false);
+  });
+
   it("keeps the groups of its level and the builds-on links of its topics", () => {
     const s = copy();
     put(s.level, "groups", [{ keyTopic: 7 }, { keyTopic: 14 }, { keyTopic: 20 }]);
@@ -121,6 +134,11 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["an id with a slash", (s) => put(s.sheets[0], "id", "a/b"), 'Sheet 1: id must use only small letters, digits and dashes.'],
     ["an unknown field on a sheet", (s) => put(s.sheets[0], "basis", "a made-up source"), 'Sheet "column-multiplication-1": unknown field "basis".'],
     ["an unknown field on a row", (s) => put(front(s).rows[0], "note", "x"), `${ROW}: unknown field "note".`],
+    ["a note that is too long", (s) => put(front(s), "note", { text: "x".repeat(121) }), 'Sheet "column-multiplication-1", front side, note: text has 121 characters and the limit is 120.'],
+    ["a note with no text", (s) => put(front(s), "note", { afterRow: 1 }), 'Sheet "column-multiplication-1", front side, note: text is missing.'],
+    ["a note after row 0", (s) => put(front(s), "note", { text: "Check.", afterRow: 0 }), 'Sheet "column-multiplication-1", front side, note: afterRow must be a whole number, 1 or more.'],
+    ["an unknown field on a note", (s) => put(front(s), "note", { text: "Check.", colour: "red" }), 'Sheet "column-multiplication-1", front side, note: unknown field "colour".'],
+    ["a note that is only text", (s) => put(front(s), "note", "Check."), 'Sheet "column-multiplication-1", front side, note: this must be an object.'],
     ["an unknown field at the top", (s) => put(s, "extra", 1), 'The snapshot: unknown field "extra".'],
     ["another format", (s) => put(s, "format", 2), "The snapshot: format must be 1."],
     ["no level", (s) => drop(s, "level"), "The snapshot: level is missing."],

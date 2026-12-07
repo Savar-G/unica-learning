@@ -16,18 +16,34 @@ const FONT_NAME = /\/(f(\d)x(\d+)x([\d.]+)) /g;
 
 const hex = (code: number) => code.toString(16).padStart(4, "0");
 const box = ({ w, h }: Rect) => `0 0 m ${w} 0 l ${w} ${h} l 0 ${h} l\nh`;
+/**
+ * A rectangle with round corners as the pinned Typst writes it: four lines and four quarter curves. A filled one closes; an
+ * outline ends where it starts, and its line stands in the middle of the stroke, so its curves are half a stroke smaller.
+ */
+const roundBox = ({ w, h }: Rect, r: number, closed: boolean) => {
+  const k = 0.5522847498 * r;
+  return [
+    `${r} 0 m ${w - r} 0 l ${w - r + k} 0 ${w} ${r - k} ${w} ${r} c`,
+    `${w} ${h - r} l ${w} ${h - r + k} ${w - r + k} ${h} ${w - r} ${h} c`,
+    `${r} ${h} l ${r - k} ${h} 0 ${h - r + k} 0 ${h - r} c`,
+    `0 ${r} l 0 ${r - k} ${r - k} 0 ${r} 0 c`,
+  ].join(" ") + (closed ? "\nh" : "");
+};
 const at = (x: number, y: number) => `q 1 0 0 -1 ${x} ${y} cm`;
 
 /** One character of notation in the math font, starting at (x, y) on its line, as wide as a bar, in a grey from 0 to 1. */
 export const mathGlyphOf = (character: string, x: number, y: number, size: number, height: number, grey = 0): string =>
   `${at(x, height - y)}/c0 cs ${grey} scn\nBT 0 Tr/f${FONTS.indexOf(MATH_FONT)}x1x${size} ${size} Tf 1 0 0 -1 0 0 Tm[<${hex(character.charCodeAt(0))}>]TJ\nET\nQ`;
 
-export const fillOf = (rect: Rect, height: number, grey = 0): string => `/Artifact<</Type/Layout>>BDC\n${at(rect.x, height - rect.y)}/c0 cs ${grey} scn ${box(rect)}\nf\nQ\nEMC`;
+export const fillOf = (rect: Rect, height: number, grey = 0, radius = 0): string => `/Artifact<</Type/Layout>>BDC\n${at(rect.x, height - rect.y)}/c0 cs ${grey} scn ${radius > 0 ? roundBox(rect, radius, true) : box(rect)}\nf\nQ\nEMC`;
 
 /** The drawing commands of one ink. */
 export function commandsOf(ink: Ink, height: number): string[] {
-  if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255)];
-  if (ink.kind === "outline") return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${box(ink.rect)}\nS\nQ`];
+  if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255, ink.radius ?? 0)];
+  if (ink.kind === "outline") {
+    const radius = ink.radius ?? 0;
+    return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
+  }
   if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
   const { font, ink: colour, size: roleSize } = TYPE_ROLES[ink.role];
   const grey = TEXT_INKS[colour] / 255;
@@ -51,7 +67,7 @@ export interface FakePage { w: number; h: number; commands: string[]; more?: str
 export const pdfPageOf = (page: PageModel): FakePage =>
   ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
 
-const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n5 beginbfchar\n${["2013", "2018", "2019", "201c", "201d"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
+const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n6 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2192"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
 /**
  * The math font also names the root sign, the minus sign, and a small digit 2 below the line and a wide one, which are not
  * the digit 2.

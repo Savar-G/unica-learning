@@ -1,13 +1,14 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
-import { isExampleTemplate, isOpenTemplate, isPrintable, PAPER, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
-import { isTypeRole, PRINTED_ROLES } from "../type-roles";
+import { CONTENT_WIDTH, contentLeft, isExampleTemplate, labelInset, isOpenTemplate, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
+import { needsLongPrompt } from "../layout/fraction-places";
 import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
@@ -48,13 +49,17 @@ function liveArea(page: PageModel): Rect {
   return { x, y: outerMargin, w: PAPER.w - spineZone - outerMargin, h: PAPER.h - 2 * outerMargin };
 }
 
+/** Blank rectangles that may stand in the spine zone: the clear space round an answer box and the slot that holds it. */
+const BLANK_IN_SPINE: ReadonlySet<RegionRole> = new Set(["reach", "slot"]);
+
 function checkEdges(page: PageModel, live: Rect, tell: Tell): void {
   const spineOnLeft = page.side === "front";
   for (const region of page.regions) {
     for (const rect of [region.rect, ...region.ink.map((i) => i.rect)]) {
       const overLeft = rect.x < live.x - EPSILON;
       const overRight = right(rect) > right(live) + EPSILON;
-      if (spineOnLeft ? overLeft : overRight) tell(`${regionName(region)} enters the spine zone`);
+      const mayEnterSpine = BLANK_IN_SPINE.has(region.role) && region.ink.length === 0;
+      if ((spineOnLeft ? overLeft : overRight) && !mayEnterSpine) tell(`${regionName(region)} enters the spine zone`);
       if ((spineOnLeft ? overRight : overLeft) || rect.y < live.y - EPSILON || bottom(rect) > bottom(live) + EPSILON) tell(`${regionName(region)} enters the 0.5 inch outer margin`);
     }
   }
@@ -78,9 +83,16 @@ function checkFlows(region: Region, tell: Tell): void {
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
-    // A text has the ink of its role; every line, fill and outline is black, but for the grey rules of a graph.
-    const isGraphRule = (i: Ink) => region.role === "graph" && i.kind === "fill" && i.color === "graph-grey";
-    if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGraphRule(i))) tell(`${regionName(region)} has ink that is not black`);
+    // A text has the ink of its role; every line, fill and outline is black, but for the grey rules of a graph, the grey
+    // rule of the time field and the grey panel of a note.
+    const isGrey = (i: Ink) => i.kind === "fill" && ((region.role === "graph" && i.color === "graph-grey") || (region.role === "capture" && i.color === "rule-grey") || (region.role === "note" && i.color === "note-grey"));
+    if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGrey(i))) tell(`${regionName(region)} has ink that is not black`);
+    // Only the panel of a note and the box of a worked example have round corners.
+    for (const ink of region.ink) {
+      if ((ink.kind !== "fill" && ink.kind !== "outline") || !ink.radius) continue;
+      const allowed = (region.role === "note" && ink.kind === "fill" && ink.radius === ROUND_CORNERS.note) || (region.role === "example" && ink.kind === "outline" && ink.radius === ROUND_CORNERS.example);
+      if (!allowed) tell(`${regionName(region)} has a round corner, and only a note and a worked example have them`);
+    }
     for (const ink of region.ink) if ((ink.kind === "text" || ink.kind === "flow" || ink.kind === "math") && !isTypeRole(ink.role)) tell(`${regionName(region)} has the text "${textOf(ink)}" in the role "${ink.role}", which is not in the type table`);
     region.ink.forEach((ink, i) => {
       const notation = ink.kind === "math" ? [ink.notation] : ink.kind === "flow" ? ink.tokens.flatMap((token) => token.notation ?? []) : [];
@@ -92,8 +104,10 @@ function checkInk(page: PageModel, tell: Tell): void {
       const printed = textOf(ink);
       if (printed === null) return;
       if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
-      // An outline inks only its border, so a text may stand inside it, as the part of a bar does.
-      const isOver = (other: Ink) => (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
+      // An outline inks only its border, so a text may stand inside it, as the part of a bar does; the text of a note
+      // stands on its grey panel.
+      const isPanel = (other: Ink) => region.role === "note" && other.kind === "fill" && other.color === "note-grey";
+      const isOver = (other: Ink) => !isPanel(other) && (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
       if (region.ink.some((other, j) => j !== i && isOver(other))) tell(`the text "${printed}" of ${regionName(region)} is over other ink`);
     });
     checkFlows(region, tell);
@@ -136,15 +150,15 @@ function checkPart(page: PageModel, role: RegionRole, wanted: string | null, tel
   return found[0];
 }
 
-/** The footer of a page: its level and page, and on a repeated sheet its attempt (`#2`). The first attempt has no mark. */
-export const footerText = ({ levelName, page, attempt }: Pick<PageModel, "levelName" | "page" | "attempt">): string =>
-  [`Level ${levelName}`, `Page ${page}`, ...(attempt >= 2 ? [`#${attempt}`] : [])].join(" · ");
+/** The footer of a page: its page, and on a repeated sheet its attempt (`#2`). The first attempt has no mark. */
+export const footerText = ({ page, attempt }: Pick<PageModel, "page" | "attempt">): string =>
+  [`Page ${page}`, ...(attempt >= 2 ? [`#${attempt}`] : [])].join(" · ");
 
 function checkFrame(page: PageModel, tell: Tell): void {
   const slots = page.regions.filter((r) => r.role === "slot");
   const firstSlot = Math.min(...slots.map((s) => s.rect.y));
   const lastSlot = Math.max(...slots.map((s) => bottom(s.rect)));
-  const heading = checkPart(page, "heading", `${page.topicCode} · ${page.topicTitle}`, tell);
+  const heading = checkPart(page, "heading", `${page.topicCode} ${page.topicTitle}`, tell);
   const instruction = checkPart(page, "instruction", page.instruction, tell);
   const footer = checkPart(page, "footer", footerText(page), tell);
   if (heading && bottom(heading.rect) > Math.min(instruction?.rect.y ?? firstSlot, firstSlot) + EPSILON) tell("the heading must be above the instruction and the questions");
@@ -186,28 +200,19 @@ function checkQr(page: PageModel, live: Rect, tell: Tell): void {
   }
 }
 
-function checkMarks(page: PageModel, live: Rect, tell: Tell): void {
-  const corners: Record<string, (r: Rect) => boolean> = {
-    "mark-tl": (r) => near(r.x, live.x) && near(r.y, live.y),
-    "mark-tr": (r) => near(right(r), right(live)) && near(r.y, live.y),
-    "mark-br": (r) => near(right(r), right(live)) && near(bottom(r), bottom(live)),
-    "mark-bl": (r) => near(r.x, live.x) && near(bottom(r), bottom(live)),
-  };
-  const marks = new Map(page.regions.filter((r) => r.role === "scan-mark").map((r) => [regionName(r).slice(1, -1), r]));
-  const wanted = Object.keys(corners);
-  if (marks.size !== wanted.length || wanted.some((w) => !marks.has(w))) tell(`the scan marks must be ${wanted.join(", ")}`);
-  for (const [id, mark] of marks) if (corners[id] && !corners[id](mark.rect)) tell(`"${id}" is not in its corner`);
-}
-
-/** `open` is a page of the answer-box test whose areas print with no box. */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell): void {
+/**
+ * `open` is a page of the answer-box test whose areas print with no box. `rightClear` is the clear space on the right of the
+ * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
+ * space above it: the reach of a stack ends below its rule.
+ */
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top): void {
   const { rect } = answer;
   const needed = Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
   if (rect.w < needed - EPSILON || rect.h < ANSWER.minHeight - EPSILON) tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${ANSWER.minHeight}`);
   const space: [boolean, string][] = [
     [rect.x - reach.rect.x < CLEAR.left - EPSILON, "on the left of"],
-    [right(reach.rect) - right(rect) < CLEAR.right - EPSILON, "on the right of"],
-    [rect.y - reach.rect.y < CLEAR.top - EPSILON, "above"],
+    [right(reach.rect) - right(rect) < rightClear - EPSILON, "on the right of"],
+    [rect.y - reach.rect.y < topClear - EPSILON, "above"],
     [bottom(reach.rect) - bottom(rect) < CLEAR.bottom - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
@@ -279,7 +284,7 @@ function checkParts(page: PageModel, item: BookItem, question: Region | undefine
     if (!answer || !reach) continue;
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, item.face.kind === "story" ? PRINT_RULES.story.answer.reach : CLEAR.right, item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
@@ -322,7 +327,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
     if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphInk(graphs[0].rect, graph))) tell(`question ${item.number} must print its coordinate grid and directions`);
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
-  if (label && texts(label.ink).join("") !== String(item.number)) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
+  if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
   if (item.face.kind === "figure") {
     const { figure: { parts, totalLabel }, prompt } = item.face;
     if (parts.length === 0) tell(`question ${item.number} has a figure with no bar`);
@@ -352,9 +357,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   }
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
-  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas)) tell(`question ${item.number}: ${problem}`);
+  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template))) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
-  const align = templateFamily(page.template) === "fractions" ? "right" : "center";
+  // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
+  const align = templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
@@ -419,29 +425,52 @@ function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell):
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /**
- * The panel of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
- * none. The panel is `PRINT_RULES.example.h` high across the live width, with its border inside it, below the instruction
- * and at least the frame gap above every question. It prints its border and its label, at the size, weight and place of
- * the print rules, and nothing else. What it shows is checked by the example step (UNI-250).
+ * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
+ * none. The box is `PRINT_RULES.example.h` high at `top`, across the content width with its border inside it, below the
+ * instruction and at least the frame gap above every question. It prints first its border with round corners and the
+ * caption, at the size, weight and place of the print rules, then the working of its question (example.ts).
  */
-function checkExample(page: PageModel, live: Rect, tell: Tell): void {
+function checkExample(page: PageModel, tell: Tell): void {
   const panels = page.regions.filter((r) => r.role === "example");
   const wanted = isExampleTemplate(page.template) ? 1 : 0;
   if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
-  const { h, inset, outline, label } = PRINT_RULES.example;
+  const E = PRINT_RULES.example;
+  const left = contentLeft(page.side);
   for (const panel of panels) {
     const place = regionLocation(panel);
-    const across = { x: live.x + outline, w: live.w - 2 * outline };
-    if (!near(panel.rect.x, across.x) || !near(panel.rect.w, across.w) || !near(panel.rect.h, h)) tell(`${place} must be ${size(across.w)} by ${h} points from ${size(across.x)}`);
+    const box = { x: left + E.outline / 2, y: E.top, w: CONTENT_WIDTH - E.outline, h: E.h };
+    if (!sameRect(panel.rect, box)) tell(`${place} must be ${size(box.w)} by ${box.h} points at (${size(box.x)}, ${box.y})`);
     const instruction = page.regions.find((r) => r.role === "instruction");
     if (instruction && panel.rect.y < bottom(instruction.rect) - EPSILON) tell(`${place} must be below the instruction`);
     const slots = page.regions.filter((r) => r.role === "slot");
     if (slots.some((s) => s.rect.y < bottom(panel.rect) + PRINT_RULES.frame.gap - EPSILON)) tell(`${place} must be at least ${PRINT_RULES.frame.gap} points above the questions`);
-    const [border, name, ...more] = panel.ink;
-    const isBorder = border?.kind === "outline" && border.width === outline && sameRect(border.rect, panel.rect);
-    const labelRect = { x: panel.rect.x + inset, y: panel.rect.y + inset, w: panel.rect.w - 2 * inset, h: label.h };
-    const isLabel = name?.kind === "text" && name.text === label.text && name.role === PRINTED_ROLES.exampleLabel && name.align === "left" && sameRect(name.rect, labelRect);
-    if (!isBorder || !isLabel || more.length > 0) tell(`${place} must print its border and the label "${label.text}" (role "${PRINTED_ROLES.exampleLabel}", left, ${inset} points inside its top left corner) only`);
+    const [border, caption] = panel.ink;
+    const isBorder = border?.kind === "outline" && border.width === E.outline && border.radius === E.radius && sameRect(border.rect, panel.rect);
+    const captionSize = TYPE_ROLES[PRINTED_ROLES.exampleCaption].size;
+    const isCaption = caption?.kind === "text" && caption.text === E.caption.text && caption.role === PRINTED_ROLES.exampleCaption && caption.align === "left"
+      && near(caption.rect.x, panel.rect.x + E.caption.x) && near(caption.rect.y + caption.rect.h / 2 + 0.355 * captionSize, panel.rect.y + E.caption.baseline);
+    if (!isBorder || !isCaption) tell(`${place} must print first its border with round corners and the caption "${E.caption.text}" (role "${PRINTED_ROLES.exampleCaption}", left, ${E.caption.x} points inside its left side)`);
+  }
+}
+
+/**
+ * The panel of a note: one at most, grey with round corners, with its text in the middle of its height. It starts with the
+ * bold lead "Note:". A note stands across the content or the answer boxes of a page of stacks, below the questions it
+ * follows and above the QR code; the level check holds it at the place that its side gives it.
+ */
+function checkNote(page: PageModel, live: Rect, tell: Tell): void {
+  const notes = page.regions.filter((r) => r.role === "note");
+  if (notes.length > 1) tell(`the page has ${notes.length} notes and may have one`);
+  for (const note of notes) {
+    const place = regionLocation(note);
+    const [panel, words, ...more] = note.ink;
+    const isPanel = panel?.kind === "fill" && panel.color === "note-grey" && panel.radius === ROUND_CORNERS.note && sameRect(panel.rect, note.rect);
+    const isWords = words?.kind === "flow" && words.role === PRINTED_ROLES.note && words.middle === true && words.tokens[0] !== undefined && tokenText(words.tokens[0]) === PRINT_RULES.note.lead && words.tokens[0].role === PRINTED_ROLES.noteLead;
+    if (!isPanel || !isWords || more.length > 0) tell(`${place} must print its grey panel with round corners and its words after "${PRINT_RULES.note.lead}" only`);
+    if (!near(note.rect.h, PRINT_RULES.note.h)) tell(`${place} must be ${PRINT_RULES.note.h} points high`);
+    const qr = page.regions.find((r) => r.role === "qr");
+    if (qr && bottom(note.rect) > qr.rect.y + EPSILON) tell(`${place} must be above the QR code`);
+    if (note.rect.x < live.x - EPSILON || right(note.rect) > right(live) + EPSILON) tell(`${place} must be inside the content`);
   }
 }
 
@@ -451,14 +480,14 @@ function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   checkInk(page, tell);
   checkFrame(page, tell);
   checkQr(page, live, tell);
-  checkMarks(page, live, tell);
-  checkExample(page, live, tell);
-  for (const problem of framePrintProblems(page, live)) tell(problem);
-  for (const problem of timeLogProblems(page, live)) tell(problem);
+  checkExample(page, tell);
+  checkNote(page, live, tell);
+  for (const problem of framePrintProblems(page)) tell(problem);
+  for (const problem of timeLogProblems(page)) tell(problem);
 }
 
 /**
- * The frame layout rules of a page (paper, edges, ink, QR, scan marks, heading/instruction/footer, time log, overlaps, ids),
+ * The frame layout rules of a page (paper, edges, ink, QR, no scan marks, heading/instruction/footer, time log, note, overlaps, ids),
  * optionally including template slot rectangles so question-place bounds are checked against edges, instruction, footer, and
  * other frame regions even before items are generated.
  */

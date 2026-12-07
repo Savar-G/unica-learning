@@ -1,158 +1,97 @@
-// The page templates: rectangles in points. A template writes both sides out from the same numbers: the
-// spine zone is on the left of a front page and on the right of a back page, and everything moves with it.
-import { answerLine, BRACKET_SIGN, faceTokenText, PAPER, PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, tokenText, type Answer, type Face, type FaceToken, type Rect, type Side, type TimeLogPlace } from "../contract";
+// The page templates: rectangles in points. A template writes both sides out from the same numbers: the spine zone is on
+// the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
+// practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
+// 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
+import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Rect, type Side } from "../contract";
+import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
-import { needsOf, type Needs } from "./template-needs";
+import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
+import type { Needs } from "./template-needs";
+import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
 
 export { needsOf, type Needs } from "./template-needs";
-
-export interface PageFrame {
-  heading: Rect;
-  instruction: Rect;
-  footer: Rect;
-  qr: Rect;
-  marks: { tl: Rect; tr: Rect; br: Rect; bl: Rect };
-  /** Only a front page has a place for it: the first page of a day is a front page. */
-  timeLog: TimeLogPlace | null;
-}
-
-/** The area that an answer is written in, and the clear space around it. */
-export interface AnswerArea { answer: Rect; reach: Rect }
-
-interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
-
-/** A place for one column stack. `cells` are the digit places of the stack, left to right, top line first. */
-export interface ColumnPlace extends PlaceFrame, AnswerArea {
-  topCells: Rect[];
-  bottomCells: Rect[];
-  rule: Rect;
-  work: Rect;
-}
-
-/** A place for one token: what can stand there is not null. */
-export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
-
-/**
- * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
- * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
- * that all answer areas are in one column.
- * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
- */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace }
-export interface GraphPlace extends TokenPlace { graph: Rect }
-
-/**
- * A place for one bracket. `above` are the cells over it, which a question must have exactly: the first area stands over
- * `inside`, a cell for each character of the number in the bracket, from the sign on. `line` is the line of the bracket.
- */
-export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null }
-
-/**
- * A place for a prompt and its rows, one below the other: in each row a label, then an answer area. A question with fewer
- * rows than the place takes the first ones. A `rule` is a line above a question that stands below another one.
- */
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null }
-
-/**
- * A place for one drawn figure, with no work area. `frame` is the outer frame of the bars, which share its width; below it
- * stand the bracket of the total in `bracket`, the label of the total in `totalLabel`, and the prompt in `prompt`, right
- * before the reach of the answer area.
- */
-export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
-
-/**
- * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
- * the right of the work area with the unit below its reach. The question holds them all; only the text and the unit ink it.
- */
-export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
-
-export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
-
-/** One side of a template. `example` is the panel of a worked example above the questions, on a template that has one. */
-export interface TemplateSide<P extends ItemPlace = ItemPlace> { frame: PageFrame; places: P[]; example?: Rect }
-
-export interface PageTemplate<P extends ItemPlace = ItemPlace> {
-  id: string;
-  faces: readonly Face["kind"][];
-  /** The largest question that each place holds, under the names that `needsOf` uses. */
-  holds: Needs;
-  sides: Record<Side, TemplateSide<P>>;
-  /**
-   * The answer areas print with no box: the same rectangles, reaches and marking, with nothing drawn. Only the variants of
-   * the answer-box test have it (product spec 8.4; UNI-145 decides, and then the other variant goes).
-   */
-  open?: true;
-  /** Layout for a side with fewer questions than a template of equations ending in a blank can hold. */
-  endBlankLayout?: EndBlankLayout;
-  /** Partial fraction sides keep both columns spread over the available rows. */
-  fractionLayout?: true;
-}
+export { headingTexts, onBaseline } from "./page-frame";
+export type * from "./template-types";
+export { cellsFor, fitProblem, placeProblem, questionText, tokensOf } from "./template-fit";
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
-const TOP = PRINT_RULES.outerMargin;
-const BOTTOM = PAPER.h - PRINT_RULES.outerMargin;
-const { gap: GAP, mark: { size: MARK }, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER } = PRINT_RULES.frame;
-const LIVE = PAPER.w - PRINT_RULES.spineZone - PRINT_RULES.outerMargin;
-const liveLeft = (side: Side) => (side === "front" ? PRINT_RULES.spineZone : PRINT_RULES.outerMargin);
-
-function frame(side: Side): PageFrame {
-  const { content: { x: left }, qr, marks, timeLog } = SCAN_LAYOUTS[V2_SCAN_LAYOUT_VERSION][side];
-  const textLeft = left + MARK + GAP;
-  const textWidth = LIVE - 2 * (MARK + GAP);
-  return {
-    heading: rect(textLeft, TOP, textWidth, HEADING.h),
-    instruction: rect(left, TOP + INSTRUCTION.top, LIVE, INSTRUCTION.h),
-    footer: rect(side === "front" ? textLeft : qr.x + qr.w + GAP, BOTTOM - FOOTER.h, textWidth - qr.w - GAP, FOOTER.h),
-    qr,
-    marks,
-    timeLog,
-  };
-}
-
-const COLUMNS = 2;
-const ROWS = 4;
+const LIVE = CONTENT_WIDTH;
+const liveLeft = contentLeft;
+/** Where the questions of a grid start, and the line that they end above: the QR code and the footer stand below it. */
+const ROWS_TOP = 90;
+const ROWS_BOTTOM = 700;
 const { cell: CELL, line: PRINTED_LINE, textHeight: TEXT_HEIGHT } = PRINT_RULES;
-/** The room right of the stack before the work area: more than the reach takes. */
-const STACK_ROOM = 34;
-const SLOT = { w: 236, h: 140, top: 92, pitchX: 250, pitchY: 148 };
+/** The number of a question: "(16)" fits. */
+const LABEL_WIDTH = PRINT_RULES.label.w;
+const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
+const labelOn = (x: number, baseline: number, h = 18): Rect => onBaseline(x, baseline, LABEL_WIDTH, h, LABEL_SIZE);
 
-/** An answer area with exactly the clear space that the print rules want. */
-function areaAt(answer: Rect): AnswerArea {
+/** An answer area with exactly the clear space that the print rules want, or a narrower reach on its right. */
+function areaAt(answer: Rect, right: number = PRINT_RULES.reach.right, top: number = PRINT_RULES.reach.top): AnswerArea {
   const { reach } = PRINT_RULES;
-  return { answer, reach: rect(answer.x - reach.left, answer.y - reach.top, answer.w + reach.left + reach.right, answer.h + reach.top + reach.bottom) };
+  return { answer, reach: rect(answer.x - reach.left, answer.y - top, answer.w + reach.left + right, answer.h + top + reach.bottom) };
 }
 
-function place(side: Side, digits: number, column: number, row: number): ColumnPlace {
-  const x = liveLeft(side) + column * SLOT.pitchX;
-  const y = SLOT.top + row * SLOT.pitchY;
-  const stack = x + 44;
-  const width = digits * CELL.w;
-  const work = stack + width + STACK_ROOM;
-  const cells = (top: number) => Array.from({ length: digits }, (_, i) => rect(stack + i * CELL.w, top, CELL.w, CELL.h));
+// The stacks of the approved sheets: two columns, the number of a question at the left, the stack beside it with its
+// sign at the left and its digits at the right, a rule under the lower number and the answer box under the rule. A row
+// is placed by the top of its answer box: the other parts stand at fixed distances above it.
+const STACK_SIZE = TYPE_ROLES[PRINTED_ROLES.stack].size;
+const STACK = {
+  columns: 2, pitchX: 228, slotW: 214, label: 4, block: 36,
+  /** The narrowest stack, the room of its sign and the room right of its ones digit. */
+  w: 74, signRoom: 21.6, signInset: 6, rightRoom: 5.8, ones: 14.6,
+  box: PRINT_RULES.answer.minHeight, rule: 6, bottomLine: 11.75, topLine: 38, labelLine: 44.3, digitH: 24,
+  slotTop: 60, slotH: 130, workGap: 2,
+};
+/** The rows of a page of stacks (Intro-final) and of the stacks below a worked example (Carry-final): the top of the first answer box and the pitch. */
+const STACK_ROWS = { top: 173, pitch: 140, rows: 4 };
+const EXAMPLE_STACK_ROWS = { top: 324, pitch: 144, rows: 3 };
+
+/** The width of a stack of `digits` places: as narrow as the approved one, or wide enough for its sign and digits. */
+const stackWidth = (digits: number) => Math.max(STACK.w, STACK.signRoom + digits * STACK_DIGIT_PITCH + STACK.rightRoom);
+
+function place(side: Side, digits: number, column: number, boxTop: number): ColumnPlace {
+  const x = liveLeft(side) + column * STACK.pitchX;
+  const block = x + STACK.block;
+  const width = stackWidth(digits);
+  const ones = block + width - STACK.ones;
+  const line = (baseline: number) => Array.from({ length: digits }, (_, i) => onBaseline(ones - (digits - i - 0.5) * STACK_DIGIT_PITCH, baseline, STACK_DIGIT_PITCH, STACK.digitH, STACK_SIZE));
+  const [topCells, bottomCells] = [line(boxTop - STACK.topLine), line(boxTop - STACK.bottomLine)];
+  const rule = rect(block, boxTop - STACK.rule, width, PRINTED_LINE.height);
+  const slot = rect(x, boxTop - STACK.slotTop, STACK.slotW, STACK.slotH);
+  const area = areaAt(rect(block, boxTop, width, STACK.box), PRINT_RULES.reach.right, PRINT_RULES.reach.stackTop);
+  const work = right(area.reach) + STACK.workGap;
   return {
-    slot: rect(x, y, SLOT.w, SLOT.h),
-    label: rect(x, y + 14, CELL.w, CELL.h),
-    question: rect(stack, y + 14, width, 60),
-    topCells: cells(y + 14),
-    bottomCells: cells(y + 14 + CELL.h),
-    rule: rect(stack, y + 14 + 2 * CELL.h + PRINTED_LINE.gap, width, PRINTED_LINE.height),
-    ...areaAt(rect(stack, y + 86, width, PRINT_RULES.answer.minHeight)),
-    work: rect(work, y, x + SLOT.w - work, SLOT.h),
+    slot, label: labelOn(x + STACK.label, boxTop - STACK.labelLine),
+    question: rect(block, topCells[0].y, width, rule.y + rule.h - topCells[0].y),
+    topCells, bottomCells, sign: { ...bottomCells[0], x: block + STACK.signInset }, rule,
+    ...area,
+    work: rect(work, slot.y, slot.x + slot.w - work, slot.h),
   };
 }
 
-const bothSides = <P extends ItemPlace>(count: number, place: (side: Side, index: number) => P): PageTemplate<P>["sides"] => {
-  const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: count }, (_, i) => place(s, i)) });
+const right = (r: Rect) => r.x + r.w;
+
+const bothSides = <P extends ItemPlace>(count: number, place: (side: Side, index: number) => P, noteSpan?: (side: Side) => { x: number; w: number }): PageTemplate<P>["sides"] => {
+  const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: count }, (_, i) => place(s, i)), ...(noteSpan ? { noteSpan: noteSpan(s) } : {}) });
   return { front: side("front"), back: side("back") };
 };
 
-/** Eight column stacks on a side: two across and four down. */
-const stacks = (id: string, digits: number): PageTemplate<ColumnPlace> =>
-  ({ id, faces: ["column"], holds: { "digit places": digits }, sides: bothSides(ROWS * COLUMNS, (s, i) => place(s, digits, i % COLUMNS, Math.floor(i / COLUMNS))) });
+/** A note on a page of stacks stands across their answer boxes, from the left edge of the first column to the right edge of the last. */
+const stackNoteSpan = (digits: number) => (side: Side) => {
+  const x = liveLeft(side) + STACK.block;
+  return { x, w: (STACK.columns - 1) * STACK.pitchX + stackWidth(digits) };
+};
+
+/** Column stacks on a side: two across, and `rows.rows` down. */
+const stacks = (id: string, digits: number, rows = STACK_ROWS): PageTemplate<ColumnPlace> => ({
+  id, faces: ["column"], holds: { "digit places": digits },
+  sides: bothSides(rows.rows * STACK.columns, (s, i) => place(s, digits, i % STACK.columns, rows.top + Math.floor(i / STACK.columns) * rows.pitch), stackNoteSpan(digits)),
+});
 
 export const columns2x4 = stacks("columns-2x4", 3);
 const columns2x4Wide = stacks("columns-2x4-wide", 5);
@@ -160,13 +99,13 @@ const columns2x4Wide = stacks("columns-2x4-wide", 5);
 // The templates of tokens. A row is as high as the smallest answer area with its reach, so ten rows are the most that
 // stand between the instruction and the QR code. The questions run down a column, then down the next one.
 
-const LINE = { top: 82, pitch: 61.6, rows: 10 };
+const LINE = { top: ROWS_TOP, pitch: 60, rows: 10 };
 const AREA = { w: PRINT_RULES.answer.minWidth, h: PRINT_RULES.answer.minHeight };
 /** An answer area of the smallest size with its reach. */
 const CLEAR_WIDTH = PRINT_RULES.reach.left + AREA.w + PRINT_RULES.reach.right;
 /** The number of a question, and the space after it. */
-const LABEL = PRINT_RULES.label.w + 2;
-const TWO = { w: 240, pitch: 246 };
+const LABEL = LABEL_WIDTH + 2;
+const TWO = { w: 216, pitch: 226 };
 /** The characters that the smallest answer area has room for. */
 const AREA_CHARACTERS = Math.floor((AREA.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter);
 
@@ -181,37 +120,40 @@ function lineCells(x: number, y: number, cells: readonly (number | "area")[], pi
   });
 }
 
-const labelAt = (x: number, y: number): Rect => rect(x, y + (LINE.pitch - TEXT_HEIGHT) / 2, PRINT_RULES.label.w, TEXT_HEIGHT);
+const labelAt = (x: number, y: number): Rect => rect(x, y + (LINE.pitch - TEXT_HEIGHT) / 2, LABEL_WIDTH, TEXT_HEIGHT);
 const rowTop = (row: number) => LINE.top + row * LINE.pitch;
 
 /** A number and the sign after it. */
-const FACT = { number: 33, sign: 16 };
-const SUM = { number: 24, sign: 14 };
+const FACT = { number: 30, sign: 13 };
+const SUM = { number: 21, sign: 11 };
 const SUM_NUMBERS = 9;
-/**
- * Any number of three digits fits its cell: "500" is wider than "100". The signs have less room and stand a little before
- * the area, so that each text has the same middle as in cells of 33 and 16 points.
- */
-const WIDE_FACT = { number: 36.9375, sign: 12.0625, gap: 1.96875 };
-const FACT_LINE = [WIDE_FACT.number, WIDE_FACT.sign, WIDE_FACT.number, WIDE_FACT.sign];
+/** Any number of three digits fits its cell, and so does each sign. */
+const FACT_LINE = [FACT.number, FACT.sign, FACT.number, FACT.sign];
+const FACT_GAP = TWO.w - LABEL - CLEAR_WIDTH - FACT_LINE.reduce((sum, cell) => sum + cell, 0);
 const SUM_LINE = Array.from({ length: SUM_NUMBERS }, () => [SUM.number, SUM.sign]).flat();
 
-interface EndBlankLayout {
-  columns: 1 | 2;
-  texts: readonly number[];
-  gap: number;
-  width: number;
-}
 
 /** One equation ending in its answer box. `gap` is the space before the box's reach. */
-function endBlankPlace({ texts, gap, width }: EndBlankLayout, x: number, y: number): TokenPlace {
-  const area = x + width - CLEAR_WIDTH;
-  const form = [...lineCells(area - gap - texts.reduce((sum, cell) => sum + cell, 0), y, texts), ...lineCells(area, y, ["area"])];
+function endBlankPlace({ texts, gap, width, rows, area: wide, label = 0 }: EndBlankLayout, x: number, y: number): TokenPlace {
+  const pitch = rows?.pitch ?? LINE.pitch;
+  const [areaWidth, areaHeight] = wide ? [wide.w, wide.h] : [AREA.w, AREA.h];
+  const reachLeft = wide ? x + wide.x - PRINT_RULES.reach.left : x + width - CLEAR_WIDTH;
+  const middle = y + pitch / 2;
+  const cells = (from: number) => {
+    let left = from;
+    return texts.map((w): TokenCell => {
+      const at = left;
+      left += w;
+      return { text: rect(at, middle - TEXT_HEIGHT / 2, w, TEXT_HEIGHT), area: null };
+    });
+  };
+  const answer = rect(reachLeft + PRINT_RULES.reach.left, middle - areaHeight / 2, areaWidth, areaHeight);
+  const form = [...cells(reachLeft - gap - texts.reduce((sum, cell) => sum + cell, 0)), { text: null, area: areaAt(answer) }];
   const [first] = form;
   const textLeft = first.text?.x ?? x;
   return {
-    slot: rect(x, y, width, LINE.pitch), label: labelAt(x, y), forms: [form], from: "last", rule: null,
-    question: rect(textLeft, y + (LINE.pitch - TEXT_HEIGHT) / 2, x + width - CLEAR_WIDTH - textLeft, TEXT_HEIGHT),
+    slot: rect(x, y, width, pitch), label: rect(x + label, middle - TEXT_HEIGHT / 2, LABEL_WIDTH, TEXT_HEIGHT), forms: [form], from: "last", rule: null,
+    question: rect(textLeft, middle - TEXT_HEIGHT / 2, reachLeft - textLeft, TEXT_HEIGHT),
   };
 }
 
@@ -224,7 +166,81 @@ function endBlank(id: string, columns: 1 | 2, texts: readonly number[], gap: num
   };
 }
 
-export function placesForPage(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+/**
+ * The practice facts of the approved sheets (Practice-final): 16 on a side, eight rows in two columns, down the left
+ * column first. Each row holds the number of its question, the fact and an answer box of 83.5 by 51 points; the texts
+ * have their capitals in the middle of the box. A number of a fact has two digits at most. A slot ends at the right of the
+ * reach of its box, so the reach of the right column of a back page stands in the spine zone, as the approved sheet has it.
+ */
+const PRACTICE = { pitchX: 230, slotW: 229.5, label: PRACTICE_FACTS.label, box: { x: 128, w: 83.5, h: 51 }, top: 113.5, pitch: 73, rows: 8, above: 11, gap: 1 };
+const PRACTICE_LINE = [20, 19.5, 20, 19.5];
+
+function practiceFacts(id: string): PageTemplate<TokenPlace> {
+  const layout: EndBlankLayout = {
+    columns: 2, texts: PRACTICE_LINE, gap: PRACTICE.gap, width: PRACTICE.slotW,
+    rows: { top: PRACTICE.top - PRACTICE.above, pitch: PRACTICE.pitch, count: PRACTICE.rows },
+    area: { w: PRACTICE.box.w, h: PRACTICE.box.h, x: PRACTICE.box.x }, label: PRACTICE.label,
+  };
+  return {
+    id, faces: ["equation"], holds: { "places in its line": PRACTICE_LINE.length + 1, "characters in a number": 2 },
+    sides: bothSides(2 * PRACTICE.rows, (side, i) => practicePlace(layout, side, Math.floor(i / PRACTICE.rows), i % PRACTICE.rows)),
+    endBlankLayout: layout,
+  };
+}
+
+/** The slot of a practice row is a pitch high, with its box in the middle: `above` below the top of the slot. */
+const practicePlace = (layout: EndBlankLayout, side: Side, column: number, row: number): TokenPlace => {
+  const rows = layout.rows!;
+  return endBlankPlace(layout, liveLeft(side) + column * PRACTICE.pitchX, rows.top + row * rows.pitch);
+};
+
+/**
+ * The places of a side with `count` questions. A note that comes after a row moves the rows below it down; a note after the
+ * last row moves nothing. `note` is where the note stands, or a problem when the rows and the note do not fit the page.
+ */
+export interface SidePlaces { places: readonly ItemPlace[]; note: Rect | null | string }
+
+export function placesForPage(template: PageTemplate, side: Side, count: number, note?: { afterRow?: number } | null): readonly ItemPlace[] {
+  return sidePlaces(template, side, count, note).places;
+}
+
+export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: { afterRow?: number } | null): SidePlaces {
+  const places = basePlaces(template, side, count);
+  if (!note) return { places, note: null };
+  // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
+  const used = places.slice(0, count);
+  const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);
+  const span = template.sides[side].noteSpan ?? { x: liveLeft(side), w: LIVE };
+  const lowest = (from: readonly ItemPlace[]) => Math.max(...from.map((p) => ("answer" in p ? bottom(p.answer) : areasOf(p).reduce((most, a) => Math.max(most, bottom(a.answer)), bottom(p.question)))));
+  const { h, after, shift, bottom: under } = { ...PRINT_RULES.note, bottom: PRINT_RULES.frame.qr.middle.y - 21.75 };
+  const afterRow = note.afterRow ?? rows.length;
+  if (afterRow >= rows.length) {
+    const top = Math.max(lowest(used), ...used.map((p) => bottom(p.slot)));
+    const y = top + (under - top - h) / 2;
+    return y < top ? { places, note: `the note does not fit between the last row of questions and the QR code` } : { places, note: rect(span.x, y, span.w, h) };
+  }
+  const cut = rows[afterRow - 1];
+  const above = used.filter((p) => p.slot.y <= cut);
+  const moved = places.map((p) => (p.slot.y > cut ? movedDown(p, h + shift) : p));
+  const last = Math.max(...moved.slice(0, count).map((p) => bottom(p.slot)));
+  // Below the answers of the rows above it by its room, and never over a slot of theirs (the slot of a stack reaches below its box).
+  const noteRect = rect(span.x, Math.max(lowest(above) + after, ...above.map((p) => bottom(p.slot))), span.w, h);
+  return last > ROWS_BOTTOM + 1e-6 ? { places: moved, note: `the note after row ${afterRow} moves the questions below it past the bottom of the page` } : { places: moved, note: noteRect };
+}
+
+const bottom = (r: Rect) => r.y + r.h;
+const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);
+
+/** The same place `dy` lower: every rectangle in it moves. */
+function movedDown<T>(value: T, dy: number): T {
+  if (Array.isArray(value)) return value.map((v) => movedDown(v, dy)) as T;
+  if (value === null || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.x === "number" && typeof record.y === "number" && typeof record.w === "number" && typeof record.h === "number") return { ...record, y: record.y + dy } as T;
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, movedDown(v, dy)])) as T;
+}
+
+function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
   if (template.fractionLayout && count > 0 && count < places.length) {
     return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
@@ -232,11 +248,13 @@ export function placesForPage(template: PageTemplate, side: Side, count: number)
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
   // A reader finishes the left column before starting the right, as on a full facts page. The questions spread over the
-  // rows of the side: all of them, or on an example sheet the rows below the worked example.
+  // rows of the side: all of them, or on an example sheet the rows below the worked example. Rows of the approved
+  // practice grid keep their pitch: the questions fill the rows from the top.
   const leftCount = Math.ceil(count / layout.columns);
   const left = liveLeft(side);
   const top = Math.min(...places.map((p) => p.slot.y));
   const sideRows = places.length / layout.columns;
+  if (layout.rows) return places.filter((_, i) => Math.floor(i / sideRows) === 0 ? i < leftCount : i - sideRows < count - leftCount);
   return Array.from({ length: count }, (_, index) => {
     const onRight = index >= leftCount;
     const rows = onRight ? count - leftCount : leftCount;
@@ -265,7 +283,7 @@ function innerBlank(id: string): PageTemplate<TokenPlace> {
 }
 
 /** The terms of a sequence: as close as the reaches of two answer areas allow, so that a line fits between two sequences. */
-const LADDER = { top: 80.2, pitch: PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom, gap: 5.4 };
+const LADDER = { top: ROWS_TOP, pitch: PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom, gap: 5.4 };
 
 /** Sequences that go down the page, so that the blanks of a side are in two columns. Each cell holds a term or a blank. */
 function ladders(id: string, terms: number, down: number): PageTemplate<TokenPlace> {
@@ -304,9 +322,10 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
 
 /**
  * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
- * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column.
+ * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column. The "=" of the horizontal-fact
+ * role is 9.9 points wide (Geist Mono, 16.5 points): its place of 12 points leaves the expression the room of engine s28.
  */
-const EXPRESSION = { sign: 16, characters: 9, line: 40 };
+const EXPRESSION = { sign: 12, characters: 9, line: 40 };
 function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
   const { answer, reach } = PRINT_RULES;
   const { x, y, w, h } = slot;
@@ -340,23 +359,25 @@ function fractionResponses(rows: number): PageTemplate<TokenPlace> {
   return { id: `fractions-1x${rows}`, faces: ["equation"], holds: expressionHolds(EXPRESSION.characters), fractionLayout: true, sides: { front: side("front"), back: side("back") } };
 }
 
+/** Three graphs end above the QR code. */
+const GRAPH_PITCH = 202;
 function graphTemplate(): PageTemplate<GraphPlace> {
   const expression = expressions(LINE_GRAPH_TEMPLATE);
   return { ...expression, sides: bothSides(3, (side, i) => {
-    const base = expression.sides[side].places[0], y = i * 204;
+    const base = expression.sides[side].places[0], y = i * GRAPH_PITCH;
     const move = (r: Rect): Rect => ({ ...r, y: r.y + y });
     return {
-      ...base, slot: { ...move(base.slot), h: 204 }, label: move(base.label), question: move(base.question),
+      ...base, slot: { ...move(base.slot), h: GRAPH_PITCH }, label: move(base.label), question: move(base.question),
       forms: base.forms.map(form => form.map(({ text, area }) => ({
         text: text && move(text), area: area && { answer: move(area.answer), reach: move(area.reach) },
       }))),
-      graph: rect(base.question.x, base.slot.y + y + LINE.pitch, 370, 204 - LINE.pitch),
+      graph: rect(base.question.x, base.slot.y + y + LINE.pitch, 370, GRAPH_PITCH - LINE.pitch),
     };
   }) };
 }
 
 /** The brackets of a side: where they start, the room for a text between two areas, and the room above the work. */
-const BRACKET = { ...PRINT_RULES.bracket, top: 82, height: 616, between: 16, gap: 2 };
+const BRACKET = { ...PRINT_RULES.bracket, top: ROWS_TOP, height: ROWS_BOTTOM - ROWS_TOP, between: 16, gap: 2 };
 const CLEAR_HEIGHT = PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom;
 const INSIDE = Math.floor(AREA.w / CELL.w);
 
@@ -392,7 +413,7 @@ function brackets(id: string, columns: 1 | 2, rows: number): PageTemplate<Bracke
 }
 
 /** Where the questions of fields start, their height together, the room above a prompt, and the size of the texts. */
-const FIELDS = { top: 82, height: 616, above: 8, labelCharacters: 9, promptCharacters: 4 };
+const FIELDS = { top: ROWS_TOP, height: ROWS_BOTTOM - ROWS_TOP, above: 8, labelCharacters: 9, promptCharacters: 4 };
 
 /**
  * Questions of fields in two columns, `down` of them in each: the prompt, then a row for each field, as high as an answer
@@ -422,7 +443,7 @@ function fieldsTemplate(id: string, down: number): PageTemplate<FieldsPlace> {
 }
 
 /** Where the figures start, their height together, and the room above the frame of the bars. */
-const FIGURES = { top: 82, height: 616, above: 12 };
+const FIGURES = { top: ROWS_TOP, height: ROWS_BOTTOM - ROWS_TOP, above: 12 };
 const FIGURE = PRINT_RULES.figure;
 
 /**
@@ -450,31 +471,47 @@ function figuresTemplate(id: string, rows: number): PageTemplate<FigurePlace> {
   return { id, faces: ["figure"], holds: { bars: 6 }, sides: bothSides(rows, place) };
 }
 
-/** Where the word problems start and the height of each. Three of them end above the time log and the QR code. */
-const STORIES = { top: 82, pitch: 205 };
+/** Where the word problems start, their pitch and the height of each (Word-final). Three of them end above the QR code. */
+const STORIES = { top: 113.43, pitch: 198, h: 190 };
 const STORY = PRINT_RULES.story;
+const STORY_SIZE = TYPE_ROLES[PRINTED_ROLES.story].size;
 
-/** Word problems down the page, one in each row, with one column of answer areas at the right. */
+/**
+ * Word problems down the page, one in each row: the number at the left on the line of the first line of the text, the text
+ * across the page, the work area below it, and the answer area at the right with the unit after it. So a side has one
+ * column of answer areas.
+ */
 function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
   const place = (s: Side, i: number): StoryPlace => {
     const x = liveLeft(s);
     const y = STORIES.top + i * STORIES.pitch;
-    const left = x + LABEL;
-    const flow = rect(left, y + STORY.top, LIVE - LABEL, STORY.flow.h);
-    const work = rect(left, flow.y + flow.h + STORY.gap, PRINT_RULES.storyWork.w, PRINT_RULES.storyWork.h);
-    const area = areaAt(rect(x + STORY.answerOffset, work.y + PRINT_RULES.reach.top, AREA.w, AREA.h));
+    const left = x + LABEL_WIDTH;
+    const flow = rect(left, y + STORY.top, x + LIVE - left, STORY.flow.h);
+    const { answer: A, unit: U } = STORY;
+    const area = areaAt(rect(x + A.x, flow.y + A.top, A.w, A.h), A.reach, A.above);
+    const work = rect(left, flow.y + flow.h + STORY.gap, area.reach.x - 4 - left, PRINT_RULES.storyWork.h);
+    const unitLeft = right(area.answer) + U.gap;
+    // The letters of the first line of the text stand the ascender of its font below the top of the flow.
+    const firstLine = flow.y + 1.005 * STORY_SIZE;
     return {
-      slot: rect(x, y, LIVE, STORIES.pitch), label: rect(x, flow.y, PRINT_RULES.label.w, STORY.label), flow, work,
-      question: rect(left, y, LIVE - LABEL, work.y + work.h - y), unit: rect(area.answer.x, y + STORY.unit.top, LIVE - STORY.answerOffset, TEXT_HEIGHT), ...area,
+      slot: rect(x, y, LIVE, STORIES.h), label: labelOn(x, firstLine, STORY.label), flow, work,
+      question: rect(left, y, x + LIVE - left, STORIES.h),
+      unit: rect(unitLeft, area.answer.y + U.drop, x + LIVE - unitLeft, A.h),
+      longUnit: rect(area.answer.x, bottom(area.reach) + 2, x + LIVE - area.answer.x, 16),
+      ...area,
     };
   };
-  return { id, faces: ["story"], holds: { "characters in an answer": AREA_CHARACTERS }, sides: bothSides(rows, place) };
+  return { id, faces: ["story"], holds: { "characters in an answer": Math.floor((STORY.answer.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter) }, sides: bothSides(rows, place) };
 }
+
+/** Whether a unit of a word problem stands right of its answer area: a longer one stands below the reach of the area. */
+export const unitBeside = (unit: string): boolean => [...unit].length <= STORY.unit.characters;
 
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
-  endBlank("facts-2x10", 2, FACT_LINE, WIDE_FACT.gap, TWO.w, 3),
+  endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
+  practiceFacts("facts-2x8"),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2),
   innerBlank("blanks-1x10"),
   ladders("sequences-2x2", 5, 2),
@@ -500,12 +537,17 @@ const baseTemplate = (id: string): PageTemplate => {
  * The example sheet of each Level 3 layout that opens a topic: the worked example on top, then the questions (product spec
  * 16.3: a worked example in columns and 6 stacks).
  */
-const LEVEL_3_EXAMPLES: readonly PageTemplate[] = ([
-  ["columns-2x4", "example-columns-2x3"], ["columns-2x4-wide", "example-columns-wide-2x3"], ["facts-2x10", "example-facts-2x7"],
-  ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
-  ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
-  ["figures-1x4", "example-figures-1x3"],
-] as const).map(([base, id]) => withExample(baseTemplate(base), id));
+const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
+  // The stacks below a worked example stand in the rows of the approved sheet (Carry-final).
+  withExample(stacks("columns-2x4", 3, EXAMPLE_STACK_ROWS), "example-columns-2x3"),
+  withExample(stacks("columns-2x4-wide", 5, EXAMPLE_STACK_ROWS), "example-columns-wide-2x3"),
+  ...([
+    ["facts-2x10", "example-facts-2x7"], ["facts-2x8", "example-facts-2x6"],
+    ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
+    ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
+    ["figures-1x4", "example-figures-1x3"],
+  ] as const).map(([base, id]) => withExample(baseTemplate(base), id)),
+];
 
 /**
  * The layouts of Level 3 (UNI-249): the fact grid, column arithmetic, chains, missing numbers, division on a line and in a
@@ -513,7 +555,7 @@ const LEVEL_3_EXAMPLES: readonly PageTemplate[] = ([
  * boxes until the answer-box test decides.
  */
 export const LEVEL_3_LAYOUTS: readonly string[] = [
-  "columns-2x4", "columns-2x4-wide", "facts-2x10", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
+  "columns-2x4", "columns-2x4-wide", "facts-2x10", "facts-2x8", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
   "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3", "figures-1x4", "stories-1x3",
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
@@ -531,65 +573,3 @@ export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) 
  */
 export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);
-
-/** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
-export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
-  for (const form of forms) {
-    const cells = from === "first" ? form.slice(0, tokens.length) : form.slice(Math.max(0, form.length - tokens.length));
-    if (cells.length === tokens.length && tokens.every((token, i) => isAt(cells[i], token))) return cells;
-  }
-  return null;
-}
-
-const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ? cell.area : cell.text) !== null;
-
-/** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
-export function tokensOf(face: Face): readonly FaceToken[] {
-  if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
-  if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
-  if (face.kind === "fields") return [{ text: face.prompt }, ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }])];
-  return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
-}
-
-/** Whether a place has a text cell for each text of the question, and an area for each blank. */
-function hasCells(place: ItemPlace, face: Face): boolean {
-  const tokens = tokensOf(face);
-  if (face.kind === "column") return "topCells" in place;
-  if (face.kind === "fields") return "fields" in place && face.rows.length <= place.fields.length;
-  if (face.kind === "figure") return "frame" in place;
-  if (face.kind === "story") return "flow" in place;
-  if (face.kind === "bracket") return "above" in place && place.above.length === tokens.length && tokens.every((token, i) => isAt(place.above[i], token));
-  return "forms" in place && cellsFor(place, tokens) !== null;
-}
-
-/** A question with its answer, as a problem shows it. */
-export function questionText(face: Face, answer: Answer): string {
-  if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom} = ${answerLine(answer)}`;
-  const value = (blank: string) => answer.parts.find((p) => p.name === blank)?.value ?? "?";
-  const tokens = tokensOf(face).map((t) => ("blank" in t ? `[${value(t.blank)}]` : faceTokenText(t))).join(" ");
-  return face.kind === "bracket" ? `${face.outside}${BRACKET_SIGN}${face.inside} = ${tokens}` : tokens;
-}
-
-/** Why a question of this size does not fit a template, or null. */
-function needsProblem(template: PageTemplate, needs: Needs): string | null {
-  const name = Object.keys(needs).find((n) => !(needs[n] <= template.holds[n]));
-  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${template.id}" has ${template.holds[name]}`;
-}
-
-/** Why a question does not fit one place of a template, or null. */
-export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
-  if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer, template.holds));
-  if (problem) return problem;
-  if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
-  return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
-}
-
-/** Why a question does not fit some place of a template, on any side, or null. */
-export function fitProblem(template: PageTemplate, face: Face, answer: Answer): string | null {
-  for (const place of [...template.sides.front.places, ...template.sides.back.places]) {
-    const problem = placeProblem(template, place, face, answer);
-    if (problem) return problem;
-  }
-  return null;
-}
