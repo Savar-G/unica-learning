@@ -138,6 +138,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.brackets": "divide out the factor of a bracket, then solve for x",
   "eq.linear": "solve a linear equation for x",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
+  "rad.conjugate": "multiply radical conjugates to get a signed whole number",
   "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
   "alg.substitute": "given a signed value for x, evaluate a linear expression in x",

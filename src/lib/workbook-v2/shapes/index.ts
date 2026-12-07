@@ -1,3 +1,4 @@
+import { radicalConjugates } from "./radical-conjugates";
 import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
 import { distributeMonomial } from "./distribute-monomial";
@@ -270,4 +271,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   bracketEquation,
   completeSquareSurds,
   specialProduct,
+  radicalConjugates,
 ]);
