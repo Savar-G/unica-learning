@@ -11169,6 +11169,20 @@ export type Database = {
         Args: { p_parent: string }
         Returns: boolean
       }
+      add_family_child: {
+        Args: {
+          p_child_id: string
+          p_country: string
+          p_first_name: string
+          p_grade: number
+          p_interests: string[]
+          p_max_children: number
+          p_parent_id: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
+      }
       admin_ai_cost_history: { Args: { p_export_id?: string }; Returns: Json }
       admin_ai_usage: {
         Args: {
@@ -14311,6 +14325,16 @@ export type Database = {
       unhold_scan_photos: {
         Args: { p_ids: string[]; p_parent: string }
         Returns: string[]
+      }
+      update_child_region: {
+        Args: {
+          p_child_id: string
+          p_country: string
+          p_parent_id: string
+          p_province: string
+          p_subdivision: string
+        }
+        Returns: Json
       }
       use_workbook_run_attempts: {
         Args: {

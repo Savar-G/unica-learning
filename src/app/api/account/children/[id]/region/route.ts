@@ -39,16 +39,25 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
 
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
-  const { data, error } = await admin.from("children").update(regionColumns(region))
-    .eq("id", id.toLowerCase()).eq("parent_id", parent).select("id, country, subdivision");
+  const cols = regionColumns(region);
+  const { data, error } = await admin.rpc("update_child_region", {
+    p_parent_id: parent,
+    p_child_id: id.toLowerCase(),
+    p_province: cols.province,
+    p_country: cols.country,
+    p_subdivision: cols.subdivision,
+  });
   if (error) {
     if (error.code === "55000") return fail("unavailable", 409);
     console.error("[account] region change failed", error.code);
     return fail("store_failed", 502);
   }
-  if (!data?.length) return fail("not_found", 404);
+  const result = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+  if (result?.status === "unavailable") return fail("unavailable", 409);
+  if (result?.status === "not_found") return fail("not_found", 404);
+  if (result?.status !== "updated") return fail("store_failed", 502);
   // The region the row now holds: the form shows it as saved, not the page's data from before the save.
-  const saved = cleanRegion({ country: data[0].country, subdivision: data[0].subdivision });
+  const saved = cleanRegion({ country: result.country, subdivision: result.subdivision });
   if (!saved) return fail("store_failed", 502);
   return reply(200, { ok: true, region: saved });
 }
