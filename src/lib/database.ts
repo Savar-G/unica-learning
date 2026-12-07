@@ -125,6 +125,10 @@ type Fns = Generated["public"]["Functions"];
 type KnownArgs<T extends { [F in keyof T]: F extends keyof Fns ? keyof Fns[F]["Args"] : never }> = T;
 type AnswerNulls = "p_misconception" | "p_read_aloud_count" | "p_read_aloud_at_ms" | "p_away_count" | "p_away_ms" | "p_work_text";
 type NullArgs = KnownArgs<{
+  // A null user id resolves the Auth recipient of an open report link without claiming it.
+  assessment_v2_claim_by_link: "p_user_id";
+  // Existing-family saves omit parent setup fields; one of existing child id or first name is sent.
+  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
   admin_customer_history: "p_parent" | "p_child" | "p_book" | "p_type" | "p_actor" | "p_after_at" | "p_after_key";
   admin_customer_children: "p_parent" | "p_child" | "p_after" | "p_book" | "p_books_before";
@@ -218,6 +222,17 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
+  assessment_v2_report_email: { Args: { p_attempt_id: string; p_parent_id: string }; Returns: string | null };
+  assessment_v2_hold_report_email: { Args: { p_attempt_id: string; p_parent_id: string; p_child_id: string }; Returns: string | null };
+  assessment_v2_save_report: {
+    Args: {
+      p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;
+      p_existing_child_id: string | null; p_first_name: string | null;
+      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string; p_help: string;
+      p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean; p_finish_claim: string | null;
+    };
+    Returns: Json;
+  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };

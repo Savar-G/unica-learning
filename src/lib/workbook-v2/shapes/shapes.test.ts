@@ -14,7 +14,7 @@ import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
-import { checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
+import { checkShape, checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -22,8 +22,37 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
+// Exhaust each registered limit space when there are fewer than 60.
+const finiteLimitCounts = new Map([
+  ["geometry.intersection-distance", 4],
+  ["geometry.intersection-area", 50],
+  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
+  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+]);
+const expansionId = "poly.expand-forms";
+
 describe("registered shapes", () => {
-  const { problems, reports } = checkShapes(SHAPES, SHAPE_REGISTRATIONS, { fingerprints: readShapeFingerprints() });
+  const fingerprints = readShapeFingerprints();
+  const { problems, reports } = checkShapes(
+    new Map([...SHAPES].filter(([id]) => id !== expansionId)),
+    SHAPE_REGISTRATIONS.filter(({ id }) => id !== expansionId),
+    { fingerprints },
+  );
+  const expansion = SHAPES.get(expansionId)!;
+  const registration = SHAPE_REGISTRATIONS.find(({ id }) => id === expansionId)!;
+  const wide = TEMPLATES.get("expressions-wide-1x10")!;
+  const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
+  reports.push(checkShape(expansion, registration, { fingerprints, diagnosticReadback }));
+
+  it("marks collected expansions exactly and keeps oversized answers out of the production slot", () => {
+    const limits = { form: "cube", n: { min: 6, max: 6 } };
+    const { question, answer } = expansion.worstCase(limits);
+    const part = answer.parts[0];
+    expect(matchAnswer("108xy²-216y³+x³-18x²y", part)?.result).toBe("right");
+    expect(matchAnswer("108xy²-215y³+x³-18x²y", part)?.result).toBe("wrong");
+    expect(matchAnswer("(x-6y)^3", part)?.result).not.toBe("right");
+    expect(fitProblem(wide, expansion.face(question), answer)).toContain("characters in an answer");
+  });
   afterAll(() => console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`));
 
   it("are registered, each one time", () => expect(problems).toEqual([]));
@@ -40,7 +69,9 @@ describe("registered shapes", () => {
     const report = reports.find((r) => r.shape === id);
     expect(report?.failures.map((f) => f.message)).toEqual([]);
     expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    const finite = finiteLimitCounts.get(id);
+    if (finite === undefined) expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
+    else expect(report?.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
   });
 

@@ -49,6 +49,8 @@ export interface ShapeReport {
 export interface HarnessOptions {
   fingerprints: unknown;
   templates?: TemplateLibrary;
+  /** Optional test fixture for reading rows whose full answer cannot fit the production templates. */
+  diagnosticReadback?: PageTemplate;
   /** How many limits fast-check makes. Only a test of the harness itself asks for fewer. */
   madeLimits?: number;
   /** How long the limits of a registration may take to make. */
@@ -151,7 +153,9 @@ class Harness {
     const face = this.shape.face(question);
     const { kind } = face;
     const asked = formed(face, answer);
-    const template = this.templates.find((t) => this.fit.fits(t, asked));
+    const diagnostic = this.options.diagnosticReadback;
+    const template = this.templates.find((t) => this.fit.fits(t, asked))
+      ?? (diagnostic && this.fit.fits(diagnostic, asked) ? diagnostic : undefined);
     if (!template) throw new Error(`no template takes a ${kind} question like ${canonicalJson(face)}`);
     return { rows: layoutRows(template, face, answer, this.printedCache), needs: asked.needs, kind, form: asked.form };
   }
@@ -496,7 +500,11 @@ class Harness {
       limits: space.limits, count: space.count,
       rowCapacity: this.reg.ordered?.capacity?.(space.limits), fitting: fitting.get(space) ?? [],
     });
-    const { input, limitsOf } = sampleBook(this.shape.id, used.map(withTemplates), this.wantedSeeds);
+    const bookSpaces = used.map(withTemplates);
+    // Use only real templates for books, including when a row was read on the diagnostic fixture.
+    const printable = this.options.diagnosticReadback ? bookSpaces.filter((space) => space.fitting.length) : bookSpaces;
+    if (!printable.length) return void this.tell("book", "no registered limits fit a production template");
+    const { input, limitsOf } = sampleBook(this.shape.id, printable, this.wantedSeeds);
     const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates);
     if (!plan.ok) return void this.tell("book", plan.problems.slice(0, 3).join(" "));
     const unfilled = unfilledSides(plan.pages, [...new Set([...fitting.values()].flat())]);

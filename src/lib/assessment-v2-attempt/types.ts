@@ -201,3 +201,22 @@ export type AttemptV2ErrorCode =
 
 export interface AttemptV2Error { ok: false; code: AttemptV2ErrorCode; status: number; message: string }
 export type AttemptV2Outcome<T> = ({ ok: true } & T) | AttemptV2Error;
+export interface ClaimChildChoice {
+  id: string;
+  firstName: string;
+  grade: number;
+  createdAt: string;
+  unavailable: boolean;
+}
+
+/** A child row as the save screen's chooser lists it (deletion state is the database's to add). */
+export const claimChildChoiceOf = ({ id, first_name, grade, created_at }: { id: string; first_name: string; grade: number; created_at: string }): ClaimChildChoice =>
+  ({ id, firstName: first_name, grade, createdAt: created_at, unavailable: false });
+
+export function isClaimChildChoice(value: unknown): value is ClaimChildChoice {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
+    && "firstName" in value && typeof value.firstName === "string"
+    && "grade" in value && typeof value.grade === "number" && Number.isInteger(value.grade)
+    && "createdAt" in value && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
+    && "unavailable" in value && typeof value.unavailable === "boolean";
+}

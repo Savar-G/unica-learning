@@ -78,7 +78,7 @@ export function identityStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))];
   if (sides.length !== 2 || letters.length > 2 || text.length > 160) return { unread: text };
-  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+  const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^([23])/g, (_, body: string, power: string) => Array(Number(power)).fill(`(${body})`).join("×"))
     .replace(/([a-z])\^([2-6])/g, (_, letter, power) => letter.repeat(Number(power)))
     .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
   const inputs = ["(-3)", "(-2)", "(-1)", "0", "1", "2", "3"];
@@ -155,6 +155,7 @@ export function integerFactorStepProblem(text: string) {
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
   if (sides.length !== 2 || letters.length > 2) return { unread: text };
   const explicit = sides.map(side => side.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+    .replace(/(\d+)\^2/g, "($1×$1)")
     .replace(/([a-z])\^([23])/g, (_, letter, power) => letter.repeat(Number(power)))
     .replace(/([0-9a-z)])(?=[a-z(])/g, "$1×"));
   const samples = [-1, 0, 1, 2];

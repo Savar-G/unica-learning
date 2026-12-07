@@ -1,9 +1,10 @@
 import { normalizePhone } from "@/lib/phone-number";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { isAuthSessionMissingError, type AuthError } from "@supabase/supabase-js";
 import { cleanChild, cleanDetails, fail, validPassword, type AccountResult, type FinishPayload } from "@/lib/account";
 import { claimFamilyFinish, createFamily, isPhone, linkOrigin, releaseFamilyFinish, sendSignInLink, sendWelcome } from "@/lib/account-server";
+import { checkFamilyFinishSession, clearUnprovedPassword, hasFamilyFinishProof } from "@/lib/account-finish-server";
 import { adminClient, sessionClient } from "@/lib/supabase-auth";
 
 // The one step that writes a family: the parent row and the first child (#63, #82). The id and the email come from the
@@ -30,22 +31,6 @@ import { adminClient, sessionClient } from "@/lib/supabase-auth";
 
 /** At most 300 s (Vercel's limit): the finish claim lives 5 minutes, so it always outlives the route. */
 export const maxDuration = 300;
-
-/** Sign-in methods (the access token's amr claim) that prove the email: "otp" is the email code and every emailed link. */
-const PROVED = new Set(["otp", "magiclink", "recovery", "email/signup", "invite", "oauth"]);
-
-/** The sign-in methods recorded in a session's access token. getUser has already checked the token with Auth. */
-function signInMethods(jwt: string): string[] {
-  try {
-    const claims = JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8")) as { amr?: { method?: unknown }[] };
-    return Array.isArray(claims.amr) ? claims.amr.map((a) => String(a?.method)) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** A password that nobody knows. The suffix covers every character class a project password rule can ask for. */
-const unknownPassword = () => `${randomBytes(32).toString("base64url")}aA1!`;
 
 /**
  * The answer when Auth refuses a password change. A session that ended, or one that "Secure password change" calls too
@@ -77,7 +62,7 @@ export async function POST(request: Request) {
   }
   if (existing) return Response.json({ ok: true, existing: true } satisfies AccountResult);
 
-  if (!signInMethods(jwt).some((method) => PROVED.has(method))) return fail("unproved", 403);
+  if (!hasFamilyFinishProof(jwt)) return fail("unproved", 403);
 
   const claim = randomUUID();
   const held = await claimFamilyFinish(admin, user.id, claim);
@@ -101,7 +86,7 @@ async function finishClaimed(
   admin: NonNullable<ReturnType<typeof adminClient>>,
   user: { id: string; email: string },
 ): Promise<Response> {
-  const { error: resetError } = await session.auth.updateUser({ password: unknownPassword() });
+  const { error: resetError } = await clearUnprovedPassword(session);
   if (resetError) return passwordFailed("password reset", resetError, false);
 
   let body: Partial<FinishPayload>;
@@ -122,12 +107,8 @@ async function finishClaimed(
 
   // An already-running Auth password change can end our session after our own changes. Check again before the
   // service-key write. This narrows the race; Auth and create_family still do not share a transaction (#121).
-  const { data: { user: currentUser }, error: sessionError } = await session.auth.getUser();
-  if (sessionError && !isAuthSessionMissingError(sessionError)) {
-    console.error("[account] session check failed", sessionError.code, sessionError.message);
-    return fail("store_failed", 502);
-  }
-  if (currentUser?.id !== user.id) return fail("signed_out", 401);
+  const checked = await checkFamilyFinishSession(session, user.id);
+  if (checked !== "verified") return fail(checked, checked === "signed_out" ? 401 : 502);
 
   const family = await createFamily(admin, user.id, { ...details, phone: telephone, email: user.email.toLowerCase() }, child);
   if (family.status === "exists") return Response.json({ ok: true, existing: true } satisfies AccountResult);

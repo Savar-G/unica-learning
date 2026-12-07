@@ -124,6 +124,13 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.every(step => step.marks.length === 0) && steps.at(-3)?.text.endsWith(" = " + squared)
       && steps.at(-2)?.text === `${length} × ${length} = ${squared}` ? null : "derive the squared length and take its positive root";
   }
+  if (working === "quadratic-surd-square") {
+    const arithmetic = fractionStepProblem(steps.at(-3)?.text ?? "");
+    const completed = /^\(x[+-][1-9]\d*\)\^2 = [1-9]\d*$/.test(steps.at(-2)?.text ?? "");
+    const divided = steps.length === 3 || (steps.length === 4 && steps[0].text.startsWith("Divide by 2 to get "));
+    return divided && completed && !arithmetic && steps.every(step => !step.marks.length)
+      ? null : "normalize when required and complete the square before taking both roots";
+  }
   if (working === "quadratic-surd-formula") {
     const zeros = /^Zeros of y=(.+)=□$/.exec(rows[0] ?? "");
     const formula = zeros ? steps.slice(1) : steps;
@@ -171,7 +178,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
   }
   if (working === "polynomial-quotients") return steps.every(step => step.marks.length === 0) ? null : "quotient terms should not draw marks";
-  if (working === "fractions" || working === "signed-expressions" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
+  if (working === "fractions" || working === "signed-expressions" || working === "fraction-equations" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
@@ -182,9 +189,9 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const found: StepProblem[] = [];
   const tell = (check: StepProblem["check"], detail: string) => void found.push({ check, detail });
 
-  const surdFormula = question.working === "quadratic-surd-formula";
+  const surdWorking = question.working === "quadratic-surd-formula" || question.working === "quadratic-surd-square";
   const bad = steps.find(({ text }) => typeof text !== "string" || text === "" ||
-    !isPrintable(surdFormula ? text.replaceAll("±", "+/-").replaceAll("√", "sqrt") : text));
+    !isPrintable(surdWorking ? text.replaceAll("±", "+/-").replaceAll("√", "sqrt") : text));
   if (bad !== undefined) tell("steps-end", `the step ${JSON.stringify(bad.text)} cannot be printed`);
   const end = steps.at(-1)?.text;
   const line = Array.isArray(answer.parts) ? answerLine(answer) : null;
@@ -194,13 +201,16 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
   // Steps in fractions have their own closed grammar: one true chain of exact values each.
   const checkPolynomialStep = polynomialSteps[question.working];
-  const exact = question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
+  const substitutesSolution = question.working === "fraction-equations";
+  const exact = substitutesSolution || question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
   // Common-base working is checked against the independent power table in its registration.
-  const read = exact || surdFormula || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
+      const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>
+        `${coefficient ? coefficient + " × " : ""}(${answer.parts[0].value})`) : text;
       const problem = question.working === "quadratic-factor" ? factoringStepProblem(text)
-        : checkPolynomialStep ? checkPolynomialStep(text) : fractionStepProblem(text, question.working === "signed-expressions");
+        : checkPolynomialStep ? checkPolynomialStep(text) : fractionStepProblem(equation, question.working === "signed-expressions");
       if (problem && "unread" in problem) tell("steps-true", `cannot read "${problem.unread}" in the step "${text}"`);
       else if (problem) tell("steps-true", `the step "${text}" holds "${problem.wrong}"`);
     }

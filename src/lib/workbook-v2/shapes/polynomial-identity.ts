@@ -1,7 +1,7 @@
 import type { Answer, Notation } from "../contract";
 import { expressionFace } from "./fraction";
 import { expressionOf, valueOf } from "./fraction-read";
-import { isRecord, type Shape } from "./shape";
+import { isRecord, readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 interface Term {
@@ -214,5 +214,51 @@ export const polynomialIdentity: Shape<Limits, Question> = {
     if (!readIdentity(expression)) return null;
     const answer = readAnswer(expression);
     return answer ? { question: { expression }, answer } : null;
+  },
+};
+
+interface SpecialLimits { n: Range }
+interface SpecialQuestion { n: number }
+
+const specialBounds = { min: 2, max: 18 };
+const specialList = ({ n }: SpecialLimits) => Array.from({ length: n.max - n.min + 1 }, (_, i) => ({ n: n.min + i }));
+const specialText = (n: number) => n % 2 ? `(x+${n})^2` : `(x+${n})(x-${n})`;
+function specialIdentity(n: number): Identity {
+  const first = { coefficient: 1, letter: "x", degree: 1 };
+  const second = { coefficient: n, letter: "", degree: 0 };
+  return n % 2
+    ? { kind: "square", first, second, multiplier: 1, addend: null }
+    : { kind: "conjugates", first, second, third: { ...second, coefficient: -n } };
+}
+const specialAnswer = ({ n }: SpecialQuestion) => key(collected(identityTerms(specialIdentity(n))));
+
+// This is an additive shape. Issued questions of poly.expand-identity keep their
+// limits, output and version, including its original coefficient ceiling.
+export const specialProduct: Shape<SpecialLimits, SpecialQuestion> = {
+  id: "poly.special-product", version: 1, answerKind: "simplified-expression",
+  readLimits: raw => readLimitsThat<SpecialLimits>(readLimitFields(raw, { n: specialBounds }, {}), l => specialList(l).length),
+  ...smallSpace({
+    list: specialList,
+    item: question => ({ question, answer: specialAnswer(question) }),
+    difficulty: q => q.n,
+    width: q => specialAnswer(q).parts[0].value.length,
+  }),
+  answer: specialAnswer,
+  face: ({ n }) => expressionFace(identityNotation(specialIdentity(n))),
+  steps({ n }) {
+    const value = specialAnswer({ n }).parts[0].value;
+    const pattern = n % 2 ? `x^2+2 × x × ${n}+${n} × ${n}` : `x^2-${n} × ${n}`;
+    return [`${specialText(n)} = ${pattern}`, `${pattern} = ${value}`, value].map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const ink = expressionOf(rows);
+    if (!ink || ink !== ink.trim() || /\d\s+\d/.test(ink)) return null;
+    const text = ink.replaceAll("−", "-").replace(/\s+/g, "");
+    const match = /^\(x\+([2-9]|1[0-8])\)/.exec(text);
+    if (!match) return null;
+    const n = Number(match[1]);
+    if (text !== specialText(n)) return null;
+    const answer = readAnswer(text);
+    return answer ? { question: { n }, answer } : null;
   },
 };

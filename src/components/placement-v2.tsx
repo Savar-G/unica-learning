@@ -9,12 +9,13 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
-  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ResumeOpening, type V2Reply,
+  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ReportAccount, type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
-import { EndScreen, NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
+import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
+import { ParentFinish } from "@/components/placement-v2-parent";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
 
 export const SAVE_FAILED = "Something went wrong, and your answer is not saved yet. Press Submit to try again.";
@@ -23,7 +24,9 @@ export const OPEN_FAILED = "Something went wrong, and the test did not open. Pre
 export const TAB_NOT_KEPT = `This browser cannot keep the test open after a reload. To stop for now, use "${FINISH_LATER}".`;
 
 /**
- * Where the test is. "opening": the attempt is read with the token this tab keeps.
+ * Where the test is. The timed facts warm-up (UNI-322) goes between "rules" and the first "question". After "end" the
+ * parent finishes on the same device (placement-v2-parent.tsx, UNI-345). "opening": the attempt is read with the token
+ * this tab keeps.
  */
 type Stage =
   | { name: "start" }
@@ -36,7 +39,8 @@ type Stage =
 /** An answer sent for a question, kept until the server has it: a retry sends the same boxes and the first-submit time (S1). */
 interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
-export type PlacementTestProps = { phone: boolean } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
+/** `account`: a signed-in parent with a confirmed address, where the report goes (UNI-345); null or absent asks for one. */
+export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
   try {
@@ -83,7 +87,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const opening = props.mode === "resume" ? props.opening : null;
   const [attempt, setAttempt] = useState<AttemptRef | null>(() => {
     if (opening?.kind === "test") return { attemptId: opening.attemptId, token: opening.token };
-    if (opening?.kind === "end") return { attemptId: opening.attemptId, token: null };
+    if (opening?.kind === "end") return { attemptId: opening.attemptId, token: opening.token };
     return null;
   });
   const [stage, setStage] = useState<Stage>(() => (opening ? firstStage(opening) : { name: "start" }));
@@ -124,7 +128,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const onFrame = (node: HTMLDivElement | null) => {
     if (!node || !opening || arrived.current) return;
     arrived.current = true;
-    if (opening.kind === "test" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
+    if (opening.kind !== "tab" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
     else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
@@ -196,7 +200,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <EndScreen name={name ?? null} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} />;
     if (stage.name === "facts") {
       return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
     }
