@@ -14,6 +14,7 @@ import type { WorkbookEmailKind, WorkbookEmailStatus } from "@/lib/workbook-emai
 import type { DeliveryType } from "@/lib/resend-webhook";
 import { DELIVERY_STATUS, logDeliveryState, reportAlertState, reportEmailState, type DeliveryState } from "@/lib/delivery-state";
 import { PLAN_REMINDER_ADMIN } from "@/lib/plan-reminder";
+import { signupSourceLabel } from "@/lib/visit-source";
 
 // Rows, as admin-store reads them
 
@@ -346,16 +347,6 @@ const latest = (xs: (string | null | undefined)[]) => xs.reduce<string>((m, x) =
 const earliest = (xs: (string | null | undefined)[]) => xs.reduce<string | null>((m, x) => (x && (!m || x < m) ? x : m), null);
 const newestFirst = <T extends { at: string }>(a: T, b: T) => b.at.localeCompare(a.at);
 
-function sourceOf(source: Record<string, string> | null): string | null {
-  if (source?.utm_source) return source.utm_source;
-  if (!source?.referrer) return null;
-  try {
-    return new URL(source.referrer).hostname.replace(/^www\./, "");
-  } catch {
-    return source.referrer;
-  }
-}
-
 function subjectFor(kind: EmailKind, child: string | null, grade: number | null): string {
   return EMAIL_KIND_INFO[kind].subject.replace("{child}", child ?? "Your child").replace("{grade}", grade === null ? "?" : String(grade));
 }
@@ -507,7 +498,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     });
 
     return {
-      id: p.id, name: p.name, email: p.email, postal: p.postal, createdAt: p.created_at, source: sourceOf(p.source),
+      id: p.id, name: p.name, email: p.email, postal: p.postal, createdAt: p.created_at, source: signupSourceLabel(p.source),
       promoCode: savedSignupPromoCode(p.source) ?? undefined,
       children: children.map((c) => ({ id: c.id, name: c.first_name, grade: c.grade, province: c.province })),
       stage, stageAt: reached[stage] ?? p.created_at, reached,
