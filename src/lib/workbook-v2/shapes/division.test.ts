@@ -2,7 +2,8 @@
 // against plain division, which question a seed picks, how hard whole kinds of questions are, and the form of a row.
 import { SHAPES, shapeLibrary } from "./index";
 import { checkShapes } from "../testing/shape-harness";
-import { readShapeFingerprints } from "../testing/shape-fingerprints";
+import { fingerprintProblem, readShapeFingerprints } from "../testing/shape-fingerprints";
+import { divMentalBracketRegistration } from "../testing/registrations/div-mental-bracket";
 import { divTwoDigitRegistration } from "../testing/registrations/div-two-digit-bracket";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,7 @@ import { divisionBook, factsBook } from "../testing/sample";
 import { solveDivision } from "./division-rows";
 import { divisionAnswer } from "./whole-arithmetic";
 import { divLong, type DivLongLimits } from "./div-long";
+import { divMentalBracket } from "./div-mental-bracket";
 import { divRemainder, type DivRemainderLimits } from "./div-remainder";
 import { divFact } from "./div-fact";
 import type { DivisionForm, DivisionQuestion } from "./division";
@@ -95,6 +97,56 @@ describe("every dividend of 2 and 3 digits", () => {
     expect(new Set(found.map((q) => `${q.form} ${q.parts}`))).toEqual(new Set([limits.remainder === "none" ? "line 1" : "line 2"]));
     const scores = inside.map((k) => divLong.difficulty(ask(k.dividend, k.divisor)));
     expect(divLong.difficultyRange(limits)).toEqual({ easiest: Math.min(...scores), hardest: Math.max(...scores) });
+  });
+
+  it.each<[string, object, (k: Kind) => boolean]>([
+    ["legacy limits", {}, () => true],
+    ["three quotient places", { quotientDigits: r(3, 3) }, (k) => k.quotientDigits === 3],
+    ["no intermediate remainder", { leftOver: r(0, 0) }, (k) => k.leftOver === 0],
+    ["no inner zero", { zeroInside: "never" }, (k) => !k.zeroInside],
+    ["no final zero", { zeroAtEnd: "never" }, (k) => !k.zeroAtEnd],
+    ["an inner zero and any ending", { zeroInside: "only", zeroAtEnd: "allowed" }, (k) => k.zeroInside],
+    ["a final zero", { zeroAtEnd: "only" }, (k) => k.zeroAtEnd],
+    ["exact per-place division", { remainder: "none", quotientDigits: r(3, 3), leftOver: r(0, 0), zeroInside: "never", zeroAtEnd: "never" },
+      (k) => k.remainder === 0 && k.quotientDigits === 3 && k.leftOver === 0 && !k.zeroInside && !k.zeroAtEnd],
+  ])("agrees with independent mental-bracket membership and seeded order: %s", (_name, change, allows) => {
+    const raw = { dividend: r(14, 873), divisor: r(2, 7), remainder: "any", ...change };
+    const read = divMentalBracket.readLimits(raw);
+    if (!read.ok) throw new Error(read.problem);
+    expect(read.limits).toEqual(raw);
+    const parts = read.limits.remainder === "none" ? 1 : 2;
+    const domain = kinds.filter(({ dividend, divisor }) => dividend >= 14 && dividend <= 873 && divisor <= 7);
+    const candidates = domain.sort((a, b) => a.dividend - b.dividend || a.divisor - b.divisor);
+    const question = ({ dividend, divisor }: Kind) => ask(dividend, divisor, parts, "bracket");
+    const expected = candidates.filter(allows).map(question);
+    const space = divMentalBracket.space!(read.limits);
+    expect(space.count).toBe(expected.length);
+    expect(Array.from({ length: space.count }, (_, i) => space.at(i, "").question)).toEqual(expected);
+    expect(candidates.map(question).filter((q) => divMentalBracket.contains!(q, read.limits))).toEqual(expected);
+    for (let i = 0; i < 40; i++) {
+      const seed = seedFrom("mental-bracket", i);
+      const item = divMentalBracket.generate(read.limits, seed);
+      expect(item.question).toEqual(expected[pick(seed, expected.length)]);
+      expect(divMentalBracket.solveAgain(rowsOf(item.question))).toEqual(item);
+    }
+  });
+
+  it.each([
+    [{ quotientDigits: r(0, 2) }, /quotientDigits must be from 1 to 3/],
+    [{ leftOver: r(0, 3) }, /leftOver must be from 0 to 2/],
+    [{ zeroInside: undefined }, /zeroInside must be/],
+    [{ zeroAtEnd: true }, /zeroAtEnd must be/],
+    [{ quotientDigits: r(3, 3) }, /no question meets these limits/],
+    [{ unrecognized: 1 }, /unknown limit/],
+  ])("refuses invalid or impossible optional mental-bracket limits: %j", (change, problem) => {
+    expect(divMentalBracket.readLimits({ dividend: r(18, 27), divisor: r(3, 3), remainder: "none", ...change })).toEqual({
+      ok: false, problem: expect.stringMatching(problem),
+    });
+  });
+
+  it("retains the committed fingerprint for existing mental-bracket rows", () => {
+    const shape = SHAPES.get(divMentalBracket.id)!;
+    expect(fingerprintProblem(shape, divMentalBracketRegistration, readShapeFingerprints())).toBeNull();
   });
 
   it("is counted by div.remainder, with the divisors of the set only", () => {
